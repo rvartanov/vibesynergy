@@ -642,3 +642,40 @@ def test_a_session_is_deleted_for_good_but_never_the_main_one(rt):
         )
     assert len(lines) == 1 and "Hallo" not in str(lines[0]["detail"])
     assert client.get("/api/chat", params={"session": extra["id"]}).status_code == 404
+
+
+def test_deleting_a_session_discards_its_open_concepts_only(rt):
+    from datetime import date, timedelta
+
+    from vibesynergy.query import plan_concepts
+    from vibesynergy.store.schema import chat_message
+
+    gone = chat_q.new_session(rt.engine, "Weg")
+    kept = chat_q.new_session(rt.engine, "Blijft")
+    for sid, text in ((gone["id"], "Eerste"), (kept["id"], "Tweede")):
+        run = chat_q.start_turn(rt.engine, sid, text)
+        chat_q.finish(rt.engine, chat_q.running(rt.engine, sid)["id"], status="done", text="Ok")
+        assert run
+    with rt.engine.connect() as conn:
+        ids = {
+            row["session_id"]: row["id"]
+            for row in conn.execute(
+                select(chat_message.c.id, chat_message.c.session_id).where(
+                    chat_message.c.role == "user"
+                )
+            ).mappings()
+        }
+    today = date.today()
+    opened = {}
+    for name, sid in (("gone", gone["id"]), ("kept", kept["id"])):
+        opened[name] = plan_concepts.open_concept(
+            rt.engine,
+            start=today + timedelta(days=1),
+            end=today + timedelta(days=7),
+            author="coach",
+            today=today,
+            request_ref=f"chat:{ids[sid]}",
+        )["id"]
+    chat_q.delete_session(rt.engine, gone["id"])
+    assert plan_concepts.get(rt.engine, opened["gone"])["status"] == plan_concepts.DISCARDED
+    assert plan_concepts.get(rt.engine, opened["kept"])["status"] == plan_concepts.OPEN

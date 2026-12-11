@@ -23,7 +23,13 @@ from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import chat_changes
-from vibesynergy.store.schema import audit_log, chat_message, chat_session, plan_chat_change
+from vibesynergy.store.schema import (
+    audit_log,
+    chat_message,
+    chat_session,
+    plan_chat_change,
+    plan_concept,
+)
 
 MAIN = "main"
 EXTRA = "extra"
@@ -214,7 +220,7 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
     """Delete an extra session for good (#464): its messages and the session. Refused with
     ``Busy`` while the AI coach answers in it, and ``Main`` for the main session; raises
     LookupError for no such session. Plan changes made in it keep their log and undo (they
-    do not refer to the session); a concept open in it goes back to the kept drafts. The audit
+    do not refer to the session); a concept still open on one of its messages is discarded. The audit
     log keeps one line without any text."""
     found = get_session(engine, session_id)
     if found is None:
@@ -224,6 +230,24 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
     if running(engine, found["id"]) is not None:
         raise Busy("The AI coach is still answering in this conversation.")
     with engine.begin() as conn:
+        # Message ids can be reused once the rows are gone (no AUTOINCREMENT), so a concept
+        # still open on one of these messages is set aside in the same transaction; it would
+        # otherwise point at an unrelated later message.
+        refs = [
+            f"chat:{row}"
+            for row in conn.execute(
+                select(chat_message.c.id).where(chat_message.c.session_id == found["id"])
+            ).scalars()
+        ]
+        for start in range(0, len(refs), 500):
+            conn.execute(
+                update(plan_concept)
+                .where(
+                    plan_concept.c.status == "open",
+                    plan_concept.c.request_ref.in_(refs[start : start + 500]),
+                )
+                .values(status="discarded", updated_at=utc_now())
+            )
         conn.execute(delete(chat_message).where(chat_message.c.session_id == found["id"]))
         conn.execute(delete(chat_session).where(chat_session.c.id == found["id"]))
         conn.execute(
