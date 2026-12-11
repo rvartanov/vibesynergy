@@ -48,6 +48,7 @@ export function connectionCard(src, { shared, settings }) {
     ${shared ? "" : id === "strava" ? stravaConnect(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuConnectHtml(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuNotesHtml(src) : ""}
+    ${shared ? "" : id === "intervals_icu" ? icuRidesHtml(src.garmin_rides) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuPlanCopyHtml(src.plan_copy) + icuCopyErrorsHtml(src.plan_copy_errors) : ""}
     ${shared ? "" : id === "runsynergy" ? runsynergyConnectHtml(src) : ""}
     ${shared ? "" : id === "garmin" ? garminDeliveryHtml(src) : ""}
@@ -127,6 +128,35 @@ export function icuNotesHtml(src) {
   return `<label class="check"><input type="checkbox" name="icu_private_notes" data-autosave-skip${src.private_notes ? " checked" : ""}> ${t("Copy my diary notes to intervals.icu")}</label>
   <p class="sub">${t("They go to the day's wellness comments, only while those are private on intervals.icu (Settings → Private wellness data → Comments). Otherwise they stay in VibeSynergy.")}</p>
   <p class="sub" data-icu-notes-status role="status"></p>`;
+}
+
+// New indoor rides to Garmin (#477): one switch, off by default, greyed with its reason while
+// Garmin is not linked. Details are behind a tap; a failure shows as a quiet warning icon
+// there, never as a pop-up. "Remove from Garmin" undoes one upload (one confirmation).
+export function icuRidesHtml(card) {
+  if (!card) return "";
+  const blocked = !card.garmin_ready;
+  const last = card.last
+    ? t("Last: {when}, {name}", { when: userDateTime(card.last.at), name: card.last.name || t("Ride") })
+    : t("Nothing sent yet");
+  const counts = t("{sent} sent, {skipped} skipped", { sent: card.sent, skipped: card.skipped });
+  const warn = card.failure
+    ? ` <span class="warn-icon" role="img" aria-label="${esc(t("Last upload failed"))}">⚠</span>`
+    : "";
+  const failure = card.failure
+    ? `<p class="sub error-text">${esc(t("Last upload failed: {error}", { error: card.failure.error || "" }))}</p>`
+    : "";
+  const undo = card.last?.removable
+    ? `<p><button class="btn" type="button" data-ride-remove="${esc(card.last.id)}">${t("Remove from Garmin")}</button></p>`
+    : "";
+  return `<div data-icu-rides>
+  <label class="check"><input type="checkbox" name="garmin_rides" data-autosave-skip${card.on ? " checked" : ""}${blocked ? " disabled aria-describedby=\"rides-hint\"" : ""}> ${t("Send indoor rides to Garmin")}</label>
+  <p class="sub" id="rides-hint">${blocked ? t("Connect Garmin first.") : t("New MyWhoosh rides on intervals.icu are uploaded to Garmin once. Rides Garmin already has are skipped.")}</p>
+  <details><summary>${t("Details")}${warn} ${summarySpan(counts)}</summary>
+    <p class="sub">${esc(last)}</p>${failure}${undo}
+    <p class="sub" data-rides-status role="status"></p>
+  </details>
+  </div>`;
 }
 
 // The plan mirror's last copy to intervals.icu (#141): a quiet line with the audit as

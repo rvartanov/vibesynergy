@@ -637,6 +637,11 @@ activity is read back and its id stored in `garmin_upload_ledger`; every upload 
 tried again after an hour for three days. Other indoor apps are one more entry in
 `ICU_SOURCES`.
 
+The switch is on the intervals.icu card (Settings → Sources), greyed with "Connect Garmin first"
+while Garmin is not linked. Details (behind a tap) show the counts, the last ride and the last
+failure with its reason, as a quiet warning icon; "Remove from Garmin" deletes the last ride
+VibeSynergy sent (one confirmation) and works only on rides in the ledger.
+
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes
 `<plan>:<date>:<slot>`; a slot `ms<n>-<sport>` (`ms1-swim`, `ms2-ride`, `ms3-run`) links the
