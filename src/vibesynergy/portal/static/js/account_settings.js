@@ -31,6 +31,7 @@ function html(a) {
       ${a.mfa !== "mail" ? `<button class="btn" type="button" data-mfa="mail"${a.mail_configured ? "" : " disabled aria-describedby=\"account-mail-hint\""}>${esc(t("Use a code by mail"))}</button>` : ""}
       ${a.mfa !== "none" ? `<button class="btn" type="button" data-mfa="off">${esc(t("Turn off"))}</button>` : ""}
     </div>
+    <p class="sub" role="status" aria-live="polite" data-mfa-status></p>
     ${a.mail_configured ? "" : `<p class="sub" id="account-mail-hint">${esc(t("A code by mail needs mail to be set up (Settings → Alerts)."))}</p>`}
     <div data-totp-setup></div>
     ${passkeysHtml(a)}
@@ -97,6 +98,26 @@ function say(host, text, error = false) {
   status.setAttribute("role", error ? "alert" : "status");
 }
 
+// The answer to a second-step button goes next to the buttons, not to the status line at the
+// bottom of the page, where it would sit out of sight on a phone.
+function sayMfa(host, text, error = false) {
+  const status = host.querySelector("[data-mfa-status]");
+  if (!status) return say(host, text, error);
+  status.textContent = t(text);
+  status.setAttribute("role", error ? "alert" : "status");
+  if (error) status.scrollIntoView({ block: "nearest" });
+}
+
+// With a password set, the change asks for it; say so before calling, and put the cursor there.
+function passwordMissing(host) {
+  const field = host.querySelector("#account-mfa-current");
+  if (!field || field.value) return false;
+  sayMfa(host, "Type your password above first, to confirm this change.", true);
+  field.setAttribute("aria-invalid", "true");
+  field.focus();
+  return true;
+}
+
 function confirmPassword(host) {
   return host.querySelector("#account-mfa-current")?.value || null;
 }
@@ -140,7 +161,11 @@ function bindPassword(host) {
       say(host, "Password changed. Other devices are logged out.");
       event.target.reset();
     } catch (error) {
-      say(host, error.message, true);
+      if (!mfa) return say(host, error.message, true);
+      sayMfa(host, error.message, true);
+      if (error.status === 401 || /password/i.test(error.message)) {
+        host.querySelector("#account-mfa-current")?.setAttribute("aria-invalid", "true");
+      }
     }
   });
 }
@@ -150,6 +175,10 @@ function bindButtons(host) {
   host.addEventListener("click", async (event) => {
     const button = event.target.closest("button");
     if (!button) return;
+    const mfa = button.dataset.mfa !== undefined;
+    if (mfa && passwordMissing(host)) return;
+    host.querySelector("#account-mfa-current")?.removeAttribute("aria-invalid");
+    if (mfa) host.querySelector("[data-mfa-status]").textContent = "";
     try {
       if (button.dataset.mfa === "totp") {
         const setup = await call("POST", "/auth/totp/start", { current: confirmPassword(host) });
@@ -170,18 +199,18 @@ function bindButtons(host) {
               <ul class="plain backup-codes">${done.backup_codes.map((c) => `<li><code>${esc(c)}</code></li>`).join("")}</ul>
               <button class="btn" type="button" data-refresh>${esc(t("I have saved them"))}</button>`;
           } catch (error) {
-            say(host, error.message, true);
+            sayMfa(host, error.message, true);
           }
         });
         box.querySelector("#totp-code").focus();
       } else if (button.dataset.mfa === "mail") {
         await call("POST", "/auth/mfa/mail", { on: true, current: confirmPassword(host) });
-        say(host, "From now on you get a code by mail when you log in.");
-        redraw();
+        await redraw();
+        sayMfa(host, "From now on you get a code by mail when you log in.");
       } else if (button.dataset.mfa === "off") {
         await call("POST", "/auth/mfa/mail", { on: false, current: confirmPassword(host) });
-        say(host, "The second step is off.");
-        redraw();
+        await redraw();
+        sayMfa(host, "The second step is off.");
       } else if (button.dataset.refresh !== undefined) {
         redraw();
       } else if (button.dataset.passkeyRemove) {
