@@ -210,6 +210,16 @@ write returns a `strength_load` finding (a warning, the write stands) for a load
 `weight=` and `src=`, or with a source there is no history for; it carries the suggested
 tokens.
 
+**Starting weights and the max (#457).** Every loaded exercise has a max (1RM) its weights
+follow from: one the athlete gave (`vibesynergy_strength_baseline_set` with `basis=max`), the
+initial test (`vibesynergy_strength_loads` with `test=true` returns the session; plan it with
+`vibesynergy_plan_session_set`, and store the result with `basis=test`) or your estimate. A
+loaded exercise that enters the plan (the next 4 weeks) or was done in the last 3 months and has
+no value gets an estimate from you: `basis=estimate` with a `note` of one line why, from the
+decision order, on the low side. The plan uses it at once; the athlete confirms it with one tap
+or corrects it under Training → Zones & thresholds → Starting weights. An estimate never
+replaces real history.
+
 `vibesynergy_plan` and `vibesynergy_week` show planned against done. VibeSynergy is the only
 source of the plan (#111): the sync is one way, from VibeSynergy, and a change made in
 intervals.icu to a plan session is put back. Nothing in intervals.icu (a workout added

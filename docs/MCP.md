@@ -566,7 +566,8 @@ favicon of the connector's site instead, is up to the app.
 - Coach preferences: `vibesynergy_coach_state` is read-only. It returns
   only what the athlete sets on Settings → AI coach: `documents.policy.effective` has
   `language` (`auto`/`en`/`nl`), `detail` (`concise`/`standard`/`detailed`), `tone`
-  (`direct`/`supportive`), `instructions` (the athlete's notes for the coach),
+  (`direct`/`supportive`), `profile` (the slug of the chosen AI coach profile, empty for none),
+  `humour` and `strictness` (`profile` = as the profile says), `instructions` (the athlete's notes for the coach),
   `policy_version` (`"3"`) and `boundaries`; `documents.context.effective.constraints` are
   the things to remember (availability, fixed moments, preferences, commitments, equipment,
   with optional weekdays and origin; retired notes are omitted). Plus `version` (combined
@@ -682,6 +683,13 @@ favicon of the connector's site instead, is up to the app.
   only a score keeps its old meaning. `vibesynergy_injuries` returns per injury `latest` (the
   latest entry with its pattern) and `injury_method` (what the knowledge base says about the
   region: `max_pain`, `region.sports`, `region.exercises`, `resume`).
+- Complaints from the athlete's own words (#461): `vibesynergy_log_injury` takes `kind`
+  `illness` (a cold, a fever, a stomach bug: a `title`, no body part, no pain; the same open
+  illness is updated, and its days carry the `sick` tag), `source_text` (the athlete's words,
+  word for word; shown in his log as "Your words") and `advice` (one line of what it means for
+  training); the entry records `author` `coach`. `vibesynergy_injuries` returns per injury a
+  `status_line`: `trend` (`better`, `same`, `worse` or null), `score` (null for an illness),
+  `since` and `training` (the coach's latest line, else the limits that came from it).
 - The safety rules per complaint and per sport (#328): high pain (7/10 or more) rests the
   whole day, as before, unless the latest entry says it is `intermittent`, lasts `seconds` or
   `minutes`, comes with movements (`pain_movement` is the high score) and `pain_rest` is
@@ -1977,7 +1985,15 @@ The tool follows its order and stops at the first step with data:
 - Params: `exercise` (an id, name or Garmin code) with `reps` and `rir` (default: the
   article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
   its reps); neither: every loaded library exercise and every exercise with history. `date`
-  (the session's day, default today: history counts before it), `lang`.
+  (the session's day, default today: history counts before it), `lang`. `test` true returns
+  only `test_session` (#457): the initial test as a session, its exercises from the article's
+  `[test] exercises`, with a `[garmin]` `block` (ramping sets of `reps`, `rir` in reserve)
+  to plan with `vibesynergy_plan_session_set`.
+- Every loaded exercise has a max (1RM) its weights follow from: one the athlete gave
+  (`source` `max`), the initial test (`test`; the set with reserve, converted with the same
+  %1RM table) or an estimate (`estimate`: from recent sets, a related exercise or the basic
+  level). The weight is max × %1RM for the reps plus reserve, rounded to the article's
+  `round_kg`.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
   line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
@@ -1985,8 +2001,11 @@ The tool follows its order and stops at the first step with data:
   seed was read) and `problems`.
 
 #### `vibesynergy_strength_baseline_set` *(scope `diary.write`)*
-Store a working weight the athlete told you (`basis` `baseline`) or his initial test result
-(`test`), so the next load starts from it (#448).
+Store a working weight the athlete told you (`basis` `baseline`), his max (`max`: `weight_kg`
+is the 1RM, `reps` 1), his initial test result (`test`) or your own estimate (`estimate`, #457:
+`note` is one line why; it counts in the plan at once, never replaces real history and the
+athlete confirms or corrects it under Training → Zones & thresholds → Starting weights), so
+the next load starts from it (#448).
 - Params: `exercise` (id, name or Garmin code), `reps`, `weight_kg` (null for bodyweight),
   `rpe` 1-10 or `rir` (one of them; without, the article's assumption), `date` (the day he
   lifted it, default today), `basis`, `note`.

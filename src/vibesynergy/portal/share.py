@@ -50,6 +50,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/diary/note",
             "/diary/checkin",
             "/diary/injury",
+            "/diary/injury/entry",
             "/diary/limit",
             "/diary/limit/",
         ),
@@ -90,13 +91,14 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races", "/plan/season")
     },
     "plan": {"read": ("/planning", "/races", "/plan/season")},
-    "sleep": {"read": ("/sleep",)},
-    "recovery": {"read": ("/recovery",)},
+    # One page since Recovery and Sleep merged (#462); older links name either.
+    "sleep": {"read": ("/sleep", "/recovery")},
+    "recovery": {"read": ("/recovery", "/sleep")},
     "injuries": {
         "read": ("/injuries",),
         # Limits (#332) with the complaints: a link with write access writes them too, and
         # the history names the link.
-        "write": ("/diary/injury", "/diary/limit", "/diary/limit/"),
+        "write": ("/diary/injury", "/diary/injury/entry", "/diary/limit", "/diary/limit/"),
     },
     "body": {"read": ("/body", "/body-summary")},
     "correlations": {"read": ("/correlate", "/catalog")},
@@ -175,7 +177,6 @@ CHOICES = (
     "gear",
     "recovery",
     "injuries",
-    "sleep",
     "body",
     "metrics",
     "correlations",

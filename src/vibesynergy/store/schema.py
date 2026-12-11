@@ -749,7 +749,7 @@ injury = Table(
     Column("subject_id", Integer, nullable=False),
     Column("body_part", String, nullable=False),  # see vibesynergy.query.journal.BODY_PARTS
     Column("side", String, nullable=False),  # left | right | both | none
-    Column("kind", String, nullable=False),  # niggle | pain | injury
+    Column("kind", String, nullable=False),  # niggle | pain | injury | illness
     Column("title", String, nullable=False),
     Column("onset", Date, nullable=False),
     Column("status", String, nullable=False),  # active | improving | resolved
@@ -782,6 +782,10 @@ injury_log = Table(
     Column("character", JSON),  # list: sharp, dull, burning, radiating, electric
     Column("provoking", JSON),  # list of movements or activities, free text
     Column("course", String),  # better | stable | worse
+    # #461 (migration 0105): where the entry came from. NULL on an entry of the old form.
+    Column("source_text", Text),  # the athlete's own words, when it was written from them
+    Column("author", String),  # user | coach
+    Column("advice", Text),  # what it means for training, one line
     PrimaryKeyConstraint("injury_id", "date"),
 )
 

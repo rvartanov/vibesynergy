@@ -480,19 +480,39 @@ class InjuryRequest(BaseModel):
     character: list[str] | None = None
     provoking: list[str] | None = None
     course: str | None = None
+    # From the athlete's own words and the one line for training (#461).
+    source_text: str | None = None
+    advice: str | None = None
+
+
+class InjuryEntryRequest(BaseModel):
+    """One log entry of a complaint (#461): take it back, or add the athlete's comment."""
+
+    injury_id: str
+    date: str
+    action: Literal["undo", "comment"]
+    text: str | None = None
 
 
 class StrengthBaselineRequest(BaseModel):
     """A working weight the athlete gives for one exercise (#448): the weight in kg, or none
-    for bodyweight, the reps and how hard it felt (RPE or reps in reserve)."""
+    for bodyweight, the reps and how hard it felt (RPE or reps in reserve). With ``basis``
+    ``max`` the weight is his max (1RM) and the reps do not apply."""
 
     exercise: str
     weight_kg: float | None = None
-    reps: int
+    reps: int = 1
     rpe: float | None = None
     rir: float | None = None
     lifted_on: date | None = None
     note: str | None = None
+    basis: Literal["baseline", "max"] = "baseline"
+
+
+class StrengthConfirmRequest(BaseModel):
+    """One tap on "looks right" for the weight a Starting weights row shows (#457)."""
+
+    exercise: str
 
 
 class LimitRequest(BaseModel):

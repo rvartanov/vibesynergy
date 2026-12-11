@@ -87,10 +87,10 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         )
         assert page.locator(PRESET).input_value() == "last_6m"
 
-        # Health → Sleep: the same picker with the same choices.
-        _go(page, base, "sleep", "sleep")
+        # Health → Recovery & sleep: the same picker with the same choices.
+        _go(page, base, "recovery", "recovery")
         assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
-        assert page.locator(PRESET).input_value() == "last_1m"  # Sleep's own default
+        assert page.locator(PRESET).input_value() == "last_1m"  # the page's own default
         # The custom range opens two labelled dates and Apply, still within the phone.
         page.locator(PRESET).select_option("custom")
         page.locator(f"{PICKER} [name=period-start]").wait_for()
@@ -99,12 +99,15 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         _fits(page)
         _clean(page)
         page.locator(PRESET).select_option("last_12m")
-        page.wait_for_function("() => location.hash === '#/sleep?period=last_12m'")
+        page.wait_for_function(
+            "() => location.hash.startsWith('#/recovery?')"
+            " && location.hash.includes('period=last_12m')"
+        )
 
         # Leaving and coming back: each page opens on its own last choice.
         _go(page, base, "zones/form", "zones")
         assert page.locator(PRESET).input_value() == "last_6m"
-        _go(page, base, "sleep", "sleep")
+        _go(page, base, "recovery", "recovery")
         assert page.locator(PRESET).input_value() == "last_12m"
         assert not errors, errors
         browser.close()

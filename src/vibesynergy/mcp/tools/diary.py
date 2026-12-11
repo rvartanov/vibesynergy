@@ -224,13 +224,22 @@ def register(kit: ToolKit) -> None:
         character: list[str] | None = None,
         provoking: list[str] | None = None,
         course: str | None = None,
+        source_text: str | None = None,
+        advice: str | None = None,
     ) -> dict[str, Any]:
-        """Log pain or an injury the way the user says it ("left calf tight after the run,
-        3/10"). Identify it by injury_id, or by body_part + side (left, right, both, none):
-        the open injury there is used, or a new one starts. pain 0-10 is that day's worst
-        (maximum) pain; timing (optional): during, after, morning or rest. affects_movement
-        if it changes how they move. status: active, improving, resolved. notes: diagnosis,
-        physio advice or return-to-run steps (appended). kind: niggle, pain or injury.
+        """Log pain, an illness or an injury the way the user says it ("left calf tight
+        after the run, 3/10"). Identify it by injury_id, or by body_part + side (left,
+        right, both, none): the open injury there is used, or a new one starts. pain 0-10
+        is that day's worst (maximum) pain; timing (optional): during, after, morning or
+        rest. affects_movement if it changes how they move. status: active, improving,
+        resolved. notes: diagnosis, physio advice or return-to-run steps (appended). kind:
+        niggle, pain, injury or illness.
+        An illness (a cold, a fever, a stomach bug) needs no body part and no pain: give
+        kind illness and its name as title; the same open illness is updated, never started
+        twice, and its days count as sick days. When you log from the user's own words, give
+        them as source_text (word for word, they show in his log as "Your words") and, in
+        advice, one short line of what it means for training ("Run easy, skip jumping").
+        Update an open complaint instead of starting a second one: pass its injury_id.
 
         The pattern, all optional; leave out what the user did not say (unknown is never
         0, and unknown keeps the strict safety rules): pain_rest, pain_movement (during the
@@ -275,6 +284,9 @@ def register(kit: ToolKit) -> None:
             status=status,
             notes_text=notes,
             pattern={k: v for k, v in pattern.items() if v is not None} or None,
+            source_text=source_text,
+            author="coach",
+            advice=advice,
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)

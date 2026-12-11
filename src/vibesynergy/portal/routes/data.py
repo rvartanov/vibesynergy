@@ -15,6 +15,7 @@ from vibesynergy.i18n import translator
 from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
     CheckinRequest,
+    InjuryEntryRequest,
     InjuryRequest,
     LimitRequest,
     NoteRequest,
@@ -42,6 +43,7 @@ def injury_choices() -> dict[str, Any]:
         "body_parts": journal.BODY_PARTS,
         "sides": journal.SIDES,
         "kinds": journal.KINDS,
+        "illnesses": journal.ILLNESSES,  # the quick "I'm ill" choices (#461)
         "statuses": journal.STATUSES,
         "timings": journal.TIMINGS,
         # The pattern of the pain (#328).
@@ -338,5 +340,16 @@ def register(kit: PortalKit) -> None:
                     if (value := getattr(request, name)) is not None
                 }
                 or None,
+                source_text=request.source_text,
+                advice=request.advice,
             )
         )
+
+    @router.post("/diary/injury/entry")
+    def diary_injury_entry(request: InjuryEntryRequest) -> dict[str, Any]:
+        """Take one log entry back (undo) or comment on it (#461)."""
+        when = _date(request.date)
+        if request.action == "undo":
+            return diary_changed(journal.entry_undo(engine, request.injury_id, when))
+        journal.entry_comment(engine, request.injury_id, when, request.text or "")
+        return diary_changed({"commented": True})
