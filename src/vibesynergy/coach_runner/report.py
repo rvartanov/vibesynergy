@@ -32,7 +32,7 @@ from datetime import date
 from typing import Any
 
 from vibesynergy import alerts, i18n
-from vibesynergy.core.text import clip
+from vibesynergy.core.text import clip, lead_line
 from vibesynergy.core.user_datetime import format_user_short_day
 from vibesynergy.portal import prefs
 
@@ -198,8 +198,9 @@ def report_link(entry_id: int) -> str:
 
 
 def excerpt(entry: dict[str, Any]) -> str:
-    """The part of the entry a push or a notice shows: its first paragraph."""
-    return " ".join((entry.get("text") or "").strip().split("\n\n")[0].split())
+    """The part of the entry a push or a notice shows: its first paragraph; for a text in
+    the card notation (#501) its lead line, never the markers."""
+    return lead_line(entry.get("text"))
 
 
 def send(

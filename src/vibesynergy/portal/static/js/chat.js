@@ -17,6 +17,7 @@ import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
 import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
+import { isStructured, richTextHtml } from "./rich_text.js";
 
 const DRAFT_KEY = "vibesynergy-chat-draft";
 const OPEN_KEY = "vibesynergy-chat-open"; // app.js reopens the chat after a reload
@@ -179,7 +180,14 @@ function messageNode(message) {
   node.dataset.chatSeq = String(message.seq);
   node.append(el("h3", "visually-hidden", mine ? t("You") : t("AI coach")));
   // A turn that went on by itself after a restart: its own line, not the note to the AI coach.
-  node.append(el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || ""));
+  if (!mine && message.status !== "running" && isStructured(message.text || "")) {
+    // An answer in the card notation (#501): escaped, then blocks; a plain answer stays text.
+    const card = el("div", "chat-rich");
+    card.innerHTML = richTextHtml(message.text, { level: 4 });
+    node.append(card);
+  } else {
+    node.append(el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || ""));
+  }
   const doingLine = el("p", "sub chat-doing");
   doingLine.hidden = true;
   node.append(doingLine);

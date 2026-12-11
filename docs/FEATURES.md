@@ -385,6 +385,10 @@ Details: [SOURCES.md](SOURCES.md).
   calendar's week note use it. How the AI coach writes such a text lives in the knowledge-base
   article `coach-writing-style` (title of at most 8 words, one lead line, then Totals, Per day,
   Watch out and Next); the harness rules and every coach prompt point to it.
+  The same card shows Today's advice, chat answers, the coach's messages and its answers to your
+  comments on a plan change; a push or notice shows the lead line, not the markers. Once, the
+  AI coach's replan run rewrites the plain week texts of this week and the next three in the
+  new shape (content unchanged) as one plan revision with a log entry and undo.
 - **Calendar** (Plan → Calendar, `#/schedule`): a day, a week or a month (Day · Week ·
   Month), each as a grid or as a list (#424, #466). The grid shows sessions in their sport's colour with their title (week: also
   time and distance; on a phone the week is a list of days). The calendar remembers the last

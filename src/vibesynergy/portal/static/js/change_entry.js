@@ -7,6 +7,7 @@
 import { post } from "./api.js";
 import { dayDateTime, esc } from "./format.js";
 import { N, t } from "./i18n.js";
+import { coachTextHtml } from "./rich_text.js";
 import { linesHtml } from "./kb_diff.js";
 
 const FIELDS = { title: N("Title"), body_md: N("Text"), text: N("Text"), citation: N("Citation") };
@@ -48,7 +49,7 @@ function commentsHtml(comments) {
   if (!comments?.length) return "";
   return `<ul class="change-comments">${comments.map((comment) => `<li>
       <p><span class="sub">${esc(comment.author === "user" ? t("You") : t("AI coach"))} · ${esc(dayDateTime(comment.at))}</span><br>${esc(comment.text)}</p>
-      ${comment.answer ? `<p class="change-answer"><span class="sub">${esc(t("Answer from your AI coach"))}</span><br>${esc(comment.answer)}</p>` : ""}
+      ${comment.answer ? `<div class="change-answer"><p class="sub">${esc(t("Answer from your AI coach"))}</p>${coachTextHtml(comment.answer)}</div>` : ""}
     </li>`).join("")}</ul>`;
 }
 
