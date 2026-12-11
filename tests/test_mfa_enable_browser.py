@@ -52,6 +52,20 @@ def _enable_options(page, base: str, errors: list[str], monkeypatch, runtime) ->
     page.get_by_text("Your current password is not right.").wait_for()
     assert _in_view(page, "[data-mfa-status]")
 
+    # The password-change form with a wrong current password shows the error and throws no
+    # page error (it once referenced a variable of another function).
+    page.locator("#account-current").fill("niet-het-wachtwoord-123")
+    page.locator("#account-new").fill("een-andere-lange-zin-2028")
+    page.locator("[data-account-password] button[type=submit]").click()
+    page.wait_for_function(
+        "() => document.querySelector('[data-account-status]')?.textContent"
+        ".includes('Your current password is not right.')"
+    )
+    assert page.locator("[data-account-status]").get_attribute("role") == "alert"
+    assert not [e for e in errors if "ReferenceError" in e or "mfa" in e], errors
+    page.locator("#account-new").fill("")
+    page.locator("#account-current").fill("")
+
     # The right one: the authenticator app setup opens, and the old message is gone.
     page.locator("#account-mfa-current").fill(GOOD)
     page.locator("[data-mfa=totp]").click()

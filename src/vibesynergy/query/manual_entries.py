@@ -42,8 +42,14 @@ MAX_MINUTES = 24 * 60
 MAX_KM = 2000.0
 
 
-def _moment(settings: Any, day: str, clock: str | None) -> tuple[datetime, date, int]:
-    """The UTC moment, the local date and the UTC offset (seconds) of a local day and time."""
+def _moment(
+    settings: Any, day: str, clock: str | None, *, not_future: bool = False
+) -> tuple[datetime, date, int]:
+    """The UTC moment, the local date and the UTC offset (seconds) of a local day and time.
+
+    Without a time the default is midday. With ``not_future`` that default steps back to the
+    current minute when midday has not come yet, so an entry for today made in the morning is
+    not rejected as starting in the future. A time typed by the athlete is never changed."""
     try:
         local_day = date.fromisoformat(day)
     except ValueError as exc:
@@ -57,7 +63,12 @@ def _moment(settings: Any, day: str, clock: str | None) -> tuple[datetime, date,
             raise ValueError(f"not a time: {clock!r} (use HH:MM)") from exc
     else:
         local = datetime(local_day.year, local_day.month, local_day.day, hour, minute)
-    aware = local.replace(tzinfo=ZoneInfo(settings.timezone))
+    zone = ZoneInfo(settings.timezone)
+    aware = local.replace(tzinfo=zone)
+    if not_future and not clock:
+        now = datetime.now(zone).replace(second=0, microsecond=0)
+        if aware > now and now.date() == local_day:
+            aware = now
     offset = aware.utcoffset()
     return aware.astimezone(UTC), local_day, int(offset.total_seconds()) if offset else 0
 
@@ -87,6 +98,9 @@ def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: 
     rt.raw.mark_normalised(stored.id)  # nothing maps it again: the records are written here
     with rt.engine.begin() as conn:
         write_records(conn, records, source=SOURCE, raw_item_id=stored.id)
+        # A backdated reading must not become the day's value: the day's value is always the
+        # chronologically latest reading of that day, whatever order they were entered in.
+        _redo_daily(conn, {r.metric for r in records if isinstance(r, BodyMeasurement)})
     best_source.rebuild(rt.engine, rt.settings)
 
 
@@ -152,7 +166,7 @@ def add_activity(
         if distance_km not in (None, "")
         else None
     )
-    when, local_day, offset = _moment(rt.settings, day, clock)
+    when, local_day, offset = _moment(rt.settings, day, clock, not_future=True)
     if when > datetime.now(UTC):
         raise ValueError("an activity cannot start in the future")
     title = (name or "").strip()[:200] or None
