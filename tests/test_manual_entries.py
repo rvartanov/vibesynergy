@@ -1,0 +1,80 @@
+"""Quick add's manual entries: a weigh-in, a blood pressure reading and a done activity."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from vibesynergy.core.timeutil import today_in
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.runtime import Runtime
+from vibesynergy.store.schema import activity_unified, daily_unified
+
+HOST = "server.example.ts.net"
+WRITE = {"x-vibesynergy": "portal", "origin": f"https://{HOST}:8447"}
+
+
+@pytest.fixture
+def portal(runtime):
+    settings = replace(runtime.settings, server={"public_url": f"https://{HOST}"})
+    rt = Runtime.open(settings)
+    client = TestClient(create_portal_app(rt), base_url=f"https://{HOST}:8447")
+    yield rt, client, today_in(settings.timezone)
+    rt.close()
+
+
+def _post(client, path, body):
+    return client.post(f"/api/manual/{path}", json=body, headers=WRITE)
+
+
+def _daily(rt, metric, day):
+    with rt.engine.connect() as conn:
+        return conn.execute(
+            select(daily_unified.c.value, daily_unified.c.source).where(
+                daily_unified.c.metric == metric, daily_unified.c.date == day
+            )
+        ).first()
+
+
+def test_weight_lands_in_the_daily_value_and_can_be_undone(portal) -> None:
+    rt, client, today = portal
+    first = _post(client, "weight", {"kg": "81,5"}).json()["data"]
+    assert first["kg"] == 81.5 and first["date"] == str(today)
+    assert tuple(_daily(rt, "body.weight", today)) == (81.5, "manual")
+    second = _post(client, "weight", {"kg": 80.2, "time": "23:30"}).json()["data"]
+    assert _daily(rt, "body.weight", today).value == 80.2
+    assert _post(client, "undo", {"id": second["id"]}).json()["data"] == {"removed": True}
+    assert _daily(rt, "body.weight", today).value == 81.5
+    _post(client, "undo", {"id": first["id"]})
+    assert _daily(rt, "body.weight", today) is None
+
+
+def test_blood_pressure_and_checks(portal) -> None:
+    rt, client, today = portal
+    ok = _post(client, "blood-pressure", {"systolic": 121, "diastolic": 79, "pulse": 58})
+    assert ok.status_code == 200
+    assert _daily(rt, "bp.systolic", today).value == 121
+    assert _daily(rt, "bp.pulse", today).value == 58
+    assert _post(client, "blood-pressure", {"systolic": 70, "diastolic": 90}).status_code == 400
+    assert _post(client, "weight", {"kg": 5}).status_code == 400
+    tomorrow = str(today + timedelta(days=1))
+    assert _post(client, "weight", {"kg": 80, "date": tomorrow}).status_code == 400
+    assert _post(client, "undo", {"id": "garmin-1"}).status_code == 400
+
+
+def test_manual_activity_shows_in_the_unified_activities(portal) -> None:
+    rt, client, today = portal
+    day = str(today - timedelta(days=1))
+    body = {"date": day, "time": "07:30", "sport": "run", "name": "Easy run", "minutes": 45}
+    made = _post(client, "activity", body).json()["data"]
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(activity_unified)).mappings().all()
+    assert [(r["name"], r["sport"], r["elapsed_s"]) for r in rows] == [("Easy run", "Run", 2700.0)]
+    assert _post(client, "activity", {"sport": "run", "minutes": 0}).status_code == 400
+    assert _post(client, "undo", {"id": made["id"]}).json()["data"] == {"removed": True}
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(activity_unified)).first() is None

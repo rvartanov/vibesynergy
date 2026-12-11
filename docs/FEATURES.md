@@ -258,8 +258,16 @@ Details: [SOURCES.md](SOURCES.md).
 - **Any day** (`#/dashboard/<date>`): past days with what happened. A day ahead opens the
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
-- **Quick add** and **Search** (`/`) over activities, notes, coach messages, the knowledge
-  base and gear.
+- **Quick add** (+ in the header) is a short menu: **Calendar item** (choose training, note,
+  race or event, or activity), **Measurement** (weight or blood pressure), **Morning check-in**
+  and **Tell your AI coach** (opens the chat; limits and complaints go through the chat). A
+  training, note or race or event opens the item sheet on the day (today, or the day picked in
+  the calendar or on a day page) and is saved with its Save and Undo; an activity you did and a
+  measurement have their own small form with Save, and what was saved is said back with Undo.
+  A weigh-in, blood pressure reading or activity typed in by hand is stored like data from a
+  source (source `manual`): for that day's body and blood pressure value your own entry wins,
+  and a recorded activity from a device wins over a typed-in one. **Search** (`/`) goes over
+  activities, notes, coach messages, the knowledge base and gear.
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
   including the warnings that appeared at the top of the screen in the last day, also after
   you closed them there. Newest first; an item with a moment shows it (weekday, date and

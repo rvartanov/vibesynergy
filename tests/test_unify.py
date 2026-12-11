@@ -281,7 +281,8 @@ def test_derive_runs_after_sync(runtime) -> None:
 
 
 def test_source_order_longest_prefix() -> None:
-    assert unify.source_order("body.weight")[0] == "withings"
+    # What the athlete typed in himself (quick add) wins over the scale for that day.
+    assert unify.source_order("body.weight")[:2] == ["manual", "withings"]
     assert unify.source_order("sleep.score")[0] == "garmin"
     assert unify.source_order("body.weight", {"body.weight": ["garmin"]}) == ["garmin"]
 

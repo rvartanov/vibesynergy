@@ -306,7 +306,7 @@ Every run starts the same way:
    scopes (read the full text once per session, or when `protocol_version` changed).
 2. `vibesynergy_sync_status`: were intervals.icu, Garmin and Withings updated in the last 24
    hours? If not, say so in the first line of your report (COACH-4).
-3. `vibesynergy_coach_state`: language, detail, tone, the athlete's notes, things to remember. Read `vibesynergy_notes` for the last days too: a note tagged `coach_question` is a question from the athlete (quick add); answer it in this run's entry, in one or two plain sentences. When the athlete says something durable (injury history, a preference, a fixed commitment, equipment) or a pattern repeats, add or update it with `vibesynergy_coach_memory_write` (one-line reason). You change only items you wrote; if one of the athlete's items looks outdated, ask him.
+3. `vibesynergy_coach_state`: language, detail, tone, the athlete's notes, things to remember. Read `vibesynergy_notes` for the last days too: a note tagged `coach_question` is a question from the athlete (the diary's note form); answer it in this run's entry, in one or two plain sentences. When the athlete says something durable (injury history, a preference, a fixed commitment, equipment) or a pattern repeats, add or update it with `vibesynergy_coach_memory_write` (one-line reason). You change only items you wrote; if one of the athlete's items looks outdated, ask him.
 4. `vibesynergy_kb_rules` for the text of the rules the run rests on, in one call (by `ids`,
    `prefix` such as `HRV`, or `article`); `vibesynergy_kb_get` for a whole article or a
    rule's history; `vibesynergy_kb_search` for evidence rules. `vibesynergy_kb_proposals`

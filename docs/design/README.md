@@ -114,6 +114,11 @@ disclosure with links: Search, Insight (Metrics, Correlations, SQL) and Settings
 click elsewhere closes it and focus returns to the button. On a laptop the search icon and the
 gear stay in the header as well.
 
+Quick add (+) opens a dialog with at most six rows: Calendar item (then the type: training, note,
+race or event, activity), Measurement, Morning check-in and Tell your AI coach. The item types
+open the item sheet in its create mode with the type fixed; the other forms have an explicit
+Save and say what was saved with Undo.
+
 The open home's tabs are one row under the header (a `nav` named after the home), drawn by
 the shell, never by the page: at most five, one row that scrolls sideways on a phone with the
 open tab kept in view, `aria-current="page"` on the open tab. A tab that still spans two pages

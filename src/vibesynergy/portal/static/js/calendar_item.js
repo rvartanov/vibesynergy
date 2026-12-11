@@ -130,13 +130,13 @@ function options(pairs, current) {
 }
 
 // A date that reads in the region's format; the real date field lies over it.
-function dayChip(name, value, label) {
+export function dayChip(name, value, label) {
   return `<span class="item-chip item-day"><span aria-hidden="true" data-day-shown="${name}">${esc(value ? shortDay(value) : "")}</span><input type="date" name="${name}" value="${esc(value || "")}" aria-label="${esc(label)}" required></span>`;
 }
 
 // A clock time in the region's clock (24-hour by default), typed: a native time field shows
 // AM/PM in some browsers whatever the region says. Read back with parseClock.
-function timeChip(name, value, label) {
+export function timeChip(name, value, label) {
   const shown = value ? clockOfMinutes(toMinutes(value)) : "";
   return `<input class="item-chip item-time" name="${name}" value="${esc(shown)}" aria-label="${esc(label)}" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${esc(clockOfMinutes(19 * 60))}" data-timed>`;
 }
@@ -453,7 +453,7 @@ function read(form, item) {
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, time = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
+export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -483,7 +483,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       await done();
       return;
     }
-  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : "workout", fixedType };
+  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : kind || "workout", fixedType };
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };
@@ -559,7 +559,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   };
   drawSport();
   // What you type stays in this tab until you save or close, and comes back after a reload.
-  const opened = { id: item.id || null, date: item.date, race: isRace, fixedType: Boolean(fixedType), draft };
+  const opened = { id: item.id || null, date: item.date, race: isRace, kind: isNew ? item.kind : null, fixedType: Boolean(fixedType), draft };
   const remember = () => {
     dirty = true;
     markDirty(UNSAVED);

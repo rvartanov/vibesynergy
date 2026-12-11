@@ -54,6 +54,7 @@ export async function mountQuickLog(el, meta, stale, options = {}) {
 
 function draw(el, diary, today, stale, flash = "", variant = "page") {
   const dashboard = variant === "dashboard";
+  const only = variant === "checkin"; // quick add's morning check-in: the questions alone
   const questions = dashboard ? DASHBOARD_QUESTIONS : QUESTIONS;
   const checkin = diary.checkins.find((c) => c.date === today) || {};
   const open = diary.injuries.filter((i) => i.status !== "resolved");
@@ -79,7 +80,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
   const openForm = el.dataset.openForm || "";
   delete el.dataset.openForm;
   el.innerHTML = `
-    ${dashboard ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/diary">${t("Diary")}</a></div>`}
+    ${dashboard || only ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/diary">${t("Diary")}</a></div>`}
     ${flash ? `<div class="sub ok-text">${esc(flash)}</div>` : ""}
     <div class="ql-questions">${questions.map(
       ([field, name, lowText, highText]) => {
@@ -88,7 +89,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
         ${qlScaleHtml(field, checkin, label, low, high)}</div>`;
       },
     ).join("")}</div>
-    ${!dashboard && open.length ? `<div class="ql-complaints">${open
+    ${!dashboard && !only && open.length ? `<div class="ql-complaints">${open
       .map((i) => {
         const trend = i.pain_log.map((e) => e.pain).join(" → ");
         const todayPain = i.pain_log.find((e) => e.date === today)?.pain;
@@ -96,13 +97,13 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
           <label class="sub">${t("Pain today")} <select class="btn" data-pain="${esc(i.id)}"><option value="">–</option>${Array.from({ length: 11 }, (_, n) => `<option${todayPain === n ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>`;
       })
       .join("")}</div>` : ""}
-    <div class="ql-actions">
+    ${only ? "" : `<div class="ql-actions">
       ${dashboard && answered ? `<button class="btn primary" type="button" data-checkin-done>${t("Done editing")}</button>` : ""}
       <button class="btn" type="button" data-open="note">+ ${t("Note")}</button>
       <button class="btn" type="button" data-open="niggle">+ ${t("Pain or niggle")}</button>
     </div>
-    ${noteFormHtml(choices, { activities: diary.events.filter((event) => event.local_date === today), key: variant })}
-    <form class="ql-form" data-form="niggle" hidden>
+    ${noteFormHtml(choices, { activities: diary.events.filter((event) => event.local_date === today), key: variant })}`}
+    ${only ? "" : `<form class="ql-form" data-form="niggle" hidden>
       <div class="settings-grid">
         <label>${t("Where")} <select class="btn" name="body_part" required><option value="">${t("Choose…")}</option>${choices.body_parts.map((p) => `<option value="${esc(p)}">${esc(PART_NAMES(p))}</option>`).join("")}</select></label>
         <label>${t("Side")} <select class="btn" name="side">${choices.sides.map((s) => `<option value="${esc(s)}"${s === "left" ? " selected" : ""}>${esc(t(s))}</option>`).join("")}</select></label>
@@ -113,8 +114,8 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
       ${patternFieldsHtml(choices)}
       <input class="btn wide" name="note" maxlength="2000" placeholder="${esc(t("Optional: what happened, what makes it worse"))}">
       <div class="settings-save"><button class="btn primary" type="submit">${t("Log niggle")}</button><span class="sub" data-status></span></div>
-    </form>
-    ${dashboard ? "" : `<p class="sub">${esc(t(diary.note || ""))}</p>`}`;
+    </form>`}
+    ${dashboard || only ? "" : `<p class="sub">${esc(t(diary.note || ""))}</p>`}`;
   if (openForm) {
     const form = el.querySelector(`[data-form="${openForm === "note-pain" ? "note" : openForm}"]`);
     if (form) {
@@ -178,7 +179,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
   bindNoteForm(el.querySelector('[data-form="note"]'), {
     onSaved: (message) => refresh(message),
   });
-  el.querySelector('[data-form="niggle"]').addEventListener("submit", async (event) => {
+  el.querySelector('[data-form="niggle"]')?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.target;
     const field = (name) => form.querySelector(`[name=${name}]`);

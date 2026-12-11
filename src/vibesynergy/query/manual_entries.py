@@ -1,0 +1,241 @@
+"""What the athlete types in by hand: a weigh-in, a blood pressure reading or a done activity.
+
+Quick add (the + in the portal's header) is the way in. An entry is stored like any source's
+data, in the canonical tables with the source ``manual`` (a raw item records the payload), so
+every page and tool that reads the body, blood pressure or the activities sees it. Garmin or
+Withings deliver the same day too: for the day's body and blood pressure value the athlete's
+own entry wins (``derive.unify``), for an activity the device's recording wins when both exist.
+
+Every entry has an id (``manual-<random>``) and can be removed again (``remove``), which is
+the undo of the portal. Nothing is computed here but the local time; the loads and zones of an
+activity come from the same code as for any other.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import Engine, delete, select
+
+from vibesynergy.core.ids import new_id
+from vibesynergy.model import Activity, BodyMeasurement, DailyMetric, Record
+from vibesynergy.normalize.normaliser import write_records
+from vibesynergy.query import best_source, item_sports
+from vibesynergy.store.schema import (
+    activity,
+    body_measurement,
+    daily_metric,
+)
+
+SOURCE = "manual"
+DATASET = "entry"
+PREFIX = "manual-"
+WEIGHT_KG = (20.0, 400.0)
+SYSTOLIC = (50, 300)
+DIASTOLIC = (30, 200)
+PULSE = (20, 250)
+MAX_MINUTES = 24 * 60
+MAX_KM = 2000.0
+
+
+def _moment(settings: Any, day: str, clock: str | None) -> tuple[datetime, date, int]:
+    """The UTC moment, the local date and the UTC offset (seconds) of a local day and time."""
+    try:
+        local_day = date.fromisoformat(day)
+    except ValueError as exc:
+        raise ValueError(f"not a date: {day!r} (use YYYY-MM-DD)") from exc
+    hour, minute = 12, 0
+    if clock:
+        try:
+            hour, minute = (int(x) for x in clock.split(":")[:2])
+            local = datetime(local_day.year, local_day.month, local_day.day, hour, minute)
+        except ValueError as exc:
+            raise ValueError(f"not a time: {clock!r} (use HH:MM)") from exc
+    else:
+        local = datetime(local_day.year, local_day.month, local_day.day, hour, minute)
+    aware = local.replace(tzinfo=ZoneInfo(settings.timezone))
+    offset = aware.utcoffset()
+    return aware.astimezone(UTC), local_day, int(offset.total_seconds()) if offset else 0
+
+
+def _number(value: Any, name: str, low: float, high: float) -> float:
+    try:
+        number = float(str(value).replace(",", "."))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} is not a number") from exc
+    if not low <= number <= high:
+        raise ValueError(f"{name} must be between {low:g} and {high:g}")
+    return number
+
+
+def _new_id() -> str:
+    return new_id("manual").replace("_", "-", 1)
+
+
+def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: list[Record]):
+    stored = rt.raw.put(
+        source=SOURCE,
+        dataset=DATASET,
+        item_key=entry_id,
+        payload=json.dumps({"kind": kind, **payload}, sort_keys=True).encode(),
+        content_type="application/json",
+    )
+    rt.raw.mark_normalised(stored.id)  # nothing maps it again: the records are written here
+    with rt.engine.begin() as conn:
+        write_records(conn, records, source=SOURCE, raw_item_id=stored.id)
+    best_source.rebuild(rt.engine, rt.settings)
+
+
+def add_weight(rt: Any, *, day: str, clock: str | None, kg: Any) -> dict[str, Any]:
+    """A weigh-in of ``kg`` on a local day (``clock`` HH:MM; midday when left out)."""
+    value = _number(kg, "weight", *WEIGHT_KG)
+    when, local_day, _ = _moment(rt.settings, day, clock)
+    entry_id = _new_id()
+    extra = {"manual": True, "local_date": local_day.isoformat()}
+    records: list[Record] = [
+        BodyMeasurement(entry_id, when, "body.weight", value, "kg", extra),
+        DailyMetric(local_day, "body.weight", value, "kg"),
+    ]
+    _store(rt, entry_id, "weight", {"date": day, "time": clock, "kg": value}, records)
+    return {"id": entry_id, "kind": "weight", "date": local_day.isoformat(), "kg": value}
+
+
+def add_blood_pressure(
+    rt: Any, *, day: str, clock: str | None, systolic: Any, diastolic: Any, pulse: Any = None
+) -> dict[str, Any]:
+    """A blood pressure reading (mmHg) with an optional pulse (bpm)."""
+    sys_value = _number(systolic, "systolic", *SYSTOLIC)
+    dia_value = _number(diastolic, "diastolic", *DIASTOLIC)
+    if sys_value <= dia_value:
+        raise ValueError("systolic must be higher than diastolic")
+    when, local_day, _ = _moment(rt.settings, day, clock)
+    entry_id = _new_id()
+    values = [("bp.systolic", sys_value, "mmHg"), ("bp.diastolic", dia_value, "mmHg")]
+    if pulse not in (None, ""):
+        values.append(("bp.pulse", _number(pulse, "pulse", *PULSE), "bpm"))
+    extra = {"manual": True, "local_date": local_day.isoformat()}
+    records: list[Record] = []
+    for metric, value, unit in values:
+        records.append(BodyMeasurement(entry_id, when, metric, value, unit, extra))
+        records.append(DailyMetric(local_day, metric, value, unit))
+    payload = {"date": day, "time": clock, **{m: v for m, v, _ in values}}
+    _store(rt, entry_id, "blood_pressure", payload, records)
+    return {
+        "id": entry_id,
+        "kind": "blood_pressure",
+        "date": local_day.isoformat(),
+        "systolic": sys_value,
+        "diastolic": dia_value,
+    }
+
+
+def add_activity(
+    rt: Any,
+    *,
+    day: str,
+    clock: str | None,
+    sport: str,
+    name: str,
+    minutes: Any,
+    distance_km: Any = None,
+) -> dict[str, Any]:
+    """A done activity: what it was (an ``item_sports`` sport), when and how long."""
+    if sport not in item_sports.SPORTS or sport == "multisport":
+        raise ValueError(f"unknown sport {sport!r}")
+    length = _number(minutes, "minutes", 1, MAX_MINUTES)
+    metres = (
+        _number(distance_km, "distance", 0, MAX_KM) * 1000
+        if distance_km not in (None, "")
+        else None
+    )
+    when, local_day, offset = _moment(rt.settings, day, clock)
+    if when > datetime.now(UTC):
+        raise ValueError("an activity cannot start in the future")
+    title = (name or "").strip()[:200] or None
+    entry_id = _new_id()
+    seconds = length * 60
+    record = Activity(
+        source_id=entry_id,
+        start_utc=when,
+        local_date=local_day,
+        sport=item_sports.plan_type(sport),
+        tz_offset_s=offset,
+        name=title,
+        elapsed_s=seconds,
+        moving_s=seconds,
+        distance_m=metres,
+        avg_speed=metres / seconds if metres else None,
+        extra={"manual": True, "item_sport": sport},
+    )
+    payload = {"date": day, "time": clock, "sport": sport, "minutes": length, "name": title}
+    _store(rt, entry_id, "activity", payload, [record])
+    return {"id": entry_id, "kind": "activity", "date": local_day.isoformat(), "sport": sport}
+
+
+def remove(rt: Any, entry_id: str) -> bool:
+    """Take a manual entry away again (the undo of quick add). The day's value goes back to
+    the day's last remaining manual reading, or to another source."""
+    if not entry_id.startswith(PREFIX):
+        raise ValueError("not a manual entry")
+    engine: Engine = rt.engine
+    with engine.begin() as conn:
+        rows = conn.execute(
+            select(body_measurement.c.metric, body_measurement.c.measured_at).where(
+                body_measurement.c.source == SOURCE, body_measurement.c.source_id == entry_id
+            )
+        ).all()
+        found = bool(rows) or bool(
+            conn.execute(
+                select(activity.c.source_id).where(
+                    activity.c.source == SOURCE, activity.c.source_id == entry_id
+                )
+            ).first()
+        )
+        if not found:
+            return False
+        conn.execute(
+            delete(body_measurement).where(
+                body_measurement.c.source == SOURCE, body_measurement.c.source_id == entry_id
+            )
+        )
+        conn.execute(
+            delete(activity).where(activity.c.source == SOURCE, activity.c.source_id == entry_id)
+        )
+        _redo_daily(conn, {r.metric for r in rows})
+    best_source.rebuild(engine, rt.settings)
+    return True
+
+
+def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
+    """Rewrite the manual daily rows of ``metrics`` from the readings that remain: the day's
+    last reading. Rows of days without a manual reading are dropped."""
+    for metric in metrics:
+        conn.execute(
+            delete(daily_metric).where(
+                daily_metric.c.source == SOURCE, daily_metric.c.metric == metric
+            )
+        )
+        last: dict[date, Any] = {}
+        for row in conn.execute(
+            select(body_measurement)
+            .where(body_measurement.c.source == SOURCE, body_measurement.c.metric == metric)
+            .order_by(body_measurement.c.measured_at)
+        ):
+            last[date.fromisoformat(row.extra["local_date"])] = row
+        for day, row in last.items():
+            conn.execute(
+                daily_metric.insert().values(
+                    subject_id=row.subject_id,
+                    date=day,
+                    metric=metric,
+                    value=row.value,
+                    unit=row.unit,
+                    source=SOURCE,
+                    raw_item_id=row.raw_item_id,
+                    updated_at=row.updated_at,
+                )
+            )

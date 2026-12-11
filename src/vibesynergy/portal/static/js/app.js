@@ -755,8 +755,11 @@ async function refreshInboxCount() {
   }
 }
 
-// Quick add: check-in, note or pain from any page, in a dialog with the quick log.
+// Quick add: a short menu from any page (quick_add.js): a calendar item, a measurement, the
+// morning check-in, or a word to the AI coach. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");
+const chatButton = header.querySelector(".chat-open");
+const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
 header.querySelector(".quick-add")?.addEventListener("click", async () => {
   if (!quickDialog) return;
   const body = quickDialog.querySelector("[data-quick-body]");
@@ -764,10 +767,31 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
   quickDialog.showModal();
   try {
     const [{ mountQuickLog }, info] = await Promise.all([import("./quicklog.js"), meta()]);
-    const slot = document.createElement("div");
-    body.replaceChildren(slot);
-    await mountQuickLog(slot, info, () => !quickDialog.open, { variant: "page" });
-    if (!slot.isConnected) body.innerHTML = `<p>${esc(t("This shared view can't add to the diary."))}</p>`;
+    if (info.data.share) {
+      const slot = document.createElement("div");
+      body.replaceChildren(slot);
+      await mountQuickLog(slot, info, () => !quickDialog.open, { variant: "page" });
+      if (!slot.isConnected) body.innerHTML = `<p>${esc(t("This shared view can't add to the diary."))}</p>`;
+      return;
+    }
+    const { mountQuickAdd } = await import("./quick_add.js");
+    await mountQuickAdd(body, {
+      today: info.data.today,
+      opener: header.querySelector(".quick-add"),
+      close: () => quickDialog.close(),
+      openChat,
+      checkin: (slot) => mountQuickLog(slot, info, () => !quickDialog.open, { variant: "checkin" }),
+      itemSaved: (day) => {
+        // The calendar shows the new item, with its notice and Undo.
+        const next = new URLSearchParams(location.hash.split("?")[1] || "");
+        const onCalendar = location.hash.startsWith("#/schedule");
+        if (!onCalendar) location.hash = `#/schedule?view=month&date=${day}&changed=${Date.now()}`;
+        else {
+          next.set("changed", String(Date.now()));
+          location.hash = `#/schedule?${next}`;
+        }
+      },
+    });
   } catch (error) {
     body.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
   }
@@ -779,8 +803,6 @@ quickDialog?.addEventListener("close", () => {
 });
 
 // The chat with the AI coach (#382): one window over every page, from the header.
-const chatButton = header.querySelector(".chat-open");
-const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
 function chatWasOpen() {
   try {
     return sessionStorage.getItem("vibesynergy-chat-open") === "1";

@@ -76,9 +76,13 @@ def register(kit: PortalKit) -> None:
         chosen = {}
         for metric, found in present.items():
             order = best_source.source_order(settings, metric)
-            chosen[metric] = min(found, key=lambda s: order.index(s) if s in order else len(order))
+            # Readings typed in by hand (quick add) always show next to the device's.
+            devices = found - {"manual"} or found
+            chosen[metric] = min(
+                devices, key=lambda s: order.index(s) if s in order else len(order)
+            )
         data["measurements"] = [
-            r for r in data["measurements"] if r["source"] == chosen[r["metric"]]
+            r for r in data["measurements"] if r["source"] in (chosen[r["metric"]], "manual")
         ]
         latest = {}
         for m in ("body.weight", "body.fat_pct", "body.muscle_mass", "bp.systolic"):
