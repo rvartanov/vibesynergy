@@ -1336,6 +1336,17 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   A chat without messages opens with a short introduction (fixed text, not written by the
   AI coach, so also shown when the chat is off): grouped example questions that fill the
   message field when pressed, without sending and without replacing what you typed.
+- **Today's advice and your check-in in the chat** (#382): the advice card (start page and
+  Coach page) has a quiet **Talk it over** button, and a filled-in check-in has **Talk about
+  it with your AI coach**; both open the main chat with the function "Today's advice" active
+  and a first line in your name. Your AI coach answers in the chat, in the same short
+  written style as the advice (title, core, short blocks), and you reply in your own words
+  ("I only have 40 minutes", "my legs are heavy"). It asks only what it cannot work out, as
+  a small form under its answer (time today, how you feel; presets next to free text). When
+  today's session no longer fits, it changes it as your own request: the change shows under
+  the answer with Undo and a link to the plan. A complaint leads to coaching around it, not
+  to a blocked day. There is no result card: the answer is the result. The morning advice
+  itself is still written by the morning run; what you agreed goes into the coach memory.
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled

@@ -172,6 +172,16 @@ read_marker = "prompt=\"plan-chat\""
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-daily-chat"
+file = "coach-prompts/daily-chat.md"
+title = "Opdracht dagadvies en check-in in het gesprek met de AI-coach"
+topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-functie 'advies van vandaag en check-in in het gesprek' (coach_runner/functions.py): de opdracht waarmee de coach met de atleet over vandaag praat en de sessie zichtbaar aanpast."
+read_by = ["coach_runner/functions.py"]
+read_marker = "prompt=\"daily-chat\""
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

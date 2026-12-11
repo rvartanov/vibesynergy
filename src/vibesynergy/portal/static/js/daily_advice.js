@@ -9,6 +9,7 @@ import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { talkButtonHtml } from "./daily_chat.js";
 import { coachTextHtml } from "./rich_text.js";
 
 const COLOURS = { green: N("Green"), amber: N("Amber"), red: N("Red") };
@@ -292,13 +293,15 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
   const status = verdict || updated || updating || fallback || refresh
     ? `<p class="sub advice-status${fallback ? " advice-fallback" : ""}">${verdict ? `${verdict} · ` : ""}${updated}${updating}${fallback}${refresh ? refreshButtonHtml() : ""}</p>`
     : "";
+  // The advice goes on in the chat (#382): reply, or say what changed ("only 40 minutes").
+  const talk = `<p class="advice-talk" data-advice-talk>${talkButtonHtml("advice")}</p>`;
   // Per complaint (#328): what a complaint restricts and why, what stays fine, what must be
   // true to resume. From the rules, beside any advice: the AI coach cannot soften it.
   const lines = (advice.restrictions || []).flatMap((r) => r.lines || []);
   const restrictions = lines.length
     ? `<ul class="sub advice-restrictions" data-advice-restrictions>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
     : "";
-  return `${noColour}${coachTextHtml(advice.advice || "", { cls: "verdict-advice", card: "advice-rich", attrs: "data-dash-main" })}${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
+  return `${noColour}${coachTextHtml(advice.advice || "", { cls: "verdict-advice", card: "advice-rich", attrs: "data-dash-main" })}${restrictions}${status}${talk}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
 }
 
 export function refreshButtonHtml() {
