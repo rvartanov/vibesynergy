@@ -326,6 +326,9 @@ function autoRefreshPage() {
 }
 
 async function render() {
+  // A hash navigation can keep the previous page visible while this render awaits data.
+  // A heading (or networkidle from the previous navigation) does not mean it is ready.
+  delete view.dataset.renderedRoute;
   // Who is looking comes first: a share link changes where an old address leads.
   if (!sharedPages) {
     try {
@@ -337,6 +340,7 @@ async function render() {
   if (applyRedirects()) return render();
   let { name, args, query } = route();
   const id = ++renderId;
+  const renderingRoute = location.hash;
   await disposeCharts();
   try {
     const snapshot = await meta();
@@ -457,6 +461,11 @@ async function render() {
   }
   footer();
   alertBanner();
+  // Include the query string: Week, Month and Overview all have the same page name and
+  // heading, but different rows. Only the latest successful render can publish readiness.
+  if (rendered && id === renderId && location.hash === renderingRoute) {
+    view.dataset.renderedRoute = renderingRoute;
+  }
 }
 
 // Alerts routed to the portal: a banner under the header with what's open and the events of

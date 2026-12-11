@@ -29,6 +29,12 @@ missing from `.github/workflows/ci.yml` or from the commands above. They share
 `tests/browser_helpers.py`: Chrome, axe-core (cached under `~/.cache/vibesynergy-tests`) and
 throwaway servers on ports picked while the test runs, so two test runs can go side by side.
 
+For hash navigation, wait for `#view.dataset.renderedRoute === location.hash` before
+walking the new page's controls. The router publishes the full route after the page render
+and state restoration finish. A heading can still belong to the previous view, and
+`networkidle` does not reset on hash-only navigation. Use `layout_settled` before layout
+measurements, rather than a fixed sleep.
+
 Then the JavaScript checks: `node --check` on every module, `node --test tests/*.test.mjs`,
 `node tools/check_*.mjs` and `uv run python docs/design/check_design.py`. CI runs all of
 these (`check_zone_presentation.mjs` and `check_dashboard_refresh.mjs` inside `pytest`, the
