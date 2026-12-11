@@ -75,7 +75,9 @@ http://127.0.0.1:8447.
 - **Updating**: `vibesynergy update` (backup, update, database changes, restart), or
   **Update now** in Settings → System → About this version. While your AI coach is writing
   an answer or a report, `update` waits for it (up to 15 minutes; `--no-wait` stops at
-  once, `--force` updates anyway) and **Update now** asks you to try again later.
+  once, `--force` updates anyway) and **Update now** asks you to try again later. A job still
+  marked running by a worker on another machine (the database moved) blocks `update` until you
+  run `vibesynergy jobs release <id>`.
 
 ## C. From source (developers)
 
