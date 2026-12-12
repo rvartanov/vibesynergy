@@ -3,8 +3,8 @@
 Each source gets its own documents under ``<config dir>/secrets/<source>/``, readable only
 by the owner (files 0600, directories 0700). Documents are AES-256-GCM ``<name>.enc`` files.
 The per-installation key is read from the systemd credential ``vibesynergy-secrets-key``
-(``$CREDENTIALS_DIRECTORY``, ``LoadCredential=``) when the service has one, so it never sits next
-to the data or in its backups. Without that credential (development, local installs) it lives
+(``$CREDENTIALS_DIRECTORY``, ``LoadCredential=``) when the service has one.
+Without that credential it lives
 in ``<config dir>/keys/secrets.key`` (mode 0600 in a 0700 directory), apart from the documents.
 The credential is only read, never written back. Each document is bound to its source and name (as
 AAD), so files can't be swapped between slots.
@@ -26,9 +26,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
+import stat
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -46,48 +49,93 @@ class SecretError(Exception):
     """A stored secret can't be decrypted (wrong or missing key, damaged file)."""
 
 
-_warned_missing_credential = False
+@cache
+def _log_once(level: int, message: str) -> None:
+    log.log(level, message)
 
 
 def _credential_path() -> Path | None:
-    """The systemd credential file when ``$CREDENTIALS_DIRECTORY`` is set and holds it."""
     directory = os.environ.get("CREDENTIALS_DIRECTORY")
-    if not directory:
+    if directory is None:
         return None
-    path = Path(directory) / CREDENTIAL_NAME
-    if path.is_file():
-        return path
-    global _warned_missing_credential
-    if not _warned_missing_credential:
-        _warned_missing_credential = True
-        log.warning(
-            "CREDENTIALS_DIRECTORY is set but has no %s credential; using the key file",
-            CREDENTIAL_NAME,
-        )
-    return None
+    if not Path(directory).is_absolute():
+        _log_once(logging.WARNING, "Ignoring relative CREDENTIALS_DIRECTORY")
+        return None
+    return Path(directory) / CREDENTIAL_NAME
 
 
-def key_source() -> str:
-    """Where the key is read from: ``credential`` or ``file``. Never the key."""
-    return "credential" if _credential_path() is not None else "file"
-
-
-def _read_key(path: Path, label: str) -> bytes:
-    key = path.read_bytes()
-    if len(key) != 32:
+def _read_key(path: Path, *, credential: bool) -> bytes | None:
+    label = f"credential {CREDENTIAL_NAME}" if credential else f"file {path}"
+    flags = os.O_RDONLY | os.O_NONBLOCK
+    if credential:
+        flags |= os.O_NOFOLLOW
+    try:
+        try:
+            fd = os.open(path, flags)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb", buffering=0) as stream:
+            mode = os.fstat(stream.fileno()).st_mode
+            if not stat.S_ISREG(mode):
+                raise SecretError(f"the secrets key {label} must be a regular file")
+            key = stream.read(33)
+        if not credential:
+            if mode & 0o044:
+                _log_once(
+                    logging.WARNING, f"Restrict the key file: chmod 600 {shlex.quote(str(path))}"
+                )
+            if path.parent.stat().st_mode & 0o077:
+                _log_once(
+                    logging.WARNING,
+                    f"Restrict the key directory: chmod 700 {shlex.quote(str(path.parent))}",
+                )
+    except OSError as exc:
+        raise SecretError(f"cannot read the secrets key {label}: {exc.strerror}") from None
+    if len(key) != 32 or not key.strip() or not any(key):
         raise SecretError(f"the secrets key {label} is damaged")
     return key
 
 
-def _load_key(keys_dir: Path, create: bool) -> bytes | None:
-    credential = _credential_path()
-    if credential is not None:
-        return _read_key(credential, f"credential {CREDENTIAL_NAME}")
+def _first_encrypted(root: Path) -> Path | None:
+    def scan_error(exc: OSError) -> None:
+        if isinstance(exc, FileNotFoundError) and exc.filename == str(root):
+            return
+        raise SecretError(f"cannot inspect the secrets store: {exc.strerror}") from None
+
+    for directory, _, files in os.walk(root, onerror=scan_error):
+        for name in files:
+            if name.endswith(".enc"):
+                return Path(directory) / name
+    return None
+
+
+def _load_key(root: Path, *, create: bool) -> tuple[bytes, str]:
+    keys_dir = root.parent / "keys"
     path = keys_dir / KEY_FILE
-    if path.exists():
-        return _read_key(path, f"file {path}")
-    if not create:
-        return None
+    credential = _credential_path()
+    supplied = _read_key(credential, credential=True) if credential is not None else None
+    file_key = _read_key(path, credential=False)
+    if supplied is not None:
+        if file_key is not None:
+            if supplied != file_key:
+                raise SecretError(
+                    "the credential and the key file hold different keys; "
+                    "keep the one that opens your secrets"
+                )
+            _log_once(
+                logging.INFO, "The credential matches the key file; the key file can now be removed"
+            )
+        return supplied, f"credential ({CREDENTIAL_NAME})"
+    if credential is not None:
+        missing = f"CREDENTIALS_DIRECTORY has no {CREDENTIAL_NAME} credential"
+        _log_once(logging.WARNING, missing)
+        if file_key is None:
+            raise SecretError(f"{missing} and no key at {path}; restore the missing key")
+    source = f"file ({path})"
+    if file_key is not None:
+        return file_key, source
+    if not create or _first_encrypted(root) is not None:
+        raise SecretError(f"no key at {path}; restore the original key to open your secrets")
     keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(keys_dir, 0o700)
     key = os.urandom(32)
@@ -95,12 +143,43 @@ def _load_key(keys_dir: Path, create: bool) -> bytes | None:
         # O_EXCL: two processes creating the key at once must end up with the same one.
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
-        return _load_key(keys_dir, False)
+        return _load_key(root, create=False)
     with os.fdopen(fd, "wb") as fh:
         fh.write(key)
         fh.flush()
         os.fsync(fh.fileno())
-    return key
+    return key, source
+
+
+def _decrypt_document(key: bytes, source: str, where: str, blob: bytes) -> bytes:
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 28:
+        raise SecretError(
+            f"can't decrypt the stored {where} secret: the file is damaged (key source: {source})"
+        )
+    nonce, body = blob[4:16], blob[16:]
+    try:
+        return AESGCM(key).decrypt(nonce, body, where.encode())
+    except InvalidTag:
+        raise SecretError(
+            f"can't decrypt the stored {where} secret: it was written with another key "
+            f"than {source}, or the file was changed"
+        ) from None
+
+
+def key_source(root: Path, *, verify: bool = False) -> str:
+    """Load the selected key and optionally authenticate one stored document."""
+    key, source = _load_key(root, create=False)
+    if verify:
+        document = _first_encrypted(root)
+        if document is None:
+            raise SecretError("no encrypted document to verify")
+        _decrypt_document(
+            key,
+            source,
+            document.relative_to(root).with_suffix("").as_posix(),
+            document.read_bytes(),
+        )
+    return source
 
 
 @dataclass(frozen=True)
@@ -117,30 +196,12 @@ class SecretStore:
         # ``encrypted=False`` only exists so tests can write legacy plaintext documents.
         self._dir = root / source_id
         self._source = source_id
-        self._keys = root.parent / "keys"
+        self._root = root
         self._encrypted = encrypted
 
-    def _aad(self, name: str) -> bytes:
-        return f"{self._source}/{name}".encode()
-
     def _decrypt(self, name: str, blob: bytes) -> Any:
-        key = _load_key(self._keys, create=False)
-        where = f"{self._source}/{name}"
-        if key is None:
-            raise SecretError(
-                f"can't decrypt the stored {where} secret: no key at {self._keys / KEY_FILE} "
-                "(restore keys/ together with secrets/, or connect the account again)"
-            )
-        if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 28:
-            raise SecretError(f"can't decrypt the stored {where} secret: the file is damaged")
-        nonce, body = blob[4:16], blob[16:]
-        try:
-            return json.loads(AESGCM(key).decrypt(nonce, body, self._aad(name)))
-        except InvalidTag:
-            raise SecretError(
-                f"can't decrypt the stored {where} secret: it was written with another key "
-                f"than {self._keys / KEY_FILE}, or the file was changed"
-            ) from None
+        key, source = _load_key(self._root, create=False)
+        return json.loads(_decrypt_document(key, source, f"{self._source}/{name}", blob))
 
     def _plaintext_wins(self, name: str) -> bool:
         """A ``.json`` document exists and is newer than its ``.enc`` (if any)."""
@@ -216,12 +277,14 @@ class SecretStore:
     def _write(self, name: str, value: Any, *, encrypted: bool) -> None:
         """Write one document atomically (temp file, fsync, rename, fsync the directory)."""
         if encrypted:
-            key = _load_key(self._keys, create=True)
+            key, _ = _load_key(self._root, create=True)
             nonce = os.urandom(12)
             data = (
                 MAGIC
                 + nonce
-                + AESGCM(key).encrypt(nonce, json.dumps(value).encode(), self._aad(name))
+                + AESGCM(key).encrypt(
+                    nonce, json.dumps(value).encode(), f"{self._source}/{name}".encode()
+                )
             )
             path = self._dir / f"{name}.enc"
         else:

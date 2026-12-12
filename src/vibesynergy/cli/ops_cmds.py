@@ -155,18 +155,22 @@ def check_urls(
 
 
 @secrets_app.command("key-source")
-def secrets_key_source(config: ConfigOpt = None) -> None:
-    """Where the secrets key is read from: "credential" (systemd) or "file". Never the key."""
-    from vibesynergy.core.secrets import CREDENTIAL_NAME, KEY_FILE, key_source
+def secrets_key_source(
+    config: ConfigOpt = None,
+    verify: Annotated[
+        bool, typer.Option(help="Authenticate one existing encrypted document.")
+    ] = False,
+) -> None:
+    """Show the secrets key source for the calling process's environment."""
+    from vibesynergy.core.secrets import SecretError, key_source
 
     try:
         settings = load_settings(config)
     except ConfigError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    source = key_source()
-    where = (
-        CREDENTIAL_NAME
-        if source == "credential"
-        else str(settings.secrets_dir.parent / "keys" / KEY_FILE)
-    )
-    console.print(f"{source} ({escape(where)})", highlight=False)
+    try:
+        source = key_source(settings.secrets_dir, verify=verify)
+    except (SecretError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(source)
