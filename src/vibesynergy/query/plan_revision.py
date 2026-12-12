@@ -681,8 +681,9 @@ def apply(
 # --- reading, undo and comments ------------------------------------------------------------------
 
 
-def _row(conn: Any, row: Any, *, full: bool) -> dict[str, Any]:
+def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[str, Any]:
     data = dict(row)
+    data["undo"] = undo_check(conn, row, today or utc_now().date())
     for key in ("created_at", "reverted_at"):
         data[key] = data[key].isoformat() if data.get(key) else None
     data["weeks"] = week_summary(data["changes"])
@@ -720,13 +721,15 @@ def entry(revision: dict[str, Any]) -> dict[str, Any]:
         reason=revision.get("reason") or "",
         cause={**(revision.get("cause") or {}), "flags": revision.get("flags") or []},
         diff={"kind": "weeks", "weeks": revision.get("weeks") or []},
-        undo=undo,
+        undo=revision.get("undo", undo),
         comments=revision.get("comments") or [],
         link=revision_link(revision["id"]),
     )
 
 
-def get(engine: Engine, revision_id: int, *, full: bool = True) -> dict[str, Any]:
+def get(
+    engine: Engine, revision_id: int, *, full: bool = True, today: date | None = None
+) -> dict[str, Any]:
     """One revision: cause, reason, flags, per-week summary, every change and comments."""
     with engine.connect() as conn:
         row = (
@@ -736,10 +739,12 @@ def get(engine: Engine, revision_id: int, *, full: bool = True) -> dict[str, Any
         )
         if row is None:
             raise LookupError(f"no plan revision {revision_id}")
-        return _row(conn, row, full=full)
+        return _row(conn, row, full=full, today=today)
 
 
-def latest(engine: Engine, limit: int = 10, plan_id: str | None = None) -> list[dict[str, Any]]:
+def latest(
+    engine: Engine, limit: int = 10, plan_id: str | None = None, *, today: date | None = None
+) -> list[dict[str, Any]]:
     """The newest revisions of the plan, newest first, with per-week summary and comments
     (without every item's full before and after: ``get`` has those)."""
     plan_id = plan_id or plan_model.current_plan_id(engine)
@@ -754,7 +759,7 @@ def latest(engine: Engine, limit: int = 10, plan_id: str | None = None) -> list[
                 .limit(max(1, min(int(limit), 50)))
             ).mappings()
         )
-        return [_row(conn, r, full=False) for r in rows]
+        return [_row(conn, r, full=False, today=today) for r in rows]
 
 
 def _current(conn: Any, plan_id: str, kind: str, item: dict[str, Any]) -> Any:
@@ -788,6 +793,32 @@ def _current(conn: Any, plan_id: str, kind: str, item: dict[str, Any]) -> Any:
     return _session_state(row)
 
 
+def _kept_reason(
+    conn: Any, plan_id: str, kind: str, item: dict[str, Any], today: date
+) -> str | None:
+    """The same eligibility for the revision log and the actual undo."""
+    if _current(conn, plan_id, kind, item) != item["after"]:
+        return "changed since"
+    if kind == "weeks" and date.fromisoformat(item["monday"]) + timedelta(6) < today:
+        return "past"
+    if kind == "sessions":
+        days = [s["date"] for s in (item["before"], item["after"]) if s]
+        if any(date.fromisoformat(d) <= today for d in days):
+            return "past"
+    return None
+
+
+def undo_check(conn: Any, revision: Any, today: date) -> dict[str, Any]:
+    """Whether any part of this revision can still be undone."""
+    if revision["status"] != APPLIED:
+        return {"available": False, "why": revision["status"]}
+    for kind in ("weeks", "targets", "sessions"):
+        for item in revision["changes"][kind]:
+            if _kept_reason(conn, revision["plan_id"], kind, item, today) is None:
+                return {"available": True}
+    return {"available": False, "why": "past_or_changed"}
+
+
 def revert(
     engine: Engine,
     revision_id: int,
@@ -819,17 +850,10 @@ def revert(
     with engine.begin() as conn:
         for kind in ("weeks", "targets", "sessions"):
             for item in changes[kind]:
-                if _current(conn, plan_id, kind, item) != item["after"]:
-                    kept.append({"kind": kind, **_label(kind, item), "why": "changed since"})
+                kept_reason = _kept_reason(conn, plan_id, kind, item, today)
+                if kept_reason:
+                    kept.append({"kind": kind, **_label(kind, item), "why": kept_reason})
                     continue
-                if kind == "weeks" and date.fromisoformat(item["monday"]) + timedelta(6) < today:
-                    kept.append({"kind": kind, **_label(kind, item), "why": "past"})
-                    continue
-                if kind == "sessions":
-                    days = [s["date"] for s in (item["before"], item["after"]) if s]
-                    if any(date.fromisoformat(d) <= today for d in days):
-                        kept.append({"kind": kind, **_label(kind, item), "why": "past"})
-                        continue
                 restored[kind].append({**item, "before": item["after"], "after": item["before"]})
         counts = {k: len(v) for k, v in restored.items()}
         if not any(counts.values()):

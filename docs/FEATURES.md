@@ -417,7 +417,9 @@ Details: [SOURCES.md](SOURCES.md).
   and a laptop on the month (#247). The day you pick shows the weather (°C/°F, wind in km/h,
   m/s, knots or Beaufort, and where), what was done and what is planned (a tap on a planned
   session opens it in the item sheet), and what was skipped, with Put back (#330: back exactly as it was; a past day, or a session
-  changed or replaced since, says why not); its measurements are on Today ("Open the day").
+  changed or replaced since, says why not). A session taken out by a plan change links to
+  that change, with its reason, what changed and Undo; when Undo is unavailable it is greyed
+  out with its reason (#557). Its measurements are on Today ("Open the day").
   Every planned session of the season shows; one after the plan horizon is marked "planned,
   can still change" (#229). **Overview** (`#/schedule?view=month&list=1`, #424) shows the
   same span as one list by day: Month + Overview is the whole month, Week + Overview that

@@ -1031,10 +1031,14 @@ def skipped_sessions(
     """The skipped sessions between ``start`` and ``end`` of the plan VibeSynergy leads,
     for the portal's day and week views (#330): what was planned, who skipped it and
     whether it can be put back (``put_back``: ``available`` and, when not, ``why``, a
-    ``PUT_BACK_WHY`` code)."""
+    ``PUT_BACK_WHY`` code). Revision removals also carry ``revision`` with its id and
+    undo availability, using the revision log's rules."""
     plan_id = plan_id or leading_plan(engine)
     if not plan_id:
         return []
+    from vibesynergy.query import plan_revision as revisions
+    from vibesynergy.store.schema import plan_revision
+
     out = []
     with engine.connect() as conn:
         rows = conn.execute(
@@ -1049,6 +1053,26 @@ def skipped_sessions(
         for found in rows:
             row = dict(found)
             skip, why = put_back_check(conn, plan_id, row, today)
+            put_back: dict[str, Any] = {"available": why is None, "why": why}
+            summary = (skip or {}).get("summary")
+            summary = summary if isinstance(summary, dict) else {}
+            revision_id = summary.get("revision") or summary.get("revert")
+            if isinstance(revision_id, int):
+                revision = (
+                    conn.execute(
+                        select(plan_revision).where(
+                            plan_revision.c.id == revision_id,
+                            plan_revision.c.plan_id == plan_id,
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
+                if revision is not None:
+                    put_back["revision"] = {
+                        "id": revision_id,
+                        "undo": revisions.undo_check(conn, revision, today),
+                    }
             seconds, metres = row["duration_s"], row["distance_m"]
             if seconds is None and metres is None:
                 seconds, metres = workout_model.planned_totals(
@@ -1065,7 +1089,7 @@ def skipped_sessions(
                     "distance_m": metres,
                     "description": session_text(row),
                     "skipped_by": skip["author"] if skip else None,
-                    "put_back": {"available": why is None, "why": why},
+                    "put_back": put_back,
                 }
             )
     return out

@@ -4,13 +4,14 @@
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, number } from "./format.js";
 import { N, t } from "./i18n.js";
+import { revisionHref } from "./revision_status.js";
 import { sportIcon, sportKey } from "./symbols.js";
 
 // Why a skipped session cannot be put back (plan_model.PUT_BACK_WHY), one line each.
 const PUT_BACK_WHY = {
   past: N("The day is past: a session on a past day cannot be put back."),
   changed: N("The session changed after the skip, so it cannot be put back as it was."),
-  revision: N("A plan revision took this session out: undo that revision instead."),
+  revision: N("A plan change took this session out."),
   replaced: N("Another session took its place on that day after the skip."),
 };
 
@@ -21,7 +22,10 @@ const PUT_BACK_WHY = {
 export function skippedHtml(item, { editable = true } = {}) {
   const facts = [isNum(item.duration_s) && item.duration_s > 0 ? hoursMinutes(item.duration_s) : "", isNum(item.distance_m) && item.distance_m > 0 ? `${number(item.distance_m / 1000, 1)} km` : ""].filter(Boolean).join(" · ");
   const why = item.put_back?.why;
+  const revision = item.put_back?.revision;
+  const revisionNote = revision ? `<p class="sub">${esc(t(PUT_BACK_WHY.revision))} <a href="${esc(revisionHref(revision.id))}">${esc(t("See that change"))}</a></p>` : "";
   const action = !editable ? ""
+    : revision ? revisionNote
     : item.put_back?.available
       ? `<div class="filters"><button class="btn" type="button" data-put-back="${esc(item.session_id)}">${esc(t("Put back"))}</button></div><p class="sub" role="status" data-edit-status></p>`
       : why ? `<p class="sub">${esc(t(PUT_BACK_WHY[why] || PUT_BACK_WHY.changed))}</p>` : "";
