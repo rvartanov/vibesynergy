@@ -14,6 +14,14 @@ EMAIL = "athlete@example.com"
 GOOD = "lange-zin-met-fietsen-2027"
 
 
+@pytest.fixture(autouse=True)
+def frozen_auth_clock(monkeypatch):
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(auth.time, "time", lambda: 1_800_000_000.0)
+    monkeypatch.setattr(auth, "utc_now", lambda: datetime.fromtimestamp(1_800_000_000, UTC))
+
+
 @pytest.fixture
 def acc(runtime):
     return auth.create_account(runtime.engine, EMAIL)
@@ -122,11 +130,11 @@ def test_mailed_code_as_second_factor(runtime, acc, monkeypatch):
 
     monkeypatch.setattr(mailer, "configured", lambda settings: True)
     auth.set_mail_mfa(runtime.engine, runtime.settings, acc["id"], True)
-    code = auth.issue_token(runtime.engine, acc["id"], "mfa_mail", auth.CODE_TTL)
+    code = auth.issue_token(runtime.engine, acc["id"], auth.mfa_mail_purpose("s1"), auth.CODE_TTL)
     assert len(code) == 6 and code.isdigit()
     assert not auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], "999999x")
-    assert auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code)
-    assert not auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code)
+    assert auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code, "s1")
+    assert not auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code, "s1")
 
 
 def test_sessions_hashed_idle_and_log_out_everywhere(runtime, acc):
@@ -184,3 +192,80 @@ def test_the_brake_after_repeated_failures(runtime, acc):
     assert auth.locked(runtime.engine, EMAIL, "9.9.9.9")  # the address is locked
     assert auth.locked(runtime.engine, EMAIL.upper(), "9.9.9.9")
     assert not auth.locked(runtime.engine, "else@example.com", "9.9.9.9")
+
+
+@pytest.mark.parametrize("change", ["cancel", "replace", "off", "expire", "confirm"])
+def test_totp_confirm_rechecks_setup_after_waiting_for_lock(runtime, acc, monkeypatch, change):
+    from contextlib import contextmanager
+
+    from vibesynergy.core.secrets import SecretStore
+
+    settings = runtime.settings
+    secret = auth.start_totp(settings, "s1")
+    code = auth._totp(secret, int(auth.time.time() // 30))
+    original_lock = SecretStore.lock
+    waiting = True
+    locked = False
+    original_set = SecretStore.set
+
+    def checked_set(self, name, value):
+        if name == auth.SECRET_DOC:
+            assert locked, "TOTP mutations must hold the setup lock"
+        return original_set(self, name, value)
+
+    @contextmanager
+    def intervening_lock(self, name):
+        nonlocal waiting, locked
+        if waiting:
+            waiting = False
+            # Another request finishes before this confirmation acquires the lock.
+            if change == "cancel":
+                auth.cancel_totp(settings, "s1")
+            elif change == "replace":
+                auth.start_totp(settings, "s2")
+            elif change == "off":
+                auth.disable_totp(runtime.engine, settings, acc["id"])
+            elif change == "expire":
+                monkeypatch.setattr(auth.time, "time", lambda: 1_800_000_000.0 + 31 * 60)
+            else:
+                auth.confirm_totp(runtime.engine, settings, acc["id"], code, "s1")
+        with original_lock(self, name):
+            locked = True
+            try:
+                yield
+            finally:
+                locked = False
+
+    monkeypatch.setattr(SecretStore, "lock", intervening_lock)
+    monkeypatch.setattr(SecretStore, "set", checked_set)
+    with pytest.raises(auth.AuthError, match="Start setting up"):
+        auth.confirm_totp(runtime.engine, settings, acc["id"], code, "s1")
+    assert not waiting
+    assert bool(auth.account(runtime.engine)["mfa_totp"]) == (change == "confirm")
+    if change == "replace":
+        assert auth.pending_totp(settings, "s2") is not None
+
+
+def test_scoped_mail_codes_can_coincide_and_are_spent_atomically(runtime, acc, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    auth._set_mfa(runtime.engine, acc["id"], mail=True)
+    monkeypatch.setattr(auth.secrets, "choice", lambda alphabet: "4")
+    for session_id in ("s1", "s2"):
+        code = auth.issue_token(
+            runtime.engine, acc["id"], auth.mfa_mail_purpose(session_id), auth.CODE_TTL
+        )
+        assert code == "444444"
+    assert not auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code)
+    assert not auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code, "s3")
+    start = Barrier(2)
+
+    def consume():
+        start.wait(timeout=5)
+        return auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code, "s1")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(consume) for _ in range(2)]
+        assert sorted(f.result(timeout=10) for f in futures) == [False, True]
+    assert auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], code, "s2")

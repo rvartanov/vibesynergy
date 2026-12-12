@@ -8,6 +8,7 @@ or not.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -132,12 +133,13 @@ def _base_url(rt, request: Request) -> str:
 def _mail(rt, to: str, subject: str, body: str) -> bool:
     from vibesynergy import mailer
 
-    if not mailer.configured(rt.settings):
-        return False
     try:
+        if not mailer.configured(rt.settings):
+            return False
         mailer.send(rt.settings, to, subject, body)
         return True
-    except mailer.MailError:
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Auth mail failed: %s", type(exc).__name__)
         return False
 
 
@@ -357,7 +359,7 @@ def start_session(
         # The app is asked for first; the mail code goes out only when it is the one to
         # use (or when asked for, /auth/mfa/send).
         if auth.default_method(acc) == "mail":
-            send_mfa_mail(rt, request, acc)
+            send_mfa_mail(rt, request, acc, auth._hash(token))
         return Step("mfa", token, auth.default_method(acc), tuple(auth.methods(acc)))
     if pending_token is not None:
         auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
@@ -370,9 +372,12 @@ def start_session(
     return Step("password" if not acc["password_hash"] else "done", token)
 
 
-def send_mfa_mail(rt, request: Request, acc: dict[str, Any]) -> None:
-    code = auth.issue_token(rt.engine, acc["id"], "mfa_mail", auth.CODE_TTL)
+def send_mfa_mail(rt, request: Request, acc: dict[str, Any], session_id: str) -> bool:
+    if not auth.mail_allowed(rt.engine, "code", _client(request, rt)):
+        return False
+    code = auth.issue_token(rt.engine, acc["id"], auth.mfa_mail_purpose(session_id), auth.CODE_TTL)
     _send(rt, request, "code", acc["email"], code=code)
+    return True
 
 
 def check_login(rt, request: Request, email: str, password: str) -> int | Refusal:
@@ -408,7 +413,7 @@ def check_code(rt, request: Request, pending_token: str | None, code: str) -> in
     client = _client(request, rt)
     if reason := auth.lock_reason(engine, acc["email"], client):
         return Refusal(_LOCKED[reason], 429)
-    ok = auth.check_second_factor(engine, rt.settings, acc["id"], code)
+    ok = auth.check_second_factor(engine, rt.settings, acc["id"], code, current.id)
     auth.note_attempt(engine, acc["email"], client, ok)
     if not ok:
         audit_event(rt, "auth.mfa", request, "refused")
@@ -524,9 +529,8 @@ def build_auth_router(rt) -> APIRouter:
         acc = auth.account(engine)
         if current is None or current.mfa_ok or acc is None or not acc["mfa_mail"]:
             return JSONResponse({"error": "The login has expired. Start again."}, 401)
-        if not auth.mail_allowed(engine, "code", _client(request, rt)):
+        if not send_mfa_mail(rt, request, acc, current.id):
             return JSONResponse({"error": "Too many mails. Try again in a little while."}, 429)
-        send_mfa_mail(rt, request, acc)
         audit("auth.mfa.mail.sent", request)
         return JSONResponse({"sent": True})
 
@@ -654,8 +658,8 @@ def build_auth_router(rt) -> APIRouter:
 
     @router.post("/auth/totp/cancel")
     def totp_cancel(request: Request) -> dict[str, Any]:
-        me(request)
-        auth.cancel_totp(rt.settings)
+        _, current = me(request)
+        auth.cancel_totp(rt.settings, current.id)
         return {"ok": True}
 
     @router.post("/auth/totp/confirm")

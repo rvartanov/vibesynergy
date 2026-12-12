@@ -299,6 +299,16 @@ def finish_reset(engine: Engine, settings: Any, pending_token: str) -> None:
 # --- one-time tokens -------------------------------------------------------------------------
 
 
+def mfa_mail_purpose(session_id: str) -> str:
+    """Keep resends and consumption within one pending sign-in attempt."""
+    return f"mfa_mail:{_hash(session_id)}"
+
+
+def _token_hash(token: str, purpose: str) -> str:
+    # Six-digit codes can coincide across sessions; they must still be separate rows.
+    return _hash(f"{purpose}:{token}" if purpose.startswith("mfa_mail:") else token)
+
+
 def issue_token(engine: Engine, account_id: int, purpose: str, ttl: timedelta) -> str:
     """A new link or code. An earlier unused code or setup link stops working; earlier login
     and reset links stay good until they expire, so a stranger asking for a link cannot
@@ -306,7 +316,7 @@ def issue_token(engine: Engine, account_id: int, purpose: str, ttl: timedelta) -
     ``mail_allowed``)."""
     token = (
         "".join(secrets.choice("0123456789") for _ in range(6))
-        if purpose == "mfa_mail"
+        if purpose == "mfa_mail" or purpose.startswith("mfa_mail:")
         else _token()
     )
     now = utc_now()
@@ -319,7 +329,7 @@ def issue_token(engine: Engine, account_id: int, purpose: str, ttl: timedelta) -
         conn.execute(delete(auth_token).where(*stale))
         conn.execute(
             insert(auth_token).values(
-                hash=_hash(token),
+                hash=_token_hash(token, purpose),
                 account_id=account_id,
                 purpose=purpose,
                 created_at=now,
@@ -336,7 +346,8 @@ def use_token(engine: Engine, token: str, purpose: str) -> int | None:
         row = (
             conn.execute(
                 select(auth_token).where(
-                    auth_token.c.hash == _hash(token or ""), auth_token.c.purpose == purpose
+                    auth_token.c.hash == _token_hash(token or "", purpose),
+                    auth_token.c.purpose == purpose,
                 )
             )
             .mappings()
@@ -680,11 +691,13 @@ def start_totp(settings: Any, session_id: str, now: float | None = None) -> str:
         return doc["pending"]
 
 
-def cancel_totp(settings: Any) -> None:
-    """Drop a pending authenticator setup (an active one is left alone)."""
+def cancel_totp(settings: Any, session_id: str) -> None:
+    """Drop only this session's pending setup (an active one is left alone)."""
     store = _store(settings)
     with store.lock(SECRET_DOC):
         doc = dict(store.get(SECRET_DOC) or {})
+        if doc.get("pending_session") != session_id:
+            return
         for key in ("pending", "pending_at", "pending_session"):
             doc.pop(key, None)
         store.set(SECRET_DOC, doc)
@@ -699,26 +712,30 @@ def confirm_totp(
     now: float | None = None,
 ) -> list[str]:
     """The app works: TOTP is on. Returns fresh backup codes (shown once)."""
-    found = pending_totp(settings, session_id, now)
-    if not found:
-        raise AuthError("Start setting up the app first.")
-    pending = found["secret"]
-    counter = totp_check(pending, code)
-    if counter is None:
-        raise AuthError("That code is not right. Check the time on your phone and try again.")
-    codes = [secrets.token_hex(4) + "-" + secrets.token_hex(4) for _ in range(BACKUP_CODES)]
-    _store(settings).set(
-        SECRET_DOC,
-        {"secret": pending, "last": counter, "backup": [_hash(c) for c in codes]},
-    )
-    _set_mfa(engine, account_id, totp=True)
-    return codes
+    store = _store(settings)
+    with store.lock(SECRET_DOC):
+        found = pending_totp(settings, session_id, now)
+        if not found:
+            raise AuthError("Start setting up the app first.")
+        pending = found["secret"]
+        counter = totp_check(pending, code, now=now)
+        if counter is None:
+            raise AuthError("That code is not right. Check the time on your phone and try again.")
+        codes = [secrets.token_hex(4) + "-" + secrets.token_hex(4) for _ in range(BACKUP_CODES)]
+        store.set(
+            SECRET_DOC,
+            {"secret": pending, "last": counter, "backup": [_hash(c) for c in codes]},
+        )
+        _set_mfa(engine, account_id, totp=True)
+        return codes
 
 
 def disable_totp(engine: Engine, settings: Any, account_id: int) -> None:
     """The authenticator app off: its secret and backup codes are gone."""
-    _store(settings).set(SECRET_DOC, {})
-    _set_mfa(engine, account_id, totp=False)
+    store = _store(settings)
+    with store.lock(SECRET_DOC):
+        store.set(SECRET_DOC, {})
+        _set_mfa(engine, account_id, totp=False)
 
 
 def set_mail_mfa(engine: Engine, settings: Any, account_id: int, on: bool) -> None:
@@ -733,8 +750,10 @@ def set_mail_mfa(engine: Engine, settings: Any, account_id: int, on: bool) -> No
 
 def reset_mfa(engine: Engine, settings: Any, account_id: int) -> None:
     """Every second-step method off (the command line's lost-device reset)."""
-    _store(settings).set(SECRET_DOC, {})
-    _set_mfa(engine, account_id, totp=False, mail=False)
+    store = _store(settings)
+    with store.lock(SECRET_DOC):
+        store.set(SECRET_DOC, {})
+        _set_mfa(engine, account_id, totp=False, mail=False)
 
 
 def _set_mfa(
@@ -749,7 +768,9 @@ def _set_mfa(
         conn.execute(update(auth_account).where(auth_account.c.id == account_id).values(**values))
 
 
-def check_second_factor(engine: Engine, settings: Any, account_id: int, code: str) -> bool:
+def check_second_factor(
+    engine: Engine, settings: Any, account_id: int, code: str, session_id: str | None = None
+) -> bool:
     """A TOTP code, a backup code (spent), or the code that was mailed: any method that is on."""
     acc = account(engine)
     if acc is None or acc["id"] != account_id:
@@ -758,8 +779,10 @@ def check_second_factor(engine: Engine, settings: Any, account_id: int, code: st
         return True
     if acc["mfa_totp"] and _check_totp(settings, code):
         return True
-    return bool(acc["mfa_mail"]) and use_token(engine, (code or "").strip(), "mfa_mail") == (
-        account_id
+    return bool(
+        acc["mfa_mail"]
+        and session_id
+        and use_token(engine, (code or "").strip(), mfa_mail_purpose(session_id)) == account_id
     )
 
 

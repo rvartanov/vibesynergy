@@ -15,6 +15,14 @@ GOOD = "lange-zin-met-fietsen-2027"
 WRITE = {"x-vibesynergy": "portal"}
 
 
+@pytest.fixture(autouse=True)
+def frozen_auth_clock(monkeypatch):
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(auth.time, "time", lambda: 1_800_000_000.0)
+    monkeypatch.setattr(auth, "utc_now", lambda: datetime.fromtimestamp(1_800_000_000, UTC))
+
+
 @pytest.fixture
 def portal(runtime):
     return TestClient(create_portal_app(runtime), base_url="http://localhost")
@@ -347,7 +355,7 @@ def test_pending_setup_state_machine(runtime):
     # Another session's confirm is refused; a cancel clears it.
     with pytest.raises(auth.AuthError):
         auth.confirm_totp(runtime.engine, settings, acc["id"], "123456", "s2", t0 + 31 * 60)
-    auth.cancel_totp(settings)
+    auth.cancel_totp(settings, "s1")
     assert auth.pending_totp(settings, "s1", t0 + 31 * 60) is None
     # With the app on, a second setup is refused.
     now = time_now()
@@ -407,3 +415,89 @@ def test_update_now_needs_only_the_login(runtime, portal, monkeypatch):
     reply = portal.post("/api/settings/update", json={}, headers=WRITE)
     assert reply.status_code == 200 and started == [1]
     assert about.about(runtime)["confirm"] == "none"
+
+
+@pytest.mark.parametrize("entry", ["password", "oauth"])
+def test_automatic_mfa_mail_shares_resend_limit(runtime, portal, mail, entry):
+    from starlette.requests import Request
+
+    from vibesynergy.portal import auth_api
+
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    auth._set_mfa(runtime.engine, acc["id"], mail=True)
+    for _ in range(auth.MAX_MAILS_CLIENT + 1):
+        if entry == "password":
+            reply = portal.post(
+                "/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE
+            )
+            assert reply.status_code == 200
+            assert reply.json() == {"next": "mfa", "method": "mail", "methods": ["mail"]}
+        else:
+            # OAuth's approve handler calls this same helper after checking the password.
+            request = Request({"type": "http", "headers": [], "client": ("testclient", 0)})
+            step = auth_api.start_session(runtime, request, acc["id"])
+            assert step.next == "mfa"
+    assert len(mail) == auth.MAX_MAILS_CLIENT
+    if entry == "password":
+        reply = portal.post("/auth/mfa/send", headers=WRITE)
+        assert reply.status_code == 429
+        assert reply.json() == {"error": "Too many mails. Try again in a little while."}
+        assert len(mail) == auth.MAX_MAILS_CLIENT
+
+
+@pytest.mark.parametrize("failure_at", ["configured", "send"])
+def test_security_mail_failure_preserves_confirmed_totp(
+    runtime, portal, mail, monkeypatch, caplog, failure_at
+):
+    from vibesynergy import mailer
+
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    portal.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE)
+    secret = portal.post("/auth/totp/start", json={"current": GOOD}, headers=WRITE).json()["secret"]
+
+    def fail(*args, **kwargs):
+        raise ValueError("synthetic confidential detail")
+
+    monkeypatch.setattr(mailer, failure_at, fail)
+    code = auth._totp(secret, int(auth.time.time() // 30))
+    caplog.clear()
+    reply = portal.post("/auth/totp/confirm", json={"code": code}, headers=WRITE)
+    assert reply.status_code == 200
+    codes = reply.json()["backup_codes"]
+    assert len(codes) == auth.BACKUP_CODES
+    assert auth.check_second_factor(runtime.engine, runtime.settings, acc["id"], codes[0])
+    assert "Auth mail failed: ValueError" in caplog.text
+    assert "synthetic confidential detail" not in caplog.text
+    assert EMAIL not in caplog.text
+
+
+def test_cancel_totp_only_affects_callers_setup(runtime, portal):
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    other = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    for client in (portal, other):
+        client.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE)
+    secret = portal.post("/auth/totp/start", json={"current": GOOD}, headers=WRITE).json()["secret"]
+    assert other.post("/auth/totp/cancel", headers=WRITE).json() == {"ok": True}
+    assert portal.get("/auth/account").json()["totp_pending"]["secret"] == secret
+    assert portal.post("/auth/totp/cancel", headers=WRITE).json() == {"ok": True}
+    assert portal.get("/auth/account").json()["totp_pending"] is None
+
+
+def test_mailed_codes_are_bound_to_pending_browser_session(runtime, portal, mail, monkeypatch):
+    digits = iter("111111222222333333")
+    monkeypatch.setattr(auth.secrets, "choice", lambda alphabet: next(digits))
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    auth._set_mfa(runtime.engine, acc["id"], mail=True)
+    other = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    portal.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE)
+    first = mail[-1][2].split("code: ", 1)[1][:6]
+    other.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE)
+    assert other.post("/auth/mfa", json={"code": first}, headers=WRITE).status_code == 401
+    assert other.post("/auth/mfa/send", headers=WRITE).status_code == 200
+    second = mail[-1][2].split("code: ", 1)[1][:6]
+    assert portal.post("/auth/mfa", json={"code": first}, headers=WRITE).json() == {"next": "done"}
+    assert other.post("/auth/mfa", json={"code": second}, headers=WRITE).json() == {"next": "done"}
