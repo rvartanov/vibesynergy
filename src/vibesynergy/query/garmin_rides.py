@@ -11,7 +11,9 @@ The rules for a write to Garmin apply here as everywhere:
 - Only rides that start after the switch went on (``garmin_rides_since``); there is no
   backfill.
 - A ride Garmin already has (same start within ``MATCH_SECONDS``, duration within
-  ``DURATION_TOLERANCE``) is skipped, checked on what VibeSynergy has read and then on Garmin
+  ``DURATION_TOLERANCE``, or a Garmin activity that covers at least ``OVERLAP_SHARE`` of the
+  longer of the two: a bike computer that recorded the same session, started a few minutes
+  earlier and stopped later) is skipped, checked on what VibeSynergy has read and then on Garmin
   itself. Garmin refusing a duplicate file counts as the same.
 - After the upload the new Garmin activity is read back and its id stored in the ledger
   (``garmin_upload_ledger``); that id is what an undo may delete. VibeSynergy never changes or
@@ -57,6 +59,9 @@ _NO_FILE_SOURCES = ("strava",)
 
 MATCH_SECONDS = 120
 DURATION_TOLERANCE = 0.02
+OVERLAP_SHARE = 0.8
+# How far back a recording of the same session can have started (for the read-back query).
+LOOK_BACK = timedelta(hours=6)
 MAX_PER_RUN = 5
 RETRY_AFTER = timedelta(hours=1)
 GIVE_UP_AFTER = timedelta(days=3)
@@ -224,12 +229,19 @@ def same_ride(
     start: datetime, elapsed_s: float | None, other_start: datetime, other_s: float | None
 ) -> bool:
     """Same start within ``MATCH_SECONDS`` and, when both durations are known, within
-    ``DURATION_TOLERANCE``."""
-    if abs((start - other_start).total_seconds()) > MATCH_SECONDS:
+    ``DURATION_TOLERANCE``; or, with both durations known, the two cover the same time for at
+    least ``OVERLAP_SHARE`` of the longer one (the same session recorded twice)."""
+    if abs((start - other_start).total_seconds()) <= MATCH_SECONDS:
+        if not (elapsed_s and other_s):
+            return True
+        if abs(elapsed_s - other_s) <= DURATION_TOLERANCE * max(elapsed_s, other_s):
+            return True
+    if not (elapsed_s and other_s):
         return False
-    if elapsed_s and other_s:
-        return abs(elapsed_s - other_s) <= DURATION_TOLERANCE * max(elapsed_s, other_s)
-    return True
+    end = start + timedelta(seconds=elapsed_s)
+    other_end = other_start + timedelta(seconds=other_s)
+    shared = (min(end, other_end) - max(start, other_start)).total_seconds()
+    return shared >= OVERLAP_SHARE * max(elapsed_s, other_s)
 
 
 def _read_has(engine: Engine, ride: dict[str, Any]) -> bool:
@@ -239,8 +251,9 @@ def _read_has(engine: Engine, ride: dict[str, Any]) -> bool:
         rows = conn.execute(
             select(activity.c.start_utc, activity.c.elapsed_s).where(
                 activity.c.source == "garmin",
-                activity.c.start_utc >= start - timedelta(seconds=MATCH_SECONDS),
-                activity.c.start_utc <= start + timedelta(seconds=MATCH_SECONDS),
+                activity.c.start_utc >= start - LOOK_BACK,
+                activity.c.start_utc
+                <= start + timedelta(seconds=max(MATCH_SECONDS, ride["elapsed_s"] or 0)),
             )
         ).all()
     return any(
