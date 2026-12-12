@@ -270,7 +270,11 @@ def _account(runtime, created: datetime) -> int:
     with runtime.engine.begin() as conn:
         return conn.execute(
             auth_account.insert().values(
-                email="tester@example.test", mfa="none", created_at=created, updated_at=created
+                email="tester@example.test",
+                mfa_totp=False,
+                mfa_mail=False,
+                created_at=created,
+                updated_at=created,
             )
         ).inserted_primary_key[0]
 

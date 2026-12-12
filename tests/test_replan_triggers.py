@@ -609,7 +609,9 @@ def test_a_tune_trigger_goes_to_the_ai_coach_and_the_revision_names_it(rt) -> No
     _kb(rt)
     _plan(rt)
     today = _today(rt)
-    session = _session(rt, today + timedelta(days=3))
+    # The revision tool checks "on or before today" against the real clock, not FROZEN_NOW.
+    real_today = datetime.now(UTC).astimezone(runner.zone(rt)).date()
+    session = _session(rt, max(today, real_today) + timedelta(days=3))
     name = f"partial_week:{(_monday(today) - timedelta(days=7)).isoformat()}"
     info = {
         name: {

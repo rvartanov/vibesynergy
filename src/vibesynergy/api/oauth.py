@@ -1670,7 +1670,7 @@ def _account_page(
         )
     elif current is not None:
         acc = auth.account(provider.engine)
-        method = acc["mfa"] if acc else "totp"
+        method = auth.default_method(acc) if acc else "totp"
         page = _page(tr, message, request_id, provider, step="code", method=method)
     else:
         page = _page(tr, message, request_id, provider, step="signin")

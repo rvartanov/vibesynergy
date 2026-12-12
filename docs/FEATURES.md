@@ -21,7 +21,13 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   plain reset says that passkeys keep working). Command line only (shell
   access is the proof), not in the portal or the AI apps.
 - **Login**: password, or a one-time link by mail; "Forgot your password?" by mail.
-  Optional second step: a code by mail, or an authenticator app (TOTP) with 10 backup codes.
+  Optional second step: an authenticator app (TOTP) with 10 backup codes and a code by mail,
+  each on or off by itself. With both on, sign-in asks for the app first and offers "send a
+  code by mail instead"; a backup code works too. A passkey login still skips the second step.
+  Setting up the app survives a reload or switching apps: the pending key is kept encrypted on
+  the server for 30 minutes, only for the session that started it, and Settings → Account picks
+  it up again (or cancels it). Every method turned on or off is mailed to the account's address
+  with the source address and device; turning one off asks the password.
   With a second step on, a reset stores the new password only after that step passed. A new
   password and "log out everywhere" also end every unused login link, reset link and mailed
   code sent before (#310).
@@ -37,7 +43,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   adding or removing a passkey is mailed too, with the address, device and browser it came from ("via your server's proxy (address unknown)" when only a proxy was seen). Behind more than one proxy, `[server] trusted_proxies` lists the proxy ranges whose `X-Forwarded-For` is believed. Starting passkey sign-ins is limited per visitor.
   A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
   Not behind share links; linked AI apps and their sign-in are unchanged.
-- **Settings → Account**: change the password and the second step (asks the password again),
+- **Settings → Account**: change the password and the second-step methods (each asks the password again),
   add passkeys (a full login and the password again; each with its own name, when it was
   added and last used) and remove them with one confirmation (the password keeps working),
   see and end your sessions.
