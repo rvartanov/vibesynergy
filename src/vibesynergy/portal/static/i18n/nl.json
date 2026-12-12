@@ -5205,5 +5205,22 @@
  "2 hours or more": "2 uur of meer",
  "As usual": "Zoals altijd",
  "Heavy legs": "Zware benen",
- "Low on energy": "Weinig energie"
+ "Low on energy": "Weinig energie",
+  "Move to another day": "Verplaatsen naar een andere dag",
+  "Swap with another planned session": "Ruilen met een andere geplande sessie",
+  "Which session?": "Welke sessie?",
+  "Choose a session from your plan.": "Kies een sessie uit je plan.",
+  "What would you like to change?": "Wat wil je veranderen?",
+  "Your AI coach adjusts your plan.": "Je AI-coach past je plan aan.",
+  "Which day?": "Welke dag?",
+  "Choose a coming day in your plan.": "Kies een komende dag in je plan.",
+  "Swap with which session?": "Met welke sessie ruilen?",
+  "Choose another session from your plan.": "Kies een andere sessie uit je plan.",
+  "Optional: what would suit you better?": "Als je wilt: wat past je beter?",
+  "Choose a different session.": "Kies een andere sessie.",
+  "This session is already on that day.": "Deze sessie staat al op die dag.",
+  "Change a planned session": "Een geplande sessie aanpassen",
+  "Let's change this planned session.": "Laten we deze geplande sessie aanpassen.",
+  "Change with your AI coach": "Aanpassen met je AI-coach",
+  "Move, swap or skip a planned session with your AI coach in the chat. Each change has Undo.": "Verplaats een geplande sessie, ruil hem of sla hem over met je AI-coach in de chat. Elke wijziging kun je ongedaan maken."
 }

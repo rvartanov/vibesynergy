@@ -678,7 +678,112 @@ DAILY = Function(
     request="Let's talk about today's advice.",
 )
 
-FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY)}
+# --- Change one planned session (#382) ----------------------------------------------------
+
+SESSION_ACTIONS = {
+    "move": "Move to another day",
+    "swap": "Swap with another planned session",
+    "skip": "Skip this session",
+}
+SESSION_FIELDS = (
+    Field("session_id", "one", "Which session?", "Choose a session from your plan."),
+    Field("action", "one", "What would you like to change?", "Your AI coach adjusts your plan."),
+    Field(
+        "date",
+        "one",
+        "Which day?",
+        "Choose a coming day in your plan.",
+        when=(("action", "move"),),
+    ),
+    Field(
+        "other_session_id",
+        "one",
+        "Swap with which session?",
+        "Choose another session from your plan.",
+        when=(("action", "swap"),),
+    ),
+    Field("request", "text", "Anything to add?", "Optional: what would suit you better?"),
+)
+
+
+def session_form(rt, today: date) -> dict[str, Any]:
+    """Choices from the current plan within the window the chat tools can change."""
+    from vibesynergy.core.timeutil import Window
+    from vibesynergy.query import horizon, plan, plan_model
+
+    own = plan_model.leading_plan(rt.engine)
+    summary = plan_model.summary(rt.engine, own) if own else None
+    first, last = horizon.window(rt.settings.data_dir, today)
+    days = []
+    sessions = []
+    if summary:
+        first = max(first, date.fromisoformat(summary["start"]))
+        last = min(last, date.fromisoformat(summary["end"]))
+        days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+        if days:
+            calendar = plan.plan(rt.engine, Window(first, last), today, include_sync_status=False)
+            sessions = [
+                {"value": item["session_id"], "name": item["title"], "date": item["date"]}
+                for item in calendar["items"]
+                if item.get("session_id")
+                and item["status"] in ("today", "upcoming")
+                and not item.get("done_by")
+            ]
+    return {
+        "options": {
+            "session_id": sessions,
+            "action": [{"value": key, "label": label} for key, label in SESSION_ACTIONS.items()],
+            "date": [{"value": day.isoformat(), "date": day.isoformat()} for day in days],
+            "other_session_id": sessions,
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def _session_reasons(field, built, answers, today):
+    selected = _option(built, "session_id", answers.get("session_id"))
+    if not selected:
+        return {}
+    if field == "other_session_id":
+        return {selected["value"]: {"text": "Choose a different session."}}
+    if field == "date":
+        return {selected["date"]: {"text": "This session is already on that day."}}
+    return {}
+
+
+def session_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    """Keep the source date with the selected id, read afresh rather than trusted from UI."""
+    parts = []
+    for key, label in (("session_id", "sessie"), ("other_session_id", "ruilen met")):
+        option = _option(form, key, answers.get(key))
+        if option:
+            parts.append(f"{label}: {option['name']} op {option['date']} (id {option['value']})")
+    if answers.get("action"):
+        parts.append(f"actie: {answers['action']}")
+    if answers.get("date"):
+        parts.append(f"doeldag: {answers['date']}")
+    return "; ".join(parts)
+
+
+SESSION = Function(
+    id="session",
+    title="Change a planned session",
+    goal=(
+        "Eén geplande sessie verplaatsen, ruilen of overslaan, zichtbaar met log en ongedaan maken."
+    ),
+    prompt="session-chat",
+    fields=SESSION_FIELDS,
+    form=session_form,
+    describe=session_describe,
+    context=("week", "plan_horizon", "plan_settings", "plan_methods", "recovery", "safety"),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Let's change this planned session.",
+    reasons=_session_reasons,
+)
+
+FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION)}
 
 
 class FormError(ValueError):

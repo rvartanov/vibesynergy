@@ -182,6 +182,16 @@ read_marker = "prompt=\"daily-chat\""
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-session-chat"
+file = "coach-prompts/session-chat.md"
+title = "Opdracht sessie aanpassen in het gesprek met de AI-coach"
+topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-functie 'sessie aanpassen in het gesprek' (coach_runner/functions.py): de opdracht waarmee de coach met de atleet een geplande sessie verplaatst, ruilt of overslaat."
+read_by = ["coach_runner/functions.py"]
+read_marker = "prompt=\"session-chat\""
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

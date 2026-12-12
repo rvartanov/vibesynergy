@@ -1259,6 +1259,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   waits while the AI coach is still answering. The portal reads the list with
   `GET /api/chat/sessions` (the main chat as `main`) and deletes with
   `DELETE /api/chat/sessions/{id}`.
+- **Change a planned session in the chat** (#382): the planned session sheet in the calendar
+  has **Change with your AI coach** for a future session. The `session` function offers move,
+  swap or skip, days and sessions from your plan horizon, and optional words of your own.
+  Past days and completed sessions stay as they are. Changes appear with log and Undo;
+  a swap is two visible moves. The AI coach checks the plan and names one finding briefly.
 - **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
   First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
   race you train for or none, and how long), Sports (the sports only when you pick no race;

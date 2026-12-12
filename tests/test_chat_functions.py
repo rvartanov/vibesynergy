@@ -1468,3 +1468,209 @@ def test_the_coach_starts_the_daily_function_and_asks_for_the_time(rt):
     _, answer = chat.send(rt, "Wat doe ik vandaag?", None, client=model, background=False)
     answer = chat_q.get_message(rt.engine, answer["id"])
     assert answer["tools"][0]["form"] == {"function": "daily", "fields": ["minutes"]}
+
+
+def _session_plan(rt):
+    plan_model.create_plan(
+        rt.engine,
+        name="Example plan",
+        start=DAY - timedelta(days=7),
+        end=DAY + timedelta(days=20),
+        reason="test",
+        author="athlete",
+    )
+    sessions = []
+    for offset in (-1, 0, 1, 3, 18):
+        sessions.append(
+            plan_model.set_session(
+                rt.engine,
+                session_id=None,
+                day=DAY + timedelta(days=offset),
+                name=RUN["name"],
+                sport=RUN["sport"],
+                description=RUN["description"],
+                reason="test",
+                author="athlete",
+            )["session_id"]
+        )
+    return sessions
+
+
+def test_session_form_uses_current_plan_and_excludes_past_and_outside_horizon(rt):
+    from vibesynergy.query import horizon
+
+    ids = _session_plan(rt)
+    built = functions.session_form(rt, DAY)
+    assert {o["value"] for o in built["options"]["session_id"]} == set(ids[1:4])
+    assert built["options"]["other_session_id"] == built["options"]["session_id"]
+    assert built["options"]["date"][0]["value"] == DAY.isoformat()
+    assert (
+        built["options"]["date"][-1]["value"]
+        == horizon.window(rt.settings.data_dir, DAY)[1].isoformat()
+    )
+    answers = {"session_id": ids[2], "action": "swap", "other_session_id": ids[3]}
+    assert functions.clean_answers(functions.SESSION, answers, built, DAY) == answers
+    words = functions.session_describe(answers, built)
+    assert ids[2] in words and ids[3] in words and (DAY + timedelta(days=1)).isoformat() in words
+    with pytest.raises(functions.FormError, match="different session"):
+        functions.clean_answers(
+            functions.SESSION, {**answers, "other_session_id": ids[2]}, built, DAY
+        )
+    fit = functions.fit(functions.SESSION, built, answers, DAY)
+    assert fit["asked"]["other_session_id"] and not fit["asked"]["date"]
+    assert functions.session_form(rt, DAY + timedelta(days=30))["options"]["date"] == []
+
+
+def test_session_form_leaves_skipped_sessions_out_and_has_no_invented_plan(rt):
+    assert functions.session_form(rt, DAY)["options"]["session_id"] == []
+    ids = _session_plan(rt)
+    plan_model.skip_session(rt.engine, session_id=ids[2], reason="test", author="athlete")
+    assert ids[2] not in {
+        o["value"] for o in functions.session_form(rt, DAY)["options"]["session_id"]
+    }
+
+
+def test_session_function_starts_from_sheet_and_coach_can_ask_for_action(rt):
+    ids = _session_plan(rt)
+    enable(rt)
+    model = FakeModel(
+        tool_use("chat_function_start", {"function": "session", "ask": ["action"]}, 1),
+        said("Wil je deze sessie verplaatsen, ruilen of overslaan?"),
+    )
+    user, answer = chat.send(
+        rt,
+        "Deze sessie aanpassen",
+        None,
+        form={"function": "session", "answers": {"session_id": ids[2]}},
+        client=model,
+        background=False,
+    )
+    assert ids[2] in user["form"]["words"]
+    assert model.requests[0]["system"][-1]["text"].startswith('<function id="session">')
+    names = {t["name"] for t in model.requests[0]["tools"]}
+    assert {
+        "vibesynergy_plan_session_move",
+        "vibesynergy_plan_session_skip",
+        "vibesynergy_plan_session_set",
+        "vibesynergy_plan_check",
+    } <= names
+    assert not functions.SESSION.preview and not functions.SESSION.tools
+    assert chat_q.get_message(rt.engine, answer["id"])["tools"][0]["form"] == {
+        "function": "session",
+        "fields": ["action"],
+    }
+
+
+def test_session_prompt_is_seeded(rt):
+    from vibesynergy.query import coach_prompts, kb_seeds, knowledge
+
+    assert any(a.slug == "coach-prompt-session-chat" for a in kb_seeds.load())
+    coach_prompts.seed(rt.engine)
+    article = knowledge.get_article(rt.engine, "coach-prompt-session-chat")
+    assert "vibesynergy_plan_check" in article["body_md"]
+    assert "vibesynergy_plan_session_move" in article["body_md"]
+
+
+def test_completed_session_is_not_offered_or_changed_from_chat(rt):
+    from vibesynergy.derive import unify
+    from vibesynergy.model import Activity
+    from vibesynergy.normalize.normaliser import write_records
+    from vibesynergy.query import chat_approval, horizon
+
+    ids = _session_plan(rt)
+    raw = rt.raw.put(
+        source="garmin",
+        dataset="activities",
+        item_key="synthetic",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with rt.engine.begin() as conn:
+        write_records(
+            conn,
+            [Activity("synthetic-run", NOW, DAY, "running", elapsed_s=2400.0)],
+            source="garmin",
+            raw_item_id=raw.id,
+        )
+    unify.rebuild(rt.engine)
+    assert ids[1] not in {
+        o["value"] for o in functions.session_form(rt, DAY)["options"]["session_id"]
+    }
+    for tool in (
+        "vibesynergy_plan_session_move",
+        "vibesynergy_plan_session_skip",
+        "vibesynergy_plan_session_set",
+    ):
+        assert "done" in chat_approval.blockers(
+            rt,
+            tool,
+            {"session_id": ids[1], "date": (DAY + timedelta(days=1)).isoformat()},
+            confirmation="Yes",
+            today=DAY,
+            horizon=horizon.window(rt.settings.data_dir, DAY),
+        )
+
+
+@pytest.mark.parametrize("action", ["move", "skip", "swap"])
+def test_session_changes_apply_with_log_undo_and_plan_check(rt, action):
+    from vibesynergy.query import chat_approval
+    from vibesynergy.store.schema import plan_chat_change, plan_session
+
+    ids = _session_plan(rt)
+    enable(rt)
+    target = (DAY + timedelta(days=3)).isoformat()
+    name = "vibesynergy_plan_session_skip" if action == "skip" else "vibesynergy_plan_session_move"
+    args = {"session_id": ids[2], "reason": "Requested in chat"}
+    if action != "skip":
+        args["date"] = target
+    script = [tool_use(name, args, 1)]
+    if action == "swap":
+        script.append(
+            tool_use(
+                "vibesynergy_plan_session_move",
+                {
+                    "session_id": ids[3],
+                    "date": (DAY + timedelta(days=1)).isoformat(),
+                    "reason": "Requested swap",
+                },
+                2,
+            )
+        )
+    script += [
+        tool_use("vibesynergy_plan_check", {}, 3),
+        said("Aangepast. De controle is uitgevoerd."),
+    ]
+    _, answer = chat.send(
+        rt,
+        "Pas deze sessie aan",
+        None,
+        form={"function": "session", "answers": {"session_id": ids[2], "action": action}},
+        client=FakeModel(*script),
+        background=False,
+    )
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    assert all(t["ok"] for t in answer["tools"]), answer["tools"]
+    with rt.engine.connect() as conn:
+        changes = list(conn.execute(select(plan_chat_change)).mappings())
+        session = (
+            conn.execute(select(plan_session).where(plan_session.c.id == ids[2])).mappings().one()
+        )
+        assert (
+            session["status"] == "skipped"
+            if action == "skip"
+            else session["date"].isoformat() == target
+        )
+        if action == "swap":
+            assert conn.execute(
+                select(plan_session.c.date).where(plan_session.c.id == ids[3])
+            ).scalar_one() == DAY + timedelta(days=1)
+    assert len(changes) == (2 if action == "swap" else 1)
+    for change in reversed(changes):
+        assert change["status"] == "applied"
+        assert any(t.get("undo") == {"plan_chat_change": change["id"]} for t in answer["tools"])
+        chat_approval.undo(rt, change["id"])
+    with rt.engine.connect() as conn:
+        session = (
+            conn.execute(select(plan_session).where(plan_session.c.id == ids[2])).mappings().one()
+        )
+        assert session["date"] == DAY + timedelta(days=1) and session["status"] == "planned"

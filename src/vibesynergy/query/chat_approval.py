@@ -83,6 +83,7 @@ HELD = {
     "not_yes": "the athlete's words do not read as an explicit yes",
     "season": "a week's phase, kind or hours is season planning",
     "past": "the day is in the past",
+    "done": "the session has already been completed",
     "beyond_horizon": "the day is beyond the plan horizon (season planning)",
     "target_up": "a higher weekly target is a larger change",
     "refuse": "the safety rules say rest or very easy on that day",
@@ -95,7 +96,7 @@ HELD = {
 # codes above only these are about whether the change can be made at all; they refuse it,
 # with the reason. ``not_yes``, ``setting_off`` and ``tool`` do not apply there, and a
 # week's phase, kind or hours (``season``) he asks for applies too, as a finding.
-VALIDITY = ("past", "beyond_horizon", "revision")
+VALIDITY = ("past", "done", "beyond_horizon", "revision")
 # These are coaching signals: in the chat they never refuse. They go back to the AI coach
 # as findings with the applied change, so it weighs them with the athlete (code computes
 # signals, the AI coaches).
@@ -370,6 +371,17 @@ def blockers(
                     break
             return list(dict.fromkeys(out))
         before = _session(conn, str(a.get("session_id") or "")) if a.get("session_id") else None
+    if before is not None and before["date"] == today:
+        from vibesynergy.core.timeutil import Window
+        from vibesynergy.query import plan as plan_q
+
+        calendar = plan_q.plan(rt.engine, Window(today, today), today, include_sync_status=False)
+        if any(
+            item.get("session_id") == before["id"]
+            and (item.get("done_by") or item.get("status") in ("done", "changed"))
+            for item in calendar["items"]
+        ):
+            out.append("done")
     if tool == "vibesynergy_plan_session_skip" and not a.get("put_back"):
         if before is not None:
             day_check(before["date"])
