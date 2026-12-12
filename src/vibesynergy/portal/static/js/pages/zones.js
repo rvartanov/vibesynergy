@@ -31,7 +31,7 @@ import {
   zonesCardHtml,
 } from "../training_analysis.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
-import { addDays, esc, isNum, number, userDate, userDateTime } from "../format.js";
+import { addDays, distanceUnit, esc, isNum, metresPerUnit, number, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
@@ -449,7 +449,7 @@ function zonesBlock(sport) {
   if (z.hr) blocks.push(zoneTable(t("Heart rate zones"), z.hr.zones, (row) => rangeText(row.low, row.high, "bpm")));
   if (z.power) blocks.push(zoneTable(t(sport.sport === "run" ? "Running power zones" : "Power zones"), z.power.zones, (row) => rangeText(row.low, row.high, "W")));
   if (z.pace) {
-    const unit = sport.sport === "swim" ? t("/100 m") : t("/km");
+    const unit = sport.sport === "swim" ? t("/100 m") : `/${distanceUnit()}`;
     blocks.push(zoneTable(t("Pace zones"), z.pace.zones, (row) => paceRange(row.slow, row.fast, unit)));
   }
   if (!blocks.length) return `<p class="sub">${esc(t("Zones appear once the plan has a threshold for this sport."))}</p>`;
@@ -521,6 +521,10 @@ function rangeText(low, high, unit) {
 }
 
 function paceRange(slow, fast, unit) {
+  if (unit === `/${distanceUnit()}`) {
+    slow = slow == null ? slow : slow * metresPerUnit() / 1000;
+    fast = fast == null ? fast : fast * metresPerUnit() / 1000;
+  }
   if (slow === null || slow === undefined) return t("slower than {pace}", { pace: `${clockText(fast)} ${unit}` });
   if (fast === null || fast === undefined) return t("faster than {pace}", { pace: `${clockText(slow)} ${unit}` });
   return `${clockText(slow)}–${clockText(fast)} ${unit}`;

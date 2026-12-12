@@ -1,6 +1,6 @@
 // Zones & thresholds: the texts for where a platform differs from the plan and for the
 // outcome of a push (#320). Kept apart from pages/zones.js so they can be tested in Node.
-import { esc, number } from "./format.js";
+import { esc, number, pace } from "./format.js";
 import { N, t } from "./i18n.js";
 
 export const METRIC_NAMES = {
@@ -31,7 +31,7 @@ export function clockText(seconds) {
 export function valueText(metric, value) {
   if (value === null || value === undefined) return "–";
   if (Array.isArray(value)) return value.map((v) => number(v)).join(" / ");
-  if (metric === "threshold_pace") return `${clockText(value)} ${t("/km")}`;
+  if (metric === "threshold_pace") return pace(1000 / value).replace("/", " /");
   if (metric === "css") return `${clockText(value)} ${t("/100 m")}`;
   if (["ftp", "threshold_power"].includes(metric)) return `${number(value)} W`;
   if (metric === "hrv_baseline") return `${number(value)} ms`;

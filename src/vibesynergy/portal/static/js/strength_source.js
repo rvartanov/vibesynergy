@@ -2,7 +2,7 @@
 // words, and as a short name for the quiet chip of Starting weights. One place for the session
 // view (workout_text.js) and the Starting weights card (strength_baseline.js), so a change of
 // wording is made once.
-import { number } from "./format.js";
+import { weight } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const SOURCES = {
@@ -43,5 +43,5 @@ export function chipText(source) {
 /** A weight in kg, or "bodyweight" for none: 60 kg, 62,5 kg. */
 export function loadText(kg) {
   if (kg === null || kg === undefined) return t("bodyweight");
-  return `${number(kg, Number.isInteger(kg) ? 0 : 1)} kg`;
+  return weight(kg, Number.isInteger(kg) ? 0 : 1);
 }

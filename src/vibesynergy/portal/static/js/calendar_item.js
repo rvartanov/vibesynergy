@@ -29,7 +29,7 @@ import { get, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
-import { addDays, clockOfMinutes, esc, isNum, number, parseClock, shortDay } from "./format.js";
+import { addDays, clockOfMinutes, distance, esc, isNum, number, parseClock, shortDay } from "./format.js";
 import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
@@ -105,7 +105,7 @@ const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2
 
 /** One line for a race card: "Sat 31 Dec · 10 km · goal 0:45:00". */
 export function raceLine(item) {
-  const km = isNum(item.distance_m) ? `${number(item.distance_m / 1000, item.distance_m % 1000 ? 1 : 0)} km` : "";
+  const km = isNum(item.distance_m) ? distance(item.distance_m, item.distance_m % 1000 ? 1 : 0) : "";
   return [shortDay(item.date), item.location || "", km, item.goal_time ? t("goal {time}", { time: item.goal_time }) : t("no goal time")].filter(Boolean).join(" · ");
 }
 

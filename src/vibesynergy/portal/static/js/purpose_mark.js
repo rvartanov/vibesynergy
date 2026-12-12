@@ -1,6 +1,6 @@
 // The session purpose on the activity page: the line under the choice, the automatic race or
 // test mark with its undo, and the thresholds a marked race or test gave (#84).
-import { clock, esc } from "./format.js";
+import { clock, esc, pace } from "./format.js";
 import { N, t } from "./i18n.js";
 
 export function purposeLabel(value) {
@@ -79,7 +79,7 @@ export function powerSourceHtml(a) {
 }
 
 function thresholdValue(row) {
-  if (row.unit === "s/km") return `${clock(row.value)} /km`;
+  if (row.unit === "s/km") return pace(1000 / row.value).replace("/", " /");
   if (row.unit === "s/100m") return `${clock(row.value)} /100 m`;
   return `${Math.round(row.value)} ${row.unit}`;
 }

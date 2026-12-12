@@ -98,10 +98,10 @@ export function clock(seconds) {
 }
 
 // A distance in the chosen unit: "12,30 km" or "7.64 mi" (the name stays from before #436).
-export function km(metres) {
+export function km(metres, digits = null) {
   if (!isNum(metres)) return "–";
   const amount = loc.distance === "mi" ? metres / M_PER_MILE : metres / 1000;
-  return `${number(amount, amount < 100 ? 2 : 1)} ${loc.distance}`;
+  return `${number(amount, digits ?? (amount < 100 ? 2 : 1))} ${loc.distance}`;
 }
 
 export const distance = km;
@@ -146,9 +146,9 @@ export function kgPerWeightUnit() {
 }
 
 // Body weight: "72,4 kg" or "159.6 lb".
-export function weight(kg) {
+export function weight(kg, digits = 1) {
   if (!isNum(kg)) return "–";
-  return loc.weight === "lb" ? `${number(kg / KG_PER_LB, 1)} lb` : `${number(kg, 1)} kg`;
+  return loc.weight === "lb" ? `${number(kg / KG_PER_LB, digits)} lb` : `${number(kg, digits)} kg`;
 }
 
 // Body height: "180 cm" or "71 in".
@@ -179,6 +179,11 @@ const UNIT_LABEL = {
   score_0_10: "/10",
 };
 
+// The catalogue keeps SI unit codes; temperature deviations need a scale, not an offset.
+export function metricUnit(metric, unit) {
+  return metric === "sleep.skin_temp_deviation" && unit === "degC" ? "delta_degC" : unit;
+}
+
 // A value with its unit, split so the page can style the unit: {text, unit}.
 export function valueParts(value, unit) {
   if (!isNum(value)) return { text: "–", unit: "" };
@@ -189,6 +194,10 @@ export function valueParts(value, unit) {
   }
   if (unit === "kg") {
     return loc.weight === "lb" ? { text: number(value / KG_PER_LB, 1), unit: "lb" } : { text: number(value, 1), unit: "kg" };
+  }
+  if (unit === "degC" || unit === "delta_degC") {
+    const converted = loc.temperature === "f" ? value * 9 / 5 + (unit === "degC" ? 32 : 0) : value;
+    return { text: number(converted, Number.isInteger(converted) ? 0 : 1), unit: loc.temperature === "f" ? "°F" : "°C" };
   }
   if (unit === "pct") return { text: number(value, 1), unit: "%" };
   // Small non-whole values keep one decimal (BMI 23.4, skin temperature -0.3 °C).

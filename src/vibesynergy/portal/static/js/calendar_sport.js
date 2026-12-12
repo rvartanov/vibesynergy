@@ -7,7 +7,7 @@
 // aria-checked, arrow keys move the choice, Tab leaves the group; each keeps its value in a
 // hidden field, so the sheet's unsaved-input store keeps it too.
 import { ICONS, iconSvg } from "./ds_icons.js";
-import { esc, number } from "./format.js";
+import { distance, esc, number } from "./format.js";
 import { N, t } from "./i18n.js";
 
 /** Every item sport, the six chips first (the server's `item_sports.SPORTS`). */
@@ -174,8 +174,8 @@ export function redrawSportChips(form, { race, suggested = false, seventh = null
 
 // A race: what the sport decides --------------------------------------------------------
 
-const km = (metres) => number(metres / 1000, metres % 1000 ? 1 : 0);
-const distanceText = (metres, sport) => (sport === "swim" ? `${number(metres, 0)} m` : `${km(metres)} km`);
+const km = (metres) => distance(metres, metres % 1000 ? 1 : 0);
+const distanceText = (metres, sport) => (sport === "swim" ? `${number(metres, 0)} m` : km(metres));
 
 /** The fields of a race that its sport decides, drawn into [data-race-sport]. `state`
  * holds the values while the sheet is open: they stay when the sport changes and back. */
@@ -287,7 +287,7 @@ function multisportHtml(state, kb, { race }) {
   const edit = race && format !== "other" ? `<button class="btn small" type="button" data-legs-edit aria-expanded="${editing}">${esc(t("Edit"))}</button>` : "";
   html += `<div class="item-row item-big"><div class="item-legs-head"><span class="item-k" id="item-legs-label">${esc(t("Legs"))}</span>${label}${edit}</div>
       <ol class="item-legs" aria-labelledby="item-legs-label">${rows.join("")}</ol>
-      <p class="item-eff">${esc(t("Total"))}: ${esc(total ? `${km(total)} km` : "–")}</p></div>${add}`;
+      <p class="item-eff">${esc(t("Total"))}: ${esc(total ? km(total) : "–")}</p></div>${add}`;
   return html;
 }
 

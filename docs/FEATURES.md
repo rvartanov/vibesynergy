@@ -1737,7 +1737,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   weight and height (kg and cm, or lb and in in the United States). Under **Custom choices**
   each part can be set on its own; picking a region sets them all again. Language and time
   zone sit under the same heading. Region and parts save at once and apply on every device;
-  values stay stored in metric, ISO and UTC. An older `[user] units = "imperial"` counts as
+  Body charts, race predictions, calendar summaries and gear totals follow these display
+  choices too. Fixed race names (such as 5 km) keep their event distance.
+  Values stay stored in metric, ISO and UTC. An older `[user] units = "imperial"` counts as
   the United States, and a `[user] temperature` or `wind` that differs from the region is
   kept as a custom part. The AI coach's context names the parts, so it writes in them.
 

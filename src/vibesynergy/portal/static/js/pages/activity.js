@@ -8,6 +8,7 @@ import { bindEffort, effortHtml } from "../effort.js";
 import { alpha, mount, onLeave, series, token, tooltipBase } from "../charts.js";
 import {
   clock,
+  elevation,
   esc,
   hoursMinutes,
   isNum,
@@ -266,7 +267,7 @@ function factsHtml(a) {
     [t("Sets"), family === "time" ? units.sets : null],
     [t("Reps"), family === "time" ? units.reps : null],
     [t("Normalized power"), isNum(a.norm_power) ? `${Math.round(a.norm_power)} W` : null],
-    [t("Climb"), isNum(a.ascent_m) && a.ascent_m > 0 ? `${number(a.ascent_m)} m` : null],
+    [t("Climb"), isNum(a.ascent_m) && a.ascent_m > 0 ? elevation(a.ascent_m) : null],
     [t("Calories"), isNum(a.calories) ? `${number(a.calories)} kcal` : null],
     [t("Training load"), isNum(a.training_load) ? number(a.training_load) : null],
   ].filter(([k, v]) => k && v);

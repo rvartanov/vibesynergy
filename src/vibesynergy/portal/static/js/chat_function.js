@@ -17,7 +17,7 @@ import { scrollOnOpen, oneOpenPerGroup } from "./accordion.js";
 import { ApiError, get, post } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
-import { esc, hoursMinutes, shortDate, shortDay, sportName } from "./format.js";
+import { esc, hoursMinutes, km, shortDate, shortDay, sportName } from "./format.js";
 import { N, language, t } from "./i18n.js";
 import { returning } from "./view_memory.js";
 
@@ -65,7 +65,7 @@ export function raceOf(data, answers) {
 
 export function raceFacts(race) {
   if (!race) return "";
-  const parts = [race.sport ? sportName(race.sport) : "", race.distance_km ? t("{km} km", { km: race.distance_km }) : "", race.goal_time ? t("goal time {time}", { time: race.goal_time }) : ""].filter(Boolean);
+  const parts = [race.sport ? sportName(race.sport) : "", race.distance_km ? km(race.distance_km * 1000, Number.isInteger(race.distance_km) ? 0 : 1) : "", race.goal_time ? t("goal time {time}", { time: race.goal_time }) : ""].filter(Boolean);
   return parts.length ? t("From the race: {facts}", { facts: parts.join(" · ") }) : "";
 }
 
