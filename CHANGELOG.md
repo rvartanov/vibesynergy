@@ -12,6 +12,7 @@ The short "What changed" the portal shows after an update is in
 [docs/FEATURES.md](docs/FEATURES.md).
 - Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
 - A session that a plan change took out now links to that change, where you see why and can undo it (#557).
+- More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
 
 
 ## Unreleased

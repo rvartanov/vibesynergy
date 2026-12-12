@@ -32,7 +32,7 @@ import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
+import { distance, esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -273,7 +273,7 @@ function seasonRacesHtml(data) {
   const rows = (data.season_races || []).map((x, i) => {
     const r = { ...x, goal: x.id === goal };
     const sport = r.sport ? t(RACE_SPORTS[r.sport] || r.sport) : "–";
-    const km = r.distance_km ? ` · ${r.distance_km} km` : "";
+    const km = r.distance_km ? ` · ${distance(r.distance_km * 1000, Number.isInteger(r.distance_km) ? 0 : 1)}` : "";
     const value = r.goal ? "A" : r.picked ?? (r.priority || (x.goal ? "" : r.proposed) || "");
     const id = `season-race-${i}`;
     const proposed = !r.priority && r.proposed && !r.goal && !x.goal ? `<span class="sub" id="${id}-note">${esc(t("proposed by VibeSynergy"))}</span>` : "";

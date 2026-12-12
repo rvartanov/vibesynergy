@@ -3,7 +3,7 @@
 // the correlation per lag 0-7 days, and a plain reading of the strength.
 import { get } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
-import { esc, isNum, metricLabel, number, shortDate, value } from "../format.js";
+import { esc, isNum, metricLabel, metricUnit, number, shortDate, value } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
 
@@ -97,7 +97,7 @@ export async function render(view, { query, meta, stale }) {
     });
   });
   const units = replyMeta.units || {};
-  if (showScatter) scatter(view.querySelector(".corr-scatter"), data.points, xLabel, yLabel, units[state.x], units[state.y]);
+  if (showScatter) scatter(view.querySelector(".corr-scatter"), data.points, xLabel, yLabel, metricUnit(state.x, units[state.x]), metricUnit(state.y, units[state.y]));
   if (showLags) lagChart(view.querySelector(".corr-lags"), data.by_lag, lag);
 }
 

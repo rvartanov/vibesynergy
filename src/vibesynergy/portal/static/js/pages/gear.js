@@ -10,7 +10,7 @@
 // of your gear to Garmin's (#114), closed once everything is matched.
 import { oneOpenPerGroup, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
-import { esc, isNum, longDate, number, sportName } from "../format.js";
+import { esc, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { markClean } from "../dirty_forms.js";
 
@@ -36,7 +36,7 @@ const WARNING_SHORT = { near: N("almost worn"), past: N("worn out") };
 
 function lifeHtml(item) {
   if (!isNum(item.life_km) || !isNum(item.total_km)) return "";
-  const text = t("{km} of {life} km", { km: number(item.total_km), life: number(item.life_km) });
+  const text = t("{distance} of {life}", { distance: number(item.total_km * 1000 / metresPerUnit()), life: km(item.life_km * 1000, 0) });
   return `<p class="gear-life"><meter min="0" max="${item.life_km}" low="${0.75 * item.life_km}" high="${0.9 * item.life_km}" optimum="0" value="${Math.min(item.total_km, item.life_km)}" aria-label="${esc(t("Lifetime used"))}">${esc(text)}</meter> <span>${esc(text)}</span></p>`;
 }
 
@@ -47,7 +47,7 @@ const SERVICE_STATE = {
 };
 
 function serviceEvery(svc) {
-  return [svc.every_km ? t("every {km} km", { km: number(svc.every_km) }) : "", svc.every_days ? t("every {n} days", { n: number(svc.every_days) }) : ""].filter(Boolean).join(" · ");
+  return [svc.every_km ? t("every {distance}", { distance: km(svc.every_km * 1000, 0) }) : "", svc.every_days ? t("every {n} days", { n: number(svc.every_days) }) : ""].filter(Boolean).join(" · ");
 }
 
 function servicesHtml(item, id) {
@@ -60,7 +60,7 @@ function servicesHtml(item, id) {
       <button class="btn small" type="button" data-service-remove="${esc(svc.id)}" aria-label="${esc(t("Remove {what}", { what: svc.what }))}">${esc(t("Remove"))}</button></li>`;
   }).join("");
   return `<fieldset class="gear-services"><legend>${esc(t("Maintenance"))}</legend>
-    ${rows ? `<ul class="plain-services">${rows}</ul>` : `<p class="sub">${esc(t("No maintenance yet. Add one, for example a chain every 2000 km."))}</p>`}
+    ${rows ? `<ul class="plain-services">${rows}</ul>` : `<p class="sub">${esc(t("No maintenance yet. Add one, for example a chain every {distance}.", { distance: km(2000000, 0) }))}</p>`}
     <div class="gear-service-add">
       <label for="${id}-svc-what">${esc(t("What"))}</label><input id="${id}-svc-what" name="svc_what" maxlength="80">
       <label for="${id}-svc-km">${esc(t("Every … km"))}</label><input id="${id}-svc-km" name="svc_km" type="number" inputmode="numeric" min="1" step="1">
@@ -74,8 +74,8 @@ function servicesHtml(item, id) {
  * and what needs attention. */
 export function gearSummary(item) {
   const parts = [];
-  if (isNum(item.life_km) && isNum(item.total_km)) parts.push(t("{km} of {life} km", { km: number(item.total_km), life: number(item.life_km) }));
-  else if (isNum(item.total_km)) parts.push(t("{km} km", { km: number(item.total_km) }));
+  if (isNum(item.life_km) && isNum(item.total_km)) parts.push(t("{distance} of {life}", { distance: number(item.total_km * 1000 / metresPerUnit()), life: km(item.life_km * 1000, 0) }));
+  else if (isNum(item.total_km)) parts.push(km(item.total_km * 1000, 0));
   if (item.status === "spare") parts.push(t("Spare"));
   if (WARNING_SHORT[item.warning_level]) parts.push(t(WARNING_SHORT[item.warning_level]));
   const due = (item.services || []).filter((svc) => svc.state === "due").length;
@@ -90,7 +90,7 @@ function itemId(item) {
 
 function itemHtml(item, { open = false, owner = true } = {}) {
   const facts = [];
-  if (!isNum(item.life_km) && isNum(item.total_km)) facts.push(t("{km} km", { km: number(item.total_km) }));
+  if (!isNum(item.life_km) && isNum(item.total_km)) facts.push(km(item.total_km * 1000, 0));
   facts.push(item.last_used ? t("last used {date}", { date: longDate(item.last_used) }) : t("not used since VibeSynergy started"));
   const chips = [
     item.used_last_30_days ? `<span class="chip success">${esc(t("Used in the last 30 days"))}</span>` : "",
@@ -296,7 +296,7 @@ function ownHtml() {
   return `<p class="actions"><button class="btn" type="button" data-gear-own-open aria-expanded="false" aria-controls="gear-own">${esc(t("Add gear of your own"))}</button></p>
     <form class="card gear-own" id="gear-own" data-gear-own data-dirty-key="gear-own" aria-labelledby="gear-own-title" hidden>
       <h2 id="gear-own-title">${esc(t("Gear of your own"))}</h2>
-      <p class="sub" id="gear-own-help">${esc(t("Swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer. Link it to a workout on its page; it has no km total."))}</p>
+      <p class="sub" id="gear-own-help">${esc(t("Swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer. Link it to a workout on its page; it has no distance total."))}</p>
       <div class="gear-form">
         <label for="gear-own-name">${esc(t("Name"))}</label><input id="gear-own-name" name="own_name" maxlength="80" aria-describedby="gear-own-help">
         <label for="gear-own-kind">${esc(t("Kind"))}</label>

@@ -2,6 +2,7 @@
 // the whole match. Filters live in the address, so a filtered list can be bookmarked.
 import { get } from "../api.js";
 import {
+  elevation,
   esc,
   hoursMinutes,
   isNum,
@@ -159,7 +160,7 @@ function rowsHtml(activities, tz) {
         <td class="num wide">${speed ? esc(speedText(a.sport, speed)) : "–"}</td>
         <td class="num wide">${a.sport_units?.power ? esc(`${a.sport_units.power}${a.sport_units.power_per_kg ? ` · ${a.sport_units.power_per_kg}` : ""}`) : "–"}</td>
         <td class="num wide">${isNum(a.avg_hr) ? `${Math.round(a.avg_hr)}` : "–"}</td>
-        <td class="num wide">${isNum(a.ascent_m) && a.ascent_m > 0 ? `${number(a.ascent_m)} m` : "–"}</td>
+        <td class="num wide">${isNum(a.ascent_m) && a.ascent_m > 0 ? elevation(a.ascent_m) : "–"}</td>
         <td class="muted wide">${esc((a.sources || []).map((s) => sourceName(s.split(":")[0])).join(" · "))}</td>
       </tr>`;
     })

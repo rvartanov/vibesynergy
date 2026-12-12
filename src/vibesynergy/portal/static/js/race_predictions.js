@@ -2,7 +2,7 @@
 // threshold pace or a recent effort, each with how certain it is, the change against six
 // weeks ago and Garmin's prediction next to it. Fetched on its own, so the chart doesn't wait.
 import { get } from "./api.js";
-import { clock, esc, userDate } from "./format.js";
+import { clock, distanceUnit, esc, km, metresPerUnit, pace, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const NAMES = {
@@ -26,19 +26,20 @@ function basisLine(rows) {
   const from = rows.find((r) => r.from)?.from;
   if (!from) return "";
   if (from.kind === "threshold") {
-    return t("From your threshold pace ({pace} per km, set {date}): an hour at that pace is the starting point. Rested and on a good day, a race can go a little faster.", {
-      pace: clock(3600 / (from.distance_m / 1000)),
+    return t("From your threshold pace ({pace} per {unit}, set {date}): an hour at that pace is the starting point. Rested and on a good day, a race can go a little faster.", {
+      pace: clock(metresPerUnit() / (from.distance_m / 3600)),
+      unit: distanceUnit(),
       date: userDate(from.date),
     });
   }
   if (from.kind === "race") {
-    return t("From your race over {km} km ({date}): a race is the best evidence there is.", {
-      km: (from.distance_m / 1000).toFixed(1),
+    return t("From your race over {distance} ({date}): a race is the best evidence there is.", {
+      distance: km(from.distance_m, 1),
       date: userDate(from.date),
     });
   }
-  return t("From your fastest recent run over {km} km ({date}). Training runs are usually slower than racing, so these times are on the safe side.", {
-    km: (from.distance_m / 1000).toFixed(1),
+  return t("From your fastest recent run over {distance} ({date}). Training runs are usually slower than racing, so these times are on the safe side.", {
+    distance: km(from.distance_m, 1),
     date: userDate(from.date),
   });
 }
@@ -72,7 +73,7 @@ export function predictionsHtml(data) {
     .map(
       (r) => `<tr><th scope="row">${esc(t(NAMES[r.key] || r.key))}</th>
         <td><b>${esc(clock(r.seconds))}</b> <span class="chip" data-certainty="${esc(r.certainty)}">${esc(t(CERTAINTY[r.certainty] || r.certainty))}</span></td>
-        <td>${esc(clock(r.pace_s_per_km))}/km</td>
+        <td>${esc(pace(1000 / r.pace_s_per_km))}</td>
         <td>${esc(change(r.change_s))}</td>
         <td>${r.garmin ? esc(clock(r.garmin.seconds)) : "–"}</td></tr>`,
     )

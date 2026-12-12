@@ -2,7 +2,7 @@
 // Calendar; it returns exactly as it was before the skip, or a line says why it cannot. A
 // planned session is moved or skipped in the item sheet (plan_item.js, #424 phase d2).
 import { post } from "./api.js";
-import { esc, hoursMinutes, isNum, number } from "./format.js";
+import { esc, hoursMinutes, isNum, km } from "./format.js";
 import { N, t } from "./i18n.js";
 import { revisionHref } from "./revision_status.js";
 import { sportIcon, sportKey } from "./symbols.js";
@@ -20,7 +20,7 @@ const PUT_BACK_WHY = {
  * distance, and Put back, or why it cannot be put back. A list item of the calendar's day.
  */
 export function skippedHtml(item, { editable = true } = {}) {
-  const facts = [isNum(item.duration_s) && item.duration_s > 0 ? hoursMinutes(item.duration_s) : "", isNum(item.distance_m) && item.distance_m > 0 ? `${number(item.distance_m / 1000, 1)} km` : ""].filter(Boolean).join(" · ");
+  const facts = [isNum(item.duration_s) && item.duration_s > 0 ? hoursMinutes(item.duration_s) : "", isNum(item.distance_m) && item.distance_m > 0 ? km(item.distance_m, 1) : ""].filter(Boolean).join(" · ");
   const why = item.put_back?.why;
   const revision = item.put_back?.revision;
   const revisionNote = revision ? `<p class="sub">${esc(t(PUT_BACK_WHY.revision))} <a href="${esc(revisionHref(revision.id))}">${esc(t("See that change"))}</a></p>` : "";

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  dayDateTime, elevation, firstWeekday, height, km, localisation, number, pace, regionParts,
+  dayDateTime, elevation, firstWeekday, height, km, localisation, metricUnit, number, pace, regionParts,
   setLocalisation, speed, userDate, userDateTime, userTime, valueParts, weekStartOf, weight,
 } from "../src/vibesynergy/portal/static/js/format.js";
 
@@ -91,4 +91,33 @@ test("a custom part wins over the region, an unknown value does not", () => {
   });
   assert.deepEqual(regionParts("uk", { temperature: "f" }).temperature, "f");
   assert.equal(regionParts("mars").region, "nl");
+});
+
+test("compact distances and strength weights retain their requested precision", () => {
+  withRegion({ region: "nl" }, () => {
+    assert.equal(km(12500, 1), "12,5 km");
+    assert.equal(km(10000, 0), "10 km");
+    assert.equal(weight(60, 0), "60 kg");
+    assert.equal(weight(62.5, 1), "62,5 kg");
+  });
+  withRegion({ region: "us" }, () => {
+    assert.equal(km(1609.344 * 5, 1), "5.0 mi");
+    assert.equal(weight(60, 0), "132 lb");
+  });
+});
+
+test("absolute temperature and temperature changes use different Fahrenheit conversions", () => {
+  withRegion({ region: "nl" }, () => {
+    assert.deepEqual(valueParts(36.5, "degC"), { text: "36,5", unit: "°C" });
+    assert.deepEqual(valueParts(-0.3, metricUnit("sleep.skin_temp_deviation", "degC")), { text: "-0,3", unit: "°C" });
+  });
+  withRegion({ region: "us" }, () => {
+    assert.deepEqual(valueParts(36.5, metricUnit("body.temperature", "degC")), { text: "97.7", unit: "°F" });
+    assert.deepEqual(valueParts(-0.3, metricUnit("sleep.skin_temp_deviation", "degC")), { text: "-0.5", unit: "°F" });
+    assert.deepEqual(valueParts(10, "delta_degC"), { text: "18", unit: "°F" });
+    assert.deepEqual(valueParts(null, "degC"), { text: "–", unit: "" });
+  });
+  withRegion({ region: "us", temperature: "c", decimal: "comma" }, () => {
+    assert.deepEqual(valueParts(36.5, "degC"), { text: "36,5", unit: "°C" });
+  });
 });

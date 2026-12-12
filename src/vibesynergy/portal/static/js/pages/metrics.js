@@ -4,7 +4,7 @@
 // comparison period; summary statistics and a data table below.
 import { get } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
-import { clock, esc, isNum, metricLabel, monthYear, number, parseDay, shortDate, userDate, value } from "../format.js";
+import { clock, esc, isNum, km, metricLabel, metricUnit, monthYear, number, parseDay, shortDate, userDate, value } from "../format.js";
 import { locale, N, t } from "../i18n.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
 
@@ -207,7 +207,8 @@ function rolling(points, n) {
 
 function axisValue(unit) {
   if (unit === "s") return (v) => clock(v / 60); // hours:minutes
-  if (unit === "m") return (v) => (Math.abs(v) >= 1000 ? `${number(v / 1000)} km` : `${number(v)} m`);
+  if (unit === "m") return (v) => Math.abs(v) >= 1000 ? km(v, 0) : value(v, unit);
+  if (["kg", "degC", "delta_degC"].includes(unit)) return (v) => value(v, unit);
   return (v) => number(v, Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0);
 }
 
@@ -243,7 +244,7 @@ function panelChart(el, metrics, input, catalogue, granularity, aggs, span) {
   const out = { grid: [], xAxis: [], yAxis: [], series: [], graphic: [] };
   metrics.forEach((m, i) => {
     const color = series(i + 1); // the metric keeps its chip colour
-    const unit = catalogue[m]?.unit;
+    const unit = metricUnit(m, catalogue[m]?.unit);
     const top = 24 + i * (height + gap);
     const asBars = aggs[m] === "sum" && granularity !== "day";
     out.grid.push({ left: 56, right: 16, top, height });
@@ -330,7 +331,7 @@ function panelChart(el, metrics, input, catalogue, granularity, aggs, span) {
           const v = item.value[1];
           if (!isNum(v)) continue;
           const label = suffix === "compare)" ? compareName : suffix === "average)" ? `${metricLabel(metric, catalogue)}, average` : metricLabel(metric, catalogue);
-          lines.push(`${esc(label)}: <b>${esc(value(v, catalogue[metric]?.unit))}</b>`);
+          lines.push(`${esc(label)}: <b>${esc(value(v, metricUnit(metric, catalogue[metric]?.unit)))}</b>`);
         }
         return lines.join("<br>");
       },
@@ -395,7 +396,7 @@ function indexedChart(el, metrics, input, catalogue, granularity, span) {
           const v = item.value[1];
           if (!isNum(v)) return;
           const actual = (v / 100) * indexed[m].mean;
-          lines.push(`${item.marker}${esc(metricLabel(m, catalogue))}: <b>${esc(value(actual, catalogue[m]?.unit))}</b> <span style="color:${token("ink-2")}">(${number(v)})</span>`);
+          lines.push(`${item.marker}${esc(metricLabel(m, catalogue))}: <b>${esc(value(actual, metricUnit(m, catalogue[m]?.unit)))}</b> <span style="color:${token("ink-2")}">(${number(v)})</span>`);
         });
         return lines.join("<br>");
       },
@@ -411,13 +412,13 @@ function statsHtml(metrics, data, catalogue) {
   const rows = metrics
     .map((m) => {
       const s = data.stats[m] || {};
-      const unit = catalogue[m]?.unit;
+      const unit = metricUnit(m, catalogue[m]?.unit);
       const b = compare?.stats[m] || {};
       let diff = "";
       if (compare) {
         const d = isNum(s.mean) && isNum(b.mean) ? s.mean - b.mean : null;
         const pct = isNum(d) && b.mean ? ` (${d >= 0 ? "+" : ""}${number((d / b.mean) * 100, 1)}%)` : "";
-        diff = `<td class="num">${isNum(b.mean) ? esc(value(b.mean, unit)) : "–"}</td><td class="num">${isNum(d) ? `${d >= 0 ? "+" : "−"}${esc(value(Math.abs(d), unit))}${pct}` : "–"}</td>`;
+        diff = `<td class="num">${isNum(b.mean) ? esc(value(b.mean, unit)) : "–"}</td><td class="num">${isNum(d) ? `${d >= 0 ? "+" : "−"}${esc(value(Math.abs(d), unit === "degC" ? "delta_degC" : unit))}${pct}` : "–"}</td>`;
       }
       return `<tr><th scope="row">${esc(metricLabel(m, catalogue))}</th><td class="num">${s.n ?? 0}</td>
         <td class="num">${esc(value(s.mean, unit))}</td><td class="num">${esc(value(s.min, unit))}</td><td class="num">${esc(value(s.max, unit))}</td>${diff}</tr>`;
@@ -434,7 +435,7 @@ function tableHtml(metrics, data, catalogue) {
   const rows = s.rows
     .slice()
     .reverse()
-    .map((row) => `<tr><th scope="row">${esc(periodTitle(row[0], s.granularity))}</th>${metrics.map((m) => `<td class="num">${esc(value(row[s.columns.indexOf(m)], catalogue[m]?.unit))}</td>`).join("")}</tr>`)
+    .map((row) => `<tr><th scope="row">${esc(periodTitle(row[0], s.granularity))}</th>${metrics.map((m) => `<td class="num">${esc(value(row[s.columns.indexOf(m)], metricUnit(m, catalogue[m]?.unit)))}</td>`).join("")}</tr>`)
     .join("");
   return `<div class="table-wrap"><table><thead><tr><th>${t("Period")}</th>${metrics.map((m) => `<th class="num">${esc(metricLabel(m, catalogue))}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }

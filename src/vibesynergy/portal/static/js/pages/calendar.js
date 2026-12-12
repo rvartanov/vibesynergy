@@ -2,7 +2,7 @@
 // items and a heatmap for any date range. Two independent period pickers; their choice is kept
 // in the start page's address with section=calendar.
 import { get, post } from "../api.js";
-import { addDays, ago, esc, hoursMinutes, isNum, monthName, monthYear, number, shortDate, sourceName, timeOfDay } from "../format.js";
+import { addDays, ago, esc, hoursMinutes, isNum, monthName, monthYear, number, shortDate, sourceName, timeOfDay, weight } from "../format.js";
 import { N, t } from "../i18n.js";
 import {
   apiParams,
@@ -27,7 +27,7 @@ const METRICS = [
   ["hrv.night_avg", N("Overnight HRV"), (v) => `${number(v)} ms`],
   ["hr.resting", N("Resting heart rate"), (v) => `${number(v)} bpm`],
   ["daily.steps", N("Steps"), (v) => number(v)],
-  ["body.weight", N("Weight"), (v) => `${number(v, 1)} kg`],
+  ["body.weight", N("Weight"), (v) => weight(v)],
 ];
 const LEVELS = 5;
 const DAY_MS = 86400000;

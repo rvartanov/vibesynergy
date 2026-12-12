@@ -10,7 +10,7 @@ import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
-import { addDays, esc, hoursMinutes, isNum, longDate, number, sourceName, sportName } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName } from "../format.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
 import { weekRecords } from "../bests_block.js";
@@ -757,7 +757,7 @@ function activityTitle(activity) {
   const parts = [sport];
   if (isNum(seconds) && seconds > 0) parts.push(compactDuration(seconds));
   if (isNum(activity.distance_m) && activity.distance_m > 0) {
-    parts.push(`${number(activity.distance_m / 1000, 1)} km`);
+    parts.push(km(activity.distance_m, 1));
   }
   return parts.join(" · ");
 }

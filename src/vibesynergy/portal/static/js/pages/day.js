@@ -9,6 +9,7 @@ import {
   hoursMinutes,
   isNum,
   metricLabel,
+  metricUnit,
   shortDate,
   sourceName,
   sportName,
@@ -115,7 +116,7 @@ const DAY_LINE = [
 /** "Steps 8,432 · Stress 31 · Body Battery 78 · 2 notes", or "" when there is nothing. */
 export function dayLineText(reply, catalogue, notes = 0) {
   const { values } = dayParts(reply, catalogue, []);
-  const bits = DAY_LINE.filter(([metric]) => isNum(values[metric])).map(([metric, key]) => t(key, { value: value(values[metric], catalogue?.[metric]?.unit) }));
+  const bits = DAY_LINE.filter(([metric]) => isNum(values[metric])).map(([metric, key]) => t(key, { value: value(values[metric], metricUnit(metric, catalogue?.[metric]?.unit)) }));
   if (notes) bits.push(notes === 1 ? t("1 note") : t("{n} notes", { n: notes }));
   return bits.join(" · ");
 }
@@ -133,7 +134,7 @@ export async function mountDayDetails(hosts, { date, today, meta, stale, reply, 
       const el = hosts.numbers.querySelector(`[data-spark="${tile.metric}"]`);
       const points = trend[tile.metric];
       if (el && points.filter(([, v]) => isNum(v)).length >= 2) {
-        sparkline(el, points, (v) => value(v, catalogue[tile.metric]?.unit), data.ranges?.[tile.metric] || null);
+        sparkline(el, points, (v) => value(v, metricUnit(tile.metric, catalogue[tile.metric]?.unit)), data.ranges?.[tile.metric] || null);
       }
     }
   }
@@ -187,7 +188,7 @@ function byMetric(result, days) {
 }
 
 function tileHtml(tile, todayValues, baselines, catalogue, points, href) {
-  const unit = catalogue[tile.metric]?.unit;
+  const unit = metricUnit(tile.metric, catalogue[tile.metric]?.unit);
   const v = todayValues[tile.metric];
   const parts = valueParts(v, unit);
   const main = isNum(v)
@@ -465,7 +466,7 @@ function domainsHtml(day, catalogue, skip = new Set(), leave = new Set()) {
           const z = b && Math.abs(b.z) >= 1 ? `<span class="chip">${b.z > 0 ? t("above normal") : t("below normal")}</span>` : "";
           return `<tr>
             <th scope="row">${esc(metricLabel(metric, catalogue))} ${z}</th>
-            <td class="num">${esc(value(m.value, m.unit))}</td>
+            <td class="num">${esc(value(m.value, metricUnit(metric, m.unit)))}</td>
             <td class="muted">${esc(sourceName(m.source))}</td>
           </tr>`;
         })
@@ -536,7 +537,7 @@ export function measurementsHtml(items, catalogue, tz) {
       (m) => `<tr>
         <td>${esc(timeOfDay(m.measured_at, tz))}</td>
         <th scope="row">${esc(metricLabel(m.metric, catalogue))}</th>
-        <td class="num">${esc(value(m.value, m.unit))}</td>
+        <td class="num">${esc(value(m.value, metricUnit(m.metric, m.unit)))}</td>
         <td class="muted">${esc(sourceName(m.source))}</td>
       </tr>`,
     )

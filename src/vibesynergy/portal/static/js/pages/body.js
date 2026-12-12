@@ -4,7 +4,7 @@
 import { summarySpan } from "../accordion.js";
 import { get } from "../api.js";
 import { alpha, crossedLimit, limitLines, limitWords, markLimits, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
-import { esc, isNum, number, shortDate, userDateTime } from "../format.js";
+import { esc, isNum, number, shortDate, userDateTime, weight, weightUnit } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
 
@@ -45,7 +45,7 @@ export async function render(view, { query, meta, stale }) {
     </section>
     <h2 class="visually-hidden">${t("Details")}</h2>
     <div class="health-rows">
-      ${row("comp", t("Body composition"), compositionSummary(data.latest), hasComposition ? `<div class="legend">${COMPOSITION.map(([, label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)} (kg)</span>`).join("")}<span><i style="background:var(--s3)"></i>${t("Body fat")} (%)</span></div>
+      ${row("comp", t("Body composition"), compositionSummary(data.latest), hasComposition ? `<div class="legend">${COMPOSITION.map(([, label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)} (${weightUnit()})</span>`).join("")}<span><i style="background:var(--s3)"></i>${t("Body fat")} (%)</span></div>
         <div class="chart body-comp" role="img" aria-label="${esc(t("Fat mass, muscle mass and body fat percentage over time"))}"></div>` : `<div class="empty">${t("No body composition measured in this period. A scale that measures body fat fills this in.")}</div>`)}
       ${row("bp", t("Blood pressure"), bpSummary(bp, tz), bp.length ? `<div class="legend"><span><i style="background:var(--s8)"></i>${t("Systolic")}</span><span><i style="background:var(--s1)"></i>${t("Diastolic")}</span></div>
         <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`)}
@@ -93,14 +93,14 @@ function weightLine(data, tz) {
   const w = data.latest["body.weight"];
   if (!w) return "";
   const s = data.stats["body.weight"];
-  const change = s && isNum(s.change) ? t("{change} kg over the period", { change: `${s.change > 0 ? "+" : ""}${number(s.change, 1)}` }) : userDateTime(w.measured_at, tz);
-  return `<p class="body-latest"><b>${esc(number(w.value, 1))} kg</b> <span class="sub">${esc(change)}</span></p>`;
+  const change = s && isNum(s.change) ? t("{change} over the period", { change: `${s.change > 0 ? "+" : ""}${weight(s.change)}` }) : userDateTime(w.measured_at, tz);
+  return `<p class="body-latest"><b>${esc(weight(w.value))}</b> <span class="sub">${esc(change)}</span></p>`;
 }
 
 function compositionSummary(latest) {
-  const parts = [["body.fat_pct", "Body fat", "%"], ["body.muscle_mass", "Muscle mass", " kg"]]
+  const parts = [["body.fat_pct", "Body fat", "%"], ["body.muscle_mass", "Muscle mass", "kg"]]
     .filter(([metric]) => latest[metric])
-    .map(([metric, label, unit]) => `${t(label)} ${number(latest[metric].value, 1)}${unit}`);
+    .map(([metric, label, unit]) => `${t(label)} ${unit === "kg" ? weight(latest[metric].value) : `${number(latest[metric].value, 1)}${unit}`}`);
   return parts.join(" · ") || t("Not measured in this period");
 }
 
@@ -136,13 +136,13 @@ function weightChart(el, weights, tz) {
   mount(el, {
     grid: { left: 44, right: 16, top: 12, bottom: 28 },
     xAxis: x,
-    yAxis: y({ axisLabel: { color: token("muted"), formatter: (v) => `${v} kg` } }),
+    yAxis: y({ axisLabel: { color: token("muted"), formatter: (v) => weight(v, Number.isInteger(v) ? 0 : 1) } }),
     tooltip: {
       ...tooltipBase(),
       trigger: "axis",
       formatter: (items) => {
         const at = items[0].value[0];
-        const lines = items.map((i) => `${i.seriesName} ${number(i.value[1], 1)} kg`);
+        const lines = items.map((i) => `${i.seriesName} ${weight(i.value[1])}`);
         return `<b>${esc(userDateTime(new Date(at).toISOString(), tz))}</b><br>${lines.join("<br>")}`;
       },
     },
@@ -177,7 +177,7 @@ function compositionChart(el, trendData) {
     grid: panels.map((_, i) => ({ left: 44, right: 16, top: `${i * height + 3}%`, height: `${height - 11}%` })),
     xAxis: panels.map((_, i) => ({ ...x, gridIndex: i, axisLabel: { ...x.axisLabel, show: i === panels.length - 1 } })),
     yAxis: panels.map((unit, i) =>
-      y({ gridIndex: i, splitNumber: 2, axisLabel: { color: token("muted"), formatter: (v) => (unit === "%" ? `${v}%` : `${v} kg`) } }),
+      y({ gridIndex: i, splitNumber: 2, axisLabel: { color: token("muted"), formatter: (v) => (unit === "%" ? `${v}%` : weight(v, Number.isInteger(v) ? 0 : 1)) } }),
     ),
     axisPointer: { link: [{ xAxisIndex: "all" }] },
     tooltip: {
@@ -185,7 +185,7 @@ function compositionChart(el, trendData) {
       trigger: "axis",
       formatter: (items) =>
         `<b>${esc(shortDate(items[0].value[0]))}</b><br>` +
-        items.filter((i) => isNum(i.value[1])).map((i) => `${i.marker}${esc(i.seriesName)} ${number(i.value[1], 1)}${i.seriesName === t("Body fat") ? "%" : " kg"}`).join("<br>"),
+        items.filter((i) => isNum(i.value[1])).map((i) => `${i.marker}${esc(i.seriesName)} ${i.seriesName === t("Body fat") ? `${number(i.value[1], 1)}%` : weight(i.value[1])}`).join("<br>"),
     },
     series: [
       ...COMPOSITION.map(([metric, label, color], i) => line(t(label), col(metric), color, i)),

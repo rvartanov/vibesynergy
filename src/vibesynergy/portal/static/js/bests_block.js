@@ -1,7 +1,7 @@
 // Best efforts: per sport or all together over the page's period, with a sport chooser that
 // saves its choice. Used by Training → Performance.
 import { get, post } from "./api.js";
-import { clock, esc, number, shortDate, sportName } from "./format.js";
+import { clock, esc, km, number, shortDate, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
 import { speedText } from "./sport_units.js";
 
@@ -81,7 +81,7 @@ function longestRows(block, link) {
   const distance = block?.longest_distance;
   return [
     [t("Longest by time"), time ? clock(time.seconds) : "", activityCell(time, link)],
-    [t("Longest by distance"), distance ? `${number(distance.metres / 1000, 1)} km` : "", activityCell(distance, link)],
+    [t("Longest by distance"), distance ? km(distance.metres, 1) : "", activityCell(distance, link)],
   ];
 }
 
@@ -139,7 +139,7 @@ export function weekRecords(data, monday) {
   const longest = (block, sport) => {
     const name = sportName(sport);
     add(t("Longest {sport} by time", { sport: name }), block?.longest_time ? clock(block.longest_time.seconds) : "", block?.longest_time);
-    add(t("Longest {sport} by distance", { sport: name }), block?.longest_distance ? `${number(block.longest_distance.metres / 1000, 1)} km` : "", block?.longest_distance);
+    add(t("Longest {sport} by distance", { sport: name }), block?.longest_distance ? km(block.longest_distance.metres, 1) : "", block?.longest_distance);
   };
   for (const b of data?.run?.fastest || []) {
     add(t("Fastest {distance}", { distance: BEST_NAMES[b.distance_m] ? t(BEST_NAMES[b.distance_m]) : `${number(b.distance_m)} m` }), clock(b.seconds), b);
