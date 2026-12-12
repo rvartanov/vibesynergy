@@ -128,13 +128,11 @@ def _first(rt, group: str, refs: list[str], chosen: list[str]) -> tuple[str, str
     Strava copy, else Garmin when only Garmin is chosen. None: nowhere (yet)."""
     from vibesynergy.query import publication_format
 
-    strava = [r.split(":", 1)[1] for r in refs if r.startswith("strava:")]
-    garmin = [r.split(":", 1)[1] for r in refs if r.startswith("garmin:")]
+    strava = publication_format.copies(rt, group, refs, "strava")
+    garmin = publication_format.copies(rt, group, refs, "garmin")
     if "strava" in chosen:
         return ("strava", strava[0]) if len(strava) == 1 else None
     if "garmin" in chosen:
-        if len(garmin) > 1:  # Zwift's upload and the watch: the copy the figures come from
-            garmin = [g for g in [publication_format.copy_id(rt, group, "garmin")] if g]
         return ("garmin", garmin[0]) if len(garmin) == 1 else None
     return None
 
@@ -143,9 +141,7 @@ def _copy(rt, group: str, refs: list[str], destination: str) -> str | None:
     """The one copy of the workout on ``destination``; None when there is not exactly one."""
     from vibesynergy.query import publication_format
 
-    found = [r.split(":", 1)[1] for r in refs if r.startswith(f"{destination}:")]
-    if destination == "garmin" and len(found) > 1:  # Zwift's upload and the watch
-        found = [g for g in [publication_format.copy_id(rt, group, "garmin")] if g]
+    found = publication_format.copies(rt, group, refs, destination)
     return found[0] if len(found) == 1 else None
 
 
@@ -190,10 +186,8 @@ def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
         if first is None or first in published:
             continue
         destination, source_id = first
-        strava = [r.split(":", 1)[1] for r in refs if r.startswith("strava:")]
-        garmin = [r.split(":", 1)[1] for r in refs if r.startswith("garmin:")]
-        if len(garmin) > 1:  # Zwift's upload and the watch: the copy the figures come from
-            garmin = [publication_format.copy_id(rt, row["group_id"], "garmin")]
+        strava = publication_format.copies(rt, row["group_id"], refs, "strava")
+        garmin = publication_format.copies(rt, row["group_id"], refs, "garmin")
         if not garmin and not _no_garmin_coming(row, now):
             continue
         seen = tried.get(attempt_key(destination, source_id)) or {}

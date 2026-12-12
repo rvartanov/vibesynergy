@@ -239,7 +239,7 @@ def targets(rt, group: str) -> dict[str, str]:
             return {}
         refs = source_removed.live(conn, row["sources"])
     out: dict[str, str] = {}
-    strava = [r.split(":", 1)[1] for r in refs if r.startswith("strava:")]
+    strava = publication_format.copies(rt, group, list(refs or []), "strava")
     garmin = [r.split(":", 1)[1] for r in refs if r.startswith("garmin:")]
     holder = str(row["sport"] or "").lower() in multisport.MULTI
     if len(strava) == 1 and not holder and "strava" in chosen:

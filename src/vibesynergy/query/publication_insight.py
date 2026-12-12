@@ -230,6 +230,7 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
     """Activities of the last ``days`` days with a Strava copy, and whether each has an
     insight, so the evening routine knows what to fill. Newest first."""
     from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import publication_format
     from vibesynergy.store.schema import publication_ledger
 
     if not 1 <= days <= 14:
@@ -278,7 +279,7 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
     out = []
     for row in rows:
         refs = [str(ref) for ref in row["sources"] or []]
-        strava = [ref.split(":", 1)[1] for ref in refs if ref.startswith("strava:")]
+        strava = publication_format.copies(rt, row["group_id"], refs, "strava")
         if len(strava) != 1:
             continue
         found = for_activity(rt.engine, row["group_id"])

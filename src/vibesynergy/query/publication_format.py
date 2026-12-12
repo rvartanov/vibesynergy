@@ -445,6 +445,17 @@ def copy_id(rt, activity_id: str, source: str) -> str | None:
     return row["source_id"] if row else None
 
 
+def copies(rt, group: str, refs: list[str], source: str) -> list[str]:
+    """The ``source`` copies of the workout publication writes to: all of them when there is
+    at most one, else the one ``copy_id`` picks. Two copies on one service happen when an
+    indoor app and the bike computer or watch both upload the same session (Zwift and the
+    watch on Garmin, #146; MyWhoosh and the Edge on Strava)."""
+    found = [str(r).split(":", 1)[1] for r in refs if str(r).startswith(f"{source}:")]
+    if len(found) > 1:
+        found = [c for c in [copy_id(rt, group, source)] if c]
+    return found
+
+
 def garmin_fields(rt, activity_id: str) -> dict:
     """The Garmin numbers for the activity's Garmin record ({} without one). With several
     Garmin copies (Zwift's upload and the watch), the one ``_choose`` picks."""
