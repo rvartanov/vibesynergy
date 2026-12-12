@@ -282,7 +282,7 @@ def _everything_off(rt):
     runner_settings.save(rt, {"schedule": off})
 
 
-def test_keep_warm_when_a_next_call_is_expected_and_it_is_cheaper(rt):
+def test_keep_warm_when_a_next_call_is_expected_and_it_is_cheaper(rt, monkeypatch):
     _everything_off(rt)
     run = first_request(rt, "morning", "a", DAY, write=20_000)
     now = utc_now() + timedelta(minutes=52)
@@ -300,6 +300,11 @@ def test_keep_warm_when_a_next_call_is_expected_and_it_is_cheaper(rt):
     model = FakeModel(
         {"content": [], "stop_reason": "max_tokens", "usage": usage(inp=3, out=0, read=21_000)}
     )
+    # The test lives at `now`, 52 minutes ahead of the real clock. The call itself stamps its
+    # start with the clock of the caching module: put that clock at `now` too, so a slow
+    # machine cannot move the refreshed expiry back into the lead window (a second keep-warm
+    # with another minute in its run key).
+    monkeypatch.setattr(caching, "utc_now", lambda: now)
     result = caching.keep_warm(rt, items[0]["run_key"], DAY, items[0]["payload"], client=model)
     assert result.status == "done" and result.cost_usd > 0
     sent = model.requests[0]
@@ -313,6 +318,8 @@ def test_keep_warm_when_a_next_call_is_expected_and_it_is_cheaper(rt):
     report = caching.report(rt, utc_now() - timedelta(days=1), utc_now() + timedelta(hours=2))
     assert report["keep_warm"]["calls"] == 1
     assert report["keep_warm"]["last_decision"]["write_cost_usd"] > 0
+    # The call refreshed the lifetime: the prefix is no longer about to expire, so no second one.
+    assert caching.decide(rt, cfg, "coach", now)["why"] == "not about to expire"
     assert caching.due(rt, cfg, now) == []
 
 
