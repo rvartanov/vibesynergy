@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,12 +15,11 @@ from test_garmin_strength import BLOCK, Garmin
 
 from vibesynergy.coach_runner.tools import COACH_SCOPES as RUNNER_SCOPES
 from vibesynergy.coach_runner.tools import ToolBox
-from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import icu_plan, plan_model, plan_proposals, plan_revision, schedule
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import coach_decision_log, plan_session
+from vibesynergy.store.schema import coach_decision_log, plan_link, plan_session
 
 HOST = "https://server.example.ts.net"
 WRITE = {"x-vibesynergy": "portal", "origin": HOST}
@@ -28,8 +27,28 @@ RIDE = "Warmup\n- 10m 50-60%\n\nMain set\n- 40m 65-75%\n\nCooldown\n- 10m 50-60%
 SESSION_KEYS = ("date", "slot", "sport", "name", "duration_s", "distance_m", "workout")
 
 
+FROZEN_NOW = datetime(2026, 12, 9, 12, tzinfo=UTC)
+
+
+def freeze_clock(monkeypatch) -> None:
+    from vibesynergy.core import timeutil
+    from vibesynergy.mcp import server
+    from vibesynergy.portal import api
+
+    for module in (timeutil, api, server):
+        monkeypatch.setattr(module, "today_in", lambda _zone: FROZEN_NOW.date())
+
+    for module in (timeutil, plan_model, plan_revision, plan_proposals):
+        monkeypatch.setattr(module, "utc_now", lambda: FROZEN_NOW)
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch) -> None:
+    freeze_clock(monkeypatch)
+
+
 def _today(rt) -> date:
-    return today_in(rt.settings.timezone)
+    return FROZEN_NOW.date()
 
 
 def _plan(rt, *, day: date | None = None, sport: str = "Ride", text: str = RIDE) -> str:
@@ -237,7 +256,7 @@ def test_a_session_replaced_since_the_skip_is_refused(runtime) -> None:
 def test_a_session_a_revision_took_out_is_refused(runtime) -> None:
     rt = runtime
     session = _plan(rt)
-    plan_revision.apply(
+    revision = plan_revision.apply(
         rt.engine,
         reason="herzien",
         author="coach",
@@ -255,3 +274,91 @@ def test_a_session_a_revision_took_out_is_refused(runtime) -> None:
         rt.engine, _row(rt, session)["date"], _row(rt, session)["date"], _today(rt)
     )
     assert found["days"][0]["skipped"][0]["put_back"]["why"] == "revision"
+
+    assert found["days"][0]["skipped"][0]["put_back"]["revision"] == {
+        "id": revision["revision"],
+        "undo": {"available": True},
+    }
+
+
+@pytest.mark.parametrize("state", ["reverted", "past", "changed"])
+def test_revision_undo_unavailable_matches_the_revision_log(runtime, state) -> None:
+    from sqlalchemy import update
+
+    rt = runtime
+    session = _plan(rt)
+    day = _row(rt, session)["date"]
+    revision = plan_revision.apply(
+        rt.engine,
+        reason="Shorter week",
+        author="coach",
+        cause={"kind": "disruption"},
+        today=_today(rt),
+        horizon_end=day + timedelta(days=14),
+        sessions=[{"id": session, "remove": True}],
+    )["revision"]
+    today = _today(rt)
+    if state == "changed":
+        with rt.engine.begin() as conn:
+            conn.execute(
+                update(plan_session).where(plan_session.c.id == session).values(name="Edited")
+            )
+    else:
+        today = day + timedelta(days=1)
+    if state == "reverted":
+        # Undo a revision that added a future session: undo leaves that session skipped.
+        added = plan_revision.apply(
+            rt.engine,
+            reason="Extra ride",
+            author="coach",
+            cause={"kind": "disruption"},
+            today=today,
+            horizon_end=today + timedelta(days=14),
+            sessions=[
+                {
+                    "date": today + timedelta(days=2),
+                    "sport": "Ride",
+                    "name": "Extra ride",
+                    "description": RIDE,
+                }
+            ],
+        )
+        revision = added["revision"]
+        with rt.engine.begin() as conn:
+            conn.execute(
+                plan_link.insert().values(
+                    session_id=added["changes"]["sessions"][0]["id"],
+                    target="intervals",
+                    remote_id="99",
+                )
+            )
+        plan_revision.revert(rt.engine, revision, author="athlete", today=today)
+        day = today + timedelta(days=2)
+    shown = schedule.calendar(rt.engine, day, day, today)["days"][0]["skipped"][0]
+    expected = {"available": False, "why": "reverted" if state == "reverted" else "past_or_changed"}
+    assert shown["put_back"]["revision"] == {"id": revision, "undo": expected}
+    entry = plan_revision.entry(plan_revision.get(rt.engine, revision, today=today))
+    assert entry["undo"] == expected
+
+
+def test_a_plan_without_weeks_still_shows_the_revision_that_emptied_it(runtime) -> None:
+    """The revision a skipped session links to stays visible on Build a plan, also when it
+    took out the plan's only session (#557)."""
+    from vibesynergy.query import season_view
+
+    today = _today(runtime)
+    session = _plan(runtime, day=today + timedelta(days=1))
+    revision = plan_revision.apply(
+        runtime.engine,
+        reason="A shorter training week",
+        author="coach",
+        cause={"kind": "disruption"},
+        today=today,
+        horizon_end=today + timedelta(days=14),
+        sessions=[{"id": session, "remove": True}],
+    )["revision"]
+    out = season_view.overview(
+        runtime.engine, today, today + timedelta(days=14), revisions=3, include=revision
+    )
+    assert out["weeks"] == []
+    assert [r["id"] for r in out["revisions"]] == [revision]

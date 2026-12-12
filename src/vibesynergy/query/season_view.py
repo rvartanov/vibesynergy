@@ -156,6 +156,8 @@ def overview(
     if year:
         ends = [_monday(date(year, 12, 31))]
     if not ends:
+        # No weeks left (a revision took out the last session, #557): its revisions still show.
+        out["revisions"] = _revisions(engine, plan_id, revisions, include, today)
         return out
     last = min(max(ends), start + timedelta(weeks=MAX_WEEKS - 1))
     race_rows = races.rows(engine, today, since=start, until=last + timedelta(days=6))
@@ -196,14 +198,21 @@ def overview(
             }
         )
         monday += timedelta(weeks=1)
-    latest = plan_revision.latest(engine, max(1, int(revisions)), plan_id)
+    out["revisions"] = _revisions(engine, plan_id, revisions, include, today)
+    return out
+
+
+def _revisions(
+    engine: Engine, plan_id: str, revisions: int, include: int | None, today: date
+) -> list[dict[str, Any]]:
+    """The latest revisions in the shared entry shape, plus ``include`` (the revision a
+    notice or link names) when it is an older one."""
+    latest = plan_revision.latest(engine, max(1, int(revisions)), plan_id, today=today)
     if include is not None and all(r["id"] != include for r in latest):
-        # The revision a notice or feed entry links to, also when it is an older one.
         try:
-            found = plan_revision.get(engine, include, full=False)
+            found = plan_revision.get(engine, include, full=False, today=today)
         except LookupError:
             found = None
         if found is not None and found["plan_id"] == plan_id:
             latest.append(found)
-    out["revisions"] = [plan_revision.entry(r) for r in latest]
-    return out
+    return [plan_revision.entry(r) for r in latest]

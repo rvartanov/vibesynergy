@@ -13,6 +13,7 @@ import { linesHtml } from "./kb_diff.js";
 const FIELDS = { title: N("Title"), body_md: N("Text"), text: N("Text"), citation: N("Citation") };
 const UNDO_WHY = {
   reverted: N("Undone"),
+  past_or_changed: N("Cannot undo: these sessions are in the past or have changed since."),
   changed_since: N("Changed since"),
   new_source: N("A new source stays"),
 };
@@ -73,9 +74,9 @@ export function changeEntryHtml(change, { canAct = true, body = true, link = tru
     : "";
   const undo = change.undo || {};
   let state = "";
-  if (!undo.available) state = `<span class="chip">${esc(t(UNDO_WHY[undo.why] || UNDO_WHY.reverted))}</span>`;
-  const restore = undo.available && canAct
-    ? `<button class="btn" type="button" data-change-revert aria-describedby="change-title-${key}">${esc(t("Restore the previous version"))}</button>`
+  if (!undo.available) state = `<span class="chip" id="change-undo-${key}">${esc(t(UNDO_WHY[undo.why] || UNDO_WHY.reverted))}</span>`;
+  const restore = canAct && (undo.available || !kb)
+    ? `<button class="btn" type="button" ${undo.available ? "data-change-revert" : "disabled"} aria-describedby="change-title-${key}${undo.available ? "" : ` change-undo-${key}`}">${esc(t("Restore the previous version"))}</button>`
     : "";
   const form = canAct
     ? `<details class="change-comment-form"><summary>${esc(t("Add a comment"))}</summary>
