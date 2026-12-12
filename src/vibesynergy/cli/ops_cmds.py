@@ -152,3 +152,21 @@ def check_urls(
     if warnings:
         raise typer.Exit(1)
     console.print(escape("All public addresses follow [server] public_url."), style="green")
+
+
+@secrets_app.command("key-source")
+def secrets_key_source(config: ConfigOpt = None) -> None:
+    """Where the secrets key is read from: "credential" (systemd) or "file". Never the key."""
+    from vibesynergy.core.secrets import CREDENTIAL_NAME, KEY_FILE, key_source
+
+    try:
+        settings = load_settings(config)
+    except ConfigError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    source = key_source()
+    where = (
+        CREDENTIAL_NAME
+        if source == "credential"
+        else str(settings.secrets_dir.parent / "keys" / KEY_FILE)
+    )
+    console.print(f"{source} ({escape(where)})", highlight=False)

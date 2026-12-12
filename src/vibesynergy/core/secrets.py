@@ -2,8 +2,11 @@
 
 Each source gets its own documents under ``<config dir>/secrets/<source>/``, readable only
 by the owner (files 0600, directories 0700). Documents are AES-256-GCM ``<name>.enc`` files.
-The per-installation key lives in ``<config dir>/keys/secrets.key`` (mode 0600 in a 0700
-directory), apart from the documents. Each document is bound to its source and name (as
+The per-installation key is read from the systemd credential ``vibesynergy-secrets-key``
+(``$CREDENTIALS_DIRECTORY``, ``LoadCredential=``) when the service has one, so it never sits next
+to the data or in its backups. Without that credential (development, local installs) it lives
+in ``<config dir>/keys/secrets.key`` (mode 0600 in a 0700 directory), apart from the documents.
+The credential is only read, never written back. Each document is bound to its source and name (as
 AAD), so files can't be swapped between slots.
 
 Older versions wrote plain ``<name>.json`` documents. Those are still read, and are rewritten
@@ -34,6 +37,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"VTL1"
 KEY_FILE = "secrets.key"
+CREDENTIAL_NAME = "vibesynergy-secrets-key"
 
 log = logging.getLogger(__name__)
 
@@ -42,13 +46,46 @@ class SecretError(Exception):
     """A stored secret can't be decrypted (wrong or missing key, damaged file)."""
 
 
+_warned_missing_credential = False
+
+
+def _credential_path() -> Path | None:
+    """The systemd credential file when ``$CREDENTIALS_DIRECTORY`` is set and holds it."""
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not directory:
+        return None
+    path = Path(directory) / CREDENTIAL_NAME
+    if path.is_file():
+        return path
+    global _warned_missing_credential
+    if not _warned_missing_credential:
+        _warned_missing_credential = True
+        log.warning(
+            "CREDENTIALS_DIRECTORY is set but has no %s credential; using the key file",
+            CREDENTIAL_NAME,
+        )
+    return None
+
+
+def key_source() -> str:
+    """Where the key is read from: ``credential`` or ``file``. Never the key."""
+    return "credential" if _credential_path() is not None else "file"
+
+
+def _read_key(path: Path, label: str) -> bytes:
+    key = path.read_bytes()
+    if len(key) != 32:
+        raise SecretError(f"the secrets key {label} is damaged")
+    return key
+
+
 def _load_key(keys_dir: Path, create: bool) -> bytes | None:
+    credential = _credential_path()
+    if credential is not None:
+        return _read_key(credential, f"credential {CREDENTIAL_NAME}")
     path = keys_dir / KEY_FILE
     if path.exists():
-        key = path.read_bytes()
-        if len(key) != 32:
-            raise SecretError(f"the secrets key file {path} is damaged")
-        return key
+        return _read_key(path, f"file {path}")
     if not create:
         return None
     keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)

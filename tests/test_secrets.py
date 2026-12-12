@@ -10,7 +10,14 @@ import pytest
 from typer.testing import CliRunner
 
 from vibesynergy.cli.main import app
-from vibesynergy.core.secrets import SecretError, SecretStore, encrypt_all
+from vibesynergy.core import secrets as secrets_module
+from vibesynergy.core.secrets import (
+    CREDENTIAL_NAME,
+    SecretError,
+    SecretStore,
+    encrypt_all,
+    key_source,
+)
 
 SECRET = "synthetic-refresh-token-7f3a"
 
@@ -148,3 +155,77 @@ def test_cli_encrypt_dry_run_then_apply_never_prints_values(tmp_path, monkeypatc
 
     again = runner.invoke(app, ["secrets", "encrypt"])
     assert again.exit_code == 0 and "Nothing to do" in again.output
+
+
+def _credential_dir(tmp_path, key: bytes):
+    cred = tmp_path / "creds"
+    cred.mkdir()
+    (cred / CREDENTIAL_NAME).write_bytes(key)
+    return cred
+
+
+def test_credential_key_is_used_and_never_written_to_the_data_dir(tmp_path, monkeypatch):
+    cred = _credential_dir(tmp_path, b"\x07" * 32)
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(cred))
+    root = tmp_path / "cfg" / "secrets"
+    SecretStore(root, "github").set("token", {"t": SECRET})
+    assert not (tmp_path / "cfg" / "keys").exists()
+    assert SecretStore(root, "github").get("token") == {"t": SECRET}
+    assert key_source() == "credential"
+    # The same documents do not open with another key.
+    (cred / CREDENTIAL_NAME).write_bytes(b"\x08" * 32)
+    with pytest.raises(SecretError, match="another key"):
+        SecretStore(root, "github").get("token")
+
+
+def test_missing_credential_falls_back_to_the_file_with_one_warning(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path / "empty"))
+    monkeypatch.setattr(secrets_module, "_warned_missing_credential", False)
+    root = tmp_path / "cfg" / "secrets"
+    with caplog.at_level("WARNING"):
+        SecretStore(root, "github").set("token", {"t": SECRET})
+        SecretStore(root, "github").get("token")
+    assert (tmp_path / "cfg" / "keys" / "secrets.key").exists()
+    assert key_source() == "file"
+    warnings = [r for r in caplog.records if CREDENTIAL_NAME in r.getMessage()]
+    assert len(warnings) == 1 and SECRET not in caplog.text
+
+
+def test_without_credentials_directory_the_file_is_used(tmp_path, monkeypatch):
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    SecretStore(tmp_path / "cfg" / "secrets", "github").set("token", {"t": 1})
+    assert key_source() == "file"
+
+
+def test_cli_key_source_prints_the_source_never_the_key(tmp_path, monkeypatch):
+    config = tmp_path / "cfg" / "config.toml"
+    config.parent.mkdir()
+    config.write_text(f'data_dir = "{tmp_path / "data"}"\n')
+    monkeypatch.setenv("VIBESYNERGY_CONFIG", str(config))
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    out = CliRunner().invoke(app, ["secrets", "key-source"])
+    assert out.exit_code == 0 and out.output.startswith("file (")
+    cred = _credential_dir(tmp_path, b"\x09" * 32)
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(cred))
+    out = CliRunner().invoke(app, ["secrets", "key-source"])
+    assert out.exit_code == 0 and out.output.startswith("credential (")
+    assert "\x09" not in out.output
+
+
+def test_database_backup_never_contains_the_key(tmp_path, monkeypatch):
+    import sqlite3
+
+    from vibesynergy import updater
+
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    # Key file placed inside the data dir on purpose: the worst case for a backup.
+    data = tmp_path / "data"
+    root = data / "cfg" / "secrets"
+    SecretStore(root, "github").set("token", {"t": SECRET})
+    key = (data / "cfg" / "keys" / "secrets.key").read_bytes()
+    db = data / "db.sqlite"
+    sqlite3.connect(db).execute("create table t (x)").connection.close()
+    saved = updater.backup_database(db, data / "backups")
+    files = list((data / "backups").iterdir())
+    assert files == [saved] and saved.suffix == ".sqlite"
+    assert key not in saved.read_bytes()

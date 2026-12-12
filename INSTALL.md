@@ -258,6 +258,49 @@ task** fills them all after a preview). Until then a task without a model does n
 settings page and each skipped run say so. An install that already ran keeps the model it
 ran on.
 
+## Secrets key and backups
+
+Stored credentials (`secrets/`) are encrypted with one key per install. On a server, let systemd
+hand the key to the service instead of keeping it next to the data: it is then in no backup of the
+data or config directory.
+
+```bash
+# once: create the key outside the data and config directories (32 random bytes, owner-only)
+sudo install -d -m 0700 /etc/credstore
+sudo sh -c 'umask 077; head -c 32 /dev/urandom > /etc/credstore/vibesynergy-secrets-key'
+# keep a separate copy of this file in your password or secret store (see "Restoring" below)
+```
+
+In the service unit (`deploy/vibesynergy.service` has the line commented out):
+
+```ini
+[Service]
+LoadCredential=vibesynergy-secrets-key:/etc/credstore/vibesynergy-secrets-key
+```
+
+The key is read in this order: the `vibesynergy-secrets-key` file in `$CREDENTIALS_DIRECTORY`
+(read only, never written to the data directory), else `<config dir>/keys/secrets.key`
+(development and local installs; created on first use). If `$CREDENTIALS_DIRECTORY` is set
+without that credential, the file is used and one warning is logged. `vibesynergy secrets
+key-source` prints `credential` or `file` (never the key). Moving an existing install: copy
+`<config dir>/keys/secrets.key` to the credential path, check `key-source`, then delete the key
+file from the config directory.
+
+**Backups never contain the key.** `vibesynergy db backup` and the update backup copy the database
+only. Your own file backups of the config and data directories should skip `keys/` (for example
+`tar --exclude=keys` or `rsync --exclude=keys/`), and with the credential there is no key file in
+them anyway.
+
+**Restoring** (and testing a restore: do it into a scratch directory about once a quarter, or after
+changing the backup setup):
+
+1. Restore `secrets/` and the database from the backup into the config and data directories.
+2. Put the key back from your password or secret store: at the credential path (then
+   `LoadCredential=` as above), or as `<config dir>/keys/secrets.key`.
+3. `vibesynergy secrets key-source` shows where it is read from; `vibesynergy status` opens the
+   store. Without the original key the stored credentials cannot be read: connect the accounts
+   again.
+
 ## Moving to a new public address
 
 Every public address of the install derives from `[server] public_url`: the AI connector and

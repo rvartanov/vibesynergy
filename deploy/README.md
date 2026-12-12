@@ -351,7 +351,7 @@ Calendar (iCal / CalDAV, any provider incl. iCloud and Google): in the portal, *
 CalDAV calendar**: sign in, choose calendars, save. Nothing is entered in the shell; see
 [docs/SOURCES.md](../docs/SOURCES.md#ical--caldav-calendars-caldav-opt-in-read-only). Deploying this
 adds the `cryptography` dependency (`uv sync`); credentials are stored encrypted with a key in
-`<config dir>/keys/` (back it up together with `secrets/`, or sign in again after a restore).
+`<config dir>/keys/`, or from a systemd credential (INSTALL.md, "Secrets key and backups"). Keep a copy of the key in a password or secret store; backups of the data do not contain it, so sign in again after a restore without it.
 
 Alerts: in the portal, **Settings → Alerts**. Enter the address to alert, open **Mail
 settings** (any provider: SMTP server, port, STARTTLS/SSL, username, an app-specific

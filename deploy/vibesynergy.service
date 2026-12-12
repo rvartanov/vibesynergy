@@ -21,6 +21,10 @@ TimeoutStopSec=90
 # Only the owner can read what the service writes.
 UMask=0077
 NoNewPrivileges=true
+# Secrets key from a systemd credential instead of <config dir>/keys/secrets.key, so it is in no
+# backup of the data (INSTALL.md, "Secrets key and backups"). Uncomment after creating the file;
+# a user service reads a file the user owns, a system service can use /etc/credstore.
+#LoadCredential=vibesynergy-secrets-key:/etc/credstore/vibesynergy-secrets-key
 
 [Install]
 WantedBy=default.target
