@@ -12,8 +12,8 @@ def run(*args: str):
 
 
 def test_init_sync_status(env) -> None:
-    assert "schema at revision 0106" in run("init")
-    assert "revision 0106" in run("init")  # idempotent
+    assert "schema at revision 0107" in run("init")
+    assert "revision 0107" in run("init")  # idempotent
     out = run("sync", "demo", "--start", "2026-03-01", "--end", "2026-03-03")
     assert "demo.daily" in out and "ok" in out
     status = run("status")
@@ -270,13 +270,13 @@ def test_password_reset_keeps_or_resets_the_second_step(env, runtime) -> None:
 
     run("init", "--email", "athlete@example.com")
     acc = auth.account(runtime.engine)
-    auth._set_mfa(runtime.engine, acc["id"], "totp")
+    auth._set_mfa(runtime.engine, acc["id"], totp=True)
     out = run("password-reset", "--show")
     assert "second step stays on" in out
-    assert auth.account(runtime.engine)["mfa"] == "totp"
+    assert auth.methods(auth.account(runtime.engine)) == ["totp"]
     out = run("password-reset", "--reset-mfa")
     assert "second step is off" in out
-    assert auth.account(runtime.engine)["mfa"] == "none"
+    assert auth.methods(auth.account(runtime.engine)) == []
 
 
 def test_password_reset_needs_an_account(env) -> None:

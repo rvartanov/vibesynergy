@@ -126,8 +126,8 @@ In short:
   (at most 500 MB, 1 GB per upload) needs about 2.5 GB free in the temporary folder for a
   moment.
 
-Open the link, choose a password, and optionally a second step (a code by mail or an
-authenticator app). To look around without any account: `vibesynergy init --demo` and
+Open the link, choose a password, and optionally a second step (an authenticator app, a code
+by mail, or both). To look around without any account: `vibesynergy init --demo` and
 `vibesynergy sync demo` (synthetic runs and rides with heart rate, pace and a route, plus
 sleep, HRV and weight).
 Updating: `vibesynergy update` (`--rev <commit|tag>` for a specific revision) or **Update now** in Settings → System (container:

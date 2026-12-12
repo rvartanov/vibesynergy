@@ -25,12 +25,13 @@ def test_add_a_passkey_log_in_with_it_and_remove_it(runtime):
 
     acc = auth.create_account(runtime.engine, EMAIL)
     auth.set_password(runtime.engine, acc["id"], GOOD)
-    secret = auth.start_totp(runtime.settings)
+    secret = auth.start_totp(runtime.settings, "s1")
     backup = auth.confirm_totp(
         runtime.engine,
         runtime.settings,
         acc["id"],
         auth._totp(secret, int(auth.time.time() // auth.TOTP_STEP)),
+        "s1",
     )
     with portal_server(create_portal_app(runtime)) as served:
         # A passkey needs a name, not an address: localhost is a secure context too.

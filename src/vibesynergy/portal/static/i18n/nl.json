@@ -2620,7 +2620,6 @@
  "Current password": "Huidig wachtwoord",
  "Now: {method}": "Nu: {method}",
  "An authenticator app": "Een authenticator-app",
- "Turn off": "Uitzetten",
  "Account": "Account",
  "Done. Keep these backup codes somewhere safe; each works once if you lose your phone.": "Klaar. Bewaar deze back-upcodes op een veilige plek; elke code werkt één keer als je je telefoon kwijt bent.",
  "I have saved them": "Ik heb ze bewaard",
@@ -5188,7 +5187,6 @@
  "Saved: the activity is in your calendar.": "Opgeslagen: de activiteit staat in je agenda.",
  "Type your password above first, to confirm this change.": "Vul eerst hierboven je wachtwoord in om deze wijziging te bevestigen.",
  "From now on you get a code by mail when you log in.": "Vanaf nu krijg je een code per mail als je inlogt.",
- "The second step is off.": "De tweede stap staat uit.",
  "Today's advice": "Advies van vandaag",
  "Let's talk about today's advice.": "Laten we het over het advies van vandaag hebben.",
  "Let's talk about my check-in.": "Laten we het over mijn check-in hebben.",
@@ -5205,5 +5203,14 @@
  "2 hours or more": "2 uur of meer",
  "As usual": "Zoals altijd",
  "Heavy legs": "Zware benen",
- "Low on energy": "Weinig energie"
+ "Low on energy": "Weinig energie",
+ "Turn off the authenticator app": "De authenticator-app uitzetten",
+ "Turn off the code by mail": "De code per mail uitzetten",
+ "You can leave this page and come back: the setup stays for 30 minutes.": "Je kunt deze pagina verlaten en terugkomen: de installatie blijft 30 minuten bewaard.",
+ "The setup is cancelled.": "De installatie is geannuleerd.",
+ "The authenticator app is off.": "De authenticator-app staat uit.",
+ "The code by mail is off.": "De code per mail staat uit.",
+ "Send a code by mail instead": "Stuur in plaats daarvan een code per mail",
+ "The authenticator app is already on.": "De authenticator-app staat al aan.",
+ "Too many mails. Try again in a little while.": "Te veel mails. Probeer het over een poosje opnieuw."
 }
