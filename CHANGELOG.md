@@ -11,6 +11,7 @@ The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
 - Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
+- A session that a plan change took out now links to that change, where you see why and can undo it (#557).
 
 
 ## Unreleased
@@ -58,6 +59,7 @@ The short "What changed" the portal shows after an update is in
 - Maintainers can cut a release from the GitHub Actions tab (Release workflow), without a home machine (#532).
 - The second step in Settings → Account: setting up the authenticator app now survives a reload or switching apps (the pending key is kept for 30 minutes and resumes, or you cancel it); the app and the code by mail can be on at the same time, each turned on or off by itself (with the password), and every change is mailed to you with the source address and device. At sign-in the app is asked for first, with "Send a code by mail instead"; a passkey login still skips the second step. This update carries a small database migration (0107) (#548).
 - The database migration for the second step (0107) no longer fails on a database with sign-in sessions, tokens or passkeys: it changes the account columns in place instead of rebuilding the table (#548).
+- A workout with two Strava copies (an indoor app's upload and the bike computer's) now gets its title, texts and coach insight on Strava like any other: VibeSynergy writes to the copy its figures come from, the longest one, instead of skipping the workout.
 - Indoor rides to Garmin no longer send a ride that a bike computer recorded at the same time: a Garmin activity that shares most of the ride's time counts as the same ride, not only one with the same start and length (#559).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
