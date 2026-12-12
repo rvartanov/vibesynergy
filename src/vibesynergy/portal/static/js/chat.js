@@ -73,7 +73,7 @@ function noteText(note) {
   return NOTES[note] ? t(NOTES[note]) : "";
 }
 
-const FUNCTION_TITLES = { plan: N("Make my plan"), daily: N("Today's advice"), session: N("Change a planned session") };
+const FUNCTION_TITLES = { plan: N("Make my plan"), daily: N("Today's advice"), session: N("Change a planned session"), activity: N("Feedback on an activity") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
@@ -551,7 +551,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     const { readAnswers, settled } = await import("./chat_function.js");
     await settled(box);
     const asked = readAnswers(box, box.formData, `${pre}ask`, {});
-    if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
+    const text = [asked.request, input.value.trim()].filter(Boolean).join("\n");
+    if (await sendMessage(text || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
       input.value = "";
       keepDraft(session, "");
     }

@@ -1,6 +1,7 @@
 // One activity: summary, route map (MapLibre), stream charts as aligned panels sharing the
 // elapsed-time axis (hovering a chart moves a marker along the route), laps, time in zones
 // and the copy from each source.
+import { activityChatRequest, activityTalkButtonHtml } from "../activity_chat.js";
 import { summarySpan } from "../accordion.js";
 import { annotationPreview } from "../annotation_preview.js";
 import { get, post } from "../api.js";
@@ -110,6 +111,7 @@ export async function render(view, { args, meta, stale }) {
     ${meta.data.share ? "" : powerSourceHtml(a)}
     ${meta.data.share ? "" : markCardHtml(a)}
     ${meta.data.share ? "" : `<section class="card workout-texts" aria-labelledby="wt-title" data-workout-texts hidden></section>`}
+    ${activityTalkButtonHtml(a, meta.data)}
     ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
     <section class="card workout-media" aria-labelledby="wm-title" data-workout-media hidden></section>
     <section class="card activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
@@ -134,6 +136,11 @@ export async function render(view, { args, meta, stale }) {
       <div data-annotation-preview></div>
     </details>`}`;
 
+  const talk = view.querySelector("[data-activity-talk]");
+  talk?.addEventListener("click", async () => {
+    const { askChat } = await import("../chat.js");
+    await askChat(talk, activityChatRequest(a));
+  });
   const effortHost = view.querySelector("[data-effort-host]");
   if (effortHost && !meta.data.share) bindEffort(effortHost, id);
   if (!meta.data.share) bindActivityNote(view, id, notes, stale);

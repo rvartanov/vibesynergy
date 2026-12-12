@@ -793,6 +793,10 @@ def _plan_match(rt, day, cache):
     from vibesynergy.query import plan as plan_q
     from vibesynergy.query import plan_match, plan_model
 
+    if cache.get("function_id") == "activity":
+        if not cache.get("activity_day"):
+            return []
+        day = cache["activity_day"]
     found = plan_model.view(rt.engine, day, day)
     try:
         calendar = plan_q.plan(
@@ -809,6 +813,10 @@ def _plan_match(rt, day, cache):
             "description": _short(s.get("description")),
         }
         item = matched.get(s.get("session_id"))
+        if cache.get("function_id") == "activity" and not any(
+            a["id"] in cache["activity_ids"] for a in (item or {}).get("done_by", [])
+        ):
+            continue
         if item is not None:
             row["match"] = item.get("status")
             row |= plan_match.for_coach(item)

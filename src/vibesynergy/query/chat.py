@@ -502,6 +502,9 @@ def start_turn(
                 values["function"] = _function_state(
                     form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
                 )
+            selected = form.get("answers") or {}
+            if form["function"] == "activity" and selected.get("activity_id"):
+                values["function"]["activity_id"] = selected["activity_id"]
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
         _claim_concept(conn, session_id, values.get("function"), now)
         conn.execute(

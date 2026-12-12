@@ -83,6 +83,9 @@ def register(kit: PortalKit) -> None:
     def meta(request: Request) -> dict[str, Any]:
         """What every page needs once: today's date, units, sources, the metric catalogue;
         behind a share link also what it shows (title, pages, whether it may write)."""
+        from vibesynergy.coach_runner import chat
+        from vibesynergy.coach_runner import settings as runner_settings
+
         status = views.sync_status(engine)
         link = request.scope.get("vibesynergy_share")
         loc = localisation.for_settings(settings)
@@ -97,6 +100,7 @@ def register(kit: PortalKit) -> None:
                 "problems": len(status["problems"]),
                 "metrics": {m.id: m.to_dict() for m in catalog.KNOWN.values()},
                 "tiles": tile_url(settings),
+                "coach_chat": not link and chat.configured(runner_settings.load(rt)),
                 "share": link.public() if link else None,
             }
         )
