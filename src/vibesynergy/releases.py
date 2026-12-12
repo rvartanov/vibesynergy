@@ -1655,6 +1655,12 @@ ITEMS: tuple[Item, ...] = (
         "scrolls to today. Plan → Week is gone: its week text and the watch check are on top "
         "of the calendar's week view. Plan against done is under Training.",
     ),
+    Item(
+        "382-session-chat",
+        "you",
+        "Move, swap or skip a planned session with your AI coach in the chat. "
+        "Each change has Undo.",
+    ),
 )
 
 VERSION = RELEASES[0].version

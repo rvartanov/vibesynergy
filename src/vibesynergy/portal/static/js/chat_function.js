@@ -17,7 +17,7 @@ import { scrollOnOpen, oneOpenPerGroup } from "./accordion.js";
 import { ApiError, get, post } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
-import { esc, hoursMinutes, shortDate, sportName } from "./format.js";
+import { esc, hoursMinutes, shortDate, shortDay, sportName } from "./format.js";
 import { N, language, t } from "./i18n.js";
 import { returning } from "./view_memory.js";
 
@@ -79,6 +79,7 @@ export function reasonText(reason) {
 
 function optionLabel(fieldId, option) {
   if (fieldId === "goal" && option.name) return `${option.name} · ${shortDate(option.date)}${option.priority ? ` (${option.priority})` : ""}`;
+  if (option.date) return [option.name, shortDay(option.date)].filter(Boolean).join(" · ");
   if (option.name) return option.name;
   if (option.label) return t(option.label, option.n ? { n: option.n } : {});
   return option.value;

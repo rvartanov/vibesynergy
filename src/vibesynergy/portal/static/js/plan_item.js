@@ -8,6 +8,7 @@
 // intervals.icu and Garmin follow within minutes. The notice after it offers Undo (the move
 // back) or Put back (the skip undone). A planned session that an item carries opens that
 // item instead (calendar_item.js). Opened by `openItemSheet` with an id `plan:<session id>`.
+import { sessionChatRequest, sessionTalkButtonHtml } from "./session_chat.js";
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
 import { t } from "./i18n.js";
@@ -46,6 +47,7 @@ function sheetHtml(item, today) {
       <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}</span></div>
       ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
     </div>
+    <div class="item-row">${sessionTalkButtonHtml(item, today)}</div>
     <p class="notice warning" data-item-error role="alert" hidden></p>
     ${item.can?.skip ? `<button class="item-dest" type="button" data-plan-skip>${esc(t("Skip this session"))}</button>` : ""}
     <div class="item-scope" data-plan-skip-ask role="group" aria-labelledby="plan-skip-text" hidden>
@@ -150,7 +152,20 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
     const button = event.target.closest("button");
     if (!button || !dialog.contains(button)) return;
     const ask = form.querySelector("[data-plan-skip-ask]");
-    if (button.matches("[data-item-close]")) dialog.leave();
+    if (button.matches("[data-session-talk]")) {
+      if (dirty()) {
+        dialog.leave();
+        return;
+      }
+      button.disabled = true;
+      try {
+        const { askChat } = await import("./chat.js");
+        close();
+        await askChat(opener, sessionChatRequest(item));
+      } finally {
+        button.disabled = false;
+      }
+    } else if (button.matches("[data-item-close]")) dialog.leave();
     else if (button.matches("[data-item-leave-yes]")) close();
     else if (button.matches("[data-item-leave-no]")) {
       leaveBox.hidden = true;
