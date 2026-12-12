@@ -94,7 +94,8 @@ Details: [SOURCES.md](SOURCES.md).
   and thresholds, the training calendar, gear. History from the API or from a Garmin
   account export.
 - **Indoor rides to Garmin**: with the switch on (off by default), new MyWhoosh rides on
-  intervals.icu are uploaded to Garmin Connect once, unless Garmin already has the ride; only
+  intervals.icu are uploaded to Garmin Connect once, unless Garmin already has the ride (also
+  when a bike computer recorded the same session and started earlier or stopped later); only
   rides after the switch went on are sent. Settings → Sources → intervals.icu has the switch,
   the last ride and failure under Details, and "Remove from Garmin" to undo one upload
   (details in SOURCES.md).

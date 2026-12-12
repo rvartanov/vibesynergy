@@ -317,3 +317,42 @@ def test_no_share_link_reaches_the_switch_or_the_undo() -> None:
         ("GET", "/garmin_rides/remove"),
     ):
         assert not everything.allows(method, path), (method, path)
+
+
+def test_the_same_session_recorded_by_a_bike_computer_is_a_duplicate() -> None:
+    """A bike computer started about 6.5 minutes earlier and ran about 5 % longer: the same
+    session, so the indoor app's file is not sent."""
+    computer = START - timedelta(seconds=394)
+    assert gr.same_ride(START, 7204, computer, 7588) is True
+    assert gr.same_ride(computer, 7588, START, 7204) is True
+
+
+def test_a_separate_ride_the_same_day_is_not_a_duplicate() -> None:
+    assert gr.same_ride(START, 3600, START + timedelta(hours=3), 3600) is False
+    assert gr.same_ride(START, 3600, START + timedelta(minutes=40), 3600) is False  # 20 min shared
+
+
+def test_a_recording_that_started_earlier_is_found_in_what_vibesynergy_read(runtime) -> None:
+    stored = runtime.raw.put(
+        source="garmin",
+        dataset="activities",
+        item_key="8",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            activity.insert().values(
+                source="garmin",
+                source_id="8",
+                subject_id=1,
+                start_utc=START - timedelta(seconds=394),
+                local_date=START.date(),
+                sport="indoor_cycling",
+                elapsed_s=3600 * 1.05,
+                extra={},
+                raw_item_id=stored.id,
+                updated_at=NOW,
+            )
+        )
+    assert gr._read_has(runtime.engine, {"start": START, "elapsed_s": 3600.0}) is True
