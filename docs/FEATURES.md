@@ -55,11 +55,11 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
 - **Versions and "What changed"** (#140): the version (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …;
-  at most one a day, #205: the first update of a day that brings new changes adds one to the
+  at most one a day, #205: the first release run of a day that brings new changes adds one to the
   last number, later ones that day wait for the next; `--urgent` makes one anyway) is at the bottom of every
   page with the commit, in `vibesynergy --version` and `vibesynergy version`, `/version`, the
   MCP server information and Settings → System → About this version. The maintainer's
-  `vibesynergy release` makes the release from merged pull requests: the next number with the
+  **Release** workflow in GitHub Actions (or `vibesynergy release`) makes the release from merged pull requests: the next number with the
   date, the tag `v<version>`, and it prints "old → new" with what changed. A server update
   only installs a revision and never releases. After an update the
   first page you open shows a card "What changed in version …" once (kept per account);

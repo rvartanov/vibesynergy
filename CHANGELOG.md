@@ -1,12 +1,12 @@
 # Changelog
 
 What changed in VibeSynergy for you and your AI apps, newest first, in plain language. Each
-version has its own section, `## <version> – <date>`. Every update adds one to the last
+version has its own section, `## <version> – <date>`. Every release adds one to the last
 number (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …); `1.0.0` is the version out of beta.
 
 A pull request that changes something you or an AI app notice adds a line under
-`## Unreleased`; `vibesynergy update` (and **Update now**) turns those lines into the next
-version on the day it is installed ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
+`## Unreleased`; the **Release** workflow (or `vibesynergy release`) turns those lines into the next
+version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
@@ -53,6 +53,7 @@ The short "What changed" the portal shows after an update is in
 - Quick add: a weigh-in or blood pressure reading entered for an earlier time no longer replaces a later reading of the same day, and a done activity entered today without a time no longer fails as "in the future" when it is still morning (it starts now).
 - Settings → Account: a wrong current password in the password-change form shows its error again instead of failing silently (#537).
 - The Deploy workflow no longer prints the server's output in the public Actions log: it shows only "deploy <sha> start", "backup ok" and "deploy <sha> done, login <code>", or "deploy failed (exit N); details are in the server log" (#536).
+- Maintainers can cut a release from the GitHub Actions tab (Release workflow), without a home machine (#532).
 - The second step in Settings → Account: setting up the authenticator app now survives a reload or switching apps (the pending key is kept for 30 minutes and resumes, or you cancel it); the app and the code by mail can be on at the same time, each turned on or off by itself (with the password), and every change is mailed to you with the source address and device. At sign-in the app is asked for first, with "Send a code by mail instead"; a passkey login still skips the second step. This update carries a small database migration (0107) (#548).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
