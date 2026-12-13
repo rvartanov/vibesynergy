@@ -1,5 +1,5 @@
-"""Training → Zones & thresholds: read the overview, set a value, take over or dismiss a
-coach proposal, and (only when the athlete ticks it) set the values in Garmin and
+"""Training → Zones & thresholds: read the overview, set a value, take over, dismiss or undo a
+value, and (only when the athlete ticks it) set the values in Garmin and
 intervals.icu. Thin: everything lives in ``vibesynergy.query.thresholds`` and ``threshold_push``.
 """
 
@@ -120,6 +120,16 @@ def build_thresholds_router(rt: Runtime) -> APIRouter:
     def dismiss(row_id: int) -> Any:
         try:
             thresholds.dismiss(engine, row_id)
+        except LookupError as exc:
+            return bad(exc, 404)
+        except ValueError as exc:
+            return bad(exc)
+        return overview()
+
+    @router.post("/thresholds/{row_id}/undo")
+    def undo(row_id: int) -> Any:
+        try:
+            thresholds.undo(engine, row_id)
         except LookupError as exc:
             return bad(exc, 404)
         except ValueError as exc:

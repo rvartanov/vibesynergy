@@ -112,7 +112,6 @@ def register(kit: PortalKit) -> None:
         when = _date(date) if date else today()
         span = Window(when - timedelta(days=TREND_DAYS - 1), when)
         day = views.day(engine, when)
-        activity_effort.attach_full(engine, rt.raw, day["activities"])
         baselines = {m: b for m in TODAY_METRICS if (b := qs.baseline(engine, m, when)) is not None}
         trend = qs.series(engine, TODAY_METRICS, span, granularity="day", max_points=TREND_DAYS)
         calendar = plan_q.plan(
@@ -121,6 +120,13 @@ def register(kit: PortalKit) -> None:
             today(),
             include_calendar=not request.scope.get("vibesynergy_share"),
             include_sync_status=False,
+        )
+        activity_effort.attach_full(
+            engine,
+            rt.raw,
+            day["activities"],
+            activity_effort.planned_by_group(calendar["items"]),
+            suggest=True,
         )
         return envelope(
             {
@@ -219,7 +225,29 @@ def register(kit: PortalKit) -> None:
         )
         data["sports"] = views.sports(engine)
         activity_effort.attach_compact(engine, rt.raw, data["activities"])
+        # The list is a feed of cards (key figures, a map, photos): a few photos per card.
+        from vibesynergy.query import activity_feed
+
+        media = activity_feed.photos_for(engine, [a["group_id"] for a in data["activities"]])
+        for row in data["activities"]:
+            if row["group_id"] in media:
+                row["media"] = media[row["group_id"]]
         return envelope(data, period={"start": str(span.start), "end": str(span.end)})
+
+    @router.get("/activity-route")
+    def activity_route(id: str, points: int = 200) -> Any:
+        """A light route for a card in the activities list: at most ``points`` positions."""
+        from vibesynergy.query import activity_feed
+
+        try:
+            group = views.resolve_activity(engine, id)
+        except (KeyError, ValueError) as exc:
+            return JSONResponse(status_code=404, content={"error": str(exc)})
+        line = activity_feed.route(engine, rt.parquet, group, points=max(20, min(points, 500)))
+        reply = JSONResponse(envelope({"id": group, "route": line}))
+        # A route does not change; the browser may keep it for a day.
+        reply.headers["Cache-Control"] = "private, max-age=86400"
+        return reply
 
     @router.get("/activity")
     def activity_page(id: str, max_points: int = 1500) -> dict[str, Any]:
@@ -231,7 +259,7 @@ def register(kit: PortalKit) -> None:
             streams = views.activity_streams(
                 engine, rt.parquet, id, max_points=max(50, min(max_points, 5000))
             )
-        detail["effort"] = activity_effort.for_activity(engine, rt.raw, id)
+        detail["effort"] = _effort_with_suggestion(detail["activity"], id)
         try:
             detail["gear"] = workouts.activity_gear_of(engine, rt.raw, id, today())
         except Exception:  # the gear picker must never break the activity page
@@ -242,6 +270,20 @@ def register(kit: PortalKit) -> None:
             detail["own_load"] = None
         detail["multisport"] = _multisport_of(detail["activity"])
         return envelope({**detail, "stream_data": streams})
+
+    def _effort_with_suggestion(act: dict[str, Any], id: str) -> dict[str, Any]:
+        """RPE and Feel of the activity, with a suggestion where nothing is filled in; the
+        suggestion looks at the plan item the session completed."""
+        planned = None
+        try:
+            day = date.fromisoformat(str(act["local_date"])[:10])
+            items = plan_q.plan(
+                engine, Window(day, day), today(), include_calendar=False, include_sync_status=False
+            )["items"]
+            planned = activity_effort.planned_by_group(items)
+        except Exception:  # the suggestion then goes without the plan
+            planned = None
+        return activity_effort.for_activity(engine, rt.raw, id, planned, suggest=True)
 
     def _multisport_of(act: dict[str, Any]) -> dict[str, Any] | None:
         """The holder's parts, or the holder a part belongs to."""

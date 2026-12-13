@@ -390,6 +390,33 @@ def test_activity_detail_keeps_zone_kinds_from_different_copies(with_activities)
     assert {z["kind"] for z in detail["zones"]} >= {"hr", "pace"}
 
 
+def test_activity_cards_get_photos_and_a_light_route(with_activities) -> None:
+    """The activities list as cards: the first photos per activity in the list reply, and a
+    route of at most ``points`` positions on its own address (made-up data)."""
+    from test_workout_media import picture
+
+    from vibesynergy.query import workout_media
+
+    rt, client = with_activities
+    listed = client.get("/api/activities").json()["data"]["activities"]
+    with_route = next(a for a in listed if a["sources"][0].startswith("strava:9001"))
+    key = with_route["sources"][0]
+    for seed in range(5):
+        workout_media.add(rt.engine, rt.raw.blobs, key, picture(seed))
+    again = client.get("/api/activities").json()["data"]["activities"]
+    media = next(a for a in again if a["group_id"] == with_route["group_id"])["media"]
+    assert media["count"] == 5 and len(media["photos"]) == 3
+    assert {"id", "width", "height"} <= set(media["photos"][0])
+    assert all("media" not in a for a in again if a["group_id"] != with_route["group_id"])
+
+    reply = client.get("/api/activity-route", params={"id": key, "points": 20})
+    assert reply.status_code == 200 and "max-age" in reply.headers["cache-control"]
+    line = reply.json()["data"]["route"]
+    assert 2 <= len(line) <= 21
+    assert all(len(p) == 2 and -90 <= p[0] <= 90 and -180 <= p[1] <= 180 for p in line)
+    assert client.get("/api/activity-route", params={"id": "strava:0"}).status_code == 404
+
+
 def test_diary_shows_the_day_and_links_notes_to_their_activity(with_activities) -> None:
     from datetime import date
 
@@ -887,6 +914,20 @@ def test_diary_api_accepts_start_end(portal) -> None:
         params={"start": str(today), "end": str(today - timedelta(days=1))},
     )
     assert bad.status_code == 400
+
+
+def test_diary_has_the_days_own_numbers(portal) -> None:
+    """Each day's HRV (and the other numbers it has) for the diary's compact day line."""
+    _, client, today = portal
+    start = today - timedelta(days=6)
+    days = client.get("/api/diary", params={"start": str(start), "end": str(today)}).json()["data"][
+        "days"
+    ]
+    assert days[str(today)]["hrv"] == 62.0
+    assert set(days) <= {str(start + timedelta(days=n)) for n in range(7)}
+    assert all(isinstance(v, float) for numbers in days.values() for v in numbers.values())
+    searched = client.get("/api/diary", params={"q": "nothing-like-this"}).json()["data"]
+    assert searched["days"] == {}
 
 
 def test_portal_period_pages_import_period_picker() -> None:

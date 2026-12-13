@@ -10,10 +10,6 @@ version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
-- Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
-- A session that a plan change took out now links to that change, where you see why and can undo it (#557).
-- More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
-
 
 ## Unreleased
 
@@ -79,6 +75,15 @@ The short "What changed" the portal shows after an update is in
 - Training → Activities on a phone: one search box and sport chips (period and order in a closed row) and a card per activity instead of a clipped table; the Training and Coach tab rows wrap instead of clipping their last labels (#463).
 - Settings → Publishing and sync has "Send missing activities": switch on "Send activities that are missing on Garmin" and every new activity from your other services (intervals.icu, imported files) goes to Garmin once, so its training load, recovery and training status are complete. Only activities after you switch it on are sent; an activity Garmin already has (also from a bike computer that recorded the same session) is skipped; an activity only on Strava has no original file and is skipped; each one can be removed from Garmin again. It replaces the intervals.icu switch for indoor rides: if that was on, it stays on with its start date (#559).
 - Today: "+ Note" and "+ Pain or niggle" are one say-it box with two chips ("I'm ill", "Something hurts"). Your AI coach turns what you write into a draft card (a note with tags, a complaint or an illness) that you check and save with one tap; fields it filled carry a small mark, tags have Undo and a pain score stays empty until you choose it. Without an AI coach, or when it is slow or fails, your words stay and the plain fields are open (#463).
+- Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
+- A session that a plan change took out now links to that change, where you see why and can undo it (#557).
+- More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
+- RPE and Feel after a session are chips you tap instead of two selects. Without a value from your watch, a chip is suggested from your heart rate zones, the length of the session and the plan it completed (marked with a star and an accessible name); it is saved only when you tap it, and Clear brings the watch value back (#463).
+- Training → Zones & thresholds: a maximum heart rate the data shows (the highest of the last 12 months, from at least three sessions, only when it is above your plan's value) comes with "Use this": one tap sets it, the history logs it and Undo brings back the value it replaced. About you offers "from your data" heart rates the same way. What Garmin and intervals.icu hold is behind one line, "Differs from your watch", instead of two extra columns (#463).
+- The coach's week review mail lists the coming week under "Coming week" instead of "Today", shows the week view's bars of plan against done, and lays out the review's headings, lists and attention lines instead of showing Markdown marks (#588).
+- Today → Diary shows each day's own numbers in one compact line above its entries: overnight HRV, resting heart rate, the night's sleep, and fitness and form. Each number opens where it is explained (the metric's chart around that day, the day page, Training → Form). A share link that only shows the diary does not get them (#590).
+- Training → Activities: the filters no longer fill the screen. They fold into one closed Filters row that names what is chosen (sport, period, order) with a count; open, it holds the sport, period and order. Reset filters next to it shows every activity again (#591).
+- Training → Activities is a feed of cards: per activity the key figures large (distance, time, pace or speed, climb, heart rate or power), the route on a small map and the first photos with how many more. A wider screen can still switch to the table, kept on the device (#593).
 - Plan → Progress is a new tab: plan against done as a card per week (this week and the three before it) and the chart per week (it was Training → Form → Plan against done; the old address leads there). The calendar is easier to read: the week view has plan against done as one closed row on top, and in Week + Overview every day is open (no folding); the month (grid and Overview) has the running week's plan against done as a closed row on top, and in the Overview every day is a closed tile with a summary of the day. The calendar's controls stay in view while you scroll, in every view (#592).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
