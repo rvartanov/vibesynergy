@@ -684,7 +684,10 @@ Morning check-ins stay in VibeSynergy: they are not written to intervals.icu. RP
 **RPE and Feel.** From Garmin (`directWorkoutRpe` 10-100 and `directWorkoutFeel` 0-100, 100
 very strong, converted to RPE 1-10 and Feel 1 Strong … 5 Weak) or entered in VibeSynergy,
 which is always possible and wins over Garmin's value (that stays visible as the other one).
-Garmin is not written: `garminconnect` has no call for them.
+Garmin is not written: `garminconnect` has no call for them. With no value from either,
+the activity's `effort` carries a `suggested` value for RPE (from the heart-rate zones and the
+length of the session) and, against a planned zone, for Feel. It is never stored and never
+counts as your RPE or Feel for the plan comparison.
 
 **Private notes (opt-in, off by default).** intervals.icu has no private activity note:
 the description and activity chat follow the activity's visibility. Wellness `comments` can

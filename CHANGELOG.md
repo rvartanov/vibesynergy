@@ -13,7 +13,7 @@ The short "What changed" the portal shows after an update is in
 - Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
 - A session that a plan change took out now links to that change, where you see why and can undo it (#557).
 - More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
-
+- RPE and Feel after a session are chips you tap instead of two selects. Without a value from your watch, a chip is suggested from your heart rate zones, the length of the session and the plan it completed (marked with a star and an accessible name); it is saved only when you tap it, and Clear brings the watch value back (#463).
 
 ## Unreleased
 
