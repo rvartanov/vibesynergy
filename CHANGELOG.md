@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 - Move, swap or skip a planned session by talking it over with your AI coach in the chat (#382).
 - A session that a plan change took out now links to that change, where you see why and can undo it (#557).
 - More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
+- RPE and Feel after a session are chips you tap instead of two selects. Without a value from your watch, a chip is suggested from your heart rate zones, the length of the session and the plan it completed (marked with a star and an accessible name); it is saved only when you tap it, and Clear brings the watch value back (#463).
 - Training → Zones & thresholds: a maximum heart rate the data shows (the highest of the last 12 months, from at least three sessions, only when it is above your plan's value) comes with "Use this": one tap sets it, the history logs it and Undo brings back the value it replaced. About you offers "from your data" heart rates the same way. What Garmin and intervals.icu hold is behind one line, "Differs from your watch", instead of two extra columns (#463).
 
 ## Unreleased
@@ -78,6 +79,7 @@ The short "What changed" the portal shows after an update is in
 - Today: "This week" and "Coming up" are one "Ahead" tile, and "The day in numbers" for today moved to Health → Recovery & sleep (another day's page keeps it). Coach → Messages no longer repeats today's advice card; it keeps the earlier versions and the continuity check (#463).
 - Training → Activities on a phone: one search box and sport chips (period and order in a closed row) and a card per activity instead of a clipped table; the Training and Coach tab rows wrap instead of clipping their last labels (#463).
 - Settings → Publishing and sync has "Send missing activities": switch on "Send activities that are missing on Garmin" and every new activity from your other services (intervals.icu, imported files) goes to Garmin once, so its training load, recovery and training status are complete. Only activities after you switch it on are sent; an activity Garmin already has (also from a bike computer that recorded the same session) is skipped; an activity only on Strava has no original file and is skipped; each one can be removed from Garmin again. It replaces the intervals.icu switch for indoor rides: if that was on, it stays on with its start date (#559).
+- Today: "+ Note" and "+ Pain or niggle" are one say-it box with two chips ("I'm ill", "Something hurts"). Your AI coach turns what you write into a draft card (a note with tags, a complaint or an illness) that you check and save with one tap; fields it filled carry a small mark, tags have Undo and a pain score stays empty until you choose it. Without an AI coach, or when it is slow or fails, your words stay and the plain fields are open (#463).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

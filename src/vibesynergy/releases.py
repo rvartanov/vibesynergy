@@ -1718,6 +1718,13 @@ ITEMS: tuple[Item, ...] = (
         "status is one short line, and plan against done sits in one closed row below the days.",
     ),
     Item(
+        "463-today-say",
+        "you",
+        'On Today you now say what happened in one box, with chips for "I\'m ill" and '
+        '"Something hurts": your AI coach drafts a note with tags or a complaint for you to '
+        "check and save with one tap. Without an AI coach you fill in the fields yourself.",
+    ),
+    Item(
         "559-garmin-sync",
         "you",
         "Send the activities Garmin is missing to Garmin: one switch under Settings → "
@@ -1731,6 +1738,14 @@ ITEMS: tuple[Item, ...] = (
         "maximum heart rate (the highest of the last 12 months) and for the heart rates under "
         "About you, with Undo. What Garmin and intervals.icu hold sits behind one line, "
         '"Differs from your watch".',
+    ),
+    Item(
+        "463-rpe-chips",
+        "you",
+        "After a session, RPE and Feel are chips you tap, not a list of ten. When your watch "
+        "gave no value, VibeSynergy suggests one from your heart rate, the length of the "
+        "session and the plan; a suggestion is marked with a star and only counts once you "
+        "tap it.",
     ),
 )
 

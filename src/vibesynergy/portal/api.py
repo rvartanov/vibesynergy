@@ -439,6 +439,16 @@ class NoteRequest(BaseModel):
     activity_id: str | None = None
 
 
+class DraftRequest(BaseModel):
+    """The words of Today's say-it box, for the AI coach's draft (#463). ``hint`` is the chip
+    the athlete tapped first ("pain" or "illness")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = ""
+    hint: Literal["pain", "illness"] | None = None
+
+
 class CheckinRequest(BaseModel):
     date: str | None = None
     sleep_quality: int | None = None
