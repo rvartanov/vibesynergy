@@ -1,6 +1,6 @@
 // Activities: one row per real session (merged across sources), filterable, with totals for
 // the whole match. Filters live in the address, so a filtered list can be bookmarked.
-import { get } from "../api.js";
+import { get, url } from "../api.js";
 import {
   elevation,
   esc,
@@ -16,7 +16,8 @@ import {
 import { N, t } from "../i18n.js";
 import { chipsHtml, toggleChip } from "../chips.js";
 import { formatPeriodRange, isoToday, pagePeriod, periodStorageKey, presetRows, resolvePeriod, saveStored } from "../period_picker.js";
-import { averageSpeed, distanceText, speedText } from "../sport_units.js";
+import { averageSpeed, distanceText, speedLabel, speedText } from "../sport_units.js";
+import { mountRouteThumbs, routeThumbHtml } from "../route_thumb.js";
 import { sportChip } from "../symbols.js";
 
 const DEFAULT = { period: "all" };
@@ -34,6 +35,16 @@ const PAGE = 50;
 // A phone (#463): one search box and sport chips; the period and the order wait in a closed
 // row; every activity is a card (date, name, time, distance) instead of a clipped table.
 const phoneWidth = () => Boolean(window.matchMedia?.("(max-width: 599px)").matches);
+// Cards (key figures, the route on a map, photos) or the table: a wider screen may choose,
+// kept on this device; a phone always has the cards.
+const LAYOUT_KEY = "vibesynergy-activities-layout";
+function keptLayout() {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "table" ? "table" : "cards";
+  } catch {
+    return "cards";
+  }
+}
 
 // The filters that differ from the default, in words, for the closed row's summary.
 function chosenFilters(filters, periodValue, today, sports) {
@@ -100,14 +111,34 @@ export async function render(view, { query, meta, stale }) {
       </details>
       ${active ? `<button class="btn" type="button" data-filter-reset>${esc(t("Reset filters"))}</button>` : ""}
     </form>`;
+  const layout = phone ? "cards" : keptLayout();
+  const cards = layout === "cards";
+  const layoutChoice = phone
+    ? ""
+    : `<span class="sched-views act-layout" role="group" aria-label="${esc(t("Show as"))}">${[["cards", N("Cards")], ["table", N("Table")]]
+        .map(([id, name]) => `<button class="btn" type="button" data-act-layout="${id}" aria-pressed="${id === layout}">${esc(t(name))}</button>`)
+        .join("")}</span>`;
+  const list = cards ? cardsHtml(data.activities, tz) : tableHtml(data.activities, tz);
   view.innerHTML = `
     <div class="page-head"><h1>${t("Activities")}</h1></div>
     ${filtersHtml}
-    <div class="sub totals">${totalsText(data.totals)}</div>
-    <div class="card">
-      ${data.activities.length ? (phone ? cardsHtml(data.activities, tz) : tableHtml(data.activities, tz)) : `<div class="empty">${t("No activities match these filters.")}</div>`}
+    <div class="act-list-head"><div class="sub totals">${totalsText(data.totals)}</div>${layoutChoice}</div>
+    <div class="${cards ? "act-feed" : "card"}">
+      ${data.activities.length ? list : `<div class="empty">${t("No activities match these filters.")}</div>`}
       <div class="more"></div>
     </div>`;
+  const tiles = meta?.data?.tiles || "";
+  if (cards) mountRouteThumbs(view, tiles);
+  view.querySelector(".act-layout")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-act-layout]");
+    if (!button || button.getAttribute("aria-pressed") === "true") return;
+    try {
+      localStorage.setItem(LAYOUT_KEY, button.dataset.actLayout);
+    } catch {
+      /* not kept: this view only */
+    }
+    render(view, { query, meta, stale });
+  });
 
   const form = view.querySelector("form");
   const apply = () => {
@@ -134,7 +165,7 @@ export async function render(view, { query, meta, stale }) {
     const hidden = form.querySelector("input[name=sport]");
     if (hidden && event.target.dataset.chipValue !== undefined) hidden.value = event.target.dataset.chipValue;
   });
-  view.querySelector(".card")?.addEventListener("click", (event) => {
+  view.querySelector(".act-feed, .card")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-parts-for]");
     if (!button) return;
     const open = button.getAttribute("aria-expanded") !== "true";
@@ -157,8 +188,10 @@ export async function render(view, { query, meta, stale }) {
     more.innerHTML = next === null ? "" : `<button class="btn" type="button">${esc(t("Show {n} more", { n: PAGE }))}</button>`;
     more.querySelector("button")?.addEventListener("click", async () => {
       const page = await get("activities", { ...period.api(), ...filters, limit: PAGE, offset: next });
-      if (phone) view.querySelector(".act-cards").insertAdjacentHTML("beforeend", cardRowsHtml(page.data.activities, tz));
-      else view.querySelector("tbody").insertAdjacentHTML("beforeend", rowsHtml(page.data.activities, tz));
+      if (cards) {
+        view.querySelector(".act-cards").insertAdjacentHTML("beforeend", cardRowsHtml(page.data.activities, tz));
+        mountRouteThumbs(view, tiles);
+      } else view.querySelector("tbody").insertAdjacentHTML("beforeend", rowsHtml(page.data.activities, tz));
       next = page.data.next_offset;
       showMore();
     });
@@ -180,10 +213,35 @@ function totalsText(totals) {
   return esc(parts.join(" · "));
 }
 
-// The phone's list: a card per activity. The whole card opens it; a multisport holder folds
-// its parts away like the table does.
+// The list as cards (a feed): per activity its sport, name, day, time and sources, the key
+// figures large, the route on a small map and the first photos. The name opens the activity;
+// a multisport holder folds its parts away like the table does.
 function cardsHtml(activities, tz) {
   return `<ul class="plain act-cards" aria-label="${esc(t("Activities"))}">${cardRowsHtml(activities, tz)}</ul>`;
+}
+
+// The figures that matter for this activity, most telling first; empty ones are left out.
+function keyFigures(a) {
+  const speed = a.distance_m ? averageSpeed(a) : null;
+  const power = a.sport_units?.power;
+  return [
+    a.distance_m ? [t("Distance"), distanceText(a.sport, a.distance_m)] : null,
+    [t("Time"), hoursMinutes(a.moving_s ?? a.elapsed_s)],
+    speed && speedLabel(a.sport) ? [speedLabel(a.sport), speedText(a.sport, speed)] : null,
+    isNum(a.ascent_m) && a.ascent_m > 0 ? [t("Climb"), elevation(a.ascent_m)] : null,
+    isNum(a.avg_hr) ? [t("Avg HR"), `${Math.round(a.avg_hr)} bpm`] : null,
+    power ? [t("Power"), power] : null,
+  ].filter((f) => f && f[1] && f[1] !== "–").slice(0, 5);
+}
+
+function photosHtml(a, id) {
+  const media = a.media;
+  if (!media?.photos?.length) return "";
+  const more = media.count - media.photos.length;
+  const label = media.count === 1 ? t("1 photo") : t("{n} photos", { n: media.count });
+  return `<a class="act-photos" href="#/activity/${encodeURIComponent(id)}" aria-label="${esc(label)}">${media.photos
+    .map((p, i) => `<span class="act-photo">${`<img src="${esc(url(`activity-media/photo/${encodeURIComponent(p.id)}`, { size: "thumb" }))}" alt="" loading="lazy" decoding="async">`}${i === media.photos.length - 1 && more > 0 ? `<span class="act-photo-more" aria-hidden="true">+${more}</span>` : ""}</span>`)
+    .join("")}</a>`;
 }
 
 function cardRowsHtml(activities, tz) {
@@ -194,11 +252,17 @@ function cardRowsHtml(activities, tz) {
         ? ` <button class="btn small act-parts" type="button" aria-expanded="false" data-parts-for="${esc(a.group_id)}">${esc(t("{n} parts", { n: a.parts.length }))}</button>`
         : "";
       const sportText = a.parts?.length ? t("Multisport") : sportName(a.sport);
-      const meta = [`${shortDay(a.local_date)} ${timeOfDay(a.start_utc, tz)}`, a.distance_m ? distanceText(a.sport, a.distance_m) : ""].filter(Boolean);
+      const sources = [...new Set((a.sources || []).map((s) => sourceName(s.split(":")[0])))].join(" · ");
+      const when = [`${shortDay(a.local_date)} ${timeOfDay(a.start_utc, tz)}`, sources].filter(Boolean);
+      const figures = keyFigures(a);
       const attrs = a.part_of ? ` class="act-card is-part" data-part-of="${esc(a.part_of)}" hidden` : ` class="act-card${a.parts?.length ? " is-multisport" : ""}"`;
-      return `<li${attrs}>${sportChip(a.sport, sportText, { hideName: true })}
-        <div class="act-card-main"><div class="act-card-top"><span><a class="act-card-name" href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${holder}</span><span class="act-card-time">${esc(hoursMinutes(a.moving_s ?? a.elapsed_s))}</span></div>
-          <div class="sub act-card-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div></li>`;
+      return `<li${attrs}>
+        <div class="act-card-head">${sportChip(a.sport, sportText, { hideName: true })}
+          <div class="act-card-title"><a class="act-card-name" href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${holder}
+            <div class="sub act-card-meta">${when.map((w) => `<span>${esc(w)}</span>`).join("")}</div></div></div>
+        <dl class="act-figures">${figures.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        ${a.part_of || a.parts?.length ? "" : routeThumbHtml(id)}
+        ${photosHtml(a, id)}</li>`;
     })
     .join("");
 }

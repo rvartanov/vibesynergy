@@ -83,6 +83,7 @@ The short "What changed" the portal shows after an update is in
 - The coach's week review mail lists the coming week under "Coming week" instead of "Today", shows the week view's bars of plan against done, and lays out the review's headings, lists and attention lines instead of showing Markdown marks (#588).
 - Today → Diary shows each day's own numbers in one compact line above its entries: overnight HRV, resting heart rate, the night's sleep, and fitness and form. Each number opens where it is explained (the metric's chart around that day, the day page, Training → Form). A share link that only shows the diary does not get them (#590).
 - Training → Activities: the filters no longer fill the screen. They fold into one closed Filters row that names what is chosen (sport, period, order) with a count; open, it holds the sport, period and order. Reset filters next to it shows every activity again (#591).
+- Training → Activities is a feed of cards: per activity the key figures large (distance, time, pace or speed, climb, heart rate or power), the route on a small map and the first photos with how many more. A wider screen can still switch to the table, kept on the device (#593).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -94,7 +94,7 @@ def test_activities_are_cards_with_one_search_and_sport_chips(runtime):
         _tabs_fit(page)
         first = page.locator(".act-card").first
         assert "Made-up" in first.inner_text()
-        assert "km" in first.inner_text() and "h" in first.inner_text()
+        assert "km" in first.inner_text() and "Time" in first.inner_text()
         assert first.locator("a.act-card-name").get_attribute("href").startswith("#/activity/")
 
         # One search box and one closed filter row that says nothing is chosen; no reset yet.
@@ -168,7 +168,7 @@ def test_training_and_coach_tab_rows_do_not_clip(runtime, language):
         browser.close()
 
 
-def test_a_wide_screen_keeps_the_table(runtime):
+def test_a_wide_screen_can_show_the_table(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -178,6 +178,9 @@ def test_a_wide_screen_keeps_the_table(runtime):
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
         page.goto(f"{base}/#/activities")
+        # Cards by default; the table is one choice away.
+        page.locator(".act-cards .act-card").first.wait_for(timeout=20000)
+        page.get_by_role("button", name="Table").click()
         page.locator("table.activities tbody tr").first.wait_for(timeout=20000)
         assert page.locator(".act-cards").count() == 0
         # The same closed filter row; open, the selects show.

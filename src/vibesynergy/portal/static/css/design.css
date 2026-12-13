@@ -613,15 +613,40 @@ a.week-day:hover { background: var(--wash); }
    and a long name wraps beside the chip. */
 table.activities td { vertical-align: middle; }
 /* The phone's activity list (#463): a card per activity, the whole card opens it. */
-.act-cards { display: grid; gap: var(--space-2); margin: 0; }
-.act-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius, 8px); }
+/* Training → Activities as a feed of cards: sport, name and when; the key figures large; the
+   route on a small map; the first photos. The name's link covers the card. */
+.act-feed { max-width: 46rem; }
+.act-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.act-list-head .totals { margin: 0; }
+.act-layout [aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
+.act-cards { display: grid; gap: var(--space-3); margin: 0; padding: 0; }
+.act-card { position: relative; display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .act-card.is-part { margin-left: var(--space-4); }
-.act-card-main { min-width: 0; }
-.act-card-name { font-weight: 600; overflow-wrap: anywhere; }
-.act-card-name::after { content: ""; position: absolute; inset: 0; }
-.act-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.act-card-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.act-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-2); }
+.act-card-head .ds-sport--icon { width: 36px; height: 36px; }
+.act-card-title { min-width: 0; }
+.act-card-name { font-weight: 650; font-size: 1.05rem; overflow-wrap: anywhere; }
+.act-card-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin-top: 2px; }
+.act-card-meta > span + span::before { content: "· " / ""; }
+.act-figures { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; }
+.act-figures > div { min-width: 0; }
+.act-figures dt { font-size: 12px; color: var(--secondary, var(--muted)); }
+.act-figures dd { margin: 0; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.act-map { position: relative; height: 168px; overflow: hidden; border-radius: 8px; background: var(--line); }
+.act-map-tile { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
+.act-map-route { position: absolute; inset: 0; }
+.act-map-casing { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.act-map-line { fill: none; stroke: #e4572e; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.act-map-start { fill: #1a7f37; stroke: #fff; stroke-width: 2; }
+.act-map-end { fill: #24292f; stroke: #fff; stroke-width: 2; }
+.act-map-credit { position: absolute; right: 0; bottom: 0; padding: 1px 4px; font-size: 10px; color: #333; background: rgb(255 255 255 / 75%); }
+.act-photos { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
+.act-photo { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: var(--line); }
+@media (min-width: 600px) { .act-photo { aspect-ratio: auto; height: 150px; } }
+.act-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.act-photo-more { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 1.25rem; background: rgb(0 0 0 / 45%); }
+@media (prefers-color-scheme: dark) { .act-map-tile { filter: brightness(0.75) contrast(1.1); } }
 .act-parts { position: relative; z-index: 1; }
 /* The activities filter (13-12-2026): one closed row with what is chosen and a count; open,
    the sport, period and order wrap below it. Reset filters sits next to the row. */

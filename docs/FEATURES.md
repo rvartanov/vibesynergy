@@ -281,9 +281,14 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## Training
 
-- **Activities**: one row per session (sport icon, name, time, distance, pace or speed),
-  filters in the address, totals for the selection. On a phone (#463) the list is cards (date and
-  time, name, time, distance; a tap opens the activity); the table stays on a wide screen. On
+- **Activities**: one card per session, filters in the address, totals for the selection. A
+  card shows the sport, name, day, time and sources, the key figures large (distance, time,
+  pace or speed, climb, average heart rate or power, whichever there are), the route on a small
+  map (map tiles through the portal's own cache with the route drawn over them, fetched only
+  when the card comes into view; no map for an activity without positions) and the first three
+  photos with how many more; the name and the photos open the activity. A wider screen can
+  switch to the table (one row per session with pace or speed, power, heart rate, climb and
+  sources), kept on the device; a phone always has the cards. On
   every width the filters are one search box and one closed Filters row: it names what is chosen
   (sport, period, order) with a count, opens to the sport chips (selects on a wide screen),
   period and order, and Reset filters next to it shows every activity again. The Training and Coach tab rows wrap on a phone instead of clipping their last labels.
