@@ -315,7 +315,7 @@ def _plan_next_week(rt, day, cache):
 def _week(rt, day, cache):
     from vibesynergy.query import coach_brief
 
-    monday = day - timedelta(days=day.weekday())
+    monday = cache.get("week_monday") or day - timedelta(days=day.weekday())
     found = coach_brief.week_brief(rt, monday, monday + timedelta(days=6), day)
     found.pop("progress", None)  # per-day detail; the items and totals carry the week
     return found

@@ -202,6 +202,16 @@ read_marker = 'prompt="activity-chat"'
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-week-chat"
+file = "coach-prompts/week-chat.md"
+title = "Opdracht een week nabespreken met de AI-coach"
+topic = "coach-prompts"
+used_for = "De AI-coach gebruikt deze opdracht om met de atleet terug te kijken op een week en de komende dagen zo nodig aan te passen."
+read_by = ["coach_runner/functions.py"]
+read_marker = 'prompt="week-chat"'
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

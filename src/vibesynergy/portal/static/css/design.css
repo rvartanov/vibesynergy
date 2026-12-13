@@ -1378,6 +1378,7 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .week-view ul, .week-view ol { list-style: none; padding: 0; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
+.wv-talk { margin: 0; }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
 .wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wv-sport { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2, 8px);

@@ -845,7 +845,93 @@ ACTIVITY = Function(
     request="Talk about this activity.",
 )
 
-FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY)}
+# --- Look back on a week (#382) -----------------------------------------------------------
+
+WEEK_CHOICES = {"last": "Last week", "this": "This week"}
+WEEK_FEELS = {
+    "good": "Good",
+    "ok": "Fine",
+    "heavy": "Heavy",
+    "off": "Off track",
+}
+WEEK_FEEL_WORDS = {
+    "good": "goed",
+    "ok": "prima",
+    "heavy": "zwaar",
+    "off": "uit het ritme",
+}
+
+
+def default_week(today: date) -> str:
+    """The week a review is about: last week on Monday and Tuesday, else this week."""
+    return "last" if today.weekday() <= 1 else "this"
+
+
+def week_monday(choice: Any, today: date) -> date:
+    """The Monday of the chosen week (``this`` or ``last``; anything else: the default)."""
+    chosen = choice if choice in WEEK_CHOICES else default_week(today)
+    monday = today - timedelta(days=today.weekday())
+    return monday - timedelta(days=7) if chosen == "last" else monday
+
+
+def week_form(rt, today: date) -> dict[str, Any]:
+    return {
+        "options": {
+            "week": [
+                {
+                    "value": key,
+                    "label": label,
+                    "monday": week_monday(key, today).isoformat(),
+                }
+                for key, label in WEEK_CHOICES.items()
+            ],
+            "feel": [{"value": key, "label": label} for key, label in WEEK_FEELS.items()],
+        },
+        "prefill": {"week": default_week(today), "request": ""},
+    }
+
+
+def week_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    week = _option(form, "week", answers.get("week"))
+    if week:
+        parts.append(f"week: {week['label'].lower()}, vanaf maandag {week['monday']}")
+    if answers.get("feel"):
+        parts.append(f"gevoel van de week: {WEEK_FEEL_WORDS[answers['feel']]}")
+    if answers.get("next_week"):
+        parts.append(f"wens voor volgende week: {answers['next_week']}")
+    return "; ".join(parts)
+
+
+WEEK = Function(
+    id="week",
+    title="Review the week",
+    goal=(
+        "Met de atleet terugkijken op één week: kort wat het betekent en wat er nu verstandig "
+        "is, en de komende dagen zo nodig zichtbaar aanpassen, met log en ongedaan maken."
+    ),
+    prompt="week-chat",
+    fields=(
+        Field("week", "one", "Which week?", "Choose the week to look back on."),
+        Field("feel", "one", "How did the week feel?", "Choose what fits."),
+        Field(
+            "next_week",
+            "text",
+            "Anything to change for next week?",
+            "Optional: describe it in your own words.",
+        ),
+        Field("request", "text", "Anything to add?", "What would you like to discuss?"),
+    ),
+    form=week_form,
+    describe=week_describe,
+    context=("week", "plan_next_week", "recovery", "safety", "plan_horizon"),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Let's review the week.",
+)
+
+FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK)}
 
 
 class FormError(ValueError):

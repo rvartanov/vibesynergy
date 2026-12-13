@@ -64,6 +64,7 @@ The short "What changed" the portal shows after an update is in
 - Indoor rides to Garmin no longer send a ride that a bike computer recorded at the same time: a Garmin activity that shares most of the ride's time counts as the same ride, not only one with the same start and length (#559).
 - The secrets key can come from a systemd credential or the existing key file. Missing keys cannot silently orphan encrypted documents, and conflicting keys are reported. `vibesynergy secrets key-source --verify` checks the selected key against one stored document. INSTALL.md describes migration, backups and restore testing ([#531](https://github.com/rvartanov/vibesynergy/issues/531)).
 - Talk over a completed activity with your AI coach and adjust your coming sessions (#382).
+- Review a week with your AI coach from the week in the calendar: a short look back and, if it helps, a visible adjustment of the coming days with Undo (#382).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

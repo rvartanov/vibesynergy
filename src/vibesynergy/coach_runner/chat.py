@@ -532,6 +532,8 @@ def function_block(
         if selected:
             extra["activity_ids"] = [selected_id]
             extra["activity_day"] = date.fromisoformat(selected[0]["local_date"])
+    if fn.id == "week":
+        extra["week_monday"] = functions.week_monday((selection or {}).get("week"), day)
     packs = context.packs(rt, fn.context, day, method=method, function_id=fn.id, **extra)
     where = (
         f"De request_ref van deze opdracht is {ref}.\n"

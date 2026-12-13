@@ -20,6 +20,7 @@ import { richSummary, richTextHtml } from "./rich_text.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
+import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
@@ -253,7 +254,7 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, compact = false, list = false, wide = false, canEdit = false, filter = "", dayLinks = true }) {
+export function weekViewHtml(week, { today, compact = false, list = false, wide = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -283,6 +284,7 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
     <div class="wv-summary">
       ${weekBarHtml(start, data, planWeek)}
       ${conclusion ? `<p class="wv-conclusion">${esc(conclusion)}</p>` : ""}
+      ${talk && !compact ? weekTalkButtonHtml(start, today, talk) : ""}
       ${planBarsHtml(progress, { filter })}
       ${watch}
       ${group}
@@ -296,6 +298,7 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
 /** Draw the week into `host` and redraw it when a sport row filters it. */
 export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
   let filter = options.filter || "";
+  if (options.talk) bindWeekTalk(host);
   const draw = () => {
     host.innerHTML = weekViewHtml(week, { ...options, filter });
     onDraw(host);
