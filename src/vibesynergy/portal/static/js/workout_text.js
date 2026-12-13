@@ -1,10 +1,12 @@
 // A plan workout's text (intervals.icu workout syntax) as structure you can scan:
 // the intro as text, section heads (warm-up, main set, 8x), one line per step with the zone
 // mark (Z1…Z7 swatch + label, never colour alone), and a strength block ([garmin]) as
-// exercises with sets, reps, weight and rest. Each exercise is a collapsed row that opens to
-// its explanation from the exercise library (#300, exercise_info.js); one open at a time per
-// workout. Everything is escaped; unknown lines stay text, so nothing the coach wrote
-// disappears.
+// exercises with sets, reps, weight and rest. Each exercise is a numbered row that opens to
+// its explanation and pictures from the exercise library (#300, exercise_info.js), one open at
+// a time per workout; a long explanation stays out of the way until you want it. The closed
+// row shows the name, what to do, and a symbol for each thing it holds (an explanation,
+// pictures), so you see at once that there is more (Robert, 13-12-2026). Everything is
+// escaped; unknown lines stay text, so nothing the coach wrote disappears.
 import { bindExerciseInfo } from "./exercise_info.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
@@ -70,13 +72,16 @@ function exerciseHtml(line, group) {
     facts.push(options.weight === "bw" ? t("bodyweight") : kg ? `${kg[1]} ${kg[2]}` : options.weight);
   }
   if (options.rest) facts.push(t("rest {time}", { time: duration(options.rest) }));
-  const sub = facts.length ? ` <span class="sub">${esc(facts.join(" · "))}</span>` : "";
-  if (NOT_EXERCISE.has(name.toLowerCase())) return `<li>${esc(label)}${sub}</li>`;
-  // Closed: the name and its sets, reps and rest; open: the explanation, filled on opening.
+  const dose = facts.length ? `<p class="exercise-dose">${esc(facts.join(" · "))}</p>` : "";
+  if (NOT_EXERCISE.has(name.toLowerCase())) {
+    return `<li class="exercise-card is-plain"><p class="exercise-title"><span class="exercise-name">${esc(label)}</span></p>${dose}</li>`;
+  }
   const data = `data-exercise-code="${esc(name)}" data-exercise-label="${esc(label)}"`;
-  // Where the weight comes from (#448): only inside the open row, never in the main line.
+  // Where the weight comes from (#448): inside the open row, never in what to do.
   const from = options.weight && sourceText(options.src) ? `<p class="sub exercise-source">${esc(t("Weight"))}: ${esc(sourceText(options.src))}</p>` : "";
-  return `<li class="exercise-row"><details class="collapsible exercise-info" name="${group}" ${data}><summary><span class="exercise-name">${esc(label)}</span>${sub}</summary>${from}<div class="exercise-explain" data-exercise-body></div></details></li>`;
+  // Closed: the name, what to do and the symbols (filled in as soon as the library is read).
+  const todo = facts.length ? `<span class="exercise-dose">${esc(facts.join(" · "))}</span>` : "";
+  return `<li class="exercise-card"><details class="collapsible exercise-info" name="${group}" ${data}><summary><span class="exercise-title"><span class="exercise-name">${esc(label)}</span> <span class="exercise-marks" data-exercise-marks></span></span>${todo}</summary>${from}<div class="exercise-explain" data-exercise-body></div></details></li>`;
 }
 
 // Each workout's exercises are their own group: one open at a time within it.
@@ -122,7 +127,12 @@ export function workoutHtml(description) {
     // Free text only: keep it as the coach wrote it.
     return `<div class="plan-note">${esc(String(description || "").trim()).replaceAll("\n", "<br>")}</div>`;
   }
-  const html = blocks.map((block) => {
+  // A strength block carries its length as one free step ("Main set", "- 40m free") for
+  // intervals.icu; the athlete reads the exercises, so that line is left out here.
+  const strength = blocks.some((b) => b.type === "exercises");
+  const timeOnly = (b) => b?.type === "steps" && b.items.length === 1 && /^\d+[smh]\s+free$/i.test(b.items[0].trim());
+  const shown = strength ? blocks.filter((b, n) => !timeOnly(b) && !(b.type === "head" && timeOnly(blocks[n + 1]))) : blocks;
+  const html = shown.map((block) => {
     if (block.type === "text") return `<p>${block.items.map(esc).join("<br>")}</p>`;
     if (block.type === "head") {
       const head = block.items[0];

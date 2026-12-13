@@ -190,6 +190,8 @@ def test_a_weights_source_is_only_in_the_open_row(runtime) -> None:
             row = rows.nth(i)
             summary = row.locator(":scope > summary")
             assert "src" not in summary.inner_text() and source not in summary.inner_text()
+            # The closed row shows that there is an explanation (#300; 13-12-2026).
+            summary.locator("[data-mark=explain]").wait_for(state="attached", timeout=10000)
             note = row.locator(".exercise-source")
             assert source in note.text_content()
             # closed rows keep the source out of sight
