@@ -329,7 +329,12 @@ Details: [SOURCES.md](SOURCES.md).
   metadata, with a poster frame, in the browser's own player (seeking works, also on a
   phone), on the workout page and on share links. They count toward the workout's 60 photos
   and videos. Needs ffmpeg (in the container); without it, photos are not affected.
-- **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins.
+- **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins. They
+  are chips you tap (1-10 and Strong to Weak), not selects. When neither you nor the watch gave
+  a value, a chip is suggested from the time in each heart-rate zone, the length of the session
+  and the plan item it completed (Feel only against a planned zone). A suggestion is a dashed
+  chip with a star and the accessible name "suggested"; it is stored only when you tap it, and
+  Clear takes your entry back.
 - **Training load per session** (VibeSynergy's own): power (TSS) on the bike, pace against CSS
   in the water, otherwise the heart-rate stream (an hour at threshold is 100), with the
   thresholds valid on that day. A session stored twice counts once.
@@ -390,9 +395,15 @@ Details: [SOURCES.md](SOURCES.md).
   or press "Set your plan in …". Garmin gets per sport LTHR, max HR and heart rate zones,
   FTP, CSS and, for running, the lactate threshold in your profile (heart rate and pace).
   Right after a push VibeSynergy stores what Garmin then holds, so the comparison is
-  current at once. Where a platform differs, "Not the same everywhere" names each
-  difference once with both values (the platform's and your plan's); a push that a
-  platform partly kept names the part it kept (#320).
+  current at once. Where a platform differs, one line on the sport tile says so ("Differs
+  from your watch"); behind it each difference is named once with both values (the platform's
+  and your plan's) next to the values side by side; a push that a platform partly kept names
+  the part it kept (#320). The data can offer a value, marked "from your data" with a "Use
+  this" tap: a maximum heart rate (the highest of the last 12 months, from at least three
+  sessions, only when it is above the plan's value) per sport, and the maximum and resting
+  heart rate under About you. Using one applies at once, shows in the history and has Undo,
+  which brings back the value it replaced; with too little data the tile says so. Thresholds
+  that need a test (FTP, LTHR, pace) are never derived this way; they come as proposals.
 - **Running power** (#327): a run test with running power also proposes a running power
   threshold, from the same part of the test as the threshold pace, with the share and the
   power zones the training method in the knowledge base gives (none without them). Running
@@ -1206,7 +1217,11 @@ Details: [SOURCES.md](SOURCES.md).
   your complaints writes them too, named in the history. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
-  of notes to intervals.icu. The check-in is made on Today or with +.
+  of notes to intervals.icu. The check-in is made on Today or with +. Above each day's
+  entries one compact line holds that day's own numbers: overnight HRV, resting heart rate,
+  the night's sleep, fitness and form, each a link to where it is explained (the metric's
+  chart, the day page, Training → Form). A share link sees them only when it also shows
+  Insight → Metrics.
 
 ## Insight
 

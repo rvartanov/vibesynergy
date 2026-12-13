@@ -4,7 +4,7 @@
 // note redraws only the days, and what you type survives a reload (dirty_forms.js).
 import { get, post } from "../api.js";
 import { dropForm, keepForms } from "../dirty_forms.js";
-import { esc, hoursMinutes, km, shortDate, sourceName, sportName, tagName } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, number, shortDate, sourceName, sportName, tagName } from "../format.js";
 import { tagChip } from "../symbols.js";
 import { N, t } from "../i18n.js";
 import { pagePeriod } from "../period_picker.js";
@@ -230,6 +230,28 @@ function oneLine(text, q, width = 120) {
   return `${at ? "…" : ""}${flat.slice(at, at + width)}${at + width < flat.length ? "…" : ""}`;
 }
 
+// The day's own numbers (13-12-2026): HRV, resting heart rate, the night's sleep, fitness and
+// form, in one compact line like a check-in's, each linking to where it is explained. A page
+// that is not part of a shared view gets the number without a link.
+function dayNumbersHtml(date, nums, share) {
+  if (!nums) return "";
+  const link = (page, href, html) => (share && !share.pages?.includes(page) ? html : `<a href="${esc(href)}">${html}</a>`);
+  const chart = (metric) => `#/metrics?m=${encodeURIComponent(metric)}&start=${addDays(date, -27)}&end=${date}`;
+  const bit = (label, value, unit = "") => `${esc(label)} <b>${esc(value)}</b>${unit ? ` ${esc(unit)}` : ""}`;
+  const parts = [];
+  if (isNum(nums.hrv)) parts.push(link("metrics", chart("hrv.night_avg"), bit(t("HRV"), number(nums.hrv), "ms")));
+  if (isNum(nums.rhr)) parts.push(link("metrics", chart("hr.resting"), bit(t("Resting heart rate"), number(nums.rhr), "bpm")));
+  if (isNum(nums.sleep_score) || isNum(nums.sleep_s)) {
+    const sleep = isNum(nums.sleep_score) ? number(nums.sleep_score) : hoursMinutes(nums.sleep_s);
+    const extra = isNum(nums.sleep_score) && isNum(nums.sleep_s) ? ` (${esc(hoursMinutes(nums.sleep_s))})` : "";
+    parts.push(link("day", `#/day/${date}`, `${bit(t("Sleep"), sleep)}${extra}`));
+  }
+  if (isNum(nums.ctl)) parts.push(link("zones", "#/zones/form", bit(t("Fitness"), number(nums.ctl))));
+  if (isNum(nums.tsb)) parts.push(link("zones", "#/zones/form", bit(t("Form"), `${nums.tsb > 0 ? "+" : ""}${number(nums.tsb)}`)));
+  if (!parts.length) return "";
+  return `<li class="diary-daynums"><span class="when">${esc(shortDate(date))}</span><div><span class="chip recovery">${esc(t("Day"))}</span> ${parts.join(" · ")}</div></li>`;
+}
+
 function historyHtml(data, write, talk) {
   if (data.query) return searchHtml(data, write, talk);
   const events = data.events || [];
@@ -252,8 +274,19 @@ function historyHtml(data, write, talk) {
     ...data.checkins.map((c) => ({ date: c.date, kind: "checkin", item: c })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : KIND_ORDER[a.kind] - KIND_ORDER[b.kind]));
   if (!entries.length) return `<div class="empty">${t("No notes, check-ins or workouts in this period yet.")}</div>`;
+  const days = data.days || {};
+  const share = talk?.share;
+  let lastDate = null;
   return `<ul class="diary-history">${entries
     .map(({ date, kind, item, notes }) => {
+      const first = date !== lastDate;
+      lastDate = date;
+      const numbers = first ? dayNumbersHtml(date, days[date], share) : "";
+      return numbers + entryHtml({ date, kind, item, notes });
+    })
+    .join("")}</ul>`;
+
+  function entryHtml({ date, kind, item, notes }) {
       const day = `<span class="when">${esc(shortDate(date))}</span>`;
       if (kind === "event") {
         const bits = [item.distance_m ? km(item.distance_m) : null, item.moving_s ? hoursMinutes(item.moving_s) : null].filter(Boolean);
@@ -277,6 +310,5 @@ function historyHtml(data, write, talk) {
       // It says which workout (date, sport, name) and links to it.
       const activity = item.activity_id && !byGroup[item.activity_id] ? noteActivityHtml(item) : "";
       return `<li>${day}${range ? `<span class="when">${range}</span>` : ""}<div>${noteBody(item, write, talk)}${activity}</div></li>`;
-    })
-    .join("")}</ul>`;
+  }
 }

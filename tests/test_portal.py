@@ -916,6 +916,20 @@ def test_diary_api_accepts_start_end(portal) -> None:
     assert bad.status_code == 400
 
 
+def test_diary_has_the_days_own_numbers(portal) -> None:
+    """Each day's HRV (and the other numbers it has) for the diary's compact day line."""
+    _, client, today = portal
+    start = today - timedelta(days=6)
+    days = client.get("/api/diary", params={"start": str(start), "end": str(today)}).json()["data"][
+        "days"
+    ]
+    assert days[str(today)]["hrv"] == 62.0
+    assert set(days) <= {str(start + timedelta(days=n)) for n in range(7)}
+    assert all(isinstance(v, float) for numbers in days.values() for v in numbers.values())
+    searched = client.get("/api/diary", params={"q": "nothing-like-this"}).json()["data"]
+    assert searched["days"] == {}
+
+
 def test_portal_period_pages_import_period_picker() -> None:
     js = Path(__file__).parents[1] / "src" / "vibesynergy" / "portal" / "static" / "js" / "pages"
     pages = [

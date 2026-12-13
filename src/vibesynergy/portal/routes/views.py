@@ -421,7 +421,14 @@ def register(kit: PortalKit) -> None:
         )
         completed = data.get("completed")
         if isinstance(completed, dict) and isinstance(completed.get("activities"), list):
-            activity_effort.attach_full(engine, rt.raw, completed["activities"])
+            week = (data.get("plan") or {}).get("week")
+            activity_effort.attach_full(
+                engine,
+                rt.raw,
+                completed["activities"],
+                activity_effort.planned_by_group(week if isinstance(week, list) else []),
+                suggest=True,
+            )
         return envelope(data)
 
     @router.get("/recovery")
