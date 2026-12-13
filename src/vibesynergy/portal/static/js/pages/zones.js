@@ -20,6 +20,7 @@ import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
+import { bindThresholdTalk, thresholdTalkButtonHtml } from "../threshold_chat.js";
 import {
   CURVE_SPORTS,
   bindZoneKind,
@@ -90,7 +91,7 @@ export async function render(view, { args = [], query, meta, stale }) {
   // Starting weights (#457) keeps its own state like About you; not part of a share link.
   const strength = meta?.data?.share ? null : document.createElement("section");
   if (strength) strength.className = "card sw-card";
-  draw(view, reply.data, [], stale, { profile, strength });
+  draw(view, reply.data, [], stale, { profile, strength, talk: meta?.data });
   if (strength) mountStrengthBaseline(strength, { stale });
   athleteProfile(profile, { stale }).catch((error) => {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
@@ -307,6 +308,7 @@ function draw(view, data, results, stale, slots) {
   );
   view.innerHTML = `
     ${headHtml(N("Zones & thresholds"), t("Your plan and workouts use these values. Update them after a test or race."))}
+    ${thresholdTalkButtonHtml(slots.talk)}
     <p class="notice info" data-zones-status role="status" aria-live="polite"${results.length ? "" : " hidden"}>${resultsText(results)}</p>
     ${proposalsCard(data.proposals || [])}
     ${data.intervals && data.intervals.connected !== false && !data.intervals.ok ? `<p class="notice warning">${esc(t("intervals.icu could not be reached; its values are missing below."))}</p>` : ""}
@@ -318,6 +320,7 @@ function draw(view, data, results, stale, slots) {
   if (slots.strength) strengthSlot.replaceWith(slots.strength);
   else strengthSlot.remove();
   view.querySelector("[data-athlete-profile-slot]").replaceWith(slots.profile);
+  bindThresholdTalk(view);
   bind(view, data, stale, slots);
 }
 

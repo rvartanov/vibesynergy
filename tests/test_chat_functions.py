@@ -1789,3 +1789,81 @@ def test_week_function_reviews_the_chosen_week(rt, answers, monday):
     assert '<context name="recovery"' in block and '<context name="plan_horizon"' in block
     tools = {tool["name"] for tool in model.requests[0]["tools"]}
     assert "vibesynergy_plan_session_move" in tools and "vibesynergy_plan_check" in tools
+
+
+def test_threshold_form_greys_a_sport_without_recent_training_and_describes_the_answers(rt):
+    from test_evidence import put
+
+    from vibesynergy.model import Activity
+
+    put(
+        rt,
+        "garmin",
+        Activity("example", NOW - timedelta(days=3), DAY - timedelta(days=3), "running"),
+        Activity("old", NOW - timedelta(days=200), DAY - timedelta(days=200), "cycling"),
+    )
+    built = functions.threshold_form(rt, DAY)
+    assert [o["value"] for o in built["options"]["test"]] == ["ftp", "run", "css"]
+    assert [o["value"] for o in built["options"]["test"] if o["has_data"]] == ["run"]
+    assert built["prefill"]["when"] == "suggest"
+    assert built["options"]["date"][0]["value"] == DAY.isoformat()
+    states = functions.fit(functions.THRESHOLD, built, {}, DAY)["states"]["test"]
+    assert set(states) == {"ftp", "css"} and "90 days" in states["ftp"]["text"]
+    with pytest.raises(functions.FormError):
+        functions.clean_answers(functions.THRESHOLD, {"test": "ftp"}, built, DAY)
+    answers = {"test": "run", "when": "date", "date": DAY.isoformat(), "request": " After work "}
+    clean = functions.clean_answers(functions.THRESHOLD, answers, built, DAY)
+    assert clean["request"] == "After work"
+    words = functions.threshold_describe(clean, built)
+    assert "drempeltest hardlopen" in words and DAY.isoformat() in words
+    only_when = functions.clean_answers(
+        functions.THRESHOLD, {"when": "suggest", "date": DAY.isoformat()}, built, DAY
+    )
+    assert only_when == {"when": "suggest"}
+    assert not functions.THRESHOLD.tools and not functions.THRESHOLD.preview
+    assert functions.THRESHOLD.checks == ("vibesynergy_plan_check",)
+
+
+def test_threshold_prompt_is_seeded_and_names_the_ai_coach(rt):
+    from vibesynergy.query import coach_prompts, kb_seeds, knowledge
+
+    assert any(a.slug == "coach-prompt-threshold-chat" for a in kb_seeds.load())
+    coach_prompts.seed(rt.engine)
+    body = knowledge.get_article(rt.engine, "coach-prompt-threshold-chat")["body_md"]
+    assert "AI-coach" in body
+    assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body
+
+
+def test_threshold_function_loads_thresholds_with_their_age_and_the_plan_tools(rt):
+    from test_evidence import put
+
+    from vibesynergy.model import Activity
+    from vibesynergy.query import thresholds
+
+    _session_plan(rt)
+    put(rt, "garmin", Activity("ride", NOW - timedelta(days=2), DAY - timedelta(days=2), "cycling"))
+    thresholds.set_value(
+        rt.engine,
+        sport="bike",
+        metric="ftp",
+        value=250,
+        date_set=DAY - timedelta(days=100),
+        today=DAY,
+    )
+    enable(rt)
+    model = FakeModel(said("Donderdag past goed."))
+    user, _ = chat.send(
+        rt,
+        "Let's plan a threshold test.",
+        None,
+        form={"function": "threshold", "answers": {"test": "ftp", "when": "suggest"}},
+        client=model,
+        background=False,
+    )
+    assert "wanneer: stel een goede dag voor" in user["form"]["words"]
+    block = model.requests[0]["system"][-1]["text"]
+    assert '<function id="threshold">' in block
+    assert '<context name="thresholds"' in block and '"age_days": 100' in block
+    assert '<context name="plan_horizon"' in block and '<context name="recovery"' in block
+    tools = {tool["name"] for tool in model.requests[0]["tools"]}
+    assert {"vibesynergy_plan_session_set", "vibesynergy_plan_check"} <= tools

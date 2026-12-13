@@ -931,7 +931,109 @@ WEEK = Function(
     request="Let's review the week.",
 )
 
-FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK)}
+# --- Plan a threshold test (#382) ---------------------------------------------------------
+
+# The tests the system knows (``query.threshold_tests.TEMPLATES``): the sport each belongs to.
+THRESHOLD_TESTS = {
+    "ftp": ("bike", "Cycling: FTP test", "FTP-test op de fiets"),
+    "run": ("run", "Running: threshold test", "drempeltest hardlopen"),
+    "css": ("swim", "Swimming: CSS test", "CSS-test zwemmen"),
+}
+THRESHOLD_WHEN = {"suggest": "Suggest a good day", "date": "On a day I choose"}
+THRESHOLD_DATA_DAYS = 90
+THRESHOLD_FIELDS = (
+    Field(
+        "test",
+        "one",
+        "Which test?",
+        "Leave it open and your AI coach picks the one that is most due.",
+    ),
+    Field("when", "one", "When?", "Your AI coach can suggest a good day."),
+    Field(
+        "date",
+        "one",
+        "Which day?",
+        "Choose a coming day in your plan.",
+        when=(("when", "date"),),
+    ),
+    Field("request", "text", "Anything to add?", "Optional: anything the test should fit around."),
+)
+
+
+def threshold_form(rt, today: date) -> dict[str, Any]:
+    """The tests the system knows, the sports with recent training, and the coming days of the
+    plan horizon."""
+    from vibesynergy.query import horizon, thresholds
+
+    first, last = horizon.window(rt.settings.data_dir, today)
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    have = thresholds.recent_sports(rt.engine, today, THRESHOLD_DATA_DAYS)
+    return {
+        "options": {
+            "test": [
+                {"value": key, "label": label, "sport": sport, "has_data": sport in have}
+                for key, (sport, label, _words) in THRESHOLD_TESTS.items()
+            ],
+            "when": [{"value": key, "label": label} for key, label in THRESHOLD_WHEN.items()],
+            "date": [{"value": d.isoformat(), "date": d.isoformat()} for d in days],
+        },
+        "prefill": {"when": "suggest", "request": ""},
+    }
+
+
+def _threshold_reasons(field, built, answers, today):
+    """A test of a sport without recent training stays visible, greyed with its reason."""
+    if field != "test":
+        return {}
+    return {
+        o["value"]: {"text": "No training in this sport in the last 90 days."}
+        for o in built["options"]["test"]
+        if not o["has_data"]
+    }
+
+
+def threshold_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    if answers.get("test"):
+        parts.append(f"test: {THRESHOLD_TESTS[answers['test']][2]}")
+    if answers.get("when") == "date" and answers.get("date"):
+        parts.append(f"op: {answers['date']}")
+    elif answers.get("when") == "suggest":
+        parts.append("wanneer: stel een goede dag voor")
+    return "; ".join(parts)
+
+
+THRESHOLD = Function(
+    id="threshold",
+    title="Plan a threshold test",
+    goal=(
+        "Met de atleet een drempeltest plannen of opnieuw plannen: een geschikte dag kiezen, de "
+        "test als geplande sessie zetten met rustige dagen eromheen, zichtbaar met log en "
+        "ongedaan maken."
+    ),
+    prompt="threshold-chat",
+    fields=THRESHOLD_FIELDS,
+    form=threshold_form,
+    describe=threshold_describe,
+    context=(
+        "thresholds",
+        "training_history",
+        "recovery",
+        "safety",
+        "plan_horizon",
+        "plan_next_week",
+        "plan_methods",
+    ),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Let's plan a threshold test.",
+    reasons=_threshold_reasons,
+)
+
+FUNCTIONS: dict[str, Function] = {
+    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD)
+}
 
 
 class FormError(ValueError):
