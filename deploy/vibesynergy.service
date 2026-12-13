@@ -21,6 +21,10 @@ TimeoutStopSec=90
 # Only the owner can read what the service writes.
 UMask=0077
 NoNewPrivileges=true
+# Optional user-unit credential: owner-readable source (0600) in a 0700 directory.
+# See INSTALL.md, "Secrets key and backups", before enabling this on an existing install.
+# Only a system unit should use /etc/credstore here.
+#LoadCredential=vibesynergy-secrets-key:%h/.config/credstore/vibesynergy-secrets-key
 
 [Install]
 WantedBy=default.target

@@ -258,6 +258,74 @@ task** fills them all after a preview). Until then a task without a model does n
 settings page and each skipped run say so. An install that already ran keeps the model it
 ran on.
 
+## Secrets key and backups
+
+Stored credentials live in encrypted documents under `<config dir>/secrets/`. A file-only
+install reads `<config dir>/keys/secrets.key` and creates it on first use only when there
+are no encrypted documents. To supply the same key through a systemd user unit, prepare
+the credential source as the service user:
+
+```bash
+dest="$HOME/.config/credstore/vibesynergy-secrets-key"
+install -d -m 0700 "$(dirname "$dest")"
+```
+
+**Fresh install with no key or encrypted documents.** Create 32 random bytes once.
+The shell refuses to overwrite an existing credential:
+
+```bash
+(umask 077; set -o noclobber; head -c 32 /dev/urandom > "$dest")
+```
+
+**Existing install.** Copy the original key. Set `old` to the actual key file path.
+The hard link publishes the completed copy only if the destination is free. If it already
+exists, leave both keys in place and verify them before continuing.
+
+```bash
+old="<config dir>/keys/secrets.key"
+(
+  set -e
+  copy=$(mktemp "$(dirname "$dest")/.migration.XXXXXXXX")
+  trap 'rm -f -- "$copy"' EXIT
+  install -m 600 -- "$old" "$copy"
+  ln -T -- "$copy" "$dest"
+)
+```
+
+Enable the following line in the user unit (see `deploy/vibesynergy.service`), then run
+`systemctl --user daemon-reload` and `systemctl --user restart vibesynergy`. A system unit
+can use an owner-only source under `/etc/credstore`.
+
+```ini
+[Service]
+LoadCredential=vibesynergy-secrets-key:%h/.config/credstore/vibesynergy-secrets-key
+```
+
+**Verify a migration before removing the old key.** `vibesynergy secrets key-source`
+reports the calling process's environment. Run the check in a user unit with the same
+credential, executable and config as the service (supply `--config` for a custom config):
+
+```bash
+systemd-run --user -P --wait -p "LoadCredential=vibesynergy-secrets-key:$dest" \
+  "$HOME/.local/bin/vibesynergy" secrets key-source --verify
+```
+
+Require exit status 0 and output beginning with `credential`. This checks both copies
+agree and authenticates one existing encrypted document in memory. An empty store has
+nothing to authenticate. Only after successful verification and saving a separate recovery
+copy in a password or secret store, remove the old file with `rm -- "$old"`. If the
+credential is missing, an existing key file still works and the process logs a warning.
+
+**Backups and restore.** The built-in database backups (`vibesynergy db backup` and the
+update backup) use the SQLite backup API. They contain neither the key nor the encrypted
+documents. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
+Exclude both `keys/` and the credential source from that backup.
+
+Test a restore quarterly and after changing the backup setup. Restore the database and
+`secrets/` into scratch data and config directories. Restore the original key from its separate
+recovery copy, as a credential or owner-only key file. Run `vibesynergy secrets key-source --verify`
+against the scratch config in the matching environment. Without the original key, accounts must be connected again.
+
 ## Moving to a new public address
 
 Every public address of the install derives from `[server] public_url`: the AI connector and

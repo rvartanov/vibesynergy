@@ -152,3 +152,25 @@ def check_urls(
     if warnings:
         raise typer.Exit(1)
     console.print(escape("All public addresses follow [server] public_url."), style="green")
+
+
+@secrets_app.command("key-source")
+def secrets_key_source(
+    config: ConfigOpt = None,
+    verify: Annotated[
+        bool, typer.Option(help="Authenticate one existing encrypted document.")
+    ] = False,
+) -> None:
+    """Show the secrets key source for the calling process's environment."""
+    from vibesynergy.core.secrets import SecretError, key_source
+
+    try:
+        settings = load_settings(config)
+    except ConfigError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    try:
+        source = key_source(settings.secrets_dir, verify=verify)
+    except (SecretError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(source)
