@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const root = new URL("../src/vibesynergy/portal/static/js/", import.meta.url);
-const unit = /(?:\bkm\/h\b|\/(?:km|mi)\b|\bmin\/km\b|[ °](?:km|kg|mi|lb)\b|°[CF])/;
+const unit = /(?:\bkm\/h\b|\/(?:km|mi)\b|\bmin\/km\b|[ (°>](?:km|kg|mi|lb)\b|°[CF])/;
 
 // Read quoted strings and template text, including nested ${expressions}; comments and
 // identifiers never count as visible text. No parser dependency in the plain-module portal.
@@ -52,18 +52,12 @@ allow("race_predictions.js", ["5 km", "10 km", "50 km"], "Fixed race categories,
 allow("plan_builder.js", ["5 km", "10 km"], "Fixed event categories supplied to the plan builder.");
 allow("chat_intro.js", ["What is my predicted time for the 10 km?"], "A question about the fixed 10 km event category.");
 allow("purpose_mark.js", ["s/km"], "SI data unit used to select the pace formatter.");
-allow("settings_system.js", ["km, min/km, km/h", "mi, min/mi, mph", "Celsius (°C)", "Fahrenheit (°F)", "km/h"], "Names of the selectable units themselves.");
+allow("settings_system.js", ["Kilograms (kg)", "Pounds (lb)", "km, min/km, km/h", "mi, min/mi, mph", "Celsius (°C)", "Fahrenheit (°F)", "km/h"], "Names of the selectable units themselves.");
 allow("sport_units.js", ["km/h", "/km", "/mi"], "Sport unit dispatch; values go through format.js.");
 for (const file of ["training_analysis.js", "zone_presentation.js"]) {
   allow(file, ["km/h"], "Unit comparison chooses Speed or Pace, not a displayed value.");
 }
 allow("weather_units.js", ["°F", "°C", " km/h"], "Shared weather formatter already reads the active localisation.");
-// Input contracts are separate from display formatting (issue #436, step 3). Keep the
-// precise existing labels until prefill AND submission can change together.
-allow("calendar_item.js", ["Give the distance in km, for example 10."], "Existing metric input validation; convert with the input contract in step 3.");
-allow("pages/gear.js", ["Every … km"], "Existing metric maintenance input; convert submission with the label in step 3.");
-allow("pages/zones.js", ["Minutes and seconds per km, for example 5:30.", "/km"], "Existing metric threshold input; convert parsing with the label in step 3.");
-allow("strength_baseline.js", ["Weight in kg", "Max (1RM) in kg", "Enter the weight in kg, or tick bodyweight.", "Enter the max in kg, or leave it empty."], "Existing metric strength inputs; convert prefill and submission together in step 3.");
 // SQL examples intentionally expose storage units, not portal display formatting.
 allow("pages/sql.js", [
   "SELECT substr(local_date, 1, 7) AS month,\n       round(sum(distance_m) / 1000, 1) AS km,\n       count(*) AS runs\nFROM activity_unified\nWHERE sport LIKE '%run%'\nGROUP BY month\nORDER BY month",
@@ -80,7 +74,7 @@ function files(dir) {
 }
 
 test("unit guard recognises literals, nested templates and display divisions", () => {
-  for (const source of ['"12 km"', '`' + '${n / 1000} km`', '`' + '${ok ? `${n} kg` : ""}`', '"km/h"', '"/km"', '"min/km"', '"°C"', '"°F"', '"1 mi"', '"2 lb"']) {
+  for (const source of ['`<label>kg</label>`', '"Distance (km)"', '"Weight (kg)"', '"12 km"', '`' + '${n / 1000} km`', '`' + '${ok ? `${n} kg` : ""}`', '"km/h"', '"/km"', '"min/km"', '"°C"', '"°F"', '"1 mi"', '"2 lb"']) {
     assert.ok(literals(source).some((text) => unit.test(text)), source);
   }
   assert.ok(!literals('// 12 km\nconst km = 1; /* °C */ "okay"').some((text) => unit.test(text)));

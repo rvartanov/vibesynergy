@@ -3,7 +3,7 @@
 // measurement (weight, blood pressure), the morning check-in, or a word to the AI coach.
 // Typed fields have an explicit Save; what is saved says so, with Undo.
 import { post } from "./api.js";
-import { distanceUnit, esc, isNum, kgPerWeightUnit, metresPerUnit, number, parseClock, shortDay, weightUnit } from "./format.js";
+import { distanceUnit, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay, weight, weightUnit } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const ITEM_TYPES = [
@@ -158,7 +158,6 @@ export async function mountQuickAdd(body, ctx) {
     if (text && minutes === null) throw new Error(t("Give the time like 07:30."));
     return { date, time: minutes === null ? null : `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` };
   };
-  const num = (value) => Number(String(value).trim().replace(",", "."));
 
   function measurement() {
     const unit = weightUnit();
@@ -176,18 +175,18 @@ export async function mountQuickAdd(body, ctx) {
       (formEl) => {
         const { date, time } = dayAndTime(formEl);
         if (formEl.elements.quick_kind.value === "pressure") {
-          const body = { date, time, systolic: num(formEl.elements.systolic.value), diastolic: num(formEl.elements.diastolic.value), pulse: formEl.elements.pulse.value.trim() ? num(formEl.elements.pulse.value) : null };
+          const body = { date, time, systolic: parseDecimal(formEl.elements.systolic.value), diastolic: parseDecimal(formEl.elements.diastolic.value), pulse: parseDecimal(formEl.elements.pulse.value) };
           if (!isNum(body.systolic) || !isNum(body.diastolic) || !formEl.elements.systolic.value.trim() || !formEl.elements.diastolic.value.trim()) throw new Error(t("Fill in both pressures."));
           return { send: () => post("manual/blood-pressure", body) };
         }
-        const typed = num(formEl.elements.kg.value);
-        if (!formEl.elements.kg.value.trim() || !isNum(typed) || typed <= 0) throw new Error(t("Fill in your weight."));
-        return { send: () => post("manual/weight", { date, time, kg: Math.round(typed * kgPerWeightUnit() * 100) / 100 }) };
+        const kg = fromInput("weight", formEl.elements.kg.value);
+        if (!isNum(kg) || kg <= 0) throw new Error(t("Fill in your weight."));
+        return { send: () => post("manual/weight", { date, time, kg: Math.round(kg * 100) / 100 }) };
       },
       {
         sayOf: (saved) =>
           saved.kind === "weight"
-            ? t("Saved: {value}.", { value: `${number(saved.kg / kgPerWeightUnit(), 1)} ${weightUnit()}` })
+            ? t("Saved: {value}.", { value: weight(saved.kg) })
             : t("Saved: {value}.", { value: `${number(saved.systolic)}/${number(saved.diastolic)} mmHg` }),
       },
     );
@@ -211,10 +210,10 @@ export async function mountQuickAdd(body, ctx) {
        <label class="quick-row" for="quick-dist"><span class="item-k">${esc(t("Distance (optional)"))} (${esc(unit)})</span><input class="item-chip" id="quick-dist" name="distance" inputmode="decimal" autocomplete="off" maxlength="7"></label>`,
       (formEl) => {
         const { date, time } = dayAndTime(formEl);
-        const minutes = num(formEl.elements.minutes.value);
+        const minutes = parseDecimal(formEl.elements.minutes.value);
         if (!isNum(minutes) || minutes <= 0) throw new Error(t("Fill in how many minutes."));
         const typed = formEl.elements.distance.value.trim();
-        const distance = typed ? num(typed) : null;
+        const distance = fromInput("distance", typed);
         if (typed && (!isNum(distance) || distance < 0)) throw new Error(t("Give the distance as a number."));
         return {
           send: () =>
@@ -224,7 +223,7 @@ export async function mountQuickAdd(body, ctx) {
               sport: formEl.elements.sport.value,
               name: formEl.elements.name.value.trim(),
               minutes,
-              distance_km: distance === null ? null : Math.round(((distance * metresPerUnit()) / 1000) * 1000) / 1000,
+              distance_km: distance === null ? null : Math.round(distance) / 1000,
             }),
         };
       },

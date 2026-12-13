@@ -29,7 +29,7 @@ import { get, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
-import { addDays, clockOfMinutes, distance, esc, isNum, number, parseClock, shortDay } from "./format.js";
+import { addDays, clockOfMinutes, distance, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
 import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
@@ -350,8 +350,12 @@ const STATE = new WeakMap();
 function readSportInputs(form, st) {
   const el = form.elements;
   if (el.distance_pick) st.distancePick = el.distance_pick.value;
-  if (el.distance_km) st.otherKm = el.distance_km.value;
-  if (el.elevation_m) st.elevation_m = el.elevation_m.value;
+  if (el.distance_km) {
+    const original = st.otherKm ? parseDecimal(st.otherKm) * 1000 : st.distance_m;
+    const metres = fromInput("distance", el.distance_km.value, original);
+    st.otherKm = metres === null ? "" : String(metres / 1000);
+  }
+  if (el.elevation_m) st.elevation_m = fromInput("elevation", el.elevation_m.value, parseDecimal(st.elevation_m)) ?? "";
   if (el.water) st.water = el.water.value;
   if (el.goal_time) st.goal_time = el.goal_time.value;
   readLegs(form, st);
@@ -374,8 +378,9 @@ function sportValues(form, race) {
   const rules = st.kb?.sports?.[sport] || {};
   const pick = st.distancePick || "";
   const distance = pick === "other" ? st.otherKm || "" : pick ? String(Number(pick) / 1000) : st.distance_m != null && !rules.presets_m?.length ? String(st.distance_m / 1000) : "";
-  if (distance && !(Number(String(distance).replace(",", ".")) > 0)) return { problem: t("Give the distance in km, for example 10.") };
-  return { values: { distance_km: distance, elevation_m: rules.elevation ? st.elevation_m ?? "" : "", water: rules.water ? st.water || "pool" : "", format: "", legs: "" } };
+  if (distance && !(parseDecimal(distance) > 0)) return { problem: t("Give the distance as a number.") };
+  if (rules.elevation && Number.isNaN(st.elevation_m)) return { problem: t("Enter a number.") };
+  return { values: { distance_km: distance, elevation_m: rules.elevation ? String(st.elevation_m ?? "") : "", water: rules.water ? st.water || "pool" : "", format: "", legs: "" } };
 }
 
 // The form's values in the race API's shape, or a problem to show.
@@ -487,7 +492,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };
-    if (km !== undefined) item.distance_m = km === "" ? null : Number(String(km).replace(",", ".")) * 1000;
+    if (km !== undefined) item.distance_m = km === "" ? null : parseDecimal(km) * 1000;
   }
   const isNew = !item.id;
   const isRace = (item.kind || "other") === "race";
@@ -530,8 +535,10 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   if (restore?.sport) Object.assign(st, restore.sport, { kb });
   STATE.set(form, st);
   let dirty = false;
+  // Sport state keeps canonical units, including drafts made with another region.
+  const restoredFields = restore?.snapshot?.filter(([name]) => !["distance_km", "elevation_m"].includes(name));
   if (restore?.snapshot) {
-    fillForm(form, restore.snapshot);
+    fillForm(form, restoredFields);
     if (restore.repeatTouched) form.dataset.repeatTouched = "1";
     dirty = true;
   }
@@ -643,6 +650,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     }
     if (event.target.matches("[data-leg-distance]")) {
       readLegs(form, st);
+      if (Number.isNaN(st.legs[event.target.dataset.legDistance]?.distance_m)) return;
       if (st.standard !== "custom") st.standard = standardOf(kb, st.format, st.legs) || "";
       drawSport();
       form.querySelector(`[data-leg-distance="${event.target.dataset.legDistance}"]`)?.focus();
@@ -1064,7 +1072,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   });
   if (restore?.workoutMode) {
     await chooseMode(restore.workoutMode);
-    fillForm(form, restore.snapshot);
+    fillForm(form, restoredFields);
     sync(form);
   }
 }

@@ -7,7 +7,7 @@
 // aria-checked, arrow keys move the choice, Tab leaves the group; each keeps its value in a
 // hidden field, so the sheet's unsaved-input store keeps it too.
 import { ICONS, iconSvg } from "./ds_icons.js";
-import { distance, esc, number } from "./format.js";
+import { distance, esc, fromInput, inputText, inputUnit, number, parseDecimal } from "./format.js";
 import { N, t } from "./i18n.js";
 
 /** Every item sport, the six chips first (the server's `item_sports.SPORTS`). */
@@ -188,20 +188,22 @@ export function raceSportHtml(state, kb, { race = true } = {}) {
   const metres = state.distance_m;
   const preset = presets.find((p) => metres != null && Math.abs(p - metres) < 1);
   let pick = state.distancePick || (preset !== undefined ? String(preset) : metres != null ? "other" : "");
-  let otherKm = state.otherKm || (pick === "other" && metres != null ? String(Math.round(metres) / 1000) : "");
+  const storedKm = parseDecimal(state.otherKm);
+  let otherMetres = state.otherKm === undefined ? metres : storedKm === null ? null : storedKm * 1000;
   if (pick && pick !== "other" && !presets.some((p) => String(p) === pick)) {
     // A chip of the sport before: its distance stays, as Other (board 6: nothing is lost).
-    otherKm = String(Number(pick) / 1000);
+    otherMetres = Number(pick);
     pick = "other";
   }
   const other = pick === "other";
   const pairs = [...presets.map((p) => [String(p), distanceText(p, sport)]), ["other", t("Other distance")]];
   let html = `<div class="item-row item-big"><span class="item-k">${esc(t("Distance"))}</span>
       ${radioGroup("distance_pick", pairs, pick, { label: t("Distance") })}
-      <label class="item-other" data-distance-other${other ? "" : " hidden"}><span>${esc(t("Distance (km)"))}</span> <input class="item-chip" name="distance_km" type="number" inputmode="decimal" min="0.1" max="1000" step="0.01" value="${esc(otherKm)}"></label></div>`;
+      <label class="item-other" data-distance-other${other ? "" : " hidden"}><span>${esc(t("Distance ({unit})", { unit: inputUnit("distance") }))}</span> <input class="item-chip" name="distance_km" inputmode="decimal" value="${esc(other || state.otherKm ? inputText("distance", otherMetres) : "")}"></label></div>`;
   if (rules.elevation) {
-    const label = rules.elevation_optional ? t("Elevation gain (m, optional)") : t("Elevation gain (m)");
-    html += `<div class="item-row"><label class="item-k" for="item-elev">${esc(label)}</label><input class="item-chip" id="item-elev" name="elevation_m" type="number" inputmode="numeric" min="0" max="20000" step="10" value="${esc(state.elevation_m ?? "")}"></div>`;
+    const unit = inputUnit("elevation");
+    const label = rules.elevation_optional ? t("Elevation gain ({unit}, optional)", { unit }) : t("Elevation gain ({unit})", { unit });
+    html += `<div class="item-row"><label class="item-k" for="item-elev">${esc(label)}</label><input class="item-chip" id="item-elev" name="elevation_m" inputmode="decimal" value="${esc(inputText("elevation", parseDecimal(state.elevation_m)))}"></div>`;
   }
   if (rules.water) {
     html += `<div class="item-row item-big"><span class="item-k">${esc(t("Water"))}</span>${radioGroup("water", [["pool", t("Pool")], ["open_water", t("Open water")]], state.water || "pool", { label: t("Water") })}</div>`;
@@ -267,9 +269,10 @@ function multisportHtml(state, kb, { race }) {
   const editing = state.editLegs || format === "other" || !race;
   const rows = legs.map((leg, i) => {
     const name = legName(legs, i);
-    const unit = leg.sport === "swim" ? "m" : "km";
-    const value = leg.distance_m == null ? "" : unit === "m" ? String(leg.distance_m) : String(leg.distance_m / 1000);
-    const field = leg.sport === "transition" ? "" : `<label class="item-leg-dist"><span class="visually-hidden">${esc(t("Distance of {leg}", { leg: name }))}</span><input class="item-chip" data-leg-distance="${i}" type="number" inputmode="decimal" min="0" step="${unit === "m" ? 50 : 0.1}" value="${esc(value)}"> ${unit}</label>`;
+    const kind = leg.sport === "swim" ? "swimLeg" : "distance";
+    const unit = inputUnit(kind);
+    const value = inputText(kind, leg.distance_m);
+    const field = leg.sport === "transition" ? "" : `<label class="item-leg-dist"><span class="visually-hidden">${esc(t("Distance of {leg}", { leg: name }))}</span><input class="item-chip" data-leg-distance="${i}" inputmode="decimal" value="${esc(value)}"> ${unit}</label>`;
     const tools = editing
       ? `<div class="item-leg-tools">
           <button class="btn small" type="button" data-leg-up="${i}" aria-label="${esc(t("Move {leg} up", { leg: name }))}"${i ? "" : " disabled"}>↑ ${esc(t("Up"))}</button>
@@ -311,9 +314,9 @@ export function readLegs(root, state) {
   for (const input of root.querySelectorAll("[data-leg-distance]")) {
     const leg = state.legs?.[Number(input.dataset.legDistance)];
     if (!leg) continue;
-    const raw = input.value.trim().replace(",", ".");
-    const value = raw === "" ? null : Number(raw);
-    leg.distance_m = value === null || !Number.isFinite(value) ? null : leg.sport === "swim" ? value : Math.round(value * 1000 * 10) / 10;
+    const kind = leg.sport === "swim" ? "swimLeg" : "distance";
+    const metres = fromInput(kind, input.value, leg.distance_m);
+    leg.distance_m = metres;
   }
   for (const input of root.querySelectorAll("[data-leg-goal]")) {
     const leg = state.legs?.[Number(input.dataset.legGoal)];
@@ -326,6 +329,7 @@ export function readLegs(root, state) {
 /** The legs as the server stores them, or a problem: a leg goal time that is no time. */
 export function legsForSave(state) {
   const legs = (state.legs || []).map((l) => ({ sport: l.sport, distance_m: l.sport === "transition" ? null : l.distance_m, goal_time: l.goal_time || null }));
+  if (legs.some((leg) => leg.distance_m != null && !(leg.distance_m > 0))) return { problem: t("Give the distance as a number.") };
   const bad = legs.find((l) => l.goal_time && seconds(l.goal_time) === null);
   return bad ? { problem: t("Hours, minutes and seconds, for example 3:30:00.") } : { legs };
 }

@@ -29,6 +29,7 @@ const M_PER_MILE = 1609.344;
 const M_PER_FOOT = 0.3048;
 const KG_PER_LB = 0.45359237;
 const CM_PER_INCH = 2.54;
+const SI_PER_UNIT = { km: 1000, mi: M_PER_MILE, m: 1, ft: M_PER_FOOT, kg: 1, lb: KG_PER_LB, cm: 1, in: CM_PER_INCH };
 
 // The parts in use. Until a region is chosen (`chosen` false) the decimal separator follows
 // the language, as it did before.
@@ -100,7 +101,7 @@ export function clock(seconds) {
 // A distance in the chosen unit: "12,30 km" or "7.64 mi" (the name stays from before #436).
 export function km(metres, digits = null) {
   if (!isNum(metres)) return "–";
-  const amount = loc.distance === "mi" ? metres / M_PER_MILE : metres / 1000;
+  const amount = metres / metresPerUnit();
   return `${number(amount, digits ?? (amount < 100 ? 2 : 1))} ${loc.distance}`;
 }
 
@@ -113,7 +114,42 @@ export function distanceUnit() {
 
 // Metres per distance unit, for pace and for a typed distance (input stays metric inside).
 export function metresPerUnit() {
-  return loc.distance === "mi" ? M_PER_MILE : 1000;
+  return SI_PER_UNIT[loc.distance];
+}
+
+// Swim legs traditionally use metres for metric distances.
+export function inputUnit(kind) {
+  if (kind === "swimLeg") return loc.distance === "km" ? "m" : loc.distance;
+  return loc[kind];
+}
+
+export function parseDecimal(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return null;
+  const value = Number(raw.replace(",", "."));
+  return Number.isFinite(value) ? value : NaN;
+}
+
+export function toInput(kind, siValue) {
+  if (!isNum(siValue)) return null;
+  const scale = SI_PER_UNIT[inputUnit(kind)];
+  return scale === 1 ? siValue : Number((siValue / scale).toFixed(kind === "distance" || kind === "swimLeg" ? 4 : 2));
+}
+
+// Text fields accept both decimal separators, including a pasted value.
+export function inputText(kind, siValue) {
+  const value = toInput(kind, siValue);
+  if (value === null) return "";
+  return numberLocale().startsWith("nl") ? String(value).replace(".", ",") : String(value);
+}
+
+// Keep the original precision when a rounded prefill is submitted without an edit.
+export function fromInput(kind, typedValue, original = null) {
+  const value = parseDecimal(typedValue);
+  if (value === null) return null;
+  if (isNum(original) && value === toInput(kind, original)) return original;
+  const siValue = value * SI_PER_UNIT[inputUnit(kind)];
+  return isNum(siValue) ? siValue : NaN;
 }
 
 // Running pace from m/s: "5:12/km" or "8:22/mi".
@@ -142,13 +178,13 @@ export function weightUnit() {
   return loc.weight;
 }
 export function kgPerWeightUnit() {
-  return loc.weight === "lb" ? KG_PER_LB : 1;
+  return SI_PER_UNIT[loc.weight];
 }
 
 // Body weight: "72,4 kg" or "159.6 lb".
 export function weight(kg, digits = 1) {
   if (!isNum(kg)) return "–";
-  return loc.weight === "lb" ? `${number(kg / KG_PER_LB, digits)} lb` : `${number(kg, digits)} kg`;
+  return `${number(kg / kgPerWeightUnit(), digits)} ${weightUnit()}`;
 }
 
 // Body height: "180 cm" or "71 in".
