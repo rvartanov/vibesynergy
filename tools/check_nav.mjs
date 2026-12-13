@@ -7,7 +7,7 @@ globalThis.localStorage = {
   setItem: (key, value) => store.set(key, String(value)),
 };
 
-const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
+const { HOMES, INSIGHT, KNOWLEDGE, REDIRECTS, START_PAGES, formQuery, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
   await import("../src/vibesynergy/portal/static/js/nav.js");
 
 // Five homes, in the approved order, at most five tabs each.
@@ -17,11 +17,11 @@ assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
-assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);
+assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Coach prompts", "Log"]);
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
 // Every tab id is unique: a hidden-page preference names one.
-const ids = [...HOMES, INSIGHT].flatMap((h) => h.tabs.map((x) => x.id));
+const ids = [...HOMES, INSIGHT, KNOWLEDGE].flatMap((h) => h.tabs.map((x) => x.id));
 assert.equal(new Set(ids).size, ids.length);
 
 // Where each route sits; the menu name is the page title.
@@ -49,8 +49,13 @@ assert.equal(spot("sleep"), null); // Sleep is part of Recovery & sleep (#462); 
 assert.equal(REDIRECTS.sleep("?x=1"), "recovery?x=1&chart=sleep");
 assert.equal(spot("coach"), "coach/coach");
 assert.equal(spot("coach", ["report", "7"]), "coach/coach");
-assert.equal(spot("coach", ["knowledge", "x"]), "coach/methods/coach/knowledge");
-assert.equal(spot("coach", ["methods"]), "coach/methods/coach/methods");
+assert.equal(spot("coach", ["prompts"]), "coach/prompts");
+assert.deepEqual(KNOWLEDGE.tabs.map((x) => x.href), ["kb/methods", "kb/workouts", "kb/articles", "kb/rules", "kb/sources", "kb/changes"]);
+assert.equal(spot("kb", ["rules"]), "kb/kb-rules");
+assert.equal(spot("kb", ["articles", "x"]), "kb/kb-articles");
+assert.equal(spot("kb", ["search"]), "kb/null");
+assert.equal(REDIRECTS.knowledge("?a=1", ["x"]), "kb/article/x?a=1");
+assert.equal(REDIRECTS.knowledge(""), "kb/changes");
 assert.equal(spot("coach", ["log"]), "coach/log");
 assert.equal(spot("coach", ["chats", "3"]), "coach/chats");
 assert.equal(spot("coach", ["settings"]), null);
@@ -63,7 +68,7 @@ assert.equal(titleFor("planning"), "Calendar");
 assert.equal(titleFor("zones", ["plan"]), "Plan against done");
 assert.equal(titleFor("zones", ["bests"]), "Performance");
 assert.equal(titleFor("zones", ["form"]), "Form");
-assert.equal(titleFor("coach", ["knowledge"]), "Knowledge");
+assert.equal(titleFor("kb", ["sources"]), "Sources");
 assert.equal(titleFor("injuries"), "Complaints");
 
 // Old addresses keep working.
@@ -83,15 +88,15 @@ assert.equal(REDIRECTS.diary, undefined, "Health → Diary is a page of its own"
 assert.equal(REDIRECTS.data(""), "settings/data/sync");
 assert.equal(REDIRECTS.sources("?x=1"), "settings/data/sources?x=1");
 assert.equal(REDIRECTS.history(""), "settings/data/history");
-assert.equal(REDIRECTS.knowledge("", ["a"]), "coach/knowledge/a");
+assert.equal(REDIRECTS.knowledge("", ["a"]), "kb/article/a");
 assert.ok(START_PAGES.includes("diary") && START_PAGES.includes("calendar"));
 
 // Saved order: homes and tabs move, hidden tabs are flagged; the menu before #247 is ignored.
 const old = layout({ sections: ["insight", "health", "today"], pages: { health: ["body", "recovery"] }, hidden: ["sql"] });
-assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "coach", "insight"]);
+assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "coach", "insight", "kb"]);
 assert.ok(old.find((g) => g.id === "insight").tabs.find((x) => x.id === "sql").hidden);
 const moved = layout({ homes: ["coach", "today"], tabs: { health: ["injuries", "unknown", "body"] } });
-assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight"]);
+assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight", "kb"]);
 assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "body", "recovery"]);
 
 // The bar: the current home is marked, and each home opens on its last tab.

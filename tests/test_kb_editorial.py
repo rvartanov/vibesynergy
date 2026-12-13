@@ -287,7 +287,7 @@ def test_methods_and_rules_and_the_notices_show_the_fixes(runtime) -> None:
             "count": 1,
             "checks": ["retired_name", "rule_range"],
             "at": item["at"],
-            "link": "#/coach/methods",
+            "link": "#/kb/changes",
         }
     ]
     # One click undoes it, through the change log's revert.

@@ -26,8 +26,8 @@ test("the card links each warning to its article and is empty without warnings",
   assert.equal(lintCard(undefined), "");
   const html = lintCard([RANGE, RULE]);
   assert.match(html, /notice warning/);
-  assert.match(html, /href="#\/coach\/methods\/ai-coach-loop"/);
-  assert.match(html, /href="#\/coach\/methods\/intervals-icu-workout-authoring"/);
+  assert.match(html, /href="#\/kb\/article\/ai-coach-loop"/);
+  assert.match(html, /href="#\/kb\/article\/intervals-icu-workout-authoring"/);
   assert.equal((html.match(/<li /g) || []).length, 2);
 });
 

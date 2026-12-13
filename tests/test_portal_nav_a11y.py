@@ -140,8 +140,8 @@ def test_homes_tabs_and_more(runtime) -> None:
             _open(page, base, "#/diary")
             assert _h1(page) == "Dagboek" and _current_tab(page) == "Dagboek", where
             assert _current_home(page) == "Vandaag", where
-            _open(page, base, "#/coach/methods")
-            assert _h1(page) == "Werkwijze" and _current_home(page) == "Coach", where
+            _open(page, base, "#/coach/prompts")
+            assert _h1(page) == "Coach-instructies" and _current_home(page) == "Coach", where
             # The AI coach's settings sit under Settings → AI coach, outside the homes.
             _open(page, base, "#/coach/tasks")
             assert _current_home(page) is None and page.locator("nav.home-tabs").is_hidden()
@@ -177,7 +177,19 @@ def test_homes_tabs_and_more(runtime) -> None:
             items = page.evaluate(
                 "() => [...document.querySelectorAll('#more-menu a')].map(a => a.textContent)"
             )
-            assert items == ["Zoeken", "Meetwaarden", "Correlaties", "SQL", "Instellingen"], items
+            assert items == [
+                "Zoeken",
+                "Meetwaarden",
+                "Correlaties",
+                "SQL",
+                "Methodes",
+                "Trainingen",
+                "Artikelen",
+                "Regels",
+                "Bronnen",
+                "Wijzigingen",
+                "Instellingen",
+            ], items
             # The open menu itself (it covers part of the page below it, as any menu does).
             violations = page.evaluate(
                 """async () => (await axe.run('header.top', {runOnly: {type: 'tag',

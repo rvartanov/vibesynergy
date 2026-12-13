@@ -677,7 +677,7 @@ def _kb_changes(rt: Any, since: datetime | None) -> list[Alert]:
             continue
         key = f"kb_change:{str(change['id']).translate(_LETTERS)}"
         article = change.get("article")
-        link = f"#/coach/methods/{article}" if article else "#/coach/methods"
+        link = f"#/kb/article/{article}" if article else "#/kb/changes"
         out.append(
             Alert(
                 key,

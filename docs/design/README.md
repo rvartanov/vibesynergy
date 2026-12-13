@@ -122,7 +122,7 @@ Save and say what was saved with Undo.
 The open home's tabs are one row under the header (a `nav` named after the home), drawn by
 the shell, never by the page: at most five, one row that scrolls sideways on a phone with the
 open tab kept in view, `aria-current="page"` on the open tab. A tab that still spans two pages
-has a second, smaller row (Coach → Working method: Working method · Knowledge) until a later step of #247 makes them one page. Each home opens
+has a second, smaller row (Training → Form: Form · Plan against done). Each home opens
 on the tab you were last on, remembered on this device (`localStorage`, never needed for the
 page to work). The menu name is the page title: the tab's name is the `h1` and the first part
 of `document.title`. Saved order and visibility preferences (Settings → System → Menu) apply
@@ -135,8 +135,8 @@ ignored now.
 | Plan | Calendar (`#/schedule`; `#/planning` redirects to its week view) · Events (`#/planning/events`; `#/planning/season` redirects) · Build a plan (`#/planning/builder`) |
 | Training | Activities (`#/activities`, `#/activity/<id>`) · Form (`#/zones/form`; `#/planning/analysis` redirects; second row: Form · Plan against done `#/zones/plan`) · Performance (`#/zones/bests`) · Zones & thresholds (`#/zones`) · Gear (`#/gear`) |
 | Health | Recovery (`#/recovery`) · Sleep (`#/sleep`) · Body (`#/body`) · Complaints (`#/injuries`) · Diary (`#/diary`) |
-| Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Memory (`#/coach/memory`) · Working method (`#/coach/methods`, `#/coach/knowledge`) · Log (`#/coach/log`) |
-| More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Settings (`#/settings/<theme>`; AI coach: `#/coach/settings`, `#/coach/tasks`) |
+| Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Memory (`#/coach/memory`) · Coach prompts (`#/coach/prompts`) · Log (`#/coach/log`) |
+| More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Knowledge base: Methods, Workouts, Articles, Rules, Sources, Changes (`#/kb/<tab>`, `#/kb/<tab>/<slug>`, `#/kb/search?q=`; the old `#/coach/methods` and `#/coach/knowledge` redirect; a search field sits above its tab row) · Settings (`#/settings/<theme>`; AI coach: `#/coach/settings`, `#/coach/tasks`) |
 
 Today opens on the dashboard. The diary is the daily record. Do not rename or remove a hash
 as a side effect of a visual change. Moved pages redirect on load and keep their query string.

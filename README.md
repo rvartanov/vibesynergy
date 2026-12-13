@@ -51,7 +51,8 @@ plan builder), but using it with an AI coach is recommended.
   comment. Chat with it from any page: what you ask it to change is done at once,
   with an undo. It can never make illness or serious pain milder than the fixed safety rules.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
-  rules are articles under Coach → Working method. Every change shows what changed and why,
+  rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
+  and custom articles of your own. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
 - **Any AI app over MCP.** 145 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own

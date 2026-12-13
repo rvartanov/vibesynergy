@@ -153,9 +153,9 @@ def search(rt: Any, query: str) -> dict[str, Any]:
                 {
                     "title": h.get("title") or h.get("ref"),
                     "snippet": h.get("snippet"),
-                    "link": f"#/coach/knowledge/{h['article_slug']}"
+                    "link": f"#/kb/article/{h['article_slug']}"
                     if h.get("article_slug")
-                    else "#/coach/knowledge",
+                    else "#/kb/search",
                 }
                 for h in hits
             ],

@@ -72,6 +72,7 @@ The short "What changed" the portal shows after an update is in
 - Without a working AI coach, the buttons that open the chat (feedback on an activity, review the week, plan a threshold test) now stay visible but greyed, with the reason and a link to Settings → AI coach, instead of disappearing. On the plan builder the button then reads "Make a draft plan" and says it makes a draft (part of #382).
 - Adjust the plan to a race or event change with your AI coach from the race sheet: advice first and, if needed, a visible adjustment of the coming days with Undo (#382).
 - Shipped knowledge-base articles are now read-only (the AI coach and MCP can no longer rewrite them); instead you or your AI coach add a note to an article, with author, date, undo and comments, and the AI coach reads an article together with its notes. Short private supplements became notes; long ones stay your own articles that link to the shipped one (part of #331).
+- The knowledge base has its own section under More: Methods, Workouts, Articles, Rules, Sources and Changes in one tab row, a search over all of it above the tabs, quiet icons for your own (custom) articles and for articles with notes, and archived articles behind "Show archived". Coach → Working method and Coach → Knowledge moved there (old links still work); Coach keeps its prompts as Coach → Coach prompts (part of #331).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -232,7 +232,7 @@ WRITE_LINKS = {
     "vibesynergy_race_add": "#/planning/events",
     "vibesynergy_race_update": "#/planning/events",
     "vibesynergy_event_add": "#/planning/events",
-    "vibesynergy_kb_propose_change": "#/coach/knowledge",
+    "vibesynergy_kb_propose_change": "#/kb/changes",
     "vibesynergy_coach_threshold_propose": "#/zones",
     "vibesynergy_coach_memory_write": "#/coach/log",
     "vibesynergy_add_note": "#/diary",

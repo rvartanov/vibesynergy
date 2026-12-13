@@ -179,7 +179,7 @@ function methodCardHtml(s, c) {
   const addons = Object.entries(info.addons || {}).map(([key, a]) => `<li><b>${esc(t(ADDONS[key] || key))}</b>: ${esc(t(MODES[a.mode] || a.mode))}${a.reason ? ` · <span class="sub">${esc(a.reason)}</span>` : modes[a.mode] ? ` · <span class="sub">${esc(modes[a.mode])}</span>` : ""}</li>`).join("");
   const missing = (info.missing || []).length && !info.builtin
     ? `<p class="sub">${esc(t("Not complete in the knowledge base: {list}", { list: info.missing.slice(0, 6).join(", ") }))}</p>` : "";
-  const link = info.builtin ? "" : `<p><a href="#/coach/knowledge/${encodeURIComponent(info.slug || `method-${id}`)}">${esc(t("Read the whole method"))}</a></p>`;
+  const link = info.builtin ? "" : `<p><a href="#/kb/article/${encodeURIComponent(info.slug || `method-${id}`)}">${esc(t("Read the whole method"))}</a></p>`;
   return `<details class="collapsible method-card" data-method-card="${esc(id)}">
     <summary>${esc(t("About {method}", { method: info.name || label(id) }))}</summary>
     ${body}${addons ? `<h3>${esc(t("What it includes"))}</h3><ul>${addons}</ul>` : ""}${missing}${link}</details>`;

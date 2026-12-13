@@ -49,7 +49,7 @@ def _kb(engine: Engine) -> list[dict[str, Any]]:
                 "at": p.get("created_at"),
                 # What changes, not the whole article (#137).
                 "diff": p.get("diff") or [],
-                "link": "#/coach/knowledge",
+                "link": "#/kb/changes",
             }
         )
     return out
@@ -70,7 +70,7 @@ def _editorial(engine: Engine) -> list[dict[str, Any]]:
             "count": len({(item["kind"], item["target"]) for item in fixed}),
             "checks": [check for check in kb_fix.FIXABLE if check in checks],
             "at": fixed[0]["at"],
-            "link": "#/coach/methods",
+            "link": "#/kb/changes",
         }
     ]
 

@@ -64,7 +64,7 @@ export function lintCard(warnings, editorial = [], { canUndo = true } = {}) {
   const items = (warnings || []).map((item) => {
     const text = esc(lintText(item));
     const link = item.article
-      ? ` <a href="#/coach/methods/${encodeURIComponent(item.article)}">${esc(t("Open"))}</a>`
+      ? ` <a href="#/kb/article/${encodeURIComponent(item.article)}">${esc(t("Open"))}</a>`
       : "";
     return `<li data-lint-check="${esc(item.check)}">${text}${link}</li>`;
   }).join("");

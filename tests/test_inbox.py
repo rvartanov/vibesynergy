@@ -44,7 +44,7 @@ def test_proposals_count_and_a_missed_run_is_a_notice(runtime) -> None:
     out = inbox.inbox(runtime, date.today())
     assert inbox.count(runtime.engine) == 1 and out["count"] == 1
     (item,) = out["decisions"]
-    assert item["kind"] == "kb_proposal" and item["link"] == "#/coach/knowledge"
+    assert item["kind"] == "kb_proposal" and item["link"] == "#/kb/changes"
     assert item["why"] == "A new synthetic article" and item["what"] == "article"
 
 

@@ -71,11 +71,8 @@ export const HOMES = [
       // Extra conversations with the AI coach next to the main chat (#382 step 3c).
       tab("chats", N("Conversations"), "coach/chats", []),
       tab("memory", N("Memory"), "coach/memory", []),
-      // Methods & rules and the knowledge articles, until they are one page.
-      tab("methods", N("Working method"), "coach/methods", ["coach"], [
-        sub("coach/methods", N("Working method"), ["coach"]),
-        sub("coach/knowledge", N("Knowledge"), ["coach", "knowledge"]),
-      ]),
+      // The coach's own instructions; the knowledge base has its own section (#331).
+      tab("prompts", N("Coach prompts"), "coach/prompts", ["coach"]),
       tab("log", N("Log"), "coach/log"),
     ],
   },
@@ -88,7 +85,25 @@ export const INSIGHT = {
   tabs: [tab("metrics", N("Metrics"), "metrics"), tab("correlations", N("Correlations"), "correlations"), tab("sql", N("SQL"), "sql")],
 };
 
-const GROUPS = [...HOMES, INSIGHT];
+// The knowledge base (#331): a wiki with its own tab row, in the More menu like Insight.
+// Its tab ids start with kb- so they never meet a home's tab id in the hidden-pages list.
+const kbTab = (id, label) => tab(`kb-${id}`, label, `kb/${id}`, ["kb", "knowledge", "coach"]);
+export const KNOWLEDGE = {
+  id: "kb",
+  label: N("Knowledge base"),
+  tabs: [
+    kbTab("methods", N("Methods")),
+    kbTab("workouts", N("Workouts")),
+    kbTab("articles", N("Articles")),
+    kbTab("rules", N("Rules")),
+    kbTab("sources", N("Sources")),
+    kbTab("changes", N("Changes")),
+  ],
+};
+export const KB_TABS = KNOWLEDGE.tabs.map((x) => x.href.slice(3));
+
+const MORE_GROUPS = [INSIGHT, KNOWLEDGE];
+const GROUPS = [...HOMES, ...MORE_GROUPS];
 
 // One small line icon per home for the phone's bottom bar (hidden from screen readers; the
 // name is always shown next to it).
@@ -125,9 +140,8 @@ export const REDIRECTS = {
   data: (query) => `settings/data/sync${query}`,
   sources: (query) => `settings/data/sources${query}`,
   history: (query) => `settings/data/history${query}`,
-  // Knowledge became a tab of the Coach page; article links keep working.
-  knowledge: (query, args = []) =>
-    `coach/knowledge${args.map((part) => `/${part}`).join("")}${query}`,
+  // The knowledge base has its own section (#331); article links keep working.
+  knowledge: (query, args = []) => (args[0] ? `kb/article/${args[0]}${query}` : `kb/changes${query}`),
 };
 
 /** The former Training analysis's address keeps only what Training → Form still offers
@@ -186,11 +200,13 @@ export function locate(name, args = []) {
     case "coach":
       if (first === "memory") return at("coach", "memory");
       if (first === "chats") return at("coach", "chats");
-      if (first === "methods") return at("coach", "methods", "coach/methods");
-      if (first === "knowledge") return at("coach", "methods", "coach/knowledge");
+      if (first === "prompts") return at("coach", "prompts");
       if (first === "log") return at("coach", "log");
       if (first === "tasks" || first === "settings") return null; // Settings → AI coach
       return at("coach", "coach");
+    case "kb":
+      // Search results and a not yet placed article have no tab of their own.
+      return at("kb", KB_TABS.includes(first) ? `kb-${first}` : null);
     case "metrics":
     case "correlations":
     case "sql":
@@ -252,7 +268,7 @@ export function layout(prefs = saved) {
   const hidden = new Set(prefs.hidden || []);
   const homeOrder = filterOrder(prefs.homes, new Set(HOMES.map((h) => h.id)));
   const homes = ordered(HOMES, homeOrder, (h) => h.id);
-  return [...homes, INSIGHT].map((group) => {
+  return [...homes, ...MORE_GROUPS].map((group) => {
     const tabOrder = filterOrder(prefs.tabs?.[group.id], new Set(group.tabs.map((x) => x.id)));
     return {
       ...group,
@@ -315,33 +331,43 @@ function openingTab(group) {
 /** The five homes: links in the header (laptop) or the bottom bar (phone). */
 export function drawNav(nav) {
   nav.innerHTML = `<ul class="home-list">${visible()
-    .filter((group) => group.id !== INSIGHT.id)
+    .filter((group) => !MORE_GROUPS.some((g) => g.id === group.id))
     .map((group) => `<li><a class="home-link" href="#/${openingTab(group).href}" data-home="${group.id}">${icon(group.id)}<span>${esc(group.label)}</span></a></li>`)
     .join("")}</ul>`;
 }
 
-/** The More menu's links: Search, Insight's pages and Settings (owner only for those two). */
+/** The More menu's links: Search, Insight's and the Knowledge base's pages and Settings. */
 export function drawMore(list) {
-  const insight = visible().find((group) => group.id === INSIGHT.id);
+  const groups = visible().filter((group) => MORE_GROUPS.some((g) => g.id === group.id));
   const link = (href, label, extra = "") => `<li><a href="#/${href}"${extra}>${esc(label)}</a></li>`;
   list.innerHTML = [
     allowed ? "" : link("search", t("Search"), ' data-more="search"'),
-    insight
-      ? `<li class="more-group"><span class="more-heading" id="more-insight">${esc(insight.label)}</span>
-          <ul aria-labelledby="more-insight">${insight.tabs.map((x) => link(x.href, x.label, ` data-more="${x.id}"`)).join("")}</ul></li>`
-      : "",
+    ...groups.map(
+      (group) => `<li class="more-group"><span class="more-heading" id="more-${group.id}">${esc(group.label)}</span>
+          <ul aria-labelledby="more-${group.id}">${group.tabs.map((x) => link(x.href, x.label, ` data-more="${x.id}"`)).join("")}</ul></li>`,
+    ),
     allowed ? "" : link("settings", t("Settings"), ' data-more="settings"'),
   ].join("");
   return list.querySelector("a") !== null;
 }
 
+// The search above the Knowledge base's tab row: one field over the whole wiki (#331).
+function searchForm(query) {
+  const text = new URLSearchParams(String(query).replace(/^\?/, "")).get("q") || "";
+  return `<form class="kb-search" role="search" aria-label="${esc(t("Search the knowledge base"))}">
+    <label class="visually-hidden" for="kb-search-input">${esc(t("Search the knowledge base"))}</label>
+    <input class="btn" id="kb-search-input" name="q" type="search" value="${esc(text)}" placeholder="${esc(t("Search the knowledge base"))}" autocomplete="off">
+    <button class="btn" type="submit">${esc(t("Search"))}</button>
+  </form>`;
+}
+
 /** The open home's tabs (one row) and, for a tab with sub-pages, a second row. Empty for a
  * home with one page and for pages outside the homes. */
-export function drawTabs(el, name, args = []) {
+export function drawTabs(el, name, args = [], query = "") {
   const spot = locate(name, args);
   const group = spot && visible().find((g) => g.id === spot.home);
   const current = group?.tabs.find((x) => x.id === spot.tab);
-  if (!group || !current || group.tabs.length < 2) {
+  if (!group || (!current && spot.home !== KNOWLEDGE.id) || group.tabs.length < 2) {
     el.innerHTML = "";
     el.hidden = true;
     el.removeAttribute("aria-label");
@@ -349,18 +375,23 @@ export function drawTabs(el, name, args = []) {
   }
   el.hidden = false;
   el.setAttribute("aria-label", group.label);
-  const subs = current.subs?.length > 1 ? current.subs : null;
-  el.innerHTML = `<ul class="home-tabs-row">${group.tabs
+  const subs = current?.subs?.length > 1 ? current.subs : null;
+  el.innerHTML = `${spot.home === KNOWLEDGE.id ? searchForm(query) : ""}<ul class="home-tabs-row">${group.tabs
     .map((x) => {
       const here = x.id === spot.tab;
       const mark = here ? (subs && spot.sub !== x.href ? ' aria-current="true"' : ' aria-current="page"') : "";
       return `<li><a href="#/${x.href}" data-tab="${x.id}"${mark}>${esc(x.label)}</a></li>`;
     })
     .join("")}</ul>${subs
-    ? `<ul class="home-subtabs" aria-label="${esc(current.label)}">${subs
+    ? `<ul class="home-subtabs" aria-label="${esc(current?.label)}">${subs
       .map((s) => `<li><a href="#/${s.href}"${s.href === spot.sub ? ' aria-current="page"' : ""}>${esc(s.label)}</a></li>`)
       .join("")}</ul>`
     : ""}`;
+  el.querySelector("form.kb-search")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = new FormData(event.currentTarget).get("q")?.toString().trim();
+    if (text) location.hash = `#/kb/search?q=${encodeURIComponent(text)}`;
+  });
   // On a phone the row scrolls sideways: keep the open tab in view (without moving the page).
   const row = el.querySelector(".home-tabs-row");
   const open = row?.querySelector("[aria-current]");
@@ -387,7 +418,7 @@ export function markCurrent(nav, name, args = [], more = null) {
     }
   }
   if (more) {
-    const id = spot?.home === INSIGHT.id ? spot.tab : name === "search" ? "search" : settingsRoute(name, args) ? "settings" : "";
+    const id = MORE_GROUPS.some((g) => g.id === spot?.home) ? spot.tab : name === "search" ? "search" : settingsRoute(name, args) ? "settings" : "";
     for (const a of more.querySelectorAll("a[data-more]")) {
       if (a.dataset.more === id) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -407,7 +438,7 @@ export function menuEditor(el, onChange) {
   let prefs = structuredClone(saved);
   const draw = () => {
     const groups = layout(prefs);
-    const homes = groups.filter((g) => g.id !== INSIGHT.id);
+    const homes = groups.filter((g) => !MORE_GROUPS.some((m) => m.id === g.id));
     el.innerHTML = `
       <h2>${t("Menu")}</h2>
       <p class="sub">${t("The order of the sections and of the pages in them, and which pages show. Kept on this server, so it's the same on every device. Hidden pages still open from their address.")}</p>
@@ -448,7 +479,7 @@ export function menuEditor(el, onChange) {
     const { kind, id, section, move: dir } = move.dataset;
     const groups = layout(prefs);
     const list = kind === "home"
-      ? groups.filter((g) => g.id !== INSIGHT.id).map((g) => g.id)
+      ? groups.filter((g) => !MORE_GROUPS.some((m) => m.id === g.id)).map((g) => g.id)
       : groups.find((g) => g.id === section).tabs.map((x) => x.id);
     const i = list.indexOf(id);
     const j = i + (dir === "up" ? -1 : 1);

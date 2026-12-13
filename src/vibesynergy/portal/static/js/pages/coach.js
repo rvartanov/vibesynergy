@@ -1,5 +1,5 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
-// and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
+// and the tabs Coach prompts, Memory, Log and Settings.
 import { summarySpan } from "../accordion.js";
 import { ApiError, get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
@@ -156,8 +156,7 @@ async function renderSection(view, stale, tab, intro, fill, heading, share = nul
 }
 
 const SUBPAGES = {
-  knowledge: async (view, ctx) => (await import("../coach_knowledge.js")).renderKnowledge(view, ctx),
-  methods: async (view, ctx) => (await import("../coach_knowledge.js")).renderMethods(view, ctx),
+  prompts: async (view, ctx) => (await import("../coach_knowledge.js")).renderPrompts(view, ctx),
   log: async (view, ctx) => (await import("../coach_log.js")).renderLog(view, ctx),
   chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>

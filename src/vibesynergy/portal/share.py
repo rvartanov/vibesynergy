@@ -104,7 +104,17 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     "correlations": {"read": ("/correlate", "/catalog")},
     "sql": {"read": ("/sql/schema", "/sql")},  # POST /sql only reads (read-only runner)
     "knowledge": {
-        "read": ("/knowledge", "/knowledge/article"),
+        "read": (
+            "/knowledge",
+            "/knowledge/article",
+            "/kb/list",
+            "/kb/rules",
+            "/kb/sources",
+            "/kb/changes",
+            "/kb/search",
+            "/kb/article",
+            "/workout-library",
+        ),
         "write": ("/knowledge/proposal/approve", "/knowledge/proposal/reject"),
     },
     # Filling history (starting, pausing, uploading an account export) stays with the owner.
@@ -153,6 +163,13 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/knowledge",
             "/knowledge/article",
             "/knowledge/methods",
+            "/kb/list",
+            "/kb/rules",
+            "/kb/sources",
+            "/kb/changes",
+            "/kb/search",
+            "/kb/article",
+            "/workout-library",
             "/coach-log",
             "/coach-log/diff",
         ),
