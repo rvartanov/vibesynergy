@@ -8,7 +8,7 @@
 // is being typed in. Used by Training → Zones & thresholds.
 import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
-import { esc, number, userDate } from "./format.js";
+import { esc, fromInput, inputText, inputUnit, number, parseDecimal, userDate } from "./format.js";
 import { t } from "./i18n.js";
 import { chipText, loadText, sourceText } from "./strength_source.js";
 
@@ -94,9 +94,6 @@ async function askCoach(text, opener) {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
-const decimal = (text) => (String(text).trim() === "" ? null : Number(String(text).trim().replace(",", ".")));
-const shown = (kg) => (kg === null || kg === undefined ? "" : String(kg).replace(".", ","));
-
 function historyHtml(row) {
   if (!row.history?.length) return `<p class="sub">${esc(t("Nothing yet."))}</p>`;
   const basis = { session: t("session"), baseline: t("your entry"), test: t("initial test"), max: t("max"), estimate: t("estimate") };
@@ -108,21 +105,21 @@ function historyHtml(row) {
 
 function sheetHtml(row, test) {
   const hard = HOW_HARD.map((h) => `<label class="item-pick"><input type="radio" name="hard" value="${h.id}"><span>${esc(t(h.label))}</span></label>`).join("");
-  const max = row.max?.source === "max" ? shown(row.max.kg) : "";
+  const max = row.max?.source === "max" ? inputText("weight", row.max.kg) : "";
   return `<form class="item-sheet-form sw-form" novalidate data-hold-refresh aria-labelledby="sw-title">
     <div class="item-head">
       <button class="item-round" type="button" data-sw-close aria-label="${esc(t("Close"))}">✕</button>
       <h2 id="sw-title">${esc(row.name)}</h2><span class="item-round-gap" aria-hidden="true"></span>
     </div>
     <p class="sw-why">${esc(whyText(row))}</p>
-    <div class="settings-field"><label for="sw-weight">${esc(t("Weight in kg"))}</label>
-      <input class="btn" id="sw-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" value="${esc(shown(row.weight_kg))}"${row.weight_kg === null && row.source !== "basic" ? " disabled" : ""}></div>
+    <div class="settings-field"><label for="sw-weight">${esc(t("Weight in {unit}", { unit: inputUnit("weight") }))}</label>
+      <input class="btn" id="sw-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" value="${esc(inputText("weight", row.weight_kg))}"${row.weight_kg === null && row.source !== "basic" ? " disabled" : ""}></div>
     <div class="settings-field"><label class="check"><input type="checkbox" name="bodyweight"${row.weight_kg === null && row.source !== "basic" ? " checked" : ""}> ${esc(t("Bodyweight, no extra weight"))}</label></div>
     <div class="settings-field"><label for="sw-reps">${esc(t("Reps"))}</label>
       <input class="btn" id="sw-reps" name="reps" type="number" inputmode="numeric" min="1" max="30" step="1" value="${esc(row.reps)}"></div>
     <fieldset class="settings-field sw-hard"><legend>${esc(t("More reps possible?"))} <span class="sub">${esc(t("optional"))}</span></legend>
       <div class="item-picks">${hard}</div></fieldset>
-    <div class="settings-field"><label for="sw-max">${esc(t("Max (1RM) in kg"))} <span class="sub">${esc(t("optional"))}</span></label>
+    <div class="settings-field"><label for="sw-max">${esc(t("Max (1RM) in {unit}", { unit: inputUnit("weight") }))} <span class="sub">${esc(t("optional"))}</span></label>
       <input class="btn" id="sw-max" name="max" type="text" inputmode="decimal" autocomplete="off" value="${esc(max)}" aria-describedby="sw-max-hint">
       <p class="sub" id="sw-max-hint">${esc(row.max && row.max.source !== "max" ? t("Now an estimate of {weight}. Enter the max you know.", { weight: loadText(row.max.kg) }) : t("A max you know. Your weights follow from it."))}</p></div>
     <details class="collapsible" name="sw-history"><summary>${esc(t("History"))}</summary>${historyHtml(row)}</details>
@@ -211,7 +208,7 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
     document.body.append(dialog);
     const form = dialog.querySelector("form");
     const error = form.querySelector("[data-sw-error]");
-    const initial = { kg: decimal(form.elements.weight.value), reps: Number(form.elements.reps.value), bodyweight: form.elements.bodyweight.checked, max: decimal(form.elements.max.value) };
+    const initial = { kg: row.weight_kg, reps: Number(form.elements.reps.value), bodyweight: form.elements.bodyweight.checked, max: row.max?.source === "max" ? row.max.kg : null };
     let gone = false;
     const cleanup = () => {
       if (gone) return;
@@ -240,19 +237,19 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const bodyweight = form.elements.bodyweight.checked;
-      const kg = bodyweight ? null : decimal(form.elements.weight.value);
-      const reps = decimal(form.elements.reps.value);
-      const max = decimal(form.elements.max.value);
+      const kg = bodyweight ? null : fromInput("weight", form.elements.weight.value, row.weight_kg);
+      const reps = parseDecimal(form.elements.reps.value);
+      const max = fromInput("weight", form.elements.max.value, initial.max);
       const hard = HOW_HARD.find((h) => h.id === form.elements.hard.value);
       const hasWeight = bodyweight || (kg !== null && kg > 0);
       const problem = !hasWeight && max === null
-        ? [form.elements.weight, t("Enter the weight in kg, or tick bodyweight.")]
+        ? [form.elements.weight, t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
         : kg !== null && !(kg > 0)
-          ? [form.elements.weight, t("Enter the weight in kg, or tick bodyweight.")]
+          ? [form.elements.weight, t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
           : hasWeight && (!Number.isInteger(reps) || reps < 1 || reps > 30)
             ? [form.elements.reps, t("Enter the reps, a whole number from 1 to 30.")]
             : max !== null && !(max > 0)
-              ? [form.elements.max, t("Enter the max in kg, or leave it empty.")]
+              ? [form.elements.max, t("Enter the max in {unit}, or leave it empty.", { unit: inputUnit("weight") })]
               : null;
       if (problem) {
         error.hidden = false;

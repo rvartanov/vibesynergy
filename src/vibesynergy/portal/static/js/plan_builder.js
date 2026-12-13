@@ -32,7 +32,7 @@ import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { distance, esc, hoursMinutes, shortDate, weekday } from "./format.js";
+import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -490,12 +490,13 @@ function formHtml(data) {
   const races = data.races.map((r) => `<option value="${esc(r.id)}"${r.id === goalValue ? " selected" : ""}>${esc(`${r.title} · ${r.date}${r.priority ? ` (${r.priority})` : ""}`)}</option>`).join("");
   const isNew = goalValue === "new";
   const custom = s.custom || {};
+  const unit = inputUnit("distance");
   const ownKm = { run: "run_km", ride: "bike_km", swim: "swim_km" };
   const customFields = s.distance === "custom"
     ? (s.sport === "triathlon"
-      ? [["swim_km", t("Swim (km)")], ["bike_km", t("Bike (km)")], ["run_km", t("Run (km)")]]
-      : [[ownKm[s.sport] || "run_km", t("Distance (km)")]])
-        .map(([k, l]) => `<label>${esc(l)} <input class="btn" type="number" min="0.1" step="0.1" name="${k}" value="${esc(custom[k] ?? "")}"></label>`).join("")
+      ? [["swim_km", t("Swim ({unit})", { unit })], ["bike_km", t("Bike ({unit})", { unit })], ["run_km", t("Run ({unit})", { unit })]]
+      : [[ownKm[s.sport] || "run_km", t("Distance ({unit})", { unit })]])
+        .map(([k, l]) => `<label>${esc(l)} <input class="btn" inputmode="decimal" name="${k}" value="${esc(inputText("distance", custom[k] == null ? null : custom[k] * 1000))}"></label>`).join("")
     : "";
   const body = {
     goal: `<div class="settings-grid">
@@ -595,7 +596,9 @@ function collect(form, sports, current) {
   if (preferences) out.preferences = preferences;
   Object.assign(out, blocksOf(form, current));
   const custom = {};
-  for (const key of ["swim_km", "bike_km", "run_km"]) if (f(key)?.value) custom[key] = Number(f(key).value);
+  for (const key of ["swim_km", "bike_km", "run_km"]) {
+    if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000) / 1000;
+  }
   if (Object.keys(custom).length) out.custom = custom;
   return out;
 }
@@ -874,6 +877,10 @@ export async function mountBuilder(host, stale) {
     if (saveButton) {
       const form = host.querySelector("[data-builder]");
       const settings = collect(form, current.choices.sports, current);
+      if (Object.values(settings.custom || {}).some((km) => !(km > 0))) {
+        say(t("Give the distance as a number."));
+        return;
+      }
       if (settings.goal.new && (!settings.goal.new.name || !settings.goal.new.date)) {
         say(t("Give the new race a name and a date first."));
         return;
