@@ -5386,5 +5386,6 @@
  "{metric} is now {value}.": "{metric} is nu {value}.",
  "Back to {value} for {metric}.": "Terug naar {value} voor {metric}.",
  "{metric} is no longer set.": "{metric} is niet meer ingesteld.",
- "Zones & thresholds now offer what your data shows with one tap: \"Use this\" for a maximum heart rate (the highest of the last 12 months) and for the heart rates under About you, with Undo. What Garmin and intervals.icu hold sits behind one line, \"Differs from your watch\".": "Zones & drempels bieden wat je data laat zien met één tik: \"Gebruik dit\" voor een maximale hartslag (de hoogste van de afgelopen 12 maanden) en voor de hartslagen bij Over jou, met Ongedaan maken. Wat Garmin en intervals.icu hebben staat achter één regel, \"Wijkt af van je horloge\"."
+ "Zones & thresholds now offer what your data shows with one tap: \"Use this\" for a maximum heart rate (the highest of the last 12 months) and for the heart rates under About you, with Undo. What Garmin and intervals.icu hold sits behind one line, \"Differs from your watch\".": "Zones & drempels bieden wat je data laat zien met één tik: \"Gebruik dit\" voor een maximale hartslag (de hoogste van de afgelopen 12 maanden) en voor de hartslagen bij Over jou, met Ongedaan maken. Wat Garmin en intervals.icu hebben staat achter één regel, \"Wijkt af van je horloge\".",
+ "Coming week": "Komende week"
 }

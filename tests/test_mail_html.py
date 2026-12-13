@@ -98,3 +98,63 @@ def test_report_lines_stay_lines_with_bold_headings() -> None:
     page = mail_html.render([record], i18n.translator("nl"), title="Coach avond", link=None)
     assert "Alex, morgen zwemtechniek 40 minuten.</p>" in page
     assert "<b>Herstel:</b> goed.</p>" in page and "<b>Let op:</b> niets bijzonders.</p>" in page
+
+
+WEEK_REVIEW = """Weekreview 2026-W01
+
+Made-up athlete, the week went to plan; the coming week stays as it is.
+
+## Week:
+- Cycling: 4h05 of 5h planned
+- Running: **3h37** of 3h52
+
+## Recovery:
+- Good. Resting heart rate normal.
+
+## Watch out:
+! Keep Monday easy: Sunday's race is the only hard day."""
+
+
+def test_week_review_markdown_becomes_headings_lists_and_attention() -> None:
+    record = {"kind": "daily_coach", "rich": {"text": WEEK_REVIEW, "sessions": []}}
+    out = mail_html.render([record], translator("nl"), title="Week", link=None)
+    assert "##" not in out and "**" not in out and "\n- " not in out
+    assert ">Week</h3>" in out and ">Watch out</h3>" in out
+    assert '<li style="margin:2px 0">Cycling: 4h05 of 5h planned</li>' in out
+    assert "Let op" in out and "Keep Monday easy" in out
+
+
+def test_week_review_lists_the_coming_week_and_the_bars() -> None:
+    progress = {
+        "has_plan": True,
+        "totals": {"goal_s": 36000, "done_s": 27000, "state": "behind"},
+        "sports": [
+            {"family": "ride", "goal_s": 18000, "done_s": 14700, "state": "on_track"},
+            {"family": "run", "goal_s": 13920, "done_s": 13020, "state": "ahead"},
+            {"family": "walk", "goal_s": 0, "done_s": 3600},
+        ],
+    }
+    record = {
+        "kind": "daily_coach",
+        "rich": {
+            "text": "Made-up review.",
+            "sessions": [{"decision": "keep", "title": "Easy run"}],
+            "sessions_title": "Komende week",
+            "progress": progress,
+            "progress_title": "Deze week",
+        },
+    }
+    out = mail_html.render([record], translator("nl"), title="Week", link=None)
+    assert ">Komende week</h3>" in out and ">Vandaag</h3>" not in out
+    assert ">Deze week</h3>" in out and "Fietsen" in out and "Hardlopen" in out
+    assert "Wandelen" not in out  # nothing planned for it
+    assert "7,5 / 10,0 h" in out and 'width="75%"' in out
+    assert "achter op schema" in out
+
+
+def test_other_reports_keep_today() -> None:
+    record = {
+        "kind": "daily_coach",
+        "rich": {"text": "x", "sessions": [{"decision": "keep", "title": "Run"}]},
+    }
+    assert ">Vandaag</h3>" in mail_html.render([record], translator("nl"), title="t", link=None)
