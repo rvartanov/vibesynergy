@@ -1698,6 +1698,13 @@ ITEMS: tuple[Item, ...] = (
         "Add notes to knowledge base articles and write your own custom articles, "
         "or ask your AI coach to draft one.",
     ),
+    Item(
+        "559-garmin-sync",
+        "you",
+        "Send the activities Garmin is missing to Garmin: one switch under Settings → "
+        "Publishing and sync, for every activity from your other services after you "
+        "switch it on.",
+    ),
 )
 
 VERSION = RELEASES[0].version

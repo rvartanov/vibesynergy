@@ -1,7 +1,7 @@
 // Settings → Publishing and sync (split from pages/settings.js): what VibeSynergy
 // writes from one service to another (publishing workouts, calendars).
 import { summarySpan } from "./accordion.js";
-import { ago, esc, number } from "./format.js";
+import { ago, esc, number, sourceName, userDate } from "./format.js";
 import { language, N, t } from "./i18n.js";
 import { select } from "./settings_pieces.js";
 
@@ -108,6 +108,53 @@ export function publicationOptions(s) {
   </div>`;
 }
 
+// "Send missing activities" (#559): one row per target, only Garmin for now. The ledger list
+// behind a tap has what was sent, what was skipped and why, and Undo for what was sent.
+const LEDGER_STATES = {
+  sent: N("Sent"),
+  unverified: N("Sent, not yet seen on Garmin"),
+  skipped: N("Garmin already has it"),
+  no_file: N("No original file"),
+  failed: N("Failed, tries again"),
+  removed: N("Removed from Garmin"),
+};
+
+function ledgerItem(item) {
+  const state = LEDGER_STATES[item.state] ? t(LEDGER_STATES[item.state]) : item.state;
+  const undo = item.removable
+    ? ` <button class="btn" type="button" data-ride-remove="${esc(item.id)}">${t("Remove from Garmin")}</button>`
+    : "";
+  return `<li>${esc(userDate(item.at))} · ${esc(item.name || t("Activity"))} <span class="sub">${esc(sourceName(item.source))} · ${esc(state)}</span>${undo}</li>`;
+}
+
+export function sendMissingHtml(targets) {
+  const garmin = (targets || []).find((target) => target.target === "garmin");
+  if (!garmin) return "";
+  const blocked = !garmin.garmin_ready;
+  const line = garmin.since
+    ? t("since {date} · {sent} sent · {skipped} skipped", { date: userDate(garmin.since), sent: garmin.sent, skipped: garmin.skipped })
+    : t("Off. Nothing is sent until you switch it on.");
+  const hint = blocked
+    ? t("Connect Garmin first.")
+    : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is not sent.");
+  const items = (garmin.items || []).map(ledgerItem).join("");
+  const warn = garmin.failure
+    ? ` <span class="warn-icon" role="img" aria-label="${esc(t("Last upload failed"))}">⚠</span>`
+    : "";
+  const failure = garmin.failure
+    ? `<p class="sub error-text">${esc(t("Last upload failed: {error}", { error: garmin.failure.error || "" }))}</p>`
+    : "";
+  return `<div data-send-missing>
+    <h3 class="settings-subhead">${t("Send missing activities")}</h3>
+    <label class="check"><input type="checkbox" name="sync_target" value="garmin" data-autosave-skip aria-describedby="send-garmin-hint"${garmin.on ? " checked" : ""}${blocked ? " disabled" : ""}> ${t("Send activities that are missing on Garmin")}</label>
+    <p class="sub" id="send-garmin-hint">${esc(hint)}</p>
+    <details><summary>${t("Details")}${warn} ${summarySpan(line)}</summary>
+      ${failure}${items ? `<ul class="ledger-list">${items}</ul>` : `<p class="sub">${t("Nothing sent yet")}</p>`}
+    </details>
+    <p class="sub" role="status" data-send-missing-status></p>
+  </div>`;
+}
+
 export function calendarStatus(s) {
   const cal = s.cross_sync?.calendar || {};
   const parts = [];
@@ -123,6 +170,7 @@ export function syncTabHtml(s) {
       <p class="sub">${t("Your workouts are VibeSynergy's. When you publish one, VibeSynergy keeps its name, public text, statistics and gear the same on Strava and Garmin.")}</p>
       ${publicationStatus(s)}
       ${publicationOptions(s)}
+      ${sendMissingHtml(s.publication?.send_missing)}
     </section>
     <section class="card" data-sync-calendar>
       <h2>${t("Your plan → calendar")}</h2>

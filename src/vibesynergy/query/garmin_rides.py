@@ -1,28 +1,27 @@
-"""Indoor rides from intervals.icu to Garmin Connect, once each (#477).
+"""Activities Garmin is missing, sent to Garmin Connect once each (#477, #559).
 
-MyWhoosh has no link to Garmin Connect, but its rides reach intervals.icu, which keeps the
-file the ride was uploaded as. With the switch on (portal preference ``garmin_rides``, off by
-default), a new ride of ``ICU_TYPES`` from one of ``ICU_SOURCES`` is read from the intervals.icu
-activities VibeSynergy already holds, its original FIT file is fetched (read only) and uploaded
-to Garmin once, so Garmin's training load, recovery and training status include it.
+With the switch on (portal preference ``sync_targets.garmin``, off by default), every new
+activity VibeSynergy reads from a source other than Garmin is uploaded to Garmin once, so
+Garmin's training load, recovery and training status are complete. The sources are the
+intervals.icu activities in the raw archive (the original file is fetched, read only), imported
+files (the stored file) and Strava (``NO_FILE_SOURCES``: the Strava API gives no original file
+and its terms restrict passing Strava data on, so such an activity is shown as ``no_file``).
 
 The rules for a write to Garmin apply here as everywhere:
 
-- Only rides that start after the switch went on (``garmin_rides_since``); there is no
-  backfill.
-- A ride Garmin already has (same start within ``MATCH_SECONDS``, duration within
+- Only activities that start after the switch went on (``since``); there is no backfill.
+- An activity Garmin already has (same start within ``MATCH_SECONDS``, duration within
   ``DURATION_TOLERANCE``, or a Garmin activity that covers at least ``OVERLAP_SHARE`` of the
   longer of the two: a bike computer that recorded the same session, started a few minutes
   earlier and stopped later) is skipped, checked on what VibeSynergy has read and then on Garmin
-  itself. Garmin refusing a duplicate file counts as the same.
+  itself. Garmin refusing a duplicate file counts as the same. The same activity from two
+  sources is sent once, from the source that has the original file.
 - After the upload the new Garmin activity is read back and its id stored in the ledger
-  (``garmin_upload_ledger``); that id is what an undo may delete. VibeSynergy never changes or
-  deletes an activity that is not in its ledger.
+  (``garmin_upload_ledger``; its key is the intervals.icu id, or ``<source>:<id>`` for another
+  source); that id is what an undo may delete. VibeSynergy never changes or deletes an activity
+  that is not in its ledger.
 - Every upload is a line in the audit log (``garmin.ride_upload``).
-- A ride is tried again after a failure, never twice after a success.
-
-A ride that only came in through Strava has no file on intervals.icu: it is skipped, and the
-ledger says so.
+- An activity is tried again after a failure, never twice after a success.
 """
 
 from __future__ import annotations
@@ -40,22 +39,24 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.fit.decode import is_fit
+from vibesynergy.sources.tracks import is_gpx, is_tcx
 from vibesynergy.store.schema import activity, audit_log, garmin_upload_ledger, raw_item
 
 log = logging.getLogger(__name__)
 
 JOB = "garmin_rides"
-PREF = "garmin_rides"
-SINCE_PREF = "garmin_rides_since"
+TARGET = "garmin"
+PREF = "sync_targets"
 ACTION = "garmin.ride_upload"
 
-# The intervals.icu activity types and sources that count. More indoor apps are a longer
-# ``ICU_SOURCES`` (matched in lower case against the activity's source and device fields).
-ICU_TYPES = ("VirtualRide",)
-ICU_SOURCES = ("mywhoosh",)
-_SOURCE_FIELDS = ("source", "oauth_client_name", "device_name", "external_id")
-# A file intervals.icu got through Strava is not the original: never sent.
-_NO_FILE_SOURCES = ("strava",)
+ICU = "intervals_icu"
+# Activity rows (not the raw intervals.icu archive) that are sent from: imported files, whose
+# stored file is the original, and Strava, which has none (``no_file``).
+FILE_SOURCES = ("files",)
+NO_FILE_SOURCES = ("strava", "strava_export")
+# Which copy is sent when two sources have the same activity: the original file first.
+_RANK = {ICU: 0, "files": 1}
 
 MATCH_SECONDS = 120
 DURATION_TOLERANCE = 0.02
@@ -84,20 +85,39 @@ class RideError(Exception):
 # Switch and gates -----------------------------------------------------------------------
 
 
-def enabled(data_dir: Path) -> bool:
+def _entry(data_dir: Path) -> dict[str, Any]:
     from vibesynergy.portal import prefs
 
-    return prefs.load(data_dir).get(PREF) is True
+    entry = (prefs.load(data_dir).get(PREF) or {}).get(TARGET)
+    return entry if isinstance(entry, dict) else {}
+
+
+def enabled(data_dir: Path) -> bool:
+    return _entry(data_dir).get("on") is True
 
 
 def set_enabled(data_dir: Path, on: bool, now: datetime | None = None) -> None:
-    """Switch on or off. Switching on starts the clock again: only rides after it are sent."""
+    """Switch on or off. Switching on starts the clock again: only activities after it are sent."""
     from vibesynergy.portal import prefs
 
-    changes: dict[str, Any] = {PREF: on}
-    if on and not enabled(data_dir):
-        changes[SINCE_PREF] = (now or utc_now()).isoformat()
-    prefs.save(data_dir, changes)
+    entry = dict(_entry(data_dir))
+    was = entry.get("on") is True
+    entry["on"] = on
+    if on and not was:
+        entry["since"] = (now or utc_now()).isoformat()
+    targets = dict(prefs.load(data_dir).get(PREF) or {})
+    targets[TARGET] = entry
+    prefs.save(data_dir, {PREF: targets})
+
+
+def since_of(data_dir: Path) -> datetime | None:
+    stored = _entry(data_dir).get("since")
+    if isinstance(stored, str):
+        try:
+            return datetime.fromisoformat(stored).astimezone(UTC)
+        except ValueError:
+            return None
+    return None
 
 
 def _since(data_dir: Path, now: datetime) -> datetime:
@@ -105,13 +125,12 @@ def _since(data_dir: Path, now: datetime) -> datetime:
     never backfills."""
     from vibesynergy.portal import prefs
 
-    stored = prefs.load(data_dir).get(SINCE_PREF)
-    if isinstance(stored, str):
-        try:
-            return datetime.fromisoformat(stored).astimezone(UTC)
-        except ValueError:
-            pass
-    prefs.save(data_dir, {SINCE_PREF: now.isoformat()})
+    found = since_of(data_dir)
+    if found is not None:
+        return found
+    entry = {**_entry(data_dir), "since": now.isoformat()}
+    targets = {**(prefs.load(data_dir).get(PREF) or {}), TARGET: entry}
+    prefs.save(data_dir, {PREF: targets})
     return now
 
 
@@ -123,12 +142,12 @@ def garmin_ready(rt) -> bool:
 
 
 def _connected(rt) -> bool:
+    return garmin_ready(rt)
+
+
+def _icu_ready(rt) -> bool:
     try:
-        return (
-            garmin_ready(rt)
-            and "intervals_icu" in rt.registry.enabled_ids()
-            and rt.registry.get("intervals_icu").configured()
-        )
+        return ICU in rt.registry.enabled_ids() and rt.registry.get(ICU).configured()
     except Exception:
         return False
 
@@ -155,12 +174,9 @@ def _number(value: Any) -> float | None:
     return float(value) if ok else None
 
 
-def wanted_ride(item: dict[str, Any]) -> bool:
-    """An indoor ride from an app on the list (by type, then source, never by name alone)."""
-    if item.get("type") not in ICU_TYPES:
-        return False
-    text = " ".join(str(item.get(key) or "") for key in _SOURCE_FIELDS).casefold()
-    return any(source in text for source in ICU_SOURCES)
+def source_of(key: str) -> str:
+    """The source a ledger key stands for: a bare id is intervals.icu's (as before #559)."""
+    return key.split(":", 1)[0] if ":" in key else ICU
 
 
 def _months(since: datetime, now: datetime) -> list[str]:
@@ -171,18 +187,19 @@ def _months(since: datetime, now: datetime) -> list[str]:
     return out
 
 
-def candidates(engine: Engine, raw, since: datetime, now: datetime) -> list[dict[str, Any]]:
-    """New rides from the intervals.icu activities in the raw archive, oldest first."""
+def _icu_candidates(engine: Engine, raw, since: datetime, now: datetime) -> list[dict[str, Any]]:
+    """The intervals.icu activities in the raw archive after ``since``, except those that
+    came from Garmin itself."""
     with engine.connect() as conn:
         rows = conn.execute(
             select(raw_item.c.id, raw_item.c.item_key).where(
-                raw_item.c.source == "intervals_icu",
+                raw_item.c.source == ICU,
                 raw_item.c.dataset == "activities",
                 raw_item.c.is_current,
                 raw_item.c.item_key.in_(_months(since, now)),
             )
         ).all()
-    out: dict[str, dict[str, Any]] = {}
+    out: list[dict[str, Any]] = []
     for row in rows:
         try:
             payload = raw.load(row.id).json()
@@ -190,25 +207,92 @@ def candidates(engine: Engine, raw, since: datetime, now: datetime) -> list[dict
             log.warning("intervals.icu activities %s could not be read", row.item_key)
             continue
         for item in payload if isinstance(payload, list) else []:
-            if not isinstance(item, dict) or not item.get("id") or not wanted_ride(item):
+            if not isinstance(item, dict) or not item.get("id"):
                 continue
             start = _parse_utc(item.get("start_date"))
-            if start is None or start < since:
+            if start is None or start < since or "garmin" in str(item.get("source") or "").lower():
                 continue
-            out[str(item["id"])] = {
-                "id": str(item["id"]),
-                "start": start,
-                "elapsed_s": _number(item.get("elapsed_time")) or _number(item.get("moving_time")),
-                "name": str(item.get("name") or "")[:120] or None,
-                "strava_only": str(item.get("source") or "").casefold() in _NO_FILE_SOURCES,
-            }
-    return sorted(out.values(), key=lambda ride: ride["start"])
+            out.append(
+                {
+                    "id": str(item["id"]),
+                    "source": ICU,
+                    "start": start,
+                    "elapsed_s": _number(item.get("elapsed_time"))
+                    or _number(item.get("moving_time")),
+                    "name": str(item.get("name") or "")[:120] or None,
+                    # A file intervals.icu got through Strava is not the original.
+                    "no_file": "strava" in str(item.get("source") or "").casefold(),
+                }
+            )
+    return out
+
+
+def _row_candidates(engine: Engine, since: datetime) -> list[dict[str, Any]]:
+    """Activities from imported files and Strava, after ``since``."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                activity.c.source,
+                activity.c.source_id,
+                activity.c.start_utc,
+                activity.c.elapsed_s,
+                activity.c.name,
+                activity.c.raw_item_id,
+            ).where(
+                activity.c.source.in_(FILE_SOURCES + NO_FILE_SOURCES),
+                activity.c.start_utc >= since,
+            )
+        ).all()
+    return [
+        {
+            "id": f"{row.source}:{row.source_id}",
+            "source": row.source,
+            "start": _aware(row.start_utc),
+            "elapsed_s": row.elapsed_s,
+            "name": (row.name or "")[:120] or None,
+            "no_file": row.source in NO_FILE_SOURCES,
+            "raw_item_id": row.raw_item_id,
+        }
+        for row in rows
+    ]
+
+
+def _one_each(rides: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same activity from two sources once: the copy with the original file first."""
+    kept: list[dict[str, Any]] = []
+    for ride in sorted(rides, key=lambda r: (_RANK.get(r["source"], 9), r["start"])):
+        if not any(
+            same_ride(ride["start"], ride["elapsed_s"], k["start"], k["elapsed_s"]) for k in kept
+        ):
+            kept.append(ride)
+    return sorted(kept, key=lambda r: r["start"])
+
+
+def candidates(
+    engine: Engine, raw, since: datetime, now: datetime, icu: bool = True
+) -> list[dict[str, Any]]:
+    """New activities from every source VibeSynergy reads (except Garmin), oldest first."""
+    rides = _row_candidates(engine, since)
+    if icu:
+        rides += _icu_candidates(engine, raw, since, now)
+    return _one_each(rides)
 
 
 def _ledger(engine: Engine) -> dict[str, dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(select(garmin_upload_ledger)).mappings().all()
     return {row["icu_activity_id"]: dict(row) for row in rows}
+
+
+def _covered(known: dict[str, dict[str, Any]], ride: dict[str, Any]) -> bool:
+    """Another copy of this activity was already sent to Garmin from a different source."""
+    return any(
+        row["state"] in (SENT, UNVERIFIED)
+        and row["start_utc"] is not None
+        and key != ride["id"]
+        and same_ride(ride["start"], ride["elapsed_s"], _aware(row["start_utc"]), row["elapsed_s"])
+        for key, row in known.items()
+    )
 
 
 def _should_try(row: dict[str, Any] | None, ride: dict[str, Any], now: datetime) -> bool:
@@ -282,8 +366,15 @@ def _garmin_match(api, ride: dict[str, Any]) -> int | None:
 # The upload -----------------------------------------------------------------------------
 
 
-def _is_fit(data: bytes) -> bool:
-    return len(data) > 14 and data[8:12] == b".FIT"
+def _file_kind(data: bytes) -> str | None:
+    """ "fit", "tcx" or "gpx" for a file Garmin takes, else None."""
+    if is_fit(data):
+        return "fit"
+    if is_tcx(data):
+        return "tcx"
+    if is_gpx(data):
+        return "gpx"
+    return None
 
 
 def _duplicate_refused(exc: Exception) -> bool:
@@ -308,10 +399,10 @@ def _upload_result(reply: Any) -> tuple[bool, int | None]:
     return False, None
 
 
-def _put_on_garmin(api, data: bytes, sha: str) -> tuple[bool, int | None]:
+def _put_on_garmin(api, data: bytes, sha: str, kind: str = "fit") -> tuple[bool, int | None]:
     """Upload the file. Returns (Garmin already had it, the id Garmin named)."""
     with tempfile.TemporaryDirectory(prefix="vs-ride-") as folder:
-        path = Path(folder) / f"{sha[:16]}.fit"
+        path = Path(folder) / f"{sha[:16]}.{kind}"
         path.write_bytes(data)
         try:
             reply = api.upload_activity(str(path))
@@ -380,6 +471,15 @@ def _audit(engine: Engine, ride: dict[str, Any], outcome: str, detail: dict[str,
         )
 
 
+def _file_for(ride: dict[str, Any], icu, raw) -> bytes | None:
+    """The original file: read from intervals.icu, or the file that was imported."""
+    if ride["source"] == ICU:
+        return icu.activity_file(ride["id"]) if icu is not None else None
+    if ride["source"] in FILE_SOURCES and raw is not None and ride.get("raw_item_id"):
+        return raw.load(ride["raw_item_id"]).payload
+    return None
+
+
 def send_ride(
     engine: Engine,
     ride: dict[str, Any],
@@ -388,28 +488,31 @@ def send_ride(
     api_for: Callable[[], Any],
     now: datetime,
     sleep: Callable[[float], None] = time.sleep,
+    raw=None,
 ) -> str:
-    """One ride: the file from intervals.icu, the duplicate checks, the upload, the read-back.
+    """One activity: the duplicate checks, the original file, the upload, the read-back.
     Returns the ledger state. ``api_for`` connects to Garmin only when it is needed."""
-    if ride["strava_only"]:
-        _save(engine, ride, now, NO_FILE, error="intervals.icu has no original file")
-        return NO_FILE
     if _read_has(engine, ride):
         _save(engine, ride, now, SKIPPED, error=None)
         return SKIPPED
-    data = icu.activity_file(ride["id"])
-    if data is None:
-        _save(engine, ride, now, NO_FILE, error="intervals.icu has no original file")
+    no_file = f"{ride['source']} has no original file"
+    if ride["no_file"]:
+        _save(engine, ride, now, NO_FILE, error=no_file)
         return NO_FILE
-    if not _is_fit(data):
-        raise RideError("the file on intervals.icu is not a FIT file")
+    data = _file_for(ride, icu, raw)
+    if data is None:
+        _save(engine, ride, now, NO_FILE, error=no_file)
+        return NO_FILE
+    kind = _file_kind(data)
+    if kind is None:
+        raise RideError("the original file is not a FIT, TCX or GPX file")
     sha = hashlib.sha256(data).hexdigest()
     api = api_for()
     if (existing := _garmin_match(api, ride)) is not None:
         _save(engine, ride, now, SKIPPED, error=None, file_sha256=sha, garmin_activity_id=None)
         _audit(engine, ride, "skipped", {"reason": "on_garmin", "garmin_activity_id": existing})
         return SKIPPED
-    had_it, named = _put_on_garmin(api, data, sha)
+    had_it, named = _put_on_garmin(api, data, sha, kind)
     if had_it:
         _save(engine, ride, now, SKIPPED, error=None, file_sha256=sha)
         _audit(engine, ride, "skipped", {"reason": "garmin_refused_duplicate"})
@@ -427,7 +530,7 @@ def send_ride(
 
 
 def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-    """The job: send the new rides, at most ``MAX_PER_RUN``. A failure of one ride is its
+    """The job: send the new activities, at most ``MAX_PER_RUN``. A failure of one ride is its
     ledger row and never stops the others or the sync."""
     if not enabled(rt.settings.data_dir):
         return {"skipped": "off"}
@@ -439,16 +542,17 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     now = utc_now()
     since = _since(rt.settings.data_dir, now)
     known = _ledger(rt.engine)
+    with_icu = _icu_ready(rt)
     todo = [
         ride
-        for ride in candidates(rt.engine, rt.raw, since, now)
-        if _should_try(known.get(ride["id"]), ride, now)
+        for ride in candidates(rt.engine, rt.raw, since, now, icu=with_icu)
+        if _should_try(known.get(ride["id"]), ride, now) and not _covered(known, ride)
     ][:MAX_PER_RUN]
     result: dict[str, Any] = {SENT: 0, UNVERIFIED: 0, SKIPPED: 0, NO_FILE: 0, FAILED: 0}
     if not todo:
         return result
     secrets = SecretStore(rt.settings.secrets_dir, "garmin")
-    icu = IntervalsIcuClient.from_env()
+    icu = IntervalsIcuClient.from_env() if with_icu else None
     cached: list[Any] = []
 
     def api_for() -> Any:
@@ -460,7 +564,14 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
         for ride in todo:
             try:
                 state = send_ride(
-                    rt.engine, ride, known.get(ride["id"]), icu, api_for, now, sleep=sleep
+                    rt.engine,
+                    ride,
+                    known.get(ride["id"]),
+                    icu,
+                    api_for,
+                    now,
+                    sleep=sleep,
+                    raw=rt.raw,
                 )
             except Exception as exc:
                 log.warning("Garmin: ride %s not sent (%s)", ride["id"], exc)
@@ -475,39 +586,50 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
 # What the card shows -----------------------------------------------------------------------
 
 
+LIST_LIMIT = 50
+
+
 def card(engine: Engine, data_dir: Path, garmin_ready: bool) -> dict[str, Any]:
-    """The switch and its Details for Settings → Sources: counts, the last ride sent (what an
-    undo may remove) and the last failure with its reason."""
+    """The Garmin target of "Send missing activities" in Settings: the switch, since when,
+    the counts and the ledger list (newest first; what an undo may remove is ``removable``)
+    and the last failure with its reason."""
     with engine.connect() as conn:
         rows = [
             dict(r)
             for r in conn.execute(
-                select(garmin_upload_ledger).order_by(garmin_upload_ledger.c.updated_at.desc())
+                select(garmin_upload_ledger).order_by(
+                    garmin_upload_ledger.c.start_utc.desc(),
+                    garmin_upload_ledger.c.updated_at.desc(),
+                )
             ).mappings()
         ]
 
-    def ride(row: dict[str, Any]) -> dict[str, Any]:
+    def item(row: dict[str, Any]) -> dict[str, Any]:
         return {
             "id": row["icu_activity_id"],
             "name": row["name"],
+            "source": source_of(row["icu_activity_id"]),
+            "state": row["state"],
             "at": _aware(row["start_utc"]).isoformat() if row["start_utc"] else None,
             "removable": row["state"] == SENT and row["garmin_activity_id"] is not None,
         }
 
-    sent = [r for r in rows if r["state"] in (SENT, UNVERIFIED)]
     failed = [r for r in rows if r["state"] == FAILED]
+    since = since_of(data_dir)
     return {
+        "target": TARGET,
         "on": enabled(data_dir),
+        "since": since.isoformat() if since else None,
         "garmin_ready": garmin_ready,
-        "sent": len(sent),
-        "skipped": sum(1 for r in rows if r["state"] == SKIPPED),
-        "last": ride(sent[0]) if sent else None,
-        "failure": {**ride(failed[0]), "error": failed[0]["error"]} if failed else None,
+        "sent": sum(1 for r in rows if r["state"] in (SENT, UNVERIFIED)),
+        "skipped": sum(1 for r in rows if r["state"] in (SKIPPED, NO_FILE)),
+        "failure": {**item(failed[0]), "error": failed[0]["error"]} if failed else None,
+        "items": [item(r) for r in rows[:LIST_LIMIT]],
     }
 
 
 def remove(engine: Engine, icu_activity_id: str, api_for: Callable[[], Any]) -> bool:
-    """Take a ride VibeSynergy sent off Garmin again. Only an activity in the ledger with its
+    """Take an activity VibeSynergy sent off Garmin again. Only an activity in the ledger with its
     Garmin id read back; anything else is refused, so the athlete's own entries are never
     touched. A ride already gone from Garmin counts as removed."""
     with engine.connect() as conn:
