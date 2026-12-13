@@ -888,3 +888,112 @@ def test_a_failing_snapshot_read_keeps_the_push_result(runtime) -> None:
     result = threshold_push.push_garmin(runtime, "run", api_factory=NoProfile)
     assert result["ok"] is True
     assert result["refreshed"] == ["heart_rate_zones"]
+
+
+# Derived values and undo (#463) -------------------------------------------------------------
+
+
+def _hr_sessions(runtime, peaks: list[int], sport: str = "running") -> None:
+    from datetime import UTC, datetime
+
+    from vibesynergy.store.schema import activity_unified
+
+    now = utc_now()
+    with runtime.engine.begin() as conn:
+        for index, peak in enumerate(peaks):
+            day = TODAY - timedelta(days=10 + index * 7)
+            conn.execute(
+                activity_unified.insert().values(
+                    group_id=f"synthetic-{sport}-{index}",
+                    subject_id=1,
+                    start_utc=datetime(day.year, day.month, day.day, 7, tzinfo=UTC),
+                    local_date=day,
+                    sport=sport,
+                    max_hr=peak,
+                    primary_source="garmin",
+                    sources=[f"garmin:{sport}{index}"],
+                    updated_at=now,
+                )
+            )
+
+
+def test_a_max_heart_rate_is_derived_only_from_enough_sessions_and_only_upwards(runtime) -> None:
+    def run(plan=None):
+        return next(
+            s
+            for s in thresholds.overview(runtime.engine, today=TODAY)["sports"]
+            if s["sport"] == "run"
+        )
+
+    assert run()["derived"] == []  # a sport without heart-rate sessions says nothing
+    # Two sessions are too little to say anything: the page is told so, with the count.
+    _hr_sessions(runtime, [188, 181])
+    assert run()["derived"] == [{"metric": "max_hr", "value": None, "sessions": 2}]
+    # Three sessions: the highest peak is offered, with the session it came from.
+    _hr_sessions(runtime, [176], sport="trail_running")
+    found = run()["derived"][0]
+    assert found["value"] == 188 and found["sessions"] == 3
+    assert found["activity_id"] == "synthetic-running-0" and found["date"]
+    # A plan value close to the peak (within 2 bpm) or higher offers nothing: a peak is only a
+    # lower bound, so it never suggests lowering the maximum.
+    thresholds.set_value(runtime.engine, sport="run", metric="max_hr", value=187, today=TODAY)
+    assert run()["derived"] == []
+    thresholds.set_value(runtime.engine, sport="run", metric="max_hr", value=195, today=TODAY)
+    assert run()["derived"] == []
+    thresholds.set_value(runtime.engine, sport="run", metric="max_hr", value=180, today=TODAY)
+    assert run()["derived"][0]["value"] == 188
+
+
+def test_about_you_shows_what_the_data_shows_or_nothing(runtime) -> None:
+    assert thresholds.about_you(runtime.engine, TODAY) == {"max_hr": None, "resting_hr": None}
+    _hr_sessions(runtime, [185, 179, 190])
+    _hr_sessions(runtime, [192], sport="cycling")
+    about = thresholds.about_you(runtime.engine, TODAY)
+    assert about["max_hr"]["value"] == 192 and about["resting_hr"] is None
+
+
+def test_using_a_derived_value_can_be_undone_and_the_old_value_returns(runtime) -> None:
+    _hr_sessions(runtime, [188, 181, 176])
+    client = _client(runtime)
+    client.post(
+        "/api/thresholds/set",
+        json={"sport": "run", "metric": "max_hr", "value": 180, "date_set": "2026-03-01"},
+        headers=WRITE,
+    )
+    used = client.post(
+        "/api/thresholds/set",
+        json={
+            "sport": "run",
+            "metric": "max_hr",
+            "value": 188,
+            "method": "field",
+            "activity_id": "synthetic-running-0",
+        },
+        headers=WRITE,
+    ).json()["data"]
+    run = next(s for s in used["sports"] if s["sport"] == "run")
+    max_hr = next(m for m in run["metrics"] if m["metric"] == "max_hr")
+    assert max_hr["plan"]["value"] == 188 and run["derived"] == []
+    undone = client.post(f"/api/thresholds/{max_hr['plan']['id']}/undo", headers=WRITE)
+    assert undone.status_code == 200
+    run = next(s for s in undone.json()["data"]["sports"] if s["sport"] == "run")
+    max_hr = next(m for m in run["metrics"] if m["metric"] == "max_hr")
+    assert max_hr["plan"]["value"] == 180  # what it replaced is in use again
+    assert [h["status"] for h in max_hr["history"]][:2] == ["dismissed", "current"]
+    # Only the value in use can be undone; unknown rows are not found.
+    undone_id = next(h["id"] for h in max_hr["history"] if h["status"] == "dismissed")
+    assert client.post(f"/api/thresholds/{undone_id}/undo", headers=WRITE).status_code == 400
+    assert client.post("/api/thresholds/99999/undo", headers=WRITE).status_code == 404
+
+
+def test_undoing_the_first_value_leaves_none(runtime) -> None:
+    client = _client(runtime)
+    row = client.post(
+        "/api/thresholds/set",
+        json={"sport": "bike", "metric": "ftp", "value": 250},
+        headers=WRITE,
+    ).json()["data"]["sports"][0]["metrics"][0]["plan"]
+    undone = client.post(f"/api/thresholds/{row['id']}/undo", headers=WRITE).json()["data"]
+    bike = next(s for s in undone["sports"] if s["sport"] == "bike")
+    assert next(m for m in bike["metrics"] if m["metric"] == "ftp")["plan"] is None
+    assert client.post(f"/api/thresholds/{row['id']}/undo", headers=WRITE).status_code == 400

@@ -15,6 +15,7 @@ from vibesynergy.i18n import translator
 from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
     CheckinRequest,
+    DraftRequest,
     InjuryEntryRequest,
     InjuryRequest,
     LimitRequest,
@@ -270,6 +271,15 @@ def register(kit: PortalKit) -> None:
                 source="portal",
             )
         )
+
+    @router.post("/diary/draft")
+    def diary_draft(request: DraftRequest) -> dict[str, Any]:
+        """The AI coach's draft of an entry from the athlete's words (#463): a note with tags,
+        a complaint or an illness, to read and save with one tap. Nothing is stored; the
+        answer says why when there is no draft (``off``, ``budget`` or ``failed``)."""
+        from vibesynergy.coach_runner import diary_draft as drafting
+
+        return envelope(drafting.draft(rt, request.text, today(), request.hint))
 
     @router.post("/diary/checkin")
     def diary_checkin(request: CheckinRequest) -> dict[str, Any]:

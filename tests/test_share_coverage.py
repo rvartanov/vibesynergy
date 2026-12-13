@@ -70,6 +70,10 @@ OWNER_ONLY = {
     ("POST", "/prefs"),
     ("POST", "/activity-effort"),  # the owner's own RPE
     ("POST", "/diary/sleep-incomplete"),  # marking a night is the owner's (#53)
+    (
+        "POST",
+        "/diary/draft",
+    ),  # the AI coach's draft of an entry (#463): the owner's coach, never in a link
     ("POST", "/race-priority"),
     ("GET", "/activity-annotation-preview"),  # publishing to Strava/Garmin is the owner's
     ("GET", "/activity-publication-preview"),

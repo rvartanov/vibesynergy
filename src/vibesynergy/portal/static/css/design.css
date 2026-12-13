@@ -447,12 +447,33 @@ a.week-day:hover { background: var(--wash); }
 .alert-group-hint { display: block; margin-top: 2px; }
 .settings-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
-/* RPE and Feel per activity: native selects with visible labels, wrapping on a phone. */
-.effort { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; margin-top: var(--space-1); }
-.effort-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.effort-name { font-size: var(--type-secondary); color: var(--secondary); }
-.effort select { min-height: var(--control); max-width: 100%; }
-.effort [data-effort-status] { flex-basis: 100%; margin: 0; }
+/* RPE and Feel per activity: chips (native radios) with a visible name, one row on a phone. */
+.effort { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
+.effort-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.effort-name { font-size: var(--type-secondary); color: var(--secondary); order: 0; }
+/* Name and note share the first line; the chips are one row (ten RPE chips fit at 320 px). */
+.effort-chips { display: flex; gap: 2px; flex-basis: 100%; order: 3; }
+.effort-chip { flex: 1 1 0; }
+.effort-field[data-effort-field=feel] .effort-chips { flex: 1 1 14em; }
+.effort-field[data-effort-field=feel] .effort-note { order: 4; flex-basis: 100%; }
+.effort-field[data-effort-field=feel] .effort-name { order: 0; }
+.effort-field[data-effort-field=feel] .effort-clear { order: 5; }
+.effort-field[data-effort-field=feel] .effort-chip { font-size: var(--type-secondary); }
+/* A chip is a label around a native radio, so arrow keys and the group name come for free.
+   Checked is a filled chip with a tick (not colour alone); suggested is a dashed edge with a
+   small star, and its accessible name says "suggested". Targets are at least 36 px high (WCAG 2.5.8 asks 24). */
+.effort-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-height: 36px; min-width: 24px; padding: 0; text-align: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.effort-chip:hover { border-color: var(--action); }
+.effort-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.effort-chip:has(input:checked) { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.effort-chip:has(input:checked)::before { content: "\2713"; }
+.effort-chip:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.effort-chip.is-suggested { border-style: dashed; border-width: 2px; }
+.effort-mark { font-size: 0.8em; color: var(--secondary); }
+.effort-mark[hidden], .effort-note[hidden], .effort-clear[hidden] { display: none; }
+.effort-note { flex: 1 1 8em; margin: 0; order: 1; }
+.effort-clear { min-height: 36px; order: 2; padding-block: 0; }
+.effort [data-effort-status] { margin: 0; }
 .effort [data-effort-status]:empty { display: none; }
 .done-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-3); }
 
@@ -493,8 +514,19 @@ a.week-day:hover { background: var(--wash); }
 .zones-proposal-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
 .zones-proposal-list > li { border-bottom: 1px solid var(--line); padding-bottom: var(--space-3); }
 .zones-proposal-list p { margin: 0 0 var(--space-1); }
-.zones-mismatch ul, .zones-mismatch p { margin: 0 0 var(--space-1); }
-.zones-mismatch { color: var(--ink); }
+.zones-mismatch { color: var(--ink); list-style: disc; padding-left: var(--space-5); margin: var(--space-2) 0 var(--space-1); }
+/* A value from your data with one tap to use it (#463): a quiet star, named for screen readers. */
+.zones-derived { list-style: none; padding: 0; margin: 0 0 var(--space-2); display: grid; gap: var(--space-2); }
+.zones-derived li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.zones-derived-text { flex: 1 1 14em; min-width: 0; }
+.zones-derived-text .sub { display: block; }
+.zones-derived-mark { color: var(--secondary); font-size: 0.8em; margin-right: var(--space-1); }
+.zones-applied { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* The one line for what the watch and intervals.icu hold; the values are behind it. */
+.zones-compare { margin: 0 0 var(--space-2); }
+.zones-compare > summary { cursor: pointer; min-height: var(--control); display: flex; align-items: center; }
+.athlete-derived { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; }
+.athlete-derived[hidden], [data-athlete-undo-line][hidden] { display: none; }
 .zones-history, .zones-measured, .zones-notes { margin-top: var(--space-3); }
 .zones-history > summary { cursor: pointer; font-weight: 600; min-height: var(--control); display: flex; align-items: center; }
 .zones-history ul { padding-left: var(--space-5); }
@@ -760,7 +792,7 @@ table.activities td { vertical-align: middle; }
 .inbox-list li.inbox-target { outline: 2px solid var(--action); outline-offset: 4px; border-radius: 4px; }
 
 /* Search */
-.search-form { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); max-width: var(--measure); }
+.search-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin-bottom: var(--space-3); max-width: var(--measure); }
 .search-row { display: flex; gap: var(--space-2); }
 .search-row input { flex: 1; min-width: 0; }
 .search-hits { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
@@ -1521,3 +1553,14 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .advice-rich .rt-title > * { font-size: var(--type-h2, 1.15em); }
 .coach-talk-off { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2, 8px); }
 .coach-talk-off > button { color: var(--muted); cursor: not-allowed; }
+
+/* Today's say-it box and its draft card (#463). */
+.say-it { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.say-it .complaint-ask { margin: 0; }
+.say-card { margin: 0; display: grid; gap: var(--space-2); }
+.say-card h3 { margin: 0; font-size: var(--type-body, 1rem); }
+.say-card [hidden] { display: none; }
+.say-card .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
+.ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
+.ai-mark .ds-i { width: 14px; height: 14px; }

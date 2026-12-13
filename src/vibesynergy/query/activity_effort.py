@@ -7,6 +7,12 @@ Scales (the usual ones, as Garmin's watch asks them):
   the other way round (100 very strong, 0 very weak), so Feel = 5 - garmin / 25, clamped to
   1-5.
 
+When nothing is filled in (neither by you nor by the watch), ``suggest`` offers a starting
+point for the chips on the page: RPE from the time in each heart-rate zone and the length of
+the session, Feel from how the session went against the zone the plan asked for. It is a data
+check, not coaching output and not an answer: a suggestion is never stored, never counts as
+your RPE or Feel for the plan comparison, and is saved only when you tap it.
+
 Your entry in VibeSynergy is always possible and wins over Garmin's (Garmin's stays visible
 as the other value). Nothing is read from or written to intervals.icu for these (12-11-2026).
 intervals.icu activities in the raw archive are still read for one thing: which plan workout
@@ -52,6 +58,13 @@ RPE_LABELS = {
 }
 FEEL_LABELS = {1: "Strong", 2: "Good", 3: "Normal", 4: "Poor", 5: "Weak"}
 FIELDS = ("rpe", "feel")
+# Suggesting RPE from the heart (#463). The five heart-rate zones of ``zone_times`` map to the
+# usual verbal anchors of the 1-10 scale (zone 1 very easy to zone 5 very hard); the time-
+# weighted mean zone is read between them. A long session feels harder than its zones say.
+ZONE_RPE = {1: 2.0, 2: 3.0, 3: 5.0, 4: 7.0, 5: 9.0}
+SUGGEST_MIN_S = 600  # less heart-rate time in zones than this: too little to suggest from
+LONG_S = 5400  # from 90 minutes one point harder, from 150 minutes two (zone 2 and up)
+VERY_LONG_S = 9000
 # A start within this many seconds counts as the same session when no id links them.
 MATCH_SECONDS = 120
 
@@ -353,19 +366,40 @@ def attach_compact(engine: Engine, raw, rows: list[dict[str, Any]]) -> None:
             row["effort"] = compact(found[row["group_id"]])
 
 
-def attach_full(engine: Engine, raw, rows: list[dict[str, Any]]) -> None:
-    """Add ``effort`` (full, with labels and what can be entered) to rows in place."""
+def attach_full(
+    engine: Engine,
+    raw,
+    rows: list[dict[str, Any]],
+    planned: dict[str, dict[str, Any]] | None = None,
+    *,
+    suggest: bool = False,
+) -> None:
+    """Add ``effort`` (full, with labels and what can be entered) to rows in place. With
+    ``suggest`` (the portal's chips), a field with no value also gets a ``suggested`` one;
+    ``planned``: see ``planned_by_group``. Coach, MCP and publication reads leave it off."""
     found = for_groups(engine, raw, rows)
+    if suggest:
+        _add_suggestions(engine, found, rows, planned)
     for row in rows:
         if row.get("group_id") in found:
             row["effort"] = found[row["group_id"]]
 
 
-def for_activity(engine: Engine, raw, activity_id: str) -> dict[str, Any]:
+def for_activity(
+    engine: Engine,
+    raw,
+    activity_id: str,
+    planned: dict[str, dict[str, Any]] | None = None,
+    *,
+    suggest: bool = False,
+) -> dict[str, Any]:
     from vibesynergy.query import views
 
     group = _group(engine, views.resolve_activity(engine, activity_id))
-    return for_groups(engine, raw, [group])[group["group_id"]]
+    found = for_groups(engine, raw, [group])
+    if suggest:
+        _add_suggestions(engine, found, [group], planned)
+    return found[group["group_id"]]
 
 
 def _group(engine: Engine, group_id: str) -> dict[str, Any]:
@@ -385,6 +419,143 @@ def _group(engine: Engine, group_id: str) -> dict[str, Any]:
     if row is None:
         raise LookupError(group_id)
     return dict(row)
+
+
+# Suggesting ------------------------------------------------------------------------------
+
+
+def _hr_zone_seconds(engine: Engine, group_ids: list[str]) -> dict[str, dict[int, float]]:
+    from vibesynergy.store.schema import activity_zone_own
+
+    if not group_ids:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(activity_zone_own.c.group_id, activity_zone_own.c.zones).where(
+                activity_zone_own.c.kind == "hr", activity_zone_own.c.group_id.in_(group_ids)
+            )
+        ).all()
+    out: dict[str, dict[int, float]] = {}
+    for group_id, zones in rows:
+        found: dict[int, float] = {}
+        for zone, seconds in (zones or {}).items():
+            try:
+                found[int(zone)] = float(seconds)
+            except (TypeError, ValueError):
+                continue
+        out[group_id] = found
+    return out
+
+
+def _durations(engine: Engine, group_ids: list[str]) -> dict[str, float | None]:
+    if not group_ids:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                activity_unified.c.group_id,
+                activity_unified.c.moving_s,
+                activity_unified.c.elapsed_s,
+            ).where(activity_unified.c.group_id.in_(group_ids))
+        ).all()
+    return {row.group_id: row.moving_s or row.elapsed_s for row in rows}
+
+
+def suggest_rpe(
+    zones: dict[int, float], seconds: float | None, ceiling: int | None = None
+) -> dict[str, Any] | None:
+    """RPE (1-10) from the seconds per heart-rate zone and the session length, or None when
+    there is too little heart-rate time to say. ``ceiling`` is the highest zone the planned
+    session asked for: a session that stayed inside it is not suggested harder than one point
+    above that zone's anchor."""
+    counted = {z: s for z, s in zones.items() if 1 <= z <= 5 and s > 0}
+    total = sum(counted.values())
+    if total < SUGGEST_MIN_S:
+        return None
+    mean = sum(ZONE_RPE[z] * s for z, s in counted.items()) / total
+    long_bonus = 0
+    if seconds and mean >= 2.5:  # not for a session that is nearly all zone 1
+        long_bonus = 2 if seconds >= VERY_LONG_S else 1 if seconds >= LONG_S else 0
+    value = mean + long_bonus
+    within_plan = False
+    if ceiling is not None and 1 <= ceiling <= 5:
+        above = sum(s for z, s in counted.items() if z > ceiling)
+        if above < 0.15 * total:
+            value = min(value, ZONE_RPE[ceiling] + 1)
+            within_plan = True
+    basis = ["heart_rate"]
+    if long_bonus:
+        basis.append("duration")
+    if within_plan:
+        basis.append("plan")
+    return {"value": max(1, min(10, round(value))), "basis": basis}
+
+
+def suggest_feel(
+    zones: dict[int, float], seconds: float | None, ceiling: int | None
+) -> dict[str, Any] | None:
+    """Feel (1 Strong to 5 Weak) from how the session went against the plan: inside the
+    zone the plan asked for is Normal, clearly above it is Poor. None without a plan zone
+    or without enough heart-rate time: Feel is then left to you."""
+    counted = {z: s for z, s in zones.items() if 1 <= z <= 5 and s > 0}
+    total = sum(counted.values())
+    if ceiling is None or total < SUGGEST_MIN_S:
+        return None
+    above = sum(s for z, s in counted.items() if z > ceiling)
+    value = 4 if above >= 0.15 * total and above >= 600 else 3
+    return {"value": value, "basis": ["heart_rate", "plan"]}
+
+
+def suggestions(
+    engine: Engine,
+    groups: list[dict[str, Any]],
+    planned: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """``{group id: {"rpe": {...}|None, "feel": {...}|None}}`` for activities. ``planned`` maps
+    a group id to the plan item it completed (its title and intensity give the zone ceiling)."""
+    from vibesynergy.query import plan as plan_q
+
+    ids = [g["group_id"] for g in groups]
+    zones = _hr_zone_seconds(engine, ids)
+    lengths = _durations(engine, ids)
+    out: dict[str, dict[str, Any]] = {}
+    for group_id in ids:
+        item = (planned or {}).get(group_id)
+        ceiling = plan_q.zone_ceiling(item) if item else None
+        found = zones.get(group_id) or {}
+        out[group_id] = {
+            "rpe": suggest_rpe(found, lengths.get(group_id), ceiling),
+            "feel": suggest_feel(found, lengths.get(group_id), ceiling),
+        }
+    return out
+
+
+def planned_by_group(plan_items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """``{activity group id: plan item}`` from the items of ``plan.plan`` (``done_by``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for item in plan_items:
+        for done in item.get("done_by") or []:
+            if done.get("id"):
+                out.setdefault(str(done["id"]), item)
+    return out
+
+
+def _add_suggestions(
+    engine: Engine,
+    found: dict[str, dict[str, Any]],
+    groups: list[dict[str, Any]],
+    planned: dict[str, dict[str, Any]] | None,
+) -> None:
+    """Put ``suggested`` on every field that has no value (yours or the watch's)."""
+    ideas = suggestions(engine, groups, planned)
+    for group_id, effort in found.items():
+        for field in FIELDS:
+            idea = ideas.get(group_id, {}).get(field)
+            if idea and effort[field]["value"] is None:
+                effort[field]["suggested"] = {
+                    **idea,
+                    "label": _label(field, idea["value"]),
+                }
 
 
 # Writing ---------------------------------------------------------------------------------

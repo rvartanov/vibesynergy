@@ -16,14 +16,13 @@ import { dropForm, keepForms } from "../dirty_forms.js";
 import { complaintTitle, esc, isNum, number, shortDate, shortDay } from "../format.js";
 import { iconSvg } from "../ds_icons.js";
 import { N, language, t } from "../i18n.js";
+import { bindSayBox, sayBoxHtml } from "../say_box.js";
 import { bindLimits, limitsHtml } from "./limits.js";
 
 const KEEP = "complaints";
 const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness"), pain: N("Pain") };
 const TIMING_LABELS = { during: N("During training"), after: N("After training"), morning: N("In the morning"), rest: N("At rest") };
 const FLAG_CLASS = { stop: "danger", warn: "warning", info: "info" };
-// The quick "I'm ill" choices: the stored title is the English word, shown translated.
-const ILLNESSES = [["cold", N("Cold")], ["fever", N("Fever")], ["stomach", N("Stomach")], ["other", N("Other illness")]];
 const TRENDS = {
   better: { glyph: "↘", label: N("better") },
   same: { glyph: "→", label: N("same") },
@@ -213,18 +212,14 @@ function entriesOf(injuries) {
 const matchesSpot = (item, spot) => !spot || (item.body_part === spot.part && (!spot.side || item.side === spot.side || item.side === "both"));
 
 function composerHtml(today) {
-  return `<form class="card complaint-ask" data-complaint-ask data-keep data-dirty-key="complaint-ask" aria-label="${esc(t("Tell the AI coach how you feel"))}">
-      <label class="visually-hidden" for="complaint-ask-text">${esc(t("Tell the AI coach how you feel"))}</label>
-      <textarea class="btn wide" id="complaint-ask-text" name="text" rows="2" maxlength="4000" placeholder="${esc(t("Tell the AI coach how you feel…"))}"></textarea>
-      <p class="actions"><button class="btn primary" type="submit">${esc(t("Send"))}</button>
-        <button class="btn" type="button" data-ill-open aria-expanded="false" aria-controls="complaint-ill">${esc(t("I'm ill"))}</button>
-        <button class="btn" type="button" data-hurts>${esc(t("Something hurts"))}</button></p>
-      <div id="complaint-ill" class="complaint-ill" data-ill hidden>
-        <p class="actions" role="group" aria-label="${esc(t("What kind of ill?"))}">${ILLNESSES.map(([k, label]) => `<button class="btn" type="button" data-ill-choice="${k}">${esc(t(label))}</button>`).join("")}</p>
-        <label>${esc(t("Since"))} <input class="btn" type="date" name="since" value="${esc(today)}" max="${esc(today)}"></label>
-      </div>
-      <p class="sub" role="status" aria-live="polite" data-complaint-ask-status></p>
-    </form>`;
+  return sayBoxHtml({
+    id: "complaint-ask",
+    attr: "data-complaint-ask",
+    today,
+    label: t("Tell the AI coach how you feel"),
+    placeholder: t("Tell the AI coach how you feel…"),
+    submit: t("Send"),
+  });
 }
 
 export async function render(view, ctx) {
@@ -390,50 +385,21 @@ function watchChat(view, ctx, state) {
 
 function bindComposer(view, ctx, state) {
   const form = view.querySelector("[data-complaint-ask]");
-  const status = form.querySelector("[data-complaint-ask-status]");
-  const ill = form.querySelector("[data-ill]");
-  const opener = form.querySelector("[data-ill-open]");
-  const field = form.querySelector("[name=text]");
-  opener.addEventListener("click", () => {
-    ill.hidden = !ill.hidden;
-    opener.setAttribute("aria-expanded", String(!ill.hidden));
-    if (!ill.hidden) ill.querySelector("[data-ill-choice]").focus();
-  });
-  form.querySelector("[data-hurts]").addEventListener("click", () => field.focus());
-  for (const button of ill.querySelectorAll("[data-ill-choice]")) {
-    button.addEventListener("click", async () => {
-      const choice = ILLNESSES.find(([k]) => k === button.dataset.illChoice);
-      status.classList.remove("error-text");
-      status.textContent = t("Saving…");
-      try {
-        const since = form.querySelector("[name=since]").value;
-        const reply = await post("diary/injury", { kind: "illness", title: choice[1], ...(since ? { date: since } : {}) });
-        ill.hidden = true;
-        opener.setAttribute("aria-expanded", "false");
-        status.textContent = "";
-        await reload(view, ctx, state, { openId: reply.data.id, say: t("Logged: {title}.", { title: t(choice[1]) }), focus: "[data-ill-open]" });
-      } catch (error) {
-        status.classList.add("error-text");
-        status.textContent = t("Not saved: {error}", { error: error.message });
+  const box = bindSayBox(form, {
+    onIll: async ({ title, since }) => {
+      const reply = await post("diary/injury", { kind: "illness", title, ...(since ? { date: since } : {}) });
+      box.say("");
+      await reload(view, ctx, state, { openId: reply.data.id, say: t("Logged: {title}.", { title: t(title) }), focus: "[data-ill-open]" });
+    },
+    onSubmit: async (text) => {
+      const { askChat } = await import("../chat.js");
+      // The words go out first: without an AI coach (the chat shows the set-up notice) or
+      // when the send fails they stay in the field and in the kept draft.
+      if (await askChat(form.querySelector("[type=submit]"), { text })) {
+        box.field.value = "";
+        dropForm(KEEP, "complaint-ask");
       }
-    });
-  }
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = field.value.trim();
-    if (!text) {
-      status.textContent = t("Write a few words first.");
-      field.focus();
-      return;
-    }
-    const { askChat } = await import("../chat.js");
-    status.textContent = "";
-    // The words go out first: without an AI coach (the chat shows the set-up notice) or
-    // when the send fails they stay in the field and in the kept draft.
-    if (await askChat(form.querySelector("[type=submit]"), { text })) {
-      field.value = "";
-      dropForm(KEEP, "complaint-ask");
-    }
+    },
   });
 }
 
