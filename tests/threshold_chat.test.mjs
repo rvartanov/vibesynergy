@@ -7,8 +7,9 @@ test("the button opens the threshold function without answers", () => {
   assert.deepEqual(thresholdChatRequest().form, { function: "threshold", answers: {} });
 });
 
-test("no button in a share link or without a working coach", () => {
+test("no button in a share link; greyed with a way to set up the coach without one", () => {
   assert.equal(thresholdTalkButtonHtml({ coach_chat: true, share: {} }), "");
-  assert.equal(thresholdTalkButtonHtml({ coach_chat: false }), "");
+  assert.match(thresholdTalkButtonHtml({ coach_chat: false }), /aria-disabled="true"/); // greyed, not hidden
+  assert.doesNotMatch(thresholdTalkButtonHtml({ coach_chat: false }), /data-threshold-talk/);
   assert.equal(thresholdTalkButtonHtml(null), "");
 });

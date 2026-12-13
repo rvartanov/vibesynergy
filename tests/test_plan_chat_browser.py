@@ -140,6 +140,12 @@ def test_without_an_ai_coach_the_same_form_links_to_the_setting(rt) -> None:
         assert link.get_attribute("href") == "#/coach/settings"
         # The same one form (#433): its one button makes a concept plan without the chat.
         assert page.locator("[data-plan-request] [data-fn-send]").count() == 1
+        # It says so, and that the button makes a draft (#382).
+        assert (
+            page.locator("[data-plan-request] [data-fn-send]").inner_text() == "Make a draft plan"
+        )
+        assert "AI coach is needed" in page.locator("[data-fn-coachless]").inner_text()
+        assert "makes a draft" in page.locator("[data-fn-coachless]").inner_text()
         assert page.locator("[data-plan-settings-link]").count() == 0
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []

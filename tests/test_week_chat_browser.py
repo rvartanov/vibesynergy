@@ -95,5 +95,21 @@ def test_open_week_review(week_page, keyboard):
 
 
 @pytest.mark.parametrize("week_page", ["off"], indirect=True)
-def test_no_week_button_without_a_working_ai_coach(week_page):
-    assert week_page.locator(BUTTON).count() == 0
+def test_week_button_is_greyed_with_a_way_to_set_up_the_ai_coach(week_page):
+    page = week_page
+    assert page.locator(BUTTON).count() == 0  # nothing opens the chat
+    off = page.locator("[data-coach-talk-off]")
+    off.wait_for()
+    assert (
+        off.get_by_role("button", name="Bespreek de week met je AI-coach").get_attribute(
+            "aria-disabled"
+        )
+        == "true"
+    )
+    assert "Hiervoor is een AI-coach nodig." in off.inner_text()
+    assert (
+        off.get_by_role("link", name="AI-coach instellen").get_attribute("href")
+        == "#/coach/settings"
+    )
+    layout_settled(page, 375)
+    assert run_axe(page) == []

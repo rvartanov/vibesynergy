@@ -1,10 +1,10 @@
 // Plan a threshold test with the AI coach in the main chat (#382).
-import { esc } from "./format.js";
+import { coachTalkHtml } from "./coach_talk.js";
 import { t } from "./i18n.js";
 
 export function thresholdTalkButtonHtml(meta) {
-  if (!meta || meta.share || !meta.coach_chat) return "";
-  return `<p class="zones-talk"><button class="linkish" type="button" data-threshold-talk>${esc(t("Plan a test with your AI coach"))}</button></p>`;
+  const talk = coachTalkHtml(meta, t("Plan a test with your AI coach"), "data-threshold-talk");
+  return talk ? `<p class="zones-talk">${talk}</p>` : "";
 }
 
 export function thresholdChatRequest() {
