@@ -76,6 +76,7 @@ The short "What changed" the portal shows after an update is in
 - In the knowledge base you add notes to any article (change or remove them, with Undo) and write your own custom articles in Methods, Workouts and Articles, or ask your AI coach to draft one; shipped articles stay read-only. A private article may now stand on its own, without naming a shipped article it adds to (part of #331).
 - Plan → Calendar · Week on a phone: the first day is in the first screen. The status is one short line, and plan against done and the icon key are one closed row below the days (#463).
 - Today: "This week" and "Coming up" are one "Ahead" tile, and "The day in numbers" for today moved to Health → Recovery & sleep (another day's page keeps it). Coach → Messages no longer repeats today's advice card; it keeps the earlier versions and the continuity check (#463).
+- Training → Activities on a phone: one search box and sport chips (period and order in a closed row) and a card per activity instead of a clipped table; the Training and Coach tab rows wrap instead of clipping their last labels (#463).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

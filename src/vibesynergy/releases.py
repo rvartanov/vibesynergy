@@ -1699,6 +1699,12 @@ ITEMS: tuple[Item, ...] = (
         "or ask your AI coach to draft one.",
     ),
     Item(
+        "463-activities-phone",
+        "you",
+        "Activities on a phone is a list of cards with one search box and sport chips instead "
+        "of a clipped table, and the Training and Coach tabs no longer cut off their last names.",
+    ),
+    Item(
         "463-today-ahead",
         "you",
         "Today now has one Ahead tile for the week and what comes after it, and the repeated "

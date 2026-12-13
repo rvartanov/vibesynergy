@@ -215,7 +215,7 @@ def test_homes_tabs_and_more(runtime) -> None:
                 == "Meetwaarden"
             ), where
 
-            # A long tab row scrolls inside itself on a phone, never the page.
+            # A long tab row wraps on a phone (#463): nothing clipped, never the page sideways.
             _open(page, base, "#/gear")
             assert _current_tab(page) == "Materiaal", where
             assert _sideways(page) <= 0, (where, _sideways(page))
@@ -224,10 +224,10 @@ def test_homes_tabs_and_more(runtime) -> None:
                     """() => {
                       const row = document.querySelector('nav.home-tabs .home-tabs-row');
                       const open = row.querySelector('[aria-current]').getBoundingClientRect();
-                      return row.scrollWidth > row.clientWidth && open.right <= innerWidth + 1;
+                      return row.scrollWidth <= row.clientWidth + 1 && open.right <= innerWidth + 1;
                     }"""
                 )
-                assert inside, "the open tab is scrolled into view"
+                assert inside, "the open tab is in view and the row does not clip"
                 # The last control on the page is not hidden under the bottom bar.
                 page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 foot = page.evaluate(
