@@ -40,6 +40,7 @@ JOBS = (
     "week-chat",
     "threshold-chat",
     "diary-chat",
+    "race-chat",
 )
 TOPIC = knowledge.PROMPT_TOPIC
 SEED_AUTHOR = "seed:docs/coach-prompts"
@@ -65,6 +66,7 @@ TITLES = {
     "week-chat": "Opdracht een week nabespreken met de AI-coach",
     "threshold-chat": "Opdracht een drempeltest plannen met de AI-coach",
     "diary-chat": "Opdracht een dagboeknotitie bespreken met de AI-coach",
+    "race-chat": "Opdracht het plan aanpassen aan een wedstrijdwijziging met de AI-coach",
     "session-chat": "Opdracht sessie aanpassen in het gesprek met de AI-coach",
 }
 _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)

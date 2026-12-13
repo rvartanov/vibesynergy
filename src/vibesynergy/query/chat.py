@@ -507,6 +507,8 @@ def start_turn(
                 values["function"]["activity_id"] = selected["activity_id"]
             if form["function"] == "diary" and selected.get("note_id"):
                 values["function"]["note_id"] = selected["note_id"]
+            if form["function"] == "race" and selected.get("race_id"):
+                values["function"]["race_id"] = selected["race_id"]
             if form["function"] == "week" and selected.get("week"):
                 values["function"]["week"] = selected["week"]
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))

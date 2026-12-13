@@ -1109,8 +1109,91 @@ DIARY = Function(
     request="Let's talk about this diary note.",
 )
 
+# --- Adjust the plan to a race change (#382) -------------------------------------------------
+
+RACE_CHANGES = {
+    "new": "A new race",
+    "moved": "The date moved",
+    "priority": "The priority changed",
+    "dropped": "The race is dropped",
+    "other": "Something else",
+}
+RACE_CHANGE_WORDS = {
+    "new": "een nieuwe wedstrijd",
+    "moved": "de datum is verschoven",
+    "priority": "de prioriteit is veranderd",
+    "dropped": "de wedstrijd vervalt",
+    "other": "iets anders; lees zijn woorden",
+}
+RACE_LIMIT = 100
+
+
+def race_form(rt, today: date) -> dict[str, Any]:
+    """The coming races and one-off events of the calendar, and what may have changed."""
+    from vibesynergy.query import race_events
+
+    found = [
+        i
+        for i in race_events.listing(rt.engine, since=today, today=today)
+        if not i.get("occurrences") and not i.get("series_id")
+    ]
+    return {
+        "options": {
+            "race_id": [
+                {"value": i["id"], "name": i["name"], "date": i["date"]} for i in found[:RACE_LIMIT]
+            ],
+            "change": [{"value": key, "label": label} for key, label in RACE_CHANGES.items()],
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def race_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    race = _option(form, "race_id", answers.get("race_id"))
+    if race:
+        parts.append(
+            f"wedstrijd of evenement: {race['name']} op {race['date']} (id {race['value']})"
+        )
+    if answers.get("change"):
+        parts.append(f"wat is er veranderd: {RACE_CHANGE_WORDS[answers['change']]}")
+    return "; ".join(parts)
+
+
+RACE = Function(
+    id="race",
+    title="Adjust the plan to a race change",
+    goal=(
+        "Het plan aanpassen aan een verandering in een wedstrijd of evenement (nieuw, verschoven, "
+        "andere prioriteit of vervallen): advies eerst, de komende dagen zichtbaar bijgesteld "
+        "met log en ongedaan maken."
+    ),
+    prompt="race-chat",
+    fields=(
+        Field("race_id", "one", "Which race or event?", "Choose a race or event."),
+        Field("change", "one", "What changed?", "Choose what fits."),
+        Field("request", "text", "Anything to add?", "What would you like to discuss?"),
+    ),
+    form=race_form,
+    describe=race_describe,
+    context=(
+        "race_change",
+        "races",
+        "plan_horizon",
+        "plan_next_week",
+        "training_history",
+        "recovery",
+        "safety",
+        "plan_methods",
+    ),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Let's adjust my plan to this race change.",
+)
+
 FUNCTIONS: dict[str, Function] = {
-    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY)
+    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY, RACE)
 }
 
 
@@ -1283,6 +1366,8 @@ def clean_answers(
             raise FormError("Choose a completed activity.")
         elif f.id == "note_id":
             raise FormError("Choose a diary note.")
+        elif f.id == "race_id":
+            raise FormError("Choose a race or event.")
     for f in fn.fields:
         for key, value in f.when:
             if key in out and out[key] != value:
