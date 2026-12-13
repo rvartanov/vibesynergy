@@ -504,7 +504,13 @@ def function_guard(rt, state: Any) -> Any:
 
 
 def function_block(
-    rt, fn: functions.Function, day: date, method: str | None = None, ref: str | None = None
+    rt,
+    fn: functions.Function,
+    day: date,
+    method: str | None = None,
+    ref: str | None = None,
+    *,
+    selection: dict[str, Any] | None = None,
 ) -> str:
     """What the AI coach gets while a function is active, after the chat's own prompt: the
     goal, the function's prompt article and its context packs."""
@@ -517,7 +523,16 @@ def function_block(
         instruction = prompts.clean(found["body_md"])
     except LookupError:
         instruction = ""
-    packs = context.packs(rt, fn.context, day, method=method)
+    extra: dict[str, Any] = {}
+    selected_id = (selection or {}).get("activity_id")
+    if fn.id == "activity" and selected_id:
+        from vibesynergy.query import views
+
+        selected = views.feedback_activities(rt.engine, day, selected_id)
+        if selected:
+            extra["activity_ids"] = [selected_id]
+            extra["activity_day"] = date.fromisoformat(selected[0]["local_date"])
+    packs = context.packs(rt, fn.context, day, method=method, function_id=fn.id, **extra)
     where = (
         f"De request_ref van deze opdracht is {ref}.\n"
         if ref
@@ -593,15 +608,22 @@ def lane_for(message_id: int) -> Lane | None:
     return _LANES.get(message_id)
 
 
+def configured(cfg: runner_settings.RunnerSettings) -> bool:
+    """The main chat has a usable coach and is switched on."""
+    spec = cfg.tasks.get(TASK) or {}
+    return (
+        cfg.enabled
+        and cfg.api_key_set
+        and spec.get("on") is not False
+        and runner_settings.chosen(runner_settings.choice(cfg, TASK))
+        and cfg.usable(runner.provider_for(cfg, TASK))
+    )
+
+
 def unavailable(rt) -> str | None:
     """Why no turn can start now (``off`` or ``budget``), or None."""
     cfg = runner_settings.load(rt)
-    spec = cfg.tasks.get(TASK) or {}
-    if not cfg.enabled or not cfg.api_key_set or spec.get("on") is False:
-        return "off"
-    if not runner_settings.chosen(runner_settings.choice(cfg, TASK)):
-        return "off"  # no model chosen yet: the chat sends the athlete to the settings
-    if not cfg.usable(runner.provider_for(cfg, TASK)):
+    if not configured(cfg):
         return "off"
     if runner.over_budget(rt, cfg):
         return "budget"
@@ -1239,7 +1261,9 @@ def turn(
         if fn is not None:
             now = state() or {}
             ref = f"chat:{now['message_id']}" if now.get("message_id") else None
-            system.append({"type": "text", "text": function_block(rt, fn, day, method, ref)})
+            system.append(
+                {"type": "text", "text": function_block(rt, fn, day, method, ref, selection=now)}
+            )
         live["system"] = system
         live["prefix"] = prefix
 

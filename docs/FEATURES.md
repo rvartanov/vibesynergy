@@ -1268,6 +1268,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   waits while the AI coach is still answering. The portal reads the list with
   `GET /api/chat/sessions` (the main chat as `main`) and deletes with
   `DELETE /api/chat/sessions/{id}`.
+- **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo.
 - **Change a planned session in the chat** (#382): the planned session sheet in the calendar
   has **Change with your AI coach** for a future session. The `session` function offers move,
   swap or skip, days and sessions from your plan horizon, and optional words of your own.

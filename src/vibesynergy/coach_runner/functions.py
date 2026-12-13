@@ -783,7 +783,69 @@ SESSION = Function(
     reasons=_session_reasons,
 )
 
-FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION)}
+ACTIVITY_FEELS = {
+    "easy": "Easy",
+    "as_planned": "As planned",
+    "hard": "Hard",
+    "too_hard": "Too hard",
+}
+
+
+def activity_form(rt, today: date) -> dict[str, Any]:
+    from vibesynergy.query import views
+
+    return {
+        "options": {
+            "activity_id": [
+                {"value": a["group_id"], "name": a["name"] or a["sport"], "date": a["local_date"]}
+                for a in views.feedback_activities(rt.engine, today)
+            ],
+            "feel": [{"value": key, "label": label} for key, label in ACTIVITY_FEELS.items()],
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def activity_describe(answers, form) -> str:
+    parts = []
+    activity = _option(form, "activity_id", answers.get("activity_id"))
+    if activity:
+        parts.append(
+            f"activiteit: {activity['name']} op {activity['date']} (id {activity['value']})"
+        )
+    if answers.get("feel"):
+        parts.append(f"inspanning: {ACTIVITY_FEELS[answers['feel']]}")
+    if answers.get("observation"):
+        parts.append(f"opmerking van de atleet: {answers['observation']}")
+    return "; ".join(parts)
+
+
+ACTIVITY = Function(
+    id="activity",
+    title="Feedback on an activity",
+    goal="Eén uitgevoerde activiteit nabespreken en zo nodig de komende trainingen aanpassen.",
+    prompt="activity-chat",
+    fields=(
+        Field("activity_id", "one", "Which activity?", "Choose a completed activity."),
+        Field("feel", "one", "How did it feel?", "Choose what fits your effort."),
+        Field(
+            "observation",
+            "text",
+            "Anything that hurt or stood out?",
+            "Optional: describe it in your own words.",
+        ),
+        Field("request", "text", "Anything to add?", "What would you like to discuss?"),
+    ),
+    form=activity_form,
+    describe=activity_describe,
+    context=("activity", "plan_match", "fitness", "recovery", "safety", "plan_horizon"),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Talk about this activity.",
+)
+
+FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY)}
 
 
 class FormError(ValueError):
@@ -951,6 +1013,8 @@ def clean_answers(
             out[f.id] = kept
         elif str(raw) in values:
             out[f.id] = str(raw)
+        elif f.id == "activity_id":
+            raise FormError("Choose a completed activity.")
     for f in fn.fields:
         for key, value in f.when:
             if key in out and out[key] != value:
