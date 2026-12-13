@@ -200,7 +200,7 @@ Details: [SOURCES.md](SOURCES.md).
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
   judge: "done, not checked".
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint or an illness, that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card

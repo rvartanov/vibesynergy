@@ -5356,5 +5356,22 @@
  "your heart rate and the plan": "je hartslag en het plan",
  "your heart rate and the session length": "je hartslag en de duur van de sessie",
  "Suggested: {value} · {label}, from {why}. Tap to confirm.": "Voorstel: {value} · {label}, op basis van {why}. Tik om te bevestigen.",
- "After a session, RPE and Feel are chips you tap, not a list of ten. When your watch gave no value, VibeSynergy suggests one from your heart rate, the length of the session and the plan; a suggestion is marked with a star and only counts once you tap it.": "Na een sessie zijn RPE en Gevoel knoppen om aan te tikken, geen lijst van tien. Heeft je horloge geen waarde gegeven, dan stelt VibeSynergy er een voor op basis van je hartslag, de duur van de sessie en het plan; een voorstel heeft een ster en telt pas mee als je erop tikt."
+ "After a session, RPE and Feel are chips you tap, not a list of ten. When your watch gave no value, VibeSynergy suggests one from your heart rate, the length of the session and the plan; a suggestion is marked with a star and only counts once you tap it.": "Na een sessie zijn RPE en Gevoel knoppen om aan te tikken, geen lijst van tien. Heeft je horloge geen waarde gegeven, dan stelt VibeSynergy er een voor op basis van je hartslag, de duur van de sessie en het plan; een voorstel heeft een ster en telt pas mee als je erop tikt.",
+ "Say what happened": "Zeg wat er gebeurd is",
+ "e.g. Left calf stiff after the run, or: late flight, slept badly": "bijv. Linkerkuit stijf na het lopen, of: late vlucht, slecht geslapen",
+ "Check and save": "Controleer en bewaar",
+ "What is this?": "Wat is dit?",
+ "No tags.": "Geen labels.",
+ "Filled in by your AI coach": "Ingevuld door je AI-coach",
+ "The AI coach is reading it…": "De AI-coach leest het…",
+ "The AI coach reached its monthly limit. Fill it in yourself.": "De AI-coach heeft zijn maandlimiet bereikt. Vul het zelf in.",
+ "The AI coach could not read it. Fill it in yourself.": "De AI-coach kon het niet lezen. Vul het zelf in.",
+ "The AI coach filled in {n}. Check it, then save.": "De AI-coach heeft {n} ingevuld. Controleer het en bewaar.",
+ "Nothing to fill in. Check it, then save.": "Niets in te vullen. Controleer het en bewaar.",
+ "No AI coach is set up, so nothing is filled in. You can still save it.": "Er is geen AI-coach ingesteld, dus er wordt niets ingevuld. Je kunt het wel bewaren.",
+ "Undo tags": "Labels ongedaan maken",
+ "Tags removed.": "Labels verwijderd.",
+ "Choose how much it hurts (0–10).": "Kies hoeveel pijn het doet (0–10).",
+ "Choose what kind of ill.": "Kies wat voor ziekte.",
+ "On Today you now say what happened in one box, with chips for \"I'm ill\" and \"Something hurts\": your AI coach drafts a note with tags or a complaint for you to check and save with one tap. Without an AI coach you fill in the fields yourself.": "Op Vandaag zeg je nu in één vak wat er gebeurd is, met knoppen voor \"Ik ben ziek\" en \"Er doet iets pijn\": je AI-coach maakt een notitie met labels of een klacht om te controleren en met één tik te bewaren. Zonder AI-coach vul je de velden zelf in."
 }
