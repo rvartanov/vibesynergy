@@ -136,7 +136,7 @@ export function sendMissingHtml(targets) {
     : t("Off. Nothing is sent until you switch it on.");
   const hint = blocked
     ? t("Connect Garmin first.")
-    : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is not sent.");
+    : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is only sent when you tick the box below.");
   const items = (garmin.items || []).map(ledgerItem).join("");
   const warn = garmin.failure
     ? ` <span class="warn-icon" role="img" aria-label="${esc(t("Last upload failed"))}">⚠</span>`
@@ -148,6 +148,8 @@ export function sendMissingHtml(targets) {
     <h3 class="settings-subhead">${t("Send missing activities")}</h3>
     <label class="check"><input type="checkbox" name="sync_target" value="garmin" data-autosave-skip aria-describedby="send-garmin-hint"${garmin.on ? " checked" : ""}${blocked ? " disabled" : ""}> ${t("Send activities that are missing on Garmin")}</label>
     <p class="sub" id="send-garmin-hint">${esc(hint)}</p>
+    <label class="check"><input type="checkbox" name="sync_target_strava" value="garmin" data-autosave-skip aria-describedby="send-strava-hint"${garmin.strava ? " checked" : ""}${blocked || !garmin.on ? " disabled" : ""}> ${t("Also send activities that are only on Strava")}</label>
+    <p class="sub" id="send-strava-hint">${esc(t("VibeSynergy builds a file from what Strava gives (route, heart rate, power, cadence, altitude) and sends it two hours after the activity ends. An activity without that data, entered by hand, becomes a manual activity on Garmin with its time, distance and duration. Strava's API terms limit passing its data on to other services; if Strava objects, it can stop VibeSynergy's access to Strava. Off by default."))}</p>
     <details><summary>${t("Details")}${warn} ${summarySpan(line)}</summary>
       ${failure}${items ? `<ul class="ledger-list">${items}</ul>` : `<p class="sub">${t("Nothing sent yet")}</p>`}
     </details>

@@ -638,9 +638,17 @@ activity VibeSynergy reads from a source other than Garmin is uploaded to Garmin
 sources are the intervals.icu activities in the raw archive (the original file is read from
 `GET /activity/{id}/file`, read only, gunzipped), imported files (the stored FIT, TCX or GPX
 file) and Strava. Strava's API gives streams, not the original file, and Strava's API
-agreement limits passing Strava data on, so an activity only on Strava is not sent: its ledger
-state is `no_file` and the list says so. The same activity from two sources is sent once, from
-the copy that has the file. Only activities that start after the switch went on (`since` in
+agreement limits passing Strava data on, so by default an activity only on Strava is not sent:
+its ledger state is `no_file` and the list says so. With the target's `strava` flag on as well
+(the box "Also send activities that are only on Strava", off by default; the athlete takes the
+risk of Strava's terms), VibeSynergy builds a FIT file from the activity's summary and stored
+streams (`fit/encode.py`: file_id with manufacturer "development", records, one lap, the
+session and the activity) and uploads that. An activity without streams (entered by hand on
+Strava) becomes a private manual activity on Garmin with its type, name, local start,
+duration and distance. A Strava activity waits two hours after its end first, so a copy that
+reaches Garmin by itself is there to match; the audit line says `built: strava_streams` or
+`strava_summary`. The same activity from two sources is sent once: the copy with the original
+file first, then a Strava copy VibeSynergy can build a file for, then a copy without a file. Only activities that start after the switch went on (`since` in
 the preference) are sent; there is no backfill. An activity Garmin already has (start within
 2 minutes and duration within 2 percent, or a Garmin activity sharing at least 80 percent of
 the longer one's time, such as a bike computer that recorded the same session; checked on the

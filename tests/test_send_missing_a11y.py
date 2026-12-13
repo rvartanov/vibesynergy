@@ -43,7 +43,7 @@ def _ledger(runtime) -> None:
 
 def test_the_send_missing_part_at_phone_width(runtime, monkeypatch):
     chrome = require_browser()
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 
     prefs.save(runtime.settings.data_dir, {"language": "en"})
     garmin_rides.set_enabled(runtime.settings.data_dir, True, WHEN)
@@ -89,6 +89,18 @@ def test_the_send_missing_part_at_phone_width(runtime, monkeypatch):
         page.keyboard.press("Space")
         part.get_by_text("Saved.").wait_for()
         assert not garmin_rides.enabled(runtime.settings.data_dir)
+        # Strava-only activities: a second box, usable only with the switch on.
+        strava = part.get_by_label("Also send activities that are only on Strava")
+        assert strava.is_disabled() and not strava.is_checked()
+        switch.focus()
+        page.keyboard.press("Space")
+        part.get_by_text("Saved. Only activities from now on are sent.").wait_for()
+        assert strava.is_enabled()
+        strava.focus()
+        page.keyboard.press("Space")
+        status = part.locator("[data-send-missing-status]")
+        expect(status).to_have_text("Saved.")
+        assert garmin_rides.strava_enabled(runtime.settings.data_dir)
         part.locator("[data-ride-remove]").click()
         part.get_by_text("Removed from Garmin.").wait_for()
         assert removed == ["r1"]

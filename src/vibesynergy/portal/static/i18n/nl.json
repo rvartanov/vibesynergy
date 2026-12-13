@@ -1888,7 +1888,7 @@
  "Send activities that are missing on Garmin": "Stuur activiteiten die op Garmin ontbreken",
  "since {date} · {sent} sent · {skipped} skipped": "sinds {date} · {sent} verstuurd · {skipped} overgeslagen",
  "Off. Nothing is sent until you switch it on.": "Uit. Er wordt niets verstuurd tot je het aanzet.",
- "From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is not sent.": "Vanaf het moment dat je dit aanzet gaat elke nieuwe activiteit van je andere diensten die Garmin nog niet heeft één keer naar Garmin, zodat de trainingsbelasting en het herstel daar compleet zijn. Strava geeft het originele bestand niet af, dus een activiteit die alleen op Strava staat wordt niet verstuurd.",
+ "From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is only sent when you tick the box below.": "Vanaf het moment dat je dit aanzet gaat elke nieuwe activiteit van je andere diensten die Garmin nog niet heeft één keer naar Garmin, zodat de trainingsbelasting en het herstel daar compleet zijn. Strava geeft het originele bestand niet af, dus een activiteit die alleen op Strava staat gaat alleen mee als je het vakje hieronder aanvinkt.",
  "Sent, not yet seen on Garmin": "Verstuurd, nog niet op Garmin gezien",
  "Garmin already has it": "Staat al op Garmin",
  "No original file": "Geen oorspronkelijk bestand",
@@ -5398,5 +5398,7 @@
  "No plan for this week.": "Geen plan voor deze week.",
  "Plan against done per week, and how every week went.": "Plan tegenover gedaan per week, en hoe elke week ging.",
  "Plan against done this week": "Plan tegenover gedaan deze week",
- "{n} missed": "{n} gemist"
+ "{n} missed": "{n} gemist",
+ "Also send activities that are only on Strava": "Ook activiteiten sturen die alleen op Strava staan",
+ "VibeSynergy builds a file from what Strava gives (route, heart rate, power, cadence, altitude) and sends it two hours after the activity ends. An activity without that data, entered by hand, becomes a manual activity on Garmin with its time, distance and duration. Strava's API terms limit passing its data on to other services; if Strava objects, it can stop VibeSynergy's access to Strava. Off by default.": "VibeSynergy maakt een bestand van wat Strava geeft (route, hartslag, vermogen, cadans, hoogte) en stuurt het twee uur na het einde van de activiteit. Een activiteit zonder die gegevens, met de hand ingevoerd, wordt op Garmin een handmatige activiteit met tijd, afstand en duur. De API-voorwaarden van Strava beperken het doorgeven van Strava-gegevens aan andere diensten; als Strava bezwaar maakt, kan het de toegang van VibeSynergy tot Strava stoppen. Staat standaard uit."
 }

@@ -133,8 +133,9 @@ SYNC_TARGETS = ("garmin",)
 
 
 def _sync_targets(value: Any) -> dict[str, Any]:
-    """{target: {"on": bool, "since": time}}: send an activity a service is missing there
-    (#559). ``since`` is when the switch went on; only activities after it are sent."""
+    """{target: {"on": bool, "since": time, "strava": bool}}: send an activity a service is
+    missing there (#559). ``since`` is when the switch went on; only activities after it are
+    sent. ``strava``: also Strava-only activities, built into a file."""
     if not isinstance(value, dict):
         raise ValueError("sync_targets: an object")
     out: dict[str, Any] = {}
@@ -144,6 +145,8 @@ def _sync_targets(value: Any) -> dict[str, Any]:
         clean: dict[str, Any] = {"on": _bool(entry.get("on", False), "sync_targets.on")}
         if entry.get("since") is not None:
             clean["since"] = _iso_time(entry["since"], "sync_targets.since")
+        if entry.get("strava") is not None:
+            clean["strava"] = _bool(entry["strava"], "sync_targets.strava")
         out[target] = clean
     return out
 

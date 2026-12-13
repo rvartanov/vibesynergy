@@ -98,8 +98,11 @@ Details: [SOURCES.md](SOURCES.md).
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
   training status are complete. Only activities after the switch went on are sent. Garmin
   already having it (also when a bike computer recorded the same session and started earlier
-  or stopped later) means skipped; an activity only on Strava has no original file and is
-  shown as such. The list behind the switch has "Remove from Garmin" to undo one upload
+  or stopped later) means skipped. An activity only on Strava has no original file and is
+  shown as such, unless you also tick "Also send activities that are only on Strava" (off by
+  default; Strava's API terms limit passing its data on): then VibeSynergy builds a file from
+  Strava's data two hours after the activity ends, or a manual activity on Garmin when there is
+  no recorded data. The list behind the switch has "Remove from Garmin" to undo one upload
   (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
