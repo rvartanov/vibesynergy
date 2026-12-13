@@ -92,6 +92,9 @@ def test_diary_and_day_shares_gate_their_apis(public) -> None:
     diary_code, _ = share.create(rt.engine, "Diary reader", ["diary"])
     diary_base = f"/vibesynergy/share/{diary_code}"
     assert client.get(f"{diary_base}/api/diary").status_code == 200
+    # The day's health numbers (HRV, resting heart rate, sleep, form) stay out of a
+    # diary-only link; a link that also shows the metrics gets them.
+    assert client.get(f"{diary_base}/api/diary").json()["data"]["days"] == {}
     assert client.get(f"{diary_base}/api/today").status_code == 403
     assert client.get(f"{diary_base}/api/day", params={"date": "2026-09-01"}).status_code == 403
 

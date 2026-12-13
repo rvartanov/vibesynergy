@@ -142,6 +142,7 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/diary")
     def diary(
+        http: Request,
         period: str = "last_28d",
         start: str | None = None,
         end: str | None = None,
@@ -165,6 +166,7 @@ def register(kit: PortalKit) -> None:
             return envelope(
                 {
                     **found,
+                    "days": {},
                     "events": [],
                     "injuries": [],
                     "load": {"columns": [], "rows": []},
@@ -189,8 +191,25 @@ def register(kit: PortalKit) -> None:
             max_points=10_000,
         )
         events = views.activities(engine, span, sort="date", limit=5000)["activities"]
+        from vibesynergy.query import diary_days
+
+        # The day's health numbers only for whoever may see them anyway: the athlete, or a
+        # share link that also shows the metrics (a diary-only link gets none).
+        link = http.scope.get("vibesynergy_share")
+        days = (
+            diary_days.day_numbers(
+                engine,
+                span,
+                athlete=getattr(settings, "athlete", None),
+                raw=getattr(rt, "raw", None),
+                parquet=getattr(rt, "parquet", None),
+            )
+            if link is None or link.allows("GET", "/series")
+            else {}
+        )
         return envelope(
             {
+                "days": days,
                 "notes": journal.notes(engine, span),
                 "checkins": journal.checkins(engine, span),
                 "events": events,
