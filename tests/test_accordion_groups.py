@@ -28,6 +28,7 @@ UNGROUPED = {
     "daily_review.js": 1,  # one coach note per card
     "form_block.js": 1,
     "group_training.js": 1,
+    "pages/activities.js": 1,  # "Period and order" on a phone (#463)
     "pages/coach.js": 2,  # coach note per message; the archive of earlier messages
     "pages/dashboard.js": 2,  # "Other measurements"; the parts of one multisport activity
     "pages/metrics.js": 1,
