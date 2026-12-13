@@ -452,7 +452,7 @@ a.week-day:hover { background: var(--wash); }
 .effort-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .effort-name { font-size: var(--type-secondary); color: var(--secondary); order: 0; }
 /* Name and note share the first line; the chips are one row (ten RPE chips fit at 320 px). */
-.effort-chips { display: flex; gap: var(--space-1); flex-basis: 100%; order: 3; }
+.effort-chips { display: flex; gap: 2px; flex-basis: 100%; order: 3; }
 .effort-chip { flex: 1 1 0; }
 .effort-field[data-effort-field=feel] .effort-chips { flex: 1 1 14em; }
 .effort-field[data-effort-field=feel] .effort-note { order: 4; flex-basis: 100%; }
@@ -462,7 +462,7 @@ a.week-day:hover { background: var(--wash); }
 /* A chip is a label around a native radio, so arrow keys and the group name come for free.
    Checked is a filled chip with a tick (not colour alone); suggested is a dashed edge with a
    small star, and its accessible name says "suggested". Targets are at least 36 px high (WCAG 2.5.8 asks 24). */
-.effort-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 36px; min-width: 28px; padding: 0 var(--space-1); text-align: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.effort-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-height: 36px; min-width: 24px; padding: 0; text-align: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .effort-chip:hover { border-color: var(--action); }
 .effort-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .effort-chip:has(input:checked) { background: var(--action); border-color: var(--action); color: var(--on-action); }
@@ -781,7 +781,7 @@ table.activities td { vertical-align: middle; }
 .inbox-list li.inbox-target { outline: 2px solid var(--action); outline-offset: 4px; border-radius: 4px; }
 
 /* Search */
-.search-form { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); max-width: var(--measure); }
+.search-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin-bottom: var(--space-3); max-width: var(--measure); }
 .search-row { display: flex; gap: var(--space-2); }
 .search-row input { flex: 1; min-width: 0; }
 .search-hits { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
