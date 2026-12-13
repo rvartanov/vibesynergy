@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import gear_cache, views
 from vibesynergy.query.units import presentation
@@ -261,6 +262,14 @@ def _read_activity_gear(engine: Engine) -> list[dict[str, Any]]:
     return sorted(seen.values(), key=lambda e: (-e["sessions"], e["ref"]))
 
 
+def _gear_distance(*kilometres: float) -> str:
+    loc = localisation.configured()
+    if loc is None:
+        return "-".join(f"{km:.0f}" for km in kilometres) + " km"
+    values = (localisation.distance_value(km * 1000, loc) for km in kilometres)
+    return "-".join(localisation.number(value, loc=loc) for value in values) + f" {loc.distance}"
+
+
 def gear(engine: Engine, raw: RawStore, today: date) -> dict[str, Any]:
     """Bikes and shoes from Strava with Strava's total distance, how much VibeSynergy saw them
     used (count, distance, last use), and shoe replacement warnings. Garmin's own gear
@@ -344,18 +353,21 @@ def gear(engine: Engine, raw: RawStore, today: date) -> dict[str, Any]:
         if entry["status"] == "active" and life:
             # Your own limit: a warning from 90% of it on.
             if km >= life:
-                entry["warning"] = f"{km:.0f} km: past your limit of {life:.0f} km"
+                entry["warning"] = (
+                    f"{_gear_distance(km)}: past your limit of {_gear_distance(life)}"
+                )
                 entry["warning_level"] = "past"
             elif km >= 0.9 * life:
-                entry["warning"] = f"{km:.0f} km: close to your limit of {life:.0f} km"
+                entry["warning"] = (
+                    f"{_gear_distance(km)}: close to your limit of {_gear_distance(life)}"
+                )
                 entry["warning_level"] = "near"
         elif kind == "shoes" and entry["status"] == "active" and km >= SHOE_REPLACE_KM[0]:
+            span = _gear_distance(*SHOE_REPLACE_KM)
             entry["warning"] = (
-                f"{km:.0f} km: past the usual {SHOE_REPLACE_KM[0]}-{SHOE_REPLACE_KM[1]} km for "
-                "running shoes"
+                f"{_gear_distance(km)}: past the usual {span} for running shoes"
                 if km >= SHOE_REPLACE_KM[1]
-                else f"{km:.0f} km: in the usual {SHOE_REPLACE_KM[0]}-{SHOE_REPLACE_KM[1]} km "
-                "replacement range"
+                else f"{_gear_distance(km)}: in the usual {span} replacement range"
             )
             entry["warning_level"] = "past" if km >= SHOE_REPLACE_KM[1] else "near"
         out.append(entry)

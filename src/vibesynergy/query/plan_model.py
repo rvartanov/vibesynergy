@@ -29,6 +29,7 @@ from typing import Any
 
 from sqlalchemy import Engine, and_, delete, func, insert, or_, select, update
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_conflict, sport_types, training_plan, workout_model
 from vibesynergy.query.plan import family
@@ -595,14 +596,16 @@ def _normalised(description: str | None) -> str:
     return workout_model.to_intervals(workout_model.parse_intervals(description))
 
 
-def session_text(row: dict[str, Any]) -> str:
+def session_text(row: dict[str, Any], *, display: bool = False) -> str:
     workout = row.get("workout") or {}
-    return workout_model.to_intervals(
+    loc = localisation.configured() if display and family(row.get("sport")) != "swim" else None
+    return workout_model.render_text(
         workout_model.Workout(
             steps=workout.get("steps") or [],
             intro=row.get("description") or "",
             garmin_block=workout.get("garmin_block") or "",
-        )
+        ),
+        loc,
     )
 
 
@@ -2351,7 +2354,7 @@ def export_rows(engine: Engine, plan_id: str | None = None) -> list[dict[str, An
                 "week_kind": w.get("kind") or "",
                 "sport": s["sport"] or "",
                 "name": s["name"] or "",
-                "workout": session_text(s),
+                "workout": session_text(s, display=True),
             }
         )
     rows.sort(key=lambda r: (r["date"], r["sport"] != "", r["name"]))

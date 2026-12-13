@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from vibesynergy.core import localisation
+
 _SECTIONS = {
     "warmup": "warmup",
     "warm up": "warmup",
@@ -197,7 +199,7 @@ def parse_intervals(description: str | None) -> Workout:
 _SECTION_HEAD = {"warmup": "Warmup", "work": "Main set", "cooldown": "Cooldown"}
 
 
-def _step_text(step: dict[str, Any]) -> str:
+def _step_text(step: dict[str, Any], loc: localisation.Localisation | None) -> str:
     parts: list[str] = ["-"]
     if step.get("until_lap"):
         parts.append("Press lap")
@@ -205,7 +207,10 @@ def _step_text(step: dict[str, Any]) -> str:
         parts.append(step["cue"])
     if "distance_m" in step:
         d = step["distance_m"]
-        parts.append(f"{d / 1000:g}km" if d >= 1000 and d % 1000 else f"{int(d)}mtr")
+        if loc is not None:
+            parts.append(localisation.distance(d, loc, digits=2))
+        else:
+            parts.append(f"{d / 1000:g}km" if d >= 1000 and d % 1000 else f"{int(d)}mtr")
     else:
         s = int(step.get("duration_s") or 0)
         h, m, sec = s // 3600, s % 3600 // 60, s % 60
@@ -288,6 +293,11 @@ def planned_totals(
 
 def to_intervals(workout: Workout) -> str:
     """intervals.icu text for the workout: intro, sections, repeats, then the [garmin] block."""
+    return render_text(workout)
+
+
+def render_text(workout: Workout, loc: localisation.Localisation | None = None) -> str:
+    """Render the steps with display distances when requested by an offline export."""
     out: list[str] = []
     if workout.intro:
         out += [workout.intro, ""]
@@ -304,10 +314,10 @@ def to_intervals(workout: Workout) -> str:
             if out and out[-1] not in ("", _SECTION_HEAD.get(section or "", "")):
                 out.append("")
             out.append(f"{step['times']}x")
-            out += [_step_text(s) for s in step["steps"]]
+            out += [_step_text(s, loc) for s in step["steps"]]
             out.append("")
         else:
-            out.append(_step_text(step))
+            out.append(_step_text(step, loc))
     text = "\n".join(out).strip()
     if workout.garmin_block:
         text = f"{text}\n\n{workout.garmin_block}" if text else workout.garmin_block

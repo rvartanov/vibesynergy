@@ -34,6 +34,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core import localisation
 from vibesynergy.store.schema import activity_lap
 
 POOL_M = 25.0  # one length: a lap may be off by this much
@@ -84,6 +85,8 @@ def size_text(step: dict[str, Any]) -> str:
 def _metres(value: float, *, swim: bool) -> str:
     if swim:
         return f"{round(value):d}"
+    if loc := localisation.configured():
+        return localisation.distance(value, loc, digits=2)
     if value >= 1000:
         return f"{round(value / 1000, 1):g} km"
     return f"{round(value):d} m"

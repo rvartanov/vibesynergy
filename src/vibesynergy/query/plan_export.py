@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape
 
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core import localisation
 from vibesynergy.core.user_datetime import format_user_date, format_user_short_day
 
 HEADERS = {
@@ -51,6 +52,8 @@ def _col(i: int) -> str:
 def _pace(seconds: Any, per: str) -> str:
     if not isinstance(seconds, int | float):
         return ""
+    if per == "/km":
+        return localisation.threshold_pace(seconds)
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}{per}"
 
 

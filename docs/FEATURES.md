@@ -1760,7 +1760,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   zone sit under the same heading. Region and parts save at once and apply on every device;
   Body charts, race predictions, calendar summaries and gear totals follow these display
   choices too. Enter distances, elevation, weights and running pace in your chosen units.
-  Fixed race names (such as 5 km) keep their event distance.
+  The AI coach's training summaries, race descriptions on intervals.icu and
+  offline plan exports use your distance unit. Running threshold paces in the exports and
+  coach booklet use the same unit. Gear warnings use your distance unit, and strength load
+  explanations use your weight unit. Swim sets keep their pool distances. Fixed race names
+  (such as 5 km) keep their event distance.
   Values stay stored in metric, ISO and UTC. An older `[user] units = "imperial"` counts as
   the United States, and a `[user] temperature` or `wind` that differs from the region is
   kept as a custom part. The AI coach's context names the parts, so it writes in them.

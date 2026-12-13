@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy import Engine
 
+from vibesynergy.core import localisation
 from vibesynergy.i18n import translator
 
 _UNITS = {"W": "W", "bpm": "bpm"}
@@ -36,7 +37,7 @@ VALUES_NOTE = "The workouts use these values; after a test they change."
 
 def _value(value: float, unit: str | None) -> str:
     if unit == "s/km":
-        return f"{int(value) // 60}:{int(value) % 60:02d} /km"
+        return localisation.threshold_pace(value).replace("/", " /")
     if unit == "s/100m":
         return f"{int(value) // 60}:{int(value) % 60:02d} /100 m"
     return f"{value:.0f} {_UNITS.get(unit or '', unit or '')}".strip()

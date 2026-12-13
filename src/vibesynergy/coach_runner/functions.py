@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from vibesynergy.core import localisation
+
 TEXT_LIMIT = 1000  # the free-text field of a form
 
 
@@ -457,7 +459,13 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
         if race.get("sport"):
             facts.append(f"sport {race['sport']}")
         if race.get("distance_km"):
-            facts.append(f"afstand {race['distance_km']} km")
+            km = race["distance_km"]
+            shown = (
+                localisation.distance(km * 1000, loc, digits=2)
+                if (loc := localisation.configured())
+                else f"{km} km"
+            )
+            facts.append(f"afstand {shown}")
         if race.get("goal_time"):
             facts.append(f"doeltijd {race['goal_time']}")
         if race.get("sports"):

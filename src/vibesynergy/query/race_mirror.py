@@ -31,6 +31,7 @@ from typing import Any
 
 from sqlalchemy import Engine, delete, insert, select, update
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import item_sports
@@ -52,7 +53,9 @@ def _link_key(race_id: str) -> str:
     return f"race:{race_id}"
 
 
-def _km(metres: float) -> str:
+def _distance(metres: float) -> str:
+    if loc := localisation.configured():
+        return localisation.distance(metres, loc, digits=2)
     value = round(metres / 1000, 3)
     return f"{value:g} km"
 
@@ -61,7 +64,7 @@ def description(r: dict[str, Any], tr: Translator = ENGLISH) -> str:
     """The copy's text: the facts VibeSynergy holds, one per line, then the notes."""
     lines = []
     if r.get("distance_m"):
-        lines.append(tr("Distance: {value}", value=_km(float(r["distance_m"]))))
+        lines.append(tr("Distance: {value}", value=_distance(float(r["distance_m"]))))
     if r.get("start_time"):
         lines.append(tr("Start: {time}", time=r["start_time"]))
     if r.get("goal_time"):
