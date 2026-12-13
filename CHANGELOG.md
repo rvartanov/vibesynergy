@@ -14,6 +14,7 @@ The short "What changed" the portal shows after an update is in
 - A session that a plan change took out now links to that change, where you see why and can undo it (#557).
 - More portal distances, paces, weights and temperatures now follow your Localisation choice, including body charts, race predictions and calendar summaries (#436).
 - RPE and Feel after a session are chips you tap instead of two selects. Without a value from your watch, a chip is suggested from your heart rate zones, the length of the session and the plan it completed (marked with a star and an accessible name); it is saved only when you tap it, and Clear brings the watch value back (#463).
+- Training → Zones & thresholds: a maximum heart rate the data shows (the highest of the last 12 months, from at least three sessions, only when it is above your plan's value) comes with "Use this": one tap sets it, the history logs it and Undo brings back the value it replaced. About you offers "from your data" heart rates the same way. What Garmin and intervals.icu hold is behind one line, "Differs from your watch", instead of two extra columns (#463).
 
 ## Unreleased
 

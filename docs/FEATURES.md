@@ -389,9 +389,15 @@ Details: [SOURCES.md](SOURCES.md).
   or press "Set your plan in …". Garmin gets per sport LTHR, max HR and heart rate zones,
   FTP, CSS and, for running, the lactate threshold in your profile (heart rate and pace).
   Right after a push VibeSynergy stores what Garmin then holds, so the comparison is
-  current at once. Where a platform differs, "Not the same everywhere" names each
-  difference once with both values (the platform's and your plan's); a push that a
-  platform partly kept names the part it kept (#320).
+  current at once. Where a platform differs, one line on the sport tile says so ("Differs
+  from your watch"); behind it each difference is named once with both values (the platform's
+  and your plan's) next to the values side by side; a push that a platform partly kept names
+  the part it kept (#320). The data can offer a value, marked "from your data" with a "Use
+  this" tap: a maximum heart rate (the highest of the last 12 months, from at least three
+  sessions, only when it is above the plan's value) per sport, and the maximum and resting
+  heart rate under About you. Using one applies at once, shows in the history and has Undo,
+  which brings back the value it replaced; with too little data the tile says so. Thresholds
+  that need a test (FTP, LTHR, pace) are never derived this way; they come as proposals.
 - **Running power** (#327): a run test with running power also proposes a running power
   threshold, from the same part of the test as the threshold pace, with the share and the
   power zones the training method in the knowledge base gives (none without them). Running

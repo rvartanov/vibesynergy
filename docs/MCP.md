@@ -197,7 +197,8 @@ favicon of the connector's site instead, is up to the app.
   max HR, Coggan power from FTP, Friel run-pace and CSS swim-pace zones), what Garmin (latest
   synced zone settings) and intervals.icu (live sport settings) hold now, `mismatches`
   (platform value vs plan value; also `hr_zones`), measured references (60-day resting HR,
-  Garmin HRV band, VO2max) and open `proposals`. `vibesynergy_athlete` `thresholds.by_sport`
+  Garmin HRV band, VO2max), per sport `derived` (a max HR the data shows, for the portal's "Use
+  this"; not a proposal) and open `proposals`. `vibesynergy_athlete` `thresholds.by_sport`
   lists the same confirmed values. Workout generation reads confirmed rows only
   (`workout_generation_thresholds`); proposed values never count until the athlete takes
   them over. After a test or race the coach calls `vibesynergy_coach_threshold_propose` with

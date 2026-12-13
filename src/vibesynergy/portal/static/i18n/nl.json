@@ -1942,7 +1942,6 @@
  "not available": "niet mogelijk",
  "differs": "wijkt af",
  "{platform} has {metric} {have}, your plan {want}": "{platform} heeft {metric} {have}, je plan {want}",
- "Not the same everywhere": "Niet overal gelijk",
  "Set your plan in {platform}": "Zet je plan in {platform}",
  "Change a value": "Waarde wijzigen",
  "New value": "Nieuwe waarde",
@@ -5373,5 +5372,19 @@
  "Tags removed.": "Labels verwijderd.",
  "Choose how much it hurts (0–10).": "Kies hoeveel pijn het doet (0–10).",
  "Choose what kind of ill.": "Kies wat voor ziekte.",
- "On Today you now say what happened in one box, with chips for \"I'm ill\" and \"Something hurts\": your AI coach drafts a note with tags or a complaint for you to check and save with one tap. Without an AI coach you fill in the fields yourself.": "Op Vandaag zeg je nu in één vak wat er gebeurd is, met knoppen voor \"Ik ben ziek\" en \"Er doet iets pijn\": je AI-coach maakt een notitie met labels of een klacht om te controleren en met één tik te bewaren. Zonder AI-coach vul je de velden zelf in."
+ "On Today you now say what happened in one box, with chips for \"I'm ill\" and \"Something hurts\": your AI coach drafts a note with tags or a complaint for you to check and save with one tap. Without an AI coach you fill in the fields yourself.": "Op Vandaag zeg je nu in één vak wat er gebeurd is, met knoppen voor \"Ik ben ziek\" en \"Er doet iets pijn\": je AI-coach maakt een notitie met labels of een klacht om te controleren en met één tik te bewaren. Zonder AI-coach vul je de velden zelf in.",
+ "Use this": "Gebruik dit",
+ "Use this: {metric} {value}": "Gebruik dit: {metric} {value}",
+ "Differs from your watch": "Wijkt af van je horloge",
+ "Differs from {platform}": "Wijkt af van {platform}",
+ "Differs from your watch and intervals.icu": "Wijkt af van je horloge en intervals.icu",
+ "Compare with your watch and intervals.icu": "Vergelijk met je horloge en intervals.icu",
+ "What your watch and intervals.icu hold for {sport}": "Wat je horloge en intervals.icu hebben voor {sport}",
+ "Not enough heart rate data yet to suggest a value for {metric}.": "Nog te weinig hartslaggegevens om een waarde voor {metric} voor te stellen.",
+ "from your data: the highest in the last 12 months, {date}": "uit je data: de hoogste van de afgelopen 12 maanden, {date}",
+ "from your data: {value} bpm": "uit je data: {value} slagen/min",
+ "{metric} is now {value}.": "{metric} is nu {value}.",
+ "Back to {value} for {metric}.": "Terug naar {value} voor {metric}.",
+ "{metric} is no longer set.": "{metric} is niet meer ingesteld.",
+ "Zones & thresholds now offer what your data shows with one tap: \"Use this\" for a maximum heart rate (the highest of the last 12 months) and for the heart rates under About you, with Undo. What Garmin and intervals.icu hold sits behind one line, \"Differs from your watch\".": "Zones & drempels bieden wat je data laat zien met één tik: \"Gebruik dit\" voor een maximale hartslag (de hoogste van de afgelopen 12 maanden) en voor de hartslagen bij Over jou, met Ongedaan maken. Wat Garmin en intervals.icu hebben staat achter één regel, \"Wijkt af van je horloge\"."
 }
