@@ -493,8 +493,19 @@ a.week-day:hover { background: var(--wash); }
 .zones-proposal-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
 .zones-proposal-list > li { border-bottom: 1px solid var(--line); padding-bottom: var(--space-3); }
 .zones-proposal-list p { margin: 0 0 var(--space-1); }
-.zones-mismatch ul, .zones-mismatch p { margin: 0 0 var(--space-1); }
-.zones-mismatch { color: var(--ink); }
+.zones-mismatch { color: var(--ink); list-style: disc; padding-left: var(--space-5); margin: var(--space-2) 0 var(--space-1); }
+/* A value from your data with one tap to use it (#463): a quiet star, named for screen readers. */
+.zones-derived { list-style: none; padding: 0; margin: 0 0 var(--space-2); display: grid; gap: var(--space-2); }
+.zones-derived li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.zones-derived-text { flex: 1 1 14em; min-width: 0; }
+.zones-derived-text .sub { display: block; }
+.zones-derived-mark { color: var(--secondary); font-size: 0.8em; margin-right: var(--space-1); }
+.zones-applied { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* The one line for what the watch and intervals.icu hold; the values are behind it. */
+.zones-compare { margin: 0 0 var(--space-2); }
+.zones-compare > summary { cursor: pointer; min-height: var(--control); display: flex; align-items: center; }
+.athlete-derived { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; }
+.athlete-derived[hidden], [data-athlete-undo-line][hidden] { display: none; }
 .zones-history, .zones-measured, .zones-notes { margin-top: var(--space-3); }
 .zones-history > summary { cursor: pointer; font-weight: 600; min-height: var(--control); display: flex; align-items: center; }
 .zones-history ul { padding-left: var(--space-5); }

@@ -1724,6 +1724,14 @@ ITEMS: tuple[Item, ...] = (
         "Publishing and sync, for every activity from your other services after you "
         "switch it on.",
     ),
+    Item(
+        "463-zones-use-this",
+        "you",
+        'Zones & thresholds now offer what your data shows with one tap: "Use this" for a '
+        "maximum heart rate (the highest of the last 12 months) and for the heart rates under "
+        "About you, with Undo. What Garmin and intervals.icu hold sits behind one line, "
+        '"Differs from your watch".',
+    ),
 )
 
 VERSION = RELEASES[0].version
