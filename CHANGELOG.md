@@ -74,6 +74,7 @@ The short "What changed" the portal shows after an update is in
 - Shipped knowledge-base articles are now read-only (the AI coach and MCP can no longer rewrite them); instead you or your AI coach add a note to an article, with author, date, undo and comments, and the AI coach reads an article together with its notes. Short private supplements became notes; long ones stay your own articles that link to the shipped one (part of #331).
 - The knowledge base has its own section under More: Methods, Workouts, Articles, Rules, Sources and Changes in one tab row, a search over all of it above the tabs, quiet icons for your own (custom) articles and for articles with notes, and archived articles behind "Show archived". Coach → Working method and Coach → Knowledge moved there (old links still work); Coach keeps its prompts as Coach → Coach prompts (part of #331).
 - In the knowledge base you add notes to any article (change or remove them, with Undo) and write your own custom articles in Methods, Workouts and Articles, or ask your AI coach to draft one; shipped articles stay read-only. A private article may now stand on its own, without naming a shipped article it adds to (part of #331).
+- Plan → Calendar · Week on a phone: the first day is in the first screen. The status is one short line, and plan against done and the icon key are one closed row below the days (#463).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
