@@ -1,11 +1,11 @@
 // Discuss the completed activity in the main coach chat.
-import { esc } from "./format.js";
+import { coachTalkHtml } from "./coach_talk.js";
 import { t } from "./i18n.js";
 
 export function activityTalkButtonHtml(activity, meta) {
-  if (meta.share || !meta.coach_chat || activity.subject_id !== 1 || activity.kind === "coaching"
+  if (meta.share || activity.subject_id !== 1 || activity.kind === "coaching"
       || !activity.group_id || activity.local_date > meta.today) return "";
-  return `<button class="linkish" type="button" data-activity-talk>${esc(t("Talk it over with your AI coach"))}</button>`;
+  return coachTalkHtml(meta, t("Talk it over with your AI coach"), "data-activity-talk");
 }
 
 export function activityChatRequest(activity) {

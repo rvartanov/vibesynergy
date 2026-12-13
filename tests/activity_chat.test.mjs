@@ -14,7 +14,9 @@ test("only own completed workouts in the private portal with chat set up have a 
   for (const change of [{ subject_id: 2 }, { kind: "coaching" }, { group_id: "" }, { local_date: "2030-03-05" }]) {
     assert.equal(activityTalkButtonHtml({ ...activity, ...change }, meta), "");
   }
-  for (const change of [{ share: {} }, { coach_chat: false }]) {
-    assert.equal(activityTalkButtonHtml(activity, { ...meta, ...change }), "");
-  }
+  assert.equal(activityTalkButtonHtml(activity, { ...meta, share: {} }), "");
+  // Without a working coach the button stays, greyed, with the way to set it up.
+  const off = activityTalkButtonHtml(activity, { ...meta, coach_chat: false });
+  assert.match(off, /aria-disabled="true"/);
+  assert.doesNotMatch(off, /data-activity-talk/);
 });

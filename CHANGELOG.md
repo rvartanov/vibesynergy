@@ -69,6 +69,7 @@ The short "What changed" the portal shows after an update is in
 - Talk over a diary note with your AI coach: advice on what it means for training and, if you want, a visible adjustment of the coming days with Undo (#382).
 - Typed distances, weights and heights follow your Localisation settings (#436).
 - Your AI coach, race descriptions and offline plans show distances and running paces in your chosen units (#436).
+- Without a working AI coach, the buttons that open the chat (feedback on an activity, review the week, plan a threshold test) now stay visible but greyed, with the reason and a link to Settings → AI coach, instead of disappearing. On the plan builder the button then reads "Make a draft plan" and says it makes a draft (part of #382).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

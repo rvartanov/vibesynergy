@@ -637,12 +637,14 @@ export async function mountRequest(host, id = "plan") {
   if (!host.isConnected) return;
   const title = t(data.function.title);
   const answers = { ...data.prefill };
+  // Without an AI coach the one button makes the builder's draft; it says so, and says the draft is one.
   const coachless = data.state
     ? `<p class="sub" data-fn-coachless>${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
+      ${esc(t("This makes a draft from your choices; your AI coach fine-tunes it."))}
       <a href="${esc(data.settings_link)}">${esc(data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"))}</a></p>`
     : "";
   host.innerHTML = `${formHtml(data, answers, { prefix: "req" })}
-    <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(title)}</button></p>
+    <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(data.state ? t("Make a draft plan") : title)}</button></p>
     <p class="sub" role="status" data-fn-status></p>
     ${coachless}
     ${keptHtml(data.kept)}`;

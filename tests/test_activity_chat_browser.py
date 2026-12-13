@@ -112,6 +112,22 @@ def test_open_activity_feedback(activity_page, keyboard):
     page.locator(f"{CHAT} .chat-coach").get_by_text("Dat nemen we mee.").wait_for()
 
 
-@pytest.mark.parametrize("activity_page", ["off", "coaching"], indirect=True)
+@pytest.mark.parametrize("activity_page", ["coaching"], indirect=True)
 def test_no_activity_button_on_irrelevant_page(activity_page):
     assert activity_page.locator(BUTTON).count() == 0
+    assert activity_page.locator("[data-coach-talk-off]").count() == 0
+
+
+@pytest.mark.parametrize("activity_page", ["off"], indirect=True)
+def test_activity_button_is_greyed_with_a_way_to_set_up_the_ai_coach(activity_page):
+    page = activity_page
+    assert page.locator(BUTTON).count() == 0  # nothing opens the chat
+    off = page.locator("[data-coach-talk-off]")
+    off.wait_for()
+    button = off.get_by_role("button", name="Bespreek het met je AI-coach")
+    assert button.get_attribute("aria-disabled") == "true"
+    assert "Hiervoor is een AI-coach nodig." in off.inner_text()
+    link = off.get_by_role("link", name="AI-coach instellen")
+    assert link.get_attribute("href") == "#/coach/settings"
+    layout_settled(page, 375)
+    assert run_axe(page) == []

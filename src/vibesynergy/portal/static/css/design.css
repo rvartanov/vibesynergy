@@ -1500,3 +1500,5 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .rt-more > .rt-block + .rt-block { margin-top: var(--space-4); }
 .advice-rich, .chat-rich { overflow-wrap: anywhere; margin: 0 0 var(--space-2); }
 .advice-rich .rt-title > * { font-size: var(--type-h2, 1.15em); }
+.coach-talk-off { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2, 8px); }
+.coach-talk-off > button { color: var(--muted); cursor: not-allowed; }
