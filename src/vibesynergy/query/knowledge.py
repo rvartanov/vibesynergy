@@ -233,14 +233,14 @@ def search(
         return [hit for row in rows if (hit := _hit(conn, row))]
 
 
-def get_article(engine: Engine, slug: str) -> dict[str, Any]:
+def get_article(engine: Engine, slug: str, *, include_notes: bool = True) -> dict[str, Any]:
     """The current article, its rules and sources, and every stored version."""
     slug = _slug(slug)
     with engine.connect() as conn:
         article = _one(conn, kb_article, kb_article.c.slug == slug)
         if article is None:
             raise LookupError(f"no article {slug}")
-        view = _article_view(conn, article)
+        view = _article_view(conn, article, include_notes=include_notes)
         # An archived or draft article is still read here, with every version (for an audit
         # or to bring it back), but nothing else uses it (#331).
         view["in_use"] = in_use(article["status"])
@@ -248,7 +248,7 @@ def get_article(engine: Engine, slug: str) -> dict[str, Any]:
         view["used_for"] = kb_seeds.used_for(slug) if is_product(article["layer"]) else ""
     # What changed here without approval, with Restore and comments: a push about a change
     # opens this page (#262).
-    view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug)
+    view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug, include_notes=False)
     return view
 
 
@@ -418,7 +418,13 @@ def propose_change(
         found = plan_gate.check_article(engine, target, str(cleaned["body_md"]))
         gate = found.as_dict() if found.reason != "not_gated" else None
     with engine.begin() as conn:
-        refuse_shipped(conn, _article_slug_of(conn, kind, target, cleaned))
+        if kind == "article":
+            refuse_shipped(conn, target)
+        else:
+            snapshot = _current_snapshot(conn, kind, target)
+            if snapshot:
+                refuse_shipped(conn, snapshot["article_slug"])
+            refuse_shipped(conn, cleaned.get("article_slug"))
         _check_proposal_shape(conn, kind, target, cleaned)
         base = _version_of(conn, kind, target)
         if kind == "rule" and base and "text" in cleaned and not replace:
@@ -1531,13 +1537,20 @@ def kb_change_entry(engine: Engine, change_id: int) -> dict[str, Any]:
 
 
 def kb_change_entries(
-    engine: Engine, *, limit: int = 20, days: int | None = None, article: str | None = None
+    engine: Engine,
+    *,
+    limit: int = 20,
+    days: int | None = None,
+    article: str | None = None,
+    include_notes: bool = True,
 ) -> list[dict[str, Any]]:
     """Grounded KB changes, newest first (in the last ``days`` when given, of one article
     when ``article`` is a slug)."""
     query = select(kb_change).order_by(kb_change.c.id.desc()).limit(max(1, int(limit)))
     if article is not None:
         query = query.where(kb_change.c.article == article)
+    if not include_notes:
+        query = query.where(kb_change.c.kind != "note")
     if days is not None:
         query = query.where(kb_change.c.created_at >= utc_now() - timedelta(days=days))
     with engine.connect() as conn:
@@ -1753,7 +1766,7 @@ def methods_index(engine: Engine, *, markers: tuple[str, ...] = ()) -> dict[str,
         "editorial": editorial_changes(engine),
         "proposals": waiting,
         # Grounded changes applied without approval (#236), each with undo and comments.
-        "changes": kb_change_entries(engine, days=CHANGE_DAYS),
+        "changes": kb_change_entries(engine, days=CHANGE_DAYS, include_notes=False),
     }
 
 
@@ -1991,7 +2004,9 @@ def _apply_article(
     layer: str | None = None,
     supplements: str | None = None,
 ) -> None:
+    slug = _slug(slug)
     current = _one(conn, kb_article, kb_article.c.slug == slug)
+    _refuse_shipped_row(conn, current)
     if layer is not None or supplements is not None:
         layer = _layer(layer or (current["layer"] if current is not None else PRODUCT))
         if supplements is None and current is not None and layer == current["layer"]:
@@ -2150,6 +2165,7 @@ def _apply_rule(
     article_id = None
     if changes.get("article_slug"):
         article_id = _article_by_slug(conn, _slug(changes["article_slug"]))["id"]
+    _check_part_owners(conn, current, article_id)
     # Writing an article's rules must not take a rule id that another article owns (9-11:
     # writing SWIM-1..3 for a new article silently overwrote another article's SWIM rules).
     if (
@@ -2269,6 +2285,7 @@ def _apply_source(
 ) -> None:
     source_id = source.get("id")
     current = _one(conn, kb_source, kb_source.c.id == source_id) if source_id else None
+    _check_part_owners(conn, current, article_id)
     if current is None and article_id and not source_id:
         current = _match_source(conn, article_id, source.get("doi"), source.get("citation"))
         if current is not None:
@@ -2480,15 +2497,26 @@ def _version_of(conn: Connection, kind: str, target: str) -> int:
 
 
 def is_shipped(conn: Connection, slug: str | None) -> bool:
-    """Is this a shipped article (#331 wiki): a product article with a seed in the repository?
-    Its text comes with a VibeSynergy version and is read-only for the athlete and the AI
-    coach, who add a note instead. A product-layer article without a seed (one the install
-    made itself) is not shipped."""
+    """Whether this slug resolves to a product article shipped with the application."""
     if not slug:
         return False
-    slug = canonical_slug(slug)
-    row = _one(conn, kb_article, kb_article.c.slug == slug)
-    return row is not None and is_product(row["layer"]) and slug in kb_seeds.product_slugs()
+    row = _one(conn, kb_article, kb_article.c.slug == _slug(slug))
+    return row is not None and _shipped_row(row)
+
+
+def _shipped_row(row: Mapping[Any, Any], *, writing: bool = False) -> bool:
+    """The manifest identifies shipped articles. On a read without it, use the stored base."""
+    if not is_product(row["layer"]):
+        return False
+    try:
+        return any(seed.slug == row["slug"] for seed in kb_seeds.load())
+    except kb_seeds.SeedError as exc:
+        if writing and row["seed_base"] is None:
+            raise KnowledgeError(
+                "Cannot verify write access to this product article without the seed manifest.",
+                code="seed_manifest_unavailable",
+            ) from exc
+        return row["seed_base"] is not None
 
 
 # The AI coach's own instructions and the workout method's values are the athlete's to approve
@@ -2499,31 +2527,27 @@ APPROVED_BY_ATHLETE = frozenset({PROMPT_TOPIC, "coach-loop", WORKOUT_METHOD_TOPI
 
 
 def refuse_shipped(conn: Connection, slug: str | None) -> None:
-    """Refuse a write to a shipped article by the athlete or the AI coach (the seed sync
-    writes through ``kb_seeds``, not through here)."""
-    if not slug or not is_shipped(conn, slug):
+    """Check a proposed write against the resolved article's shipped status."""
+    if slug:
+        _refuse_shipped_row(conn, _one(conn, kb_article, kb_article.c.slug == _slug(slug)))
+
+
+def _refuse_shipped_row(conn: Connection, row) -> None:
+    if row is None or conn.get_execution_options().get("kb_seed_slug") == row["slug"]:
         return
-    row = _one(conn, kb_article, kb_article.c.slug == canonical_slug(slug))
-    if row is not None and row["topic"] not in APPROVED_BY_ATHLETE:
+    if row["topic"] not in APPROVED_BY_ATHLETE and _shipped_row(row, writing=True):
         raise KnowledgeError(
-            f"{canonical_slug(str(slug))} is a shipped article and is read-only: its text "
+            f"{row['slug']} is a shipped article and is read-only: its text "
             "changes only with a new VibeSynergy version. Add a note to it instead "
             "(vibesynergy_kb_note_add); a note supplements the article for this athlete.",
             code="shipped_read_only",
         )
 
 
-def _article_slug_of(
-    conn: Connection, kind: str, target: str, changes: Mapping[str, Any]
-) -> str | None:
-    """The slug of the article a proposed change is about, when it can be told."""
-    if kind == "article":
-        return target
-    snapshot = _current_snapshot(conn, kind, target)
-    if snapshot is not None:
-        return snapshot.get("article_slug")
-    raw = changes.get("article_slug")
-    return canonical_slug(str(raw)) if raw else None
+def _check_part_owners(conn: Connection, current, destination: str | None) -> None:
+    owners = {destination, current["article_id"] if current else None} - {None}
+    for article in conn.execute(select(kb_article).where(kb_article.c.id.in_(owners))).mappings():
+        _refuse_shipped_row(conn, article)
 
 
 def _lock_proposal(conn: Connection, proposal_id: str):
@@ -2533,7 +2557,7 @@ def _lock_proposal(conn: Connection, proposal_id: str):
     return row
 
 
-def _article_view(conn: Connection, article) -> dict[str, Any]:
+def _article_view(conn: Connection, article, *, include_notes: bool) -> dict[str, Any]:
     rules = (
         conn.execute(
             select(kb_rule).where(kb_rule.c.article_id == article["id"]).order_by(kb_rule.c.id)
@@ -2571,7 +2595,7 @@ def _article_view(conn: Connection, article) -> dict[str, Any]:
     )
     from vibesynergy.query import kb_notes
 
-    view["notes"] = kb_notes.notes_of(conn, article["id"])
+    view["notes"] = kb_notes.notes_of(conn, article["id"]) if include_notes else []
     view["notes_note"] = kb_notes.LABEL if view["notes"] else None
     view["shipped"] = is_shipped(conn, article["slug"])
     view["history"] = _history(
@@ -2958,6 +2982,7 @@ def _match(query: str) -> str:
 
 def canonical_slug(slug: str) -> str:
     """The slug an article has now: an old slug (``SLUG_ALIASES``) gives the new one."""
+    slug = slug.strip()
     return SLUG_ALIASES.get(slug, slug)
 
 

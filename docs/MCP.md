@@ -321,7 +321,9 @@ favicon of the connector's site instead, is up to the app.
   overrides a method or a safety rule. `vibesynergy_kb_get` returns an article with its
   `notes` (`id`, `text`, `author`, `created_at`, `updated_at`) and a `notes_note` that says so;
   the handbook's article index carries one line per note (`notes`: author, date, text), and the
-  AI coach's own prompt articles carry theirs as a labelled block after the text. Other articles'
+  AI coach's private routines read their prompt notes after the article text. The public activity
+  insight receives no KB notes in its prompt or article reads. The change log keeps note history,
+  and undo is available only for the current note version. Other articles'
   text is read by code (plan building), not as context, and takes no notes into it.
   `vibesynergy_kb_rules(ids, article, prefix)` (`read`) gives the text of many rules in one
   call: per active rule of an article in use `id`, `text`, `grade`, `version`, `article`

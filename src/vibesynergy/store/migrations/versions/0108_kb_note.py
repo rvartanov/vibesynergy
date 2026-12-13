@@ -77,6 +77,8 @@ def becomes_note(body_md: str) -> bool:
 
 
 def upgrade() -> None:
+    conn = op.get_bind()
+    existing = _begin_migration(conn)
     op.create_table(
         "kb_note",
         sa.Column("id", sa.String(), primary_key=True),
@@ -87,9 +89,9 @@ def upgrade() -> None:
         sa.Column("updated_at", UTCDateTime(), nullable=False),
         sa.Column("deleted_at", UTCDateTime()),
         sa.Column("origin", sa.JSON()),
+        sa.Column("version", sa.Integer(), nullable=False, server_default="1"),
     )
     op.create_index("ix_kb_note_article_id", "kb_note", ["article_id"])
-    conn = op.get_bind()
     columns = ", ".join(_ARTICLE_COLUMNS)
     candidates = (
         conn.exec_driver_sql(
@@ -141,13 +143,23 @@ def upgrade() -> None:
             "DELETE FROM kb_article_revision WHERE article_id = ?", (article["id"],)
         )
         conn.exec_driver_sql("DELETE FROM kb_article WHERE id = ?", (article["id"],))
-    _check_references()
+    # Reserve migrated slugs for downgrade, including those of soft-deleted notes.
+    for event, operation in (("insert", "INSERT"), ("update", "UPDATE OF slug")):
+        conn.exec_driver_sql(
+            f"CREATE TRIGGER kb_note_reserved_{event} BEFORE {operation} ON kb_article "
+            "WHEN EXISTS (SELECT 1 FROM kb_note WHERE json_extract(origin, '$.article.slug')"
+            " = NEW.slug) BEGIN SELECT RAISE(ABORT, 'slug reserved by migrated note'); END"
+        )
+    _check_references(conn, existing)
 
 
 def downgrade() -> None:
     conn = op.get_bind()
+    existing = _begin_migration(conn)
+    for event in ("insert", "update"):
+        conn.exec_driver_sql(f"DROP TRIGGER kb_note_reserved_{event}")
     rows = conn.exec_driver_sql(
-        "SELECT origin FROM kb_note WHERE origin IS NOT NULL ORDER BY created_at, id"
+        "SELECT origin FROM kb_note WHERE json_type(origin) = 'object' ORDER BY created_at, id"
     ).all()
     for (raw,) in rows:
         origin = json.loads(raw) if isinstance(raw, str) else raw
@@ -167,12 +179,12 @@ def downgrade() -> None:
             )
     op.drop_index("ix_kb_note_article_id", table_name="kb_note")
     op.drop_table("kb_note")
-    _check_references()
+    _check_references(conn, existing)
 
 
 def _has_own_parts(conn, article) -> bool:
     """Rules or sources of its own, or a proposal still waiting for it: not a mere remark."""
-    for table in ("kb_rule", "kb_source"):
+    for table in ("kb_rule", "kb_source", "kb_rule_revision", "kb_source_revision"):
         found = conn.exec_driver_sql(
             f"SELECT 1 FROM {table} WHERE article_id = ? LIMIT 1",
             (article["id"],),
@@ -180,9 +192,10 @@ def _has_own_parts(conn, article) -> bool:
         if found:
             return True
     waiting = conn.exec_driver_sql(
-        "SELECT 1 FROM kb_proposal WHERE kind = 'article' AND target = ? AND status = 'pending'"
+        "SELECT 1 FROM kb_proposal WHERE status = 'pending' AND ((kind = 'article' AND target = ?)"
+        " OR (kind IN ('rule', 'source') AND trim(json_extract(changes, '$.article_slug')) = ?))"
         " LIMIT 1",
-        (article["slug"],),
+        (article["slug"], article["slug"]),
     ).first()
     return bool(waiting)
 
@@ -191,7 +204,13 @@ def _stored(value):
     return json.dumps(value) if isinstance(value, dict | list) else value
 
 
-def _check_references() -> None:
-    dangling = op.get_bind().exec_driver_sql("PRAGMA foreign_key_check").all()
+def _begin_migration(conn):
+    # pysqlite's legacy transaction mode starts a transaction on DML, but not DDL.
+    conn.exec_driver_sql("UPDATE alembic_version SET version_num = version_num WHERE 0")
+    return set(conn.exec_driver_sql("PRAGMA foreign_key_check"))
+
+
+def _check_references(conn, existing) -> None:
+    dangling = set(conn.exec_driver_sql("PRAGMA foreign_key_check")) - existing
     if dangling:
         raise RuntimeError(f"foreign key check failed after migration 0108: {dangling!r}")

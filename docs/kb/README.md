@@ -20,7 +20,9 @@ date, changed or removed later, logged with an undo; `vibesynergy_kb_note_add`).
 supplements the article and never overrides a method or a safety rule. A short private
 supplement is such a note (migration 0108 made them from the private articles that were
 only a remark: up to 1500 characters, no heading, no rules or sources of its own); a long
-or structured one stays a private article with its link in `supplements`.
+or structured one stays a private article with its link in `supplements`. Rule and source
+history and pending proposals also keep their referenced articles. A converted article's slug
+stays reserved so a downgrade can restore it.
 
 ## The seeds
 
@@ -73,8 +75,8 @@ the rules and sources by id, and the text per part: a Markdown heading, or a tab
 (`[name]`, `[[name]]`) in the TOML block. Parts under a heading that repeats are matched by
 content, not position; when both sides changed such a group and one of them added or
 edited a part, the group is a conflict. A rule the seed drops is turned off unless the
-install changed it; a source stays. Every write is a knowledge-base change with its entry
-and undo ("Herstellen"); undo also puts back the seed base from before, so the next sync
-shows the difference again. A new source has no undo, so only `--take` adds one. An edit of the install is never overwritten: a conflict or a
+install changed it; a source stays. Every write has a change-log entry. Shipped read-only
+articles also retain their protection on restore. For articles the athlete can change, undo
+restores the earlier seed base so the next sync shows the difference again. A new source has no undo, so only `--take` adds one. An edit of the install is never overwritten: a conflict or a
 diverged article waits until the owner runs `--take <slug>` (the seed, as a new version) or
 `--adopt <slug>` (keep the article; the seed becomes the base of later merges).

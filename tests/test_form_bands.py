@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from conftest import drop_workout_method
+from tests_helpers import as_seed
 
 from vibesynergy.query import fitness_model, knowledge, safety_floor, training
 
@@ -41,7 +42,12 @@ def _article(fresh=8, neutral=-4, deep=-20) -> str:
 
 def _write(engine, body: str) -> None:
     knowledge.upsert_article(
-        engine, slug="form-zones", author="user", title="Vorm", topic="training-load", body_md=body
+        as_seed(engine, "form-zones"),
+        slug="form-zones",
+        author="user",
+        title="Vorm",
+        topic="training-load",
+        body_md=body,
     )
 
 

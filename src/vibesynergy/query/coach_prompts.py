@@ -147,13 +147,20 @@ def seed(
     return results
 
 
+def for_publication(job: str | None) -> bool:
+    from vibesynergy.coach_runner import registry
+
+    task = registry.BY_ID.get(job or "")
+    return task is not None and "insight" in task.writes
+
+
 def prompt(
     engine: Engine, job: str, directory: Path | None = None, overlay: Path | None = None
 ) -> dict[str, Any]:
     """The prompt a routine should run: the knowledge-base article, else the seed file."""
     slug = slug_for(job)
     try:
-        article = knowledge.get_article(engine, slug)
+        article = knowledge.get_article(engine, slug, include_notes=False)
     except LookupError:
         article = None
     if article is not None and article["status"] == "active":
@@ -163,7 +170,7 @@ def prompt(
             "title": article["title"],
             "body_md": article["body_md"],
             # The notes on this article (#331), as a labelled block; empty when none.
-            "notes_md": kb_notes.context_block(engine, slug),
+            "notes_md": "" if for_publication(job) else kb_notes.context_block(engine, slug),
             "version": article["version"],
             "updated_at": article["updated_at"],
             "author": article["author"],

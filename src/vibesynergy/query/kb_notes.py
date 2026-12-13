@@ -7,7 +7,7 @@ an article together with its notes (``context_lines``).
 
 Every note change is applied at once and logged like the other knowledge-base changes: a
 ``kb_change`` row (kind ``note``) with a feed entry, a notice, an undo ("Herstellen") and
-comments. The state before and after is in ``grounds.note``, which is what the undo checks.
+comments. Undo restores the previous state only while the logged version is current.
 """
 
 from __future__ import annotations
@@ -134,6 +134,7 @@ def _log(
     before: str | None,
     after: str | None,
     reason: str | None,
+    version: int,
 ) -> int:
     """The change-log row and the feed entry of one note change."""
     now = utc_now()
@@ -157,8 +158,8 @@ def _log(
             author=author,
             reason=(reason or REASONS[op]).strip()[:2000],
             grounds={"note": {"op": op, "before": before, "after": after}},
-            base_version=0,
-            version=1,
+            base_version=version - 1,
+            version=version,
             diff=diff,
             status="applied",
         )
@@ -171,10 +172,23 @@ def _log(
         meta={
             "action": "kb.change",
             "change": {"subject": "kb_change", "id": change_id},
-            "kb": {"kind": KIND, "target": note["id"], "title": title, "version": 1},
+            "kb": {"kind": KIND, "target": note["id"], "title": title, "version": version},
         },
     )
     return int(change_id)
+
+
+def _update(conn: Connection, note_id: str, version: int, **values: Any) -> int:
+    result = conn.execute(
+        kb_note.update()
+        .where(kb_note.c.id == note_id, kb_note.c.version == version)
+        .values(**values, version=version + 1, updated_at=utc_now())
+    )
+    if result.rowcount != 1:
+        raise knowledge.KnowledgeError(
+            "the note changed again since this change", code="changed_since"
+        )
+    return version + 1
 
 
 def add_note(
@@ -201,6 +215,7 @@ def add_note(
         change = _log(
             conn,
             op="add",
+            version=row["version"],
             note=row,
             article=article,
             author=author,
@@ -229,14 +244,11 @@ def edit_note(
             .mappings()
             .one()
         )
-        conn.execute(
-            kb_note.update()
-            .where(kb_note.c.id == row["id"])
-            .values(text=body, updated_at=utc_now())
-        )
+        version = _update(conn, row["id"], row["version"], text=body)
         change = _log(
             conn,
             op="edit",
+            version=version,
             note=row,
             article=article,
             author=author,
@@ -262,10 +274,11 @@ def remove_note(
             .mappings()
             .one()
         )
-        conn.execute(kb_note.update().where(kb_note.c.id == row["id"]).values(deleted_at=utc_now()))
+        version = _update(conn, row["id"], row["version"], deleted_at=utc_now())
         change = _log(
             conn,
             op="remove",
+            version=version,
             note=row,
             article=article,
             author=author,
@@ -279,13 +292,10 @@ def remove_note(
 def undo_state(conn: Connection, change: Mapping[Any, Any]) -> dict[str, Any]:
     """Can "Herstellen" undo this note change now: only while the note is as the change left
     it."""
-    state = (change["grounds"] or {}).get("note") or {}
-    row = conn.execute(select(kb_note).where(kb_note.c.id == change["target"])).mappings().first()
-    if row is None:
-        return {"available": False, "why": "changed_since"}
-    deleted = row["deleted_at"] is not None
-    op = state.get("op")
-    ok = deleted if op == "remove" else not deleted and row["text"] == state.get("after")
+    version = conn.execute(
+        select(kb_note.c.version).where(kb_note.c.id == change["target"])
+    ).scalar()
+    ok = version == change["version"] and change["status"] == "applied"
     return {"available": True} if ok else {"available": False, "why": "changed_since"}
 
 
@@ -294,23 +304,19 @@ def revert(engine: Engine, change: Mapping[Any, Any], *, author: str) -> dict[st
     state = (change["grounds"] or {}).get("note") or {}
     now = utc_now()
     with engine.begin() as conn:
-        if not undo_state(conn, change)["available"]:
-            raise knowledge.KnowledgeError(
-                "the note changed again since this change", code="changed_since"
-            )
         op = state["op"]
         values: dict[str, Any]
         if op == "add":
             values = {"deleted_at": now}
         elif op == "edit":
-            values = {"text": state["before"], "updated_at": now}
+            values = {"text": state["before"]}
         else:
             values = {"deleted_at": None}
-        conn.execute(kb_note.update().where(kb_note.c.id == change["target"]).values(**values))
+        version = _update(conn, change["target"], change["version"], **values)
         conn.execute(
             kb_change.update()
             .where(kb_change.c.id == change["id"])
-            .values(status="reverted", reverted_at=now, reverted_version=1)
+            .values(status="reverted", reverted_at=now, reverted_version=version)
         )
         knowledge._feed_kb(
             conn,
@@ -322,4 +328,4 @@ def revert(engine: Engine, change: Mapping[Any, Any], *, author: str) -> dict[st
                 "kb": {"kind": KIND, "target": change["target"], "title": change["title"]},
             },
         )
-    return {"change": int(change["id"]), "version": 1, "restored": 0}
+    return {"change": int(change["id"]), "version": version, "restored": change["base_version"]}

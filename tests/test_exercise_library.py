@@ -9,6 +9,7 @@ import json
 import anyio
 import pytest
 from mcp import Client
+from tests_helpers import as_seed
 
 from vibesynergy.query import exercise_library, kb_seeds, knowledge, plan_methods, workout_method
 
@@ -173,7 +174,8 @@ def test_the_installs_article_wins_and_a_broken_one_falls_back_to_the_seed(runti
         'cue.en = "Long line, slow breath."',
     )
     knowledge.upsert_article(
-        runtime.engine, slug="exercises-core", author="test", title="Core", topic="exercises",
+        as_seed(runtime.engine, "exercises-core"),
+        slug="exercises-core", author="test", title="Core", topic="exercises",
         body_md=body, evidence_grade="C", status="active",
     )  # fmt: skip
     library = exercise_library.load(runtime.engine)
@@ -182,7 +184,8 @@ def test_the_installs_article_wins_and_a_broken_one_falls_back_to_the_seed(runti
     assert library.articles["exercises-strength"]["source"] in {"seed", "knowledge_base"}
 
     knowledge.upsert_article(
-        runtime.engine, slug="exercises-core", author="test", body_md="No block here.",
+        as_seed(runtime.engine, "exercises-core"),
+        slug="exercises-core", author="test", body_md="No block here.",
     )  # fmt: skip
     library = exercise_library.load(runtime.engine)
     assert library.articles["exercises-core"]["source"] == "seed"

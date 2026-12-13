@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from test_plan_methods import DOCS, METHODS, _method_kb, _workout_kb
-from tests_helpers import fixed_moments_as_events
+from tests_helpers import as_seed, fixed_moments_as_events
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
@@ -133,7 +133,7 @@ GROUP = {
 
 def _season_kb(rt, body: str = SPLIT + LIMITS) -> None:
     knowledge.upsert_article(
-        rt.engine,
+        as_seed(rt.engine, "season-method"),
         slug="season-method",
         title="Seizoensmethode",
         topic="season-method",
@@ -369,7 +369,11 @@ def test_the_split_comes_from_the_kb_and_the_method_may_override_it(kb) -> None:
         "[variants.long_course.intensity]",
     )
     knowledge.upsert_article(
-        kb.engine, slug="method-friel", body_md=text, author="athlete", status="active"
+        as_seed(kb.engine, "method-friel"),
+        slug="method-friel",
+        body_md=text,
+        author="athlete",
+        status="active",
     )
     week = _load(_draft(kb), "build")[0]
     assert week["sports"]["swim"] / sum(week["sports"].values()) == pytest.approx(0.1, abs=0.01)

@@ -634,8 +634,10 @@ def _add(engine: Any, articles: list[dict[str, Any]]) -> None:
     from vibesynergy.query import knowledge
 
     for article in articles:
+        # A scratch install's own setup: it may set a shipped article's text, as the seed
+        # sync does (#331), so the gate can try a changed method.
         knowledge.upsert_article(
-            engine,
+            engine.execution_options(kb_seed_slug=article["slug"]),
             slug=article["slug"],
             title=article.get("title") or article["slug"],
             topic=article.get("topic") or "",

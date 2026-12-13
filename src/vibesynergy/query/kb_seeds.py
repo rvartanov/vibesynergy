@@ -430,6 +430,7 @@ def sync(
     for seed in seeds:
         try:
             with engine.begin() as conn:
+                conn.execution_options(kb_seed_slug=seed.slug)
                 missing = (
                     conn.execute(
                         select(kb_article.c.id).where(kb_article.c.slug == seed.slug)

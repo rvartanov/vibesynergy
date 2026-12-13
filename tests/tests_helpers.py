@@ -177,3 +177,9 @@ def fixed_moments_as_events(rt, today) -> None:
         conn.execute(delete(calendar_item).where(calendar_item.c.origin == fixed_events.ORIGIN))
     prefs.save(rt.settings.data_dir, {fixed_events.PREF: None})
     fixed_events.convert(rt.engine, rt.settings.data_dir, today)
+
+
+def as_seed(engine, slug: str):
+    """An engine that writes a shipped article as the seed sync does (#331): tests that set
+    up a product article's text use it, as the athlete and the AI coach may not."""
+    return engine.execution_options(kb_seed_slug=slug)

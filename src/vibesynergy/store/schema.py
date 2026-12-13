@@ -1228,6 +1228,7 @@ kb_note = Table(
     # Set only on a note that migration 0108 made from a private article: what that article
     # was, so a downgrade puts it back exactly.
     Column("origin", JSON),
+    Column("version", Integer, nullable=False, server_default="1"),
     Index("ix_kb_note_article_id", "article_id"),
 )
 # One grounded knowledge-base change applied without approval (#236): asked for by the

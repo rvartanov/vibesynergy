@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from vibesynergy.coach_runner import contract
 from vibesynergy.mcp.identity import current_author
 from vibesynergy.mcp.server import (
     READ,
@@ -15,11 +16,12 @@ from vibesynergy.mcp.server import (
     ToolKit,
 )
 from vibesynergy.query import (
-    kb_notes as knowledge_notes,
-)
-from vibesynergy.query import (
+    coach_prompts,
     knowledge,
     plan_gate,
+)
+from vibesynergy.query import (
+    kb_notes as knowledge_notes,
 )
 
 
@@ -53,7 +55,12 @@ def register(kit: ToolKit) -> None:
             if rule_id:
                 return envelope(knowledge.get_rule(engine, rule_id))
             if slug:
-                return envelope(knowledge.get_article(engine, slug))
+                job = (contract.current_run() or {}).get("task")
+                return envelope(
+                    knowledge.get_article(
+                        engine, slug, include_notes=not coach_prompts.for_publication(job)
+                    )
+                )
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         return envelope({"articles": knowledge.active_articles(engine)})
@@ -186,8 +193,7 @@ def register(kit: ToolKit) -> None:
         instead of collecting the same data tool by tool. activity_ids: for insight and
         test, the activities the run is about.
         """
-        from vibesynergy.coach_runner import context, contract, prompts, registry
-        from vibesynergy.query import coach_prompts
+        from vibesynergy.coach_runner import context, prompts, registry
 
         try:
             found = coach_prompts.prompt(
@@ -360,9 +366,7 @@ def register(kit: ToolKit) -> None:
 
     def _chat_turn() -> bool:
         """Whether this call belongs to a turn of the built-in chat (#382)."""
-        from vibesynergy.coach_runner import contract as harness_contract
-
-        return (harness_contract.current_run() or {}).get("task") == "chat"
+        return (contract.current_run() or {}).get("task") == "chat"
 
     def _prompt_article(kind: str, target: str, article_slug: str | None) -> bool:
         """Whether the change is to an AI coach prompt article (``coach-prompt-*``)."""

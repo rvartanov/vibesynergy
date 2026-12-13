@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from alembic import command
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.store.db import _alembic_config, create_db_engine, upgrade
 
@@ -156,3 +158,99 @@ def test_downgrade_puts_every_converted_article_back_exactly(tmp_path) -> None:
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM kb_note")).scalar() == 3
     engine.dispose()
+
+
+def test_revision_owners_and_pending_move_destinations_stay_articles(tmp_path):
+    engine = create_db_engine(tmp_path / "kb.db")
+    upgrade(engine, "0107")
+    _fill(engine)
+    with engine.begin() as conn:
+        for ident in ("rule-history", "source-history", "rule-destination", "source-destination"):
+            _article(conn, ident, ident, "Short.", supplements="example-method")
+        conn.exec_driver_sql(
+            "INSERT INTO kb_rule_revision (rule_id, version, article_id, text, grade, active,"
+            " author, created_at) VALUES ('OWN-1', 1, 'rule-history', 'Rule.', 'C', 1, 'a', ?)",
+            (AT,),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO kb_source (id, article_id, citation, version, created_at, updated_at)"
+            " VALUES ('s1', 'a-prod', 'Example.', 2, ?, ?)",
+            (AT, AT),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO kb_source_revision (source_id, version, article_id, citation, author,"
+            " created_at) VALUES ('s1', 1, 'source-history', 'Example.', 'a', ?)",
+            (AT,),
+        )
+        for kind, target in (("rule", "OWN-1"), ("source", "s1")):
+            conn.exec_driver_sql(
+                "INSERT INTO kb_proposal (id, kind, target, base_version, changes, rationale,"
+                " status, author, created_at) VALUES (?, ?, ?, 1, ?, 'Move.', 'pending', 'a', ?)",
+                (kind, kind, target, json.dumps({"article_slug": kind + "-destination"}), AT),
+            )
+    upgrade(engine, "0108")
+    with engine.connect() as conn:
+        assert set(conn.exec_driver_sql("SELECT id FROM kb_article").scalars()) >= {
+            "rule-history",
+            "source-history",
+            "rule-destination",
+            "source-destination",
+        }
+
+
+def test_unrelated_existing_fk_violation_survives_round_trip(tmp_path):
+    engine = create_db_engine(tmp_path / "kb.db")
+    upgrade(engine, "0107")
+    _fill(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        conn.exec_driver_sql("DELETE FROM kb_article WHERE id = 'a-alone'")
+        before = conn.exec_driver_sql("PRAGMA foreign_key_check").all()
+        assert before
+    upgrade(engine, "0108")
+    with engine.begin() as conn:
+        cfg = _alembic_config()
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0107")
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == before
+
+
+def test_failed_upgrade_rolls_back_table_and_retries(tmp_path):
+    engine = create_db_engine(tmp_path / "kb.db")
+    upgrade(engine, "0107")
+    _fill(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON kb_article WHEN OLD.id = 'a-short'"
+            " BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+        )
+        before = _dump(conn)
+    with pytest.raises(IntegrityError, match="injected failure"):
+        upgrade(engine, "0108")
+    with engine.begin() as conn:
+        assert _dump(conn) == before
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0107"
+        assert not conn.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE name='kb_note'").first()
+        conn.exec_driver_sql("DROP TRIGGER fail_delete")
+    upgrade(engine, "0108")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM kb_note").scalar() == 3
+
+
+def test_migrated_slug_reserved_until_downgrade(tmp_path):
+    engine = create_db_engine(tmp_path / "kb.db")
+    upgrade(engine, "0107")
+    _fill(engine)
+    upgrade(engine, "0108")
+    with engine.begin() as conn:
+        with pytest.raises(IntegrityError, match="reserved"):
+            _article(conn, "new", "own-remark", "New text.")
+        _article(conn, "new", "new-remark", "New text.")
+        with pytest.raises(IntegrityError, match="reserved"):
+            conn.exec_driver_sql("UPDATE kb_article SET slug='own-remark' WHERE id='new'")
+        cfg = _alembic_config()
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0107")
+        assert conn.exec_driver_sql(
+            "SELECT id, slug FROM kb_article WHERE id IN ('new', 'a-short') ORDER BY id"
+        ).all() == [("a-short", "own-remark"), ("new", "new-remark")]

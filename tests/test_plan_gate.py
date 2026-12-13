@@ -123,7 +123,9 @@ def test_a_check_that_runs_out_of_time_refuses(kb, tmp_path) -> None:
 def install(runtime, monkeypatch):
     """An install with the reverse method as the athlete's own article (a shipped one is
     read-only, see test_kb_notes); every gate check runs out of time at once."""
-    monkeypatch.setattr(kb_seeds, "product_slugs", lambda: frozenset())
+    seeds = [s for s in kb_seeds.load() if s.slug != SLUG]
+    monkeypatch.setattr(kb_seeds, "load", lambda *a, **k: seeds)
+    monkeypatch.setattr(kb_seeds, "product_slugs", lambda: frozenset(s.slug for s in seeds))
     knowledge.upsert_article(
         runtime.engine,
         slug=SLUG,
