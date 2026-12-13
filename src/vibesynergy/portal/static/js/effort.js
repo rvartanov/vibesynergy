@@ -1,6 +1,7 @@
 // RPE and Feel for one completed activity, on the start page and the activity page.
-// RPE 1-10 and Feel 1 (Strong) to 5 (Weak). Garmin's value shows until you choose your own,
-// which saves at once and wins; choosing the empty option brings Garmin's back.
+// RPE 1-10 and Feel 1 (Strong) to 5 (Weak) as chips. Garmin's value shows until you choose
+// your own, which saves at once and wins; Clear brings Garmin's back. Without either, a
+// suggestion from heart rate, length and plan is a marked chip: one tap confirms it.
 import { post } from "./api.js";
 import { esc, sourceName } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -37,6 +38,14 @@ function sourceText(source) {
   return source === "vibesynergy" ? "VibeSynergy" : sourceName(source);
 }
 
+// Why a value is suggested, in one short phrase (#463).
+function basisText(basis) {
+  const list = basis || [];
+  if (list.includes("plan")) return t("your heart rate and the plan");
+  if (list.includes("duration")) return t("your heart rate and the session length");
+  return t("your heart rate");
+}
+
 function fieldHtml(key, field, name, names, entry) {
   const id = `effort-${key}-${field}`;
   if (entry.value != null && !entry.editable) {
@@ -45,17 +54,58 @@ function fieldHtml(key, field, name, names, entry) {
   }
   const own = entry.source === "vibesynergy" ? entry.value : null;
   const garmin = entry.source === "garmin" ? entry.value : (entry.others || []).find((o) => o.source === "garmin")?.value;
-  const options = names
+  const suggested = entry.suggested?.value ?? null;
+  const state = { own: own ?? null, garmin: garmin ?? null, suggested, basis: basisText(entry.suggested?.basis) };
+  // One round chip per value, a native radio inside: arrow keys move through them, a tap
+  // saves. The value of the watch is checked until you choose; a suggestion is a chip that
+  // is marked, not checked: nothing is stored until you tap it.
+  const chips = names
     .map((text, index) => {
       const value = index + 1;
-      return `<option value="${value}"${own === value ? " selected" : ""}>${value} · ${esc(t(text))}</option>`;
+      const word = t(text);
+      const shown = field === "rpe" ? String(value) : word;
+      return `<label class="effort-chip" data-value="${value}"><input type="radio" name="${esc(id)}" value="${value}" aria-label="${esc(`${value} · ${word}`)}">
+        <span class="effort-chip-text">${esc(shown)}</span><span class="effort-mark" aria-hidden="true">✦</span></label>`;
     })
     .join("");
-  const empty = garmin != null ? t("Garmin: {value} · {label}", { value: garmin, label: label(field, garmin) }) : t("Not filled in");
-  return `<div class="effort-field"><label class="effort-name" for="${esc(id)}">${esc(t(name))}</label>
-    <select class="btn" id="${esc(id)}" data-effort-field="${field}">
-      <option value=""${own == null ? " selected" : ""}>${esc(empty)}</option>${options}
-    </select></div>`;
+  return `<div class="effort-field" data-effort-field="${field}" data-effort-state="${esc(JSON.stringify(state))}" role="radiogroup" aria-labelledby="${esc(id)}-name" aria-describedby="${esc(id)}-note">
+    <span class="effort-name" id="${esc(id)}-name">${esc(t(name))}</span>
+    <div class="effort-chips">${chips}</div>
+    <p class="sub effort-note" id="${esc(id)}-note"></p>
+    <button type="button" class="btn effort-clear" data-effort-clear hidden>${esc(t("Clear"))}</button></div>`;
+}
+
+// Mark the chips from the state: checked = your value, else the watch's; a suggestion is
+// marked only while nothing is chosen.
+function paint(group, field) {
+  const state = JSON.parse(group.dataset.effortState);
+  const chosen = state.own ?? state.garmin;
+  const suggested = chosen == null ? state.suggested : null;
+  for (const chip of group.querySelectorAll(".effort-chip")) {
+    const value = Number(chip.dataset.value);
+    const input = chip.querySelector("input");
+    input.checked = chosen === value;
+    chip.classList.toggle("is-suggested", suggested === value);
+    chip.querySelector(".effort-mark").hidden = suggested !== value;
+    // The mark is a quiet icon; its accessible name is on the radio itself.
+    const base = `${value} · ${label(field, value)}`;
+    input.setAttribute("aria-label", suggested === value ? `${base}, ${t("suggested")}` : base);
+  }
+  const note = group.querySelector(".effort-note");
+  if (chosen != null) {
+    const origin = state.own != null ? "" : ` · ${t("from your watch")}`;
+    note.textContent = `${chosen} · ${label(field, chosen)}${origin}`;
+  } else if (suggested != null) {
+    note.textContent = t("Suggested: {value} · {label}, from {why}. Tap to confirm.", {
+      value: suggested,
+      label: label(field, suggested),
+      why: state.basis,
+    });
+  } else {
+    note.textContent = "";
+  }
+  note.hidden = !note.textContent;
+  group.querySelector("[data-effort-clear]").hidden = state.own == null;
 }
 
 // key: a unique, id-safe suffix for this activity on the page.
@@ -72,28 +122,40 @@ export function effortHtml(effort, key, { readOnly = false } = {}) {
     <p class="sub" data-effort-status role="status" aria-live="polite"></p></div>`;
 }
 
-// host contains effortHtml(); id is the activity id ("garmin:123"). Each change saves at
-// once. The select is not redrawn, so arrow keys on a closed select keep working, and
-// saves run one after another so the last choice is the one that stays.
+// host contains effortHtml(); id is the activity id ("garmin:123"). A tap on a chip saves at
+// once and a suggestion becomes your entry only then. Chips are marked in place (no redraw,
+// so focus stays), and saves run one after another so the last choice is the one that stays.
 export function bindEffort(host, id) {
   let queue = Promise.resolve();
-  for (const select of host.querySelectorAll("[data-effort-field]")) {
-    select.addEventListener("change", () => {
-      const field = select.dataset.effortField;
-      const value = select.value === "" ? null : Number(select.value);
-      queue = queue.then(async () => {
-        const status = host.querySelector("[data-effort-status]");
-        try {
-          await post("activity-effort", { id, fields: [field], [field]: value });
-          if (!host.isConnected || !status) return;
-          status.classList.remove("error-text");
-          status.textContent = t("Saved.");
-        } catch (error) {
-          if (!status) return;
-          status.textContent = t("Not saved: {error}", { error: error.message });
-          status.classList.add("error-text");
-        }
-      });
+  const save = (group, field, value) => {
+    const state = JSON.parse(group.dataset.effortState);
+    const before = state.own;
+    state.own = value;
+    group.dataset.effortState = JSON.stringify(state);
+    paint(group, field);
+    queue = queue.then(async () => {
+      const status = host.querySelector("[data-effort-status]");
+      try {
+        await post("activity-effort", { id, fields: [field], [field]: value });
+        if (!host.isConnected || !status) return;
+        status.classList.remove("error-text");
+        status.textContent = t("Saved.");
+      } catch (error) {
+        state.own = before;
+        group.dataset.effortState = JSON.stringify(state);
+        paint(group, field);
+        if (!status) return;
+        status.textContent = t("Not saved: {error}", { error: error.message });
+        status.classList.add("error-text");
+      }
     });
+  };
+  for (const group of host.querySelectorAll("[data-effort-field]")) {
+    const field = group.dataset.effortField;
+    paint(group, field);
+    group.addEventListener("change", (event) => {
+      if (event.target.matches('input[type="radio"]')) save(group, field, Number(event.target.value));
+    });
+    group.querySelector("[data-effort-clear]").addEventListener("click", () => save(group, field, null));
   }
 }

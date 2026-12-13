@@ -17,7 +17,16 @@ function waiting(s) {
   return Array.isArray(s.restart_tabs) && s.restart_tabs.includes("training");
 }
 
-export async function athleteProfile(el, { stale }) {
+// A value the data shows, to confirm with one tap (#463): empty fields offer it, marked as
+// from your data. Using it saves at once, like any change here, and can be undone.
+function derivedLine(name, derived, unit, current) {
+  if (!derived || current != null) return "";
+  return `<p class="sub athlete-derived" id="athlete-${name}-derived"><span aria-hidden="true">✦</span><span class="visually-hidden">${esc(t("from your data"))}: </span>
+    ${esc(t("from your data: {value} bpm", { value: derived.value }))}
+    <button class="btn small" type="button" data-athlete-use="${esc(name)}" data-value="${esc(String(derived.value))}" aria-label="${esc(t("Use this: {metric} {value}", { metric: unit, value: `${derived.value} bpm` }))}">${esc(t("Use this"))}</button></p>`;
+}
+
+export async function athleteProfile(el, { stale, about = null }) {
   let s = (await get("settings")).data;
   if (stale()) return;
   const u = s.user || {};
@@ -30,11 +39,14 @@ export async function athleteProfile(el, { stale }) {
         <input class="btn" type="date" id="athlete-birth-date" name="birth_date" min="1900-01-01" max="${esc(new Date().toISOString().slice(0, 10))}" value="${esc(u.birth_date ?? "")}" aria-describedby="athlete-birth-hint">
         <p class="sub" id="athlete-birth-hint">${esc(t("Your AI coach only sees your age."))}</p></div>
       <div class="settings-field"><label for="athlete-max-hr">${esc(t("Max heart rate"))}</label>
-        <input class="btn" type="number" id="athlete-max-hr" name="max_hr" min="100" max="250" step="1" inputmode="numeric" value="${esc(u.max_hr ?? "")}" placeholder="${esc(t("from your zones"))}"></div>
+        <input class="btn" type="number" id="athlete-max-hr" name="max_hr" min="100" max="250" step="1" inputmode="numeric" value="${esc(u.max_hr ?? "")}" placeholder="${esc(t("from your zones"))}"${about?.max_hr && u.max_hr == null ? ' aria-describedby="athlete-max_hr-derived"' : ""}>
+        ${derivedLine("max_hr", about?.max_hr, t("Max heart rate"), u.max_hr)}</div>
       <div class="settings-field"><label for="athlete-resting-hr">${esc(t("Resting heart rate"))}</label>
-        <input class="btn" type="number" id="athlete-resting-hr" name="resting_hr" min="25" max="120" step="1" inputmode="numeric" value="${esc(u.resting_hr ?? "")}" placeholder="${esc(t("from your data"))}"></div>
+        <input class="btn" type="number" id="athlete-resting-hr" name="resting_hr" min="25" max="120" step="1" inputmode="numeric" value="${esc(u.resting_hr ?? "")}" placeholder="${esc(t("from your data"))}"${about?.resting_hr && u.resting_hr == null ? ' aria-describedby="athlete-resting_hr-derived"' : ""}>
+        ${derivedLine("resting_hr", about?.resting_hr, t("Resting heart rate"), u.resting_hr)}</div>
     </div>
     <p class="sub" data-athlete-status role="status" aria-live="polite"></p>
+    <p class="sub" data-athlete-undo-line hidden><button class="btn small" type="button" data-athlete-undo>${esc(t("Undo"))}</button></p>
     <div data-athlete-restart></div>`;
   el.setAttribute("aria-labelledby", "athlete-profile-title");
   const status = el.querySelector("[data-athlete-status]");
@@ -52,9 +64,8 @@ export async function athleteProfile(el, { stale }) {
   };
   showRestart();
 
-  el.addEventListener("change", async (event) => {
-    const input = event.target.closest("[name]");
-    if (!input) return;
+  // Save every field of the card; ``input`` is the one that changed (it gets focus on an error).
+  const save = async (input) => {
     const values = {};
     for (const name of ["max_hr", "resting_hr"]) {
       const field = el.querySelector(`[name=${name}]`);
@@ -65,7 +76,7 @@ export async function athleteProfile(el, { stale }) {
         field.setAttribute("aria-invalid", "true");
         say(t(ERRORS[0], { min, max }), true);
         if (field === input) field.focus();
-        return;
+        return false;
       }
       field.removeAttribute("aria-invalid");
       values[name] = value;
@@ -77,11 +88,50 @@ export async function athleteProfile(el, { stale }) {
       s = (await post("settings", { changes: { user: values } })).data;
     } catch (error) {
       say(t("Not saved: {error}", { error: error.message }), true);
-      return;
+      return false;
     }
-    if (stale()) return;
+    if (stale()) return false;
     say(t("Saved."));
     showRestart();
+    return true;
+  };
+  el.addEventListener("change", (event) => {
+    const input = event.target.closest("[name]");
+    if (!input) return;
+    el.querySelector("[data-athlete-undo-line]").hidden = true;
+    save(input);
+  });
+
+  // Use this: the derived value goes into its field and is saved; Undo puts the field back.
+  const undoLine = el.querySelector("[data-athlete-undo-line]");
+  let undoField = null;
+  el.addEventListener("click", async (event) => {
+    const use = event.target.closest("[data-athlete-use]");
+    if (use) {
+      const field = el.querySelector(`[name=${use.dataset.athleteUse}]`);
+      const before = field.value;
+      field.value = use.dataset.value;
+      use.closest(".athlete-derived").hidden = true;
+      if (await save(field)) {
+        undoField = { field, before, derived: use.closest(".athlete-derived") };
+        undoLine.hidden = false;
+        undoLine.querySelector("button").focus();
+      } else {
+        field.value = before;
+        use.closest(".athlete-derived").hidden = false;
+      }
+      return;
+    }
+    if (event.target.closest("[data-athlete-undo]") && undoField) {
+      const { field, before, derived } = undoField;
+      undoField = null;
+      undoLine.hidden = true;
+      field.value = before;
+      if (await save(field)) {
+        derived.hidden = false;
+        field.focus();
+      }
+    }
   });
 
   el.addEventListener("click", async (event) => {
