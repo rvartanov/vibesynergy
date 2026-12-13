@@ -19,24 +19,32 @@ function dayName(date, today) {
 /** The next seven days of planned workouts and races. Resolves to the tile's closed line:
  * the next day with something on it. */
 // `skipToday`: the advice block already lists today's plan (each value once).
-export async function mountUpcoming(host, { today, stale, linkActivities = true, skipToday = false }) {
+export async function mountUpcoming(host, { today, stale, linkActivities = true, skipToday = false, after = "" }) {
   let data;
   try {
     data = (await get("upcoming")).data;
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
+    host.hidden = false;
     return t("This part could not load");
   }
   if (stale() || !host.isConnected) return "";
   const days = data.days.filter((day) => day.items.length && !(skipToday && day.date === today));
   if (!days.length) {
     host.innerHTML = `<p class="sub">${t("Nothing planned for the coming week.")}</p>`;
+    host.hidden = Boolean(after); // the week view above already says what the week holds
     return t("Nothing planned for the coming week.");
   }
-  host.innerHTML = `<ul class="dash-upcoming">${days.map((day) => `<li>
+  // `after`: only the days beyond it (a view above already shows the days up to it); the line
+  // is still the next day with something on it.
+  const rest = after ? days.filter((day) => day.date > after) : days;
+  host.hidden = !rest.length;
+  host.innerHTML = rest.length
+    ? `${after ? `<h3>${esc(t("After this week"))}</h3>` : ""}<ul class="dash-upcoming">${rest.map((day) => `<li>
       <span class="dash-upcoming-day">${esc(dayName(day.date, today))}</span>
       <ul>${day.items.map((item) => `<li>${itemHtml(item, linkActivities)}</li>`).join("")}</ul>
-    </li>`).join("")}</ul>`;
+    </li>`).join("")}</ul>`
+    : "";
   return upcomingLine(days[0], today);
 }
 

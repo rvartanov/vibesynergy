@@ -92,8 +92,9 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "plan": {"read": ("/planning", "/races", "/plan/season")},
     # One page since Recovery and Sleep merged (#462); older links name either.
-    "sleep": {"read": ("/sleep", "/recovery")},
-    "recovery": {"read": ("/recovery", "/sleep")},
+    # Today's "day in numbers" sits at the bottom of Recovery & sleep (#463).
+    "sleep": {"read": ("/sleep", "/recovery", "/today", "/day")},
+    "recovery": {"read": ("/recovery", "/sleep", "/today", "/day")},
     "injuries": {
         "read": ("/injuries",),
         # Limits (#332) with the complaints: a link with write access writes them too, and

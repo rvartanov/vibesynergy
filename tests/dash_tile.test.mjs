@@ -20,11 +20,13 @@ test("a tile is a named details: a summary with its heading and one line, then t
 });
 
 test("the page opens with today's advice; a link or a redraw decides otherwise", () => {
-  const shown = ["advice", "checkin", "recovery", "form", "upcoming", "day"];
+  const shown = ["advice", "checkin", "recovery", "form", "ahead", "day"];
   assert.equal(openTileId({ shown }), "advice");
   // ?section= opens that tile; the former sections' names still work.
   assert.equal(openTileId({ section: "form", shown }), "form");
-  assert.equal(openTileId({ section: "calendar", shown }), "upcoming");
+  assert.equal(openTileId({ section: "calendar", shown }), "ahead");
+  assert.equal(openTileId({ section: "week", shown }), "ahead");
+  assert.equal(openTileId({ section: "upcoming", shown }), "ahead");
   assert.equal(openTileId({ section: "diary", shown }), "day");
   // A tile that is not on the page: the usual default.
   assert.equal(openTileId({ section: "complaints", shown }), "advice");

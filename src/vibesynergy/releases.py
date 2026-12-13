@@ -1699,6 +1699,13 @@ ITEMS: tuple[Item, ...] = (
         "or ask your AI coach to draft one.",
     ),
     Item(
+        "463-today-ahead",
+        "you",
+        "Today now has one Ahead tile for the week and what comes after it, and the repeated "
+        "advice card is gone from Coach → Messages. Today's numbers (steps, stress, timeline) "
+        "are under Health → Recovery & sleep.",
+    ),
+    Item(
         "463-calendar-phone",
         "you",
         "The calendar week on a phone now shows the first day on the first screen: the "

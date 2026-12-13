@@ -7,6 +7,7 @@
 // Sleep page is this page with the Sleep chart (#/sleep redirects). The morning check-ins
 // are in the Diary. Missing data is never drawn as zero.
 import { get } from "../api.js";
+import { mountDayDetails, settleDayDetails } from "./day.js";
 import { summarySpan } from "../accordion.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, markLimits, mount, rangeColour, token, tooltipBase } from "../charts.js";
 import { chipsHtml, toggleChip } from "../chips.js";
@@ -242,6 +243,16 @@ export async function render(view, { query, meta, stale }) {
     <p class="sub">${esc(t("Measured by Garmin. Your AI coach uses them to judge recovery."))}</p>`));
   if (marked.length) rows.push(row("checks", t("Nights the sleep check marked"), t("{n} nights", { n: number(marked.length) }), checksHtml(nights)));
 
+  // Today's key numbers, the timeline and the other measurements (they were the start page's
+  // "The day in numbers", #463): a closed row, loaded when it first opens.
+  const share = meta?.data?.share ? new Set(meta.data.share.pages) : null;
+  if (!share || share.has("today") || share.has("day")) {
+    rows.push(row("day", t("The day in numbers"), t("Steps, stress, Body Battery and the timeline"), `
+      <div data-day-numbers></div>
+      <div data-timeline-wrap><h3>${t("Timeline")}</h3><div data-timeline></div></div>
+      <details class="collapsible" data-day-other-wrap><summary data-other-summary>${t("Other measurements")}</summary><div data-day-other></div></details>`));
+  }
+
   const switchHtml = chipsHtml("health-chart", [first], {
     legend: t("Chart shown"),
     hideLegend: true,
@@ -298,11 +309,31 @@ export async function render(view, { query, meta, stale }) {
   show(first);
   // A chart in a closed row is drawn when the row first opens (it has no width before).
   for (const details of view.querySelectorAll("[data-health-row]")) {
-    details.addEventListener("toggle", () => {
+    details.addEventListener("toggle", async () => {
       if (!details.open || details.dataset.drawn) return;
       details.dataset.drawn = "1";
       const el = details.querySelector(".sleep-times");
       if (el) timesChart(el, nights, sleep.tz);
+      if (details.dataset.healthRow === "day") await mountDay(details, { today, meta, stale });
     });
+  }
+}
+
+// The day's numbers of today in their row: the key numbers with their last 14 days, the
+// timeline and the other measurements, the same parts as another day's page.
+async function mountDay(details, { today, meta, stale }) {
+  const host = details.querySelector(".gear-panel");
+  try {
+    const [reply, timelineReply] = await Promise.all([get("today", { date: today }), get("day", { date: today })]);
+    if (stale() || !host.isConnected) return;
+    const hosts = {
+      numbers: host.querySelector("[data-day-numbers]"),
+      timeline: host.querySelector("[data-timeline]"),
+      other: host.querySelector("[data-day-other]"),
+    };
+    const result = await mountDayDetails(hosts, { date: today, today, meta, stale, reply, timelinePromise: Promise.resolve(timelineReply) });
+    if (!stale()) settleDayDetails(host, result);
+  } catch (error) {
+    if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   }
 }

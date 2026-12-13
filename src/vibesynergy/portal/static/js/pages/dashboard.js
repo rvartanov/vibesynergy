@@ -20,7 +20,7 @@ import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
 import { sportKey, withSportIcon } from "../symbols.js";
 import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
 import { openItemSheet } from "../calendar_item.js";
-import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails } from "./day.js";
+import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
 import { arrangedBlocks } from "../start_layout.js";
@@ -48,6 +48,9 @@ const RECOVERY_ROWS = [
 ];
 
 const COACHING_TIMEOUT_MS = 15000;
+
+// The first sentence of a conclusion: "Behind schedule." out of "Behind schedule. You did ...".
+const firstSentence = (text) => String(text || "").split(/(?<=\.)\s/)[0];
 
 function errorHtml() {
   return `<p class="notice error">${esc(t("This part could not load"))} · <button type="button" class="btn" data-block-retry>${t("Retry")}</button></p>`;
@@ -194,31 +197,24 @@ export async function render(view, { args, query, meta, stale }) {
     html.form = failed(d.load) || formTileEmpty(d.load)
       ? ""
       : tileHtml({ id: "form", title: t("Form"), titleId: "dash-form-title", className: "dash-form", lineHtml: formTileLine(d.load), body: formTileHtml(d.load, { linkForm: can("zones", "training") }) });
-    // This week (#424 phase c): the calendar's week view, compact, with the way to the
-    // full calendar and a new record of this week.
-    html.week = tileHtml({
-      id: "week",
-      title: t("This week"),
-      titleId: "dash-week-title",
-      className: "dash-week",
+    // Ahead (#463): this week (#424 phase c: the calendar's week view, compact, with the way
+    // to the full calendar and a new record of this week) and what comes after the week, in
+    // one tile. Closed, its line is the week's status and the next day with something planned.
+    html.ahead = tileHtml({
+      id: "ahead",
+      title: t("Ahead"),
+      titleId: "dash-ahead-title",
+      className: "dash-week dash-upcoming-card",
       line: t("Loading…"),
       body: `${can("schedule") ? `<p class="wv-cal-link"><a href="#/schedule?view=week">${esc(t("Calendar"))} <span aria-hidden="true">›</span></a></p>` : ""}
         <div data-week-host><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
-        <div class="dash-week-records" data-week-records hidden></div>`,
-    });
-    // What is coming: closed, the next day with something planned; open, the week. The
-    // calendar is Plan → Calendar.
-    html.upcoming = tileHtml({
-      id: "upcoming",
-      title: t("Coming up"),
-      titleId: "calendar-title",
-      className: "dash-upcoming-card",
-      line: t("Loading…"),
-      body: `<div data-upcoming><p class="sub" role="status">${t("Loading…")}</p></div>
-        ${can("schedule") ? `<p class="sub"><a href="#/schedule">${t("Plan → Calendar")}</a></p>` : ""}`,
+        <div class="dash-week-records" data-week-records hidden></div>
+        <div class="dash-after" data-upcoming hidden></div>`,
     });
   }
-  if (dayReply) html.day = dayTileHtml({ isToday, showMeasured, journal, measured, line: showMeasured ? dayLineText(dayReply, meta.data.metrics, day.journal?.notes?.length || 0) : "" });
+  // Today's numbers are under Health → Recovery & sleep (the day in numbers); the tile stays
+  // for another day's page.
+  if (dayReply && !isToday) html.day = dayTileHtml({ isToday, showMeasured, journal, measured, line: showMeasured ? dayLineText(dayReply, meta.data.metrics, day.journal?.notes?.length || 0) : "" });
   if (complaints) html.complaints = tileHtml({ id: "complaints", title: t("Complaints"), titleId: "dash-complaints-title", className: "dash-complaints", line: complaintsLine(d.injuries), body: complaints });
   // Tiles with nothing to show are left out and named in one line below. What Recovery
   // already shows is not repeated as a key number; weight lives on Health → Body.
@@ -299,6 +295,9 @@ export async function render(view, { args, query, meta, stale }) {
   // This week: the week view (#424 phase c), with the watch check and a group training
   // waiting for you in it.
   const weekHost = view.querySelector("[data-week-host]");
+  // The Ahead tile's closed line: the week's status, then the next day with something planned.
+  const ahead = { week: "", next: "" };
+  const aheadLine = () => setTileLine(view, "ahead", { text: [ahead.week, ahead.next].filter(Boolean).join(" · ") || t("Loading…") });
   if (weekHost) {
     work.push(
       loadWeek(today).then((week) => {
@@ -309,7 +308,8 @@ export async function render(view, { args, query, meta, stale }) {
             bindWatchRetry(weekHost);
           },
         });
-        setTileLine(view, "week", { text: conclusionText(week.progress) || doneLine(week.data) });
+        ahead.week = firstSentence(conclusionText(week.progress)) || doneLine(week.data);
+        aheadLine();
         if (!share) {
           weekHost.addEventListener("click", (event) => {
             const button = event.target.closest("[data-item-open]");
@@ -318,7 +318,8 @@ export async function render(view, { args, query, meta, stale }) {
         }
       }, () => {
         if (!stale() && weekHost.isConnected) weekHost.innerHTML = errorHtml();
-        setTileLine(view, "week", { text: t("This part could not load") });
+        ahead.week = t("This part could not load");
+        aheadLine();
       }),
     );
   }
@@ -343,26 +344,18 @@ export async function render(view, { args, query, meta, stale }) {
   if (dayReply && Object.values(hosts).some(Boolean)) {
     work.push(
       mountDayDetails(hosts, { date, today, meta, stale, reply: dayReply, timelinePromise, shown: shownMetrics }).then((result) => {
-        if (stale()) return;
-        const names = [...view.querySelectorAll("[data-day-other] .domains > .card > h3")].map((h) => h.textContent.trim());
-        const other = view.querySelector("[data-day-other-wrap]");
-        if (other) other.hidden = !names.length;
-        const summary = view.querySelector("[data-other-summary]");
-        if (summary && names.length) summary.textContent = t("Other measurements: {names}", { names: names.join(", ") });
-        // The timeline is known now: drawn when it has something, else left out of the tile.
-        const wrap = view.querySelector("[data-timeline-wrap]");
-        if (wrap && result?.timelineEmpty != null) {
-          wrap.hidden = result.timelineEmpty;
-          result.draw?.();
-        }
+        if (!stale()) settleDayDetails(view, result);
       }),
     );
   }
   const upcoming = view.querySelector("[data-upcoming]");
   if (upcoming) {
-    mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard })
+    // What the week view does not show: the days after this week's Sunday.
+    mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)) })
       .then((line) => {
-        if (!stale()) setTileLine(view, "upcoming", { text: line });
+        if (stale()) return;
+        ahead.next = line;
+        aheadLine();
       });
   }
   const records = view.querySelector("[data-week-records]");
