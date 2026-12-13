@@ -15,7 +15,7 @@ import {
 } from "../format.js";
 import { N, t } from "../i18n.js";
 import { chipsHtml, toggleChip } from "../chips.js";
-import { isoToday, pagePeriod } from "../period_picker.js";
+import { formatPeriodRange, isoToday, pagePeriod, periodStorageKey, presetRows, resolvePeriod, saveStored } from "../period_picker.js";
 import { averageSpeed, distanceText, speedText } from "../sport_units.js";
 import { sportChip } from "../symbols.js";
 
@@ -35,6 +35,30 @@ const PAGE = 50;
 // row; every activity is a card (date, name, time, distance) instead of a clipped table.
 const phoneWidth = () => Boolean(window.matchMedia?.("(max-width: 599px)").matches);
 
+// The filters that differ from the default, in words, for the closed row's summary.
+function chosenFilters(filters, periodValue, today, sports) {
+  const out = [];
+  if (filters.sport) out.push(sportName(filters.sport));
+  const label = periodLabel(periodValue, today);
+  if (label) out.push(label);
+  if (filters.sort && filters.sort !== "date") out.push(t(SORTS.find(([id]) => id === filters.sort)?.[1] || ""));
+  return out.filter(Boolean);
+}
+
+// The period in words, or "" for the default (all time).
+function periodLabel(value, today) {
+  const v = value || {};
+  if (v.start && v.end) return formatPeriodRange(v.start, v.end);
+  const period = v.period || DEFAULT.period;
+  if (period === DEFAULT.period) return "";
+  if (/^\d{4}$/.test(period)) return period;
+  if (period === "year") return today.slice(0, 4);
+  const preset = presetRows().find(([id]) => id === period);
+  if (preset) return t(preset[1]);
+  const { start, end } = resolvePeriod({ period }, today);
+  return formatPeriodRange(start, end);
+}
+
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
   const period = pagePeriod({ screen: "activities", route: "#/activities", query, today, defaultValue: DEFAULT });
@@ -53,22 +77,28 @@ export async function render(view, { query, meta, stale }) {
   const phone = phoneWidth();
   const sports = [["", t("All sports")], ...data.sports.map((s) => [s.sport, sportName(s.sport)])];
   const searchField = `<label class="grow">${t("Search")} <input class="btn" type="search" name="text" value="${esc(filters.text)}" placeholder="${esc(t("Name contains…"))}"></label>`;
-  const sortLabel = SORTS.find(([id]) => id === filters.sort)?.[1] || SORTS[0][1];
-  const filtersHtml = phone
-    ? `<form class="filters act-filters" role="search">
+  // The filter is one closed row (13-12-2026): what is chosen shows in its summary, with a
+  // count, and Reset filters next to it brings back every activity of all time.
+  const chosen = chosenFilters(filters, period.value, today, data.sports);
+  const active = chosen.length > 0 || Boolean(filters.text);
+  const summary = chosen.length ? chosen.join(" · ") : t("All activities");
+  const badge = chosen.length
+    ? ` <span class="act-filter-count" aria-hidden="true">${chosen.length}</span><span class="visually-hidden">${esc(t("{n} filters on", { n: chosen.length }))}</span>`
+    : "";
+  const sportField = phone
+    ? `<input type="hidden" name="sport" value="${esc(filters.sport)}">
+      ${chipsHtml("sport", [filters.sport], { legend: t("Sport"), hideLegend: true, none: null, single: true, values: sports.map(([value, name]) => [value, name, name]) })}`
+    : `<label>${t("Sport")} ${select("sport", [["", t("All sports")], ...data.sports.map((s) => [s.sport, `${sportName(s.sport)} (${s.count})`])], filters.sport)}</label>`;
+  const filtersHtml = `<form class="filters act-filters" role="search">
       ${searchField}
-      <input type="hidden" name="sport" value="${esc(filters.sport)}">
-      ${chipsHtml("sport", [filters.sport], { legend: t("Sport"), hideLegend: true, none: null, single: true, values: sports.map(([value, name]) => [value, name, name]) })}
-      <details class="collapsible act-more"><summary>${esc(t("Period and order"))} <span class="sub" data-summary>${esc(t(sortLabel))}</span></summary>
-        ${period.html()}
-        <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
+      <details class="collapsible act-filter"><summary>${esc(t("Filters"))}${badge} <span class="sub act-filter-summary" data-summary>${esc(summary)}</span></summary>
+        <div class="act-filter-body">
+          ${sportField}
+          ${period.html()}
+          <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
+        </div>
       </details>
-    </form>`
-    : `<form class="filters" role="search">
-      ${period.html()}
-      <label>${t("Sport")} ${select("sport", [["", t("All sports")], ...data.sports.map((s) => [s.sport, `${sportName(s.sport)} (${s.count})`])], filters.sport)}</label>
-      <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
-      ${searchField}
+      ${active ? `<button class="btn" type="button" data-filter-reset>${esc(t("Reset filters"))}</button>` : ""}
     </form>`;
   view.innerHTML = `
     <div class="page-head"><h1>${t("Activities")}</h1></div>
@@ -114,6 +144,11 @@ export async function render(view, { query, meta, stale }) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     apply();
+  });
+  view.querySelector("[data-filter-reset]")?.addEventListener("click", () => {
+    // The period is also remembered for this screen: forget it, then show everything.
+    saveStored(periodStorageKey("activities"), DEFAULT);
+    location.hash = "#/activities";
   });
 
   let next = data.next_offset;
