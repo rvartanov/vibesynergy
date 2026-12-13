@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,28 @@ def runtime(settings: Settings):
     rt.migrate()
     yield rt
     rt.close()
+
+
+@pytest.fixture(autouse=True)
+def _restore_log_filters():
+    """A filter a test leaves on a logger or the root handlers (the intervals.icu redaction
+    adds one with that test's fake key) must not rewrite later tests' log text."""
+    names = (
+        "",
+        "vibesynergy.sources.intervals_icu",
+        "vibesynergy.sync.engine",
+        "vibesynergy.sync.worker",
+    )
+    loggers = [logging.getLogger(name) for name in names]
+    saved = {id(item): (item, list(item.filters)) for item in loggers}
+    for handler in logging.getLogger().handlers:
+        saved[id(handler)] = (handler, list(handler.filters))
+    yield
+    for item, filters in saved.values():
+        item.filters[:] = filters
+    for handler in logging.getLogger().handlers:
+        if id(handler) not in saved:
+            handler.filters[:] = [f for f in handler.filters if type(f).__name__ != "_RedactFilter"]
 
 
 @pytest.fixture(autouse=True)
