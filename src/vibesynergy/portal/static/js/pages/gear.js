@@ -10,7 +10,7 @@
 // of your gear to Garmin's (#114), closed once everything is matched.
 import { oneOpenPerGroup, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
-import { esc, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
+import { esc, fromInput, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { markClean } from "../dirty_forms.js";
 
@@ -63,7 +63,7 @@ function servicesHtml(item, id) {
     ${rows ? `<ul class="plain-services">${rows}</ul>` : `<p class="sub">${esc(t("No maintenance yet. Add one, for example a chain every {distance}.", { distance: km(2000000, 0) }))}</p>`}
     <div class="gear-service-add">
       <label for="${id}-svc-what">${esc(t("What"))}</label><input id="${id}-svc-what" name="svc_what" maxlength="80">
-      <label for="${id}-svc-km">${esc(t("Every … km"))}</label><input id="${id}-svc-km" name="svc_km" type="number" inputmode="numeric" min="1" step="1">
+      <label for="${id}-svc-km">${esc(t("Every … {unit}", { unit: inputUnit("distance") }))}</label><input id="${id}-svc-km" name="svc_km" inputmode="decimal">
       <label for="${id}-svc-days">${esc(t("Every … days"))}</label><input id="${id}-svc-days" name="svc_days" type="number" inputmode="numeric" min="1" step="1">
       <button class="btn" type="button" data-service-add>${esc(t("Add"))}</button>
       <p class="sub" role="status" aria-live="polite" data-service-status></p>
@@ -113,8 +113,8 @@ function itemHtml(item, { open = false, owner = true } = {}) {
         ${owner ? `<form class="gear-form" data-gear-form data-dirty-key="${esc(id)}" aria-label="${esc(t("Your settings for this item"))}">
           <label for="${id}-status">${esc(t("Status"))}</label>
           <select class="btn" id="${id}-status" name="status">${STATUSES.map(([value, label]) => `<option value="${value}"${value === item.status ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>
-          <label for="${id}-life">${esc(t("Lifetime (km)"))}</label>
-          <input id="${id}-life" name="life_km" type="number" inputmode="numeric" min="1" max="99999" step="1" value="${isNum(item.life_km) ? item.life_km : ""}" aria-describedby="${id}-life-hint">
+          <label for="${id}-life">${esc(t("Lifetime ({unit})", { unit: inputUnit("distance") }))}</label>
+          <input id="${id}-life" name="life_km" inputmode="decimal" data-life-km="${esc(item.life_km)}" value="${esc(inputText("distance", isNum(item.life_km) ? item.life_km * 1000 : null))}" aria-describedby="${id}-life-hint">
           <p class="sub" id="${id}-life-hint">${esc(t("Near the end of its lifetime, the item gets a warning."))}</p>
           <label for="${id}-note">${esc(t("Note"))}</label>
           <textarea id="${id}-note" name="note" rows="2" maxlength="1000">${esc(item.note || "")}</textarea>
@@ -232,14 +232,21 @@ function bindItem(li, view, ctx) {
     event.preventDefault();
     const status = form.querySelector("[data-gear-status]");
     const button = form.querySelector("[type=submit]");
-    const life = Number(value("life_km"));
+    const field = form.elements.life_km;
+    const life = fromInput("distance", field.value, Number(field.dataset.lifeKm) * 1000);
+    if (life !== null && !(life >= 1000 && life <= 99999000)) {
+      status.classList.add("error-text");
+      status.textContent = t("Enter a distance between {min} and {max}.", { min: km(1000), max: km(99999000) });
+      field.focus();
+      return;
+    }
     button.disabled = true;
     status.classList.remove("error-text");
     status.textContent = t("Saving…");
     try {
       await post(`gear/${encodeURIComponent(li.dataset.ref)}`, {
         status: value("status"),
-        life_km: Number.isFinite(life) && life > 0 ? life : null,
+        life_km: life === null ? null : life / 1000,
         note: value("note") || null,
       });
       markClean(key);
@@ -259,7 +266,14 @@ function bindItem(li, view, ctx) {
   };
   li.querySelector("[data-service-add]")?.addEventListener("click", async () => {
     const what = li.querySelector("[name=svc_what]").value.trim();
-    const everyKm = Number(li.querySelector("[name=svc_km]").value) || null;
+    const field = li.querySelector("[name=svc_km]");
+    const metres = fromInput("distance", field.value);
+    if (metres !== null && !(metres > 0)) {
+      say(t("Give the distance as a number."));
+      field.focus();
+      return;
+    }
+    const everyKm = metres === null ? null : metres / 1000;
     const everyDays = Number(li.querySelector("[name=svc_days]").value) || null;
     try {
       await post(`gear/${encodeURIComponent(li.dataset.ref)}/service`, { what, every_km: everyKm, every_days: everyDays, km_now: km });

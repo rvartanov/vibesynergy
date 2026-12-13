@@ -1759,7 +1759,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   each part can be set on its own; picking a region sets them all again. Language and time
   zone sit under the same heading. Region and parts save at once and apply on every device;
   Body charts, race predictions, calendar summaries and gear totals follow these display
-  choices too. The AI coach's training summaries, race descriptions on intervals.icu and
+  choices too. Enter distances, elevation, weights and running pace in your chosen units.
+  The AI coach's training summaries, race descriptions on intervals.icu and
   offline plan exports use your distance unit. Running threshold paces in the exports and
   coach booklet use the same unit. Gear warnings use your distance unit, and strength load
   explanations use your weight unit. Swim sets keep their pool distances. Fixed race names

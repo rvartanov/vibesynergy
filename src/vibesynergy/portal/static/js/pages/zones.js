@@ -32,7 +32,7 @@ import {
   zonesCardHtml,
 } from "../training_analysis.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
-import { addDays, distanceUnit, esc, isNum, metresPerUnit, number, userDate, userDateTime } from "../format.js";
+import { addDays, distanceUnit, esc, isNum, metresPerUnit, number, parseDecimal, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
@@ -558,23 +558,24 @@ function activityLink(id, text) {
 
 // Parsing the edit form: pace and CSS as m:ss, the rest as a number.
 export function parseValue(metric, text) {
-  const raw = String(text || "").trim().replace(",", ".");
+  const raw = String(text ?? "").trim();
   if (!raw) return null;
   if (["threshold_pace", "css"].includes(metric)) {
     const match = raw.match(/^(\d{1,2}):(\d{2})$/);
-    if (match) return Number(match[1]) * 60 + Number(match[2]);
-    return null;
+    if (!match) return null;
+    const seconds = Number(match[1]) * 60 + Number(match[2]);
+    return metric === "threshold_pace" ? seconds * 1000 / metresPerUnit() : seconds;
   }
-  const value = Number(raw);
+  const value = parseDecimal(raw);
   return Number.isFinite(value) ? value : null;
 }
 
 const HINTS = {
-  threshold_pace: N("Minutes and seconds per km, for example 5:30."),
+  threshold_pace: N("Minutes and seconds per {unit}, for example 5:30."),
   css: N("Minutes and seconds per 100 m, for example 2:30."),
 };
 const ENTER_NUMBER = N("Enter a number.");
-const UNITS = { ftp: "W", threshold_power: "W", lthr: "bpm", max_hr: "bpm", threshold_pace: N("/km"), css: N("/100 m") };
+const UNITS = { ftp: "W", threshold_power: "W", lthr: "bpm", max_hr: "bpm", css: N("/100 m") };
 
 // Events ------------------------------------------------------------------------------------
 
@@ -601,8 +602,9 @@ function bind(view, data, stale, slots) {
     const metricSelect = form.querySelector("[name=metric]");
     const sync = () => {
       const metric = metricSelect.value;
-      form.querySelector("[data-unit]").textContent = UNITS[metric] ? `(${t(UNITS[metric])})` : "";
-      form.querySelector("[data-hint]").textContent = HINTS[metric] ? t(HINTS[metric]) : "";
+      const unit = metric === "threshold_pace" ? `/${distanceUnit()}` : t(UNITS[metric] || "");
+      form.querySelector("[data-unit]").textContent = unit ? `(${unit})` : "";
+      form.querySelector("[data-hint]").textContent = HINTS[metric] ? t(HINTS[metric], { unit: distanceUnit() }) : "";
       form.querySelector("[data-power-source-field]").hidden = !["ftp", "threshold_power"].includes(metric);
       const garmin = form.querySelector("[name=push-garmin]");
       const blocked = (UNSUPPORTED.garmin[sport] || []).includes(metric);
@@ -629,7 +631,7 @@ function bind(view, data, stale, slots) {
       const value = parseValue(metric, form.querySelector("[name=value]").value);
       if (value === null) {
         error.hidden = false;
-        error.textContent = t(HINTS[metric] || ENTER_NUMBER);
+        error.textContent = t(HINTS[metric] || ENTER_NUMBER, { unit: distanceUnit() });
         form.querySelector("[name=value]").focus();
         return;
       }
