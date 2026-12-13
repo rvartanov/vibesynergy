@@ -81,12 +81,14 @@ def _ride(ident="r1", **kw) -> dict:
         "start": START,
         "elapsed_s": 3600.0,
         "name": "Example ride",
-        "strava_only": False,
+        "source": "intervals_icu",
+        "no_file": False,
         **kw,
     }
 
 
 FIT = activity_fit(START, 60)
+_ON = {gr.PREF: {"garmin": {"on": True, "since": SINCE.isoformat()}}}
 
 
 def _send(runtime, ride, icu, api) -> str:
@@ -165,7 +167,7 @@ def test_garmin_refusing_the_file_as_duplicate_is_a_skip(runtime) -> None:
 
 def test_no_file_on_intervals_icu_is_said_not_sent(runtime) -> None:
     assert _send(runtime, _ride(), FakeIcu({}), FakeGarmin()) == gr.NO_FILE
-    assert _send(runtime, _ride("r2", strava_only=True), FakeIcu({}), FakeGarmin()) == gr.NO_FILE
+    assert _send(runtime, _ride("r2", no_file=True), FakeIcu({}), FakeGarmin()) == gr.NO_FILE
     assert _state(runtime, "r2")["error"]
 
 
@@ -174,10 +176,10 @@ def test_a_file_that_is_not_fit_is_an_error(runtime) -> None:
         _send(runtime, _ride(), FakeIcu({"r1": b"<html>no</html>" * 4}), FakeGarmin())
 
 
-def test_only_mywhoosh_virtual_rides_count() -> None:
-    assert gr.wanted_ride(_item("a"))
-    assert not gr.wanted_ride(_item("a", type="Ride"))
-    assert not gr.wanted_ride(_item("a", oauth_client_name="Other", source="STRAVA"))
+def test_a_file_from_another_app_is_sent_as_it_is() -> None:
+    assert gr._file_kind(FIT) == "fit"
+    assert gr._file_kind(b"<?xml version='1.0'?><gpx creator='x'></gpx>") == "gpx"
+    assert gr._file_kind(b"<html>no</html>") is None
 
 
 def _month(runtime, items) -> None:
@@ -194,6 +196,7 @@ def _wire(runtime, monkeypatch, icu, api) -> None:
     monkeypatch.setattr(timeutil, "utc_now", lambda: NOW)
     monkeypatch.setattr(gr, "utc_now", lambda: NOW)
     monkeypatch.setattr(gr, "_connected", lambda rt: True)
+    monkeypatch.setattr(gr, "_icu_ready", lambda rt: True)
     monkeypatch.setattr(icu_client.IntervalsIcuClient, "from_env", classmethod(lambda c, **k: icu))
     monkeypatch.setattr(garmin_client, "connect", lambda secrets, **k: api)
 
@@ -210,7 +213,7 @@ def test_switch_off_sends_nothing(runtime, monkeypatch) -> None:
 def test_run_sends_once_and_only_rides_after_the_switch(runtime, monkeypatch) -> None:
     icu, api = FakeIcu({"r1": FIT, "old": FIT}), FakeGarmin()
     _wire(runtime, monkeypatch, icu, api)
-    prefs.save(runtime.settings.data_dir, {gr.PREF: True, gr.SINCE_PREF: SINCE.isoformat()})
+    prefs.save(runtime.settings.data_dir, _ON)
     _month(runtime, [_item("r1"), _item("old", SINCE - timedelta(days=2))])
     assert gr.run(runtime)["sent"] == 1
     assert len(api.uploads) == 1
@@ -221,10 +224,10 @@ def test_run_sends_once_and_only_rides_after_the_switch(runtime, monkeypatch) ->
 def test_a_switch_without_a_time_starts_now(runtime, monkeypatch) -> None:
     icu, api = FakeIcu({"r1": FIT}), FakeGarmin()
     _wire(runtime, monkeypatch, icu, api)
-    prefs.save(runtime.settings.data_dir, {gr.PREF: True})
+    prefs.save(runtime.settings.data_dir, {gr.PREF: {"garmin": {"on": True}}})
     _month(runtime, [_item("r1")])
     assert gr.run(runtime)["sent"] == 0
-    assert prefs.load(runtime.settings.data_dir)[gr.SINCE_PREF].startswith("2026-12-10")
+    assert gr.since_of(runtime.settings.data_dir).date().isoformat() == "2026-12-10"
 
 
 def test_a_failure_is_in_the_ledger_and_retried_later(runtime, monkeypatch) -> None:
@@ -234,7 +237,7 @@ def test_a_failure_is_in_the_ledger_and_retried_later(runtime, monkeypatch) -> N
 
     icu, api = FakeIcu({"r1": FIT}), Down()
     _wire(runtime, monkeypatch, icu, api)
-    prefs.save(runtime.settings.data_dir, {gr.PREF: True, gr.SINCE_PREF: SINCE.isoformat()})
+    prefs.save(runtime.settings.data_dir, _ON)
     _month(runtime, [_item("r1")])
     assert gr.run(runtime)["failed"] == 1
     assert "down" in _state(runtime)["error"]
@@ -261,11 +264,11 @@ def test_the_client_reads_the_file_and_unpacks_it() -> None:
 
 def test_switching_on_starts_the_clock_and_card_shows_counts(runtime) -> None:
     gr.set_enabled(runtime.settings.data_dir, True, NOW)
-    assert prefs.load(runtime.settings.data_dir)[gr.SINCE_PREF] == NOW.isoformat()
+    assert gr.since_of(runtime.settings.data_dir) == NOW
     api = FakeGarmin()
     _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
     card = gr.card(runtime.engine, runtime.settings.data_dir, True)
-    assert card["on"] and card["sent"] == 1 and card["last"]["removable"] is True
+    assert card["on"] and card["sent"] == 1 and card["items"][0]["removable"] is True
 
 
 def test_remove_deletes_only_what_was_sent(runtime) -> None:
@@ -296,7 +299,7 @@ def test_the_portal_switch_and_undo(runtime, monkeypatch) -> None:
     client = TestClient(create_portal_app(runtime), base_url=HOST)
     reply = client.post("/api/prefs", json={"changes": {"garmin_rides": True}}, headers=WRITE)
     assert reply.status_code == 200 and gr.enabled(runtime.settings.data_dir)
-    assert gr.SINCE_PREF in prefs.load(runtime.settings.data_dir)
+    assert gr.since_of(runtime.settings.data_dir) is not None
     assert (
         client.post("/api/garmin_rides/remove", json={"id": "nope"}, headers=WRITE).status_code
         == 404
@@ -356,3 +359,155 @@ def test_a_recording_that_started_earlier_is_found_in_what_vibesynergy_read(runt
             )
         )
     assert gr._read_has(runtime.engine, {"start": START, "elapsed_s": 3600.0}) is True
+
+
+# Any source (#559) --------------------------------------------------------------------------
+
+
+def _row(
+    runtime, source, source_id, start, elapsed=3600.0, raw_payload=b"{}", dataset="activities"
+):
+    stored = runtime.raw.put(
+        source=source,
+        dataset=dataset,
+        item_key=f"{source_id}",
+        payload=raw_payload,
+        content_type="application/octet-stream",
+    )
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            activity.insert().values(
+                source=source,
+                source_id=source_id,
+                subject_id=1,
+                start_utc=start,
+                local_date=start.date(),
+                sport="cycling",
+                name="Example",
+                elapsed_s=elapsed,
+                extra={},
+                raw_item_id=stored.id,
+                updated_at=NOW,
+            )
+        )
+
+
+def test_the_old_switch_moves_to_the_target_with_its_since_time(runtime) -> None:
+    folder = runtime.settings.data_dir
+    path = prefs.path(folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {"garmin_rides": True, "garmin_rides_since": SINCE.isoformat(), "language": "nl"}
+        )
+    )
+    assert gr.enabled(folder) is True and gr.since_of(folder) == SINCE
+    assert "garmin_rides" not in prefs.load(folder) and prefs.load(folder)["language"] == "nl"
+    prefs.save(folder, {"language": "en"})  # the next save writes the new shape
+    stored = json.loads(path.read_text())
+    assert stored["sync_targets"] == {"garmin": {"on": True, "since": SINCE.isoformat()}}
+    assert "garmin_rides" not in stored and "garmin_rides_since" not in stored
+    path.write_text(json.dumps({"garmin_rides": False}))
+    assert gr.enabled(folder) is False
+
+
+def test_an_activity_after_the_switch_from_any_source_is_sent_once(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _ON)
+    _row(runtime, "files", "fit-1", START, raw_payload=FIT, dataset="fit")
+    _row(runtime, "files", "fit-old", SINCE - timedelta(days=3), raw_payload=FIT, dataset="fit")
+    assert gr.run(runtime)["sent"] == 1
+    assert api.uploads == [FIT]
+    assert _state(runtime, "files:fit-1")["state"] == "sent"
+    assert gr.run(runtime)["sent"] == 0 and len(api.uploads) == 1
+
+
+def test_a_bike_computer_recording_6_minutes_earlier_and_5_percent_longer_is_skipped(
+    runtime, monkeypatch
+) -> None:
+    computer = {
+        "activityId": 5,
+        "startTimeGMT": (START - timedelta(minutes=6)).strftime("%Y-%m-%d %H:%M:%S"),
+        "duration": 3600 * 1.05,
+    }
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin([computer])
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _ON)
+    _month(runtime, [_item("r1")])
+    assert gr.run(runtime)["skipped"] == 1
+    assert api.uploads == [] and _state(runtime)["state"] == "skipped"
+
+
+def test_a_separate_activity_the_same_day_is_sent(runtime, monkeypatch) -> None:
+    morning = {
+        "activityId": 5,
+        "startTimeGMT": (START - timedelta(hours=9)).strftime("%Y-%m-%d %H:%M:%S"),
+        "duration": 3600.0,
+    }
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin([morning])
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _ON)
+    _month(runtime, [_item("r1")])
+    assert gr.run(runtime)["sent"] == 1 and len(api.uploads) == 1
+
+
+def test_a_strava_only_activity_is_no_file_and_other_sources_do_not_double_it(
+    runtime, monkeypatch
+) -> None:
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _ON)
+    _row(runtime, "strava", "1234567", START + timedelta(hours=3))
+    # The same ride on Strava and intervals.icu: sent once, from the copy with the file.
+    _row(runtime, "strava", "7654321", START + timedelta(seconds=20))
+    _month(runtime, [_item("r1")])
+    result = gr.run(runtime)
+    assert result["sent"] == 1 and result["no_file"] == 1
+    assert _state(runtime, "strava:1234567")["state"] == "no_file"
+    assert _state(runtime, "strava:7654321") is None
+    assert len(api.uploads) == 1
+    item = {i["id"]: i for i in gr.card(runtime.engine, runtime.settings.data_dir, True)["items"]}
+    assert (
+        item["strava:1234567"]["state"] == "no_file"
+        and item["strava:1234567"]["source"] == "strava"
+    )
+    assert item["r1"]["source"] == "intervals_icu"
+
+
+def test_a_copy_that_turns_up_later_is_not_sent_again(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _ON)
+    _month(runtime, [_item("r1")])
+    assert gr.run(runtime)["sent"] == 1
+    _row(runtime, "files", "fit-2", START + timedelta(seconds=40), raw_payload=FIT, dataset="fit")
+    assert gr.run(runtime)["sent"] == 0 and len(api.uploads) == 1
+    assert _state(runtime, "files:fit-2") is None
+
+
+def test_the_card_is_greyed_without_garmin_and_counts_skipped_and_no_file(runtime) -> None:
+    api = FakeGarmin([{"activityId": 1, "startTimeGMT": "2026-12-09 19:30:00", "duration": 3600.0}])
+    _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
+    _send(runtime, _ride("s", no_file=True, start=START + timedelta(hours=5)), FakeIcu({}), api)
+    card = gr.card(runtime.engine, runtime.settings.data_dir, False)
+    assert card["garmin_ready"] is False and card["on"] is False
+    assert card["skipped"] == 2 and card["sent"] == 0 and card["target"] == "garmin"
+    assert gr.due(runtime) is False
+
+
+def test_the_portal_sets_the_target_and_refuses_unknown_ones(runtime) -> None:
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    client = TestClient(create_portal_app(runtime), base_url=HOST)
+    on = {"changes": {"sync_targets": {"garmin": {"on": True, "since": "2020-01-01T00:00:00Z"}}}}
+    assert client.post("/api/prefs", json=on, headers=WRITE).status_code == 200
+    assert gr.enabled(runtime.settings.data_dir)
+    assert gr.since_of(runtime.settings.data_dir).year != 2020  # the clock is the switch's own
+    other = {"changes": {"sync_targets": {"strava": {"on": True}}}}
+    assert client.post("/api/prefs", json=other, headers=WRITE).status_code == 422
+    legacy = {"changes": {"garmin_rides": False}}
+    assert client.post("/api/prefs", json=legacy, headers=WRITE).status_code == 200
+    assert not gr.enabled(runtime.settings.data_dir)

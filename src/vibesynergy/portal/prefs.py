@@ -31,7 +31,28 @@ def load(data_dir: Path) -> dict[str, Any]:
         stored = json.loads(path(data_dir).read_text())
     except (OSError, ValueError):
         return {}
-    return stored if isinstance(stored, dict) else {}
+    return _migrate(stored) if isinstance(stored, dict) else {}
+
+
+def _migrate(stored: dict[str, Any]) -> dict[str, Any]:
+    """The old intervals.icu-only switch ``garmin_rides`` (+ ``garmin_rides_since``) is the
+    Garmin target of ``sync_targets`` (#559): on stays on, with its since time. The file is
+    rewritten at the next save."""
+    if "garmin_rides" not in stored and "garmin_rides_since" not in stored:
+        return stored
+    out = {k: v for k, v in stored.items() if k not in ("garmin_rides", "garmin_rides_since")}
+    targets = out.get("sync_targets")
+    targets = dict(targets) if isinstance(targets, dict) else {}
+    if "garmin" not in targets:
+        entry: dict[str, Any] = {"on": stored.get("garmin_rides") is True}
+        since = stored.get("garmin_rides_since")
+        if isinstance(since, str) and since:
+            entry["since"] = since
+        if entry["on"] or "since" in entry:
+            targets["garmin"] = entry
+    if targets:
+        out["sync_targets"] = targets
+    return out
 
 
 def save(data_dir: Path, changes: dict[str, Any]) -> dict[str, Any]:
@@ -106,6 +127,25 @@ def _iso_time(value: Any, name: str) -> str:
     except (TypeError, ValueError):
         raise ValueError(f"{name}: a date and time") from None
     return value
+
+
+SYNC_TARGETS = ("garmin",)
+
+
+def _sync_targets(value: Any) -> dict[str, Any]:
+    """{target: {"on": bool, "since": time}}: send an activity a service is missing there
+    (#559). ``since`` is when the switch went on; only activities after it are sent."""
+    if not isinstance(value, dict):
+        raise ValueError("sync_targets: an object")
+    out: dict[str, Any] = {}
+    for target, entry in value.items():
+        if target not in SYNC_TARGETS or not isinstance(entry, dict):
+            raise ValueError(f"sync_targets: one of {', '.join(SYNC_TARGETS)}")
+        clean: dict[str, Any] = {"on": _bool(entry.get("on", False), "sync_targets.on")}
+        if entry.get("since") is not None:
+            clean["since"] = _iso_time(entry["since"], "sync_targets.since")
+        out[target] = clean
+    return out
 
 
 def _ids(value: Any, what: str) -> list[str]:
@@ -319,10 +359,9 @@ VALIDATORS = {
     "intervals_icu.private_notes": lambda value: _bool(value, "intervals_icu.private_notes"),
     # Sports VibeSynergy delivers to Garmin itself: swim first, run and ride later.
     "garmin_delivery": lambda value: _sports(value),
-    # New indoor rides from intervals.icu to Garmin, once each (#477); off by default. The
-    # time is when the switch went on: only rides after it are sent.
-    "garmin_rides": lambda value: _bool(value, "garmin_rides"),
-    "garmin_rides_since": lambda value: _iso_time(value, "garmin_rides_since"),
+    # Send an activity a service is missing there, once each, from every source (#559); off
+    # by default. Replaces the intervals.icu-only ``garmin_rides`` of #477 (see ``_migrate``).
+    "sync_targets": _sync_targets,
     # The mark in front of their names on Garmin; absent = ⚡ (garmin_strength.MARK).
     "garmin_mark": _mark,
     # One mark for everything ("one", the default), a mark per workout type ("per_type"), or

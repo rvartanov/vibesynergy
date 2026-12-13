@@ -589,21 +589,26 @@ function bind(view, ctx) {
       }
     });
   });
-  view.querySelectorAll("[name=garmin_rides]").forEach((input) => {
+  view.querySelectorAll("[name=sync_target]").forEach((input) => {
     input.addEventListener("change", async () => {
+      const box = input.closest("[data-send-missing]");
+      const status = box.querySelector("[data-send-missing-status]");
+      status.textContent = t("Saving…");
+      status.classList.remove("error-text");
       try {
-        await post("prefs", { changes: { garmin_rides: input.checked } });
+        await post("prefs", { changes: { sync_targets: { [input.value]: { on: input.checked } } } });
+        status.textContent = input.checked ? t("Saved. Only activities from now on are sent.") : t("Saved.");
       } catch (error) {
         input.checked = !input.checked;
-        const status = input.closest("[data-icu-rides]")?.querySelector("[data-rides-status]");
-        if (status) status.textContent = t("Not saved: {error}", { error: error.message });
+        status.textContent = t("Not saved: {error}", { error: error.message });
+        status.classList.add("error-text");
       }
     });
   });
   view.querySelectorAll("[data-ride-remove]").forEach((button) => {
     button.addEventListener("click", async () => {
-      if (!window.confirm(t("Remove this ride from Garmin? It stays in VibeSynergy and on intervals.icu."))) return;
-      const status = button.closest("[data-icu-rides]")?.querySelector("[data-rides-status]");
+      if (!window.confirm(t("Remove this activity from Garmin? It stays in VibeSynergy and on its own service."))) return;
+      const status = button.closest("[data-send-missing]")?.querySelector("[data-send-missing-status]");
       try {
         await post("garmin_rides/remove", { id: button.dataset.rideRemove });
         button.hidden = true;

@@ -1717,6 +1717,13 @@ ITEMS: tuple[Item, ...] = (
         "The calendar week on a phone now shows the first day on the first screen: the "
         "status is one short line, and plan against done sits in one closed row below the days.",
     ),
+    Item(
+        "559-garmin-sync",
+        "you",
+        "Send the activities Garmin is missing to Garmin: one switch under Settings → "
+        "Publishing and sync, for every activity from your other services after you "
+        "switch it on.",
+    ),
 )
 
 VERSION = RELEASES[0].version

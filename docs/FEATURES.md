@@ -93,11 +93,13 @@ Details: [SOURCES.md](SOURCES.md).
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
   and thresholds, the training calendar, gear. History from the API or from a Garmin
   account export.
-- **Indoor rides to Garmin**: with the switch on (off by default), new MyWhoosh rides on
-  intervals.icu are uploaded to Garmin Connect once, unless Garmin already has the ride (also
-  when a bike computer recorded the same session and started earlier or stopped later); only
-  rides after the switch went on are sent. Settings → Sources → intervals.icu has the switch,
-  the last ride and failure under Details, and "Remove from Garmin" to undo one upload
+- **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
+  default), every new activity from your other services (intervals.icu, imported files) that
+  Garmin does not have goes to Garmin Connect once, so its training load, recovery and
+  training status are complete. Only activities after the switch went on are sent. Garmin
+  already having it (also when a bike computer recorded the same session and started earlier
+  or stopped later) means skipped; an activity only on Strava has no original file and is
+  shown as such. The list behind the switch has "Remove from Garmin" to undo one upload
   (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the

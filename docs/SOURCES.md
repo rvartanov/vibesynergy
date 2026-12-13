@@ -630,26 +630,36 @@ period); a wider window is kept. A narrow fetch would otherwise leave only those
 cache and drop races, later weeks and the last days' workouts until the next full sync.
 The raw item stays a complete copy of the plan, so `rebuild` gives the same cache.
 
-### Indoor rides to Garmin
+### Missing activities to Garmin
 
-With the preference `garmin_rides` on (off by default), a new `VirtualRide` from MyWhoosh on
-intervals.icu is uploaded to Garmin Connect once (`query/garmin_rides.py`), so Garmin's load,
-recovery and training status include it. The rides come from the activities already in the raw
-archive; the original FIT file is read from `GET /activity/{id}/file` (read only, gunzipped).
-A ride that only came in through Strava has no file there and is skipped. Only rides that start
-after the switch went on (`garmin_rides_since`) are sent. A ride Garmin already has (start within
+With the target `garmin` of the preference `sync_targets` on (off by default), every new
+activity VibeSynergy reads from a source other than Garmin is uploaded to Garmin Connect once
+(`query/garmin_rides.py`), so Garmin's load, recovery and training status are complete. The
+sources are the intervals.icu activities in the raw archive (the original file is read from
+`GET /activity/{id}/file`, read only, gunzipped), imported files (the stored FIT, TCX or GPX
+file) and Strava. Strava's API gives streams, not the original file, and Strava's API
+agreement limits passing Strava data on, so an activity only on Strava is not sent: its ledger
+state is `no_file` and the list says so. The same activity from two sources is sent once, from
+the copy that has the file. Only activities that start after the switch went on (`since` in
+the preference) are sent; there is no backfill. An activity Garmin already has (start within
 2 minutes and duration within 2 percent, or a Garmin activity sharing at least 80 percent of
 the longer one's time, such as a bike computer that recorded the same session; checked on the
-Garmin activities read and on Garmin itself, or refused by Garmin as a duplicate) is skipped. After the upload the new Garmin
-activity is read back and its id stored in `garmin_upload_ledger`; every upload is an
-`garmin.ride_upload` line in the audit log, and a failure keeps its reason in the ledger and is
-tried again after an hour for three days. Other indoor apps are one more entry in
-`ICU_SOURCES`.
+Garmin activities read and on Garmin itself, or refused by Garmin as a duplicate) is skipped.
+After the upload the new Garmin activity is read back and its id stored in
+`garmin_upload_ledger` (its key is the intervals.icu id, or `<source>:<id>` for another
+source); every upload is a `garmin.ride_upload` line in the audit log, and a failure keeps its
+reason in the ledger and is tried again after an hour for three days.
 
-The switch is on the intervals.icu card (Settings → Sources), greyed with "Connect Garmin first"
-while Garmin is not linked. Details (behind a tap) show the counts, the last ride and the last
-failure with its reason, as a quiet warning icon; "Remove from Garmin" deletes the last ride
-VibeSynergy sent (one confirmation) and works only on rides in the ledger.
+The older preference `garmin_rides` (with `garmin_rides_since`) is read as this target: on
+stays on with its start date, and the file is rewritten at the next save.
+
+The switch is the part "Send missing activities" of the card Publish workouts (Settings →
+Publishing and sync), greyed with "Connect Garmin first" while Garmin is not linked. A quiet
+line shows the start date and the counts; behind it the ledger list has date, activity,
+source and state (sent, Garmin already has it, no original file, failed), and "Remove from
+Garmin" for what was sent (one confirmation; it works only on activities in the ledger). The
+intervals.icu card (Settings → Sources) says whether the switch is on and links there.
+Strava and intervals.icu as targets follow in later steps.
 
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes

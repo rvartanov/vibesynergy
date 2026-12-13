@@ -392,6 +392,11 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             )
         return {"data": credentials.status(settings.secrets_dir)}
 
+    def send_missing_garmin() -> dict[str, Any]:
+        from vibesynergy.query import garmin_rides
+
+        return garmin_rides.card(rt.engine, settings.data_dir, garmin_rides.garmin_ready(rt))
+
     @router.get("/sources/runsynergy/link")
     def runsynergy_link_status() -> dict[str, Any]:
         """Whether a calendar link is set and its host; never the link."""
@@ -488,12 +493,11 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 row["plan_copy"] = plan_model.last_copy(rt.engine)
                 # Sessions intervals.icu did not take, with its reason (#232).
                 row["plan_copy_errors"] = plan_model.copy_errors(rt.engine)
-                # New indoor rides to Garmin (#477): the switch, counts and the last failure.
+                # Missing activities go to Garmin (#477, #559): the switch lives on the
+                # publication card; this card only says whether it is on.
                 from vibesynergy.query import garmin_rides
 
-                row["garmin_rides"] = garmin_rides.card(
-                    rt.engine, settings.data_dir, garmin_rides.garmin_ready(rt)
-                )
+                row["send_missing_garmin"] = garmin_rides.enabled(settings.data_dir)
             if sid == "garmin":
                 from vibesynergy.portal import prefs as portal_prefs
                 from vibesynergy.query import garmin_strength
@@ -531,6 +535,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 # "Publish to" (#175): an older file's Garmin copy switch reads as Garmin.
                 "targets": publication_targets(on_disk.publication),
                 "text_sync_enabled": on_disk.publication.get("text_sync_enabled") is True,
+                # "Send missing activities" (#559): one entry per target, Garmin first.
+                "send_missing": [send_missing_garmin()],
                 "text_sync": text_sync.status(rt),
                 # On by default (#114, phase 7a); a saved false switches it off.
                 "auto_name_enabled": on_disk.publication.get("auto_name_enabled", True)
@@ -1033,12 +1039,21 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def change_prefs(request: PrefsChange) -> dict[str, Any]:
         """The portal's own preferences (the menu order): saved at once, no restart."""
         changes = dict(request.changes)
-        if isinstance(changes.get("garmin_rides"), bool):
-            from vibesynergy.query import garmin_rides
+        from vibesynergy.query import garmin_rides
 
-            # Switching on starts the clock: only rides after it are sent (#477).
-            garmin_rides.set_enabled(settings.data_dir, changes.pop("garmin_rides"))
-        changes.pop("garmin_rides_since", None)  # set by the switch only
+        # Switching on starts the clock: only activities after it are sent (#477, #559). The
+        # time is set by the switch only; a page from before #559 still sends ``garmin_rides``.
+        legacy = changes.pop("garmin_rides", None)
+        if isinstance(legacy, bool):
+            garmin_rides.set_enabled(settings.data_dir, legacy)
+        changes.pop("garmin_rides_since", None)
+        targets = changes.pop("sync_targets", None)
+        if isinstance(targets, dict):
+            for target, entry in targets.items():
+                if target != garmin_rides.TARGET or not isinstance(entry, dict):
+                    raise HTTPException(422, f"unknown sync target {target!r}")
+                if isinstance(entry.get("on"), bool):
+                    garmin_rides.set_enabled(settings.data_dir, entry["on"])
         return {"data": prefs.save(settings.data_dir, changes)}
 
     @router.post("/garmin_rides/remove")
