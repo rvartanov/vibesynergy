@@ -578,6 +578,8 @@ def job_prompt(settings, job: str, engine=None, via: str = "runner") -> str:
         try:
             found = coach_prompts.prompt(engine, job, overlay=coach_prompts.overlay_dir(settings))
             body = clean(found["body_md"])
+            if found.get("notes_md"):
+                body = f"{body}\n\n{found['notes_md']}"
         except LookupError as exc:
             raise PromptError(f"no prompt for {job}") from exc
     else:

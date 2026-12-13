@@ -38,7 +38,7 @@ from test_long_sessions import (
 from test_plan_methods import DOCS
 from test_race_blocks import SEASON
 from test_recent_start import RECENT
-from tests_helpers import add_race
+from tests_helpers import add_race, as_seed
 
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import (
@@ -102,7 +102,7 @@ def test_without_the_recovery_rule_a_recovery_week_holds_no_hard_test(kb) -> Non
     _season_kb(kb, SEASON_KB)
     friel = (DOCS / "method-friel.md").read_text(encoding="utf-8")
     knowledge.upsert_article(
-        kb.engine,
+        as_seed(kb.engine, "method-friel"),
         slug="method-friel",
         title="Friel",
         topic=plan_methods.TOPIC,

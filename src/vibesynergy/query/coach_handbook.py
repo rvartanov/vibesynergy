@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select
 
+from vibesynergy.query import kb_notes
 from vibesynergy.store.schema import kb_article, kb_rule, kb_source
 
 PROTOCOL_DOC = "docs/COACH_PROTOCOL.md"
@@ -91,6 +92,12 @@ def knowledge_index(engine: Engine, *, rule_text: bool = False) -> dict[str, Any
             .all()
         )
         slug_of = {row["id"]: row["slug"] for row in articles}
+        # Notes on the articles (#331), one line each: they go with the article's text.
+        notes = {
+            row["id"]: lines
+            for row in articles
+            if (lines := kb_notes.context_lines(conn, row["id"]))
+        }
         sources = {
             article_id: (total, verified or 0)
             for article_id, total, verified in conn.execute(
@@ -128,6 +135,11 @@ def knowledge_index(engine: Engine, *, rule_text: bool = False) -> dict[str, Any
                     "total": sources.get(row["id"], (0, 0))[0],
                     "verified": sources.get(row["id"], (0, 0))[1],
                 },
+                **(
+                    {"notes": notes[row["id"]], "notes_note": kb_notes.LABEL}
+                    if row["id"] in notes
+                    else {}
+                ),
             }
             for row in articles
         ],

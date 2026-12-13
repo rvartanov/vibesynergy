@@ -164,6 +164,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_intervals",
         "vibesynergy_intraday",
         "vibesynergy_kb_get",
+        "vibesynergy_kb_notes",
         "vibesynergy_kb_proposals",
         "vibesynergy_kb_rules",
         "vibesynergy_kb_search",
@@ -521,6 +522,8 @@ def function_block(
             rt.engine, fn.prompt, overlay=coach_prompts.overlay_dir(rt.settings)
         )
         instruction = prompts.clean(found["body_md"])
+        if found.get("notes_md"):
+            instruction = f"{instruction}\n\n{found['notes_md']}"
     except LookupError:
         instruction = ""
     extra: dict[str, Any] = {}

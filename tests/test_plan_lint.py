@@ -208,7 +208,7 @@ def test_the_dashboard_lists_plan_checks(runtime) -> None:
 def test_an_unrelated_text_does_not_replace_an_existing_rule(runtime) -> None:
     knowledge.upsert_article(
         runtime.engine,
-        slug="evidence-concurrent-strength",
+        slug="evidence-own-strength",
         title="Concurrent strength",
         body_md="Kracht naast duur.",
         topic="concurrent-strength",
@@ -265,6 +265,6 @@ def test_an_unrelated_text_does_not_replace_an_existing_rule(runtime) -> None:
         target="STR-4",
         rationale="nieuwe regel",
         author="client:coach",
-        changes={"text": warmup, "article_slug": "evidence-concurrent-strength"},
+        changes={"text": warmup, "article_slug": "evidence-own-strength"},
     )
     assert new["base_version"] == 0

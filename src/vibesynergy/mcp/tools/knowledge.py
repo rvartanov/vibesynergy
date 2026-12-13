@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from vibesynergy.coach_runner import contract
 from vibesynergy.mcp.identity import current_author
 from vibesynergy.mcp.server import (
     READ,
@@ -15,8 +16,12 @@ from vibesynergy.mcp.server import (
     ToolKit,
 )
 from vibesynergy.query import (
+    coach_prompts,
     knowledge,
     plan_gate,
+)
+from vibesynergy.query import (
+    kb_notes as knowledge_notes,
 )
 
 
@@ -24,6 +29,7 @@ def register(kit: ToolKit) -> None:
     engine = kit.engine
     tool = kit.tool
     envelope = kit.envelope
+    notes_label = knowledge_notes.LABEL
 
     # Knowledge ---------------------------------------------------------------------------
 
@@ -49,10 +55,72 @@ def register(kit: ToolKit) -> None:
             if rule_id:
                 return envelope(knowledge.get_rule(engine, rule_id))
             if slug:
-                return envelope(knowledge.get_article(engine, slug))
+                job = (contract.current_run() or {}).get("task")
+                return envelope(
+                    knowledge.get_article(
+                        engine, slug, include_notes=not coach_prompts.for_publication(job)
+                    )
+                )
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         return envelope({"articles": knowledge.active_articles(engine)})
+
+    @tool(READ, "read")
+    def vibesynergy_kb_notes(article: str | None = None) -> dict[str, Any]:
+        """The notes on a knowledge-base article (``article`` is its slug), or on every article
+        in use that has any. A note is a short remark by the athlete or a coach that steers how
+        the article applies to this athlete. It supplements the article and does not override
+        a method or a safety rule. ``vibesynergy_kb_get`` returns an article with its notes."""
+        try:
+            return envelope({**knowledge_notes.list_notes(engine, article), "note": notes_label})
+        except LookupError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_kb_note_add(
+        article: str, text: str, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Add a note to an article, shipped or the athlete's own. Shipped articles are
+        read-only, so this is how the athlete's wishes and your findings go with them: for
+        example "this athlete walks the warm-up". Write what applies to this athlete, short
+        and plain. A note supplements the article: it does not override a method or a safety
+        rule. It applies at once, is logged with author and date and can be undone (answer
+        ``change`` is the log entry; the athlete can comment on it with
+        ``vibesynergy_change_comment``)."""
+        try:
+            return envelope(
+                knowledge_notes.add_note(
+                    engine, article, text, author=current_author(), reason=reason
+                )
+            )
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_kb_note_edit(
+        note_id: str, text: str, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Replace the text of a note (its id is in ``vibesynergy_kb_notes``). Applies at once,
+        is logged and can be undone."""
+        try:
+            return envelope(
+                knowledge_notes.edit_note(
+                    engine, note_id, text, author=current_author(), reason=reason
+                )
+            )
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_kb_note_remove(note_id: str, reason: str | None = None) -> dict[str, Any]:
+        """Remove a note. It leaves the article's notes and the AI coach's context at once, is
+        logged and can be undone."""
+        try:
+            return envelope(
+                knowledge_notes.remove_note(engine, note_id, author=current_author(), reason=reason)
+            )
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
 
     @tool(READ, "read")
     def vibesynergy_kb_rules(
@@ -125,8 +193,7 @@ def register(kit: ToolKit) -> None:
         instead of collecting the same data tool by tool. activity_ids: for insight and
         test, the activities the run is about.
         """
-        from vibesynergy.coach_runner import context, contract, prompts, registry
-        from vibesynergy.query import coach_prompts
+        from vibesynergy.coach_runner import context, prompts, registry
 
         try:
             found = coach_prompts.prompt(
@@ -239,6 +306,9 @@ def register(kit: ToolKit) -> None:
         private article names in ``supplements`` the product article it adds to; it has its
         own slug and its own rule ids and never replaces a product article or rule.
 
+        A shipped article (one that comes with VibeSynergy, ``shipped`` in ``vibesynergy_kb_get``)
+        is read-only: add a note to it with ``vibesynergy_kb_note_add`` instead.
+
         Author comes from the connection. ``revert_to`` copies that article version forward.
         Omit rules or sources to leave them as they are.
 
@@ -247,6 +317,11 @@ def register(kit: ToolKit) -> None:
         not written here: suggest the change with ``vibesynergy_kb_propose_change`` and the
         athlete approves it.
         """
+        try:
+            with engine.connect() as conn:
+                knowledge.refuse_shipped(conn, slug)
+        except knowledge.KnowledgeError as exc:
+            raise ToolError(str(exc)) from exc
         if knowledge.is_prompt_article(engine, slug, topic):
             # These articles are what the unattended coach is told to do. An app that may
             # write messages must not be able to rewrite them on its own.
@@ -291,9 +366,7 @@ def register(kit: ToolKit) -> None:
 
     def _chat_turn() -> bool:
         """Whether this call belongs to a turn of the built-in chat (#382)."""
-        from vibesynergy.coach_runner import contract as harness_contract
-
-        return (harness_contract.current_run() or {}).get("task") == "chat"
+        return (contract.current_run() or {}).get("task") == "chat"
 
     def _prompt_article(kind: str, target: str, article_slug: str | None) -> bool:
         """Whether the change is to an AI coach prompt article (``coach-prompt-*``)."""
