@@ -3,9 +3,10 @@
 // applied. No DOM here, so node --test can check it.
 import { N } from "./i18n.js";
 
-// Default order (the athlete's choice, 02-12-2026, #247): advice and the check-in first (on a
-// phone they are the first screen), then recovery, form, the week, what is coming, the day in
-// numbers, and complaints last. A saved order (prefs.dashboard_order) wins over this; a
+// Default order (the athlete's choice, 02-12-2026, #247; the week and what is coming became
+// one "Ahead" tile in #463): advice and the check-in first (on a phone they are the first
+// screen), then recovery, form, ahead, the day in numbers (another day's page only: today's is
+// under Health → Recovery & sleep), and complaints last. A saved order (prefs.dashboard_order) wins over this; a
 // check-in that is filled in for today moves to the bottom (checkinLast).
 // wide: spans the page; the others share the width two by two on a large screen.
 // hint: one line in "Arrange the start page" that says what the tile holds.
@@ -14,9 +15,8 @@ export const BLOCKS = [
   { id: "checkin", label: N("Check-in"), hint: N("How you slept and feel; a note or pain.") },
   { id: "recovery", label: N("Recovery"), hint: N("HRV, sleep and resting heart rate against your usual, and last night.") },
   { id: "form", label: N("Form"), hint: N("Form zone, fitness and fatigue, and the last six weeks.") },
-  { id: "week", label: N("This week"), hint: N("The week against your plan, and a new record.") },
-  { id: "upcoming", label: N("Coming up"), hint: N("The next three days; open it for the week.") },
-  { id: "day", label: N("The day in numbers"), hint: N("Steps, stress, Body Battery, notes and the timeline."), wide: true },
+  { id: "ahead", label: N("Ahead"), hint: N("The week against your plan, what comes after it and a new record.") },
+  { id: "day", label: N("The day in numbers"), hint: N("Steps, stress, Body Battery, notes and the timeline of another day; today's are under Health."), wide: true },
   { id: "complaints", label: N("Complaints"), hint: N("Your open complaints and today's pain.") },
 ];
 
@@ -26,6 +26,9 @@ export const HIDE_WHEN_EMPTY = ["form", "day"];
 
 export const DEFAULT_ORDER = BLOCKS.map((block) => block.id);
 const KNOWN = new Set(DEFAULT_ORDER);
+// The two tiles "Ahead" replaced (#463): a saved order or hidden list that names them is read
+// as Ahead, so a layout the athlete arranged keeps its place.
+const FORMER = { week: "ahead", upcoming: "ahead" };
 
 /**
  * The blocks in the saved order: saved ids first (unknown ones dropped), then any block the
@@ -33,7 +36,8 @@ const KNOWN = new Set(DEFAULT_ORDER);
  */
 export function blockOrder(saved) {
   const order = [];
-  for (const id of Array.isArray(saved) ? saved : []) {
+  for (const raw of Array.isArray(saved) ? saved : []) {
+    const id = FORMER[raw] || raw;
     if (KNOWN.has(id) && !order.includes(id)) order.push(id);
   }
   DEFAULT_ORDER.forEach((id, index) => {
@@ -52,6 +56,8 @@ export function blockOrder(saved) {
 export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = [], { checkedIn = false } = {}) {
   const can = new Set(available);
   const hidden = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
+  // Hidden before: both the week and what was coming, so Ahead is hidden too.
+  if (hidden.has("week") && hidden.has("upcoming")) hidden.add("ahead");
   const left = leftOut(prefs, empty);
   const byId = Object.fromEntries(BLOCKS.map((block) => [block.id, block]));
   const order = blockOrder(prefs.dashboard_order);

@@ -28,21 +28,25 @@ UNGROUPED = {
     "daily_review.js": 1,  # one coach note per card
     "form_block.js": 1,
     "group_training.js": 1,
+    "pages/activities.js": 1,  # "Period and order" on a phone (#463)
     "pages/coach.js": 2,  # coach note per message; the archive of earlier messages
     "pages/dashboard.js": 2,  # "Other measurements"; the parts of one multisport activity
     "pages/metrics.js": 1,
+    "pages/recovery.js": 1,  # "The day in numbers" for today, loaded when opened (#463)
     "pages/sql.js": 1,
     "pages/zones.js": 3,  # counting choice in a form, power curve, history inside a sport
     "plan_builder.js": 1,  # the method card under the method choice
     "quicklog.js": 1,
     "race_predictions.js": 1,
     "settings_access.js": 1,
-    "settings_sources.js": 3,  # the plan-copy and indoor-rides details of the intervals.icu card
-    "settings_sync.js": 2,  # "What goes in the text" and its themes, inside one form
+    "settings_sources.js": 2,  # the plan-copy and indoor-rides details of the intervals.icu card
+    "settings_sync.js": 3,  # "What goes in the text" and its themes, inside one form, and the
+    # ledger of sent activities (#559)
     "settings_system.js": 1,  # the custom parts inside the Localisation card
     "setup_guide.js": 1,
     "sync_error.js": 1,
     "training_analysis.js": 1,
+    "week_view.js": 1,  # the closed "plan against done" row below the days on a phone (#463)
     "workout_gear.js": 1,  # the gear picker
     # Exceptions with a reason.
     "pages/schedule.js": 3,  # the week note; two reading views of a multisport's parts, open

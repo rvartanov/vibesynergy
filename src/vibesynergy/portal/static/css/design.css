@@ -580,6 +580,19 @@ a.week-day:hover { background: var(--wash); }
    the chip's title and for screen readers); on a phone the start time goes under the date
    and a long name wraps beside the chip. */
 table.activities td { vertical-align: middle; }
+/* The phone's activity list (#463): a card per activity, the whole card opens it. */
+.act-cards { display: grid; gap: var(--space-2); margin: 0; }
+.act-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius, 8px); }
+.act-card.is-part { margin-left: var(--space-4); }
+.act-card-main { min-width: 0; }
+.act-card-name { font-weight: 600; overflow-wrap: anywhere; }
+.act-card-name::after { content: ""; position: absolute; inset: 0; }
+.act-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.act-card-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.act-parts { position: relative; z-index: 1; }
+.act-filters .act-more { flex-basis: 100%; }
+.act-filters .day-chips { flex-basis: 100%; margin: 0; }
 .activities .act-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .activities .act-name > a { min-width: 0; overflow-wrap: break-word; }
 .ds-sport--icon { flex: none; padding: 1px 6px; gap: 0; }
@@ -1207,7 +1220,8 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   :focus { scroll-margin-bottom: calc(57px + var(--space-4)); }
   .builder-actions { bottom: calc(57px + env(safe-area-inset-bottom, 0px)); }
   .home-tabs { padding: 0 var(--space-3); }
-  .home-tabs-row { scrollbar-width: none; }
+  /* The tab row wraps instead of clipping its last labels (#463). */
+  .home-tabs-row { overflow-x: visible; flex-wrap: wrap; }
   .home-tabs a { padding: 0 var(--space-2); min-height: 36px; }
   /* Slim on a phone, so today's advice still starts on the first screen under the tab row. */
   .home-tabs:not([hidden]) + main { padding-top: var(--space-1); }
@@ -1379,6 +1393,11 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-talk { margin: 0; }
+.wv-more { margin-top: var(--space-3, 12px); }
+.wv-more > summary h2 { margin: 0; font-size: 1rem; }
+.wv-more > :not(summary) { margin-top: var(--space-2, 8px); }
+.wv-detail-in { margin: 0; }
+.week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
 .wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

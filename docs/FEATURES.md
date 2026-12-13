@@ -199,31 +199,27 @@ Details: [SOURCES.md](SOURCES.md).
   RPE). The content counts, not only the size: the planned steps are compared with the laps,
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
   judge: "done, not checked".
-- **Today** (`#/dashboard`, Vandaag; #247): eight tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers and Complaints
-  (only with open complaints). A check-in filled in for today moves to the bottom. Every tile
+- **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card
   until it is done, then becomes a tile whose line gives the answers. A link with
-  `?section=<tile>` (also the former `calendar` and `diary`) opens that tile. Which tile is open
+  `?section=<tile>` (also the former `calendar`, `week` and `upcoming`, which open Ahead) opens that tile. Which tile is open
   is kept while you use the page (a refresh, coming back to the app), not for the next visit.
   Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
   risk", the zone named by the server from the knowledge base, never colour alone); how the
-  week goes, or its time and distance without a plan; the next day with something planned;
-  steps, stress, Body Battery and notes; each complaint with its last pain. Opened: Recovery
+  week goes and the next day with something planned; each complaint with its last pain. Opened: Recovery
   shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
   fitness and fatigue against a week ago, the last six weeks with the projection to the races,
-  the ramp rate and this week's load per sport, and the way to Training → Form (#230); This
-  week shows a bar per sport, the day strip, a new best of the last 12 months and the way to
-  this week in the calendar;
-  Coming up shows seven days; The day in numbers shows the key numbers with 14-day sparklines,
-  the timeline, other measurements, what you noted and what was
-  measured today. A group training waiting for a decision is one line to Waiting for you.
+  the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
+  (the former This week and Coming up, #463) shows the week with a bar per sport, the day strip, a new best of the last 12 months and the way to
+  this week in the calendar, and the days after this week. **The day in numbers** for today is a closed row at the bottom of Health → Recovery & sleep: the key numbers with 14-day sparklines,
+  the timeline and other measurements (notes are in the Diary, weight and blood pressure under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,
   the diary and the calendar have their own pages. Another day shows its plan and what was
-  done, its coaching and the same day tile with that night.
+  done, its coaching and the day tile (the key numbers, that night, the timeline, what you noted) for that day.
 - **Form zones** (#247): form is named by one of five zones everywhere (Overgang, Fris,
   Grijze zone, Optimaal, Hoog risico), on form as a percentage of fitness. The bounds come
   from the knowledge-base article `form-zones` (added once by migration 0077); without valid
@@ -286,7 +282,10 @@ Details: [SOURCES.md](SOURCES.md).
 ## Training
 
 - **Activities**: one row per session (sport icon, name, time, distance, pace or speed),
-  filters in the address, totals for the selection.
+  filters in the address, totals for the selection. On a phone (#463) the list is cards (date and
+  time, name, time, distance; a tap opens the activity), the filters are one search box and sport
+  chips, and period and order are in a closed row; the table and the selects stay on a wide
+  screen. The Training and Coach tab rows wrap on a phone instead of clipping their last labels.
 - **Activity page**: summary, route map, aligned stream charts (a marker follows the route),
   laps, time in zones, the copy from each source, the training load and how it was counted,
   RPE and Feel, gear, purpose, notes, your name and texts with their history, the Publish
@@ -437,7 +436,10 @@ Details: [SOURCES.md](SOURCES.md).
   shows only its sessions), the watch check and a group training you join from RunSynergy
   (only when there is one; passing attendance to RunSynergy is not possible yet), then the
   days: today open, the others closed; Overview opens every coming day, a wide screen shows
-  seven columns. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  seven columns. On a phone the first day is in the first screen (#463): the status is one short line
+  ("On schedule."), what needs you (the watch check, a waiting group training) follows, then
+  the days; plan against done, the figures behind the status and the icon
+  key are one closed row below the days (the week talk stays above them). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
   RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
@@ -1546,7 +1548,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `PUT /coach/profile/custom`. On Coach → Memory a card "Your AI coach" shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
-- **Coach page**: Messages (advice and the active profile), Memory, Coach prompts and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Memory, Coach prompts and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A

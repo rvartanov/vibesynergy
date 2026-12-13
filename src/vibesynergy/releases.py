@@ -1699,6 +1699,25 @@ ITEMS: tuple[Item, ...] = (
         "or ask your AI coach to draft one.",
     ),
     Item(
+        "463-activities-phone",
+        "you",
+        "Activities on a phone is a list of cards with one search box and sport chips instead "
+        "of a clipped table, and the Training and Coach tabs no longer cut off their last names.",
+    ),
+    Item(
+        "463-today-ahead",
+        "you",
+        "Today now has one Ahead tile for the week and what comes after it, and the repeated "
+        "advice card is gone from Coach → Messages. Today's numbers (steps, stress, timeline) "
+        "are under Health → Recovery & sleep.",
+    ),
+    Item(
+        "463-calendar-phone",
+        "you",
+        "The calendar week on a phone now shows the first day on the first screen: the "
+        "status is one short line, and plan against done sits in one closed row below the days.",
+    ),
+    Item(
         "559-garmin-sync",
         "you",
         "Send the activities Garmin is missing to Garmin: one switch under Settings → "
