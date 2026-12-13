@@ -170,7 +170,7 @@ Details: [SOURCES.md](SOURCES.md).
 ## Finding your way
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
-  Calendar, Events and Build a plan; Training has Activities, Form, Progress,
+  Calendar, Events, Build a plan and Progress; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Memory, Coach prompts and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
@@ -365,10 +365,10 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
-- **Training → Progress** (`#/zones/plan`; a tab of its own, before that the second page
-  of Form, #424, and a row below Plan → Build a plan): first this week and
-  last week as the calendar's bars against the plan (with the conclusion sentence and a link
-  to the week in the calendar), then plan against done: how the weeks went against the plan in one sentence first, then a chart of the
+- **Plan → Progress** (`#/planning/progress`; the former `#/zones/plan`, Training → Form →
+  Plan against done, #424, leads there): plan against done as a card per week, this week and
+  the three before it, each with the calendar's bars against the plan, the conclusion sentence
+  and a link to the week in the calendar; then, under "Per week", plan against done: how the weeks went against the plan in one sentence first, then a chart of the
   planned and done hours per week (done per sport in its colour, the plan as a dashed
   outline, the share of the plan as a line) and, under "Per week and phase", the numbers per
   week and per phase; a week opens that week in the calendar. A share link that shares the
@@ -456,7 +456,7 @@ Details: [SOURCES.md](SOURCES.md).
   of the picked day (its summary says the hours done against the plan; once opened it stays
   open from week to week) and, in Month + Overview, at the bottom of each week's bar when you
   open it, in a compact size with the same fill, tick, hatching and status icons, each with
-  its key line and a link to Training → Progress. In Month + Overview the calendar's controls
+  its key line and a link to Plan → Progress. In Month + Overview the calendar's controls
   (month, Today, Day/Week/Month, Grid/Overview) stay in view below the header while the days
   scroll.
   **Time or Distance** (#518): a chip pair next to the key line chooses what the bars count.

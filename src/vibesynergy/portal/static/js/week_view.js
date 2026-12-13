@@ -293,7 +293,7 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   // On a phone the days come first (#463): the status in one line, what needs you, then the
   // days; plan against done and the icon key follow in one closed row. In the calendar (not
   // the compact tile on Today) plan against done is that closed row below the days on every
-  // width: the bars were too present on top; all weeks are Training → Progress.
+  // width: the bars were too present on top; all weeks are Plan → Progress.
   const stacked = phone && !compact && !wide;
   const below = !compact;
   const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
@@ -316,9 +316,9 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   </div>`;
 }
 
-/** The way to every week's plan against done: Training → Progress. */
+/** The way to every week's plan against done: Plan → Progress. */
 export function progressLinkHtml() {
-  return `<p class="sub wv-progress-link"><a href="#/zones/plan">${esc(t("Every week in Training → Progress"))}</a></p>`;
+  return `<p class="sub wv-progress-link"><a href="#/planning/progress">${esc(t("Every week in Plan → Progress"))}</a></p>`;
 }
 
 /** Draw the week into `host` and redraw it when a sport row filters it. */

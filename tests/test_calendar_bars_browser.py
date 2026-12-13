@@ -173,7 +173,7 @@ def test_the_month_grid_shows_the_week_as_bars(runtime, width):
         page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=5000)
         _rows(page, "#view .sched-summary")
         assert page.locator("#view .sched-summary .wv-key").count() == 1
-        assert page.locator("#view .sched-summary a[href='#/zones/plan']").count() == 1
+        assert page.locator("#view .sched-summary a[href='#/planning/progress']").count() == 1
         assert page.locator("#view .sched-summary .sched-sports").count() == 0
         # A week without a plan keeps the time done and has no bars.
         page.locator('.sched-cell[data-day="2026-12-21"]').click()

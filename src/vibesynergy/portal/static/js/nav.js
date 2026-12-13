@@ -31,6 +31,9 @@ export const HOMES = [
       tab("schedule", N("Calendar"), "schedule"),
       tab("events", N("Races"), "planning/events", PLANNING_SHARES),
       tab("builder", N("Build a plan"), "planning/builder", PLANNING_SHARES),
+      // Progress: plan against done as a card per week and the chart per week; it was
+      // Training → Form → Plan against done (#424).
+      tab("progress", N("Progress"), "planning/progress", PLANNING_SHARES),
     ],
   },
   {
@@ -41,9 +44,6 @@ export const HOMES = [
       // Form took in the former Training analysis (volume, time in zones; #247), so a link
       // that shares the plan or the old Training page sees it too.
       tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES]),
-      // Progress: this week and last week against the plan, and plan against done
-      // for every week (it was Form's second page, #424); its data is the plan's.
-      tab("progress", N("Progress"), "zones/plan", PLANNING_SHARES),
       tab("bests", N("Performance"), "zones/bests", ["zones"]),
       tab("zones", N("Zones & thresholds"), "zones"),
       tab("gear", N("Gear"), "gear"),
@@ -174,6 +174,7 @@ export function locate(name, args = []) {
     case "planning":
       if (first === "events" || first === "season") return at("plan", "events"); // Season moved (#247)
       if (first === "builder") return at("plan", "builder");
+      if (first === "progress") return at("plan", "progress");
       if (first === "analysis") return at("training", "form"); // redirected to zones/form
       return at("plan", "schedule"); // the former Week tab opens the calendar's week (#424)
     case "schedule":
@@ -183,7 +184,7 @@ export function locate(name, args = []) {
       return at("training", "activities");
     case "zones":
       if (first === "form") return at("training", "form");
-      if (first === "plan") return at("training", "progress");
+      if (first === "plan") return at("plan", "progress"); // redirected to planning/progress
       if (first === "bests") return at("training", "bests");
       return at("training", "zones");
     case "gear":

@@ -68,9 +68,9 @@ test("in the calendar the days come before plan against done, in one closed row"
   assert.ok(wide.indexOf("wv-days") < wide.indexOf("data-wv-more"));
   assert.ok(wide.indexOf("data-wv-more") < wide.indexOf("data-bars="));
   assert.match(wide, /wv-detail"/);
-  assert.match(wide, /href="#\/zones\/plan"/);
+  assert.match(wide, /href="#\/planning\/progress"/);
   const shared = weekViewHtml(week, { today: "2026-12-10", phone: true, wide: true });
-  assert.doesNotMatch(shared, /#\/zones\/plan/);
+  assert.doesNotMatch(shared, /#\/planning\/progress/);
   const compact = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, compact: true });
   assert.doesNotMatch(compact, /data-wv-more/);
 });

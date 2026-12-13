@@ -1546,3 +1546,6 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 /* Training → Progress: this week and last week as bars, then every week. */
 .progress-week h2 .sub { font-weight: 400; font-size: 0.9rem; margin-left: var(--space-1); }
 .progress-all { margin: var(--space-4) 0 var(--space-1); }
+.progress-weeks { display: grid; gap: var(--space-3); align-items: start; }
+.progress-weeks > .card, .progress-weeks > .card + .card { margin: 0; }
+@media (min-width: 900px) { .progress-weeks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

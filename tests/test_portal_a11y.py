@@ -557,7 +557,7 @@ def _routes(activity: str) -> list[str]:
         "#/zones",
         "#/zones/form",
         "#/zones/bests",
-        "#/zones/plan",
+        "#/planning/progress",
         "#/recovery",
         "#/injuries",
         "#/diary",
