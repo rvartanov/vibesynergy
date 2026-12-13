@@ -1724,6 +1724,14 @@ ITEMS: tuple[Item, ...] = (
         "Publishing and sync, for every activity from your other services after you "
         "switch it on.",
     ),
+    Item(
+        "463-rpe-chips",
+        "you",
+        "After a session, RPE and Feel are chips you tap, not a list of ten. When your watch "
+        "gave no value, VibeSynergy suggests one from your heart rate, the length of the "
+        "session and the plan; a suggestion is marked with a star and only counts once you "
+        "tap it.",
+    ),
 )
 
 VERSION = RELEASES[0].version
