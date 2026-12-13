@@ -1269,6 +1269,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `GET /api/chat/sessions` (the main chat as `main`) and deletes with
   `DELETE /api/chat/sessions/{id}`.
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo.
+- **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
+  Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday
+  and Tuesday). Pick how the week felt and what to change for next week, or just write. The coach
+  answers with a short review and may adjust the coming days; each change has a log line and
+  Undo, and a past day is left alone. The button shows only when the chat has a working AI coach.
 - **Change a planned session in the chat** (#382): the planned session sheet in the calendar
   has **Change with your AI coach** for a future session. The `session` function offers move,
   swap or skip, days and sessions from your plan horizon, and optional words of your own.

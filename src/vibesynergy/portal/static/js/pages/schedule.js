@@ -542,7 +542,7 @@ export async function render(view, { query, meta, stale }) {
   if (week) {
     const wide = window.matchMedia("(min-width: 900px)").matches;
     const host = view.querySelector("[data-week-host]");
-    bindWeekView(host, weekData, { today, list, wide, canEdit: !share }, {
+    bindWeekView(host, weekData, { today, list, wide, canEdit: !share, talk: meta?.data }, {
       onDraw: () => {
         bindAskSteps(host);
         bindWatchRetry(host);

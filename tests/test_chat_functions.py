@@ -1734,3 +1734,58 @@ def test_activity_feedback_uses_the_selected_workout_and_its_matched_session(rt)
         assert ident in block and sessions[0] in block
         assert '<context name="recovery"' in block and '<context name="fitness"' in block
         assert "vibesynergy_log_injury" in {tool["name"] for tool in request["tools"]}
+
+
+def test_week_default_and_form_choose_the_week_without_asking():
+    for offset, expected in enumerate(["last", "last", "this", "this", "this", "this", "this"]):
+        assert functions.default_week(DAY + timedelta(days=offset)) == expected
+    assert functions.week_monday("this", DAY + timedelta(days=3)) == DAY
+    assert functions.week_monday("last", DAY + timedelta(days=3)) == DAY - timedelta(days=7)
+    assert functions.week_monday(None, DAY) == DAY - timedelta(days=7)
+    built = functions.week_form(None, DAY)
+    assert built["prefill"]["week"] == "last"
+    assert [o["value"] for o in built["options"]["week"]] == ["last", "this"]
+    answers = {"week": "this", "feel": "heavy", "next_week": " Less running "}
+    clean = functions.clean_answers(functions.WEEK, answers, built, DAY)
+    assert clean["next_week"] == "Less running"
+    words = functions.week_describe(clean, built)
+    assert DAY.isoformat() in words and "zwaar" in words and "Less running" in words
+    assert functions.clean_answers(functions.WEEK, {"feel": "nope"}, built, DAY) == {}
+    assert not functions.WEEK.tools and not functions.WEEK.preview
+    assert functions.WEEK.checks == ("vibesynergy_plan_check",)
+
+
+def test_week_prompt_is_seeded_and_names_the_ai_coach(rt):
+    from vibesynergy.query import coach_prompts, kb_seeds, knowledge
+
+    assert any(a.slug == "coach-prompt-week-chat" for a in kb_seeds.load())
+    coach_prompts.seed(rt.engine)
+    body = knowledge.get_article(rt.engine, "coach-prompt-week-chat")["body_md"]
+    assert "AI-coach" in body
+    assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body
+
+
+@pytest.mark.parametrize(
+    ("answers", "monday"),
+    [({"week": "this", "feel": "good"}, DAY), ({"feel": "good"}, DAY - timedelta(days=7))],
+)
+def test_week_function_reviews_the_chosen_week(rt, answers, monday):
+    _session_plan(rt)
+    enable(rt)
+    model = FakeModel(said("De week was prima."))
+    user, _ = chat.send(
+        rt,
+        "Let's review the week.",
+        None,
+        form={"function": "week", "answers": answers},
+        client=model,
+        background=False,
+    )
+    assert user["form"]["answers"] == answers
+    assert "gevoel van de week: goed" in user["form"]["words"]
+    block = model.requests[0]["system"][-1]["text"]
+    assert '<function id="week">' in block
+    assert f'"start": "{monday.isoformat()}"' in block
+    assert '<context name="recovery"' in block and '<context name="plan_horizon"' in block
+    tools = {tool["name"] for tool in model.requests[0]["tools"]}
+    assert "vibesynergy_plan_session_move" in tools and "vibesynergy_plan_check" in tools

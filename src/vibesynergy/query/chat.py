@@ -505,6 +505,8 @@ def start_turn(
             selected = form.get("answers") or {}
             if form["function"] == "activity" and selected.get("activity_id"):
                 values["function"]["activity_id"] = selected["activity_id"]
+            if form["function"] == "week" and selected.get("week"):
+                values["function"]["week"] = selected["week"]
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
         _claim_concept(conn, session_id, values.get("function"), now)
         conn.execute(
