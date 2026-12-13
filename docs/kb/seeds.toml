@@ -192,6 +192,16 @@ read_marker = "prompt=\"session-chat\""
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-activity-chat"
+file = "coach-prompts/activity-chat.md"
+title = "Opdracht een activiteit nabespreken met de AI-coach"
+topic = "coach-prompts"
+used_for = "De AI-coach gebruikt deze opdracht om een uitgevoerde activiteit met de atleet te bespreken en zo nodig het komende plan aan te passen."
+read_by = ["coach_runner/functions.py"]
+read_marker = 'prompt="activity-chat"'
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

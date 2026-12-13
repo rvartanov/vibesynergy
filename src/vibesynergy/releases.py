@@ -1661,6 +1661,11 @@ ITEMS: tuple[Item, ...] = (
         "Move, swap or skip a planned session with your AI coach in the chat. "
         "Each change has Undo.",
     ),
+    Item(
+        "382-activity-chat",
+        "you",
+        "Talk over a completed activity with your AI coach and adjust your coming sessions.",
+    ),
 )
 
 VERSION = RELEASES[0].version

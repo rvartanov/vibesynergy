@@ -1674,3 +1674,63 @@ def test_session_changes_apply_with_log_undo_and_plan_check(rt, action):
             conn.execute(select(plan_session).where(plan_session.c.id == ids[2])).mappings().one()
         )
         assert session["date"] == DAY + timedelta(days=1) and session["status"] == "planned"
+
+
+def test_activity_feedback_uses_the_selected_workout_and_its_matched_session(rt):
+    from test_evidence import put
+
+    from vibesynergy.model import Activity
+    from vibesynergy.query import coaching
+
+    yesterday = DAY - timedelta(days=1)
+    sessions = _session_plan(rt)
+    workout = Activity("example", NOW - timedelta(days=1), yesterday, "running", elapsed_s=2400)
+    put(
+        rt,
+        "garmin",
+        workout,
+        replace(
+            workout,
+            source_id="example-next",
+            local_date=DAY + timedelta(days=1),
+            start_utc=NOW + timedelta(days=1),
+        ),
+        replace(
+            workout, source_id="example-class", sport="swimming", start_utc=NOW, local_date=DAY
+        ),
+    )
+    coaching.set_override(rt.engine, "garmin:example-class", True)
+    built = functions.activity_form(rt, DAY)
+    (ident,) = [a["value"] for a in built["options"]["activity_id"]]
+    assert ident == "garmin:example"
+    with pytest.raises(functions.FormError, match="Choose a completed activity"):
+        functions.clean_answers(
+            functions.ACTIVITY, {"activity_id": "garmin:example-class"}, built, DAY
+        )
+    assert [a["value"] for a in built["options"]["feel"]] == [
+        "easy",
+        "as_planned",
+        "hard",
+        "too_hard",
+    ]
+    assert not functions.ACTIVITY.tools and not functions.ACTIVITY.preview
+    enable(rt)
+    model = FakeModel(said("Neem de tijd om te herstellen."), said("Dat nemen we mee."))
+    answers = {"activity_id": ident, "feel": "hard", "observation": "My legs felt heavy."}
+    user, _ = chat.send(
+        rt,
+        "Talk about this activity.",
+        None,
+        form={"function": "activity", "answers": answers},
+        client=model,
+        background=False,
+    )
+    assert user["form"]["answers"] == answers
+    assert "My legs felt heavy." in user["form"]["words"]
+    send(rt, model, text="And tomorrow?")
+    for request in model.requests:
+        block = request["system"][-1]["text"]
+        assert '<function id="activity">' in block
+        assert ident in block and sessions[0] in block
+        assert '<context name="recovery"' in block and '<context name="fitness"' in block
+        assert "vibesynergy_log_injury" in {tool["name"] for tool in request["tools"]}
