@@ -78,20 +78,26 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
 // Plan against done ------------------------------------------------------------------------
 
 
-/** The conclusion first, in one or two short sentences (advice first, numbers as meaning). */
-export function conclusionText(progress) {
+/** The conclusion first, in two parts: the status in a few words, then the figures. */
+export function conclusionParts(progress) {
   const sports = sportsWithPlan(progress);
-  if (!progress?.has_plan || !sports.length) return "";
+  if (!progress?.has_plan || !sports.length) return { headline: "", detail: "" };
   const totals = progress.totals || {};
   const behind = sports.filter((s) => s.state === "behind");
   const lag = behind.map((s) => t("{sport} is {time} behind", { sport: sportLabel(s.family), time: hoursMinutes(s.behind_s) })).join(", ");
   if (!totals.expected_s) {
-    return t("The week starts: {planned} planned.", { planned: hoursText(totals.goal_s) });
+    return { headline: t("The week starts: {planned} planned.", { planned: hoursText(totals.goal_s) }), detail: "" };
   }
   const so_far = t("You did {done} of the {expected} planned so far.", { done: hoursText(totals.done_s), expected: hoursText(totals.expected_s) });
-  if (totals.state === "behind") return `${t("Behind schedule.")} ${so_far}${lag ? ` ${t("{list}.", { list: lag })}` : ""}`;
-  if (behind.length) return `${t("Almost on schedule.")} ${so_far} ${t("Only {list}.", { list: lag })}`;
-  return `${t("On schedule.")} ${so_far}`;
+  if (totals.state === "behind") return { headline: t("Behind schedule."), detail: `${so_far}${lag ? ` ${t("{list}.", { list: lag })}` : ""}` };
+  if (behind.length) return { headline: t("Almost on schedule."), detail: `${so_far} ${t("Only {list}.", { list: lag })}` };
+  return { headline: t("On schedule."), detail: so_far };
+}
+
+/** The conclusion first, in one or two short sentences (advice first, numbers as meaning). */
+export function conclusionText(progress) {
+  const { headline, detail } = conclusionParts(progress);
+  return [headline, detail].filter(Boolean).join(" ");
 }
 
 // What needs attention --------------------------------------------------------------------
@@ -254,12 +260,12 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, compact = false, list = false, wide = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
+export function weekViewHtml(week, { today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
   const missing = new Set((planning?.horizon?.missing || []).map((m) => m.session_id));
-  const conclusion = conclusionText(progress);
+  const { headline, detail } = conclusionParts(progress);
   const watch = thisWeek && canEdit ? watchRowHtml(planning?.horizon) : "";
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
@@ -280,18 +286,29 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const chip = filter
     ? `<p class="wv-filter"><button type="button" class="btn small" data-wv-filter="" aria-label="${esc(t("Show every sport"))}">${esc(t("Filter: {sport}", { sport: sportLabel(filter) }))} <span aria-hidden="true">✕</span></button></p>`
     : "";
-  return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}" data-week-view>
+  const talkHtml = talk && !compact ? weekTalkButtonHtml(start, today, talk) : "";
+  const bars = planBarsHtml(progress, { filter });
+  const legend = compact ? "" : iconLegendHtml();
+  // On a phone the days come first (#463): the status in one line, what needs you, then the
+  // days; plan against done and the icon key follow in one closed row.
+  const stacked = phone && !compact && !wide;
+  const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
+  const top = stacked
+    ? `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${watch}${group}`
+    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${bars}${watch}${group}${legend}`;
+  const total = progress?.totals;
+  const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: "h" }) : "";
+  const more = stacked && (bars || detail)
+    ? `<details class="collapsible card wv-more" data-wv-more${moreOpen ? " open" : ""}><summary><h2>${esc(t("Plan against done"))}</h2>${done ? ` ${summarySpan(done)}` : ""}</summary>
+        ${detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${legend}</details>`
+    : "";
+  return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}${stacked ? " is-stacked" : ""}" data-week-view>
     <div class="wv-summary">
-      ${weekBarHtml(start, data, planWeek)}
-      ${conclusion ? `<p class="wv-conclusion">${esc(conclusion)}</p>` : ""}
-      ${talk && !compact ? weekTalkButtonHtml(start, today, talk) : ""}
-      ${planBarsHtml(progress, { filter })}
-      ${watch}
-      ${group}
-      ${compact ? "" : iconLegendHtml()}
+      ${top}
     </div>
     ${chip}
     <ol class="plain wv-days" aria-label="${esc(t("Days of the week"))}">${rows}</ol>
+    ${more}
   </div>`;
 }
 
@@ -300,7 +317,8 @@ export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
   let filter = options.filter || "";
   if (options.talk) bindWeekTalk(host);
   const draw = () => {
-    host.innerHTML = weekViewHtml(week, { ...options, filter });
+    const moreOpen = Boolean(host.querySelector("[data-wv-more]")?.open);
+    host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen });
     onDraw(host);
   };
   host.addEventListener("click", (event) => {

@@ -431,7 +431,10 @@ Details: [SOURCES.md](SOURCES.md).
   shows only its sessions), the watch check and a group training you join from RunSynergy
   (only when there is one; passing attendance to RunSynergy is not possible yet), then the
   days: today open, the others closed; Overview opens every coming day, a wide screen shows
-  seven columns. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  seven columns. On a phone the first day is in the first screen (#463): the status is one short line
+  ("On schedule."), what needs you (the watch check, a waiting group training) follows, then
+  the days; plan against done, the figures behind the status and the icon
+  key are one closed row below the days (the week talk stays above them). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
   RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
