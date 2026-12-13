@@ -1393,6 +1393,11 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-talk { margin: 0; }
+.wv-more { margin-top: var(--space-3, 12px); }
+.wv-more > summary h2 { margin: 0; font-size: 1rem; }
+.wv-more > :not(summary) { margin-top: var(--space-2, 8px); }
+.wv-detail-in { margin: 0; }
+.week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
 .wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
+import { conclusionParts, conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
 
 const progress = {
   has_plan: true,
@@ -46,6 +46,26 @@ test("the conclusion comes first and names the sport that is behind", () => {
   assert.match(text, /^Almost on schedule\./);
   assert.match(text, /Only [^ ]+ is 30 min behind\./);
   assert.equal(conclusionText({ has_plan: false }), "");
+});
+
+test("the conclusion has a status in a few words and the figures after it", () => {
+  const { headline, detail } = conclusionParts(progress);
+  assert.equal(headline, "Almost on schedule.");
+  assert.match(detail, /^You did .* planned so far\. Only /);
+  assert.equal(conclusionText(progress), `${headline} ${detail}`);
+  assert.deepEqual(conclusionParts({ has_plan: false }), { headline: "", detail: "" });
+});
+
+test("on a phone the days come before plan against done, in one closed row", () => {
+  const html = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true });
+  assert.ok(html.indexOf("wv-days") < html.indexOf("data-wv-more"));
+  assert.ok(html.indexOf("data-wv-more") < html.indexOf("data-bars="));
+  assert.doesNotMatch(html, /data-wv-more[^>]* open/);
+  assert.doesNotMatch(html, /wv-detail"/); // the figures moved into the closed row
+  const wide = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, wide: true });
+  assert.doesNotMatch(wide, /data-wv-more/);
+  const compact = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, compact: true });
+  assert.doesNotMatch(compact, /data-wv-more/);
 });
 
 test("one row per sport with a plan; behind is hatched, has a triangle and a name", () => {

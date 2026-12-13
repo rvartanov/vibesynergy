@@ -17,7 +17,7 @@ import {
 
 test("no saved order gives the athlete's order, complaints last (#247)", () => {
   assert.deepEqual(blockOrder(undefined), DEFAULT_ORDER);
-  assert.deepEqual(DEFAULT_ORDER, ["advice", "checkin", "recovery", "form", "week", "upcoming", "day", "complaints"]);
+  assert.deepEqual(DEFAULT_ORDER, ["advice", "checkin", "recovery", "form", "ahead", "day", "complaints"]);
   // Every tile has a short label and a one-line hint for Arrange the start page.
   for (const block of BLOCKS) assert.ok(block.label && block.hint, block.id);
 });
@@ -46,22 +46,23 @@ test("tiles without data are left out unless they are pinned; a saved order stil
 
 test("saved order wins; old and repeated ids are dropped; new tiles keep their place", () => {
   // An order saved before #247 still holds old blocks (body, bests, timeline): dropped.
-  const saved = ["week", "body", "advice", "checkin", "recovery", "bests", "upcoming", "timeline", "week"];
+  const saved = ["week", "body", "advice", "checkin", "recovery", "bests", "upcoming", "day", "timeline", "week"];
   const order = blockOrder(saved);
-  assert.deepEqual(order.slice(0, 2), ["week", "advice"]);
+  // The former "week" and "upcoming" tiles are Ahead now (#463); it keeps the first place.
+  assert.deepEqual(order.slice(0, 2), ["ahead", "advice"]);
   // Tiles the saved order doesn't know yet follow the tile before them by default.
   assert.equal(order[order.indexOf("recovery") + 1], "form");
-  assert.equal(order[order.indexOf("upcoming") + 1], "day");
+  assert.equal(order.at(-1), "complaints");
   assert.equal(order.length, DEFAULT_ORDER.length);
   assert.equal(new Set(order).size, order.length);
 });
 
 test("arranged tiles follow the order, mark hidden ones and keep only what the view can show", () => {
   const blocks = arrangedBlocks(
-    { dashboard_order: ["week", ...DEFAULT_ORDER.filter((id) => id !== "week")], dashboard_hidden: ["advice", "nonsense"] },
-    ["advice", "week", "day"],
+    { dashboard_order: ["ahead", ...DEFAULT_ORDER.filter((id) => id !== "ahead")], dashboard_hidden: ["advice", "nonsense"] },
+    ["advice", "ahead", "day"],
   );
-  assert.deepEqual(blocks.map((b) => b.id), ["week", "advice", "day"]);
+  assert.deepEqual(blocks.map((b) => b.id), ["ahead", "advice", "day"]);
   assert.deepEqual(blocks.map((b) => b.hidden), [false, true, false]);
   assert.equal(blocks[1].wide, true);
 });
@@ -84,4 +85,11 @@ test("hide and show again; default order is stored as nothing", () => {
   assert.deepEqual(toggleHidden(["day", "form"], "day", true), ["form"]);
   assert.equal(orderChange(DEFAULT_ORDER), null);
   assert.deepEqual(orderChange(moveBlock(null, "checkin", -1)).slice(0, 2), ["checkin", "advice"]);
+});
+
+test("hiding both former tiles (week and coming up) hides Ahead", () => {
+  const both = arrangedBlocks({ dashboard_hidden: ["week", "upcoming"] }, DEFAULT_ORDER);
+  assert.equal(both.find((b) => b.id === "ahead").hidden, true);
+  const one = arrangedBlocks({ dashboard_hidden: ["week"] }, DEFAULT_ORDER);
+  assert.equal(one.find((b) => b.id === "ahead").hidden, false);
 });
