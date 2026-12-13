@@ -168,6 +168,21 @@ export async function mountDayDetails(hosts, { date, today, meta, stale, reply, 
   }
 }
 
+/** After mountDayDetails: name the other measurements in their row and hide it when there are
+ * none, and draw the timeline when it has something (else leave it out). */
+export function settleDayDetails(root, result) {
+  const names = [...root.querySelectorAll("[data-day-other] .domains > .card > h3")].map((h) => h.textContent.trim());
+  const other = root.querySelector("[data-day-other-wrap]");
+  if (other) other.hidden = !names.length;
+  const summary = root.querySelector("[data-other-summary]");
+  if (summary && names.length) summary.textContent = t("Other measurements: {names}", { names: names.join(", ") });
+  const wrap = root.querySelector("[data-timeline-wrap]");
+  if (wrap && result?.timelineEmpty != null) {
+    wrap.hidden = result.timelineEmpty;
+    result.draw?.();
+  }
+}
+
 // Domains the start page shows in a block of their own (Body and measurements).
 const OWN_BLOCK_DOMAINS = new Set(["body", "bp"]);
 

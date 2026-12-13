@@ -124,31 +124,28 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             context.add_init_script(axe)
             page = context.new_page()
             page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
+            _ahead_ready(page)
             default = _blocks(page)
             assert default[:3] == ["advice", "checkin", "recovery"]
-            assert default.index("week") < default.index("upcoming") < default.index("day")
+            # One Ahead tile (#463) replaces This week and Coming up; today's numbers are under
+            # Health, so The day in numbers is not on Today.
+            assert "ahead" in default
+            assert not {"week", "upcoming", "day"} & set(default)
             assert "complaints" not in default  # only with open complaints
             # Gone from Today: body, best efforts, the diary and the full calendar (#247).
             for gone in ("body", "bests", "diary", "noted", "numbers", "sleep", "timeline"):
                 assert gone not in default
-            # Closed, Coming up is one line: the next day with something planned.
-            upcoming_line = page.locator("[data-block='upcoming'] [data-tile-line]")
-            _wait(lambda: "Long run" in upcoming_line.inner_text(), "Coming up's line")
-            assert "Dune 15 km" not in page.locator("[data-block='upcoming']").inner_text()
-            # Today's plan shows once, in the advice block, not again under Coming up.
-            assert "Easy swim" not in page.locator("[data-block='upcoming']").inner_text()
+            # Closed, Ahead is one line: the week's status and the next day with something planned.
+            ahead_line = page.locator("[data-block='ahead'] [data-tile-line]")
+            _wait(lambda: "Long run" in ahead_line.inner_text(), "Ahead's line")
+            assert "Dune 15 km" not in page.locator("[data-block='ahead']").inner_text()
+            # Today's plan shows once, in the advice block, not again under Ahead.
+            assert "Easy swim" not in page.locator("[data-block='ahead']").inner_text()
             assert "Easy swim" in page.locator("[data-block='advice']").inner_text()
-            # Only today's advice is open; the day in numbers is one line. Opened, the note
-            # says its workout, and the advice closes to its own line.
+            # Only today's advice is open. Opened, Ahead closes the advice to its own line.
             assert _open_tiles(page) == ["advice"]
-            assert page.locator("[data-block='day'] [data-tile-line]").is_visible()
-            assert not page.locator("[data-block='day'] .day-diary").is_visible()
-            page.click("details[data-tile='day'] > summary")
-            noted = page.locator("[data-block='day'] .day-diary").inner_text()
-            assert "Harbour loop" in noted
-            assert page.locator("[data-block='day'] .note-activity a").count() == 1
-            _wait(lambda: _open_tiles(page) == ["day"], "one tile open")
+            page.click("details[data-tile='ahead'] > summary")
+            _wait(lambda: _open_tiles(page) == ["ahead"], "one tile open")
             assert page.locator("[data-block='advice'] [data-tile-line]").is_visible()
             assert "dashboard_expanded" not in prefs.load(rt.settings.data_dir)
 
@@ -157,36 +154,37 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             page.keyboard.press("Enter")
             assert page.locator("#dash-arrange").is_visible()
             assert page.get_attribute("[data-arrange-toggle]", "aria-expanded") == "true"
-            assert "Steps, stress" in page.locator("#dash-arrange").inner_text()  # the hint
+            hint = page.locator("#dash-arrange").inner_text()
+            assert "The week against your plan" in hint
             violations = run_axe(page)
             assert not violations, violations
 
-            # Move "The day in numbers" up twice with the keyboard; focus stays on it.
-            _tab_to(page, lambda html: 'data-move="-1" data-id="day"' in html)
-            before = default.index("day")
+            # Move "Ahead" up twice with the keyboard; focus stays on it.
+            _tab_to(page, lambda html: 'data-move="-1" data-id="ahead"' in html)
+            before = default.index("ahead")
             page.keyboard.press("Enter")
-            _wait(lambda: _blocks(page).index("day") == before - 1, "day moved up")
+            _wait(lambda: _blocks(page).index("ahead") == before - 1, "ahead moved up")
             page.keyboard.press("Enter")
-            _wait(lambda: _blocks(page).index("day") == before - 2, "day moved up twice")
+            _wait(lambda: _blocks(page).index("ahead") == before - 2, "ahead moved up twice")
             focused = page.evaluate("() => document.activeElement.dataset.id")
-            assert focused == "day"
+            assert focused == "ahead"
             status = page.locator("[data-arrange-status]").inner_text()
-            assert "The day in numbers" in status
+            assert "Ahead" in status
             saved = prefs.load(rt.settings.data_dir)
-            assert saved["dashboard_order"].index("day") < saved["dashboard_order"].index(
+            assert saved["dashboard_order"].index("ahead") < saved["dashboard_order"].index(
                 default[before - 2]
             )
 
-            # Hide This week with Space, then show it again.
-            page.focus("input[data-show='week']")
+            # Hide Recovery with Space, then show it again.
+            page.focus("input[data-show='recovery']")
             page.keyboard.press("Space")
-            _wait(lambda: "week" not in _blocks(page), "week hidden")
-            assert prefs.load(rt.settings.data_dir)["dashboard_hidden"] == ["week"]
+            _wait(lambda: "recovery" not in _blocks(page), "recovery hidden")
+            assert prefs.load(rt.settings.data_dir)["dashboard_hidden"] == ["recovery"]
             page.keyboard.press("Space")
-            _wait(lambda: "week" in _blocks(page), "week shown again")
+            _wait(lambda: "recovery" in _blocks(page), "recovery shown again")
             _wait(
-                lambda: page.evaluate("() => document.activeElement?.dataset?.show") == "week",
-                "focus back on the week checkbox",
+                lambda: page.evaluate("() => document.activeElement?.dataset?.show") == "recovery",
+                "focus back on the Recovery checkbox",
             )
 
             # Reset to the default layout.
@@ -197,22 +195,19 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
 
             # The reset drew the page again and kept the open tile. Closed, the advice keeps
             # its line; open it again.
-            page.locator("[data-block='upcoming'] .dash-upcoming > li").first.wait_for(
-                state="attached", timeout=20000
-            )
-            assert _open_tiles(page) == ["day"]
+            _ahead_ready(page)
+            assert _open_tiles(page) == ["ahead"]
             assert not page.locator("[data-block='advice'] .dash-plan").is_visible()
             page.click("details[data-tile='advice'] > summary")
             _wait(lambda: _open_tiles(page) == ["advice"], "advice open")
             assert page.locator("[data-block='advice'] [data-dash-main]").is_visible()
-            # Coming up opens with the keyboard to the week, and the race in four days.
-            page.focus("details[data-tile='upcoming'] > summary")
+            # Ahead opens with the keyboard.
+            page.focus("details[data-tile='ahead'] > summary")
             page.keyboard.press("Enter")
-            _wait(lambda: _open_tiles(page) == ["upcoming"], "Coming up open")
-            assert "Dune 15 km" in page.locator("[data-block='upcoming']").inner_text()
-            # A link can open a tile.
+            _wait(lambda: _open_tiles(page) == ["ahead"], "Ahead open")
+            # A link can open a tile; the former names (calendar, week, coming up) open Ahead.
             page.goto(base + "/#/dashboard?section=calendar", wait_until="domcontentloaded")
-            _wait(lambda: _open_tiles(page) == ["upcoming"], "the link's tile open")
+            _wait(lambda: _open_tiles(page) == ["ahead"], "the link's tile open")
 
             # Filled in for today, the check-in moves to the bottom (02-12-2026).
             journal.set_checkin(
@@ -225,7 +220,7 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
                 motivation=4,
             )
             page.reload(wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
+            _ahead_ready(page)
             assert _blocks(page)[-1] == "checkin"
             # Filled in, the check-in is a tile whose line gives the answers.
             assert (
@@ -236,13 +231,13 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             page.evaluate("() => localStorage.setItem('vibesynergy-language', 'nl')")
             page.set_viewport_size({"width": 390, "height": 844})
             page.reload(wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
-            assert "De dag in cijfers" in page.locator("[data-block='day']").inner_text()
+            _ahead_ready(page)
+            assert "Vooruit" in page.locator("[data-block='ahead']").inner_text()
             # Not remembered between visits (#168): a new visit opens with today's advice.
             visit = context.new_page()
             visit.set_viewport_size({"width": 390, "height": 844})
             visit.goto(base + "/#/dashboard", wait_until="domcontentloaded")
-            visit.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
+            _ahead_ready(visit)
             _wait(lambda: _open_tiles(visit) == ["advice"], "advice open on a new visit")
             visit.close()
             page.click("[data-arrange-toggle]")
@@ -253,6 +248,18 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             browser.close()
     finally:
         rt.close()
+
+
+def _ahead_ready(page) -> None:
+    """Ahead has loaded: its closed line is no longer "Loading…"."""
+    page.wait_for_function(
+        """() => {
+          const line = document.querySelector("[data-block='ahead'] [data-tile-line]");
+          const text = line ? line.textContent : "Loading";
+          return !text.includes("Loading") && !text.includes("Laden");
+        }""",
+        timeout=20000,
+    )
 
 
 def _done_advice(rt: Runtime) -> None:
@@ -331,16 +338,10 @@ def test_today_card_always_shows_the_status_colour(tmp_path, monkeypatch) -> Non
             assert found["edge"] == found["want"], found
             assert page.locator(f"{card} [data-advice-no-colour]").count() == 0
 
-            # The Coach page: the same card, the same colour.
-            coach = "[data-coach-advice]"
+            # The Coach page no longer repeats the card (#463): today's advice is on Today.
             page.goto(base + "/#/coach", wait_until="domcontentloaded")
-            page.locator(f"{coach} [data-advice-state='done']").wait_for(timeout=20000)
-            _wait(
-                lambda: "amber" in _edge(page, coach, "--line")["classes"].split(),
-                "the Coach card's colour",
-            )
-            found = _edge(page, coach, "--msg-warning-border")
-            assert found["edge"] == found["want"], found
+            page.locator("[data-coach-feed]").wait_for(timeout=20000)
+            assert page.locator("[data-advice-state]").count() == 0
 
             # No colour known (daily advice off): a neutral edge, never green, with a line.
             prefs.save(rt.settings.data_dir, {"daily_advice": "off"})
@@ -350,10 +351,6 @@ def test_today_card_always_shows_the_status_colour(tmp_path, monkeypatch) -> Non
             assert not {"green", "amber", "red"} & set(found["classes"].split()), found
             assert found["edge"] == found["want"], found
             assert found["edge"] != _edge(page, card, "--msg-success")["want"]
-            page.goto(base + "/#/coach", wait_until="domcontentloaded")
-            page.locator(f"{coach} [data-advice-off]").wait_for(timeout=20000)
-            found = _edge(page, coach, "--line")
-            assert found["edge"] == found["want"], found
             browser.close()
     finally:
         rt.close()

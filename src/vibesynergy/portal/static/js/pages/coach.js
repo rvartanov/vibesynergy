@@ -15,7 +15,7 @@ import {
 import { N, t } from "../i18n.js";
 import { coachTextHtml, isStructured } from "../rich_text.js";
 import { entryTone, sessionsHtml, splitCurrent } from "../coach_message.js";
-import { adviceHtml, adviceLevel, continuityHtml, reportHeadHtml, versionsHtml, viewHeadHtml } from "../daily_advice.js";
+import { continuityHtml, reportHeadHtml, versionsHtml, viewHeadHtml } from "../daily_advice.js";
 import { isoToday } from "../period_picker.js";
 import { withSportIcon } from "../symbols.js";
 import { workoutRefHtml } from "../workout_ref.js";
@@ -218,33 +218,33 @@ export async function render(view, { args = [], query, meta, stale }) {
   }
   if (stale()) return;
   view.innerHTML = `${coachHeadHtml("")}
-    ${share ? "" : `<section class="card coach-section dash-today verdict" data-coach-advice aria-labelledby="coach-advice-title"><h2 id="coach-advice-title">${t("Advice for today")}</h2><div data-coach-advice-body>${sectionLoading()}</div></section>`}
+    ${share ? "" : `<section class="card coach-section" data-coach-advice aria-labelledby="coach-advice-title" hidden><h2 id="coach-advice-title">${t("Today's advice: earlier versions")}</h2><p class="sub"><a href="#/dashboard">${t("Today's advice is on Today.")}</a></p><div data-coach-advice-body></div></section>`}
     <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${t("Messages from your AI coach")}</h2>
       <div data-coach-feed></div></section>
     <section class="card coach-section" aria-labelledby="coach-goals"><h2 id="coach-goals">${t("What your AI coach knows about you")}</h2><div data-profile></div></section>
     <section class="card coach-section" aria-labelledby="coach-rhythm"><h2 id="coach-rhythm">${t("Week and training block")}</h2><div data-rhythm></div></section>`;
 
-  // The same advice as the start page (#89): one source.
+  // Today's advice itself is on Today (#463); here only what Today does not hold: its earlier
+  // versions and the continuity check (#115, shown only when the thread and what was sent
+  // differ). The card stays out of sight when there is neither.
   const adviceCard = view.querySelector("[data-coach-advice]");
   if (adviceCard) {
     get("advice", {}, { timeoutMs: COACH_TIMEOUT_MS })
       .then(({ data }) => {
         if (stale() || !adviceCard.isConnected) return;
-        const level = adviceLevel(data);
-        if (level) adviceCard.classList.add(level);
-        adviceCard.querySelector("[data-coach-advice-body]").innerHTML = adviceHtml(data, { keyPrefix: "coach" }) + versionsHtml(data) + '<div data-coach-continuity></div>';
-        // The continuity check (#115): shown only when the thread and what was sent differ.
+        const body = adviceCard.querySelector("[data-coach-advice-body]");
+        body.innerHTML = `${versionsHtml(data)}<div data-coach-continuity></div>`;
+        adviceCard.hidden = !body.querySelector("[data-advice-versions]");
         get("coach/continuity", {}, { timeoutMs: COACH_TIMEOUT_MS })
           .then(({ data: found }) => {
             const slot = adviceCard.querySelector("[data-coach-continuity]");
-            if (!stale() && slot?.isConnected) slot.innerHTML = continuityHtml(found.findings);
+            if (stale() || !slot?.isConnected) return;
+            slot.innerHTML = continuityHtml(found.findings);
+            if (slot.innerHTML) adviceCard.hidden = false;
           })
           .catch(() => {});
       })
-      .catch(() => {
-        if (stale() || !adviceCard.isConnected) return;
-        adviceCard.querySelector("[data-coach-advice-body]").innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load right now."))}</p>`;
-      });
+      .catch(() => {});
   }
 
   let dailyCoachingPromise = null;

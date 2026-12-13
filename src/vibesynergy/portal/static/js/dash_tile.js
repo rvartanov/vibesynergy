@@ -11,7 +11,7 @@ import { esc } from "./format.js";
 export const TILE_GROUP = "dash-tiles";
 
 // Older links name the start page's former sections (the calendar, the diary).
-const SECTION_TILE = { calendar: "upcoming", diary: "day", today: "advice", plan: "advice" };
+const SECTION_TILE = { calendar: "ahead", week: "ahead", upcoming: "ahead", diary: "day", today: "advice", plan: "advice" };
 
 /**
  * A tile: `title` (text), `line` (text) or `lineHtml` (already escaped) for the closed

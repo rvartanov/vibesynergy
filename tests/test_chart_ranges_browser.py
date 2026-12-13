@@ -134,9 +134,13 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
             page.wait_for_timeout(600)  # the chip colour transition
             _clean(page, width)
 
-            # Start page: the readiness tile's trend line marks the same morning.
-            page.goto(f"{base}/#/")
-            page.locator("details[data-tile='day'] > summary").click()  # the day tile opens
+            # The day in numbers (Health → Recovery & sleep, #463): the readiness tile's trend
+            # line marks the same morning.
+            page.goto(f"{base}/#/recovery")
+            page.wait_for_function(
+                "() => document.querySelector('#view').dataset.renderedRoute === '#/recovery'"
+            )
+            page.locator("details[data-health-row='day'] > summary").click()  # a closed row
             spark = '[data-spark="recovery.readiness"]'
             page.locator(f"{spark} svg").first.wait_for(state="attached", timeout=20000)
             page.wait_for_function(DANGER_FILL, arg=spark, timeout=20000)

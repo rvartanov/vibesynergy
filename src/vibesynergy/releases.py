@@ -1698,6 +1698,13 @@ ITEMS: tuple[Item, ...] = (
         "Add notes to knowledge base articles and write your own custom articles, "
         "or ask your AI coach to draft one.",
     ),
+    Item(
+        "463-today-ahead",
+        "you",
+        "Today now has one Ahead tile for the week and what comes after it, and the repeated "
+        "advice card is gone from Coach → Messages. Today's numbers (steps, stress, timeline) "
+        "are under Health → Recovery & sleep.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -154,8 +154,7 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             # The tiles in the athlete's order (#247): advice, check-in, recovery, form,
             # the week and what is coming up; complaints only with open complaints.
             tops = page.evaluate(
-                """() => ['.dash-today', '.dash-checkin', '.dash-recovery', '.dash-week',
-                    '.dash-upcoming-card'].map(
+                """() => ['.dash-today', '.dash-checkin', '.dash-recovery', '.dash-week'].map(
                     (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null)"""
             )
             assert None not in tops and tops == sorted(tops), tops
@@ -172,16 +171,19 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
                             box.right <= window.innerWidth];
                     })"""
             )
-            assert {tile for tile, *_ in lines} >= {"recovery", "form", "week", "upcoming"}
+            assert {tile for tile, *_ in lines} >= {"recovery", "form", "ahead"}
             for tile, text, one_row, inside in lines:
                 assert text and one_row and inside, (tile, text, one_row, inside)
-            # Coming up's line comes in when it has loaded: the next day with a plan.
-            upcoming = page.locator("[data-block='upcoming'] [data-tile-line]")
+            # Ahead (#463) is one tile for the week and what comes after it; the old "This
+            # week" and "Coming up" tiles and "The day in numbers" are gone from today.
+            old = "details[data-tile='week'], details[data-tile='upcoming']"
+            assert page.locator(old).count() == 0
+            assert page.locator("details[data-tile='day']").count() == 0
+            ahead = page.locator("[data-block='ahead'] [data-tile-line]")
             deadline = time.time() + 20
-            while "Long run" not in upcoming.inner_text() and time.time() < deadline:
+            while "Long run" not in ahead.inner_text() and time.time() < deadline:
                 time.sleep(0.1)
-            assert "Long run" in upcoming.inner_text()
-            assert not page.locator("[data-block='upcoming'] .dash-upcoming").is_visible()
+            assert "Long run" in ahead.inner_text()
             # The Form tile (#230): closed, form and its zone; open, fitness, fatigue and form
             # with the six-week chart.
             form = page.locator("[data-block='form']")
