@@ -1698,6 +1698,12 @@ ITEMS: tuple[Item, ...] = (
         "Add notes to knowledge base articles and write your own custom articles, "
         "or ask your AI coach to draft one.",
     ),
+    Item(
+        "463-calendar-phone",
+        "you",
+        "The calendar week on a phone now shows the first day on the first screen: the "
+        "status is one short line, and plan against done sits in one closed row below the days.",
+    ),
 )
 
 VERSION = RELEASES[0].version
