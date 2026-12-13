@@ -303,8 +303,11 @@ def register(kit: ToolKit) -> None:
 
         ``layer``: ``product`` (the default; the same for every install, from the repository)
         or ``private`` (the athlete's own: agreements, limits, preferences, race notes). A
-        private article names in ``supplements`` the product article it adds to; it has its
-        own slug and its own rule ids and never replaces a product article or rule.
+        private article is a custom article of the wiki: it has its own slug and its own rule
+        ids and never replaces a product article or rule; it may name in ``supplements`` the
+        product article it adds to. Give it a ``topic`` of ``custom-method``,
+        ``custom-exercise`` or ``custom-article`` to place it in the portal's Methods, Workouts
+        or Articles tab.
 
         A shipped article (one that comes with VibeSynergy, ``shipped`` in ``vibesynergy_kb_get``)
         is read-only: add a note to it with ``vibesynergy_kb_note_add`` instead.

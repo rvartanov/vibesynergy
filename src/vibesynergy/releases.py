@@ -1692,6 +1692,12 @@ ITEMS: tuple[Item, ...] = (
         "Browse the knowledge base under More: methods, workouts, articles, rules, sources "
         "and changes, with search.",
     ),
+    Item(
+        "331-kb-notes-custom",
+        "you",
+        "Add notes to knowledge base articles and write your own custom articles, "
+        "or ask your AI coach to draft one.",
+    ),
 )
 
 VERSION = RELEASES[0].version

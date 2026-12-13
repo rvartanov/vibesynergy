@@ -2097,9 +2097,10 @@ def _apply_article(
 
 
 def check_layer(conn: Connection, slug: str, layer: str, supplements: str | None) -> None:
-    """A private article only supplements a product article, never replaces one (#331):
-    it has its own slug (not a product seed's, and not ``evidence-*``, ``method-*`` or
-    ``coach-prompt-*``) and names in ``supplements`` a product article that exists."""
+    """A private article never replaces a product article (#331): it has its own slug (not a
+    product seed's, and not ``evidence-*``, ``method-*`` or ``coach-prompt-*``). It stands on
+    its own (a custom article of the wiki) or names in ``supplements`` a product article
+    that exists."""
     if layer != PRIVATE:
         return
     if slug in kb_seeds.product_slugs() or slug.startswith(kb_seeds.PRODUCT_PREFIXES):
@@ -2109,10 +2110,7 @@ def check_layer(conn: Connection, slug: str, layer: str, supplements: str | None
             code="private_replaces_product",
         )
     if not supplements:
-        raise KnowledgeError(
-            "a private article names the product article it supplements (supplements)",
-            code="private_supplements",
-        )
+        return
     target = _one(conn, kb_article, kb_article.c.slug == supplements)
     if target is None or target["layer"] != PRODUCT or supplements == slug:
         raise KnowledgeError(

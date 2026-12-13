@@ -7,8 +7,8 @@ VibeSynergy's knowledge base has two layers.
   season and workout methods, the reference tables and the evidence articles with their rules
   and sources. A new install works from the repository alone.
 - **Private** (`layer = "private"`): what is relevant to one athlete, kept only in that
-  install. A private article has its own slug and names in `supplements` the product
-  article it adds to. It never replaces a product article: it cannot take a product slug
+  install. A private article (a custom article in the portal) has its own slug and may name in
+  `supplements` the product article it adds to. It never replaces a product article: it cannot take a product slug
   (or an `evidence-*`, `method-*` or `coach-prompt-*` slug) and cannot take a product rule
   id. The booklet and the plan export print its rules after the method's
   (`plan_rules.private_supplements`), and `vibesynergy_kb_get` names it under the product
