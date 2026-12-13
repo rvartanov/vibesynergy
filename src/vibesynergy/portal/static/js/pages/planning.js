@@ -54,7 +54,8 @@ async function renderProgress(view, ctx) {
   ]);
   if (stale()) return;
   const first = mondayOf(today);
-  const weeks = Array.from({ length: PROGRESS_WEEKS }, (_, i) => addDays(first, -7 * i));
+  // The week cards read the calendar's data: a link without the calendar shows the chart only.
+  const weeks = calendar ? Array.from({ length: PROGRESS_WEEKS }, (_, i) => addDays(first, -7 * i)) : [];
   const name = (start, i) => (i === 0 ? t("This week") : i === 1 ? t("Last week") : t("Week of {date}", { date: userDate(start) }));
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Progress"))}</h1><p class="sub">${esc(t("Plan against done per week, and how every week went."))}</p></div></div>
     ${revisionSlot(ctx)}
