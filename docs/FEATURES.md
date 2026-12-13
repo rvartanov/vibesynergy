@@ -1291,6 +1291,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   a past day is left alone. You can also ask in the chat without a note. The button shows only for
   your own notes and not in share links; in this dense list it is hidden, not greyed, without a
   working AI coach (the chat and the other entry buttons link to the setting).
+- **Adjust the plan to a race change in the chat** (#382). **Discuss the plan with your AI coach**
+  in the sheet of a coming race or one-off event (Plan → Races or the calendar) opens the chat with
+  that race. Say what changed (a new race, the date moved, the priority changed, the race is dropped
+  or something else) and add your own words. The coach weighs the race calendar, the weeks around the
+  race, your training history, recovery, complaints and the plan methods, and answers advice first;
+  if it adjusts the coming days, each change has a log line and Undo, a past day is left alone and
+  the plan is checked afterwards. The background replan ("Schema herzien") keeps running as before.
+  Without a working AI coach the button is greyed with its reason; it is not shown in share links.
 - **Change a planned session in the chat** (#382): the planned session sheet in the calendar
   has **Change with your AI coach** for a future session. The `session` function offers move,
   swap or skip, days and sessions from your plan horizon, and optional words of your own.

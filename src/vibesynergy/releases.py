@@ -1681,6 +1681,11 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "Talk over a diary note with your AI coach and adjust the coming days with Undo.",
     ),
+    Item(
+        "382-race-chat",
+        "you",
+        "Adjust your plan to a race change with your AI coach, with Undo.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -231,6 +231,16 @@ read_marker = 'prompt="diary-chat"'
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-race-chat"
+file = "coach-prompts/race-chat.md"
+title = "Opdracht het plan aanpassen aan een wedstrijdwijziging met de AI-coach"
+topic = "coach-prompts"
+used_for = "De AI-coach gebruikt deze opdracht om het plan aan te passen aan een nieuwe, verschoven of vervallen wedstrijd en de komende dagen zichtbaar bij te stellen."
+read_by = ["coach_runner/functions.py"]
+read_marker = 'prompt="race-chat"'
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

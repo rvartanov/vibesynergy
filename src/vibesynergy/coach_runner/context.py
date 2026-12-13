@@ -357,6 +357,28 @@ def _diary(rt, day, cache):
     return out
 
 
+def _race_change(rt, day, cache):
+    """The race or event the athlete says changed (``race``, when one is chosen), with the
+    weeks it touches as the plan builder counts them (taper and recovery, from the knowledge
+    base). Without a chosen one the athlete's words say what changed (#382)."""
+    from vibesynergy.query import plan_changes, race_events
+
+    chosen = cache.get("race_id")
+    if not chosen:
+        return {"race": None}
+    found = next(
+        (i for i in race_events.listing(rt.engine, since=None, today=day) if i["id"] == chosen),
+        None,
+    )
+    if found is None:
+        return {"race": None, "gone": True}
+    out: dict[str, Any] = {"race": found}
+    weeks = plan_changes.race_weeks(rt.engine, rt.settings.data_dir, found)
+    if weeks:
+        out["weeks"] = weeks
+    return out
+
+
 def _weather(rt, day, cache):
     from vibesynergy.query import activity_weather
 
@@ -1180,6 +1202,13 @@ BLOCKS: dict[str, Block] = {
             "(recent), met datums en labels",
             4000,
             _diary,
+        ),
+        Block(
+            "race_change",
+            "De gekozen wedstrijd of het evenement (race) en de weken die het raakt (weeks); "
+            "gone: het is niet meer in de kalender",
+            3000,
+            _race_change,
         ),
         Block("weather", "Weer", 2000, _weather),
         Block("replies", "Antwoorden op eerdere rapporten", 3000, _replies, version=2),

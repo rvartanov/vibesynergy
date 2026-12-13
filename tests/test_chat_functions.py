@@ -1938,3 +1938,70 @@ def test_diary_prompt_is_seeded_and_names_the_ai_coach(rt):
     body = knowledge.get_article(rt.engine, "coach-prompt-diary-chat")["body_md"]
     assert "AI-coach" in body
     assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body
+
+
+def test_race_form_offers_coming_races_and_a_missing_one_is_refused(rt):
+    from tests_helpers import add_race
+
+    coming = add_race(rt.engine, "Example Half", DAY + timedelta(days=30), "A")
+    add_race(rt.engine, "Old Ten", DAY - timedelta(days=40), "B")
+    built = functions.race_form(rt, DAY)
+    assert [o["value"] for o in built["options"]["race_id"]] == [coming]
+    assert [o["value"] for o in built["options"]["change"]] == [
+        "new",
+        "moved",
+        "priority",
+        "dropped",
+        "other",
+    ]
+    answers = {"race_id": coming, "change": "moved", "request": " Now on a Sunday "}
+    clean = functions.clean_answers(functions.RACE, answers, built, DAY)
+    assert clean["request"] == "Now on a Sunday"
+    words = functions.race_describe(clean, built)
+    assert coming in words and "de datum is verschoven" in words
+    with pytest.raises(functions.FormError, match="Choose a race or event"):
+        functions.clean_answers(functions.RACE, {"race_id": "race-missing"}, built, DAY)
+    assert functions.clean_answers(functions.RACE, {"request": "A new race."}, built, DAY) == {
+        "request": "A new race."
+    }
+    assert not functions.RACE.tools and not functions.RACE.preview
+    assert functions.RACE.checks == ("vibesynergy_plan_check",)
+
+
+def test_race_chat_gets_the_race_the_calendar_and_the_plan_tools(rt):
+    from tests_helpers import add_race
+
+    _session_plan(rt)
+    chosen = add_race(rt.engine, "Example Half", DAY + timedelta(days=30), "A")
+    enable(rt)
+    model = FakeModel(said("Bouw een week langer af."), said("Dat nemen we mee."))
+    user, _ = chat.send(
+        rt,
+        "Let's adjust my plan to this race change.",
+        None,
+        form={"function": "race", "answers": {"race_id": chosen, "change": "moved"}},
+        client=model,
+        background=False,
+    )
+    assert "de datum is verschoven" in user["form"]["words"]
+    send(rt, model, text="And the long run on Sunday?")
+    for request in model.requests:
+        block = request["system"][-1]["text"]
+        assert '<function id="race">' in block
+        assert '<context name="race_change"' in block and "Example Half" in block
+        for name in ("races", "plan_horizon", "plan_next_week", "training_history"):
+            assert f'<context name="{name}"' in block
+        for name in ("recovery", "safety", "plan_methods"):
+            assert f'<context name="{name}"' in block
+        tools = {tool["name"] for tool in request["tools"]}
+        assert "vibesynergy_plan_session_move" in tools and "vibesynergy_plan_check" in tools
+
+
+def test_race_prompt_is_seeded_and_names_the_ai_coach(rt):
+    from vibesynergy.query import coach_prompts, kb_seeds, knowledge
+
+    assert any(a.slug == "coach-prompt-race-chat" for a in kb_seeds.load())
+    coach_prompts.seed(rt.engine)
+    body = knowledge.get_article(rt.engine, "coach-prompt-race-chat")["body_md"]
+    assert "AI-coach" in body
+    assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body

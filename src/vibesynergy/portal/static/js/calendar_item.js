@@ -25,7 +25,7 @@
 // A workout of the plan opens this sheet too (#424 phase d2, plan_item.js): its calendar
 // part and its workout part, changed through the plan. Every item that is not new shows one
 // line under its title on where it comes from (the plan, you, RunSynergy or the AI coach).
-import { get, post } from "./api.js";
+import { get, meta as loadMeta, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
@@ -34,6 +34,7 @@ import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSp
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
 import { openPlanSheet } from "./plan_item.js";
+import { raceChatRequest, raceTalkButtonHtml } from "./race_chat.js";
 
 /** The id of a plan workout as a calendar item (#424 phase d2): `plan:<session id>`. */
 export const PLAN_PREFIX = "plan:";
@@ -203,7 +204,7 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
     </div>`;
 }
 
-function sheetHtml(v, { isNew, race, fromSource, suggested }) {
+function sheetHtml(v, { isNew, race, fromSource, suggested, talk = "" }) {
   const occurrence = isOccurrence(v.id);
   const kind = race ? "race" : v.kind || "other";
   const allDay = !isNew && !v.start_time;
@@ -263,6 +264,7 @@ function sheetHtml(v, { isNew, race, fromSource, suggested }) {
     <div class="item-ask" data-sport-ask role="group" aria-labelledby="item-ask-text" hidden><p id="item-ask-text" data-ask-text></p><div data-ask-choices></div></div>
     ${race || isNew ? raceBlockHtml(v) : ""}
     ${race && !isNew ? "" : workoutBlockHtml(v, { fromSource })}
+    ${talk ? `<div class="item-row" data-race-talk-row>${talk}</div>` : ""}
     <div class="item-block">
       <div class="item-row item-big"><label class="item-k" for="item-notes">${esc(t("Notes"))}</label><textarea id="item-notes" name="notes" rows="2" maxlength="2000">${esc(v.notes || "")}</textarea></div>
       <div class="item-row"><label class="item-k" for="item-url">${esc(t("Link"))}</label><input id="item-url" name="url" type="url" maxlength="500" placeholder="https://" value="${esc(v.url || "")}"${lock}></div>
@@ -515,7 +517,10 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   const dialog = document.createElement("dialog");
   dialog.className = panel ? "item-sheet item-panel" : "item-sheet";
   dialog.setAttribute("aria-labelledby", "item-sheet-title");
-  dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, suggested });
+  // A coming race or event of your own: talk the plan over with the AI coach (greyed without one).
+  const pageMeta = (await loadMeta().catch(() => null))?.data;
+  const talk = isNew || draft ? "" : raceTalkButtonHtml(item, pageMeta);
+  dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, suggested, talk });
   document.body.append(dialog);
   const form = dialog.querySelector("form");
   form.dataset.race = isRace ? "1" : "";
@@ -973,7 +978,20 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     const button = event.target.closest("button");
     if (!button) return;
     if (await sportClick(button)) return;
-    if (button.matches("[data-item-close]")) dialog.leave();
+    if (button.matches("[data-race-talk]")) {
+      if (dirty) {
+        dialog.leave();
+        return;
+      }
+      button.disabled = true;
+      try {
+        const { askChat } = await import("./chat.js");
+        close();
+        await askChat(opener, raceChatRequest(item));
+      } finally {
+        button.disabled = false;
+      }
+    } else if (button.matches("[data-item-close]")) dialog.leave();
     else if (button.matches("[data-item-leave-yes]")) close();
     else if (button.matches("[data-item-leave-no]")) {
       leaveBox.hidden = true;
