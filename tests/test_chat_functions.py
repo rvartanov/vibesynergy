@@ -1789,3 +1789,74 @@ def test_week_function_reviews_the_chosen_week(rt, answers, monday):
     assert '<context name="recovery"' in block and '<context name="plan_horizon"' in block
     tools = {tool["name"] for tool in model.requests[0]["tools"]}
     assert "vibesynergy_plan_session_move" in tools and "vibesynergy_plan_check" in tools
+
+
+def test_diary_form_offers_recent_notes_and_a_missing_one_is_refused(rt):
+    from vibesynergy.query import journal
+
+    sick = journal.add_note(
+        rt.engine,
+        text="Sore throat since last night.",
+        start=DAY - timedelta(days=1),
+        tags=["sick"],
+    )
+    journal.add_note(rt.engine, text="Old trip.", start=DAY - timedelta(days=200), tags=["travel"])
+    built = functions.diary_form(rt, DAY)
+    assert [o["value"] for o in built["options"]["note_id"]] == [sick["id"]]
+    assert [o["value"] for o in built["options"]["want"]] == ["advice", "adjust", "none"]
+    answers = {"note_id": sick["id"], "want": "adjust", "request": " Race next week "}
+    clean = functions.clean_answers(functions.DIARY, answers, built, DAY)
+    assert clean["request"] == "Race next week"
+    words = functions.diary_describe(clean, built)
+    assert sick["id"] in words and "pas de komende dagen aan" in words
+    with pytest.raises(functions.FormError, match="Choose a diary note"):
+        functions.clean_answers(functions.DIARY, {"note_id": "note-missing"}, built, DAY)
+    # Without a note the form is free text only.
+    assert functions.clean_answers(functions.DIARY, {"request": "I slept badly."}, built, DAY) == {
+        "request": "I slept badly."
+    }
+    assert not functions.DIARY.tools and not functions.DIARY.preview
+    assert functions.DIARY.checks == ("vibesynergy_plan_check",)
+
+
+def test_diary_chat_gets_the_note_the_recent_notes_and_the_plan(rt):
+    from vibesynergy.query import journal
+
+    _session_plan(rt)
+    sick = journal.add_note(
+        rt.engine, text="Fever and a cough.", start=DAY - timedelta(days=1), tags=["sick"]
+    )
+    other = journal.add_note(rt.engine, text="Slept badly.", start=DAY - timedelta(days=5))
+    journal.add_note(rt.engine, text="Old note.", start=DAY - timedelta(days=30))
+    enable(rt)
+    model = FakeModel(said("Rust uit en bouw daarna op."), said("Dat nemen we mee."))
+    user, _ = chat.send(
+        rt,
+        "Let's talk about this diary note.",
+        None,
+        form={"function": "diary", "answers": {"note_id": sick["id"], "want": "adjust"}},
+        client=model,
+        background=False,
+    )
+    assert "pas de komende dagen aan" in user["form"]["words"]
+    send(rt, model, text="And the run on Thursday?")
+    for request in model.requests:
+        block = request["system"][-1]["text"]
+        assert '<function id="diary">' in block
+        assert "Fever and a cough." in block and "Slept badly." in block
+        assert "Old note." not in block
+        assert block.index("Fever and a cough.") < block.index("Slept badly.")  # note first
+        assert other["id"] in block and '<context name="plan_horizon"' in block
+        assert '<context name="recovery"' in block and '<context name="safety"' in block
+        tools = {tool["name"] for tool in request["tools"]}
+        assert "vibesynergy_plan_session_move" in tools and "vibesynergy_plan_check" in tools
+
+
+def test_diary_prompt_is_seeded_and_names_the_ai_coach(rt):
+    from vibesynergy.query import coach_prompts, kb_seeds, knowledge
+
+    assert any(a.slug == "coach-prompt-diary-chat" for a in kb_seeds.load())
+    coach_prompts.seed(rt.engine)
+    body = knowledge.get_article(rt.engine, "coach-prompt-diary-chat")["body_md"]
+    assert "AI-coach" in body
+    assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body
