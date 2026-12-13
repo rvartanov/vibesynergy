@@ -1433,6 +1433,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the answer with Undo and a link to the plan. A complaint leads to coaching around it, not
   to a blocked day. There is no result card: the answer is the result. The morning advice
   itself is still written by the morning run; what you agreed goes into the coach memory.
+- **Settings → AI coach → Tasks, one place per task**: every task of the AI coach is one card,
+  in groups (Daily advice, Plan, Reviews and reports, Chat, Other). Its summary line says
+  whether it is on, when it runs, its model and thinking level, and what it cost in the last
+  30 days with its number of runs. Open, it says first what the task is for, then its switch,
+  its model, when it runs (time and days, or the event that starts it; the morning advice
+  also holds the limit and the wait for updates during the day), Test now, the last run and
+  the days it was skipped. Settings → AI coach → Settings keeps what is not one task: the
+  switch, the monthly limit, the contact window, your name, the AI providers, this month's
+  use and the cache report. A shared view still shows the plain list of tasks.
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled

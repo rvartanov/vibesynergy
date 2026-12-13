@@ -1564,3 +1564,9 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
 .ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
 .ai-mark .ds-i { width: 14px; height: 14px; }
+
+/* Settings → AI coach → Tasks: one card per task, full width, one under the other. */
+.coach-task-list { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.coach-task-list > .coach-task { margin: 0; max-width: 60rem; }
+.coach-task-list [data-task-purpose] { margin: var(--space-2) 0; }
+.coach-task-list input[type="number"] { max-width: 8rem; }
