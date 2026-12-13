@@ -381,17 +381,17 @@ def test_calendar_week_grid_overview_and_wide(runtime):
         for width in (375, 320):
             browser, page, errors = _open(playwright, chrome, width)
             _serve_week(page)
-            # Grid on a phone: every day on its own row, today open, the legend behind ⓘ.
+            # Grid on a phone: every day on its own row, all open, the legend behind ⓘ.
             page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
             view = page.locator("#view .week-view")
             view.wait_for(timeout=20000)
             assert "is-compact" not in (view.get_attribute("class") or "")
             days = view.locator(".wv-days > .wv-day")
             assert days.count() == 7
-            opened = view.locator(".wv-day > details[open]")
-            assert opened.count() == 1
-            assert opened.first.evaluate("(d) => d.parentElement.dataset.day") == TODAY
-            # Plan against done, the week talk and the icon key are one closed row below the
+            assert view.locator(".wv-day.is-flat").count() == 7
+            assert view.locator(".wv-day > details").count() == 0
+            assert view.locator(".wv-day[aria-current=date]").get_attribute("data-day") == TODAY
+            # Plan against done, the week talk and the icon key are one closed row above the
             # days on a phone (#463).
             view.locator("details[data-wv-more] > summary").click()
             legend = view.locator("details.wv-legend")
@@ -399,18 +399,19 @@ def test_calendar_week_grid_overview_and_wide(runtime):
             legend.locator("summary").click()
             assert "From RunSynergy" in legend.inner_text()
             _names_on_every_icon(page, "#view")
+            # Back to the top: a row scrolled under the calendar's sticky controls counts as
+            # covered for axe.
+            page.evaluate("window.scrollTo(0, 0)")
             _clean(page, width)
             _shot(page, f"calendar-week-grid-{width}")
 
-            # Overview: every coming day open, the days before today closed.
+            # Overview: every day of the week open as a block, none folded.
             page.goto(f"{base}/#/schedule?view=week&list=1&date={TODAY}")
             page.wait_for_function(
-                "() => document.querySelectorAll('#view .wv-day > details[open]').length === 4",
+                "() => document.querySelectorAll('#view .wv-day.is-flat').length === 7",
                 timeout=20000,
             )
-            for day in ("2026-12-07", "2026-12-08", "2026-12-09"):
-                row = view.locator(f'.wv-day[data-day="{day}"] > details')
-                assert row.get_attribute("open") is None, day
+            assert view.locator(".wv-day > details").count() == 0
             _clean(page, width)
             _shot(page, f"calendar-week-overview-{width}")
             assert not errors, errors
@@ -422,7 +423,7 @@ def test_calendar_week_grid_overview_and_wide(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        assert view.locator(".wv-day > details[open]").count() == 7
+        assert view.locator(".wv-day.is-flat").count() == 7
         tops = view.locator(".wv-days > .wv-day").evaluate_all(
             "(els) => els.map((e) => Math.round(e.getBoundingClientRect().top))"
         )

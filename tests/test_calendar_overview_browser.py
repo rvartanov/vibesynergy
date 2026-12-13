@@ -141,18 +141,18 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
         # The calendar remembers the last view: without a view in the address, the week list.
         page.goto(f"{base}/#/schedule")
         page.wait_for_function(
-            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
-            " && document.querySelector('#view .wv-day[aria-current=date] > details[open]')",
+            "() => document.querySelectorAll('#view .wv-days > .wv-day.is-flat').length === 7"
+            " && document.querySelector('#view .wv-day[aria-current=date]')",
             timeout=20000,
         )
         chosen = page.locator("#view .sched-nav a[aria-current=true]", has_text="Overview")
         assert chosen.count() == 1
-        # Back to the grid: the week keeps the week's text on top, only today open.
+        # Back to the grid: the week keeps the week's text on top, every day open.
         page.locator("#view .sched-nav a", has_text="Grid").tap()
         page.wait_for_function("() => !location.hash.includes('list=1')")
         page.wait_for_function(
-            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
-            " && document.querySelectorAll('#view .wv-day > details[open]').length === 1",
+            "() => document.querySelectorAll('#view .wv-days > .wv-day.is-flat').length === 7"
+            " && !document.querySelector('#view .wv-days details[name^=wv-day]')",
             timeout=20000,
         )
         assert page.locator("#view [data-week-text]").count() == 1

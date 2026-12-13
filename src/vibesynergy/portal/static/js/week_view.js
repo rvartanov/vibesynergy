@@ -236,6 +236,11 @@ function dayHtml(day, items, ctx) {
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;
   // Every day leads to its Day view (#466).
   const link = dayLinks ? `<p class="wv-day-link">${dayLinkHtml(day.date)}</p>` : "";
+  // In the calendar a day is not folded: the week is a grid you read at a glance.
+  if (ctx.flat) {
+    return `<li class="wv-day is-flat${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
+    <h2 class="wv-day-head" aria-label="${esc(longDate(day.date))}">${head}</h2>${body}${link}</li>`;
+  }
   return `<li class="wv-day${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
     <details name="${esc(group)}"${open ? " open" : ""}><summary aria-label="${esc(longDate(day.date))}">${head}</summary>${body}${link}</details></li>`;
 }
@@ -271,7 +276,8 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
-  const ctx = { today, canEdit, data, filter, dayLinks };
+  // The calendar (not the tile on Today): every day open as a block, none folded.
+  const ctx = { today, canEdit, data, filter, dayLinks, flat: !compact };
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
   const rows = [
@@ -291,9 +297,8 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const bars = planBarsHtml(progress, { filter });
   const legend = compact ? "" : iconLegendHtml();
   // On a phone the days come first (#463): the status in one line, what needs you, then the
-  // days; plan against done and the icon key follow in one closed row. In the calendar (not
-  // the compact tile on Today) plan against done is that closed row below the days on every
-  // width: the bars were too present on top; all weeks are Plan → Progress.
+  // days. In the calendar (not the compact tile on Today) plan against done is one closed row
+  // at the top on every width, above the days; all weeks are Plan → Progress.
   const stacked = phone && !compact && !wide;
   const below = !compact;
   const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
@@ -310,9 +315,9 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
     <div class="wv-summary">
       ${top}
     </div>
+    ${more}
     ${chip}
     <ol class="plain wv-days" aria-label="${esc(t("Days of the week"))}">${rows}</ol>
-    ${more}
   </div>`;
 }
 

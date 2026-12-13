@@ -8,6 +8,8 @@ bars stay above the days. The week is the made-up one of ``test_week_view_browse
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from browser_helpers import portal_server, require_browser
 from test_dashboard_phone import _seed
@@ -34,14 +36,13 @@ def test_first_day_is_on_the_first_screen(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-stacked")
         view.wait_for(timeout=20000)
+        if os.environ.get("VS_SHOTS"):
+            page.screenshot(path=f"{os.environ['VS_SHOTS']}/week-phone-first.png")
 
-        # The first day is fully in the first screen, above the bottom bar, with room for
-        # the next one.
-        first = view.locator(".wv-days > .wv-day").first.bounding_box()
-        second = view.locator(".wv-days > .wv-day").nth(1).bounding_box()
-        assert first and second
-        assert first["y"] + first["height"] <= PHONE_HEIGHT - BOTTOM_BAR, first
-        assert second["y"] + second["height"] <= PHONE_HEIGHT - BOTTOM_BAR, second
+        # The first day starts on the first screen. Every day is open (not folded) and plan
+        # against done is a closed row above them, so the days that follow are a scroll away.
+        head = view.locator(".wv-days > .wv-day .wv-day-head").first.bounding_box()
+        assert head and head["y"] < PHONE_HEIGHT, head
 
         # The status is one line: the conclusion in a few words; the figures are in the row.
         conclusion = view.locator(".wv-conclusion")
@@ -50,7 +51,7 @@ def test_first_day_is_on_the_first_screen(runtime):
         line = conclusion.evaluate("(el) => parseFloat(getComputedStyle(el).lineHeight)")
         assert box and box["height"] <= line * 1.5, (box, line)
 
-        # What needs you and the week talk stay above the days; the bars and the key sit below.
+        # What needs you, the week talk and the closed row of bars stay above the days.
         order = view.evaluate(
             """(el) => {
               const top = (sel) => el.querySelector(sel)?.getBoundingClientRect().top ?? null;
@@ -62,7 +63,7 @@ def test_first_day_is_on_the_first_screen(runtime):
             }"""
         )
         assert order["watch"] is not None and order["group"] is not None, order
-        assert order["conclusion"] < order["watch"] < order["days"] < order["more"], order
+        assert order["conclusion"] < order["watch"] < order["more"] < order["days"], order
         assert not order["barsInDays"]
         assert view.locator(".wv-talk, [data-coach-talk-off]").count() >= 1
         assert view.locator("[data-wv-more] .wv-talk").count() == 0
@@ -91,7 +92,7 @@ def test_first_day_is_on_the_first_screen(runtime):
         browser.close()
 
 
-def test_a_wide_screen_puts_the_bars_below_the_days_too(runtime):
+def test_a_wide_screen_puts_the_bars_on_top_closed(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -103,13 +104,16 @@ def test_a_wide_screen_puts_the_bars_below_the_days_too(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        # Plan against done is the closed row below the days on every width (13-12-2026).
+        # Plan against done is one closed row above the days on every width; the days are a
+        # grid of seven open blocks.
         more = view.locator("[data-wv-more]")
         assert more.count() == 1 and more.get_attribute("open") is None
         more.locator("> summary").click()
         bars = view.locator(".wv-sports").bounding_box()
         days = view.locator(".wv-days").bounding_box()
-        assert bars and days and bars["y"] > days["y"]
+        assert bars and days and bars["y"] < days["y"]
+        assert view.locator(".wv-day.is-flat").count() == 7
+        assert view.locator(".wv-days details[name^=wv-day]").count() == 0
         assert "You did" in view.locator(".wv-conclusion").inner_text()
         assert START in page.url or TODAY in page.url
         assert not errors, errors
