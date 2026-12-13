@@ -130,19 +130,20 @@ def test_calendar_navigation_waits_for_new_rows(runtime, destination: str) -> No
         page = context.new_page()
         page.goto(f"{base}/#/schedule?view=week")
         _settled(page)
-        assert page.locator(".wv-day.is-flat").count() == 7  # the calendar's days: not folded
+        assert page.locator('details[name="wv-day"]').count() == 7
         page.evaluate("window.__holdSchedule = true")
         page.goto(f"{base}/#/schedule?view={destination}")
         page.wait_for_function("() => window.__waitingSchedule")
         assert page.locator("#view h1").is_visible()
-        assert page.locator(".wv-day.is-flat").count() == 7
+        assert page.locator('details[name="wv-day"]').count() == 7
         assert not page.evaluate(
             "document.querySelector('#view').dataset.renderedRoute === location.hash"
         )
         page.evaluate("window.__holdSchedule = false; window.__releaseSchedule()")
         _settled(page)
-        assert page.locator('details[name^="wv-day"]').count() == 0
+        assert page.locator('details[name="wv-day"]').count() == 0
         if destination.startswith("week"):
+            # Week + Overview: every day an open block, none folded (13-12-2026).
             assert page.locator(".wv-day.is-flat").count() == 7
         _walk(page, destination, set())
         browser.close()

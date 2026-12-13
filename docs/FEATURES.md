@@ -437,9 +437,10 @@ Details: [SOURCES.md](SOURCES.md).
   from the KB article `week-on-track` and may differ per sport or method; a tap on a sport
   shows only its sessions), the watch check and a group training you join from RunSynergy
   (only when there is one; passing attendance to RunSynergy is not possible yet), then the
-  days. In the calendar the week is a grid: every day is an open block with its date on top,
-  none folds, so the week reads at a glance; a phone stacks the seven days, a wide screen
-  shows seven columns. On the Today tile the days still fold. On a phone the status is one
+  days: in the grid today open (in another week the day in the address), the others closed
+  (a wide screen shows seven open columns);
+  in Week + Overview every day is an open block with its date on top and none folds, so the
+  week reads at a glance. On a phone the status is one
   short line ("On schedule."), what needs you (the watch check, a waiting group training)
   follows; plan against done, the figures behind the status and the icon key are one closed
   row above the days (the week talk stays above it), on every width. Each item shows its sport, kind (colour bar and icon), origin (plan, own,

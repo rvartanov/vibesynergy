@@ -56,15 +56,18 @@ test("the conclusion has a status in a few words and the figures after it", () =
   assert.deepEqual(conclusionParts({ has_plan: false }), { headline: "", detail: "" });
 });
 
-test("in the calendar plan against done is one closed row on top, and no day is folded", () => {
+test("in the calendar plan against done is one closed row on top; the Overview folds no day", () => {
   const html = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true });
   assert.ok(html.indexOf("data-wv-more") < html.indexOf('class="plain wv-days"'));
   assert.ok(html.indexOf("data-wv-more") < html.indexOf("data-bars="));
   assert.doesNotMatch(html, /data-wv-more[^>]* open/);
   assert.doesNotMatch(html, /wv-detail"/); // the figures moved into the closed row
-  // The calendar's week is a grid read at a glance: every day a block, none folded.
-  assert.doesNotMatch(html.slice(html.indexOf('class="plain wv-days"')), /<details name="wv-day/);
-  assert.match(html, /class="wv-day is-flat/);
+  // The grid keeps its days in folds (today open); the Overview is a list read at a glance:
+  // every day a block, none folded.
+  assert.match(html, /<details name="wv-day/);
+  const list = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, list: true });
+  assert.doesNotMatch(list.slice(list.indexOf('class="plain wv-days"')), /<details name="wv-day/);
+  assert.match(list, /class="wv-day is-flat/);
   // A wide screen keeps the figures in the sentence on top; the bars sit in the closed row.
   const wide = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, wide: true });
   assert.ok(wide.indexOf("data-wv-more") < wide.indexOf('class="plain wv-days"'));

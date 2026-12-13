@@ -259,10 +259,11 @@ def test_runsynergy_item_is_read_only_but_notes_are_yours(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser, page, errors = _open(playwright, chrome, base)
         page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
-        # In the week view (#424 phase c) every day is open: a tap on the item opens it.
-        row = page.locator(f".wv-day[data-day='{day.isoformat()}']")
+        # In the week view (#424 phase c): open the day, then a tap on the item opens it.
+        row = page.locator(f".wv-day[data-day='{day.isoformat()}'] > details")
         row.wait_for(state="attached")
         page.wait_for_load_state("networkidle")
+        row.evaluate("(d) => { d.open = true; }")
         row.locator(f".wv-items [data-item-open='{ident}']").click()
         sheet = page.locator(SHEET)
         sheet.wait_for()
@@ -406,10 +407,12 @@ def test_wide_panel_leaves_the_calendar_usable(runtime):
         assert panel and week and week["x"] + week["width"] <= panel["x"] + 1, (week, panel)
         _clean(page, 1280)
         _shot(page, "sheet-desktop", "#view .sched-nav")
-        # The week beside the panel stays in view: every day open, none folded.
+        # The week beside the panel stays usable: a day folds closed and open again.
         other = (day + timedelta(days=1)) if day.weekday() < 6 else (day - timedelta(days=1))
-        row = page.locator(f"#view .wv-day[data-day='{other.isoformat()}']")
-        assert row.is_visible() and row.locator("> details").count() == 0
+        row = page.locator(f"#view .wv-day[data-day='{other.isoformat()}'] > details")
+        assert row.get_attribute("open") is not None
+        row.locator("summary").click()
+        assert row.get_attribute("open") is None
         assert page.locator(SHEET).count() == 1  # still open
         sheet.locator("input[name=name]").focus()
         page.keyboard.press("Escape")

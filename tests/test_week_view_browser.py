@@ -381,16 +381,16 @@ def test_calendar_week_grid_overview_and_wide(runtime):
         for width in (375, 320):
             browser, page, errors = _open(playwright, chrome, width)
             _serve_week(page)
-            # Grid on a phone: every day on its own row, all open, the legend behind ⓘ.
+            # Grid on a phone: every day on its own row, today open, the legend behind ⓘ.
             page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
             view = page.locator("#view .week-view")
             view.wait_for(timeout=20000)
             assert "is-compact" not in (view.get_attribute("class") or "")
             days = view.locator(".wv-days > .wv-day")
             assert days.count() == 7
-            assert view.locator(".wv-day.is-flat").count() == 7
-            assert view.locator(".wv-day > details").count() == 0
-            assert view.locator(".wv-day[aria-current=date]").get_attribute("data-day") == TODAY
+            opened = view.locator(".wv-day > details[open]")
+            assert opened.count() == 1
+            assert opened.first.evaluate("(d) => d.parentElement.dataset.day") == TODAY
             # Plan against done, the week talk and the icon key are one closed row above the
             # days on a phone (#463).
             view.locator("details[data-wv-more] > summary").click()
@@ -405,7 +405,7 @@ def test_calendar_week_grid_overview_and_wide(runtime):
             _clean(page, width)
             _shot(page, f"calendar-week-grid-{width}")
 
-            # Overview: every day of the week open as a block, none folded.
+            # Overview: every day of the week open as a block, none folded (13-12-2026).
             page.goto(f"{base}/#/schedule?view=week&list=1&date={TODAY}")
             page.wait_for_function(
                 "() => document.querySelectorAll('#view .wv-day.is-flat').length === 7",
@@ -423,7 +423,7 @@ def test_calendar_week_grid_overview_and_wide(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        assert view.locator(".wv-day.is-flat").count() == 7
+        assert view.locator(".wv-day > details[open]").count() == 7
         tops = view.locator(".wv-days > .wv-day").evaluate_all(
             "(els) => els.map((e) => Math.round(e.getBoundingClientRect().top))"
         )

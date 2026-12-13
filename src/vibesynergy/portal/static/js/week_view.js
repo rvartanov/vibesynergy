@@ -236,7 +236,7 @@ function dayHtml(day, items, ctx) {
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;
   // Every day leads to its Day view (#466).
   const link = dayLinks ? `<p class="wv-day-link">${dayLinkHtml(day.date)}</p>` : "";
-  // In the calendar a day is not folded: the week is a grid you read at a glance.
+  // In the calendar's Overview a day is not folded: the week is a list you read at a glance.
   if (ctx.flat) {
     return `<li class="wv-day is-flat${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
     <h2 class="wv-day-head" aria-label="${esc(longDate(day.date))}">${head}</h2>${body}${link}</li>`;
@@ -266,7 +266,7 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
+export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -276,8 +276,9 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
-  // The calendar (not the tile on Today): every day open as a block, none folded.
-  const ctx = { today, canEdit, data, filter, dayLinks, flat: !compact };
+  // The calendar's Overview (not the grid, not the tile on Today): every day open as a block,
+  // none folded (Robert, 13-12-2026).
+  const ctx = { today, canEdit, data, filter, dayLinks, flat: list && !compact };
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
   const rows = [
@@ -287,7 +288,8 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
       // One open at a time, today first; in Overview and on a wide screen each day is its
       // own group, so every day can be open.
       group: allOpen ? `wv-day-${d.date}` : "wv-day",
-      open: allOpen ? !(list && d.date < today) || wide : d.date === today,
+      // The grid opens today, or the day in the address in another week.
+      open: allOpen ? !(list && d.date < today) || wide : d.date === (thisWeek ? today : anchor),
     })),
   ].join("");
   const chip = filter

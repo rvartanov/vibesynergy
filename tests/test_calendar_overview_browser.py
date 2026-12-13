@@ -147,12 +147,12 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
         )
         chosen = page.locator("#view .sched-nav a[aria-current=true]", has_text="Overview")
         assert chosen.count() == 1
-        # Back to the grid: the week keeps the week's text on top, every day open.
+        # Back to the grid: the week keeps the week's text on top, only today open.
         page.locator("#view .sched-nav a", has_text="Grid").tap()
         page.wait_for_function("() => !location.hash.includes('list=1')")
         page.wait_for_function(
-            "() => document.querySelectorAll('#view .wv-days > .wv-day.is-flat').length === 7"
-            " && !document.querySelector('#view .wv-days details[name^=wv-day]')",
+            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
+            " && document.querySelectorAll('#view .wv-day > details[open]').length === 1",
             timeout=20000,
         )
         assert page.locator("#view [data-week-text]").count() == 1

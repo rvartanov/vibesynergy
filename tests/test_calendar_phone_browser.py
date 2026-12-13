@@ -39,9 +39,8 @@ def test_first_day_is_on_the_first_screen(runtime):
         if os.environ.get("VS_SHOTS"):
             page.screenshot(path=f"{os.environ['VS_SHOTS']}/week-phone-first.png")
 
-        # The first day starts on the first screen. Every day is open (not folded) and plan
-        # against done is a closed row above them, so the days that follow are a scroll away.
-        head = view.locator(".wv-days > .wv-day .wv-day-head").first.bounding_box()
+        # The first day starts on the first screen, below plan against done's closed row.
+        head = view.locator(".wv-days > .wv-day summary").first.bounding_box()
         assert head and head["y"] < PHONE_HEIGHT, head
 
         # The status is one line: the conclusion in a few words; the figures are in the row.
@@ -104,16 +103,14 @@ def test_a_wide_screen_puts_the_bars_on_top_closed(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        # Plan against done is one closed row above the days on every width; the days are a
-        # grid of seven open blocks.
+        # Plan against done is one closed row above the days on every width.
         more = view.locator("[data-wv-more]")
         assert more.count() == 1 and more.get_attribute("open") is None
         more.locator("> summary").click()
         bars = view.locator(".wv-sports").bounding_box()
         days = view.locator(".wv-days").bounding_box()
         assert bars and days and bars["y"] < days["y"]
-        assert view.locator(".wv-day.is-flat").count() == 7
-        assert view.locator(".wv-days details[name^=wv-day]").count() == 0
+        assert view.locator(".wv-day > details[open]").count() == 7
         assert "You did" in view.locator(".wv-conclusion").inner_text()
         assert START in page.url or TODAY in page.url
         assert not errors, errors

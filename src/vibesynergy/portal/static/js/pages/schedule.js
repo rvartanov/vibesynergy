@@ -576,7 +576,7 @@ export async function render(view, { query, meta, stale }) {
     const wide = window.matchMedia("(min-width: 900px)").matches;
     const host = view.querySelector("[data-week-host]");
     const phone = window.matchMedia("(max-width: 599px)").matches;
-    bindWeekView(host, weekData, { today, list, wide, phone, canEdit: !share, talk: meta?.data }, {
+    bindWeekView(host, weekData, { today, anchor, list, wide, phone, canEdit: !share, talk: meta?.data }, {
       onDraw: () => {
         bindAskSteps(host);
         bindWatchRetry(host);
@@ -631,11 +631,14 @@ function bindWeekToday(view, { today, href, anchor }) {
     if (!row) return;
     event.preventDefault();
     if (location.hash !== href(today)) history.replaceState(history.state, "", href(today));
+    // The grid folds its days (open today's); the Overview's days are open blocks.
+    const details = row.querySelector("details");
+    if (details) details.open = true;
     row.scrollIntoView({ block: "start", behavior: "instant" });
     const head = row.querySelector(".wv-day-head");
     if (head) {
       head.tabIndex = -1;
       head.focus({ preventScroll: true });
-    }
+    } else row.querySelector("summary")?.focus({ preventScroll: true });
   });
 }
