@@ -112,7 +112,6 @@ def register(kit: PortalKit) -> None:
         when = _date(date) if date else today()
         span = Window(when - timedelta(days=TREND_DAYS - 1), when)
         day = views.day(engine, when)
-        activity_effort.attach_full(engine, rt.raw, day["activities"])
         baselines = {m: b for m in TODAY_METRICS if (b := qs.baseline(engine, m, when)) is not None}
         trend = qs.series(engine, TODAY_METRICS, span, granularity="day", max_points=TREND_DAYS)
         calendar = plan_q.plan(
@@ -121,6 +120,13 @@ def register(kit: PortalKit) -> None:
             today(),
             include_calendar=not request.scope.get("vibesynergy_share"),
             include_sync_status=False,
+        )
+        activity_effort.attach_full(
+            engine,
+            rt.raw,
+            day["activities"],
+            activity_effort.planned_by_group(calendar["items"]),
+            suggest=True,
         )
         return envelope(
             {
@@ -231,7 +237,7 @@ def register(kit: PortalKit) -> None:
             streams = views.activity_streams(
                 engine, rt.parquet, id, max_points=max(50, min(max_points, 5000))
             )
-        detail["effort"] = activity_effort.for_activity(engine, rt.raw, id)
+        detail["effort"] = _effort_with_suggestion(detail["activity"], id)
         try:
             detail["gear"] = workouts.activity_gear_of(engine, rt.raw, id, today())
         except Exception:  # the gear picker must never break the activity page
@@ -242,6 +248,20 @@ def register(kit: PortalKit) -> None:
             detail["own_load"] = None
         detail["multisport"] = _multisport_of(detail["activity"])
         return envelope({**detail, "stream_data": streams})
+
+    def _effort_with_suggestion(act: dict[str, Any], id: str) -> dict[str, Any]:
+        """RPE and Feel of the activity, with a suggestion where nothing is filled in; the
+        suggestion looks at the plan item the session completed."""
+        planned = None
+        try:
+            day = date.fromisoformat(str(act["local_date"])[:10])
+            items = plan_q.plan(
+                engine, Window(day, day), today(), include_calendar=False, include_sync_status=False
+            )["items"]
+            planned = activity_effort.planned_by_group(items)
+        except Exception:  # the suggestion then goes without the plan
+            planned = None
+        return activity_effort.for_activity(engine, rt.raw, id, planned, suggest=True)
 
     def _multisport_of(act: dict[str, Any]) -> dict[str, Any] | None:
         """The holder's parts, or the holder a part belongs to."""
