@@ -104,7 +104,7 @@ def test_homes_tabs_and_more(runtime) -> None:
                 "() => [...document.querySelectorAll('nav.home-tabs .home-tabs-row a')]"
                 ".map(a => a.textContent)"
             )
-            assert tabs == ["Kalender", "Wedstrijden", "Plan bouwen"], (where, tabs)
+            assert tabs == ["Kalender", "Wedstrijden", "Plan bouwen", "Voortgang"], (where, tabs)
             assert page.get_by_role("navigation", name="Plan").is_visible(), where
             assert _current_tab(page) == "Kalender" and _current_home(page) == "Plan", where
             # The former Week tab's address opens the calendar's week view.
@@ -117,22 +117,19 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert _current_tab(page) == "Wedstrijden", where
 
             # Training → Form took in the former Training analysis: its old address
-            # redirects. Form has a second row with Plan against done (#424). Performance and
+            # redirects. Plan against done is Plan → Progress (13-12-2026). Performance and
             # Complaints carry the menu name as their title.
             _open(page, base, "#/planning/analysis?sport=run")
             page.wait_for_function("() => location.hash === '#/zones/form?sport=run'")
             _wait_h1(page, "Vorm")
             assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
-            subtabs = page.locator("nav.home-tabs .home-subtabs a")
-            assert subtabs.all_inner_texts() == ["Vorm", "Plan tegenover gedaan"], where
-            # Plan against done is a page of Training → Form now (#424).
+            assert page.locator("nav.home-tabs .home-subtabs").count() == 0, where
+            # Plan → Progress: a card per week and the chart; the old address leads there.
             _open(page, base, "#/zones/plan")
-            _wait_h1(page, "Plan tegenover gedaan")
-            assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
-            assert (
-                page.locator("nav.home-tabs .home-subtabs a[aria-current=page]").inner_text()
-                == "Plan tegenover gedaan"
-            ), where
+            page.wait_for_function("() => location.hash === '#/planning/progress'")
+            _wait_h1(page, "Voortgang")
+            assert _current_home(page) == "Plan" and _current_tab(page) == "Voortgang", where
+            page.get_by_role("heading", level=2, name="Per week").wait_for()
             _open(page, base, "#/zones/bests")
             assert _h1(page) == "Prestaties" and _current_tab(page) == "Prestaties", where
             _open(page, base, "#/injuries")
@@ -153,7 +150,7 @@ def test_homes_tabs_and_more(runtime) -> None:
             # Each home opens on the tab you were last on.
             _open(page, base, "#/dashboard")
             assert page.locator("nav.homes [data-home=plan]").get_attribute("href") == (
-                "#/planning/events"
+                "#/planning/progress"
             ), where
             assert page.locator("nav.homes [data-home=training]").get_attribute("href") == (
                 "#/zones/bests"

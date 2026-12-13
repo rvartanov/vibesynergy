@@ -1102,6 +1102,14 @@ a.foot-link { display: inline-flex; align-items: center; }
 .date-pick-open { text-transform: capitalize; }
 /* In the calendar's header the popup hangs under the whole header, so it fits a phone. */
 .sched-nav { position: relative; }
+/* The Overview: the controls stay in view below the header while the days scroll;
+   a day brought into view stops below them. */
+.sched-sticky { position: sticky; top: var(--sched-sticky-top, 0px); z-index: 5; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) 0; background: var(--page); border-bottom: 1px solid var(--line); }
+.sched-sticky .sched-nav { margin-bottom: var(--space-2); }
+.sched-sticky ~ .sched-day-list .sched-list-day, .sched-sticky ~ .sched-day-list .sched-list-week { scroll-margin-top: calc(var(--sched-sticky-top, 0px) + var(--sched-sticky-h, 0px) + var(--space-2)); }
+.sched-week-bars { margin-top: var(--space-3); }
+.sched-week-bars h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.sched-bars-fold { margin-top: var(--space-2); }
 .sched-nav .date-pick { position: static; }
 .date-pick-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(20rem, calc(100vw - 2 * var(--space-3))); box-sizing: border-box; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
 .date-pick-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
@@ -1512,6 +1520,11 @@ button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--
 .wv-days { display: grid; gap: var(--space-2, 8px); margin: 0; min-width: 0; }
 .wv-day > details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
 .wv-day.is-today > details { outline: 2px solid var(--line); outline-offset: 2px; border-radius: 6px; }
+/* The calendar's week: every day a plain block with its head, nothing folded. */
+.wv-day.is-flat { min-width: 0; padding: var(--space-2, 8px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.wv-day.is-flat.is-today { outline: 2px solid var(--accent, var(--line)); outline-offset: 1px; }
+.wv-day.is-flat.is-past { background: var(--subtle); }
+.wv-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--space-1, 4px); font-size: 1rem; font-weight: 400; }
 .wv-day.is-past { color: var(--secondary); }
 .wv-day-name { font-weight: 600; }
 .wv-day-icons { display: inline-flex; gap: 2px; }
@@ -1557,6 +1570,7 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 @media (min-width: 900px) {
   .week-view.is-wide .wv-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .week-view.is-wide .wv-day.is-past > details { background: var(--subtle); border-radius: 6px; }
+  .week-view.is-wide .wv-day.is-flat .wv-day-hours { margin-left: 0; }
   .week-view.is-wide .wv-open { grid-template-columns: 4px 20px minmax(0, 1fr); }
   .week-view.is-wide .wv-icons { grid-column: 3; }
 }
@@ -1596,3 +1610,23 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
 .ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
 .ai-mark .ds-i { width: 14px; height: 14px; }
+/* The way from a week's bars to Training → Progress: a full-size touch target. */
+.wv-progress-link { margin: var(--space-2) 0 0; }
+.wv-progress-link a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 0; }
+/* Training → Progress: this week and last week as bars, then every week. */
+.progress-week h2 .sub { font-weight: 400; font-size: 0.9rem; margin-left: var(--space-1); }
+.progress-all { margin: var(--space-4) 0 var(--space-1); }
+.progress-weeks { display: grid; gap: var(--space-3); align-items: start; }
+.progress-weeks > .card, .progress-weeks > .card + .card { margin: 0; }
+@media (min-width: 900px) { .progress-weeks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The calendar's month: the running week's plan against done on top, closed. */
+.sched-now-bars > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
+.sched-now-bars > summary h2 { margin: 0; font-size: 1rem; }
+/* Overview: each day folded, its summary in the tile. */
+.sched-list-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+.sched-list-fold > summary .sched-list-date { margin: 0; font-size: 1rem; }
+.sched-list-icons { display: inline-flex; gap: 4px; }
+.sched-list-sum { margin-left: auto; }
+.sched-list-link { margin: var(--space-2) 0 0; text-align: right; }
+.sched-list-link a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }

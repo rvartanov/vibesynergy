@@ -4946,7 +4946,6 @@
  "Grid": "Raster",
  "Show as": "Weergave",
  "Targets this week": "Doelen deze week",
- "How your weeks went against the plan, per week and per phase.": "Hoe je weken gingen tegenover het plan, per week en per fase.",
  "This could not be loaded. Try again later.": "Dit kon niet worden geladen. Probeer het later opnieuw.",
  "Nothing to compare yet": "Nog niets om te vergelijken",
  "Once you have a plan and train with it, you see here how the weeks went against it.": "Zodra je een plan hebt en ermee traint, zie je hier hoe de weken gingen tegenover het plan.",
@@ -5392,5 +5391,12 @@
  "{n} filters on": "{n} filters actief",
  "Cards": "Kaarten",
  "1 photo": "1 foto",
- "{n} photos": "{n} foto's"
+ "{n} photos": "{n} foto's",
+ "Progress": "Voortgang",
+ "Every week in Plan → Progress": "Alle weken bij Plan → Voortgang",
+ "Open the week in the calendar": "Open de week in de kalender",
+ "No plan for this week.": "Geen plan voor deze week.",
+ "Plan against done per week, and how every week went.": "Plan tegenover gedaan per week, en hoe elke week ging.",
+ "Plan against done this week": "Plan tegenover gedaan deze week",
+ "{n} missed": "{n} gemist"
 }

@@ -34,7 +34,7 @@ ROUTES = (
     "activities",
     "zones/form",
     "zones/bests",
-    "zones/plan",
+    "planning/progress",
     "zones",
     "gear",
     "recovery",
