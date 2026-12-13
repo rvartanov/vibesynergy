@@ -234,3 +234,109 @@ def test_more_menu_group(runtime) -> None:
             page.locator("#more-menu a[data-more=kb-rules]").get_attribute("aria-current") == "page"
         )
         browser.close()
+
+
+def test_notes_and_custom_articles(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width, height in ((1280, 900), (375, 800)):
+            where = f"{width}px"
+            context = browser.new_context(viewport={"width": width, "height": height})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+            notes = page.locator("[data-notes]")
+            flash = page.locator("[data-kb-flash]")
+
+            # A shipped article has no edit control, but takes notes with an explicit Save.
+            _open(page, base, "#/kb/articles/evidence-synthetic")
+            assert page.locator("[data-edit-open]").count() == 0, where
+            assert page.locator("[data-archive]").count() == 0, where
+            notes.get_by_role("button", name="Notitie toevoegen").click()
+            form = notes.locator("#kb-note-new")
+            assert form.is_visible(), where
+            form.get_by_label("Notitie").fill(f"Keep it easy in week three {width}.")
+            assert (
+                notes.locator("li", has_text=f"easy in week three {width}").count() == 0
+            )  # not saved yet
+            form.get_by_role("button", name="Opslaan").click()
+            flash.get_by_text("Notitie toegevoegd.").wait_for()
+            assert page.evaluate("() => document.activeElement.hasAttribute('data-kb-flash')")
+            item = notes.locator("li", has_text=f"Keep it easy in week three {width}.")
+            assert item.count() == 1, where
+            assert "Jij" in item.inner_text(), item.inner_text()
+
+            # Edit, then remove, then undo the removal.
+            item.get_by_role("button", name="Bewerken").click()
+            editor = item.locator("form")
+            editor.get_by_label("Notitie").fill(f"Keep it easy in week four {width}.")
+            editor.get_by_role("button", name="Opslaan").click()
+            flash.get_by_text("Notitie gewijzigd.").wait_for()
+            item = notes.locator("li", has_text=f"week four {width}")
+            assert item.count() == 1, where
+            assert not _sideways(page), (where, _sideways(page))
+            violations = run_axe(page)
+            assert not violations, (where, json.dumps(violations, indent=2))
+            item.get_by_role("button", name="Verwijderen").click()
+            flash.get_by_text("Notitie verwijderd.").wait_for()
+            assert notes.locator("li", has_text=f"week four {width}").count() == 0, where
+            flash.get_by_role("button", name="Ongedaan maken").click()
+            flash.get_by_text("Ongedaan gemaakt.").wait_for()
+            assert notes.locator("li", has_text=f"week four {width}").count() == 1, where
+
+            # The note shows in the list as an icon with a name, and in Changes with its undo.
+            _open(page, base, "#/kb/articles")
+            row = page.locator("#view details.kb-row", has_text="Synthetic evidence")
+            assert "Heeft notities" in row.locator(".kb-mark").first.inner_text(), where
+            _open(page, base, "#/kb/changes")
+            page.locator("#view [data-change]").first.wait_for()
+            assert page.locator("#view", has_text="Note: Synthetic evidence").count() >= 1, where
+
+            # A new custom article in a section: explicit Save, then it is editable.
+            _open(page, base, "#/kb/methods")
+            card = page.locator("[data-new-article]")
+            assert card.locator("#kb-new-form").is_hidden(), where
+            card.get_by_role("button", name="Nieuw eigen artikel").click()
+            card.get_by_label("Titel").fill(f"My taper habits {width}")
+            card.get_by_label("Tekst").fill(f"Two easy days before a race {width}.")
+            card.get_by_label("Bronnen, één per regel (een link mag)").fill(
+                "Synthetic taper review https://example.test/taper"
+            )
+            card.get_by_role("button", name="Opslaan").click()
+            _wait_hash(page, f"#/kb/methods/my-taper-habits-{width}")
+            page.locator("[data-kb-flash]").get_by_text("Opgeslagen.").wait_for()
+            assert _h1(page) == f"My taper habits {width}", where
+            assert page.locator("#view [data-article-text]").inner_text() == (
+                f"Two easy days before a race {width}."
+            )
+            assert page.get_by_role("link", name="https://example.test/taper").count() == 1
+            page.get_by_role("button", name="Bewerken").first.click()
+            page.get_by_label("Tekst").fill(f"Three easy days before a race {width}.")
+            page.locator("#kb-edit-form").get_by_role("button", name="Opslaan").click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-article-text]')?.textContent"
+                ".startsWith('Three easy days')"
+            )
+            violations = run_axe(page)
+            assert not violations, (where, json.dumps(violations, indent=2))
+            page.get_by_role("button", name="Archief").click()
+            page.locator("[data-kb-flash]").get_by_text("Gearchiveerd.").wait_for()
+            assert page.locator("[data-edit-open]").count() == 0, where
+            assert page.locator("[data-note-add]").count() == 0, where  # archived: read-only
+
+            # Without an AI coach the draft request is greyed with its reason, never hidden.
+            _open(page, base, "#/kb/articles")
+            off = page.locator("[data-new-article] [data-coach-talk-off]")
+            assert off.is_visible(), where
+            assert not _sideways(page), (where, _sideways(page))
+            violations = run_axe(page)
+            assert not violations, (where, json.dumps(violations, indent=2))
+            assert not errors, errors
+            context.close()
+        browser.close()

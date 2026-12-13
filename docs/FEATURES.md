@@ -1217,6 +1217,14 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
 - **An article** shows its text, its notes (author and date), its sources and the rules it
   holds or cites as links. Version history and whether it is shipped or custom sit in a
   collapsed Details. Shipped articles are read-only.
+- **Notes**: on any article you add a note (free text, explicit Save), change it or remove
+  it. Each note shows its author and date; every change is logged with an Undo, and your AI
+  coach reads an article together with its notes. A note adds to an article and never
+  overrides a method or a safety rule.
+- **Custom articles**: "New custom article" in Methods, Workouts and Articles (title, text,
+  sources, explicit Save), or "Ask your AI coach to draft it" with a few words about what
+  it is for. A custom article is yours: you can edit, archive and bring it back; it carries
+  an icon with the name "Custom article". Your AI coach uses it like a shipped one.
 - **Archived articles** are hidden; "Show archived" lists them, read-only.
 - **Changes**: what waits for your decision, the changes applied without asking (with Undo
   and comments) and the knowledge base's warnings.

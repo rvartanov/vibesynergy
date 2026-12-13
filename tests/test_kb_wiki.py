@@ -121,3 +121,140 @@ def test_changes_hold_note_changes_too(wiki) -> None:
     assert changes["changes"][0]["kb"]["kind"] == "note"
     assert changes["changes"][0]["link"] == "#/kb/article/evidence-synthetic"
     assert set(changes) == {"proposals", "changes", "warnings", "editorial"}
+
+
+# --- step 3: notes and custom articles through the portal ---------------------------------
+
+HEADERS = {"X-VibeSynergy": "portal"}
+
+
+def _client(runtime):
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    return TestClient(create_portal_app(runtime), base_url="http://localhost")
+
+
+def test_a_custom_article_is_made_edited_and_archived(wiki) -> None:
+    engine = wiki.engine
+    made = kb_wiki.create_custom(
+        engine,
+        "workouts",
+        "My   hill drill",
+        "Run six hill reps, easy jog down.",
+        sources=[{"citation": "Synthetic coach book", "url": "https://example.test/b"}, {}],
+        author="user",
+    )
+    assert made["slug"] == "my-hill-drill" and made["custom"] is True
+    assert made["layer"] == "private" and made["supplements"] is None
+    assert made["section"] == "workouts" and made["topic"] == "custom-exercise"
+    assert [s["citation"] for s in made["sources"]] == ["Synthetic coach book"]
+    assert "my-hill-drill" in _slugs(kb_wiki.listing(engine, "workouts"))
+    # The same title again gets its own slug; a product-like title is not a product slug.
+    again = kb_wiki.create_custom(engine, "workouts", "My hill drill", "Text.", author="user")
+    assert again["slug"] == "my-hill-drill-2"
+    odd = kb_wiki.create_custom(engine, "articles", "Evidence of things", "Text.", author="user")
+    assert odd["slug"] == "my-evidence-of-things"
+
+    edited = kb_wiki.edit_custom(
+        engine,
+        "my-hill-drill",
+        title="My hill drill",
+        body_md="Run eight hill reps.",
+        sources=[{"citation": "Synthetic coach book", "url": "https://example.test/b"}],
+        expected_version=made["version"],
+        author="user",
+    )
+    assert edited["body_md"] == "Run eight hill reps." and edited["version"] == 2
+    assert len(edited["sources"]) == 1  # the same source is not added twice
+    with pytest.raises(knowledge.KnowledgeError) as stale:
+        kb_wiki.edit_custom(
+            engine, "my-hill-drill", title="x", body_md="y", expected_version=1, author="user"
+        )
+    assert stale.value.code == "stale"
+    gone = kb_wiki.edit_custom(
+        engine,
+        "my-hill-drill",
+        title="My hill drill",
+        body_md="Run eight hill reps.",
+        expected_version=2,
+        author="user",
+        status="archived",
+    )
+    assert gone["archived"] is True
+    assert "my-hill-drill" not in _slugs(kb_wiki.listing(engine, "workouts"))
+    with pytest.raises(ValueError):
+        kb_wiki.create_custom(engine, "nowhere", "T", "B", author="user")
+    with pytest.raises(ValueError):
+        kb_wiki.create_custom(engine, "articles", "  ", "B", author="user")
+
+
+def test_a_shipped_article_has_no_edit_but_takes_notes(wiki) -> None:
+    client = _client(wiki)
+    with pytest.raises(knowledge.KnowledgeError) as refused:
+        kb_wiki.edit_custom(
+            wiki.engine,
+            "evidence-synthetic",
+            title="x",
+            body_md="y",
+            expected_version=1,
+            author="user",
+        )
+    assert refused.value.code == "shipped_read_only"
+    reply = client.post(
+        "/api/kb/custom/edit",
+        json={"slug": "evidence-synthetic", "expected_version": 1, "title": "x", "body_md": "y"},
+        headers=HEADERS,
+    )
+    assert reply.status_code == 409 and reply.json()["error"] == "shipped_read_only"
+    added = client.post(
+        "/api/kb/note",
+        json={"slug": "evidence-synthetic", "text": "Synthetic portal note."},
+        headers=HEADERS,
+    ).json()["data"]
+    assert added["author"] == "user" and added["change"]
+    edited = client.post(
+        "/api/kb/note/edit", json={"id": added["id"], "text": "Changed note."}, headers=HEADERS
+    ).json()["data"]
+    assert edited["text"] == "Changed note."
+    article = client.get("/api/kb/article?slug=evidence-synthetic", headers=HEADERS).json()["data"]
+    assert [n["text"] for n in article["notes"]] == ["Changed note."]
+    removed = client.post("/api/kb/note/remove", json={"id": added["id"]}, headers=HEADERS)
+    undo = client.post(
+        f"/api/changes/kb_change/{removed.json()['data']['change']}/revert", headers=HEADERS
+    )
+    assert undo.status_code == 200
+    again = client.get("/api/kb/article?slug=evidence-synthetic", headers=HEADERS).json()["data"]
+    assert [n["text"] for n in again["notes"]] == ["Changed note."]
+    assert (
+        client.post(
+            "/api/kb/note", json={"slug": "evidence-synthetic", "text": " "}, headers=HEADERS
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/kb/note/remove", json={"id": "nope"}, headers=HEADERS).status_code == 404
+    )
+
+
+def test_custom_article_routes(wiki) -> None:
+    client = _client(wiki)
+    made = client.post(
+        "/api/kb/custom",
+        json={
+            "section": "methods",
+            "title": "My easy week",
+            "body_md": "Every fourth week is easy.",
+            "sources": [{"citation": "Synthetic note", "url": None}],
+        },
+        headers=HEADERS,
+    )
+    assert made.status_code == 200
+    slug = made.json()["data"]["slug"]
+    listed = client.get("/api/kb/list?tab=methods", headers=HEADERS).json()["data"]
+    assert slug in [a["slug"] for a in listed["articles"]]
+    bad = client.post(
+        "/api/kb/custom", json={"section": "x", "title": "T", "body_md": "B"}, headers=HEADERS
+    )
+    assert bad.status_code == 400

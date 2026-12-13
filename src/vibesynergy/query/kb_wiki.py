@@ -41,6 +41,10 @@ CUSTOM_TOPICS = {
 _CUSTOM_SECTION = {topic: section for section, topic in CUSTOM_TOPICS.items()}
 WORKOUT_TOPICS = frozenset({"workout-method", "exercises"})
 METHOD_TOPICS = frozenset({"plan-methods", "season-method"})
+TITLE_MAX = 200
+BODY_MAX = 50_000
+SOURCES_MAX = 20
+_NON_SLUG = re.compile(r"[^a-z0-9]+")
 _RULE_REF = re.compile(r"\b[A-Za-z][A-Za-z0-9]*-\d+\b")
 
 
@@ -267,3 +271,129 @@ def changes(engine: Engine, *, markers: tuple[str, ...] = ()) -> dict[str, Any]:
         "warnings": knowledge.lint(engine, markers=markers),
         "editorial": knowledge.editorial_changes(engine),
     }
+
+
+# --- custom articles (step 3) ------------------------------------------------------------
+
+
+def _slug_for(conn: Connection, title: str) -> str:
+    base = _NON_SLUG.sub("-", title.lower()).strip("-")[:60].strip("-") or "article"
+    reserved = kb_seeds.product_slugs()
+    if base in reserved or base.startswith(kb_seeds.PRODUCT_PREFIXES) or base.endswith("-plan"):
+        base = f"my-{base}"
+    taken = set(conn.execute(select(kb_article.c.slug)).scalars())
+    slug, count = base, 1
+    while slug in taken:
+        count += 1
+        slug = f"{base}-{count}"
+    return slug
+
+
+def _sources(sources: list[Mapping[str, Any]] | None) -> list[dict[str, Any]]:
+    cleaned = []
+    for item in sources or []:
+        citation = " ".join(str(item.get("citation") or "").split())
+        url = str(item.get("url") or "").strip()
+        if not citation and not url:
+            continue
+        cleaned.append({"citation": citation or url, "url": url or None})
+    if len(cleaned) > SOURCES_MAX:
+        raise ValueError(f"at most {SOURCES_MAX} sources")
+    return cleaned
+
+
+def create_custom(
+    engine: Engine,
+    section: str,
+    title: str,
+    body_md: str,
+    *,
+    sources: list[Mapping[str, Any]] | None = None,
+    author: str,
+    supplements: str | None = None,
+) -> dict[str, Any]:
+    """Add the athlete's own article to a section: it is the ``private`` layer, "custom" in
+    the portal, editable, and the AI coach uses it like a shipped one. Returns the article."""
+    if section not in TABS:
+        raise ValueError(f"section must be one of {', '.join(TABS)}")
+    title = " ".join((title or "").split())
+    if not title:
+        raise ValueError("a custom article needs a title")
+    if len(title) > TITLE_MAX:
+        raise ValueError(f"the title is at most {TITLE_MAX} characters")
+    body = (body_md or "").strip()
+    if not body:
+        raise ValueError("a custom article needs text")
+    if len(body) > BODY_MAX:
+        raise ValueError(f"the text is at most {BODY_MAX} characters")
+    clean = _sources(sources)
+    with engine.connect() as conn:
+        slug = _slug_for(conn, title)
+    knowledge.upsert_article(
+        engine,
+        slug=slug,
+        author=knowledge._author(author),
+        title=title,
+        body_md=body,
+        topic=CUSTOM_TOPICS[section],
+        evidence_grade="D",
+        status=knowledge.ACTIVE,
+        sources=clean,
+        layer=kb_seeds.PRIVATE,
+        supplements=supplements,
+    )
+    return article(engine, slug)
+
+
+def edit_custom(
+    engine: Engine,
+    slug: str,
+    *,
+    title: str,
+    body_md: str,
+    sources: list[Mapping[str, Any]] | None = None,
+    expected_version: int,
+    author: str,
+    status: str | None = None,
+) -> dict[str, Any]:
+    """Save the athlete's own article: new title and text (a new version, the change log
+    keeps the old one), its sources as given, and optionally archive or bring it back. A
+    shipped article is refused."""
+    slug = knowledge._slug(slug)
+    with engine.connect() as conn:
+        row = knowledge._one(conn, kb_article, kb_article.c.slug == slug)
+        if row is None:
+            raise LookupError(f"no article {slug}")
+        if row["layer"] != kb_seeds.PRIVATE:
+            raise knowledge.KnowledgeError(
+                f"{slug} is a shipped article and is read-only. Add a note to it instead.",
+                code="shipped_read_only",
+            )
+        if int(row["version"]) != int(expected_version):
+            raise knowledge.KnowledgeError("the article changed since you opened it", code="stale")
+        article_id = row["id"]
+        kept = {
+            source["id"]: source
+            for source in conn.execute(
+                select(kb_source).where(kb_source.c.article_id == article_id)
+            ).mappings()
+        }
+    title = " ".join((title or "").split())
+    if not title or len(title) > TITLE_MAX:
+        raise ValueError("a custom article needs a title of at most 200 characters")
+    body = (body_md or "").strip()
+    if not body or len(body) > BODY_MAX:
+        raise ValueError("a custom article needs text of at most 50000 characters")
+    wanted = _sources(sources)
+    have = {(s["citation"], s["url"]) for s in kept.values()}
+    fresh = [s for s in wanted if (s["citation"], s["url"]) not in have]
+    knowledge.upsert_article(
+        engine,
+        slug=slug,
+        author=knowledge._author(author),
+        title=title,
+        body_md=body,
+        status=status,
+        sources=fresh,
+    )
+    return article(engine, slug)

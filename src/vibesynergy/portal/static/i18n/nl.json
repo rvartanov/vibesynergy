@@ -5320,5 +5320,22 @@
  "Adds to:": "Vult aan:",
  "cited in the text": "genoemd in de tekst",
  "Search the knowledge base": "Doorzoek de kennisbank",
- "Browse the knowledge base under More: methods, workouts, articles, rules, sources and changes, with search.": "Blader onder Meer door de kennisbank: methodes, trainingen, artikelen, regels, bronnen en wijzigingen, met zoeken."
+ "Browse the knowledge base under More: methods, workouts, articles, rules, sources and changes, with search.": "Blader onder Meer door de kennisbank: methodes, trainingen, artikelen, regels, bronnen en wijzigingen, met zoeken.",
+ "Couldn't undo. It changed again since.": "Ongedaan maken lukt niet. Het is daarna weer veranderd.",
+ "method": "methode",
+ "exercise or workout": "oefening of training",
+ "Or ask your AI coach to draft it: what is it about?": "Of laat je AI-coach het opstellen: waar gaat het over?",
+ "Ask your AI coach to draft it": "Laat je AI-coach het opstellen",
+ "New custom article": "Nieuw eigen artikel",
+ "Sources, one per line (a link is fine)": "Bronnen, één per regel (een link mag)",
+ "Saved. It is your own article now.": "Opgeslagen. Het is nu je eigen artikel.",
+ "Please draft a custom {section} article for my knowledge base about: {about}. Save it as my own article, with sources.": "Stel een eigen artikel ({section}) voor mijn kennisbank op over: {about}. Sla het op als mijn eigen artikel, met bronnen.",
+ "(I will tell you)": "(dat vertel ik je)",
+ "Note added.": "Notitie toegevoegd.",
+ "Note changed.": "Notitie gewijzigd.",
+ "Note removed.": "Notitie verwijderd.",
+ "Add sources, one per line (a link is fine)": "Voeg bronnen toe, één per regel (een link mag)",
+ "This article changed in the meantime. Reload to see the latest text before you edit.": "Dit artikel is intussen veranderd. Laad opnieuw om de laatste tekst te zien voor je bewerkt.",
+ "Archived. You can bring it back here.": "Gearchiveerd. Je kunt het hier terugzetten.",
+ "Add notes to knowledge base articles and write your own custom articles, or ask your AI coach to draft one.": "Voeg notities toe aan kennisbankartikelen en schrijf je eigen artikelen, of laat je AI-coach er een opstellen."
 }

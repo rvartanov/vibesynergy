@@ -471,8 +471,9 @@ def test_a_private_article_never_replaces_a_product_article(runtime) -> None:
         _private(runtime, slug="evidence-mine")
     with pytest.raises(knowledge.KnowledgeError, match="never replaces"):
         _private(runtime, slug="season-method")
-    with pytest.raises(knowledge.KnowledgeError, match="supplements"):
-        _private(runtime, supplements=None)
+    # Standing on its own (a custom article) is fine; naming a non-product article is not.
+    standalone = _private(runtime, slug="my-standalone", supplements=None)
+    assert standalone["layer"] == "private" and standalone["supplements"] is None
     with pytest.raises(knowledge.KnowledgeError, match="supplements"):
         _private(runtime, supplements="no-such-article")
     _private(runtime)

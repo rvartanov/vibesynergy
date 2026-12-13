@@ -299,10 +299,12 @@ favicon of the connector's site instead, is up to the app.
   the install, never in the repository). `vibesynergy_kb_upsert` (`coach.write`) writes a new version
   and keeps every older one; `revert_to` copies an older article version forward. Each
   article has a `layer` (#331 step 3): `product` (seeded from the repository, the same for
-  every install) or `private` (the athlete's own). A private article names in `supplements`
-  the product article it adds to; it has its own slug (never a product seed's, `evidence-*`,
+  every install) or `private` (the athlete's own). A private article (a custom article of the wiki)
+  may name in `supplements` the product article it adds to; its topic `custom-method`,
+  `custom-exercise` or `custom-article` places it in the portal's Methods, Workouts or
+  Articles tab; it has its own slug (never a product seed's, `evidence-*`,
   `method-*` or `coach-prompt-*`) and its own rule ids, and never replaces a product article
-  or rule (refused with `private_replaces_product` or `private_supplements`).
+  or rule (refused with `private_replaces_product`; `private_supplements` when `supplements` names something that is not a product article).
   `vibesynergy_kb_get` shows `layer`, `supplements`, `supplemented_by` (the private
   articles that add to a product article) and `seed` (the seed file and hash it was last
   synced with); the article list shows `layer` and `supplements`.
