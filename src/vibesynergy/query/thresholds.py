@@ -707,6 +707,22 @@ def _volume(engine: Engine, today: date) -> dict[str, float]:
     return out
 
 
+def recent_sports(engine: Engine, today: date, days: int = 90) -> set[str]:
+    """The sports (``bike``, ``run``, ``swim``) with at least one activity in the last ``days``."""
+    sport_of = {name: sport for sport, names in ACTIVITY_SPORTS.items() for name in names}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(activity_unified.c.sport)
+            .where(
+                activity_unified.c.sport.in_(list(sport_of)),
+                activity_unified.c.local_date >= today - timedelta(days=days),
+                activity_unified.c.local_date <= today,
+            )
+            .distinct()
+        ).all()
+    return {sport_of[name] for (name,) in rows}
+
+
 def measured(engine: Engine, today: date) -> dict[str, Any]:
     return {
         "resting_hr": _mean_daily(engine, "hr.resting", today, 60),
