@@ -212,6 +212,15 @@ read_marker = 'prompt="week-chat"'
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-threshold-chat"
+file = "coach-prompts/threshold-chat.md"
+title = "Opdracht een drempeltest plannen met de AI-coach"
+topic = "coach-prompts"
+used_for = "De AI-coach gebruikt deze opdracht om met de atleet een drempeltest te plannen en die zichtbaar in het plan te zetten."
+read_by = ["coach_runner/functions.py"]
+read_marker = 'prompt="threshold-chat"'
+
+[[article]]
 slug = "coach-prompt-diary-chat"
 file = "coach-prompts/diary-chat.md"
 title = "Opdracht een dagboeknotitie bespreken met de AI-coach"

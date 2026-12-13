@@ -1672,6 +1672,11 @@ ITEMS: tuple[Item, ...] = (
         "Look back on your week with your AI coach, and adjust the coming week with Undo.",
     ),
     Item(
+        "382-threshold-chat",
+        "you",
+        "Plan a threshold test with your AI coach and find it in your plan, with Undo.",
+    ),
+    Item(
         "382-diary-chat",
         "you",
         "Talk over a diary note with your AI coach and adjust the coming days with Undo.",

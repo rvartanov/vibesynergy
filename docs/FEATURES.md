@@ -1274,6 +1274,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   and Tuesday). Pick how the week felt and what to change for next week, or just write. The coach
   answers with a short review and may adjust the coming days; each change has a log line and
   Undo, and a past day is left alone. The button shows only when the chat has a working AI coach.
+- **Plan a threshold test in the chat** (#382). **Plan a test with your AI coach** at the top of
+  Training → Zones & thresholds opens the chat with the `threshold` function. Pick the test (FTP
+  on the bike, threshold run, CSS swim; a sport without training in the last 90 days is greyed
+  with its reason) and a day, or let your AI coach suggest one, and add words of your own. The
+  coach looks at how old your thresholds are, your recent training, recovery, complaints and the
+  coming days of your plan, puts the test in the plan from the knowledge base's test protocol and
+  keeps the days around it easy. Each change has a log line and Undo. The button shows only when
+  the chat has a working AI coach, and not in a share link.
 - **Talk about a diary note in the chat** (#382). **Discuss with your AI coach** on a note in
   Today → Diary (notes of the last 60 days) opens the chat with that note. Say whether you want
   just advice, an adjustment of the coming days or nothing to change, or just write. The coach

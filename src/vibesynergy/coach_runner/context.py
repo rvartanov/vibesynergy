@@ -560,6 +560,29 @@ def _threshold_signals(rt, day, cache):
     }
 
 
+def _thresholds(rt, day, cache):
+    """The thresholds the athlete has now and how old they are, with the signals that say one
+    may be off, so a test can be placed where it helps (#382)."""
+    from vibesynergy.query import thresholds
+
+    current: dict[str, dict[str, Any]] = {}
+    for sport, metrics in thresholds.current_values(rt.engine).items():
+        for metric, row in metrics.items():
+            since = row.get("date_set")
+            try:
+                age = (day - date.fromisoformat(str(since)[:10])).days if since else None
+            except ValueError:
+                age = None
+            current.setdefault(sport, {})[metric] = {
+                "value": row["value"],
+                "unit": row["unit"],
+                "method": row["method"],
+                "date_set": since,
+                "age_days": age,
+            }
+    return {"current": current, "signals": thresholds.signals(rt.engine, day)}
+
+
 KB_PER_MONTH = 5
 
 
@@ -1222,6 +1245,12 @@ BLOCKS: dict[str, Block] = {
         Block("races", "Wedstrijden en fase", 2500, _races, version=3),
         Block("kb_due", "Kennisbank: te controleren", 3000, _kb_due),
         Block("threshold_signals", "Drempelsignalen", 4000, _threshold_signals),
+        Block(
+            "thresholds",
+            "Huidige drempels met hun leeftijd in dagen, en signalen dat er één niet meer klopt",
+            4000,
+            _thresholds,
+        ),
         Block("block", "Blok dat eindigt", 6000, _block),
         # #229 phase 3: the replan task's revision and the comments on revisions.
         Block(
