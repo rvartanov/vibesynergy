@@ -48,7 +48,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import exercise_library
 
 SLUG = "strength-load-method"
@@ -222,6 +224,18 @@ class Record:
     effort_known: bool = True
     ref: str | None = None  # garmin:<activity id>, or baseline:<id>
     note: str | None = None  # the line why of an estimate
+
+    def display_load(self) -> str:
+        if self.weight_kg is None:
+            return "bodyweight"
+        if loc := localisation.configured():
+            return localisation.weight(self.weight_kg, loc)
+        return f"{self.weight_kg:g} kg"
+
+    def display_day(self) -> str:
+        if loc := localisation.configured():
+            return format_user_date(self.day, loc)
+        return self.day.isoformat()
 
     def view(self) -> dict[str, Any]:
         return {
@@ -453,7 +467,7 @@ def suggest(
         out["from"] = ref.view()
         out["why"] = (
             f"estimate from {_name(library, str(reference), lang)} "
-            f"({ref.weight_kg:g} kg x {ref.reps} on {ref.day.isoformat()}) "
+            f"({ref.display_load()} x {ref.reps} on {ref.display_day()}) "
             f"times {entry['factor']:g}, minus "
             f"{method.get('related', 'margin_percent'):g} %: start on the low side"
         )
@@ -485,12 +499,12 @@ def _why(out: dict[str, Any], rec: Record) -> str:
         MAX: "max",
         ESTIMATE: "estimate",
     }[rec.basis]
-    load = f"{rec.weight_kg:g} kg" if rec.weight_kg is not None else "bodyweight"
+    load = rec.display_load()
     if rec.basis == MAX:
-        return f"max {rec.day.isoformat()}: {load}, the weight follows from it"
+        return f"max {rec.display_day()}: {load}, the weight follows from it"
     if rec.basis == ESTIMATE and rec.note:
-        return f"estimate {rec.day.isoformat()}: {rec.note}"
-    text = f"{what} {rec.day.isoformat()}: {load} x {rec.reps} at {felt}"
+        return f"estimate {rec.display_day()}: {rec.note}"
+    text = f"{what} {rec.display_day()}: {load} x {rec.reps} at {felt}"
     if out.get("reduced_percent"):
         text += f", minus {out['reduced_percent']} % for the weeks without it"
     return text

@@ -136,8 +136,12 @@ def resolve(stored: Any = None, *, units="metric", temperature="c", wind="kmh") 
 
 def for_settings(settings: Any) -> Localisation:
     """The install's localisation: the stored preference, else the ``[user]`` config keys."""
+    return _resolve_settings(settings, _stored(Path(settings.data_dir)))
+
+
+def _resolve_settings(settings: Any, stored: Any) -> Localisation:
     return resolve(
-        _stored(Path(settings.data_dir)),
+        stored,
         units=getattr(settings, "units", "metric"),
         temperature=getattr(settings, "temperature", "c"),
         wind=getattr(settings, "wind", "kmh"),
@@ -164,7 +168,7 @@ def _stored(data_dir: Path) -> Any:
 # The install whose parts the formatters use when no explicit one is passed. One install
 # serves one athlete; the portal, the worker and the MCP server each activate it on start.
 _active: Any = None
-_cache: tuple[float, Localisation] | None = None
+_cache: tuple[float, Localisation | None] | None = None
 
 
 def activate(settings: Any) -> None:
@@ -174,15 +178,22 @@ def activate(settings: Any) -> None:
 
 def active() -> Localisation:
     """The active install's parts (re-read when the preference file changes); NL without one."""
+    return configured() or REGION_DEFAULTS[DEFAULT_REGION]
+
+
+def configured() -> Localisation | None:
+    """Explicit or legacy unit choices; None preserves older server text formatting."""
     global _cache
     if _active is None:
-        return REGION_DEFAULTS[DEFAULT_REGION]
+        return None
     try:
         stamp = (Path(_active.data_dir) / PREFS_FILE).stat().st_mtime
     except OSError:
         stamp = 0.0
     if _cache is None or _cache[0] != stamp:
-        _cache = (stamp, for_settings(_active))
+        stored = _stored(Path(_active.data_dir))
+        loc = _resolve_settings(_active, stored)
+        _cache = (stamp, loc if stored is not None or loc != region_defaults("nl") else None)
     return _cache[1]
 
 
@@ -201,10 +212,15 @@ def number(value: float, digits: int = 0, loc: Localisation | None = None) -> st
     return text
 
 
+def distance_value(metres: float, loc: Localisation | None = None) -> float:
+    """Distance in the selected unit, before display rounding."""
+    return metres / (M_PER_MILE if _loc(loc).distance == "mi" else 1000)
+
+
 def distance(metres: float, loc: Localisation | None = None, digits: int | None = None) -> str:
     """'12,30 km' or '7.64 mi'."""
     loc = _loc(loc)
-    amount = metres / M_PER_MILE if loc.distance == "mi" else metres / 1000
+    amount = distance_value(metres, loc)
     if digits is None:
         digits = 2 if amount < 100 else 1
     return f"{number(amount, digits, loc)} {loc.distance}"
@@ -218,6 +234,25 @@ def pace(metres_per_second: float, loc: Localisation | None = None) -> str:
     per = M_PER_MILE if loc.distance == "mi" else 1000
     total = round(per / metres_per_second)
     return f"{total // 60}:{total % 60:02d}/{loc.distance}"
+
+
+def threshold_pace(seconds_per_km: float, loc: Localisation | None = None) -> str:
+    """Stored running threshold as a pace; metric exports historically drop fractions."""
+    loc = _loc(loc)
+    seconds = (
+        round(seconds_per_km * M_PER_MILE / 1000) if loc.distance == "mi" else int(seconds_per_km)
+    )
+    return f"{seconds // 60}:{seconds % 60:02d}/{loc.distance}"
+
+
+def pace_offset(seconds_per_km: float) -> str:
+    """Signed running pace adjustment, e.g. '+5 s/km' or '+8.0 s/mi'."""
+    loc = configured()
+    if loc is None:
+        return f"{seconds_per_km:+g} s/km"
+    seconds = seconds_per_km / distance_value(1000, loc)
+    sign = "-" if seconds < 0 else "+"
+    return f"{sign}{number(abs(seconds), 1, loc)} s/{loc.distance}"
 
 
 def speed(metres_per_second: float, loc: Localisation | None = None) -> str:

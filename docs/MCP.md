@@ -1049,8 +1049,10 @@ else the tailnet name. A `link` in the data, such as `#/coach/report/7`, opens a
 
 ### 2.7 Units
 Canonical storage is SI. Output units follow the user profile (`metric` default) and can be
-overridden per call with `units: "metric" | "imperial" | "si"`. Pace is shown as `mm:ss/km`
-in `table` format and as seconds/km in JSON.
+overridden per call with `units: "metric" | "imperial" | "si"`.
+Activity summaries and laps show running pace as `mm:ss/km` or `mm:ss/mi` and cycling speed
+as km/h or mph, following the Localisation distance setting. Numeric fields and tool arguments
+use the units named in their schemas, including seconds/km for running threshold pace.
 
 ### 2.8 Provenance
 Any value can be traced: `vibesynergy_explain` returns the source, the raw record it came from,

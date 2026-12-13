@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+from vibesynergy.core import localisation
+
 
 def family(sport: str | None) -> str:
     key = (sport or "").lower()
@@ -35,12 +37,13 @@ def family(sport: str | None) -> str:
 
 
 def pace_unit(sport: str | None) -> str | None:
+    distance = localisation.active().distance
     return {
-        "run": "/km",
+        "run": f"/{distance}",
         "pool_swim": "/100m",
         "open_water_swim": "/100m",
         "row": "/500m",
-        "cycle": "km/h",
+        "cycle": "mph" if distance == "mi" else "km/h",
     }.get(family(sport))
 
 
@@ -48,9 +51,13 @@ def speed_text(sport: str | None, speed: float | None) -> str | None:
     unit = pace_unit(sport)
     if not unit or not isinstance(speed, int | float) or not math.isfinite(speed) or speed <= 0:
         return None
-    if unit == "km/h":
+    if unit in ("/km", "/mi"):
+        return localisation.pace(speed)
+    if unit in ("km/h", "mph"):
+        if loc := localisation.configured():
+            return localisation.speed(speed, loc)
         return f"{speed * 3.6:.1f} km/h"
-    metres = 1000 if unit == "/km" else 500 if unit == "/500m" else 100
+    metres = 500 if unit == "/500m" else 100
     seconds = round(metres / speed)
     return f"{seconds // 60}:{seconds % 60:02d}{unit}"
 
@@ -69,11 +76,12 @@ def presentation(sport: str | None, row: dict, *, weight_kg: float | None = None
         )
     distance = row.get("distance_m")
     if isinstance(distance, int | float) and math.isfinite(distance) and distance >= 0:
-        out["distance"] = (
-            f"{distance:.0f} m"
-            if kind in ("pool_swim", "open_water_swim", "row")
-            else f"{distance / 1000:.2f} km"
-        )
+        if kind in ("pool_swim", "open_water_swim", "row"):
+            out["distance"] = f"{distance:.0f} m"
+        elif loc := localisation.configured():
+            out["distance"] = localisation.distance(distance, loc, digits=2)
+        else:
+            out["distance"] = f"{distance / 1000:.2f} km"
     value = speed_text(sport, row.get("avg_speed"))
     if value:
         out["pace_or_speed"] = value

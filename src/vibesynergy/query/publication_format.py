@@ -498,7 +498,9 @@ def strava_fields(rt, activity_id: str) -> dict:
     }
 
 
-def strava_stats_lines(fields: dict, language: str = "nl", *, temperature: str = "c") -> list[str]:
+def strava_stats_lines(
+    fields: dict, language: str = "nl", *, temperature: str | None = None
+) -> list[str]:
     """One line per available Strava field, in a fixed order; missing data -> no line."""
     tr = LABELS[language]
     effort = EFFORT_LABELS[language]
@@ -536,7 +538,7 @@ def clean(fields: dict) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
-def stats_lines(fields: dict, language: str = "nl", *, temperature: str = "c") -> list[str]:
+def stats_lines(fields: dict, language: str = "nl", *, temperature: str | None = None) -> list[str]:
     """One line per available field, in the fixed order; missing data -> no line."""
     tr = LABELS[language]
     lines = []
@@ -559,8 +561,7 @@ def stats_lines(fields: dict, language: str = "nl", *, temperature: str = "c") -
     if low is not None and high is not None and low <= high:
         lo, hi = weather_units.degrees(low, temperature), weather_units.degrees(high, temperature)
         sep = " \u2013 " if lo < 0 or hi < 0 else "-"
-        scale = "°F" if temperature == "f" else "°C"
-        text = f"{lo}{sep}{hi}{scale}"
+        text = f"{lo}{sep}{weather_units.temperature(high, temperature)}"
         if avg is not None:
             text += f" ({tr['average']} {weather_units.temperature(avg, temperature)})"
         add("temperature", text)
@@ -615,8 +616,8 @@ def weather_line(
     wind_degrees: float | None = None,
     language: str = "nl",
     *,
-    temperature: str = "c",
-    wind: str = "kmh",
+    temperature: str | None = None,
+    wind: str | None = None,
 ) -> str | None:
     """'☁️ Bewolkt, 11°C, 5 km/h W' (or °F, m/s, kn, Bft); parts without data are left out."""
     found = _condition(condition, language)
@@ -637,7 +638,11 @@ def weather_line(
 
 
 def garmin_weather(
-    weather: dict | None, language: str = "nl", *, temperature: str = "c", wind: str = "kmh"
+    weather: dict | None,
+    language: str = "nl",
+    *,
+    temperature: str | None = None,
+    wind: str | None = None,
 ) -> str | None:
     """Garmin's activity weather (°F, mph) as one line."""
     if not isinstance(weather, dict):

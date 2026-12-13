@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy.coach_runner import recent_words, registry
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window
 
 log = logging.getLogger(__name__)
@@ -31,8 +32,9 @@ log = logging.getLogger(__name__)
 # stable base blocks move into the shared cached prefix and the races leave ``athlete`` for
 # ``race_calendar``, #260; 11: the safety block's floor has ``sports``,
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
-# body part and latest pattern, #328; 12: the base block ``coach_profile``, #468).
-VERSION = 12
+# body part and latest pattern, #328; 12: the base block ``coach_profile``, #468;
+# 13: training volume in the selected distance unit, #436).
+VERSION = 13
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -63,17 +65,18 @@ def _short(text: Any) -> Any:
 
 
 def _volume(found: dict[str, Any]) -> list[dict[str, Any]]:
-    """Volume buckets, compact: hours and km per period and sport. A multisport holder is
+    """Volume buckets, compact: hours and distance per period and sport. A multisport holder is
     left out, its parts count, so a brick is not counted twice."""
     from vibesynergy.query.multisport import is_multisport
 
+    loc = localisation.active()
     return [
         {
             "period": b.get("period"),
             "sport": b.get("sport"),
             "n": b.get("count"),
             "h": round((b.get("moving_s") or 0) / 3600, 2),
-            "km": round((b.get("distance_m") or 0) / 1000, 1),
+            loc.distance: round(localisation.distance_value(b.get("distance_m") or 0, loc), 1),
         }
         for b in found.get("buckets") or []
         if not is_multisport(b.get("sport"))
@@ -103,6 +106,10 @@ def _athlete(rt, day, cache):
 
     found = coach.athlete_for_coach(rt.engine, rt.settings)
     found.pop("races", None)
+    if localisation.configured():
+        found["profile"]["unit_guidance"] = (
+            "Use the localisation units in prose and each tool's declared units for its arguments."
+        )
     return found
 
 
@@ -1096,7 +1103,7 @@ TRAINING_WEEKS = 12
 
 
 def _training_history(rt, day, cache):
-    """What the athlete trained the last ``TRAINING_WEEKS`` weeks: hours, km and sessions
+    """What the athlete trained the last ``TRAINING_WEEKS`` weeks: hours, distance and sessions
     per week and sport."""
     from vibesynergy.query import training
 
@@ -1292,7 +1299,7 @@ BLOCKS: dict[str, Block] = {
         ),
         Block(
             "training_history",
-            "Training van de afgelopen weken: uren, km en sessies per week en sport",
+            "Training van de afgelopen weken: uren, {distance_unit} en sessies per week en sport",
             5000,
             _training_history,
         ),
@@ -1326,7 +1333,10 @@ def _rendered(block: Block, rt, day: date, cache: dict[str, Any]) -> tuple[str, 
         data = "geen"
     text = _render(block, data)
     head = f'<context name="{block.name}" v="{block.version}">'
-    return f"{head}\n{block.title}: {text}\n</context>", ok
+    title = block.title
+    if "{distance_unit}" in title:
+        title = title.format(distance_unit=localisation.active().distance)
+    return f"{head}\n{title}: {text}\n</context>", ok
 
 
 def stable(rt, day: date) -> dict[str, Any]:

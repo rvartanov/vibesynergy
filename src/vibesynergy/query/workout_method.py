@@ -31,6 +31,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core import localisation
+
 SLUG = "workout-method"
 TOPIC = "workout-method"
 TITLE = "Trainingsmethode: waarden van de workoutbibliotheek"
@@ -1090,7 +1092,6 @@ _WORDS = {
     "nl": {
         "pace": "{name}-tempo",
         "race": "racetempo {name}",
-        "offset": "{offset:+g} s/km",
         "slower": "{range} % trager dan {said}",
         "cap": "onder je {name}-hartslag",
         "width": "tot {width:g} slagen eronder",
@@ -1101,7 +1102,6 @@ _WORDS = {
     "en": {
         "pace": "{name} pace",
         "race": "{name} race pace",
-        "offset": "{offset:+g} s/km",
         "slower": "{range} % slower than {said}",
         "cap": "under your {name} heart rate",
         "width": "up to {width:g} beats below",
@@ -1128,7 +1128,7 @@ def annotation(entry: dict[str, Any], lang: str = "nl") -> str:
         name = entry["race_pace"][0]
         said = words["race"].format(name=_RACE_NAMES.get(lang, {}).get(name, name))
         if entry.get("offset_s_km"):
-            said += " " + words["offset"].format(offset=entry["offset_s_km"])
+            said += " " + localisation.pace_offset(entry["offset_s_km"])
         if entry.get("slower_pct"):
             said = words["slower"].format(range=_range(entry["slower_pct"]), said=said)
         out.append(said)
