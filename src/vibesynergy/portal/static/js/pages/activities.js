@@ -14,6 +14,7 @@ import {
   timeOfDay,
 } from "../format.js";
 import { N, t } from "../i18n.js";
+import { chipsHtml, toggleChip } from "../chips.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
 import { averageSpeed, distanceText, speedText } from "../sport_units.js";
 import { sportChip } from "../symbols.js";
@@ -30,6 +31,10 @@ const SORTS = [
 ];
 
 const PAGE = 50;
+// A phone (#463): one search box and sport chips; the period and the order wait in a closed
+// row; every activity is a card (date, name, time, distance) instead of a clipped table.
+const phoneWidth = () => Boolean(window.matchMedia?.("(max-width: 599px)").matches);
+
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
   const period = pagePeriod({ screen: "activities", route: "#/activities", query, today, defaultValue: DEFAULT });
@@ -45,17 +50,32 @@ export async function render(view, { query, meta, stale }) {
   document.title = `${t("Activities")} · ${t("Training")} · VibeSynergy`;
   const { data } = reply;
 
-  view.innerHTML = `
-    <div class="page-head"><h1>${t("Activities")}</h1></div>
-    <form class="filters" role="search">
+  const phone = phoneWidth();
+  const sports = [["", t("All sports")], ...data.sports.map((s) => [s.sport, sportName(s.sport)])];
+  const searchField = `<label class="grow">${t("Search")} <input class="btn" type="search" name="text" value="${esc(filters.text)}" placeholder="${esc(t("Name contains…"))}"></label>`;
+  const sortLabel = SORTS.find(([id]) => id === filters.sort)?.[1] || SORTS[0][1];
+  const filtersHtml = phone
+    ? `<form class="filters act-filters" role="search">
+      ${searchField}
+      <input type="hidden" name="sport" value="${esc(filters.sport)}">
+      ${chipsHtml("sport", [filters.sport], { legend: t("Sport"), hideLegend: true, none: null, single: true, values: sports.map(([value, name]) => [value, name, name]) })}
+      <details class="collapsible act-more"><summary>${esc(t("Period and order"))} <span class="sub" data-summary>${esc(t(sortLabel))}</span></summary>
+        ${period.html()}
+        <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
+      </details>
+    </form>`
+    : `<form class="filters" role="search">
       ${period.html()}
       <label>${t("Sport")} ${select("sport", [["", t("All sports")], ...data.sports.map((s) => [s.sport, `${sportName(s.sport)} (${s.count})`])], filters.sport)}</label>
       <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
-      <label class="grow">${t("Search")} <input class="btn" type="search" name="text" value="${esc(filters.text)}" placeholder="${esc(t("Name contains…"))}"></label>
-    </form>
+      ${searchField}
+    </form>`;
+  view.innerHTML = `
+    <div class="page-head"><h1>${t("Activities")}</h1></div>
+    ${filtersHtml}
     <div class="sub totals">${totalsText(data.totals)}</div>
     <div class="card">
-      ${data.activities.length ? tableHtml(data.activities, tz) : `<div class="empty">${t("No activities match these filters.")}</div>`}
+      ${data.activities.length ? (phone ? cardsHtml(data.activities, tz) : tableHtml(data.activities, tz)) : `<div class="empty">${t("No activities match these filters.")}</div>`}
       <div class="more"></div>
     </div>`;
 
@@ -79,12 +99,17 @@ export async function render(view, { query, meta, stale }) {
     if (event.target.name?.startsWith("period-")) return;
     apply();
   });
-  view.querySelector("table.activities")?.addEventListener("click", (event) => {
+  view.querySelector("[data-chips=sport]")?.addEventListener("click", (event) => toggleChip(event));
+  view.querySelector("[data-chips=sport]")?.addEventListener("change", (event) => {
+    const hidden = form.querySelector("input[name=sport]");
+    if (hidden && event.target.dataset.chipValue !== undefined) hidden.value = event.target.dataset.chipValue;
+  });
+  view.querySelector(".card")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-parts-for]");
     if (!button) return;
     const open = button.getAttribute("aria-expanded") !== "true";
     button.setAttribute("aria-expanded", String(open));
-    for (const row of view.querySelectorAll(`tr[data-part-of="${CSS.escape(button.dataset.partsFor)}"]`)) row.hidden = !open;
+    for (const row of view.querySelectorAll(`[data-part-of="${CSS.escape(button.dataset.partsFor)}"]`)) row.hidden = !open;
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -97,7 +122,8 @@ export async function render(view, { query, meta, stale }) {
     more.innerHTML = next === null ? "" : `<button class="btn" type="button">${esc(t("Show {n} more", { n: PAGE }))}</button>`;
     more.querySelector("button")?.addEventListener("click", async () => {
       const page = await get("activities", { ...period.api(), ...filters, limit: PAGE, offset: next });
-      view.querySelector("tbody").insertAdjacentHTML("beforeend", rowsHtml(page.data.activities, tz));
+      if (phone) view.querySelector(".act-cards").insertAdjacentHTML("beforeend", cardRowsHtml(page.data.activities, tz));
+      else view.querySelector("tbody").insertAdjacentHTML("beforeend", rowsHtml(page.data.activities, tz));
       next = page.data.next_offset;
       showMore();
     });
@@ -117,6 +143,29 @@ function totalsText(totals) {
   if (totals.distance_m) parts.push(km(totals.distance_m));
   if (totals.ascent_m) parts.push(t("{n} m climbing", { n: number(totals.ascent_m) }));
   return esc(parts.join(" · "));
+}
+
+// The phone's list: a card per activity. The whole card opens it; a multisport holder folds
+// its parts away like the table does.
+function cardsHtml(activities, tz) {
+  return `<ul class="plain act-cards" aria-label="${esc(t("Activities"))}">${cardRowsHtml(activities, tz)}</ul>`;
+}
+
+function cardRowsHtml(activities, tz) {
+  return ordered(activities)
+    .map((a) => {
+      const id = a.sources?.[0] ?? a.group_id;
+      const holder = a.parts?.length
+        ? ` <button class="btn small act-parts" type="button" aria-expanded="false" data-parts-for="${esc(a.group_id)}">${esc(t("{n} parts", { n: a.parts.length }))}</button>`
+        : "";
+      const sportText = a.parts?.length ? t("Multisport") : sportName(a.sport);
+      const meta = [`${shortDay(a.local_date)} ${timeOfDay(a.start_utc, tz)}`, a.distance_m ? distanceText(a.sport, a.distance_m) : ""].filter(Boolean);
+      const attrs = a.part_of ? ` class="act-card is-part" data-part-of="${esc(a.part_of)}" hidden` : ` class="act-card${a.parts?.length ? " is-multisport" : ""}"`;
+      return `<li${attrs}>${sportChip(a.sport, sportText, { hideName: true })}
+        <div class="act-card-main"><div class="act-card-top"><span><a class="act-card-name" href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${holder}</span><span class="act-card-time">${esc(hoursMinutes(a.moving_s ?? a.elapsed_s))}</span></div>
+          <div class="sub act-card-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></div></li>`;
+    })
+    .join("");
 }
 
 function tableHtml(activities, tz) {

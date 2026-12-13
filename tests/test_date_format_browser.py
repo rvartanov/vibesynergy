@@ -81,7 +81,7 @@ def test_activity_rows_show_the_weekday_and_fit_at_390(tmp_path, monkeypatch) ->
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         page.goto(served.portal + "/#/activities", wait_until="domcontentloaded")
-        cell = page.locator("table td.date").first
+        cell = page.locator(".act-card-meta span").first  # a card on a phone (#463)
         cell.wait_for(timeout=25000)
         deadline = time.time() + 10
         while time.time() < deadline and not cell.inner_text().strip():
@@ -93,7 +93,7 @@ def test_activity_rows_show_the_weekday_and_fit_at_390(tmp_path, monkeypatch) ->
         # The day stays on one line: weekday and date are not split over two lines.
         lines = page.evaluate(
             """() => {
-                  const td = document.querySelector('table td.date');
+                  const td = document.querySelector('.act-card-meta span');
                   const range = document.createRange();
                   range.setStart(td.firstChild, 0);
                   range.setEnd(td.firstChild, td.firstChild.length);

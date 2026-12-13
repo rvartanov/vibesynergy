@@ -284,7 +284,10 @@ Details: [SOURCES.md](SOURCES.md).
 ## Training
 
 - **Activities**: one row per session (sport icon, name, time, distance, pace or speed),
-  filters in the address, totals for the selection.
+  filters in the address, totals for the selection. On a phone (#463) the list is cards (date and
+  time, name, time, distance; a tap opens the activity), the filters are one search box and sport
+  chips, and period and order are in a closed row; the table and the selects stay on a wide
+  screen. The Training and Coach tab rows wrap on a phone instead of clipping their last labels.
 - **Activity page**: summary, route map, aligned stream charts (a marker follows the route),
   laps, time in zones, the copy from each source, the training load and how it was counted,
   RPE and Feel, gear, purpose, notes, your name and texts with their history, the Publish
