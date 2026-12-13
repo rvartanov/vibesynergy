@@ -170,7 +170,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events and Build a plan; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
-  Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
+  Complaints; Coach has Messages, Memory, Coach prompts and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -752,8 +752,8 @@ Details: [SOURCES.md](SOURCES.md).
   and priority. **Make my plan** still builds a whole plan when you ask for one.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
-  distances, exercises, names) is the knowledge-base article `workout-method` (Coach →
-  Working method), not code. An AI coach proposes a change, you approve it as a diff, and
+  distances, exercises, names) is the knowledge-base article `workout-method` (Knowledge base →
+  Workouts), not code. An AI coach proposes a change, you approve it as a diff, and
   the next workout uses it; sessions planned from a template are rebuilt on request
   (`vibesynergy_workout_rerender`, `vibesynergy plan rerender`), done sessions never change.
 - **Gear in the workout's notes** (#112): a planned session that needs gear starts its notes
@@ -1206,6 +1206,23 @@ Details: [SOURCES.md](SOURCES.md).
 - **SQL**: one read-only SELECT over the documented tables, as a table or a chart.
 - **Anomalies and baselines** (also over MCP), leaving out sick days.
 
+## Knowledge base
+
+A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; you browse it.
+
+- **Tabs**: Methods, Workouts, Articles, Rules, Sources and Changes, one row, with a search
+  field above it over the whole knowledge base (articles, rules and sources in use). Each
+  tab is a list of closed rows with a one-line "used for"; quiet icons mark your own
+  (custom) articles and articles that have notes.
+- **An article** shows its text, its notes (author and date), its sources and the rules it
+  holds or cites as links. Version history and whether it is shipped or custom sit in a
+  collapsed Details. Shipped articles are read-only.
+- **Archived articles** are hidden; "Show archived" lists them, read-only.
+- **Changes**: what waits for your decision, the changes applied without asking (with Undo
+  and comments) and the knowledge base's warnings.
+- Coach → Coach prompts keeps the AI coach's own instructions. The old addresses of the
+  Coach's Working method and Knowledge pages redirect.
+
 ## The AI coach and AI apps
 
 Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
@@ -1519,14 +1536,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `PUT /coach/profile/custom`. On Coach → Memory a card "Your AI coach" shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
-- **Coach page**: Messages (advice and the active profile), Memory, Working method (with
-  Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+- **Coach page**: Messages (advice and the active profile), Memory, Coach prompts and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
   routine instruction or COACH rule that names a model or provider gives a warning, and
   an article's earlier slug keeps working (`claude-coach-loop` is now `ai-coach-loop`).
-  Working method (and every AI coach, in the handbook) also gets a warning for a text with
+  Knowledge base → Changes (and every AI coach, in the handbook) also gets a warning for a text with
   a retired name, a rule range that does not match the rules in use, a rule or article that
   is not in use (also a whole family of rules that is gone, or an archived article, #331),
   a tool that does not exist, a threshold written as a fixed number instead of read live,
@@ -1535,7 +1551,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   An **archived** article is out of use everywhere (#331): not in search, the AI coach's
   handbook, the coach booklet, the plan export, the knowledge-base care task or any coach
   context, and neither are its rules. It stays readable with its history in the archive
-  under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
+  behind "Show archived" in the Knowledge base, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
   training method you chose (only rules in use).
   **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
@@ -1567,14 +1583,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
-  from your own agent or primary AI coach, never from an advisory AI coach; Working method
+  from your own agent or primary AI coach, never from an advisory AI coach; Knowledge base → Changes
   lists each fix with an undo, and Notices has one line for them. A change that still waits
   for you shows only the changed lines, with the full text one click away.
   A coaching text also changes without your approval when you asked for it, or when your own
   agent or primary AI coach names what the change rests on: a source in the knowledge base,
   a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
   get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
-  reason and its basis; Working method marks the text as recently changed and lists the
+  reason and its basis; Knowledge base → Changes lists the
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
   plan revision on the coach feed has the same two buttons.

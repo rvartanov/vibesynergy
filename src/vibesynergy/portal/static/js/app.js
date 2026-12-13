@@ -41,6 +41,7 @@ const PAGE_LOADERS = {
   data: () => import("./pages/data.js"),
   sources: () => import("./pages/sources.js"),
   history: () => import("./pages/history.js"),
+  kb: () => import("./pages/kb.js"),
 };
 const CHART_PAGES = new Set([
   "dashboard", "metrics", "sql", "planning", "activity", "body", "correlations",
@@ -202,11 +203,11 @@ function applyShare(link) {
 
 // The menu's order changed in Settings: redraw it.
 function drawMenus() {
-  const { name, args } = route();
+  const { name, args, query } = route();
   drawNav(nav);
   if (more.isConnected) drawMore(moreMenu);
   markCurrent(nav, name, args, moreMenu);
-  drawTabs(tabsNav, name, args);
+  drawTabs(tabsNav, name, args, query);
 }
 window.addEventListener("vibesynergy-nav", drawMenus);
 
@@ -247,8 +248,9 @@ function routeSharePage(name, args = []) {
     return "sources";
   }
   if (name === "data" || name === "history" || name === "sources") return name;
-  // Coach → Knowledge is the old Knowledge page, so a link that shares it still opens it.
-  if (name === "coach" && args[0] === "knowledge") return "knowledge";
+  // The knowledge base (#331) is what the old Coach → Knowledge page was: a link that
+  // shares Knowledge or the Coach opens it.
+  if (name === "kb") return "kb";
   return SAME_PAGE[name] || name;
 }
 
@@ -267,7 +269,7 @@ function shareAllows(name, args = []) {
   if (page === "data" || page === "history") return shareDataEquivalent(page);
   if (page === "settings") return false;
   // Coach shares every tab but memory and settings; Knowledge alone shares that tab.
-  if (page === "knowledge") return sharedPages.has("knowledge") || sharedPages.has("coach");
+  if (page === "kb" || page === "knowledge") return ["kb", "knowledge", "coach"].some((id) => sharedPages.has(id));
   if (page === "coach") return sharedPages.has("coach") && !["memory", "settings"].includes(args[0]);
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Training → Form → Plan against done is the plan's (#424).
@@ -304,6 +306,16 @@ function applyRedirects() {
   // The former Training analysis is part of Training → Form (#247).
   if (name === "planning" && parts[1] === "analysis") {
     history.replaceState(null, "", `#/zones/form${formQuery(search)}`);
+    return true;
+  }
+  // The knowledge base left the Coach (#331): Working method and Knowledge are its tabs now.
+  if (name === "coach" && (parts[1] === "methods" || parts[1] === "knowledge")) {
+    const target = parts[2] ? `kb/article/${parts[2]}` : parts[1] === "methods" ? "kb/methods" : "kb/changes";
+    history.replaceState(null, "", `#/${target}${search ? `?${search}` : ""}`);
+    return true;
+  }
+  if (name === "kb" && parts.length === 1) {
+    history.replaceState(null, "", `#/kb/methods${search ? `?${search}` : ""}`);
     return true;
   }
   if (!parts.length || !Object.hasOwn(REDIRECTS, name)) return false;
@@ -364,7 +376,7 @@ async function render() {
   }
   closeMore();
   markCurrent(nav, name, args, moreMenu);
-  drawTabs(tabsNav, name, args);
+  drawTabs(tabsNav, name, args, query);
   if (!shareAllows(name, args)) {
     view.innerHTML = `<div class="card empty">${esc(t("This page isn't part of this shared view."))}</div>`;
     document.title = "VibeSynergy";

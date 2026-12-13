@@ -978,7 +978,7 @@ def test_another_article_change_from_the_chat_applies_as_asked(rt):
     back = json.loads(model.requests[1]["messages"][-1]["content"][0]["content"])
     assert back["data"]["status"] == "applied", back
     assert knowledge.get_article(rt.engine, "synthetic-method-notes")["body_md"] == "Nieuwe tekst."
-    assert answer["tools"][0]["undo"] == {"link": "#/coach/knowledge"}
+    assert answer["tools"][0]["undo"] == {"link": "#/kb/changes"}
 
 
 def test_a_database_error_while_closing_still_closes_the_run_row(rt, monkeypatch):

@@ -339,8 +339,7 @@ favicon of the connector's site instead, is up to the app.
   (`id`, `decided_by`, `decided_at`), or null for a direct write. The version's `author`
   stays the proposer; who decided is read from the proposal.
   `vibesynergy_kb_propose_change` (`plan.propose`) stores a suggestion. The athlete approves
-  or rejects it on the portal (Coach → Working method → Knowledge, and Coach → Working method for the texts
-  there), where it shows as a diff: the changed lines with two lines of context
+  or rejects it on the portal (Knowledge base → Changes), where it shows as a diff: the changed lines with two lines of context
   (`diff`, from `query/text_diff.py`), the full text one click away. Nothing in the current
   text changes until then, except for an **editorial fix** (#137): when every changed part
   of the text is a mechanical fix of a lint warning (`query/kb_fix.py`: old slug → current
@@ -353,7 +352,7 @@ favicon of the connector's site instead, is up to the app.
   works per hunk: one change that is not such a fix, a proposal from an advisory AI coach, a
   source, a new article or rule, a fix the athlete undid before, or another proposal waiting
   for the same text sends it to the athlete as usual. The optional `editorial=true` is a
-  request only; when it is not applied, `meta.warnings` says why. Coach → Working method
+  request only; when it is not applied, `meta.warnings` says why. Knowledge base → Changes
   lists the fixes of the last 30 days, each with an undo (the change log's revert), and
   Waiting for you → Notices has one line for those of the last week; nothing is pushed or
   mailed. A proposal without this classification has `editorial` null. **A grounded
@@ -379,7 +378,7 @@ favicon of the connector's site instead, is up to the app.
   `vibesynergy_kb_upsert` refuses it with the list, and a grounded or editorial proposal
   waits for the athlete (`grounds.reason` / `editorial.reason` `plan_audit`; the result is
   in `editorial.plan_audit` and in `meta.warnings`). The athlete's own approval and edits are
-  not checked. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
+  not checked. The athlete can also edit articles and rules directly (Knowledge base for your own articles, Coach → Coach prompts for the coach's texts); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists

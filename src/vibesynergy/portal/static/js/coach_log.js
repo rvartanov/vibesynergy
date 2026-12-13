@@ -155,7 +155,7 @@ export async function renderLog(view, { query, stale }) {
       <p class="sub">${esc(t("Archived articles are hidden from your coach pages. Their history stays here."))}</p>
       ${archive.length
         ? `<ul class="kb-list" data-archive-list>${archive.map((article) => `<li data-slug="${esc(article.slug)}" data-version="${article.version}">
-            <a href="#/coach/knowledge/${encodeURIComponent(article.slug)}">${esc(article.title)}</a>
+            <a href="#/kb/article/${encodeURIComponent(article.slug)}">${esc(article.title)}</a>
             <span class="sub">${esc(statusLabel(article.status))} · ${esc(userDateTime(article.updated_at))}</span>
             <button class="btn" type="button" data-restore-article>${esc(t("Bring back"))}</button></li>`).join("")}</ul>`
         : `<p class="empty">${esc(t("Nothing is archived."))}</p>`}

@@ -567,10 +567,16 @@ def _routes(activity: str) -> list[str]:
         "#/settings/system",
         "#/settings/appearance",
         "#/coach",
-        "#/coach/knowledge",
-        "#/coach/knowledge/evidence-synthetic-hrv",
-        "#/coach/knowledge/event-kinds",
-        "#/coach/methods",
+        "#/kb/methods",
+        "#/kb/workouts",
+        "#/kb/articles",
+        "#/kb/articles/evidence-synthetic-hrv",
+        "#/kb/methods/event-kinds",
+        "#/kb/rules",
+        "#/kb/sources",
+        "#/kb/changes",
+        "#/kb/search?q=synthetic",
+        "#/coach/prompts",
         "#/coach/memory",
         "#/inbox",
         "#/search?q=synthetic",
@@ -1637,7 +1643,7 @@ def _calendar_keyboard(browser, base: str, findings: list[dict]) -> None:
 
 
 def _coach_tabs(browser, base: str, findings: list[dict]) -> None:
-    """Details on a phone, the change log by keyboard, an in-place rule edit."""
+    """Details on a phone, the change log by keyboard, a rule row."""
     context = _context(browser, "void 0", "nl", "light", 390, 844)
     page = context.new_page()
     _open(page, base, "#/coach")
@@ -1660,7 +1666,7 @@ def _coach_tabs(browser, base: str, findings: list[dict]) -> None:
         findings.append({"where": "coach details on a phone", "missing": "Details did not open"})
 
     _open(page, base, "#/knowledge")
-    if "#/coach/knowledge" not in page.url:
+    if "#/kb/changes" not in page.url:
         findings.append({"where": "knowledge redirect", "url": page.url})
 
     _open(page, base, "#/coach/log")
@@ -1688,17 +1694,11 @@ def _coach_tabs(browser, base: str, findings: list[dict]) -> None:
     except Exception as exc:
         findings.append({"where": "change log undo", "error": str(exc)})
 
-    _open(page, base, "#/coach/methods")
-    page.locator('summary:has-text("Regels")').first.click()
-    box = page.locator('[data-rule="SYN-1"] textarea')
-    box.focus()
-    page.keyboard.press("End")
-    page.keyboard.type(" Synthetic.")
-    page.keyboard.press("Tab")
+    _open(page, base, "#/kb/rules/SYN-1")
     try:
-        page.locator('[data-rule="SYN-1"]').get_by_text("Opgeslagen.").wait_for(timeout=8000)
+        page.locator("#rule-SYN-1[open] .kb-body").wait_for(timeout=8000)
     except Exception as exc:
-        findings.append({"where": "rule edit", "error": str(exc)})
+        findings.append({"where": "rule row", "error": str(exc)})
     context.close()
 
 
@@ -1721,11 +1721,10 @@ def test_change_entry_keyboard(portal, browser, axe) -> None:
     page = context.new_page()
     _open(page, portal.base, "#/dashboard")
     _set_language(page, "nl")
-    _open(page, portal.base, "#/coach/methods")
+    _open(page, portal.base, "#/kb/changes")
     box = page.locator('[data-methods-changes] [data-change="kb_change"]').first
     try:
         box.wait_for(timeout=8000)
-        page.locator("[data-recent-change]").first.wait_for(timeout=8000)
     except Exception as exc:
         findings.append({"where": "methods changes", "error": str(exc)})
     violations = run_axe(page)

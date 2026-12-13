@@ -142,7 +142,7 @@ def test_a_push_message_opens_the_change_it_is_about(runtime) -> None:
                 new MessageEvent("message", { data: { type: "open", url } }))""",
             f"{base}/#/coach/methods/{SLUG}",
         )
-        page.wait_for_function("() => location.hash === '#/coach/methods/evidence-recovery'")
+        page.wait_for_function("() => location.hash === '#/kb/articles/evidence-recovery'")
         box = page.locator('[data-change="kb_change"]').first
         box.wait_for(timeout=20000)
         assert box.locator("[data-change-revert]").is_visible()
@@ -177,7 +177,7 @@ def test_a_target_left_for_a_cold_start_is_opened_before_the_last_page(runtime) 
         leave(str(int(utc_now().timestamp() * 1000)))
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function(
-            "() => location.hash === '#/coach/methods/evidence-recovery'", timeout=20000
+            "() => location.hash === '#/kb/articles/evidence-recovery'", timeout=20000
         )
         assert page.evaluate(
             """async () => {

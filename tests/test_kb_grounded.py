@@ -237,7 +237,7 @@ def test_the_notice_says_what_why_and_on_what_basis(runtime) -> None:
         runtime, basis={"kind": "own_data", "metric": "resting heart rate", "period": "6 weeks"}
     )
     [found] = alerts._kb_changes(runtime, since)  # pyright: ignore[reportPrivateUsage]
-    assert found.kind == "kb_change" and found.link == "#/coach/methods/evidence-recovery"
+    assert found.kind == "kb_change" and found.link == "#/kb/article/evidence-recovery"
     [change] = knowledge.kb_changes_since(runtime.engine, since)
     text = alerts.kb_change_text(change, i18n.translator("nl"))
     assert text.startswith("Kennisbank aangepast: Herstel na harde trainingen.")

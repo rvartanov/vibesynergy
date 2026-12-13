@@ -227,7 +227,7 @@ def _menu() -> tuple[dict[str, set[str]], set[str]]:
     nav = (PORTAL / "js" / "nav.js").read_text()
     top: dict[str, set[str]] = {}
     homes = nav[nav.index("export const HOMES") : nav.index("const GROUPS")]
-    for block in re.split(r"\n  \{\n|\n\];\n", homes):
+    for block in re.split(r"\n  \{\n|\n\];\n|\nexport const KNOWLEDGE", homes):
         labels = _labels_of(block)
         if labels:
             # A home's label, then its tabs and their sub-pages.
@@ -328,7 +328,8 @@ def test_menu_paths_in_the_docs_exist(doc: Path) -> None:
 def test_the_menu_check_catches_old_paths() -> None:
     assert _menu_path_errors("Open Settings → Sources → Garmin history and Coach → Log.") == []
     assert _menu_path_errors("Switch it on in **Settings → AI coach → Tasks**.") == []
-    assert _menu_path_errors("Open Coach → Working method → Knowledge.") == []
+    assert _menu_path_errors("Open Knowledge base → Rules.") == []
+    assert len(_menu_path_errors("Open Coach → Working method → Knowledge.")) == 1
     assert len(_menu_path_errors("Open Coach → Settings.")) == 1
     assert len(_menu_path_errors("Open Planning → Next week.")) == 1
     assert len(_menu_path_errors("Under Settings → Calendar.")) == 1

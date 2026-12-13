@@ -1686,6 +1686,12 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "Adjust your plan to a race change with your AI coach, with Undo.",
     ),
+    Item(
+        "331-kb-section",
+        "you",
+        "Browse the knowledge base under More: methods, workouts, articles, rules, sources "
+        "and changes, with search.",
+    ),
 )
 
 VERSION = RELEASES[0].version

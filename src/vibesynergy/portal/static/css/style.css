@@ -809,3 +809,14 @@ input.garmin-mark {
 }
 .kb-used-for { margin: 8px 0; }
 .kb-used-for > p { white-space: normal; }
+/* Knowledge base (#331): the search above the tab row, closed rows, quiet marks. */
+.home-tabs form.kb-search { display: flex; gap: var(--space-2); padding: var(--space-2) 0; }
+.home-tabs form.kb-search input { flex: 1 1 auto; min-width: 0; min-height: var(--control); }
+.kb-row + .kb-row { border-top: 1px solid var(--subtle); }
+.kb-row > summary { padding: var(--space-1) 0; }
+.kb-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.kb-row-body { padding: 0 0 var(--space-2); }
+.kb-mark { display: inline-flex; align-items: center; color: var(--ink-2); }
+.kb-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
+.kb-details dt { color: var(--ink-2); }
+.kb-details dd { margin: 0; overflow-wrap: anywhere; }

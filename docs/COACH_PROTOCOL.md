@@ -103,8 +103,8 @@ applies at once as a new version when it is grounded:
 The server checks only the shape (present, not empty, the source or comment exists), never
 the coaching content: that is yours, so never invent a basis. A grounded change gets the same
 entry as a plan revision (`vibesynergy_changes`): a feed entry and a notice ("Kennisbank
-aangepast: …") with the changed lines, your reason, its basis and you as author; Coach →
-Working method marks the text as recently changed. The athlete can restore the previous
+aangepast: …") with the changed lines, your reason, its basis and you as author; Knowledge base →
+Changes lists the change. The athlete can restore the previous
 version ("Herstellen") or comment on it ("Commentaar geven"). Read the comments before you
 change the same text again and answer them with `vibesynergy_change_comment` (`answer_to`);
 a follow-up change is a new grounded change (`request_ref` `comment:<id>`) with its own
@@ -284,7 +284,7 @@ choice (the removed plan-source command, a tool of another app such as `SendUser
 rule that does not exist). One such change anywhere sends the whole proposal to him, so send
 a lint fix on its own, never mixed with a content change. A proposal from an **advisory AI
 coach always waits**. `editorial=true` only asks; the reply's `editorial` says whether it was
-applied and why not (`reason`). The athlete sees every fix afterwards on Coach → Working method and can undo it; an undone fix is not applied again without him. VibeSynergy makes the
+applied and why not (`reason`). The athlete sees every fix afterwards on Knowledge base → Changes and can undo it; an undone fix is not applied again without him. VibeSynergy makes the
 same fixes itself once a day, so you rarely need to.
 
 `sources` gives `total` and `verified` per article. An evidence rule from an article with

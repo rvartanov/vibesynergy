@@ -1,17 +1,11 @@
-// Coach → Knowledge and Coach → Methods & rules. Knowledge is the old Knowledge page:
-// articles in use and changes waiting for your decision. Methods & rules shows how the coach
-// works: the routine instructions, the working method and the evidence, with their rules.
-// Both open the same article page, where text and rules are edited in place and save at once.
-// Archived articles leave these views; they stay in the change log.
-// A change waiting for you shows only what it changes, with the full text one click away
-// (#137); a pure lint fix does not wait at all (Methods & rules lists it, with an undo).
-// A grounded change (you asked for it, or it names a source, your data or a setting) does
-// not wait either (#236): Methods & rules lists it with what changed, why, an undo and a
-// comment, and marks the texts it changed.
+// Coach → Coach prompts: the AI coach's own instructions, the routine prompts and how it
+// works with your plan and intervals.icu. The knowledge base (methods, workouts, articles,
+// rules, sources, changes) has its own section (kb_wiki.js, #331); this file keeps the
+// parts both share: the rule editor, the change cards and the article page of a coach text.
+// A text here is edited in place and saves at once. Archived articles leave these views.
 import { shortText, summarySpan } from "./accordion.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { linesHtml } from "./kb_diff.js";
-import { bindEditorial, lintCard } from "./kb_lint.js";
 import { gradeChip } from "./symbols.js";
 import { get, post } from "./api.js";
 import { coachShell } from "./coach_tabs.js";
@@ -39,7 +33,6 @@ const ERRORS = {
 const GROUPS = [
   ["prompts", N("Routine instructions"), N("What your AI coach does in each routine: morning, evening, week review and the note after a workout.")],
   ["method", N("Working method"), N("How your AI coach works with your plan and intervals.icu.")],
-  ["evidence", N("Scientific basis"), N("What the research says, and the rules your AI coach takes from it.")],
 ];
 const STALE_EDIT = N("Your AI coach changed this in the meantime. Reload to see the latest text before you edit.");
 const cleanups = new WeakMap();
@@ -123,7 +116,7 @@ function proposalBody(proposal) {
   return lines.join("");
 }
 
-function proposalCard(proposal, { canDecide }) {
+export function proposalCard(proposal, { canDecide }) {
   return `<article class="kb-proposal">
     <h3>${esc(proposalName(proposal))}</h3>
     ${proposalBody(proposal)}
@@ -141,11 +134,6 @@ function proposalCard(proposal, { canDecide }) {
 
 function articleHref(base, slug) {
   return `#/coach/${base}/${encodeURIComponent(slug)}`;
-}
-
-function articleLink(article) {
-  return `<li><a href="${articleHref("knowledge", article.slug)}">${esc(article.title)}</a>
-    <div class="sub">${esc(article.topic)} ${gradeChip(article.evidence_grade, gradeLabel(article.evidence_grade))}</div></li>`;
 }
 
 function sourceLine(source) {
@@ -210,56 +198,19 @@ function bindRules(root, reload) {
   return () => unbinds.forEach((unbind) => unbind());
 }
 
-// Coach → Knowledge ----------------------------------------------------------------------
+// Coach → Coach prompts ------------------------------------------------------------------
 
-export async function renderKnowledge(view, { args = [], stale, share = null }) {
-  if (args[0]) return renderArticle(view, "knowledge", args[0], { stale, share });
-  const reply = await get("knowledge");
-  if (stale()) return;
-  const data = reply.data;
-  const proposals = data.proposals || [];
-  const articles = data.articles || [];
-  const body = coachShell(view, "knowledge", { intro: t("Articles and changes waiting for you."), share });
-  const archived = !share && data.archived
-    ? `<p class="sub">${esc(t("Archived articles: {count}.", { count: data.archived }))} <a href="#/coach/log?view=archive">${esc(t("Open the archive"))}</a></p>`
-    : "";
-  body.innerHTML = `
-    <p class="notice info" id="kb-status" role="status" hidden></p>
-    <section class="card" aria-labelledby="kb-waiting">
-      <h2 id="kb-waiting">${esc(t("Changes waiting for you"))}</h2>
-      ${proposals.length
-        ? proposals.map((proposal) => proposalCard(proposal, { canDecide: !share || share.can_write })).join("")
-        : `<p class="empty">${esc(t("Nothing is waiting."))}</p>`}
-    </section>
-    <section class="card" aria-labelledby="kb-articles">
-      <h2 id="kb-articles">${esc(t("Articles"))}</h2>
-      ${articles.length
-        ? `<ul class="kb-list">${articles.map(articleLink).join("")}</ul>`
-        : `<p class="empty">${esc(t("No articles yet."))}</p>`}
-      ${archived}
-    </section>`;
-  bindDecisions(view, stale, () => renderKnowledge(view, { args, stale, share }));
-}
-
-// Coach → Methods & rules ------------------------------------------------------------------
-
-export async function renderMethods(view, { args = [], stale, share = null }) {
-  if (args[0]) return renderArticle(view, "methods", args[0], { stale, share });
+export async function renderPrompts(view, { args = [], stale, share = null }) {
+  if (args[0]) return renderArticle(view, "prompts", args[0], { stale, share });
   const { data } = await get("knowledge/methods");
   if (stale()) return;
-  const body = coachShell(view, "methods", {
-    intro: t("How your AI coach works, and the rules it follows. Change a text here and your AI coach uses it from the next run."),
+  const body = coachShell(view, "prompts", {
+    intro: t("What your AI coach does and how it works. Change a text here and your AI coach uses it from the next run."),
   });
-  const waiting = data.proposals || [];
-  const waitingCard = waiting.length
-    ? `<p class="notice info" id="kb-status" role="status" hidden></p>
-      <section class="card" aria-labelledby="methods-waiting" data-methods-waiting>
-        <h2 id="methods-waiting">${esc(t("Changes waiting for you"))}</h2>
-        ${waiting.map((proposal) => proposalCard(proposal, { canDecide: !share || share.can_write })).join("")}
-      </section>`
-    : "";
-  body.innerHTML = waitingCard + changesCard(data.changes, { canAct: !share || share.can_write }) + lintCard(data.warnings, data.editorial, { canUndo: !share || share.can_write }) + GROUPS.map(([key, label, hint]) => {
-    const articles = data.groups?.[key] || [];
+  // The workout method and the plan methods are knowledge base articles (#331).
+  const ours = (article) => article.slug !== "workout-method" && !article.slug.endsWith("-plan");
+  body.innerHTML = GROUPS.map(([key, label, hint]) => {
+    const articles = (data.groups?.[key] || []).filter(ours);
     const empty = key === "prompts"
       ? `<p class="empty">${esc(t("The routine instructions are not here yet."))}</p>
          <button class="btn" type="button" data-seed-prompts>${esc(t("Add the routine instructions"))}</button>
@@ -272,17 +223,8 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
     </section>`;
   }).join("");
   cleanups.get(view)?.();
-  const refresh = () => renderMethods(view, { args, stale, share });
+  const refresh = () => renderPrompts(view, { args, stale, share });
   cleanups.set(view, bindRules(body, refresh));
-  bindEditorial(body, async () => {
-    if (stale() || !view.isConnected) return;
-    await refresh();
-  });
-  bindChangeEntries(body, async () => {
-    if (stale() || !view.isConnected) return;
-    await refresh();
-  });
-  if (waiting.length) bindDecisions(view, stale, refresh);
   body.querySelector("[data-seed-prompts]")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const status = body.querySelector("[data-seed-status]");
@@ -291,7 +233,7 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
     try {
       await post("knowledge/seed-prompts");
       if (stale() || !view.isConnected) return;
-      await renderMethods(view, { args, stale, share });
+      await renderPrompts(view, { args, stale, share });
       view.querySelector("#methods-prompts")?.setAttribute("tabindex", "-1");
       view.querySelector("#methods-prompts")?.focus();
     } catch {
@@ -302,14 +244,14 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
   });
 }
 
-function changeAuthor(author) {
+export function changeAuthor(author) {
   if (author === "user" || author === "portal") return t("You");
   if (author === "client:coach-runner") return t("AI coach");
   return t("Your AI app");
 }
 
 // Changes applied without asking you (#236), newest first, each with undo and comment.
-function changesCard(changes, { canAct }) {
+export function changesCard(changes, { canAct }) {
   if (!changes?.length) return "";
   return `<section class="card" aria-labelledby="methods-changes" data-methods-changes>
     <h2 id="methods-changes">${esc(t("Recently changed"))}</h2>
@@ -335,7 +277,7 @@ function methodCard(article) {
   ].filter(Boolean);
   const mark = recent ? ` <span class="chip info" data-recent-change>${esc(t("Recently changed"))}</span>` : "";
   return `<article class="kb-method">
-    <h3><a href="${articleHref("methods", article.slug)}">${esc(article.title)}</a>${mark}</h3>
+    <h3><a href="${articleHref("prompts", article.slug)}">${esc(article.title)}</a>${mark}</h3>
     <p class="sub">${esc(meta.join(" · "))}</p>
     ${rules.length ? `<details name="method-rules" data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length}) ${summarySpan(t("{n} rules", { n: rules.length }))}</summary>
       ${rules.map((rule) => ruleEditor(rule, { level: 4 })).join("")}
@@ -460,7 +402,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   });
 }
 
-function bindDecisions(view, stale, refresh) {
+export function bindDecisions(view, stale, refresh) {
   const status = view.querySelector("#kb-status");
   for (const button of view.querySelectorAll("[data-decide]")) {
     button.addEventListener("click", async () => {

@@ -1513,7 +1513,7 @@ def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
         diff={"kind": "lines", "fields": list(row["diff"] or [])},
         undo=_change_undo(conn, row),
         comments=change_entry.comments_of(conn, change_entry.KB_CHANGE, row["id"]),
-        link=f"#/coach/methods/{row['article']}" if row["article"] else "#/coach/methods",
+        link=f"#/kb/article/{row['article']}" if row["article"] else "#/kb/changes",
     )
     entry["kb"] = {
         "kind": row["kind"],

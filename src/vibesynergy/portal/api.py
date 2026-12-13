@@ -401,6 +401,7 @@ def build_router(rt: Runtime) -> APIRouter:
     from vibesynergy.portal.routes import core as routes_core
     from vibesynergy.portal.routes import data as routes_data
     from vibesynergy.portal.routes import health as routes_health
+    from vibesynergy.portal.routes import kb as routes_kb
     from vibesynergy.portal.routes import views as routes_views
 
     kit = PortalKit(
@@ -414,6 +415,7 @@ def build_router(rt: Runtime) -> APIRouter:
     )
     routes_core.register(kit)
     routes_coach.register(kit)
+    routes_kb.register(kit)
     routes_views.register(kit)
     routes_health.register(kit)
     routes_data.register(kit)

@@ -649,7 +649,7 @@ function cardHtml(data) {
     <p class="sub">${esc(t("Each task can be switched on or off and runs on its own model with its thinking level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
     <p class="sub">${esc(t("Kinds of model: light is fast and economical, for short tasks; medium is a good balance; heavy is the most thorough, for plans and analyses."))}</p>
     ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each task. Until then, a task without a model does not run."))}</p></div>` : ""}
-    <p class="sub"><a href="#/coach/methods">${esc(t("Change what each report does"))}</a></p>
+    <p class="sub"><a href="#/coach/prompts">${esc(t("Change what each report does"))}</a></p>
     <div class="settings-grid">${tasksHtml(data)}</div>
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
