@@ -170,7 +170,7 @@ Details: [SOURCES.md](SOURCES.md).
 ## Finding your way
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
-  Calendar, Events and Build a plan; Training has Activities, Form,
+  Calendar, Events and Build a plan; Training has Activities, Form, Progress,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Memory, Coach prompts and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
@@ -365,8 +365,10 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
-- **Training → Form → Plan against done** (`#/zones/plan`, #424; the second page of Form; it
-  was a row below Plan → Build a plan): how the weeks went against the plan in one sentence first, then a chart of the
+- **Training → Progress** (`#/zones/plan`; a tab of its own, before that the second page
+  of Form, #424, and a row below Plan → Build a plan): first this week and
+  last week as the calendar's bars against the plan (with the conclusion sentence and a link
+  to the week in the calendar), then plan against done: how the weeks went against the plan in one sentence first, then a chart of the
   planned and done hours per week (done per sport in its colour, the plan as a dashed
   outline, the share of the plan as a line) and, under "Per week and phase", the numbers per
   week and per phase; a week opens that week in the calendar. A share link that shares the
@@ -439,7 +441,8 @@ Details: [SOURCES.md](SOURCES.md).
   seven columns. On a phone the first day is in the first screen (#463): the status is one short line
   ("On schedule."), what needs you (the watch check, a waiting group training) follows, then
   the days; plan against done, the figures behind the status and the icon
-  key are one closed row below the days (the week talk stays above them). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  key are one closed row below the days (the week talk stays above them). On a wide screen
+  plan against done is that closed row below the days too. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
   RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
@@ -447,10 +450,15 @@ Details: [SOURCES.md](SOURCES.md).
   the same bar at the start of every week, one open at a time. On this week a line leads to
   Waiting for you when a group training waits. Whether your workouts are on your watch is on
   **Today** (#424 phase b).
-  **Plan against done is shown the same way in every calendar view**: the bars described above
-  (total first, then one row per sport) are also under the month grid for the week of the
-  picked day and, in Month + Overview, under each week's bar, in a compact size with the
-  same fill, tick, hatching and status icons; the key line is shown once.
+  **Plan against done is shown the same way in every calendar view**, and only when you open
+  it: the bars described above (total first, then one
+  row per sport) are a closed row at the bottom of the card under the month grid for the week
+  of the picked day (its summary says the hours done against the plan; once opened it stays
+  open from week to week) and, in Month + Overview, at the bottom of each week's bar when you
+  open it, in a compact size with the same fill, tick, hatching and status icons, each with
+  its key line and a link to Training → Progress. In Month + Overview the calendar's controls
+  (month, Today, Day/Week/Month, Grid/Overview) stay in view below the header while the days
+  scroll.
   **Time or Distance** (#518): a chip pair next to the key line chooses what the bars count.
   It opens on distance when the plan sets a distance for a sport (a week target in km or
   planned sessions with a distance), else on time; the choice is kept on the device and applies

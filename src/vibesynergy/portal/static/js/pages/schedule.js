@@ -28,8 +28,8 @@ import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
-import { bindWeekView, carriersOn, loadWeek, planItemId, weekBarHtml } from "../week_view.js";
-import { planBarsHtml, barsKeyHtml, barsMode, sportsWithPlan } from "../plan_bars.js";
+import { bindWeekView, carriersOn, loadWeek, planItemId, progressLinkHtml, weekBarHtml } from "../week_view.js";
+import { planBarsHtml, barsMode } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
@@ -177,8 +177,9 @@ function weekSummaryHtml(start, data) {
   return `<section class="card sched-summary" aria-labelledby="sched-week-title">
     <h2 id="sched-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
     <dl class="sched-facts">${facts.map(([k, v, mark]) => `<div ${mark}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-    <div class="sched-bars-week" data-sched-bars></div>
-    ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}</section>`;
+    ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}
+    <details class="collapsible sched-bars-fold" data-sched-bars-fold hidden><summary>${esc(t("Plan against done"))} <span class="sub" data-sched-bars-sum></span></summary>
+      <div class="sched-bars-week" data-sched-bars></div></details></section>`;
 }
 
 // A week's plan against done, fetched once per week and kept while the page is drawn.
@@ -198,7 +199,14 @@ async function fillWeekBars(root, start, load) {
   if (slot.closest("[data-sched-week]")?.dataset.start !== start) return;
   const html = planBarsHtml(progress, { compact: true });
   slot.dataset.week = start;
-  slot.innerHTML = html;
+  slot.innerHTML = html ? html + (root.dataset.canEdit === "1" ? progressLinkHtml() : "") : "";
+  // The bars wait in a closed row at the bottom of the card; its summary says the
+  // hours done against the plan, so the time done is not said twice.
+  const fold = slot.closest("[data-sched-bars-fold]");
+  if (fold) fold.hidden = !html;
+  const total = progress?.totals;
+  const sum = slot.closest(".sched-summary").querySelector("[data-sched-bars-sum]");
+  if (sum) sum.textContent = html && isNum(total?.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: number((total.done_s || 0) / 3600, 1), total: number(total.goal_s / 3600, 1), unit: "h" }) : "";
   if (html) slot.closest(".sched-summary").querySelector("[data-sched-time]")?.remove();
 }
 
@@ -357,7 +365,10 @@ function bindDays(root, { data, weather, meta, selected, href, load }) {
     const start = monday(date);
     if (host.dataset.start !== start) {
       host.dataset.start = start;
+      // Plan against done stays open from week to week once opened.
+      const open = Boolean(host.querySelector("[data-sched-bars-fold]")?.open);
       host.innerHTML = weekSummaryHtml(start, data);
+      if (open) host.querySelector("[data-sched-bars-fold]").open = true;
       fillWeekBars(root, start, load);
     }
     root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
@@ -436,9 +447,11 @@ function pickedDay(day, today, span) {
 }
 
 // One week's bars in the month's Overview: the same bars as the week view, compact, named by
-// the week; the key line is once above the list.
-function weekBarsHtml(start, progress) {
-  return planBarsHtml(progress?.get(start), { compact: true, key: false, mode: barsMode(progress ? [...progress.values()] : []), label: t("Plan against done, week of {date}", { date: longDate(start) }) });
+// the week, at the bottom of the week's closed bar (open the week to see them;
+// on top of every week they were too present). The key line comes with them.
+function weekBarsHtml(start, progress, { link = false } = {}) {
+  const bars = planBarsHtml(progress?.get(start), { compact: true, mode: barsMode(progress ? [...progress.values()] : []), label: t("Plan against done, week of {date}", { date: longDate(start) }) });
+  return bars ? `<div class="sched-week-bars"><h3>${esc(t("Plan against done"))}</h3>${bars}${link ? progressLinkHtml() : ""}</div>` : "";
 }
 
 // The list (Overview, #424): every day of the span below each other, each with what it holds.
@@ -448,13 +461,28 @@ function listHtml(data, { start, end, today, canEdit, title, planWeeks = null, p
     const rest = isRest(day, data);
     // The month's Overview: the week's bar where each week starts (and on the first day).
     const first = monday(day.date);
-    const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true }) + weekBarsHtml(first, progress) : "";
+    const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true, below: weekBarsHtml(first, progress, { link: canEdit }) }) : "";
     return `${bar ? `<li class="sched-list-week">${bar}</li>` : ""}<li class="card sched-list-day${day.date === today ? " is-today" : ""}${rest ? " is-rest" : ""}" data-day="${day.date}"${current}>
       <h2 class="sched-list-date" tabindex="-1"><a href="#/dashboard/${day.date}">${esc(longDate(day.date))}</a>${day.date === today ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}</h2>
       ${dayBodyHtml(day, { data, canEdit })}</li>`;
   }).join("");
-  const key = progress && [...progress.values()].some((p) => sportsWithPlan(p, "distance").length) ? `<div class="sched-day-key">${barsKeyHtml([...progress.values()])}</div>` : "";
-  return `${key}<ol class="plain sched-day-list" aria-label="${esc(title)}" data-sched-list>${days}</ol>`;
+  return `<ol class="plain sched-day-list" aria-label="${esc(title)}" data-sched-list>${days}</ol>`;
+}
+
+// The Overview's top: the calendar's controls stay in view below the page header
+// while the days scroll. The header's height varies (it wraps on a narrow screen), so the
+// sticky offset follows it.
+function keepBelowHeader(view) {
+  const header = document.querySelector(".top");
+  const set = () => {
+    view.style.setProperty("--sched-sticky-top", `${header?.getBoundingClientRect().height || 0}px`);
+    view.style.setProperty("--sched-sticky-h", `${view.querySelector("[data-sched-sticky]")?.getBoundingClientRect().height || 0}px`);
+  };
+  set();
+  if (!view.dataset.stickyBound && typeof ResizeObserver !== "undefined" && header) {
+    view.dataset.stickyBound = "1";
+    new ResizeObserver(set).observe(header);
+  }
 }
 
 // Scroll a day of the list into view at once (rule 5: not smooth) and put the focus on it.
@@ -509,13 +537,15 @@ export async function render(view, { query, meta, stale }) {
       ? listHtml(monthData, { ...span, today, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [], progress: listProgress })
       : gridHtml(monthData, { month, today, selected: anchor, title });
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
-    ${navHtml({ mode, list, anchor, prev, next, today, href, label: isDay ? `${weekday(anchor)} ${userDate(anchor)}` : monthYear(anchor, "long") })}
+    ${list ? '<div class="sched-sticky" data-sched-sticky>' : ""}${navHtml({ mode, list, anchor, prev, next, today, href, label: isDay ? `${weekday(anchor)} ${userDate(anchor)}` : monthYear(anchor, "long") })}${list ? "</div>" : ""}
     <p class="sub" data-item-notice role="status" aria-live="polite"></p>
     ${body}
     ${share ? "" : `<button class="item-fab" type="button" data-item-fab aria-label="${esc(t("New calendar item"))}"><span aria-hidden="true">+</span></button>`}`;
   mountNotice(view.querySelector("[data-item-notice]"), { reload: reloadCalendar });
   if (!share) offerKeptItem(view, { done: reloadCalendar, before: view.querySelector("[data-item-notice]") });
   view.dataset.itemDay = anchor;
+  view.dataset.canEdit = share ? "0" : "1";
+  if (list) keepBelowHeader(view);
   if (!share && !view.dataset.itemBound) {
     // The view stays between draws: bound once, the day from the latest draw or address.
     view.dataset.itemBound = "1";

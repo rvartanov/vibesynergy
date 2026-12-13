@@ -134,6 +134,7 @@ def test_month_grid_switches_between_time_and_distance(runtime):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&date={TODAY}")
+        page.locator("#view [data-sched-bars-fold]:not([hidden]) > summary").click()
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
         chips = page.locator(f"{scope} [data-chips=bars-unit]")
         assert chips.get_by_role("button", name="Distance").get_attribute("aria-pressed") == "true"
@@ -149,6 +150,10 @@ def test_month_grid_switches_between_time_and_distance(runtime):
         )
         _clean(page, width)
         page.reload()
+        # The portal keeps which rows were open across a reload: the bars are open again.
+        page.wait_for_function(
+            "() => document.querySelector('#view [data-sched-bars-fold]')?.open === true"
+        )
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
         _in_time(page, scope)
         chips.get_by_role("button", name="Distance").click()
@@ -180,13 +185,15 @@ def test_month_overview_follows_the_same_choice(runtime):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&list=1&date={TODAY}")
+        page.locator('#view details.sched-week-text[data-week="2026-12-07"] > summary').click()
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
-        assert page.locator("#view .sched-day-key [data-chips=bars-unit]").count() == 1
+        opened = page.locator('#view details.sched-week-text[data-week="2026-12-07"]')
+        assert opened.locator("[data-chips=bars-unit]").count() == 1
         first = page.locator(f"{scope} .wv-sports").first
         assert first.get_attribute("data-bars-mode") == "distance"
         # The week without a distance stays in time under the same choice.
         assert page.locator(f"{scope} .wv-sports").nth(1).get_attribute("data-bars-mode") == "time"
-        page.locator("#view .sched-day-key").get_by_role("button", name="Time").click()
+        opened.get_by_role("button", name="Time").click()
         assert page.locator(f"{scope} .wv-sports[data-bars-mode=distance]").count() == 0
         assert page.evaluate("localStorage.getItem('vibesynergy-bars-unit')") == "time"
         _clean(page, width)

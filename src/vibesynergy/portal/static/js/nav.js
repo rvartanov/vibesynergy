@@ -19,7 +19,6 @@ export const START_PAGES = ["dashboard", "today", "day", "diary", "calendar"];
  * route it opens, the share-link pages that show it (none: only the owner) and optional
  * `subs`, a second row of pages that belong to the tab. */
 const tab = (id, label, href, shares = [href.split("/")[0]], subs = null) => ({ id, label, href, shares, subs });
-const sub = (href, label, shares = [href.split("/")[0]]) => ({ href, label, shares });
 
 export const HOMES = [
   { id: "today", label: N("Today"), tabs: [tab("dashboard", N("Today"), "dashboard", START_PAGES), tab("diary", N("Diary"), "diary")] },
@@ -41,12 +40,10 @@ export const HOMES = [
       tab("activities", N("Activities"), "activities"),
       // Form took in the former Training analysis (volume, time in zones; #247), so a link
       // that shares the plan or the old Training page sees it too.
-      // Plan against done came from below Plan → Build a plan (#424): a second page of Form
-      // (a home has at most five tabs); its data is the plan's.
-      tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES], [
-        sub("zones/form", N("Form"), ["zones", ...PLANNING_SHARES]),
-        sub("zones/plan", N("Plan against done"), PLANNING_SHARES),
-      ]),
+      tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES]),
+      // Progress: this week and last week against the plan, and plan against done
+      // for every week (it was Form's second page, #424); its data is the plan's.
+      tab("progress", N("Progress"), "zones/plan", PLANNING_SHARES),
       tab("bests", N("Performance"), "zones/bests", ["zones"]),
       tab("zones", N("Zones & thresholds"), "zones"),
       tab("gear", N("Gear"), "gear"),
@@ -185,8 +182,8 @@ export function locate(name, args = []) {
     case "activity":
       return at("training", "activities");
     case "zones":
-      if (first === "form") return at("training", "form", "zones/form");
-      if (first === "plan") return at("training", "form", "zones/plan");
+      if (first === "form") return at("training", "form");
+      if (first === "plan") return at("training", "progress");
       if (first === "bests") return at("training", "bests");
       return at("training", "zones");
     case "gear":

@@ -162,14 +162,24 @@ def test_the_month_grid_shows_the_week_as_bars(runtime, width):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&date={TODAY}")
-        page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=20000)
+        # The bars wait in a closed row at the bottom of the week's card (13-12-2026), which
+        # says the hours; it stays open from week to week.
+        fold = page.locator("#view [data-sched-bars-fold]:not([hidden])")
+        fold.wait_for(timeout=20000)
+        assert fold.get_attribute("open") is None
+        assert "1.0 / 6.0 h" in fold.locator("> summary").inner_text()
+        assert page.locator("#view .sched-summary .wv-sport").first.is_hidden()
+        fold.locator("> summary").click()
+        page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=5000)
         _rows(page, "#view .sched-summary")
         assert page.locator("#view .sched-summary .wv-key").count() == 1
+        assert page.locator("#view .sched-summary a[href='#/zones/plan']").count() == 1
         assert page.locator("#view .sched-summary .sched-sports").count() == 0
         # A week without a plan keeps the time done and has no bars.
         page.locator('.sched-cell[data-day="2026-12-21"]').click()
         page.locator("#view .sched-summary [data-sched-time]").wait_for(timeout=5000)
         assert page.locator("#view .sched-summary .wv-sport").count() == 0
+        assert page.locator("#view [data-sched-bars-fold]").is_hidden()
         page.locator('.sched-cell[data-day="2026-12-16"]').click()
         page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=5000)
         assert page.locator("#view .sched-summary [data-sched-time]").count() == 0
@@ -193,9 +203,27 @@ def test_the_month_overview_shows_every_week_as_bars(runtime, width):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&list=1&date={TODAY}")
-        page.locator("#view .sched-list-week .wv-sport").first.wait_for(timeout=20000)
-        _rows(page, "#view .sched-list-week")
-        assert page.locator("#view .sched-day-key .wv-key").count() == 1
+        # The bars are at the bottom of the week's closed bar: open the week to see them.
+        week = page.locator('#view details.sched-week-text[data-week="2026-12-07"]')
+        week.wait_for(timeout=20000)
+        assert week.locator(".wv-sport").first.is_hidden()
+        week.locator("> summary").click()
+        week.locator(".wv-sport").first.wait_for(timeout=5000)
+        _rows(page, '#view details.sched-week-text[data-week="2026-12-07"]')
+        last = week.evaluate("(d) => d.lastElementChild.classList.contains('sched-week-bars')")
+        assert last, "the bars close the week's bar"
+        assert week.locator(".wv-key").count() == 1
+        assert page.locator("#view .sched-day-key").count() == 0
+        # The controls stay in view while the days scroll.
+        page.mouse.wheel(0, 2500)
+        page.wait_for_timeout(200)
+        sticky = page.locator("#view [data-sched-sticky]").bounding_box()
+        header = page.locator("header.top, .top").first.bounding_box()
+        assert sticky and header and abs(sticky["y"] - header["height"]) <= 2, (sticky, header)
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/month-overview-scrolled-{width}.png")
+        page.mouse.wheel(0, -5000)
+        page.wait_for_timeout(200)
         labels = page.locator("#view .sched-list-week .wv-sports").evaluate_all(
             "els => els.map((e) => e.getAttribute('aria-label'))"
         )

@@ -49,7 +49,7 @@ export async function loadWeek(day) {
 // words: the week's number, phase and kind, and the hours planned. Every bar is in one group
 // (`name`), so one is open at a time. Nothing when the plan says nothing about the week,
 // unless `always` (the month's Overview).
-export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
+export function weekBarHtml(start, data, planWeek, { always = false, below = "" } = {}) {
   const week = data.weeks.find((w) => w.start === start);
   const note = (week?.note || "").trim();
   const focus = note ? richSummary(note) : "";
@@ -71,7 +71,8 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${note ? `<div class="wp-focus" data-week-note>${richTextHtml(note)}</div>` : ""}
     ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${meta || note || targets.length ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+    ${meta || note || targets.length || below ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+    ${below}
   </details>`;
 }
 
@@ -290,17 +291,20 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const bars = planBarsHtml(progress, { filter });
   const legend = compact ? "" : iconLegendHtml();
   // On a phone the days come first (#463): the status in one line, what needs you, then the
-  // days; plan against done and the icon key follow in one closed row.
+  // days; plan against done and the icon key follow in one closed row. In the calendar (not
+  // the compact tile on Today) plan against done is that closed row below the days on every
+  // width: the bars were too present on top; all weeks are Training → Progress.
   const stacked = phone && !compact && !wide;
+  const below = !compact;
   const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
   const top = stacked
     ? `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${watch}${group}`
-    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${bars}${watch}${group}${legend}`;
+    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${below ? "" : bars}${watch}${group}${legend}`;
   const total = progress?.totals;
   const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: "h" }) : "";
-  const more = stacked && (bars || detail)
+  const more = below && (bars || (stacked && detail))
     ? `<details class="collapsible card wv-more" data-wv-more${moreOpen ? " open" : ""}><summary><h2>${esc(t("Plan against done"))}</h2>${done ? ` ${summarySpan(done)}` : ""}</summary>
-        ${detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${legend}</details>`
+        ${stacked && detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${stacked ? legend : ""}${canEdit ? progressLinkHtml() : ""}</details>`
     : "";
   return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}${stacked ? " is-stacked" : ""}" data-week-view>
     <div class="wv-summary">
@@ -310,6 +314,11 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
     <ol class="plain wv-days" aria-label="${esc(t("Days of the week"))}">${rows}</ol>
     ${more}
   </div>`;
+}
+
+/** The way to every week's plan against done: Training → Progress. */
+export function progressLinkHtml() {
+  return `<p class="sub wv-progress-link"><a href="#/zones/plan">${esc(t("Every week in Training → Progress"))}</a></p>`;
 }
 
 /** Draw the week into `host` and redraw it when a sport row filters it. */

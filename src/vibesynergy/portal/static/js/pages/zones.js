@@ -14,8 +14,10 @@
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 //
-// Plan against done (#/zones/plan, #424), Form's second page: how the weeks went against the
-// plan (plan_done.js); it was a closed row below Plan → Build a plan.
+// Progress (#/zones/plan): its own Training tab. This week and last week as the
+// calendar's bars against the plan (plan_bars.js), then plan against done for every week
+// (plan_done.js; #424 it was Form's second page, before that a closed row below Plan → Build a
+// plan). The calendar keeps the bars only in a closed row at the bottom of a week.
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -71,7 +73,7 @@ function headHtml(title, hint) {
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
-  if (args[0] === "plan") return renderPlanDone(view, { stale });
+  if (args[0] === "plan") return renderPlanDone(view, { meta, stale });
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
@@ -230,15 +232,38 @@ async function renderForm(view, { query, meta, stale }) {
 
 // Training → Form → Plan against done (#424) --------------------------------------------------
 
-async function renderPlanDone(view, { stale }) {
-  document.title = `${t("Plan against done")} · ${t("Training")} · VibeSynergy`;
-  view.innerHTML = `${headHtml(N("Plan against done"), t("How your weeks went against the plan, per week and per phase."))}
+async function renderPlanDone(view, { meta, stale }) {
+  document.title = `${t("Progress")} · ${t("Training")} · VibeSynergy`;
+  const today = meta?.data?.today || isoToday();
+  const share = meta?.data?.share;
+  const calendar = !share || share.pages.includes("schedule");
+  const { mondayOf, conclusionText } = await import("../week_view.js");
+  const thisWeek = mondayOf(today);
+  const weeks = [
+    [thisWeek, N("This week")],
+    [addDays(thisWeek, -7), N("Last week")],
+  ];
+  view.innerHTML = `${headHtml(N("Progress"), t("This week and last week against the plan, and how every week went."))}
+    ${weeks.map(([start, name]) => `<section class="card progress-week" aria-labelledby="progress-${start}" data-progress-week="${start}">
+      <h2 id="progress-${start}">${esc(t(name))} <span class="sub">${esc(t("Week of {date}", { date: userDate(start) }))}</span></h2>
+      <div data-progress-bars><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div></section>`).join("")}
+    <h2 class="progress-all">${esc(t("Plan against done"))}</h2>
+    <p class="sub">${esc(t("How your weeks went against the plan, per week and per phase."))}</p>
     <div data-plan-done-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
-  const [{ planDoneChart, planDoneHtml }, reply] = await Promise.all([
+  const [{ planDoneChart, planDoneHtml }, { planBarsHtml }, reply, ...progress] = await Promise.all([
     import("../plan_done.js"),
+    import("../plan_bars.js"),
     get("planning").then((r) => r.data, () => null),
+    ...weeks.map(([start]) => get("schedule/progress", { week: start }).then((r) => r.data, () => null)),
   ]);
   if (stale()) return;
+  weeks.forEach(([start], i) => {
+    const slot = view.querySelector(`[data-progress-week="${start}"] [data-progress-bars]`);
+    const bars = planBarsHtml(progress[i], { label: t("Plan against done, week of {date}", { date: userDate(start) }) });
+    const line = bars ? conclusionText(progress[i]) : "";
+    const open = calendar ? `<p class="sub"><a href="#/schedule?view=week&date=${start}">${esc(t("Open the week in the calendar"))}</a></p>` : "";
+    slot.innerHTML = bars ? `${line ? `<p class="wv-conclusion">${esc(line)}</p>` : ""}${bars}${open}` : `<p class="sub">${esc(t("No plan for this week."))}</p>${open}`;
+  });
   const body = view.querySelector("[data-plan-done-body]");
   if (!reply) {
     body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;

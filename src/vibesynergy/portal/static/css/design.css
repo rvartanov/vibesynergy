@@ -1038,6 +1038,14 @@ a.foot-link { display: inline-flex; align-items: center; }
 .date-pick-open { text-transform: capitalize; }
 /* In the calendar's header the popup hangs under the whole header, so it fits a phone. */
 .sched-nav { position: relative; }
+/* The Overview: the controls stay in view below the header while the days scroll;
+   a day brought into view stops below them. */
+.sched-sticky { position: sticky; top: var(--sched-sticky-top, 0px); z-index: 5; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) 0; background: var(--page); border-bottom: 1px solid var(--line); }
+.sched-sticky .sched-nav { margin-bottom: var(--space-2); }
+.sched-sticky ~ .sched-day-list .sched-list-day, .sched-sticky ~ .sched-day-list .sched-list-week { scroll-margin-top: calc(var(--sched-sticky-top, 0px) + var(--sched-sticky-h, 0px) + var(--space-2)); }
+.sched-week-bars { margin-top: var(--space-3); }
+.sched-week-bars h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.sched-bars-fold { margin-top: var(--space-2); }
 .sched-nav .date-pick { position: static; }
 .date-pick-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(20rem, calc(100vw - 2 * var(--space-3))); box-sizing: border-box; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
 .date-pick-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
@@ -1532,3 +1540,9 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
 .ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
 .ai-mark .ds-i { width: 14px; height: 14px; }
+/* The way from a week's bars to Training → Progress: a full-size touch target. */
+.wv-progress-link { margin: var(--space-2) 0 0; }
+.wv-progress-link a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 0; }
+/* Training → Progress: this week and last week as bars, then every week. */
+.progress-week h2 .sub { font-weight: 400; font-size: 0.9rem; margin-left: var(--space-1); }
+.progress-all { margin: var(--space-4) 0 var(--space-1); }

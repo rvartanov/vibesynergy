@@ -91,7 +91,7 @@ def test_first_day_is_on_the_first_screen(runtime):
         browser.close()
 
 
-def test_a_wide_screen_keeps_the_bars_above_the_days(runtime):
+def test_a_wide_screen_puts_the_bars_below_the_days_too(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -103,10 +103,13 @@ def test_a_wide_screen_keeps_the_bars_above_the_days(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        assert view.locator("[data-wv-more]").count() == 0
+        # Plan against done is the closed row below the days on every width (13-12-2026).
+        more = view.locator("[data-wv-more]")
+        assert more.count() == 1 and more.get_attribute("open") is None
+        more.locator("> summary").click()
         bars = view.locator(".wv-sports").bounding_box()
         days = view.locator(".wv-days").bounding_box()
-        assert bars and days and bars["y"] < days["y"]
+        assert bars and days and bars["y"] > days["y"]
         assert "You did" in view.locator(".wv-conclusion").inner_text()
         assert START in page.url or TODAY in page.url
         assert not errors, errors
