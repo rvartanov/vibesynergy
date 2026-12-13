@@ -591,8 +591,15 @@ table.activities td { vertical-align: middle; }
 .act-card-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .act-parts { position: relative; z-index: 1; }
-.act-filters .act-more { flex-basis: 100%; }
-.act-filters .day-chips { flex-basis: 100%; margin: 0; }
+/* The activities filter (13-12-2026): one closed row with what is chosen and a count; open,
+   the sport, period and order wrap below it. Reset filters sits next to the row. */
+.act-filters { align-items: center; }
+.act-filters .act-filter { flex: 1 1 18rem; min-width: 0; }
+.act-filters .act-filter > summary { gap: var(--space-2); }
+.act-filter-summary { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 0.4em; border-radius: 999px; background: var(--focus); color: var(--surface); font-size: 12px; font-weight: 700; }
+.act-filter-body { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: end; padding-top: var(--space-2); }
+.act-filter-body .day-chips { flex-basis: 100%; margin: 0; }
 .activities .act-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .activities .act-name > a { min-width: 0; overflow-wrap: break-word; }
 .ds-sport--icon { flex: none; padding: 1px 6px; gap: 0; }
