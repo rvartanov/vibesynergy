@@ -1521,3 +1521,14 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .advice-rich .rt-title > * { font-size: var(--type-h2, 1.15em); }
 .coach-talk-off { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2, 8px); }
 .coach-talk-off > button { color: var(--muted); cursor: not-allowed; }
+
+/* Today's say-it box and its draft card (#463). */
+.say-it { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.say-it .complaint-ask { margin: 0; }
+.say-card { margin: 0; display: grid; gap: var(--space-2); }
+.say-card h3 { margin: 0; font-size: var(--type-body, 1rem); }
+.say-card [hidden] { display: none; }
+.say-card .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
+.ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
+.ai-mark .ds-i { width: 14px; height: 14px; }
