@@ -1211,7 +1211,11 @@ Details: [SOURCES.md](SOURCES.md).
   your complaints writes them too, named in the history. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
-  of notes to intervals.icu. The check-in is made on Today or with +.
+  of notes to intervals.icu. The check-in is made on Today or with +. Above each day's
+  entries one compact line holds that day's own numbers: overnight HRV, resting heart rate,
+  the night's sleep, fitness and form, each a link to where it is explained (the metric's
+  chart, the day page, Training → Form). A share link sees them only when it also shows
+  Insight → Metrics.
 
 ## Insight
 

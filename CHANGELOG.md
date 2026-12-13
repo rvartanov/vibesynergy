@@ -81,6 +81,7 @@ The short "What changed" the portal shows after an update is in
 - RPE and Feel after a session are chips you tap instead of two selects. Without a value from your watch, a chip is suggested from your heart rate zones, the length of the session and the plan it completed (marked with a star and an accessible name); it is saved only when you tap it, and Clear brings the watch value back (#463).
 - Training → Zones & thresholds: a maximum heart rate the data shows (the highest of the last 12 months, from at least three sessions, only when it is above your plan's value) comes with "Use this": one tap sets it, the history logs it and Undo brings back the value it replaced. About you offers "from your data" heart rates the same way. What Garmin and intervals.icu hold is behind one line, "Differs from your watch", instead of two extra columns (#463).
 - The coach's week review mail lists the coming week under "Coming week" instead of "Today", shows the week view's bars of plan against done, and lays out the review's headings, lists and attention lines instead of showing Markdown marks (#588).
+- Today → Diary shows each day's own numbers in one compact line above its entries: overnight HRV, resting heart rate, the night's sleep, and fitness and form. Each number opens where it is explained (the metric's chart around that day, the day page, Training → Form). A share link that only shows the diary does not get them (#590).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
