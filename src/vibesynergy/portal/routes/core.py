@@ -219,7 +219,29 @@ def register(kit: PortalKit) -> None:
         )
         data["sports"] = views.sports(engine)
         activity_effort.attach_compact(engine, rt.raw, data["activities"])
+        # The list is a feed of cards (key figures, a map, photos): a few photos per card.
+        from vibesynergy.query import activity_feed
+
+        media = activity_feed.photos_for(engine, [a["group_id"] for a in data["activities"]])
+        for row in data["activities"]:
+            if row["group_id"] in media:
+                row["media"] = media[row["group_id"]]
         return envelope(data, period={"start": str(span.start), "end": str(span.end)})
+
+    @router.get("/activity-route")
+    def activity_route(id: str, points: int = 200) -> Any:
+        """A light route for a card in the activities list: at most ``points`` positions."""
+        from vibesynergy.query import activity_feed
+
+        try:
+            group = views.resolve_activity(engine, id)
+        except (KeyError, ValueError) as exc:
+            return JSONResponse(status_code=404, content={"error": str(exc)})
+        line = activity_feed.route(engine, rt.parquet, group, points=max(20, min(points, 500)))
+        reply = JSONResponse(envelope({"id": group, "route": line}))
+        # A route does not change; the browser may keep it for a day.
+        reply.headers["Cache-Control"] = "private, max-age=86400"
+        return reply
 
     @router.get("/activity")
     def activity_page(id: str, max_points: int = 1500) -> dict[str, Any]:

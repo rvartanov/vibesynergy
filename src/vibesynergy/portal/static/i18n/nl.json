@@ -5370,5 +5370,8 @@
  "On Today you now say what happened in one box, with chips for \"I'm ill\" and \"Something hurts\": your AI coach drafts a note with tags or a complaint for you to check and save with one tap. Without an AI coach you fill in the fields yourself.": "Op Vandaag zeg je nu in één vak wat er gebeurd is, met knoppen voor \"Ik ben ziek\" en \"Er doet iets pijn\": je AI-coach maakt een notitie met labels of een klacht om te controleren en met één tik te bewaren. Zonder AI-coach vul je de velden zelf in.",
  "Filters": "Filters",
  "Reset filters": "Filters wissen",
- "{n} filters on": "{n} filters actief"
+ "{n} filters on": "{n} filters actief",
+ "Cards": "Kaarten",
+ "1 photo": "1 foto",
+ "{n} photos": "{n} foto's"
 }
