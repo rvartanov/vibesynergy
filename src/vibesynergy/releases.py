@@ -1718,6 +1718,13 @@ ITEMS: tuple[Item, ...] = (
         "status is one short line, and plan against done sits in one closed row below the days.",
     ),
     Item(
+        "463-today-say",
+        "you",
+        'On Today you now say what happened in one box, with chips for "I\'m ill" and '
+        '"Something hurts": your AI coach drafts a note with tags or a complaint for you to '
+        "check and save with one tap. Without an AI coach you fill in the fields yourself.",
+    ),
+    Item(
         "559-garmin-sync",
         "you",
         "Send the activities Garmin is missing to Garmin: one switch under Settings → "

@@ -1,11 +1,13 @@
 // Quick log on the Today page: how you feel (one tap per question, saved at once), a note
 // (for the day or one activity, optionally with pain), a niggle, and pain today for
-// complaints that are still open. It writes to the diary; the
+// complaints that are still open. On Today the note and the niggle are one say-it box
+// (today_say.js). It writes to the diary; the
 // Diary page has the full history and editing.
 import { get, post } from "./api.js";
 import { complaintTitle, esc, number } from "./format.js";
 import { talkButtonHtml } from "./daily_chat.js";
 import { N, t } from "./i18n.js";
+import { mountSay } from "./today_say.js";
 
 const QUESTIONS = [
   ["sleep_quality", N("Sleep"), N("poor"), N("good")],
@@ -50,10 +52,46 @@ export async function mountQuickLog(el, meta, stale, options = {}) {
   const variant = options.variant || "page";
   const reply = await get("diary", { period: "last_7d" });
   if (stale()) return;
+  el._meta = meta;
   draw(el, reply.data, meta.data.today, stale, "", variant);
 }
 
-function draw(el, diary, today, stale, flash = "", variant = "page") {
+// The say-it box lives on in its own node across redraws, so words and an open card stay.
+function saySlot(el, diary, today, refresh) {
+  const slot = el.querySelector("[data-say-slot]");
+  if (!slot) return;
+  if (!el._say) {
+    el._say = document.createElement("div");
+    el._say.className = "say-it";
+    mountSay(el._say, {
+      choices: diary.choices,
+      today,
+      ai: Boolean(el._meta?.data?.coach_chat),
+      pattern: { html: patternFieldsHtml, values: patternValues },
+      onSaved: (message, undo) => el._refresh(message, undo),
+    });
+  }
+  el._refresh = refresh;
+  slot.replaceWith(el._say);
+}
+
+function bindFlashUndo(el, undo, refresh) {
+  el.querySelector("[data-flash-undo]")?.addEventListener("click", async () => {
+    try {
+      await undo.run();
+      refresh(undo.done);
+    } catch (error) {
+      el.querySelector("[role=status]").textContent = t("Not saved: {error}", { error: error.message });
+    }
+  });
+}
+
+function flashHtml(flash, undo) {
+  if (!flash) return "";
+  return `<div class="sub ok-text" role="status">${esc(flash)}${undo ? ` <button type="button" class="btn small" data-flash-undo>${esc(undo.label)}</button>` : ""}</div>`;
+}
+
+function draw(el, diary, today, stale, flash = "", variant = "page", undo = null) {
   const dashboard = variant === "dashboard";
   const only = variant === "checkin"; // quick add's morning check-in: the questions alone
   const questions = dashboard ? DASHBOARD_QUESTIONS : QUESTIONS;
@@ -61,28 +99,28 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
   const open = diary.injuries.filter((i) => i.status !== "resolved");
   const choices = diary.choices;
   const answered = questions.every(([field]) => checkin[field] != null);
-  el.openForm = (name) => {
-    el.dataset.editing = "1";
-    el.dataset.openForm = name;
-    draw(el, diary, today, stale, flash, variant);
+  // keep: an answer changed while editing the check-in; stay open for the next one (#39).
+  const refresh = async (message, keep = false, undoNow = null) => {
+    const reply = await get("diary", { period: "last_7d" });
+    if (!stale()) {
+      if (dashboard && !keep) delete el.dataset.editing;
+      draw(el, reply.data, today, stale, message, variant, undoNow);
+    }
   };
   if (dashboard && answered && el.dataset.editing !== "1") {
-    el.innerHTML = `${flash ? `<div class="sub ok-text" role="status">${esc(flash)}</div>` : ""}<p class="checkin-done">${esc(t("Checked in"))} <span aria-hidden="true">✓</span> · <button type="button" class="btn" data-edit-checkin>${t("Edit check-in")}</button> ${talkButtonHtml("checkin")}</p>
-      <div class="ql-actions"><button class="btn" type="button" data-compact-open="note">+ ${t("Note")}</button><button class="btn" type="button" data-compact-open="niggle">+ ${t("Pain or niggle")}</button></div>`;
+    el.innerHTML = `${flashHtml(flash, undo)}<p class="checkin-done">${esc(t("Checked in"))} <span aria-hidden="true">✓</span> · <button type="button" class="btn" data-edit-checkin>${t("Edit check-in")}</button> ${talkButtonHtml("checkin")}</p>
+      <div data-say-slot></div>`;
     el.querySelector("[data-edit-checkin]").addEventListener("click", () => {
       el.dataset.editing = "1";
       draw(el, diary, today, stale, "", variant);
     });
-    for (const button of el.querySelectorAll("[data-compact-open]")) {
-      button.addEventListener("click", () => el.openForm(button.dataset.compactOpen));
-    }
+    bindFlashUndo(el, undo, refresh);
+    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow));
     return;
   }
-  const openForm = el.dataset.openForm || "";
-  delete el.dataset.openForm;
   el.innerHTML = `
     ${dashboard || only ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/diary">${t("Diary")}</a></div>`}
-    ${flash ? `<div class="sub ok-text">${esc(flash)}</div>` : ""}
+    ${dashboard ? flashHtml(flash, undo) : flash ? `<div class="sub ok-text">${esc(flash)}</div>` : ""}
     <div class="ql-questions">${questions.map(
       ([field, name, lowText, highText]) => {
         const [label, low, high] = [t(name), t(lowText), t(highText)];
@@ -99,13 +137,14 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
           <label class="sub">${t("Pain today")} <select class="btn" data-pain="${esc(i.id)}"><option value="">–</option>${Array.from({ length: 11 }, (_, n) => `<option${todayPain === n ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>`;
       })
       .join("")}</div>` : ""}
-    ${only ? "" : `<div class="ql-actions">
-      ${dashboard && answered ? `<button class="btn primary" type="button" data-checkin-done>${t("Done editing")}</button>` : ""}
+    ${dashboard && answered ? `<div class="ql-actions"><button class="btn primary" type="button" data-checkin-done>${t("Done editing")}</button></div>` : ""}
+    ${dashboard ? "<div data-say-slot></div>" : ""}
+    ${only || dashboard ? "" : `<div class="ql-actions">
       <button class="btn" type="button" data-open="note">+ ${t("Note")}</button>
       <button class="btn" type="button" data-open="niggle">+ ${t("Pain or niggle")}</button>
     </div>
     ${noteFormHtml(choices, { activities: diary.events.filter((event) => event.local_date === today), key: variant })}`}
-    ${only ? "" : `<form class="ql-form" data-form="niggle" hidden>
+    ${only || dashboard ? "" : `<form class="ql-form" data-form="niggle" hidden>
       <div class="settings-grid">
         <label>${t("Where")} <select class="btn" name="body_part" required><option value="">${t("Choose…")}</option>${choices.body_parts.map((p) => `<option value="${esc(p)}">${esc(PART_NAMES(p))}</option>`).join("")}</select></label>
         <label>${t("Side")} <select class="btn" name="side">${choices.sides.map((s) => `<option value="${esc(s)}"${s === "left" ? " selected" : ""}>${esc(t(s))}</option>`).join("")}</select></label>
@@ -118,23 +157,6 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
       <div class="settings-save"><button class="btn primary" type="submit">${t("Log niggle")}</button><span class="sub" data-status></span></div>
     </form>`}
     ${dashboard || only ? "" : `<p class="sub">${esc(t(diary.note || ""))}</p>`}`;
-  if (openForm) {
-    const form = el.querySelector(`[data-form="${openForm === "note-pain" ? "note" : openForm}"]`);
-    if (form) {
-      form.hidden = false;
-      if (openForm === "note-pain") setPain(form, true);
-      form.querySelector("textarea, input, select")?.focus();
-    }
-  }
-
-  // keep: an answer changed while editing the check-in; stay open for the next one (#39).
-  const refresh = async (message, keep = false) => {
-    const reply = await get("diary", { period: "last_7d" });
-    if (!stale()) {
-      if (dashboard && !keep) delete el.dataset.editing;
-      draw(el, reply.data, today, stale, message, variant);
-    }
-  };
   const fail = (target, error) => {
     const status = target.querySelector?.("[data-status]") || el.querySelector("[data-status]");
     if (status) {
@@ -143,6 +165,10 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
     }
   };
 
+  if (dashboard) {
+    bindFlashUndo(el, undo, refresh);
+    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow));
+  }
   el.querySelector("[data-checkin-done]")?.addEventListener("click", () => {
     delete el.dataset.editing;
     draw(el, diary, today, stale, "", variant);

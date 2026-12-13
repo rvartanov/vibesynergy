@@ -5351,5 +5351,22 @@
  "Today's advice is on Today.": "Het advies van vandaag staat op Vandaag.",
  "Today now has one Ahead tile for the week and what comes after it, and the repeated advice card is gone from Coach → Messages. Today's numbers (steps, stress, timeline) are under Health → Recovery & sleep.": "Vandaag heeft nu één tegel Vooruit voor de week en wat erna komt, en de herhaalde advieskaart is weg uit Coach → Berichten. De cijfers van vandaag (stappen, stress, tijdlijn) staan onder Gezondheid → Herstel & slaap.",
  "The calendar week on a phone now shows the first day on the first screen: the status is one short line, and plan against done sits in one closed row below the days.": "De kalenderweek op je telefoon toont nu de eerste dag op het eerste scherm: de stand staat op één korte regel en plan tegenover gedaan zit in één dichte rij onder de dagen.",
- "Send the activities Garmin is missing to Garmin: one switch under Settings → Publishing and sync, for every activity from your other services after you switch it on.": "Stuur de activiteiten die Garmin mist naar Garmin: één schakelaar onder Instellingen → Publiceren en sync, voor elke activiteit van je andere diensten na het aanzetten."
+ "Send the activities Garmin is missing to Garmin: one switch under Settings → Publishing and sync, for every activity from your other services after you switch it on.": "Stuur de activiteiten die Garmin mist naar Garmin: één schakelaar onder Instellingen → Publiceren en sync, voor elke activiteit van je andere diensten na het aanzetten.",
+ "Say what happened": "Zeg wat er gebeurd is",
+ "e.g. Left calf stiff after the run, or: late flight, slept badly": "bijv. Linkerkuit stijf na het lopen, of: late vlucht, slecht geslapen",
+ "Check and save": "Controleer en bewaar",
+ "What is this?": "Wat is dit?",
+ "No tags.": "Geen labels.",
+ "Filled in by your AI coach": "Ingevuld door je AI-coach",
+ "The AI coach is reading it…": "De AI-coach leest het…",
+ "The AI coach reached its monthly limit. Fill it in yourself.": "De AI-coach heeft zijn maandlimiet bereikt. Vul het zelf in.",
+ "The AI coach could not read it. Fill it in yourself.": "De AI-coach kon het niet lezen. Vul het zelf in.",
+ "The AI coach filled in {n}. Check it, then save.": "De AI-coach heeft {n} ingevuld. Controleer het en bewaar.",
+ "Nothing to fill in. Check it, then save.": "Niets in te vullen. Controleer het en bewaar.",
+ "No AI coach is set up, so nothing is filled in. You can still save it.": "Er is geen AI-coach ingesteld, dus er wordt niets ingevuld. Je kunt het wel bewaren.",
+ "Undo tags": "Labels ongedaan maken",
+ "Tags removed.": "Labels verwijderd.",
+ "Choose how much it hurts (0–10).": "Kies hoeveel pijn het doet (0–10).",
+ "Choose what kind of ill.": "Kies wat voor ziekte.",
+ "On Today you now say what happened in one box, with chips for \"I'm ill\" and \"Something hurts\": your AI coach drafts a note with tags or a complaint for you to check and save with one tap. Without an AI coach you fill in the fields yourself.": "Op Vandaag zeg je nu in één vak wat er gebeurd is, met knoppen voor \"Ik ben ziek\" en \"Er doet iets pijn\": je AI-coach maakt een notitie met labels of een klacht om te controleren en met één tik te bewaren. Zonder AI-coach vul je de velden zelf in."
 }
