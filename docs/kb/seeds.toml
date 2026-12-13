@@ -219,6 +219,7 @@ topic = "coach-prompts"
 used_for = "De AI-coach gebruikt deze opdracht om met de atleet een drempeltest te plannen en die zichtbaar in het plan te zetten."
 read_by = ["coach_runner/functions.py"]
 read_marker = 'prompt="threshold-chat"'
+grade = "C"
 
 [[article]]
 slug = "coach-prompt-diary-chat"
