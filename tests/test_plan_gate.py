@@ -19,7 +19,7 @@ from test_plan_audit import SYNTHETIC
 
 from vibesynergy.mcp import roles
 from vibesynergy.mcp.server import build_server
-from vibesynergy.query import knowledge, plan_audit, plan_gate
+from vibesynergy.query import kb_seeds, knowledge, plan_audit, plan_gate
 
 SLUG = "method-reverse"
 
@@ -121,7 +121,9 @@ def test_a_check_that_runs_out_of_time_refuses(kb, tmp_path) -> None:
 
 @pytest.fixture
 def install(runtime, monkeypatch):
-    """An install with the reverse method; every gate check runs out of time at once."""
+    """An install with the reverse method as the athlete's own article (a shipped one is
+    read-only, see test_kb_notes); every gate check runs out of time at once."""
+    monkeypatch.setattr(kb_seeds, "product_slugs", lambda: frozenset())
     knowledge.upsert_article(
         runtime.engine,
         slug=SLUG,

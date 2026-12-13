@@ -1212,6 +1212,24 @@ kb_proposal = Table(
     Index("ix_kb_proposal_status", "status"),
 )
 
+# A note on an article (#331): the athlete, or the athlete's coach, steers how an article
+# applies to this athlete without changing the article. It supplements; it never overrides a
+# method or a safety rule. ``deleted_at`` set means removed (kept for undo).
+kb_note = Table(
+    "kb_note",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("article_id", String, ForeignKey("kb_article.id"), nullable=False),
+    Column("text", Text, nullable=False),
+    Column("author", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    Column("deleted_at", UTCDateTime),
+    # Set only on a note that migration 0108 made from a private article: what that article
+    # was, so a downgrade puts it back exactly.
+    Column("origin", JSON),
+    Index("ix_kb_note_article_id", "article_id"),
+)
 # One grounded knowledge-base change applied without approval (#236): asked for by the
 # athlete or with a named basis, by a trusted author. The same entry model as a plan
 # revision (``change_entry``): the reason and its grounds, a short diff (changed lines

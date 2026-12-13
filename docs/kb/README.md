@@ -14,6 +14,14 @@ VibeSynergy's knowledge base has two layers.
   (`plan_rules.private_supplements`), and `vibesynergy_kb_get` names it under the product
   article's `supplemented_by`.
 
+A product article is read-only for the athlete and the AI coach: its text comes with a
+VibeSynergy version. What steers it for one athlete is a **note** on the article (author and
+date, changed or removed later, logged with an undo; `vibesynergy_kb_note_add`). A note
+supplements the article and never overrides a method or a safety rule. A short private
+supplement is such a note (migration 0108 made them from the private articles that were
+only a remark: up to 1500 characters, no heading, no rules or sources of its own); a long
+or structured one stays a private article with its link in `supplements`.
+
 ## The seeds
 
 [`seeds.toml`](seeds.toml) lists every product article: `slug`, `file` (relative to

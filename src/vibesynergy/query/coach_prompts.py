@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlalchemy.engine import Engine
 
-from vibesynergy.query import knowledge
+from vibesynergy.query import kb_notes, knowledge
 
 JOBS = (
     "morning",
@@ -162,6 +162,8 @@ def prompt(
             "slug": slug,
             "title": article["title"],
             "body_md": article["body_md"],
+            # The notes on this article (#331), as a labelled block; empty when none.
+            "notes_md": kb_notes.context_block(engine, slug),
             "version": article["version"],
             "updated_at": article["updated_at"],
             "author": article["author"],
@@ -175,6 +177,7 @@ def prompt(
         "slug": slug,
         "title": TITLES[job],
         "body_md": body,
+        "notes_md": "",
         "version": None,
         "updated_at": None,
         "author": SEED_AUTHOR,

@@ -306,6 +306,23 @@ favicon of the connector's site instead, is up to the app.
   `vibesynergy_kb_get` shows `layer`, `supplements`, `supplemented_by` (the private
   articles that add to a product article) and `seed` (the seed file and hash it was last
   synced with); the article list shows `layer` and `supplements`.
+  **Shipped articles are read-only, notes steer them** (#331): a product article with a seed in
+  the repository (`shipped: true` in `vibesynergy_kb_get`) changes only with a new VibeSynergy
+  version. `vibesynergy_kb_upsert` and `vibesynergy_kb_propose_change` refuse a write to its
+  text, rules or sources (`shipped_read_only`) and name the way out: a **note**. The AI coach's
+  own instructions (`coach-prompts`, `coach-loop`) and the workout method keep their approval flow
+  (`vibesynergy_kb_propose_change`, the athlete approves) until the portal has its own place for them.
+  `vibesynergy_kb_notes(article)` (`read`) lists the notes of one article (its slug), or of every
+  article in use that has any. `vibesynergy_kb_note_add(article, text, reason)`,
+  `vibesynergy_kb_note_edit(note_id, text, reason)` and `vibesynergy_kb_note_remove(note_id,
+  reason)` (`coach.write`, open to every role) apply at once: author and date are kept, the
+  change is in the log (`vibesynergy_changes`, kind `note`) with an undo and comments, like every
+  other knowledge-base change. A note supplements an article for this athlete; it never
+  overrides a method or a safety rule. `vibesynergy_kb_get` returns an article with its
+  `notes` (`id`, `text`, `author`, `created_at`, `updated_at`) and a `notes_note` that says so;
+  the handbook's article index carries one line per note (`notes`: author, date, text), and the
+  AI coach's own prompt articles carry theirs as a labelled block after the text. Other articles'
+  text is read by code (plan building), not as context, and takes no notes into it.
   `vibesynergy_kb_rules(ids, article, prefix)` (`read`) gives the text of many rules in one
   call: per active rule of an article in use `id`, `text`, `grade`, `version`, `article`
   (its slug) and `updated_at`, without history. `ids` lists rules, in any case (an unknown
@@ -2124,7 +2141,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 141 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 145 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

@@ -418,6 +418,7 @@ def propose_change(
         found = plan_gate.check_article(engine, target, str(cleaned["body_md"]))
         gate = found.as_dict() if found.reason != "not_gated" else None
     with engine.begin() as conn:
+        refuse_shipped(conn, _article_slug_of(conn, kind, target, cleaned))
         _check_proposal_shape(conn, kind, target, cleaned)
         base = _version_of(conn, kind, target)
         if kind == "rule" and base and "text" in cleaned and not replace:
@@ -1472,6 +1473,10 @@ def _change_undo(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     """Can "Herstellen" undo this change now? ``why`` when it cannot."""
     if row["status"] != "applied":
         return {"available": False, "why": row["status"]}
+    if row["kind"] == "note":
+        from vibesynergy.query import kb_notes
+
+        return kb_notes.undo_state(conn, row)
     if row["kind"] == "source" and not row["base_version"]:
         return {"available": False, "why": "new_source"}
     if _version_of(conn, row["kind"], row["target"]) != row["version"]:
@@ -1569,6 +1574,10 @@ def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, A
             }.get(undo["why"], "this change cannot be undone"),
             code=str(undo["why"]),
         )
+    if row["kind"] == "note":
+        from vibesynergy.query import kb_notes
+
+        return kb_notes.revert(engine, row, author=author)
     kind, target, base = row["kind"], row["target"], int(row["base_version"])
     if base:
         coach_log.revert(engine, kind, target, base, actor=author)
@@ -2470,6 +2479,53 @@ def _version_of(conn: Connection, kind: str, target: str) -> int:
     return 0 if row is None else int(row["version"])
 
 
+def is_shipped(conn: Connection, slug: str | None) -> bool:
+    """Is this a shipped article (#331 wiki): a product article with a seed in the repository?
+    Its text comes with a VibeSynergy version and is read-only for the athlete and the AI
+    coach, who add a note instead. A product-layer article without a seed (one the install
+    made itself) is not shipped."""
+    if not slug:
+        return False
+    slug = canonical_slug(slug)
+    row = _one(conn, kb_article, kb_article.c.slug == slug)
+    return row is not None and is_product(row["layer"]) and slug in kb_seeds.product_slugs()
+
+
+# The AI coach's own instructions and the workout method's values are the athlete's to approve
+# (``coach_handbook.article_kind``: owner ``athlete``); until the portal has its own place for
+# changing them, they keep their approval flow (``vibesynergy_kb_propose_change``) and are
+# not made read-only here.
+APPROVED_BY_ATHLETE = frozenset({PROMPT_TOPIC, "coach-loop", WORKOUT_METHOD_TOPIC})
+
+
+def refuse_shipped(conn: Connection, slug: str | None) -> None:
+    """Refuse a write to a shipped article by the athlete or the AI coach (the seed sync
+    writes through ``kb_seeds``, not through here)."""
+    if not slug or not is_shipped(conn, slug):
+        return
+    row = _one(conn, kb_article, kb_article.c.slug == canonical_slug(slug))
+    if row is not None and row["topic"] not in APPROVED_BY_ATHLETE:
+        raise KnowledgeError(
+            f"{canonical_slug(str(slug))} is a shipped article and is read-only: its text "
+            "changes only with a new VibeSynergy version. Add a note to it instead "
+            "(vibesynergy_kb_note_add); a note supplements the article for this athlete.",
+            code="shipped_read_only",
+        )
+
+
+def _article_slug_of(
+    conn: Connection, kind: str, target: str, changes: Mapping[str, Any]
+) -> str | None:
+    """The slug of the article a proposed change is about, when it can be told."""
+    if kind == "article":
+        return target
+    snapshot = _current_snapshot(conn, kind, target)
+    if snapshot is not None:
+        return snapshot.get("article_slug")
+    raw = changes.get("article_slug")
+    return canonical_slug(str(raw)) if raw else None
+
+
 def _lock_proposal(conn: Connection, proposal_id: str):
     row = _one(conn, kb_proposal, kb_proposal.c.id == proposal_id)
     if row is None:
@@ -2513,6 +2569,11 @@ def _article_view(conn: Connection, article) -> dict[str, Any]:
             .order_by(kb_article.c.slug)
         ).scalars()
     )
+    from vibesynergy.query import kb_notes
+
+    view["notes"] = kb_notes.notes_of(conn, article["id"])
+    view["notes_note"] = kb_notes.LABEL if view["notes"] else None
+    view["shipped"] = is_shipped(conn, article["slug"])
     view["history"] = _history(
         conn, kb_article_revision, kb_article_revision.c.article_id == article["id"]
     )

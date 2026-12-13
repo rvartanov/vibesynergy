@@ -1584,7 +1584,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 141 tools to read your data,
+- **Shipped knowledge is read-only; notes steer it** (#331): the knowledge-base articles that come
+  with VibeSynergy change only with a new version. You, or your AI coach, add a **note** to any
+  article (author and date; changed or removed later, logged with an undo) to say how it applies
+  to you. The AI coach reads an article together with its notes; a note supplements a method or a
+  safety rule and never overrides it. A short private supplement from before became a note; a long
+  one stays your own article that links to the shipped one. The notes are available over MCP
+  (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 145 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

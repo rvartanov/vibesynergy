@@ -132,6 +132,11 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_coach_retract": OPEN,
     "vibesynergy_coach_threshold_propose": OPEN,
     "vibesynergy_kb_propose_change": OPEN,
+    # Notes on articles (#331): the athlete's steer on a shipped article, from any coach; each
+    # one applies at once with a log entry and an undo.
+    "vibesynergy_kb_note_add": OPEN,
+    "vibesynergy_kb_note_edit": OPEN,
+    "vibesynergy_kb_note_remove": OPEN,
     # Rebuilds planned sessions after a workout-method change (#142): each one goes through
     # the plan gate as a vibesynergy_plan_session_set, so a proposal unless approved.
     "vibesynergy_workout_rerender": OPEN,
