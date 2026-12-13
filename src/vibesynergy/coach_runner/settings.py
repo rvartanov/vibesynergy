@@ -61,12 +61,28 @@ TASKS = (
     "plan_chat",
     "chat_summary",
     "catch_up",
+    # The check before a new version of the day's advice (``coach_runner.gate``).
+    "advice_gate",
 )
 # Choices that follow the chat (no switch or schedule of their own).
 CHAT_TASKS = ("plan_chat", "chat_summary")
+# Choices that follow another task, shown on its group's list: the task they follow.
+LINE_TASKS = {**dict.fromkeys(CHAT_TASKS, "chat"), "advice_gate": "morning"}
+# Tasks added after settings were saved with a model for every task: they start without one,
+# so an upgrade never puts them on the old one model.
+NEW_TASKS = ("advice_gate",)
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
 # reports keep theirs in the schedule. The chat (#382) is switched the same way.
-EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "chat", "catch_up")
+EVENT_TASKS = (
+    "test",
+    "injury",
+    "checkin",
+    "insight",
+    "replan",
+    "chat",
+    "catch_up",
+    "advice_gate",
+)
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0
@@ -105,6 +121,7 @@ DEFAULT_REASONING = {
     "chat": "medium",
     "insight": "low",
     "chat_summary": "low",
+    "advice_gate": "off",
 }
 REASONING_CHOICES = ("off", *EFFORTS)
 # Every task has its own provider, model and thinking level (#421: "a model per task"). The
@@ -151,6 +168,7 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "chat": ("medium", "medium"),
     "plan_chat": ("heavy", "high"),
     "chat_summary": ("light", "low"),
+    "advice_gate": ("light", "off"),
 }
 # Tasks that run as code, without a model (``registry``: ``runs="code"``): nothing to choose.
 CODE_TASKS = ("catch_up",)
@@ -177,6 +195,10 @@ DEFAULT_SCHEDULE: dict[str, dict[str, Any]] = {
 # Version 2 of the saved schedule (#90): the morning run moved to 07:00. A schedule saved
 # before keeps every choice except the morning time, which follows the new default once.
 SCHEDULE_VERSION = 2
+# Version 2 of the saved advice settings (the AI cost proposal, PR A): at most 2 updates a day
+# and 30 quiet minutes. Settings saved before keep every choice except a value still at the old
+# default (10 updates, 5 minutes), which follows the new default once.
+ADVICE_VERSION = 2
 RACE_DAYS_BEFORE = (7, 1)
 MONTHLY_JOBS = ("monthly", "kb")  # on a day of the month, not a weekday
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -289,7 +311,7 @@ def load(rt) -> RunnerSettings:
         tasks=_tasks(saved.get("tasks"), models),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
-        advice=_advice(saved.get("advice")),
+        advice=_advice(saved.get("advice"), saved.get("advice_version")),
         contact=_contact(saved.get("contact")),
         caching=_caching(saved.get("caching")),
         effort_set=effort in EFFORTS and bool(cfg.get("effort")),
@@ -388,10 +410,19 @@ def _contact(saved: Any) -> dict[str, Any]:
     return contact.normalise(saved)
 
 
-def _advice(saved: Any) -> dict[str, Any]:
+def _advice(saved: Any, version: Any = ADVICE_VERSION) -> dict[str, Any]:
     from vibesynergy.coach_runner import triggers
 
     saved = saved if isinstance(saved, dict) else {}
+    if saved and version != ADVICE_VERSION:
+        saved = {
+            **saved,
+            **{
+                k: getattr(triggers, f"DEFAULT_{k.upper()}")
+                for k, old in triggers.OLD_DEFAULTS.items()
+                if saved.get(k) == old
+            },
+        }
     found = saved.get("max_runs")
     ok = isinstance(found, int) and not isinstance(found, bool)
     window = saved.get("collapse_minutes")
@@ -439,7 +470,8 @@ def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
     out = {}
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
-        out[task] = _own(mine, models["insight" if task == "insight" else "coach"])
+        old = "" if task in NEW_TASKS else models["insight" if task == "insight" else "coach"]
+        out[task] = _own(mine, old)
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
     return out
@@ -530,7 +562,10 @@ def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
     tasks = {}
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
-        ran = _old_ran_on(task, mine, levels, models, effort, legacy)
+        if task in NEW_TASKS:
+            ran = {"provider": "", "model": "", "reasoning": ""}
+        else:
+            ran = _old_ran_on(task, mine, levels, models, effort, legacy)
         # The level it ran on, written out: a later change of config.toml's ``effort``
         # must not change what an upgraded task runs on.
         spec: dict[str, Any] = {
@@ -813,7 +848,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         value = changes["advice"]
         if not isinstance(value, dict) or set(value) - {"limited", "max_runs", "collapse_minutes"}:
             raise RunnerSettingsError("Unknown setting.")
-        current_advice = _advice(doc.get("advice"))
+        current_advice = _advice(doc.get("advice"), doc.get("advice_version"))
         limited = value.get("limited", current_advice["limited"])
         if not isinstance(limited, bool):
             raise RunnerSettingsError("Choose on or off.")
@@ -836,6 +871,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         ):
             raise RunnerSettingsError("Choose a wait from 1 to 60 minutes.")
         doc["advice"] = {"limited": limited, "max_runs": runs, "collapse_minutes": window}
+        doc["advice_version"] = ADVICE_VERSION  # chosen now: never moved by the upgrade
     if "contact" in changes:
         from vibesynergy.coach_runner import contact
 
@@ -859,6 +895,13 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
     elif doc.get("schedule"):
         doc["schedule"] = current_schedule
     doc["schedule_version"] = SCHEDULE_VERSION
+    if doc.get("advice"):
+        doc["advice"] = {
+            k: v
+            for k, v in _advice(doc["advice"], doc.get("advice_version")).items()
+            if k in ("limited", "max_runs", "collapse_minutes")
+        }
+    doc["advice_version"] = ADVICE_VERSION
     doc["tasks_version"] = TASKS_VERSION
     if not legacy:
         doc["choice_version"] = CHOICE_VERSION

@@ -66,8 +66,10 @@ def overview(rt) -> dict[str, Any]:
             task: {"kind": kind, "reasoning": level}
             for task, (kind, level) in runner_settings.RECOMMENDED.items()
         },
-        # The chat's own lines, shown after the chat's row (no registry task of their own).
-        "chat_tasks": list(runner_settings.CHAT_TASKS),
+        # Choices that follow another task, shown in its group (no registry task of their
+        # own): the chat's own lines and the advice check, with the task each follows.
+        "chat_tasks": list(runner_settings.LINE_TASKS),
+        "line_tasks": dict(runner_settings.LINE_TASKS),
         "max_turns": cfg.max_turns,
         "max_output_tokens": cfg.max_output_tokens,
         "usage": {**used, "share": round(used["cost_usd"] / cap, 4) if cap else None},
@@ -303,13 +305,19 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                 "last_run": run,
             }
         )
-    for task in runner_settings.CHAT_TASKS:
+    for task, follows in runner_settings.LINE_TASKS.items():
+        spec = cfg.tasks.get(task) or {}
         out.append(
             {
                 "id": task,
                 "status": "live",
                 "runs": "model",
-                "follows": "chat",
+                "follows": follows,
+                **(
+                    {"on": spec.get("on") is not False}
+                    if task in runner_settings.EVENT_TASKS
+                    else {}
+                ),
                 **_runs_on(cfg, task, {}),
             }
         )

@@ -42,7 +42,11 @@ AMBER = {"level": "ease", "colour": "amber", "reasons": ["Check-in moe"]}
 
 
 @pytest.fixture
-def rt(runtime):
+def rt(runtime, monkeypatch):
+    # These tests were written for the defaults before the AI cost proposal (10 updates a day,
+    # 5 quiet minutes); the new defaults and the advice check are in test_advice_gate.py.
+    monkeypatch.setattr(triggers, "DEFAULT_MAX_RUNS", 10)
+    monkeypatch.setattr(triggers, "DEFAULT_COLLAPSE_MINUTES", 5)
     settings = replace(
         runtime.settings,
         server={"public_url": f"https://{TAILNET}"},
@@ -216,7 +220,6 @@ def test_the_daily_maximum_is_a_setting_with_its_cost(rt, clock):
 
 
 def test_the_limit_is_a_tick_box_with_a_number(rt):
-    assert triggers.DEFAULT_MAX_RUNS == 10
     assert triggers.max_runs(runner_settings.load(rt)) == 10  # nothing saved: ticked, 10
     runner_settings.save(rt, {"advice": {"max_runs": 6}})
     runner_settings.save(rt, {"advice": {"limited": False}})

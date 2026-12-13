@@ -38,6 +38,11 @@ updates off). With it off there is no daily limit (#169): only the monthly budge
 Scheduled runs and "Update advice" do not count. When the limit is reached and new data is
 waiting, the fixed rules give the advice with the reason ``limit`` (``daily_advice.REASONS``).
 
+Gate: before a run is queued, ``coach_runner.gate`` decides whether the change is worth a new
+version (a fixed rule, then a short question to a light model the athlete chose). A ``skip``
+is kept for that state of the data (``gated``); a note, an injury, the check-in and a reply
+always run.
+
 Which task runs: for tomorrow (after the evening run) the ``evening`` task; for today the
 ``injury`` task when pain or an injury came in, the ``checkin`` task when the check-in did,
 else the ``morning`` task, each with its own model from Coach → Settings. A task switched
@@ -79,10 +84,13 @@ PLAN_KINDS = frozenset({"plan", "revision"})
 # Revisions created this long before the target day are not read (they are long applied).
 REVISION_DAYS = 120
 IMMEDIATE = frozenset({"note", "injury"})
-DEFAULT_COLLAPSE_MINUTES = 5
+DEFAULT_COLLAPSE_MINUTES = 30
 COLLAPSE_MIN, COLLAPSE_MAX = 1, 60
 MAX_WAIT = timedelta(minutes=30)
-DEFAULT_MAX_RUNS = 10
+DEFAULT_MAX_RUNS = 2
+# The defaults before the AI cost proposal (PR A); a saved value equal to one of them is
+# moved to the new default once (``settings.ADVICE_VERSION``).
+OLD_DEFAULTS = {"max_runs": 10, "collapse_minutes": 5}
 MAX_RUNS_LIMIT = 1000
 # Runs that count against the daily limit: these triggers and #89's new-signal re-run.
 AUTO_TRIGGERS = ("event", "signal")
@@ -465,7 +473,7 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
     Returns ``{target, today, changes, held, limit, off, busy, seen, due, item}``. ``due`` is true
     when a new version should be made now; ``item`` is then the run for the job queue.
     ``remember`` keeps the debounce state (the scheduler); a read leaves it alone."""
-    from vibesynergy.coach_runner import runner
+    from vibesynergy.coach_runner import gate, runner
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.query import daily_advice
 
@@ -484,6 +492,7 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
         "seen": False,
         "due": False,
         "item": None,
+        "gated": None,
     }
     base = baseline(rt, target)
     if base is None:
@@ -526,6 +535,20 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
     if runner.get_run(rt, job, run_key) is not None:
         out["seen"] = True
         return out  # this state of the data already had its run
+    asked = mine.get("gate")
+    if isinstance(asked, dict) and asked.get("digest") == digest:
+        if asked.get("decision") == gate.SKIP:
+            out["gated"] = asked.get("reason") or "no change"
+            return out
+    elif remember:
+        found = gate.decide(rt, cfg, target, today, changes, f"gate-{key}-{digest}")
+        if found["by"] != "none":
+            mine = {**mine, "gate": {"digest": digest, **found}}
+            doc[key] = mine
+            store.set(STATE_DOC, doc)
+        if found["decision"] == gate.SKIP:
+            out["gated"] = found["reason"] or "no change"
+            return out
     out["due"] = True
     out["item"] = {
         "job": job,
@@ -573,6 +596,6 @@ def pending(rt, day: date, now: datetime | None = None) -> dict[str, Any] | None
     except Exception:
         log.debug("reading the advice inputs failed", exc_info=True)
         return None
-    if found["target"] != day or not found["changes"]:
+    if found["target"] != day or not found["changes"] or found["gated"]:
         return None
     return found
