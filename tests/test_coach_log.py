@@ -229,6 +229,7 @@ def test_seed_prompts_is_idempotent_and_keeps_live_edits(runtime, tmp_path) -> N
         "activity-chat": "unchanged",
         "week-chat": "unchanged",
         "threshold-chat": "unchanged",
+        "diary-chat": "unchanged",
     }
     assert coach_prompts.prompt(runtime.engine, "morning", tmp_path)["body_md"] == "Mine."
     assert coach_prompts.prompt(runtime.engine, "evening", tmp_path)["version"] == 2

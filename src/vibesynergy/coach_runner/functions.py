@@ -1031,8 +1031,78 @@ THRESHOLD = Function(
     reasons=_threshold_reasons,
 )
 
+# --- Talk about a diary note (#382) -----------------------------------------------------------
+
+DIARY_WANTS = {
+    "advice": "Just advice",
+    "adjust": "Adjust the coming days",
+    "none": "Nothing to change",
+}
+DIARY_WANT_WORDS = {
+    "advice": "alleen advies",
+    "adjust": "pas de komende dagen aan als dat verstandig is",
+    "none": "er hoeft niets te veranderen; denk mee",
+}
+DIARY_NOTE_DAYS = 60  # the notes the form offers (the portal's button follows the same span)
+DIARY_NOTE_LIMIT = 100
+
+
+def diary_form(rt, today: date) -> dict[str, Any]:
+    from vibesynergy.core.timeutil import Window
+    from vibesynergy.query import journal
+
+    found = journal.notes(rt.engine, Window(today - timedelta(days=DIARY_NOTE_DAYS), today))
+    found.sort(key=lambda n: (n["start_date"], n["created_at"]), reverse=True)
+    return {
+        "options": {
+            "note_id": [
+                {
+                    "value": n["id"],
+                    "name": " ".join(n["text"].split())[:60],
+                    "date": n["start_date"],
+                }
+                for n in found[:DIARY_NOTE_LIMIT]
+            ],
+            "want": [{"value": key, "label": label} for key, label in DIARY_WANTS.items()],
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def diary_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    note = _option(form, "note_id", answers.get("note_id"))
+    if note:
+        parts.append(f"dagboeknotitie van {note['date']} (id {note['value']})")
+    if answers.get("want"):
+        parts.append(f"wens: {DIARY_WANT_WORDS[answers['want']]}")
+    return "; ".join(parts)
+
+
+DIARY = Function(
+    id="diary",
+    title="Talk about a diary note",
+    goal=(
+        "Een dagboeknotitie van de atleet bespreken: wat die voor de training betekent en of de "
+        "komende dagen anders moeten, met zichtbare aanpassingen, log en ongedaan maken."
+    ),
+    prompt="diary-chat",
+    fields=(
+        Field("note_id", "one", "Which note?", "Choose a diary note."),
+        Field("want", "one", "What should happen?", "Choose what fits."),
+        Field("request", "text", "Anything to add?", "What would you like to discuss?"),
+    ),
+    form=diary_form,
+    describe=diary_describe,
+    context=("diary", "recovery", "plan_horizon", "safety"),
+    tools=frozenset(),
+    checks=("vibesynergy_plan_check",),
+    preview="",
+    request="Let's talk about this diary note.",
+)
+
 FUNCTIONS: dict[str, Function] = {
-    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD)
+    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY)
 }
 
 
@@ -1203,6 +1273,8 @@ def clean_answers(
             out[f.id] = str(raw)
         elif f.id == "activity_id":
             raise FormError("Choose a completed activity.")
+        elif f.id == "note_id":
+            raise FormError("Choose a diary note.")
     for f in fn.fields:
         for key, value in f.when:
             if key in out and out[key] != value:

@@ -1282,6 +1282,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   coming days of your plan, puts the test in the plan from the knowledge base's test protocol and
   keeps the days around it easy. Each change has a log line and Undo. The button shows only when
   the chat has a working AI coach, and not in a share link.
+- **Talk about a diary note in the chat** (#382). **Discuss with your AI coach** on a note in
+  Today → Diary (notes of the last 60 days) opens the chat with that note. Say whether you want
+  just advice, an adjustment of the coming days or nothing to change, or just write. The coach
+  weighs the note with the other notes of the last two weeks, your recovery, complaints and plan,
+  and answers advice first; if it adjusts the coming days, each change has a log line and Undo and
+  a past day is left alone. You can also ask in the chat without a note. The button shows only for
+  your own notes, not in share links, and only when the chat has a working AI coach.
 - **Change a planned session in the chat** (#382): the planned session sheet in the calendar
   has **Change with your AI coach** for a future session. The `session` function offers move,
   swap or skip, days and sessions from your plan horizon, and optional words of your own.

@@ -10,6 +10,7 @@ import { N, t } from "../i18n.js";
 import { pagePeriod } from "../period_picker.js";
 import { oneOpenPerGroup } from "../accordion.js";
 import { noteActivityHtml } from "./day.js";
+import { bindDiaryTalk, diaryTalkButtonHtml } from "../diary_chat.js";
 
 const DEFAULT = { period: "last_1m" };
 const KEEP = "diary";
@@ -66,7 +67,7 @@ export async function render(view, ctx) {
     ${write ? noteFormHtml(data, today) : ""}
     <div class="flash" role="status"></div>
     <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(q ? t("Search results") : t("Day by day"))}</h2>
-      <div data-diary-days>${historyHtml(data, write)}</div></section>`;
+      <div data-diary-days>${historyHtml(data, write, meta.data)}</div></section>`;
 
   oneOpenPerGroup(view);
   view.querySelector("[data-diary-search]").addEventListener("submit", (event) => {
@@ -82,6 +83,7 @@ export async function render(view, ctx) {
     location.hash = `#/diary${qs ? `?${qs}` : ""}`;
   });
   period.bind(view);
+  bindDiaryTalk(view.querySelector("[data-diary-days]"));
   if (!write) return;
 
   const flash = (message, tone = "success") => {
@@ -91,7 +93,7 @@ export async function render(view, ctx) {
   const redrawDays = async () => {
     const fresh = await get("diary", params);
     if (stale()) return;
-    view.querySelector("[data-diary-days]").innerHTML = historyHtml(fresh.data, write);
+    view.querySelector("[data-diary-days]").innerHTML = historyHtml(fresh.data, write, meta.data);
   };
   const form = view.querySelector("[data-diary-note]");
   const opener = view.querySelector("[data-note-open]");
@@ -157,10 +159,11 @@ export async function render(view, ctx) {
 // Within a day, what happened comes first, then how you felt, then what you wrote about it.
 const KIND_ORDER = { event: 0, checkin: 1, note: 2 };
 
-function noteBody(item, write) {
+function noteBody(item, write, talk) {
   const tags = item.tags.map((tag) => tagChip(tag, tagName(tag))).join(" ");
   const remove = write ? ` · <button class="linkish" type="button" data-delete-note="${esc(item.id)}">${esc(t("Delete"))}</button>` : "";
-  return `${tags} ${esc(item.text)}<div class="sub">${esc(sourceName(item.source))}${remove}</div>`;
+  const discuss = diaryTalkButtonHtml(item, talk);
+  return `${tags} ${esc(item.text)}<div class="sub">${esc(sourceName(item.source))}${remove}${discuss ? ` · ${discuss}` : ""}</div>`;
 }
 
 // The period and nothing of the search, for "Clear search".
@@ -188,7 +191,7 @@ export function highlight(text, q) {
 }
 
 // A search result: one entry open at a time, the others a one-line summary (#334, #336).
-function searchHtml(data, write) {
+function searchHtml(data, write, talk) {
   const q = data.query;
   const entries = [
     ...data.notes.map((n) => ({ date: n.start_date, kind: "note", item: n })),
@@ -203,7 +206,8 @@ function searchHtml(data, write) {
       const tags = item.tags.map((tag) => tagChip(tag, tagName(tag))).join(" ");
       const remove = write ? ` · <button class="linkish" type="button" data-delete-note="${esc(item.id)}">${esc(t("Delete"))}</button>` : "";
       const activity = item.activity_id ? noteActivityHtml(item) : "";
-      body = `${tags} ${highlight(item.text, q)}<div class="sub">${esc(sourceName(item.source))}${remove}</div>${activity}`;
+      const discuss = diaryTalkButtonHtml(item, talk);
+      body = `${tags} ${highlight(item.text, q)}<div class="sub">${esc(sourceName(item.source))}${remove}${discuss ? ` · ${discuss}` : ""}</div>${activity}`;
     } else {
       const scores = Object.entries(CHECKIN_LABELS)
         .filter(([k]) => item[k] !== null && item[k] !== undefined)
@@ -226,8 +230,8 @@ function oneLine(text, q, width = 120) {
   return `${at ? "…" : ""}${flat.slice(at, at + width)}${at + width < flat.length ? "…" : ""}`;
 }
 
-function historyHtml(data, write) {
-  if (data.query) return searchHtml(data, write);
+function historyHtml(data, write, talk) {
+  if (data.query) return searchHtml(data, write, talk);
   const events = data.events || [];
   const byGroup = Object.fromEntries(events.map((e) => [e.group_id, e]));
   // A Garmin and a Strava note about the same merged activity (e.g. its feel and its
@@ -253,7 +257,7 @@ function historyHtml(data, write) {
       const day = `<span class="when">${esc(shortDate(date))}</span>`;
       if (kind === "event") {
         const bits = [item.distance_m ? km(item.distance_m) : null, item.moving_s ? hoursMinutes(item.moving_s) : null].filter(Boolean);
-        const own = (notes || []).map((n) => `<li>${noteBody(n, write)}</li>`).join("");
+        const own = (notes || []).map((n) => `<li>${noteBody(n, write, talk)}</li>`).join("");
         return `<li>${day}<div><span class="chip">${t("workout")}</span> <a href="#/activity/${encodeURIComponent(item.group_id)}">${esc(item.name || sportName(item.sport))}</a>${bits.length ? ` · ${esc(bits.join(" · "))}` : ""}${own ? `<ul class="diary-event-notes">${own}</ul>` : ""}</div></li>`;
       }
       if (kind === "checkin") {
@@ -272,7 +276,7 @@ function historyHtml(data, write) {
       // edge case at the edge of the period): keep its own link back in that case.
       // It says which workout (date, sport, name) and links to it.
       const activity = item.activity_id && !byGroup[item.activity_id] ? noteActivityHtml(item) : "";
-      return `<li>${day}${range ? `<span class="when">${range}</span>` : ""}<div>${noteBody(item, write)}${activity}</div></li>`;
+      return `<li>${day}${range ? `<span class="when">${range}</span>` : ""}<div>${noteBody(item, write, talk)}${activity}</div></li>`;
     })
     .join("")}</ul>`;
 }

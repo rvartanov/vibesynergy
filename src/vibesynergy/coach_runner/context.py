@@ -321,6 +321,35 @@ def _week(rt, day, cache):
     return found
 
 
+def _diary(rt, day, cache):
+    """The diary note the athlete wants to talk about (``note``, when one is chosen) and the
+    other notes of the last two weeks, oldest first (#382)."""
+    from vibesynergy.query import journal
+
+    def row(n: dict[str, Any]) -> dict[str, Any]:
+        out = {
+            "id": n["id"],
+            "from": n["start_date"],
+            "to": n["end_date"],
+            "tags": n["tags"],
+            "text": _short(n["text"]),
+        }
+        if n.get("activity"):
+            out["activity"] = n["activity"]
+        return out
+
+    chosen = cache.get("note_id")
+    out: dict[str, Any] = {}
+    if chosen:
+        try:
+            out["note"] = row(journal.get_note(rt.engine, chosen))
+        except ValueError:
+            out["note"] = None
+    found = journal.notes(rt.engine, Window(day - timedelta(days=14), day))
+    out["recent"] = [row(n) for n in found if n["id"] != chosen]
+    return out
+
+
 def _weather(rt, day, cache):
     from vibesynergy.query import activity_weather
 
@@ -1138,6 +1167,13 @@ BLOCKS: dict[str, Block] = {
         Block("plan_horizon", "Plan: de horizon", 10000, _plan_horizon, version=3),
         Block("plan_next_week", "Plan volgende week", 2500, _plan_next_week),
         Block("week", "Deze week", 6000, _week, version=2),
+        Block(
+            "diary",
+            "Dagboek: de gekozen notitie (note) en de andere notities van de laatste twee weken "
+            "(recent), met datums en labels",
+            4000,
+            _diary,
+        ),
         Block("weather", "Weer", 2000, _weather),
         Block("replies", "Antwoorden op eerdere rapporten", 3000, _replies, version=2),
         Block("recent_reports", "Recente rapporten", 3000, _recent_reports),
