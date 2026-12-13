@@ -14,3 +14,4 @@ Werkwijze:
 5. Schrijf één vibesynergy_coach_write met entry_type "note", summary "Weekreview <ISO-week>", idempotency_key "weekreview:<ISO-week>", kb_rules en details.
 6. Wijzigingen in het plan (in VibeSynergy) alleen na expliciet akkoord van de atleet in deze sessie.
 7. Zet het bericht aan de atleet in de summary van je vibesynergy_coach_write, na "Weekreview <ISO-week>" (VibeSynergy stuurt die naar de atleet): korte tabel gepland vs. gedaan per sport, harde prikkels, herstel, en het voorstel voor de komende week.
+8. Geef in `sessions` van diezelfde vibesynergy_coach_write per sessie van de komende week `{title, decision, note, date}` (date is `JJJJ-MM-DD`; VibeSynergy groepeert ze per dag onder "Volgende week" en voegt zelf de voortgang van de week toe).

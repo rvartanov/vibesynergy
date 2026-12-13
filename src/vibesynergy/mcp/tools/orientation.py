@@ -1437,8 +1437,9 @@ def register(kit: ToolKit) -> None:
         refused. Not needed for the first version of a day or for a second opinion.
 
         sessions (morning, evening, weekly): your verdict per planned session, shown as a
-        status with one symbol and colour each: [{title, decision, note}], decision one of
-        keep, adjust, skip, done, missed, proposal; note at most one short line.
+        status with one symbol and colour each: [{title, decision, note, date}], decision one of
+        keep, adjust, skip, done, missed, proposal; note at most one short line; date
+        (YYYY-MM-DD, optional) is the day of a session in a weekly entry.
 
         predictions are optional forecasts scored later from daily values. kb_rules stores
         knowledge-rule ids on the entry. Both can be omitted.

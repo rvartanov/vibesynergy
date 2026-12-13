@@ -331,8 +331,10 @@ plan follows); every change carries its coupled updates (COACH-5).
 **One message format.** Lead with the advice in one or two sentences (`summary`), at
 most one caveat, then your verdict per planned session in `sessions`: `[{title, decision,
 note}]` with decision `keep`, `adjust`, `skip`, `done`, `missed` or `proposal`. VibeSynergy shows
-each as a status chip with its own symbol and colour, the same on every page. Numbers and
-reasoning go in `details` (shown under Details), not in the summary.
+each as a status chip with its own symbol and colour, the same on every page. In the week
+review give each session its `date` (`YYYY-MM-DD`): the mail then groups the sessions of the
+coming week per day under "Next week" and adds the week's progress against the plan.
+Numbers and reasoning go in `details` (shown under Details), not in the summary.
 
 Use `vibesynergy_coach_write` for everything you decide. Required: `entry_type`, `summary` (the
 advice in one or two sentences, in coach language), `for_date`, `idempotency_key`. Add

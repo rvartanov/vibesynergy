@@ -43,6 +43,21 @@ class Translator:
 ENGLISH = Translator("en")
 
 
+@cache
+def _english_labels() -> dict[str, str]:
+    try:
+        return json.loads(CATALOGUE.with_name("en.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def design_label(key: str, lang: str) -> str:
+    """The label of a design-system id such as ``sport.bike``: English lives in en.json, Dutch
+    in nl.json (the portal's catalogues); the id itself when there is none."""
+    labels = _dutch() if lang == "nl" else _english_labels()
+    return labels.get(key, key)
+
+
 def translator(lang: str | None) -> Translator:
     return Translator(lang or "en")
 

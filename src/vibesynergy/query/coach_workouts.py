@@ -262,11 +262,12 @@ SESSION_DECISIONS = ("keep", "adjust", "skip", "done", "missed", "proposal")
 
 
 def clean_sessions(sessions: list) -> list[dict[str, str]]:
-    """[{title, decision, note?}] with a known decision; at most 12, short texts."""
+    """[{title, decision, note?, date?}] with a known decision; at most 12, short texts. ``date``
+    (YYYY-MM-DD) says which day a session of a week review is on (#587)."""
     out = []
     for item in sessions[:12]:
         if not isinstance(item, dict):
-            raise ValueError("each session is {title, decision, note}")
+            raise ValueError("each session is {title, decision, note, date}")
         title = str(item.get("title") or "").strip()[:120]
         decision = str(item.get("decision") or "").strip()
         if not title or decision not in SESSION_DECISIONS:
@@ -275,6 +276,12 @@ def clean_sessions(sessions: list) -> list[dict[str, str]]:
         note = str(item.get("note") or "").strip()[:200]
         if note:
             row["note"] = note
+        day = str(item.get("date") or "").strip()
+        if day:
+            try:
+                row["date"] = date.fromisoformat(day).isoformat()
+            except ValueError:
+                raise ValueError("a session's date is YYYY-MM-DD") from None
         out.append(row)
     return out
 

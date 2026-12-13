@@ -28,7 +28,7 @@ and goes out when the window opens.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy import alerts, i18n
@@ -129,9 +129,84 @@ def test_line(rt, entry: dict[str, Any], tr) -> str:
     return tr("VibeSynergy made no threshold proposal from this test: {why}.", why="; ".join(why))
 
 
-def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = "") -> str:
+def week_parts(rt, job: str, entry: dict[str, Any], day: date) -> dict[str, Any] | None:
+    """What a report that is not a day's advice adds to its mail (#587): the period its
+    sessions are about and, for the week review, the week's progress from the same query as
+    the portal's week view (``query.week_progress``). ``None`` for a daily advice, whose
+    sessions are today's. A failing progress query leaves the chart out, never the mail."""
+    from vibesynergy.query import daily_advice
+
+    if job in daily_advice.ADVICE_JOBS:
+        return None
+    if job != "weekly":
+        return {"period": {"which": "sessions"}, "progress": None}
+    written = entry.get("for_date")
+    base = written if isinstance(written, date) else day
+    monday = base - timedelta(days=base.weekday())
+    dated = []
+    for item in (entry.get("meta") or {}).get("sessions") or []:
+        try:
+            dated.append(date.fromisoformat(str((item or {}).get("date"))))
+        except ValueError:
+            continue
+    # The week review plans the week ahead; sessions dated in the week reviewed are that week's.
+    first = min(dated) if dated else monday + timedelta(days=7)
+    start = first - timedelta(days=first.weekday())
+    period = {
+        "which": "this" if start == monday else "next",
+        "start": start.isoformat(),
+        "end": (start + timedelta(days=6)).isoformat(),
+    }
+    progress = None
+    try:
+        from vibesynergy.query import week_progress
+
+        found = week_progress.week_progress(
+            rt.engine, monday, base, raw=getattr(rt, "raw", None), include_calendar=False
+        )
+        progress = {
+            "start": found["start"],
+            "end": found["end"],
+            "has_plan": found["has_plan"],
+            "sports": found["sports"],
+            "totals": found["totals"],
+        }
+    except Exception:
+        log.exception("the week progress for coach report %s failed", entry.get("id"))
+    return {"period": period, "progress": progress}
+
+
+def week_lines(week: dict[str, Any] | None, entry: dict[str, Any], tr) -> list[str]:
+    """The plain-text part of the week parts: the progress, then the sessions per day."""
+    from vibesynergy import mail_html
+
+    if not week:
+        return []
+    out = mail_html.progress_lines(week.get("progress"), tr)
+    sessions = (entry.get("meta") or {}).get("sessions") or []
+    lines = mail_html.day_lines(
+        [s for s in sessions if isinstance(s, dict)],
+        tr,
+        lambda s: next(iter(alerts._session_lines([s], tr)), ""),
+    )
+    lines = [line for line in lines if line]
+    if lines:
+        title, span = mail_html._period_title(week["period"], tr)
+        out += ["", f"{title}{f' ({span})' if span else ''}", *lines]
+    return out
+
+
+def body(
+    rt,
+    entry: dict[str, Any],
+    view: dict[str, Any] | None = None,
+    extra: str = "",
+    week: dict[str, Any] | None = None,
+) -> str:
     tr = i18n.translator(language(rt.settings))
     text = (entry.get("text") or "").strip()
+    if lines := week_lines(week, entry, tr):
+        text = f"{text}\n\n" + "\n".join(lines)
     if extra:
         text = f"{text}\n\n{extra}"
     if lines := _verdict_lines(view):
@@ -142,7 +217,12 @@ def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: s
 
 
 def html(
-    rt, title: str, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = ""
+    rt,
+    title: str,
+    entry: dict[str, Any],
+    view: dict[str, Any] | None = None,
+    extra: str = "",
+    week: dict[str, Any] | None = None,
 ) -> str:
     """The same layout as the morning mail: the note, a chip per session and a button
     to the report. The coach's details (evidence, rule ids, figures) stay out of the mail:
@@ -166,6 +246,7 @@ def html(
             "text": f"{text}\n\n{extra}" if extra else text,
             "sessions": meta.get("sessions") or [],
             "verdict": verdict,
+            **({"period": week["period"], "progress": week["progress"]} if week else {}),
         },
     }
     tr = i18n.translator(language(rt.settings))
@@ -293,12 +374,13 @@ def send(
             extra = test_line(rt, entry, tr)
         except Exception:  # the line never stops the report
             log.exception("the test line for coach report %s failed", entry["id"])
+    week = week_parts(rt, job, entry, day)
     return alerts.deliver(
         rt,
         title,
-        body(rt, entry, view, extra),
+        body(rt, entry, view, extra, week),
         only=["email"],
-        html=html(rt, title, entry, view, extra),
+        html=html(rt, title, entry, view, extra, week),
     )
 
 

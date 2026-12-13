@@ -1258,6 +1258,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   choose one for a task (the screen suggests one that fits the task's recommendation), the
   page says "Choose a model" and that task skips with one plain line; an install that
   already ran keeps the model it ran on.
+  The week review mail leads with the advice, then shows the week's progress against the plan
+  per sport (the same figures as the week view, as bars in plain mail HTML with a text
+  version) and the coming week's sessions per day with weekday and date (#587).
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;
   the page stays underneath. The AI coach knows the page you write from, today's advice
