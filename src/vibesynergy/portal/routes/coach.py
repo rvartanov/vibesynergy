@@ -62,6 +62,31 @@ def register(kit: PortalKit) -> None:
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
+    @router.post("/coach/setup")
+    def coach_setup_propose(request: dict[str, Any]) -> dict[str, Any]:
+        """The AI coach's proposal for the coach's setup from one sentence (#463): a diff of
+        profile, humour, strictness, detail, language and task switches with the change in
+        cost. Nothing is changed; the answer says why when there is none (``off``, ``budget``
+        or ``failed``)."""
+        from vibesynergy.coach_runner import coach_setup
+
+        return envelope(coach_setup.propose(rt, request.get("text")))
+
+    @router.post("/coach/setup/apply")
+    def coach_setup_apply(request: dict[str, Any]) -> Any:
+        """Apply the lines of a proposal the athlete accepted, or undo some of them (the same
+        lines with their old values). Money, keys and safety are refused."""
+        from vibesynergy.query import coach_setup
+
+        try:
+            return envelope(
+                coach_setup.apply(rt, request.get("lines") or [], undo=bool(request.get("undo")))
+            )
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "profile_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
     @router.put("/coach/profile/custom")
     def coach_profile_custom(request: dict[str, Any]) -> Any:
         """Save the athlete's own text of a profile; an empty text resets it."""

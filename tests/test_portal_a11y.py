@@ -1386,8 +1386,8 @@ def _tasks(browser, base: str, seeded: dict, findings: list[dict]) -> None:
             covered = _obscured(page, steps=12)
             if covered:
                 findings.append({"where": "activity focus obscured", "controls": covered})
-    _open(page, base, "#/coach/memory")
-    if not tab_until(page, "() => document.activeElement?.name === 'detail'"):
+    _open(page, base, "#/coach/settings?open=coach")
+    if not tab_until(page, "() => document.activeElement?.name === 'detail'", steps=80):
         findings.append({"where": "coach setting", "missing": "feedback style control"})
     else:
         page.keyboard.press("ArrowDown")
@@ -1703,9 +1703,10 @@ def _coach_tabs(browser, base: str, findings: list[dict]) -> None:
 
 
 def _coach_settings_axe(page, base: str, findings: list[dict]) -> None:
-    """axe on Coach → Settings, which has no card for outgoing coach links any more (#182)."""
+    """axe on Settings → AI coach, which has no card for outgoing coach links any more (#182)."""
     _open(page, base, "#/coach/settings")
-    page.locator("#coach-runner-title").wait_for(timeout=8000)
+    # Every row has drawn: the last runner part is the one of Advanced.
+    page.locator("[data-body=advanced-runner] h3").first.wait_for(state="attached", timeout=8000)
     violations = run_axe(page)
     if violations:
         findings.append({"where": "nl light coach settings", "axe": violations})

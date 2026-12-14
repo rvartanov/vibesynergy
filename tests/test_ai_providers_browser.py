@@ -92,12 +92,14 @@ def test_task_rows_at_phone_width(runtime):
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
-            # Providers are on Settings → AI coach → Settings; the tasks on its Tasks page.
-            page.goto(base + "/#/coach/settings")
-            page.locator("[data-unchosen]").wait_for()
+            # Providers are under Settings → AI coach → Limits and provider; the tasks in its Tasks
+            # row (the old Tasks address opens it).
+            page.goto(base + "/#/coach/settings?open=limits")
+            page.locator("details[name=coach-providers]").first.wait_for()
             names = page.locator("details[name=coach-providers] > summary strong").all_inner_texts()
             assert names == NAMES
             page.goto(base + "/#/coach/tasks")
+            page.locator("[data-unchosen]").wait_for()
             page.locator("[data-task-card=morning]").wait_for()
             assert not page.locator("[data-level]").count()
             assert not page.locator("datalist").count()

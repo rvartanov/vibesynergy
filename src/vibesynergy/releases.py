@@ -1753,6 +1753,14 @@ ITEMS: tuple[Item, ...] = (
         "Quick add now starts with one line: say what you did or plan, and your AI coach "
         "fills in a card to check and save. The plain buttons stay below it.",
     ),
+    Item(
+        "463-coach-settings",
+        "you",
+        "Settings → AI coach is one page. Say in a sentence how you want your AI coach and it "
+        "shows what would change, with the cost; one tap applies it, and each change has its "
+        "own Undo. Your AI coach, Tasks, Limits and provider and Advanced are closed rows with a "
+        "one-line summary. Your notes stay under Coach → Memory.",
+    ),
 )
 
 VERSION = RELEASES[0].version

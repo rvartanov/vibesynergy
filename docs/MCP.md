@@ -381,7 +381,7 @@ favicon of the connector's site instead, is up to the app.
   `vibesynergy_kb_upsert` refuses it with the list, and a grounded or editorial proposal
   waits for the athlete (`grounds.reason` / `editorial.reason` `plan_audit`; the result is
   in `editorial.plan_audit` and in `meta.warnings`). The athlete's own approval and edits are
-  not checked. The athlete can also edit articles and rules directly (Knowledge base for your own articles, Coach → Coach prompts for the coach's texts); those versions have author `user` and show in Coach → Log with a diff and
+  not checked. The athlete can also edit articles and rules directly (Knowledge base for your own articles, Settings → AI coach → Advanced for the coach's texts); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists

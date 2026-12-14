@@ -1,12 +1,12 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
-// and the tabs Coach prompts, Memory, Log and Settings.
+// and the tabs Conversations, Memory and Log; the coach's settings are Settings → AI coach.
 import { summarySpan } from "../accordion.js";
-import { ApiError, get, post } from "../api.js";
+import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
-import { coachMemory, coachSettings } from "../coach_settings.js";
+import { coachMemory } from "../coach_settings.js";
 import { coachHeadHtml, coachShell } from "../coach_tabs.js";
-import { coachRunnerSettings } from "../coach_runner_settings.js";
+import { coachSettingsPage } from "../coach_setup.js";
 import { bindReplies, repliesHtml } from "../coach_replies.js";
 import { bindChangeEntries, changeEntryHtml } from "../change_entry.js";
 import {
@@ -54,7 +54,7 @@ const STYLE_LABELS = {
   tone: { direct: N("Direct"), supportive: N("Supportive") },
 };
 
-// What the coach reads about you, read-only here; it changes on the Settings tab.
+// What the coach reads about you, read-only here; the notes change under Memory, the style under Settings.
 async function profile(el, stale) {
   const { data } = await get("coach", {}, { timeoutMs: COACH_TIMEOUT_MS });
   if (stale() || !el.isConnected) return;
@@ -68,29 +68,7 @@ async function profile(el, stale) {
   el.innerHTML = `${style ? `<p>${esc(style)}</p>` : ""}
     ${p.instructions ? `<h3>${t("Notes for your AI coach")}</h3><p class="coach-notes">${esc(p.instructions)}</p>` : ""}
     ${remembered.length ? `<h3>${t("What to remember")}</h3><ul>${remembered.map((entry) => `<li>${esc(entry.text)}</li>`).join("")}</ul>` : ""}
-    <p><a href="#/coach/memory">${t("Change this under Memory")}</a></p>`;
-}
-
-// Settings tab, everything about the coach in one place: its own settings and running the
-// coach on the API (/#133).
-async function fillSettings(el, stale) {
-  el.innerHTML = `<div data-coach-settings><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>
-    <section class="card" data-coach-runner aria-labelledby="coach-runner-title"><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
-  const settingsEl = el.querySelector("[data-coach-settings]");
-  const runnerEl = el.querySelector("[data-coach-runner]");
-  // A part that fails says so in its own place and logs the cause; a server message is shown
-  // instead of the generic text, so a failure is never silent.
-  const failed = (target, error) => {
-    console.error("Coach settings part failed to load", error);
-    if (!stale() && target.isConnected) {
-      const text = error instanceof ApiError && error.message ? error.message : t("This part could not load right now.");
-      target.innerHTML = `<div class="notice error" role="alert"><p>${esc(text)}</p></div>`;
-    }
-  };
-  await Promise.all([
-    coachSettings(settingsEl, stale).catch((error) => failed(settingsEl, error)),
-    coachRunnerSettings(runnerEl, stale).catch((error) => failed(runnerEl, error)),
-  ]);
+    <p><a href="#/coach/memory">${t("Change your notes under Memory")}</a> · <a href="#/coach/settings?open=coach">${t("Change style and language under Settings")}</a></p>`;
 }
 
 // One report with its replies: where the report mail links to.
@@ -161,12 +139,13 @@ const SUBPAGES = {
   chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>
     renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
-  // Settings → AI coach → Tasks: every task with its switch, when, model and cost (one place
-  // with the model choice). A shared view has no settings: the plain list.
+  // The tasks are a row of Settings → AI coach (#463; the old address redirects there). A
+  // shared view has no settings: the plain list.
   tasks: (view, { stale, share }) =>
-    renderSection(view, stale, "tasks", share ? t("What your AI coach does, when, and when it last did it.") : t("What your AI coach does, when, on which model and what it costs."),
-      share ? fillTasks : (el, isStale) => coachRunnerSettings(el, isStale, "tasks"), undefined, share),
-  settings: (view, { stale }) => renderSection(view, stale, "settings", "", fillSettings),
+    share ? renderSection(view, stale, "tasks", t("What your AI coach does, when, and when it last did it."), fillTasks, undefined, share) : render(view, { stale }),
+  // Settings → AI coach: one page, the sentence box and four rows (#463).
+  settings: (view, { stale, query }) =>
+    renderSection(view, stale, "settings", "", (el, isStale) => coachSettingsPage(el, isStale, { open: query?.get("open") || "" })),
   report: (view, { args, stale }) =>
     args[0] ? renderSection(view, stale, "", "", fillReport(args[0]), t("Report")) : render(view, { stale }),
 };
