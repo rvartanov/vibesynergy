@@ -5,7 +5,11 @@ One feed: the whole season of the current plan, generated on request (RFC 5545):
 - every planned session as an all-day event on its day: its name as the title, and in the
   description the sport, the planned duration, the full workout text and, beyond the plan
   horizon, that it is planned but can still change;
-- every race and event as an all-day event (an event over several days spans them);
+- every race and event as an all-day event (an event over several days spans them); an
+  event that links a planned session (a RunSynergy training with its workout, ``workout_id``)
+  is that session, with the event's name and start time in its description, and a coaching
+  event on a day whose plan has its own "Training geven" session is that session too, so a
+  training is never in the calendar twice;
 - the week notes, as an all-day event on the week's Monday.
 
 Dates are ``VALUE=DATE`` (floating, no time of day, so no ``VTIMEZONE``): a session has a
@@ -235,6 +239,37 @@ def _weeks(engine: Engine, plan_id: str, start: date) -> list[dict[str, Any]]:
         ]
 
 
+def _absorbed(
+    events: list[dict[str, Any]], sessions: list[dict[str, Any]], is_coached: Any
+) -> dict[str, list[dict[str, Any]]]:
+    """Per planned session id, the events that are the same moment: the events that link it
+    (``workout_id``), and a coaching event on a day without a link whose plan has a "Training
+    geven" session of its own. The feed shows these once, as the session."""
+    by_id = {str(s["id"]): s for s in sessions}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for e in events:
+        hit = by_id.get(str(e.get("workout_id") or ""))
+        if hit is not None:
+            out.setdefault(str(hit["id"]), []).append(e)
+    claimed = set(out)
+    for e in events:
+        if e.get("event_kind") != "coaching_session" or e.get("workout_id"):
+            continue
+        for s in sessions:
+            if s["date"] == e["date"] and str(s["id"]) not in claimed and is_coached(s):
+                out.setdefault(str(s["id"]), []).append(e)
+                claimed.add(str(s["id"]))
+                break
+    return out
+
+
+def _training_line(event: dict[str, Any]) -> str:
+    """The event's name and start time, for the description of the session that stands for it."""
+    at = event.get("event_start")
+    name = str(event.get("title") or "").strip()
+    return f"{name} ({at})" if name and at else name or str(at or "")
+
+
 def render(
     engine: Engine,
     today: date,
@@ -247,6 +282,7 @@ def render(
     """The feed as one ``VCALENDAR``: the plan's sessions from four weeks ago to the end of
     the season, the races and events, and the week notes. ``portal`` is the app's own
     address (``hosts.canonical_url``) for a link to the day; ``tr`` the athlete's language."""
+    from vibesynergy.query import group_training
     from vibesynergy.query.plan import family, plan_core_family
 
     stamp = _stamp(now or utc_now())
@@ -264,8 +300,11 @@ def render(
     ]
     plan_id = plan_model.current_plan_id(engine)
     base = (portal or "").rstrip("/")
+    sessions = _sessions(engine, plan_id, start) if plan_id else []
+    events = races.event_rows(engine, start, today=today)
+    absorbed = _absorbed(events, sessions, group_training.is_coached)
     if plan_id:
-        for s in _sessions(engine, plan_id, start):
+        for s in sessions:
             sport = "core" if plan_core_family(s.get("slot")) else family(s.get("sport")) or ""
             facts = []
             if sport in SPORTS:
@@ -275,6 +314,8 @@ def render(
             if s["date"] > horizon_end:
                 facts.append(tr("Planned, can still change."))
             text = plan_model.session_text(s).strip()
+            for e in absorbed.get(str(s["id"]), []):
+                facts.append(_training_line(e))
             description = "\n".join(facts) + (f"\n\n{text}" if text else "")
             lines += _event(
                 ident=uid("session", str(s["id"])),
@@ -312,7 +353,10 @@ def render(
             stamp=stamp,
             categories=tr("Race"),
         )
-    for e in races.event_rows(engine, start, today=today):
+    taken = {id(e) for found in absorbed.values() for e in found}
+    for e in events:
+        if id(e) in taken:
+            continue
         end = date.fromisoformat(e["extra"]["end"])
         kind = e.get("event_kind") or "other"
         lines += _event(

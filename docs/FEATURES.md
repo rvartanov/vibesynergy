@@ -158,8 +158,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Calendar subscription (iCal feed)** (#132): a secret link (Settings → Publishing and
   sync) for Apple Calendar, Google Calendar, Outlook and others: every planned session of
   the season with its name, sport, planned duration and the full workout text, "can still
-  change" beyond the plan horizon, the races and events as all-day events and the week
-  notes. Make a new link (the old one stops at once) or stop it. Needs the public address.
+  change" beyond the plan horizon, the races and events as all-day events (a training that
+  is also a planned session, such as a RunSynergy training with its workout, only once, as
+  the session) and the week notes. Make a new link (the old one stops at once) or stop it. Needs the public address.
 - **Files**: FIT, GPX and TCX, by upload, by a drop folder or by import
   (`vibesynergy import files <folder>`).
 - **One activity per session** across all sources (Garmin, Strava, files, trainer apps such as
