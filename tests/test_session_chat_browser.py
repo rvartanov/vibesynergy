@@ -95,8 +95,9 @@ def _open_sheet(page, base, session):
     opener = page.locator(f"#view [data-item-open='plan:{ident}']")
     opener.wait_for(state="attached", timeout=10000)
     # Overview keeps past days collapsed; expose that day's row before tapping it.
+    # The calendar's week has no folded days; the tile on Today folds past ones.
     day_row = page.locator(f".wv-day[data-day='{day.isoformat()}'] > details")
-    if day_row.get_attribute("open") is None:
+    if day_row.count() and day_row.get_attribute("open") is None:
         day_row.locator(":scope > summary").click()
     opener.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
     opener.tap()

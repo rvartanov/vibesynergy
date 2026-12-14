@@ -56,16 +56,29 @@ test("the conclusion has a status in a few words and the figures after it", () =
   assert.deepEqual(conclusionParts({ has_plan: false }), { headline: "", detail: "" });
 });
 
-test("on a phone the days come before plan against done, in one closed row", () => {
+test("in the calendar plan against done is one closed row on top; the Overview folds no day", () => {
   const html = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true });
-  assert.ok(html.indexOf("wv-days") < html.indexOf("data-wv-more"));
+  assert.ok(html.indexOf("data-wv-more") < html.indexOf('class="plain wv-days"'));
   assert.ok(html.indexOf("data-wv-more") < html.indexOf("data-bars="));
   assert.doesNotMatch(html, /data-wv-more[^>]* open/);
   assert.doesNotMatch(html, /wv-detail"/); // the figures moved into the closed row
+  // The grid keeps its days in folds (today open); the Overview is a list read at a glance:
+  // every day a block, none folded.
+  assert.match(html, /<details name="wv-day/);
+  const list = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, list: true });
+  assert.doesNotMatch(list.slice(list.indexOf('class="plain wv-days"')), /<details name="wv-day/);
+  assert.match(list, /class="wv-day is-flat/);
+  // A wide screen keeps the figures in the sentence on top; the bars sit in the closed row.
   const wide = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, wide: true });
-  assert.doesNotMatch(wide, /data-wv-more/);
+  assert.ok(wide.indexOf("data-wv-more") < wide.indexOf('class="plain wv-days"'));
+  assert.match(wide, /wv-detail"/);
+  assert.match(wide, /href="#\/planning\/progress"/);
+  const shared = weekViewHtml(week, { today: "2026-12-10", phone: true, wide: true });
+  assert.doesNotMatch(shared, /#\/planning\/progress/);
+  // The tile on Today keeps its folded days and has no closed row.
   const compact = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, compact: true });
   assert.doesNotMatch(compact, /data-wv-more/);
+  assert.match(compact, /<details name="wv-day/);
 });
 
 test("one row per sport with a plan; behind is hatched, has a triangle and a name", () => {

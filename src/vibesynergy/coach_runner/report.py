@@ -28,7 +28,7 @@ and goes out when the window opens.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy import alerts, i18n
@@ -142,7 +142,13 @@ def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: s
 
 
 def html(
-    rt, title: str, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = ""
+    rt,
+    title: str,
+    entry: dict[str, Any],
+    view: dict[str, Any] | None = None,
+    extra: str = "",
+    *,
+    job: str | None = None,
 ) -> str:
     """The same layout as the morning mail: the note, a chip per session and a button
     to the report. The coach's details (evidence, rule ids, figures) stay out of the mail:
@@ -169,8 +175,30 @@ def html(
         },
     }
     tr = i18n.translator(language(rt.settings))
+    if job == "weekly":
+        # The week review (#13-12): the sessions it lists are the coming week's, and the
+        # week it looks back on gets the week view's bars (plan against done per sport).
+        record["rich"]["sessions_title"] = tr("Coming week")
+        record["rich"]["progress"] = _week_progress(rt, entry)
+        record["rich"]["progress_title"] = tr("This week")
     link = alerts.portal_url(rt, f"#/coach/report/{entry['id']}")
     return mail_html.render([record], tr, title=title, link=link)
+
+
+def _week_progress(rt, entry: dict[str, Any]) -> dict[str, Any] | None:
+    """The reviewed week (the one ``for_date`` falls in), judged as a whole week."""
+    from vibesynergy.query import week_progress
+
+    try:
+        day = entry.get("for_date")
+        day = day if isinstance(day, date) else date.fromisoformat(str(day)[:10])
+        monday = day - timedelta(days=day.weekday())
+        return week_progress.week_progress(
+            rt.engine, monday, monday + timedelta(days=7), raw=getattr(rt, "raw", None)
+        )
+    except Exception:
+        log.warning("week review mail: no week progress for entry %s", entry.get("id"))
+        return None
 
 
 def stored(rt, entry_id: Any) -> dict[str, Any] | None:
@@ -280,7 +308,7 @@ def send(
             short=view["push"]["body"] if view else clip(excerpt(entry), SHORT_LIMIT),
             notice=view["notice"] if view else None,
             body=body(rt, entry, view),
-            html=html(rt, title, entry, view),
+            html=html(rt, title, entry, view, job=job),
             link=report_link(entry["id"]),
             quiet=quiet,
             state=view["state"] if view else None,
@@ -298,7 +326,7 @@ def send(
         title,
         body(rt, entry, view, extra),
         only=["email"],
-        html=html(rt, title, entry, view, extra),
+        html=html(rt, title, entry, view, extra, job=job),
     )
 
 

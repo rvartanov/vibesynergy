@@ -15,6 +15,12 @@ pytestmark = pytest.mark.integration
 
 
 def _clean(page, width: int) -> None:
+    # Keyboard focus may scroll the page a little; axe then counts the footer line's "Refresh
+    # now" (44 px high) as covered by the sticky header. Check it where it is drawn, on top,
+    # and check its own size separately.
+    page.evaluate("window.scrollTo(0, 0)")
+    box = page.locator("[data-page-refresh-now]").bounding_box()
+    assert box and box["height"] >= 24 and box["width"] >= 24, box
     violations = run_axe(page)
     assert not violations, json.dumps(violations, indent=2)
     wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")

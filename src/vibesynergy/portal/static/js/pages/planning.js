@@ -5,13 +5,13 @@
 // the form: the open drafts, closed rows for the latest plan revisions with Undo and Comment,
 // and the downloads. The former Week tab (#/planning) is gone (#424): its address opens the
 // calendar's week view, where the week's text now sits on top; plan against done is
-// Training → Form → Plan against done (#/zones/plan). The former Season page (#/planning/season) is
+// Plan → Progress (#/planning/progress; the former #/zones/plan leads there). The former Season page (#/planning/season) is
 // gone too: its address leads to Events, or with ?revision= to that revision on Build a plan.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
 import { summarySpan } from "../accordion.js";
 import { get, post, url } from "../api.js";
-import { esc } from "../format.js";
+import { addDays, esc, userDate } from "../format.js";
 import { language, t } from "../i18n.js";
 
 // A running plan revision (#267): its progress under the tabs (the header's line announces).
@@ -30,8 +30,60 @@ export async function render(view, ctx) {
   const { args = [] } = ctx;
   if (args[0] === "builder") return renderBuilder(view, ctx);
   if (args[0] === "events") return renderEvents(view, ctx);
+  if (args[0] === "progress") return renderProgress(view, ctx);
   if (args[0] === "season") return seasonMoved(ctx);
   return weekMoved(ctx);
+}
+
+// Plan → Progress (#/planning/progress): plan against done as a card per week (this week and
+// the three before it, the calendar's bars with the conclusion and a link to the week), then
+// the chart per week and phase (plan_done.js). It was Training → Form → Plan against done
+// (#424); the calendar keeps the bars only in a closed row at the bottom of a week.
+const PROGRESS_WEEKS = 4;
+
+async function renderProgress(view, ctx) {
+  const { meta, stale } = ctx;
+  document.title = `${t("Progress")} · ${t("Plan")} · VibeSynergy`;
+  const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
+  const share = meta?.data?.share;
+  const calendar = !share || (share.pages || []).includes("schedule");
+  const [{ mondayOf, conclusionText }, { planBarsHtml }, { planDoneChart, planDoneHtml }] = await Promise.all([
+    import("../week_view.js"),
+    import("../plan_bars.js"),
+    import("../plan_done.js"),
+  ]);
+  if (stale()) return;
+  const first = mondayOf(today);
+  // The week cards read the calendar's data: a link without the calendar shows the chart only.
+  const weeks = calendar ? Array.from({ length: PROGRESS_WEEKS }, (_, i) => addDays(first, -7 * i)) : [];
+  const name = (start, i) => (i === 0 ? t("This week") : i === 1 ? t("Last week") : t("Week of {date}", { date: userDate(start) }));
+  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Progress"))}</h1><p class="sub">${esc(t("Plan against done per week, and how every week went."))}</p></div></div>
+    ${revisionSlot(ctx)}
+    <div class="progress-weeks">${weeks.map((start, i) => `<section class="card progress-week" aria-labelledby="progress-${start}" data-progress-week="${start}">
+      <h2 id="progress-${start}">${esc(name(start, i))}${i < 2 ? ` <span class="sub">${esc(t("Week of {date}", { date: userDate(start) }))}</span>` : ""}</h2>
+      <div data-progress-bars><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div></section>`).join("")}</div>
+    <h2 class="progress-all">${esc(t("Per week"))}</h2>
+    <div data-plan-done-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  mountRevisionSlot(view);
+  const [reply, ...progress] = await Promise.all([
+    get("planning").then((r) => r.data, () => null),
+    ...weeks.map((start) => get("schedule/progress", { week: start }).then((r) => r.data, () => null)),
+  ]);
+  if (stale()) return;
+  weeks.forEach((start, i) => {
+    const slot = view.querySelector(`[data-progress-week="${start}"] [data-progress-bars]`);
+    const bars = planBarsHtml(progress[i], { key: i === 0, label: t("Plan against done, week of {date}", { date: userDate(start) }) });
+    const line = bars ? conclusionText(progress[i]) : "";
+    const open = calendar ? `<p class="sub"><a href="#/schedule?view=week&date=${start}">${esc(t("Open the week in the calendar"))}</a></p>` : "";
+    slot.innerHTML = bars ? `${line ? `<p class="wv-conclusion">${esc(line)}</p>` : ""}${bars}${open}` : `<p class="sub">${esc(t("No plan for this week."))}</p>${open}`;
+  });
+  const body = view.querySelector("[data-plan-done-body]");
+  if (!reply) {
+    body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;
+    return;
+  }
+  body.innerHTML = planDoneHtml(reply.trend);
+  planDoneChart(body.querySelector(".planning-trend"), reply.trend);
 }
 
 // The former Week tab (#424): its week is the calendar's week view now, with the week's text

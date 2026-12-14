@@ -141,8 +141,8 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
         # The calendar remembers the last view: without a view in the address, the week list.
         page.goto(f"{base}/#/schedule")
         page.wait_for_function(
-            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
-            " && document.querySelector('#view .wv-day[aria-current=date] > details[open]')",
+            "() => document.querySelectorAll('#view .wv-days > .wv-day.is-flat').length === 7"
+            " && document.querySelector('#view .wv-day[aria-current=date]')",
             timeout=20000,
         )
         chosen = page.locator("#view .sched-nav a[aria-current=true]", has_text="Overview")

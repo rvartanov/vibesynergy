@@ -384,14 +384,23 @@ a.week-day:hover { background: var(--wash); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
 .workout-steps li, .workout-exercises li { margin: 2px 0; }
 .workout-steps .zone-badge { margin: 0 2px; }
-/* An exercise row (#300, exercise_info.js): closed, the name and below it its sets, reps and
-   rest; open, the explanation from the exercise library. The name wraps, so a long label
-   never pushes the page sideways on a phone. */
+/* An exercise row (#300, exercise_info.js): numbered, with a line between the rows. Closed,
+   the name in bold with a symbol for each thing the row holds (an explanation, pictures) and
+   below it what to do; open, the explanation from the exercise library. The name wraps, so a
+   long label never pushes the page sideways on a phone. */
+.workout-exercises { padding-left: 1.75em; }
+.workout-exercises > .exercise-card { margin: 0; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.workout-exercises > .exercise-card:first-child { border-top: 0; }
+.workout-exercises > .exercise-card::marker { font-weight: 700; }
 .workout-exercises .exercise-info > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); font-weight: 400; }
-.workout-exercises .exercise-info > summary > .exercise-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-.workout-exercises .exercise-info > summary > .sub { grid-column: 1; }
+.workout-exercises .exercise-info > summary > .exercise-title { grid-column: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.workout-exercises .exercise-info > summary > .exercise-dose { grid-column: 1; }
 .workout-exercises .exercise-info > summary::after { grid-column: 2; grid-row: 1 / span 2; }
-.workout-exercises .exercise-info[open] > summary > .exercise-name { font-weight: 600; }
+.exercise-marks { display: inline-flex; gap: 6px; vertical-align: -3px; margin-left: 4px; color: var(--muted); }
+.exercise-mark { display: inline-flex; }
+.exercise-dose { font-weight: 400; }
+.exercise-card.is-plain .exercise-title { margin: 0; font-weight: 600; }
+.exercise-card.is-plain .exercise-dose { margin: 0; }
 .exercise-explain { padding: 0 0 var(--space-2); max-width: var(--measure); overflow-wrap: anywhere; }
 .exercise-explain p { margin: var(--space-1) 0 0; }
 .exercise-explain ol, .exercise-explain ul { margin: var(--space-1) 0 0; padding-left: 1.25em; }
@@ -613,18 +622,50 @@ a.week-day:hover { background: var(--wash); }
    and a long name wraps beside the chip. */
 table.activities td { vertical-align: middle; }
 /* The phone's activity list (#463): a card per activity, the whole card opens it. */
-.act-cards { display: grid; gap: var(--space-2); margin: 0; }
-.act-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius, 8px); }
+/* Training → Activities as a feed of cards: sport, name and when; the key figures large; the
+   route on a small map; the first photos. The name's link covers the card. */
+.act-feed { max-width: 46rem; }
+.act-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.act-list-head .totals { margin: 0; }
+.act-layout [aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
+.act-cards { display: grid; gap: var(--space-3); margin: 0; padding: 0; }
+.act-card { position: relative; display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .act-card.is-part { margin-left: var(--space-4); }
-.act-card-main { min-width: 0; }
-.act-card-name { font-weight: 600; overflow-wrap: anywhere; }
-.act-card-name::after { content: ""; position: absolute; inset: 0; }
-.act-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.act-card-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.act-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-2); }
+.act-card-head .ds-sport--icon { width: 36px; height: 36px; }
+.act-card-title { min-width: 0; }
+.act-card-name { font-weight: 650; font-size: 1.05rem; overflow-wrap: anywhere; }
+.act-card-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.act-card-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin-top: 2px; }
+.act-card-meta > span + span::before { content: "· " / ""; }
+.act-figures { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; }
+.act-figures > div { min-width: 0; }
+.act-figures dt { font-size: 12px; color: var(--secondary, var(--muted)); }
+.act-figures dd { margin: 0; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.act-map { position: relative; height: 168px; overflow: hidden; border-radius: 8px; background: var(--line); }
+.act-map-tile { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
+.act-map-route { position: absolute; inset: 0; }
+.act-map-casing { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.act-map-line { fill: none; stroke: #e4572e; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.act-map-start { fill: #1a7f37; stroke: #fff; stroke-width: 2; }
+.act-map-end { fill: #24292f; stroke: #fff; stroke-width: 2; }
+.act-map-credit { position: absolute; right: 0; bottom: 0; padding: 1px 4px; font-size: 10px; color: #333; background: rgb(255 255 255 / 75%); }
+.act-photos { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
+.act-photo { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: var(--line); }
+@media (min-width: 600px) { .act-photo { aspect-ratio: auto; height: 150px; } }
+.act-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.act-photo-more { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 1.25rem; background: rgb(0 0 0 / 45%); }
+@media (prefers-color-scheme: dark) { .act-map-tile { filter: brightness(0.75) contrast(1.1); } }
 .act-parts { position: relative; z-index: 1; }
-.act-filters .act-more { flex-basis: 100%; }
-.act-filters .day-chips { flex-basis: 100%; margin: 0; }
+/* The activities filter (13-12-2026): one closed row with what is chosen and a count; open,
+   the sport, period and order wrap below it. Reset filters sits next to the row. */
+.act-filters { align-items: center; }
+.act-filters .act-filter { flex: 1 1 18rem; min-width: 0; }
+.act-filters .act-filter > summary { gap: var(--space-2); }
+.act-filter-summary { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 0.4em; border-radius: 999px; background: var(--focus); color: var(--surface); font-size: 12px; font-weight: 700; }
+.act-filter-body { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: end; padding-top: var(--space-2); }
+.act-filter-body .day-chips { flex-basis: 100%; margin: 0; }
 .activities .act-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .activities .act-name > a { min-width: 0; overflow-wrap: break-word; }
 .ds-sport--icon { flex: none; padding: 1px 6px; gap: 0; }
@@ -1070,6 +1111,14 @@ a.foot-link { display: inline-flex; align-items: center; }
 .date-pick-open { text-transform: capitalize; }
 /* In the calendar's header the popup hangs under the whole header, so it fits a phone. */
 .sched-nav { position: relative; }
+/* The Overview: the controls stay in view below the header while the days scroll;
+   a day brought into view stops below them. */
+.sched-sticky { position: sticky; top: var(--sched-sticky-top, 0px); z-index: 5; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) 0; background: var(--page); border-bottom: 1px solid var(--line); }
+.sched-sticky .sched-nav { margin-bottom: var(--space-2); }
+.sched-sticky ~ .sched-day-list .sched-list-day, .sched-sticky ~ .sched-day-list .sched-list-week { scroll-margin-top: calc(var(--sched-sticky-top, 0px) + var(--sched-sticky-h, 0px) + var(--space-2)); }
+.sched-week-bars { margin-top: var(--space-3); }
+.sched-week-bars h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.sched-bars-fold { margin-top: var(--space-2); }
 .sched-nav .date-pick { position: static; }
 .date-pick-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(20rem, calc(100vw - 2 * var(--space-3))); box-sizing: border-box; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
 .date-pick-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
@@ -1480,6 +1529,11 @@ button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--
 .wv-days { display: grid; gap: var(--space-2, 8px); margin: 0; min-width: 0; }
 .wv-day > details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
 .wv-day.is-today > details { outline: 2px solid var(--line); outline-offset: 2px; border-radius: 6px; }
+/* The calendar's week: every day a plain block with its head, nothing folded. */
+.wv-day.is-flat { min-width: 0; padding: var(--space-2, 8px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.wv-day.is-flat.is-today { outline: 2px solid var(--accent, var(--line)); outline-offset: 1px; }
+.wv-day.is-flat.is-past { background: var(--subtle); }
+.wv-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--space-1, 4px); font-size: 1rem; font-weight: 400; }
 .wv-day.is-past { color: var(--secondary); }
 .wv-day-name { font-weight: 600; }
 .wv-day-icons { display: inline-flex; gap: 2px; }
@@ -1525,6 +1579,7 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 @media (min-width: 900px) {
   .week-view.is-wide .wv-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .week-view.is-wide .wv-day.is-past > details { background: var(--subtle); border-radius: 6px; }
+  .week-view.is-wide .wv-day.is-flat .wv-day-hours { margin-left: 0; }
   .week-view.is-wide .wv-open { grid-template-columns: 4px 20px minmax(0, 1fr); }
   .week-view.is-wide .wv-icons { grid-column: 3; }
 }
@@ -1564,6 +1619,26 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .say-card .settings-grid select, .say-card .settings-grid input { width: 100%; min-height: var(--control); }
 .ai-mark { display: inline-flex; vertical-align: middle; color: var(--secondary); }
 .ai-mark .ds-i { width: 14px; height: 14px; }
+/* The way from a week's bars to Training → Progress: a full-size touch target. */
+.wv-progress-link { margin: var(--space-2) 0 0; }
+.wv-progress-link a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 0; }
+/* Training → Progress: this week and last week as bars, then every week. */
+.progress-week h2 .sub { font-weight: 400; font-size: 0.9rem; margin-left: var(--space-1); }
+.progress-all { margin: var(--space-4) 0 var(--space-1); }
+.progress-weeks { display: grid; gap: var(--space-3); align-items: start; }
+.progress-weeks > .card, .progress-weeks > .card + .card { margin: 0; }
+@media (min-width: 900px) { .progress-weeks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The calendar's month: the running week's plan against done on top, closed. */
+.sched-now-bars > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
+.sched-now-bars > summary h2 { margin: 0; font-size: 1rem; }
+/* Overview: each day folded, its summary in the tile. */
+.sched-list-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+.sched-list-fold > summary .sched-list-date { margin: 0; font-size: 1rem; }
+.sched-list-icons { display: inline-flex; gap: 4px; }
+.sched-list-sum { margin-left: auto; }
+.sched-list-link { margin: var(--space-2) 0 0; text-align: right; }
+.sched-list-link a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 
 /* Settings → AI coach → Tasks: one card per task, full width, one under the other. */
 .coach-task-list { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }

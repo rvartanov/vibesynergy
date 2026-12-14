@@ -66,6 +66,10 @@ OWNER_ONLY = {
     # The calendar's week text (#424 phase a): the week note of the plan, shown only when
     # the plan itself is shared; a calendar-only link shows the week without it.
     ("GET", "/planning"),
+    # Plan → Progress (#592): the week cards read the calendar's data and are left out of a
+    # link that does not share the calendar; the chart under them is the planning page's.
+    ("GET", "/schedule"),
+    ("GET", "/schedule/progress"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
     ("POST", "/activity-effort"),  # the owner's own RPE
