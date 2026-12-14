@@ -1,22 +1,13 @@
-// Coach → Memory: how the coach talks to you, your notes and what to remember.
-// Coach → Settings: the name rules for sessions you give as a trainer.
+// Coach → Memory: the free notes the AI coach reads, and what to remember (#463). Profile,
+// style, detail and language are settings: they live on Settings → AI coach → Your AI coach.
 // Everything saves as you edit; the change log keeps every version.
 // The plan, its rules and race priorities live in the knowledge base, intervals.icu and
 // the start page calendar, so they are not repeated here.
 import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
-import { profileCard } from "./coach_profile.js";
 import { bindAutosave } from "./settings_autosave.js";
 
-const CHOICES = {
-  language: [["auto", N("Follow the question")], ["en", "English"], ["nl", "Nederlands"]],
-  detail: [["concise", N("Concise")], ["standard", N("Standard")], ["detailed", N("Detailed")]],
-  tone: [["direct", N("Direct")], ["supportive", N("Supportive")]],
-};
-// Feedback style (tone) is part of the AI coach's profile now (#468); the stored value stays.
-const STYLE = ["language", "detail"];
-const LABELS = { language: N("Advice language"), detail: N("Explanation detail") };
 const CONSTRAINT_KINDS = [
   ["availability", N("Availability")],
   ["preference", N("Preference")],
@@ -68,25 +59,15 @@ export async function coachMemory(el, stale) {
   draw(el, stale, data);
 }
 
-export async function coachSettings(el, stale) {
-  if (stale() || !el.isConnected) return;
-  cleanups.get(el)?.();
-  // Only the way to Memory: the old "Trainings you give" card only explained the purpose
-  // "Coached by me", which is chosen on the activity itself.
-  el.innerHTML = `<p class="sub">${t("How your AI coach talks to you and what it should remember are under Memory.")} <a href="#/coach/memory">${t("Open Memory")}</a></p>`;
-}
-
 function draw(el, stale, data) {
   cleanups.get(el)?.();
   const p = { ...data.catalogue.policy_defaults, ...(data.policy.active?.payload || {}) };
   const constraints = data.context.active?.payload?.constraints || [];
   el.innerHTML = `
-    <section class="card" data-coach-profile></section>
     <section class="card" data-coach-kind="policy" aria-labelledby="coach-style">
-      <h2 id="coach-style">${t("How your AI coach talks to you")}</h2>
-      <p class="sub">${t("Your AI coach reads this before giving advice. Your training plan and its rules stay with your AI coach and in VibeSynergy's plan.")}</p>
-      <div class="settings-grid">${STYLE.map((key) => `<div class="settings-field"><label for="coach-${key}">${esc(t(LABELS[key]))}</label>${select(key, CHOICES[key], p[key], `coach-${key}`)}</div>`).join("")}</div>
-      <div class="settings-field settings-wide"><label for="coach-instructions">${t("Notes for your AI coach")}</label>
+      <h2 id="coach-style">${t("Notes for your AI coach")}</h2>
+      <p class="sub">${t("Your AI coach reads this before giving advice. Profile, style and language are under Settings, AI coach.")} <a href="#/coach/settings?open=coach">${t("Open Your AI coach")}</a></p>
+      <div class="settings-field settings-wide"><label for="coach-instructions">${t("Your notes")}</label>
         <textarea class="btn" id="coach-instructions" name="instructions" maxlength="2000" rows="4" aria-describedby="coach-notes-hint">${esc(p.instructions || "")}</textarea>
         <p class="sub" id="coach-notes-hint">${t("Your AI coach can read this. Only you can change it.")}</p></div>
       <div data-conflicts></div>
@@ -109,16 +90,8 @@ function draw(el, stale, data) {
       : "";
   };
   showConflicts(data.policy.active?.conflicts || []);
-  // The other policy fields (tone, profile, humour, strictness) stay as they are stored.
-  const policyPayload = () => ({
-    ...p,
-    ...Object.fromEntries(STYLE.map((key) => [key, policy.querySelector(`[name="${key}"]`).value])),
-    instructions: policy.querySelector('[name="instructions"]').value,
-  });
-  profileCard(el.querySelector("[data-coach-profile]"), stale, (version, payload) => {
-    policyVersion = version;
-    Object.assign(p, payload);
-  }).catch(() => {});
+  // The other policy fields (profile, style, language) are Settings' and stay as stored.
+  const policyPayload = () => ({ ...p, instructions: policy.querySelector('[name="instructions"]').value });
   const policySave = bindAutosave(policy, {
     statusEl: policy.querySelector("[data-status]"),
     save: async () => {

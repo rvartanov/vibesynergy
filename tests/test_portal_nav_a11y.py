@@ -137,10 +137,16 @@ def test_homes_tabs_and_more(runtime) -> None:
             _open(page, base, "#/diary")
             assert _h1(page) == "Dagboek" and _current_tab(page) == "Dagboek", where
             assert _current_home(page) == "Vandaag", where
+            # The coach prompts are a row of Settings → AI coach (#463); the old address opens
+            # it, and the Coach home has no tab for them.
             _open(page, base, "#/coach/prompts")
-            assert _h1(page) == "Coach-instructies" and _current_home(page) == "Coach", where
+            page.wait_for_function("() => location.hash === '#/coach/settings?open=advanced'")
+            assert _h1(page) == "AI-coach" and _current_home(page) is None, where
+            _open(page, base, "#/coach")
+            assert "Coach-instructies" not in page.locator("nav.home-tabs").inner_text(), where
             # The AI coach's settings sit under Settings → AI coach, outside the homes.
             _open(page, base, "#/coach/tasks")
+            page.wait_for_function("() => location.hash === '#/coach/settings?open=tasks'")
             assert _current_home(page) is None and page.locator("nav.home-tabs").is_hidden()
             assert (
                 page.get_by_role("link", name="AI-coach").first.get_attribute("aria-current")
