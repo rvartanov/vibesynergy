@@ -2,7 +2,9 @@
 // in a calendar's header to jump. It has a month and a year choice and a small month grid.
 // Three modes:
 //   month: pick a month and year, then "Go to …";
-//   week:  tap a week row in the grid;
+//   week:  tap a week row in the grid (a tap on a day of the row gives that day, Enter on the
+//          row the week's first day);
+//   day:   tap a day in the grid;
 //   year:  pick a year from a short list.
 // One shared module, so every page with a calendar jumps the same way. A non-modal dialog:
 // the trigger says it opens one (aria-haspopup, aria-expanded), focus moves into it, Escape
@@ -33,11 +35,14 @@ export function monthWeeks(first) {
   return out;
 }
 
-function dayCells(start, { month, today }) {
+function dayCells(start, { month, today, mode, value }) {
   return Array.from({ length: 7 }, (_, i) => {
     const day = addDays(start, i);
     const cls = ["date-pick-day", day.slice(0, 7) !== month ? "is-outside" : "", day === today ? "is-today" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}">${Number(day.slice(8))}</span>`;
+    // Day mode: each day is a button of its own (a day is what the calendar opens).
+    return mode === "day"
+      ? `<button type="button" class="${cls} date-pick-daybtn" data-day="${day}" aria-pressed="${day === value}" aria-label="${esc(longDate(day))}">${Number(day.slice(8))}</button>`
+      : `<span class="${cls}" data-date="${day}">${Number(day.slice(8))}</span>`;
   }).join("");
 }
 
@@ -47,7 +52,9 @@ function gridHtml(first, { mode, value, today }) {
   const chosen = weekStartOf(value);
   const rows = monthWeeks(first).map((m) => mode === "week"
     ? `<button type="button" class="date-pick-row date-pick-week" data-week="${m}" aria-pressed="${m === chosen}" aria-label="${esc(t("Week of {date}", { date: longDate(m) }))}">${dayCells(m, { month, today })}</button>`
-    : `<div class="date-pick-row" aria-hidden="true">${dayCells(m, { month, today })}</div>`).join("");
+    : mode === "day"
+      ? `<div class="date-pick-row">${dayCells(m, { month, today, mode, value })}</div>`
+      : `<div class="date-pick-row" aria-hidden="true">${dayCells(m, { month, today })}</div>`).join("");
   return `${head}${rows}`;
 }
 
@@ -63,7 +70,7 @@ function monthPopupHtml(first, { mode, value, today }) {
       <select data-pick-year aria-label="${esc(t("Year"))}">${years.map((y) => `<option value="${y}"${y === year ? " selected" : ""}>${y}</option>`).join("")}</select>
       <button type="button" class="btn date-pick-step" data-step="1" aria-label="${esc(t("Next month"))}">›</button>
     </div>
-    <div class="date-pick-grid" data-pick-grid${mode === "week" ? ` role="group" aria-label="${esc(t("Weeks of {month}", { month: monthYear(first, "long") }))}"` : ""}>${gridHtml(first, { mode, value, today })}</div>
+    <div class="date-pick-grid" data-pick-grid${mode === "week" || mode === "day" ? ` role="group" aria-label="${esc(mode === "day" ? monthYear(first, "long") : t("Weeks of {month}", { month: monthYear(first, "long") }))}"` : ""}>${gridHtml(first, { mode, value, today })}</div>
     ${mode === "month" ? `<button type="button" class="btn primary date-pick-go" data-pick-go>${esc(t("Go to {month}", { month: monthYear(first, "long") }))}</button>` : ""}`;
 }
 
@@ -76,12 +83,12 @@ function yearPopupHtml(value) {
   return `<div class="date-pick-years">${items.join("")}</div>`;
 }
 
-const TITLES = { month: "Choose a month", week: "Choose a week", year: "Choose a year" };
+const TITLES = { month: "Choose a month", week: "Choose a week", day: "Choose a day", year: "Choose a year" };
 
 /**
  * Make `trigger` (from datePickerButtonHtml) open the mini calendar. `value` is the day the
  * calendar shows now (yyyy-mm-dd); `onPick(day)` gets the first day of the chosen month (month
- * mode), the first day of the chosen week (week mode) or the chosen year's first day (year
+ * mode), the chosen day in the week or else its first day (week mode), the chosen day (day mode) or the chosen year's first day (year
  * mode). Returns `close()`.
  */
 export function bindDatePicker(trigger, { mode = "month", value, today = value, onPick }) {
@@ -118,6 +125,7 @@ export function bindDatePicker(trigger, { mode = "month", value, today = value, 
     const grid = pop.querySelector("[data-pick-grid]");
     grid.innerHTML = gridHtml(first, { mode, value, today });
     if (mode === "week") grid.setAttribute("aria-label", t("Weeks of {month}", { month: monthYear(first, "long") }));
+    if (mode === "day") grid.setAttribute("aria-label", monthYear(first, "long"));
     const go = pop.querySelector("[data-pick-go]");
     if (go) go.textContent = t("Go to {month}", { month: monthYear(first, "long") });
   };
@@ -165,7 +173,8 @@ export function bindDatePicker(trigger, { mode = "month", value, today = value, 
       if (next.getUTCFullYear() < MIN_YEAR || next.getUTCFullYear() > MAX_YEAR) return;
       first = isoDay(next);
       redrawGrid();
-    } else if (el.dataset.week) pick(el.dataset.week);
+    } else if (el.dataset.week) pick(event.target.closest("[data-date]")?.dataset.date || el.dataset.week);
+    else if (el.dataset.day) pick(el.dataset.day);
     else if (el.dataset.year) pick(`${el.dataset.year}-01-01`);
     else if ("pickGo" in el.dataset) pick(first);
   });

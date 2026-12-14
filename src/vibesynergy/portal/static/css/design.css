@@ -1139,6 +1139,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 button.date-pick-week { cursor: pointer; min-height: var(--control); }
 button.date-pick-week:hover { border-color: var(--line); background: var(--wash); }
 button.date-pick-week[aria-pressed="true"] { border: 2px solid var(--focus); }
+button.date-pick-daybtn { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; min-height: var(--control); padding: 0; }
+button.date-pick-daybtn:hover { border-color: var(--line); background: var(--wash); }
+button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .date-pick-day.is-outside { color: var(--muted); }
 .date-pick-day.is-today { color: var(--focus); font-weight: 700; text-decoration: underline; }
 .date-pick-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
