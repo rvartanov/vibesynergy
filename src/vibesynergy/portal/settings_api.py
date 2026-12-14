@@ -1054,6 +1054,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                     raise HTTPException(422, f"unknown sync target {target!r}")
                 if isinstance(entry.get("on"), bool):
                     garmin_rides.set_enabled(settings.data_dir, entry["on"])
+                if isinstance(entry.get("strava"), bool):
+                    garmin_rides.set_strava(settings.data_dir, entry["strava"])
         return {"data": prefs.save(settings.data_dir, changes)}
 
     @router.post("/garmin_rides/remove")

@@ -74,6 +74,10 @@ class FakeGarmin:
     def delete_activity(self, ident):
         self.deleted.append(ident)
 
+    def create_manual_activity_from_json(self, payload):
+        self.manual = [*getattr(self, "manual", []), payload]
+        return {"activityId": 9001}
+
 
 def _ride(ident="r1", **kw) -> dict:
     return {
@@ -365,7 +369,14 @@ def test_a_recording_that_started_earlier_is_found_in_what_vibesynergy_read(runt
 
 
 def _row(
-    runtime, source, source_id, start, elapsed=3600.0, raw_payload=b"{}", dataset="activities"
+    runtime,
+    source,
+    source_id,
+    start,
+    elapsed=3600.0,
+    raw_payload=b"{}",
+    dataset="activities",
+    **values,
 ):
     stored = runtime.raw.put(
         source=source,
@@ -382,12 +393,11 @@ def _row(
                 subject_id=1,
                 start_utc=start,
                 local_date=start.date(),
-                sport="cycling",
                 name="Example",
                 elapsed_s=elapsed,
-                extra={},
                 raw_item_id=stored.id,
                 updated_at=NOW,
+                **{"sport": "cycling", "extra": {}, **values},
             )
         )
 
@@ -511,3 +521,144 @@ def test_the_portal_sets_the_target_and_refuses_unknown_ones(runtime) -> None:
     legacy = {"changes": {"garmin_rides": False}}
     assert client.post("/api/prefs", json=legacy, headers=WRITE).status_code == 200
     assert not gr.enabled(runtime.settings.data_dir)
+
+
+# Strava-only activities, built into a file (opt-in) --------------------------------------------
+
+_STRAVA_ON = {gr.PREF: {"garmin": {"on": True, "since": SINCE.isoformat(), "strava": True}}}
+
+
+def _strava_streams(runtime, fit_id="strava-1234567", start=START, seconds=3600) -> None:
+    from vibesynergy.model import Stream
+
+    times = [start + timedelta(seconds=i) for i in range(0, seconds, 10)]
+    n = len(times)
+    runtime.parquet.write_stream(
+        Stream(
+            fit_id,
+            {
+                "t": times,
+                "lat": [52.0 + i * 1e-4 for i in range(n)],
+                "lon": [5.0] * n,
+                "hr": [130.0] * n,
+                "power": [200.0] * n,
+                "dist": [i * 80.0 for i in range(n)],
+                "moving": [1.0] * n,
+            },
+        )
+    )
+
+
+def test_a_strava_only_activity_is_built_into_a_fit_file_when_allowed(runtime, monkeypatch) -> None:
+    from vibesynergy.fit.decode import decode
+
+    icu, api = FakeIcu({}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _STRAVA_ON)
+    _row(
+        runtime,
+        "strava",
+        "1234567",
+        START,
+        sport="VirtualRide",
+        fit_id="strava-1234567",
+        distance_m=28800.0,
+        avg_hr=130.0,
+        avg_power=200.0,
+    )
+    _strava_streams(runtime)
+    assert gr.run(runtime)["sent"] == 1
+    fit = decode(api.uploads[0])
+    session = fit.first("session")
+    assert fit.file_type == "activity" and len(fit.messages["record"]) == 360
+    assert session.get("sport") == "cycling" and session.get("total_distance") == 28800.0
+    assert session.get("avg_power") == 200 and fit.first("file_id").get("manufacturer") in (
+        "development",
+        255,
+    )
+    row = _state(runtime, "strava:1234567")
+    assert row["state"] == "sent" and row["garmin_activity_id"] == 7002
+    with runtime.engine.connect() as conn:
+        detail = conn.execute(select(audit_log.c.detail)).scalars().all()[-1]
+    assert detail["built"] == "strava_streams"
+    assert gr.run(runtime)["sent"] == 0 and len(api.uploads) == 1
+
+
+def test_a_strava_activity_waits_two_hours_after_its_end(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _STRAVA_ON)
+    _row(runtime, "strava", "1234567", NOW - timedelta(hours=2), fit_id="strava-1234567")
+    _strava_streams(runtime, start=NOW - timedelta(hours=2))
+    assert gr.run(runtime) == {"sent": 0, "unverified": 0, "skipped": 0, "no_file": 0, "failed": 0}
+    assert api.uploads == [] and _state(runtime, "strava:1234567") is None
+
+
+def test_a_strava_activity_without_streams_becomes_a_manual_activity(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _STRAVA_ON)
+    _row(
+        runtime,
+        "strava",
+        "1234567",
+        START,
+        sport="Run",
+        distance_m=10000.0,
+        tz_offset_s=3600,
+        extra={"manual": True, "timezone": "(GMT+01:00) Europe/Amsterdam"},
+    )
+    assert gr.run(runtime)["sent"] == 1
+    assert api.uploads == []
+    payload = api.manual[0]
+    assert payload["activityTypeDTO"] == {"typeKey": "running"}
+    assert list(payload["timeZoneUnitDTO"].values()) == ["Europe/Amsterdam"]
+    assert payload["accessControlRuleDTO"]["typeKey"] == "private"
+    assert payload["summaryDTO"] == {
+        "startTimeLocal": "2026-12-09T20:30:00.000",
+        "distance": 10000.0,
+        "duration": 3600,
+    }
+    row = _state(runtime, "strava:1234567")
+    assert row["state"] == "sent" and row["garmin_activity_id"] == 9001
+    item = gr.card(runtime.engine, runtime.settings.data_dir, True)["items"][0]
+    assert item["removable"] is True and item["source"] == "strava"
+
+
+def test_a_strava_activity_garmin_has_is_not_built(runtime, monkeypatch) -> None:
+    watch = {"activityId": 5, "startTimeGMT": "2026-12-09 19:30:00", "duration": 3600.0}
+    icu, api = FakeIcu({}), FakeGarmin([watch])
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _STRAVA_ON)
+    _row(runtime, "strava", "1234567", START, fit_id="strava-1234567")
+    _strava_streams(runtime)
+    assert gr.run(runtime)["skipped"] == 1
+    assert api.uploads == [] and not getattr(api, "manual", [])
+
+
+def test_the_strava_copy_wins_over_an_intervals_copy_without_a_file(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, _STRAVA_ON)
+    _month(runtime, [_item("r1", source="STRAVA")])
+    _row(runtime, "strava", "1234567", START + timedelta(seconds=5), fit_id="strava-1234567")
+    _strava_streams(runtime, start=START + timedelta(seconds=5))
+    result = gr.run(runtime)
+    assert result["sent"] == 1 and result["no_file"] == 0
+    assert icu.asked == [] and _state(runtime, "r1") is None
+
+
+def test_the_portal_sets_the_strava_flag_and_the_card_shows_it(runtime) -> None:
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    client = TestClient(create_portal_app(runtime), base_url=HOST)
+    folder = runtime.settings.data_dir
+    assert gr.card(runtime.engine, folder, True)["strava"] is False
+    change = {"changes": {"sync_targets": {"garmin": {"on": True}}}}
+    assert client.post("/api/prefs", json=change, headers=WRITE).status_code == 200
+    change = {"changes": {"sync_targets": {"garmin": {"strava": True}}}}
+    assert client.post("/api/prefs", json=change, headers=WRITE).status_code == 200
+    assert gr.strava_enabled(folder) is True and gr.enabled(folder) is True
+    assert gr.card(runtime.engine, folder, True)["strava"] is True
