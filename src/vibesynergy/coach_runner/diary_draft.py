@@ -1,4 +1,4 @@
-"""The AI coach's draft of a diary entry from one short text (#463).
+"""The AI coach's draft of a diary entry or a calendar item from one short text (#463).
 
 One model call without tools (``one_call``), counted as a coach run (harness task
 ``diary_draft``). The call never raises: without an AI coach, over the budget or on any failure
@@ -27,16 +27,22 @@ FAILED = one_call.FAILED
 
 
 def draft(
-    rt, text: Any, today: date, hint: str | None = None, client: ModelClient | None = None
+    rt,
+    text: Any,
+    today: date,
+    hint: str | None = None,
+    client: ModelClient | None = None,
+    context_day: date | None = None,
 ) -> dict[str, Any]:
-    """``{"state": ok|off|budget|failed, "draft": {...} | None}`` for the athlete's words."""
+    """``{"state": ok|off|budget|failed, "draft": {...} | None}`` for the athlete's words.
+    ``context_day`` is the day the athlete is looking at (Quick add on the calendar)."""
     words = chat_q.clean_text(text)[:MAX_TEXT]
     if not words:
         return {"state": FAILED, "draft": None}
     state, result = one_call.ask(
         rt,
         TASK,
-        draft_q.instruction(today),
+        draft_q.instruction(today, context_day),
         words,
         lambda answer: draft_q.clean(answer, today, hint),
         max_tokens=MAX_TOKENS,

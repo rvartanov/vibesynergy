@@ -440,13 +440,15 @@ class NoteRequest(BaseModel):
 
 
 class DraftRequest(BaseModel):
-    """The words of Today's say-it box, for the AI coach's draft (#463). ``hint`` is the chip
-    the athlete tapped first ("pain" or "illness")."""
+    """The words of the say-it box (Today, Quick add), for the AI coach's draft (#463).
+    ``hint`` is the chip the athlete tapped first ("pain" or "illness"); ``day`` the day the
+    athlete is looking at (YYYY-MM-DD), for a day the words do not name."""
 
     model_config = ConfigDict(extra="forbid")
 
     text: str = ""
     hint: Literal["pain", "illness"] | None = None
+    day: str | None = Field(default=None, max_length=10)
 
 
 class CheckinRequest(BaseModel):

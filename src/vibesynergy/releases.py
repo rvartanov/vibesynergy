@@ -1748,6 +1748,12 @@ ITEMS: tuple[Item, ...] = (
         "tap it.",
     ),
     Item(
+        "463-quick-add",
+        "you",
+        "Quick add now starts with one line: say what you did or plan, and your AI coach "
+        "fills in a card to check and save. The plain buttons stay below it.",
+    ),
+    Item(
         "463-coach-settings",
         "you",
         "Settings → AI coach is one page. Say in a sentence how you want your AI coach and it "

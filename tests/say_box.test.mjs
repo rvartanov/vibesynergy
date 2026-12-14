@@ -23,3 +23,11 @@ test("the box escapes what it is given", () => {
   assert.doesNotMatch(html, /<i>/);
   assert.match(html, /aria-label="a&quot;b"/);
 });
+
+test("without chips the box is the text field and Send alone, as in Quick add", () => {
+  const html = sayBoxHtml({ id: "qa", attr: "data-say-box", today: "2030-03-04", label: "Say it", placeholder: "e.g. x", submit: "Send", chips: false });
+  assert.equal((html.match(/<textarea/g) || []).length, 1);
+  assert.doesNotMatch(html, /data-ill|data-hurts|name="since"/);
+  assert.match(html, /for="qa-text"/);
+  assert.match(html, /role="status" aria-live="polite" data-say-status/);
+});

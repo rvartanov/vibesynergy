@@ -1,10 +1,14 @@
-// Quick add (the + in the header): a short menu of what people add most often. A calendar
-// item (training, note, race or event: the item sheet; activity: a small form), a
-// measurement (weight, blood pressure), the morning check-in, or a word to the AI coach.
-// Typed fields have an explicit Save; what is saved says so, with Undo.
-import { post } from "./api.js";
+// Quick add (the + in the header): say it first. One text line ("Say what you did or plan")
+// goes to the same AI parser as Today's say-it box (today_say.js) and opens a "Check and
+// save" card; below it the plain ways stay: a measurement (weight, blood pressure), the morning
+// check-in and the four calendar types as chips (training, note, race or event: the item
+// sheet; activity: a small form). Without an AI coach, or over its budget, the line is greyed
+// with its reason and a link to Settings, AI coach; the rest works as before and the AI never
+// blocks. Typed fields have an explicit Save; what is saved says so, with Undo.
+import { get, post } from "./api.js";
 import { distanceUnit, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay, weight, weightUnit } from "./format.js";
 import { N, t } from "./i18n.js";
+import { mountSay } from "./today_say.js";
 
 const ITEM_TYPES = [
   ["workout", N("Training"), N("A workout you plan yourself")],
@@ -25,8 +29,10 @@ function choice(action, title, hint) {
   return `<li><button class="quick-choice" type="button" data-quick="${action}"><span class="quick-choice-t">${esc(t(title))}</span><span class="quick-choice-h">${esc(t(hint))}</span></button></li>`;
 }
 
-/** Draw quick add in `body`. `ctx`: `today`, `close()` (the dialog), `openChat()`,
- * `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. */
+const AI_SETTINGS = "#/coach/settings";
+
+/** Draw quick add in `body`. `ctx`: `today`, `ai` (an AI coach is set up), `close()` (the
+ * dialog), `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. */
 export async function mountQuickAdd(body, ctx) {
   const { dayChip, timeChip } = await import("./calendar_item.js");
   const day = startDay(location.hash, ctx.today);
@@ -34,29 +40,90 @@ export async function mountQuickAdd(body, ctx) {
     body.innerHTML = html;
     bind?.(body);
     body.querySelector("[data-quick-back]")?.addEventListener("click", menu);
-    body.querySelector("input, select, button.quick-choice")?.focus();
+    body.querySelector("textarea, input, select, button.quick-choice")?.focus();
   };
   const back = `<p class="quick-back"><button class="btn" type="button" data-quick-back>${esc(t("Back to the menu"))}</button></p>`;
 
-  function menu() {
+  // The diary's choices (body parts, sides) feed the card's complaint fields; without them the
+  // line is left out and the plain ways below it are all there is.
+  let sayChoices;
+  async function choicesOf() {
+    if (sayChoices === undefined) {
+      try {
+        sayChoices = (await get("diary", { period: "last_7d" })).data.choices;
+      } catch {
+        sayChoices = null;
+      }
+    }
+    return sayChoices;
+  }
+
+  async function menu() {
+    const choices = await choicesOf();
     show(
-      `<ul class="quick-menu" aria-label="${esc(t("Quick add"))}">
-        ${choice("item", N("Calendar item"), N("Training, note, race or event, or an activity"))}
+      `${choices ? '<div class="say-it quick-say" data-quick-say></div>' : ""}
+      <ul class="quick-menu" aria-label="${esc(t("Quick add"))}">
         ${choice("measure", N("Measurement"), N("Weight or blood pressure"))}
         ${choice("checkin", N("Morning check-in"), N("How you slept and feel"))}
-        ${choice("coach", N("Tell your AI coach"), N("Pain, a limit or anything else: say it in the chat"))}
-      </ul>`,
+      </ul>
+      <p class="actions quick-types" role="group" aria-label="${esc(t("What do you want to add?"))}">${ITEM_TYPES.map(
+        ([type, title]) => `<button class="btn" type="button" data-quick="${type}">${esc(t(title))}</button>`,
+      ).join("")}</p>
+      <p class="sub ok-text" role="status" aria-live="polite" data-quick-said></p>`,
       (el) => {
         for (const button of el.querySelectorAll("[data-quick]")) {
-          button.addEventListener("click", () => ({ item: itemTypes, measure: measurement, checkin, coach })[button.dataset.quick]());
+          button.addEventListener("click", () => {
+            const action = button.dataset.quick;
+            if (action === "measure") measurement();
+            else if (action === "checkin") checkin();
+            else if (action === "activity") activity();
+            else openSheet(action);
+          });
         }
+        if (choices) mountLine(el, choices);
       },
     );
   }
 
-  function coach() {
-    ctx.close();
-    ctx.openChat();
+  // What was saved from the line is said back with Undo, as after the plain forms.
+  async function mountLine(el, choices) {
+    const said = el.querySelector("[data-quick-said]");
+    const { patternFieldsHtml, patternValues } = await import("./quicklog.js");
+    mountSay(el.querySelector("[data-quick-say]"), {
+      choices,
+      today: ctx.today,
+      day,
+      ai: ctx.ai,
+      id: "qa",
+      chips: false,
+      label: t("Say what you did or plan"),
+      placeholder: t("e.g. Easy run on Tuesday, or: race on 14 June"),
+      submit: t("Send"),
+      settingsHref: AI_SETTINGS,
+      pattern: { html: patternFieldsHtml, values: patternValues },
+      onSaved: (message, undo) => {
+        said.textContent = message;
+        window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
+        if (!undo) return;
+        said.append(" ");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn small";
+        button.textContent = undo.label;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            await undo.run();
+            said.textContent = undo.done;
+            window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
+          } catch (problem) {
+            said.textContent = t("Not saved: {error}", { error: problem.message });
+          }
+        });
+        said.append(button);
+      },
+    });
+    el.querySelector("[data-quick-say] textarea")?.focus();
   }
 
   async function checkin() {
@@ -69,18 +136,6 @@ export async function mountQuickAdd(body, ctx) {
     } catch (error) {
       slot.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
     }
-  }
-
-  function itemTypes() {
-    show(
-      `${back}<h3 class="quick-sub">${esc(t("What do you want to add?"))}</h3>
-      <ul class="quick-menu">${ITEM_TYPES.map(([type, title, hint]) => choice(type, title, hint)).join("")}</ul>`,
-      (el) => {
-        for (const button of el.querySelectorAll("[data-quick]")) {
-          button.addEventListener("click", () => (button.dataset.quick === "activity" ? activity() : openSheet(button.dataset.quick)));
-        }
-      },
-    );
   }
 
   // Training, note and race or event open the item sheet in its create mode, on the day.
