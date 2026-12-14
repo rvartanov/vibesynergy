@@ -27,6 +27,8 @@ The one-line explanations of the builder's choices (#252) are the article
 
 from __future__ import annotations
 
+import copy
+import functools
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -323,11 +325,21 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
 
 def definition(row: dict[str, Any]) -> Definition:
     ident = row["slug"][len(PREFIX) :]
-    text, data, error = split(row.get("body_md"))
+    # Reading an article (its TOML block and its card) is cached on its exact text: a page
+    # asks for the methods several times per request. Each call gets its own copy.
+    data, cards, missing, problems = copy.deepcopy(_parsed(ident, row.get("body_md") or ""))
+    return Definition(ident, row.get("version"), data, cards, missing, problems)
+
+
+@functools.lru_cache(maxsize=64)
+def _parsed(
+    ident: str, body_md: str
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str], list[str]]:
+    text, data, error = split(body_md)
     missing, problems = check(data, ident)
     if error:
         problems.append(error)
-    return Definition(ident, row.get("version"), data or {}, card(text), missing, problems)
+    return data or {}, card(text), missing, problems
 
 
 def definitions(engine: Engine | None) -> dict[str, Definition]:
@@ -341,7 +353,12 @@ def definitions(engine: Engine | None) -> dict[str, Definition]:
 
 
 def get(engine: Engine | None, ident: str | None) -> Definition | None:
-    return definitions(engine).get(ident or "")
+    """One method's definition; only its own article is read."""
+    slug = PREFIX + (ident or "")
+    if not ident or not ID.match(ident):
+        return None
+    row = next((r for r in _rows(engine) if r["slug"] == slug), None)
+    return definition(row) if row else None
 
 
 def help_texts(engine: Engine | None) -> dict[str, Any]:
