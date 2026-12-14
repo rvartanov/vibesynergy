@@ -3,11 +3,12 @@
 **One shared prefix.** Every AI call of a family starts with the same bytes: the tool
 definitions (sorted by name), the MCP guide and the athlete's stable context (the profile,
 thresholds and notes, the communication rule and the coach memory; ``context.PREFIX_BLOCKS``).
-Nothing in it changes per run: no date, no run id, no fresh data. There are two families:
-``coach`` (every task but the insight; the tool set of all coach tasks together, so a morning
-run warms the cache for a check-in run, and a tool outside a task's own scopes is refused when
-called) and ``insight`` (the public line gets its own, smaller tool set without private tools,
-INS-2; it has its own model choice anyway, and a cache never crosses models).
+Nothing in it changes per run: no date, no run id, no fresh data. There is one family per
+group of tasks shown the same tools (``task_tools``, AI cost part B): ``coach`` for the day's
+advice, so a morning run warms the cache for a check-in run; ``report``, ``measure``,
+``replan`` and ``kb``; a tool outside a task's own scopes is refused when called. The
+``insight`` (the public line) gets its own, smaller tool set without private tools (INS-2; it
+has its own model choice anyway, and a cache never crosses models), the chat its own list.
 
 **Breakpoints** (Anthropic; at most four, a longer TTL before a shorter one):
 
@@ -79,11 +80,12 @@ STABLE_HEAD = (
 
 
 def family(job: str) -> str:
-    # The chat (#382) has its own tool list (``coach_runner.chat.CHAT_TOOLS``), so its own
-    # prefix; it is not kept warm (its calls follow the athlete, not a schedule).
-    if job in ("insight", "chat"):
-        return job
-    return "coach"
+    """The task's family (``task_tools``): tasks that are shown the same tools share a prefix.
+    The chat (#382) has its own tool list (``coach_runner.chat.CHAT_TOOLS``), so its own
+    prefix; it is not kept warm (its calls follow the athlete, not a schedule)."""
+    from vibesynergy.coach_runner import task_tools
+
+    return task_tools.family(job)
 
 
 def offer_scopes(fam: str) -> frozenset[str]:
@@ -261,7 +263,7 @@ def _scheduled(rt, cfg, fam: str, model: str, first: datetime, last: datetime) -
     tz = runner.zone(rt)
     found: list[datetime] = []
     for job, spec in (cfg.schedule or {}).items():
-        if job not in ALWAYS_SCHEDULED or not spec.get("on"):
+        if job not in ALWAYS_SCHEDULED or not spec.get("on") or family(job) != fam:
             continue
         if runner.model_for(cfg, job) != model or runner.provider_for(cfg, job) != "anthropic":
             continue
@@ -409,7 +411,7 @@ def due(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
 def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, client=None):
     """One keep-warm call: the family's prefix, ``max_tokens`` 0. Skipped when the prefix
     changed since (nothing warm to keep) or the runner is off or over its limit."""
-    from vibesynergy.coach_runner import catalog, runner
+    from vibesynergy.coach_runner import catalog, runner, task_tools
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.coach_runner.model import ModelError, request_options
     from vibesynergy.coach_runner.tools import INSIGHT_TOOLS, ToolBox
@@ -427,7 +429,7 @@ def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, clie
     fam = str(payload.get("family") or "coach")
     model_name = str(payload.get("model") or "")
     offer = offer_scopes(fam)
-    box = ToolBox(rt, offer, only=INSIGHT_TOOLS if fam == "insight" else None)
+    box = ToolBox(rt, offer, only=INSIGHT_TOOLS if fam == "insight" else task_tools.only(fam))
     local_day = utc_now().astimezone(runner.zone(rt)).date()
     prefix = build_prefix(rt, fam, box.definitions(), local_day)
     row, may_run = runner._claim(rt, KEEP_WARM_JOB, run_key, for_date, KEEP_WARM_TRIGGER)

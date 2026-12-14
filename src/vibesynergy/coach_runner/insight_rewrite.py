@@ -285,7 +285,8 @@ def after_publish(rt, activity_id: str, now: datetime | None = None) -> int | No
 def status(rt, activity_id: str, now: datetime | None = None) -> dict[str, Any]:
     """For the workout page: whether the insight is being written or rewritten.
 
-    ``state``: ``writing`` (a first insight is on its way), ``rewriting`` (queued or running),
+    ``state``: ``evening`` (the first insight is written at ``starts_at``, with the day's other
+    workouts), ``writing`` (a first insight is on its way), ``rewriting`` (queued or running),
     ``waiting`` (the texts changed; it starts at ``starts_at``), ``limit`` (today's rewrites are
     used up; it follows tomorrow), ``off`` (the texts changed, but the AI coach is not on) or
     None (also when the rewrites are switched off with ``per_day`` 0). ``fields`` are the
@@ -298,6 +299,11 @@ def status(rt, activity_id: str, now: datetime | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"state": None, "per_day": per_day(rt)}
     with rt.engine.connect() as conn:
         busy = schedule.insight_busy(conn, [group])
+        later = schedule.insight_waits(conn, group, now) if busy else None
+    if later is not None:
+        # Bundled with the evening report (AI cost part B): written then, with the day's
+        # other workouts.
+        return {**out, "state": "evening", "starts_at": later.isoformat()}
     if busy:
         try:
             present = publication_insight.for_activity(rt.engine, group) is not None

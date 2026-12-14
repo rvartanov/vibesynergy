@@ -103,7 +103,9 @@ DEFAULT_MAX_TURNS = 40
 # tool result is cut at ``chat_tool_result_chars`` characters.
 DEFAULT_CHAT_MAX_ROUNDS = 150
 DEFAULT_CHAT_HISTORY = 12
-DEFAULT_CHAT_TOOL_RESULT_CHARS = 20_000
+# 8,000 since the AI cost proposal (part B): a long tool result is read again on every
+# following round of the turn; the model asks for a narrower period when it needs more.
+DEFAULT_CHAT_TOOL_RESULT_CHARS = 8_000
 DEFAULT_CHAT_FUNCTION_MAX_ROUNDS = 150
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")

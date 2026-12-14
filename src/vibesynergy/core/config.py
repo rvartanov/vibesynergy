@@ -404,6 +404,10 @@ def _validate(settings: Settings) -> None:
     # The replan task (#229 phase 3): off unless switched on.
     if not isinstance(settings.coach_runner.get("replan", False), bool):
         raise ConfigError("[coach_runner] replan must be true or false")
+    # Bundled once a day with the evening report (AI cost part B): on unless switched off.
+    for key in ("insight_batch", "replan_batch"):
+        if not isinstance(settings.coach_runner.get(key, True), bool):
+            raise ConfigError(f"[coach_runner] {key} must be true or false")
     per_day = settings.coach_runner.get("replans_per_day")
     if per_day is not None and (isinstance(per_day, bool) or not isinstance(per_day, int)):
         raise ConfigError("[coach_runner] replans_per_day must be a whole number")

@@ -45,7 +45,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import caching, insight_rewrite, runner, triggers
+from vibesynergy.coach_runner import batching, caching, insight_rewrite, runner, triggers
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import multisport
@@ -234,6 +234,24 @@ def insight_busy(conn, groups: list[str]) -> bool:
         if wanted & {str(i) for i in ids}:
             return True
     return False
+
+
+def insight_waits(conn, group: str, now: datetime) -> datetime | None:
+    """When the day's bundled insight run for ``group`` starts, if it waits (AI cost B)."""
+    rows = conn.execute(
+        select(job_table.c.payload, job_table.c.run_after).where(
+            job_table.c.kind == JOB, job_table.c.status == "queued"
+        )
+    ).all()
+    for payload, at in rows:
+        if not isinstance(payload, dict) or payload.get("job") != "insight" or at is None:
+            continue
+        inner = payload.get("payload") or {}
+        if "bundle" in inner and group in {str(i) for i in inner.get("activity_ids") or []}:
+            at = _aware(at)
+            if at > now:
+                return at
+    return None
 
 
 def insight_item(
@@ -443,6 +461,12 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
         return None
     now = utc_now()
     days = sorted(a.get("local_date") or "" for a in activities)
+    ids = multisport.relatives(rt.engine, [a["id"] for a in activities])
+    # Bundled with the evening report (AI cost part B): the workouts of the day get their
+    # insights in one run at that moment, so the fixed context is paid once.
+    run_after = batching.insight_run_after(rt, cfg, now)
+    if run_after > now and _join_bundle(conn, run_after, ids, days[-1], event["id"]):
+        return None
     payload = {
         "job": "insight",
         "run_key": event["id"],
@@ -452,9 +476,11 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
             "event_type": event["type"],
             "event_id": event["id"],
             # A multisport part brings its holder and the other parts.
-            "activity_ids": multisport.relatives(rt.engine, [a["id"] for a in activities]),
+            "activity_ids": ids,
         },
     }
+    if run_after > now:
+        payload["payload"]["bundle"] = [event["id"]]
     return conn.execute(
         job_table.insert()
         .values(
@@ -462,7 +488,7 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
             payload=payload,
             status="queued",
             priority=6,
-            run_after=now,
+            run_after=run_after,
             attempts=0,
             max_attempts=MAX_ATTEMPTS,
             dedupe_key=key,
@@ -470,6 +496,43 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
         )
         .returning(job_table.c.id)
     ).scalar_one()
+
+
+def _join_bundle(conn, run_after: datetime, ids: list[str], day: str, event_id: str) -> bool:
+    """Add the workouts to the insight run already waiting for ``run_after`` (the day's
+    bundle), while it has room (``context.MAX_ACTIVITIES``). False: no such run."""
+    from vibesynergy.coach_runner.context import MAX_ACTIVITIES
+
+    rows = conn.execute(
+        select(job_table.c.id, job_table.c.payload, job_table.c.run_after).where(
+            job_table.c.kind == JOB, job_table.c.status == "queued"
+        )
+    ).all()
+    for ident, payload, at in rows:
+        if not isinstance(payload, dict) or payload.get("job") != "insight":
+            continue
+        inner = payload.get("payload") or {}
+        if "bundle" not in inner or at is None or _aware(at) != run_after:
+            continue
+        have = [str(i) for i in inner.get("activity_ids") or []]
+        joined = have + [i for i in ids if i not in have]
+        if len(joined) > MAX_ACTIVITIES:
+            continue
+        inner = {
+            **inner,
+            "activity_ids": joined,
+            "bundle": [*inner["bundle"], event_id],
+        }
+        new = {**payload, "payload": inner, "for_date": max(str(payload.get("for_date")), day)}
+        conn.execute(job_table.update().where(job_table.c.id == ident).values(payload=new))
+        return True
+    return False
+
+
+def _aware(moment: datetime) -> datetime:
+    from datetime import UTC
+
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _catch_up(rt, conn, cfg, event: dict[str, Any], now: datetime | None = None) -> int | None:

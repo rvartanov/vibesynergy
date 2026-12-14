@@ -20,7 +20,7 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
 | `evening` | daily 21:45, and on new data for tomorrow; its advice is for tomorrow | `evening.md` | entry `evening`, key `evening-<date>` | "Advies voor morgen – ma 2 nov": named after the day the advice is for (#138) |
 | `injury`, `checkin` | on pain or an injury (at once), on the check-in (after the wait) | `injury.md`, `checkin.md` | entry `note`, key `<task>-<date>-event-…` | "Advies voor vandaag bijgewerkt – …", only on a real change |
 | `weekly` | Sunday 19:44 | `weekly.md` | entry `note`, key `weekly-<date>`, summary starts "Weekreview <ISO-week>" | "Coach weekreview – …" |
-| `insight` | on `activity.published` | `insight.md` | `activity_assessment` with `public_insight` | none |
+| `insight` | on `activity.published`, the day's workouts together at the evening report's time | `insight.md` | `activity_assessment` with `public_insight` | none |
 
 1. **Trigger.** The scheduler asks `coach_runner.schedule.due` every tick; a due job is
    queued as a `coach_run` job (dedupe key `coach_run:<job>:<date>`). A job still starts up
@@ -28,6 +28,12 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    by an *internal subscriber* of the agent events (`schedule.on_agent_event`, see
    [EVENTS.md](EVENTS.md)) in the same transaction that stores the `activity.published`
    event, only for activities still missing their public insight. No HTTP is involved.
+   It waits for the time of the evening report (`coach_runner.batching`, the AI cost
+   proposal): the workouts published before it join one queued run (`payload.bundle`, at most
+   `context.MAX_ACTIVITIES` workouts; then a second one), so the fixed context is paid once a
+   day. A workout published after that time gets its insight at once. The workout page says
+   so (state `evening`). A redo, a rewrite and the Publish tick go at once as before.
+   `[coach_runner] insight_batch = false` writes every insight at once.
 2. **Lane.** `coach_run` jobs run in their own worker lane (`coach`), so a run of a few
    minutes never holds up syncs or Strava webhooks.
 3. **Prompt.** System = the MCP guide (`GUIDE` in `mcp/server.py`) + the task prompt (the
@@ -47,10 +53,15 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    is audit-logged with client `coach-runner` (author `client:coach-runner`, label
    "AI coach (API)"). Scopes are those of an AI app that coaches: `read`, `coach.write`
    (entries, knowledge base, public insight) and `plan.write` (VibeSynergy's plan), plus a
-   task's own (`plan.propose` for the test, threshold and KB tasks). Every coach task is shown
-   the same tool definitions, those of all coach tasks together, so the cached prefix is
-   shared (#260); a tool outside the task's own scopes is refused when called. Never offered:
-   `sql`, `publish`, `sync` (`vibesynergy_refresh`), `diary.write`.
+   task's own (`plan.propose` for the test, threshold and KB tasks). Each task is shown only
+   the tools its family needs (`coach_runner/task_tools.py`, the AI cost proposal): `coach`
+   (morning, evening, injury, check-in, reply, catch-up), `report` (weekly, monthly, block,
+   race), `measure` (test, thresholds), `replan` and `kb`; what their prompts and the harness
+   rules name, on a common core of read tools and the coach's own writes. Tasks of one family
+   share the cached prefix (#260); a tool outside the list is refused when called, like an
+   unknown one. Knowledge-base articles are never preloaded: the task finds and reads one
+   with `vibesynergy_kb_search` and `vibesynergy_kb_get` (the harness rules say so). Never
+   offered: `sql`, `publish`, `sync` (`vibesynergy_refresh`), `diary.write`.
    The insight run only gets the activity, plan and knowledge tools and `vibesynergy_coach_write`
    (no diary, health or earlier entries), may only write `activity_assessment` for the
    event's activities, and a `public_insight` naming health, diary or injury details is
@@ -424,13 +435,17 @@ logs (`audit_log` `replan.would_run`, `queued: false`). To switch it on:
 ```toml
 [coach_runner]
 replan = true          # queue the replan task (default false)
-replans_per_day = 4    # at most this many a local day (default 4; 0 stops them)
+replans_per_day = 1    # at most this many a local day (default 1; 0 stops them)
+replan_batch = true    # wait for the evening report's time (default true)
 ```
 
 On, a change is added to `pending` (`replan.pending`) and the task **replan** ("Schema
 herzien", task 20 in [AI_HARNESS.md](AI_HARNESS.md)) is queued once nothing changed for five
 minutes (at most 30 minutes after the first change), so several race edits give one replan
-(`replan.queued`, run key `replan-<hash>`). Never two at once: while one is queued or running,
+(`replan.queued`, run key `replan-<hash>`). Since the AI cost proposal the day's changes wait
+for the time of the evening report and go in one run (`coach_runner.batching`); a new injury
+or illness (`replan.URGENT_KINDS`) and a change the athlete carried out on purpose do not
+wait and do not count toward `replans_per_day`. Never two at once: while one is queued or running,
 new changes wait for the next. Like every run nothing is queued with the runner off, over its
 monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
@@ -644,7 +659,7 @@ provider is an adapter and tests run on a scripted fake with no network.
   last-resort backstop, and `max_output_tokens` in `[coach_runner]` sets a total only when
   given (it stops the run before the next call; it never cuts a response short).
 - **Per chat turn** (#382): each tool result is cut at `chat_tool_result_chars` characters
-  (default 20 000). A breakpoint on the last message before the new one lets the next turn
+  (default 8 000). A breakpoint on the last message before the new one lets the next turn
   read the conversation so far from the cache. The newest `chat_history_messages` messages
   (default 12) go in full; older ones are folded into a rolling summary by one extra call
   without tools (prompt: the KB article `coach-prompt-chat-summary`), its own `coach_run`

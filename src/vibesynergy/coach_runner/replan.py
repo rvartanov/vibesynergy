@@ -85,6 +85,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from vibesynergy.coach_runner import batching
 from vibesynergy.core.timeutil import utc_now
 
 log = logging.getLogger(__name__)
@@ -99,6 +100,7 @@ KINDS = (
     "races",
     "settings",
     "injury",
+    "illness",
     "limits",
     "missed_week",
     "comments",
@@ -116,8 +118,12 @@ RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
 SERIES_FIELDS = ("repeat", "series_id", "occurrence", "duration_min", "session")
 DEBOUNCE = timedelta(minutes=5)
 MAX_WAIT = timedelta(minutes=30)
-DEFAULT_PER_DAY = 4
+# Once a day since the AI cost proposal (part B): the changes of a day wait for the evening
+# moment (``batching``) and go in one run. An injury or an illness does not wait, and neither
+# does the athlete's own comment on a revision: he asked for an answer.
+DEFAULT_PER_DAY = 1
 MAX_PER_DAY = 24
+URGENT_KINDS = frozenset({"injury", "illness", "comments"})
 # The builder's own inputs: only these make it run again. An injury, a missed week or a
 # comment is for the AI coach (the builder does not read them). A race added, changed or
 # removed is for the AI coach too since #424 part 2: it revises only the weeks around the
@@ -227,6 +233,19 @@ def _injuries(rt) -> list[str]:
     return [f"{ident}@{onset.isoformat()}" for ident, onset in rows]
 
 
+def _illnesses(rt) -> list[str]:
+    """The illnesses that started (kind ``illness``), as ``id@onset``: urgent, like an injury."""
+    from vibesynergy.store.schema import injury
+
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(injury.c.id, injury.c.onset)
+            .where(injury.c.kind == "illness")
+            .order_by(injury.c.onset, injury.c.id)
+        ).all()
+    return [f"{ident}@{onset.isoformat()}" for ident, onset in rows]
+
+
 def _limits(rt, today: date) -> dict[str, dict[str, str]]:
     """The athlete's limits in force today (#332): a hash per limit, and per limit that
     pauses a sport a hash of its sports and end."""
@@ -289,6 +308,7 @@ def fingerprint(
         "race_info": _race_info(rows),
         "settings": _settings(rt),
         "injury": _injuries(rt),
+        "illness": _illnesses(rt),
         "limits": _limits(rt, today),
         "missed_week": _missed_week(rt, today),
         "comments": _comments(rt),
@@ -319,6 +339,11 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     started = sorted(set(after["injury"]) - set(before.get("injury") or []))
     if started:
         out["injury"] = {"started": started}
+    # A fingerprint from before AI cost part B has no illnesses: those are no change.
+    if "illness" in before:
+        ill = sorted(set(after.get("illness") or []) - set(before.get("illness") or []))
+        if ill:
+            out["illness"] = {"started": ill}
     found_limits = limit_changes(before.get("limits"), after.get("limits"))
     if found_limits:
         out["limits"] = found_limits
@@ -552,7 +577,14 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     # AI coach for, #245) skips the quiet wait: the plan follows it at once.
     if not (quiet or waited or pending.get("now")):
         return None
-    if busy(rt) or runs_today(rt, now) >= per_day(rt):
+    # The day's changes go in one run at the evening moment (AI cost part B). An injury or
+    # an illness, and a change the athlete carried out on purpose (#245), do not wait and do
+    # not count toward the day's limit.
+    urgent = bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now"))
+    if not urgent and batching.replan_waits(rt, cfg, now):
+        return None
+    limit = MAX_PER_DAY if urgent else per_day(rt)
+    if busy(rt) or runs_today(rt, now) >= limit:
         return None  # waits for the running replan, or for tomorrow
     key = run_key(pending)
     if runner.get_run(rt, TASK, key) is not None:
@@ -590,7 +622,8 @@ def queue_now(
     for the run; ``interrupted``: the revision whose tuning this change interrupted (#267).
     Returns ``{"queued", "job_id"?, "why"?}``; ``why`` says why nothing was
     queued (the task is off, nothing changed, a replan is busy or the day's limit is hit:
-    then it follows by the usual rules)."""
+    then it follows by the usual rules; a change carried out on purpose does not count
+    toward the day's limit)."""
     from vibesynergy.coach_runner import runner, schedule
     from vibesynergy.coach_runner import settings as runner_settings
 
@@ -805,6 +838,8 @@ def cause_of(
             )
     if found.get("injury"):
         items.append({"kind": "injury", "text": tr("Injury started")})
+    if found.get("illness"):
+        items.append({"kind": "illness", "text": tr("Illness started")})
     if found.get("limits"):
         from vibesynergy.query import limits as athlete_limits
 
@@ -871,6 +906,7 @@ def cause_of(
         "race",
         "event",
         "injury",
+        "illness",
         "limit",
         "settings",
         "disruption",
