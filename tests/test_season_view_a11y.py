@@ -128,10 +128,10 @@ def test_the_season_view_by_keyboard(runtime):
         page.keyboard.press("Enter")
         page.wait_for_function("() => !document.querySelector('[data-plan-download]').open")
         assert revisions.get_attribute("open") is not None
-        # Plan against done is no longer below the form: it is Training → Plan against done.
+        # Plan against done is no longer below the form: it is Plan → Progress.
         assert not page.locator("[data-plan-trend-row], .planning-trend").count()
         assert not run_axe(page)
-        page.goto(f"{base}/#/zones/plan")
+        page.goto(f"{base}/#/planning/progress")
         page.locator("[data-plan-done], #view .empty-state").first.wait_for()
         if page.locator("[data-plan-done]").count():
             page.locator("[data-plan-done] .planning-trend :is(canvas, svg)").first.wait_for()

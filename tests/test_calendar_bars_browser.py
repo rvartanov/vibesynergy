@@ -150,7 +150,7 @@ def _rows(page, scope: str) -> None:
 
 
 @pytest.mark.parametrize("width", [375, 320, 1280])
-def test_the_month_grid_shows_the_week_as_bars(runtime, width):
+def test_the_month_shows_this_weeks_bars_on_top(runtime, width):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -162,26 +162,34 @@ def test_the_month_grid_shows_the_week_as_bars(runtime, width):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&date={TODAY}")
-        page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=20000)
-        _rows(page, "#view .sched-summary")
-        assert page.locator("#view .sched-summary .wv-key").count() == 1
-        assert page.locator("#view .sched-summary .sched-sports").count() == 0
-        # A week without a plan keeps the time done and has no bars.
+        # The running week's bars are one closed row on top of the month, which says the
+        # hours; the week's card below the grid keeps its time done.
+        fold = page.locator("#view [data-sched-now]:not([hidden])")
+        fold.wait_for(timeout=20000)
+        assert fold.get_attribute("open") is None
+        assert "1.0 / 6.0 h" in fold.locator("> summary").inner_text()
+        top = fold.bounding_box()
+        grid = page.locator("#view .sched-grid[role=group]").bounding_box()
+        assert top and grid and top["y"] < grid["y"], (top, grid)
+        assert fold.locator(".wv-sport").first.is_hidden()
+        fold.locator("> summary").click()
+        fold.locator(".wv-sport[data-state=behind]").first.wait_for(timeout=5000)
+        _rows(page, "#view [data-sched-now]")
+        assert fold.locator(".wv-key").count() == 1
+        assert fold.locator("a[href='#/planning/progress']").count() == 1
+        assert page.locator("#view .sched-summary .wv-sport").count() == 0
+        page.locator("#view .sched-summary [data-sched-time]").wait_for(timeout=5000)
+        # Another week of the month does not change the running week's row.
         page.locator('.sched-cell[data-day="2026-12-21"]').click()
         page.locator("#view .sched-summary [data-sched-time]").wait_for(timeout=5000)
-        assert page.locator("#view .sched-summary .wv-sport").count() == 0
-        page.locator('.sched-cell[data-day="2026-12-16"]').click()
-        page.locator("#view .sched-summary .wv-sport").first.wait_for(timeout=5000)
-        assert page.locator("#view .sched-summary [data-sched-time]").count() == 0
-        page.locator('.sched-cell[data-day="2026-12-10"]').click()
-        page.locator("#view .sched-summary .wv-sport[data-state=behind]").first.wait_for()
+        assert fold.locator(".wv-sport").first.is_visible()
         _clean(page, width)
         _shot(page, f"month-grid-{width}")
         browser.close()
 
 
 @pytest.mark.parametrize("width", [375, 320, 1280])
-def test_the_month_overview_shows_every_week_as_bars(runtime, width):
+def test_the_month_overview_folds_the_days_and_shows_this_weeks_bars(runtime, width):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -193,13 +201,33 @@ def test_the_month_overview_shows_every_week_as_bars(runtime, width):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&list=1&date={TODAY}")
-        page.locator("#view .sched-list-week .wv-sport").first.wait_for(timeout=20000)
-        _rows(page, "#view .sched-list-week")
-        assert page.locator("#view .sched-day-key .wv-key").count() == 1
-        labels = page.locator("#view .sched-list-week .wv-sports").evaluate_all(
-            "els => els.map((e) => e.getAttribute('aria-label'))"
-        )
-        assert len(set(labels)) == len(labels) >= 2
+        # The running week's bars are one closed row on top; the weeks carry no bars.
+        fold = page.locator("#view [data-sched-now]:not([hidden])")
+        fold.wait_for(timeout=20000)
+        assert fold.get_attribute("open") is None
+        fold.locator("> summary").click()
+        fold.locator(".wv-sport").first.wait_for(timeout=5000)
+        _rows(page, "#view [data-sched-now]")
+        assert page.locator("#view .sched-list-week .wv-sport").count() == 0
+        assert page.locator("#view .sched-day-key").count() == 0
+        # Each day is folded with its summary in the tile; today is open.
+        days = page.locator("#view .sched-list-day > details.sched-list-fold")
+        assert days.count() >= 28
+        today = page.locator(f'#view .sched-list-day[data-day="{TODAY}"] > details')
+        assert today.get_attribute("open") is not None
+        other = page.locator('#view .sched-list-day[data-day="2026-12-08"] > details')
+        assert other.get_attribute("open") is None
+        assert other.locator("> summary .sched-list-sum").inner_text().strip()
+        # The controls stay in view while the days scroll.
+        page.mouse.wheel(0, 2500)
+        page.wait_for_timeout(200)
+        sticky = page.locator("#view [data-sched-sticky]").bounding_box()
+        header = page.locator("header.top, .top").first.bounding_box()
+        assert sticky and header and abs(sticky["y"] - header["height"]) <= 2, (sticky, header)
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/month-overview-scrolled-{width}.png")
+        page.mouse.wheel(0, -5000)
+        page.wait_for_timeout(200)
         _clean(page, width)
         _shot(page, f"month-overview-{width}")
         browser.close()

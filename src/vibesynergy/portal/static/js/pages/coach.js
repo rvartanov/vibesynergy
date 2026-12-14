@@ -161,8 +161,11 @@ const SUBPAGES = {
   chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>
     renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
+  // Settings → AI coach → Tasks: every task with its switch, when, model and cost (one place
+  // with the model choice). A shared view has no settings: the plain list.
   tasks: (view, { stale, share }) =>
-    renderSection(view, stale, "tasks", t("What your AI coach does, when, and when it last did it."), fillTasks, undefined, share),
+    renderSection(view, stale, "tasks", share ? t("What your AI coach does, when, and when it last did it.") : t("What your AI coach does, when, on which model and what it costs."),
+      share ? fillTasks : (el, isStale) => coachRunnerSettings(el, isStale, "tasks"), undefined, share),
   settings: (view, { stale }) => renderSection(view, stale, "settings", "", fillSettings),
   report: (view, { args, stale }) =>
     args[0] ? renderSection(view, stale, "", "", fillReport(args[0]), t("Report")) : render(view, { stale }),

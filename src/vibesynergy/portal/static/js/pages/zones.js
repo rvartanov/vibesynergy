@@ -14,8 +14,8 @@
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 //
-// Plan against done (#/zones/plan, #424), Form's second page: how the weeks went against the
-// plan (plan_done.js); it was a closed row below Plan → Build a plan.
+// The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
+// Progress (pages/planning.js).
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -71,7 +71,7 @@ function headHtml(title, hint) {
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
-  if (args[0] === "plan") return renderPlanDone(view, { stale });
+  if (args[0] === "plan") return progressMoved();
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
@@ -230,22 +230,9 @@ async function renderForm(view, { query, meta, stale }) {
 
 // Training → Form → Plan against done (#424) --------------------------------------------------
 
-async function renderPlanDone(view, { stale }) {
-  document.title = `${t("Plan against done")} · ${t("Training")} · VibeSynergy`;
-  view.innerHTML = `${headHtml(N("Plan against done"), t("How your weeks went against the plan, per week and per phase."))}
-    <div data-plan-done-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
-  const [{ planDoneChart, planDoneHtml }, reply] = await Promise.all([
-    import("../plan_done.js"),
-    get("planning").then((r) => r.data, () => null),
-  ]);
-  if (stale()) return;
-  const body = view.querySelector("[data-plan-done-body]");
-  if (!reply) {
-    body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;
-    return;
-  }
-  body.innerHTML = planDoneHtml(reply.trend);
-  planDoneChart(body.querySelector(".planning-trend"), reply.trend);
+// The former Progress / Plan against done address (#424): it is Plan → Progress now.
+function progressMoved() {
+  location.replace("#/planning/progress");
 }
 
 // Training → Performance --------------------------------------------------------------------

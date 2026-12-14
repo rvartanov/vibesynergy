@@ -139,7 +139,9 @@ def test_update_limit_tick_box_and_number(runtime):
             context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-GB")
             context.add_init_script(axe)
             page = context.new_page()
-            page.goto(base + "/#/coach/settings")
+            # The limit is part of the morning advice's card on Settings → AI coach → Tasks.
+            page.goto(base + "/#/coach/tasks")
+            page.locator("[data-task-card=morning] > summary").click()
             box = page.locator("input[name=advice_limited]")
             number = page.locator("input[name=advice_max_runs]")
             box.wait_for()
@@ -249,9 +251,9 @@ def test_settings_load_with_a_finished_run(runtime):
         errors = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(base + "/#/coach/settings")
-        page.locator("[data-coach-runner] .chip.good").first.wait_for(state="attached")
-        assert page.locator("[data-coach-runner] .chip.warning").count() >= 1
+        page.goto(base + "/#/coach/tasks")
+        page.locator("[data-task-card] .chip.good").first.wait_for(state="attached")
+        assert page.locator("[data-task-card] .chip.warning").count() >= 1
         assert page.locator(".notice.error").count() == 0
         assert not [e for e in errors if "TONE" in e or "failed to load" in e], errors
         browser.close()

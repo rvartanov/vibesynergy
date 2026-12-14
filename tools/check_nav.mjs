@@ -14,7 +14,7 @@ const { HOMES, INSIGHT, KNOWLEDGE, REDIRECTS, START_PAGES, formQuery, layout, li
 assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
-assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan"]); // Week went (#424)
+assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan", "Progress"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Coach prompts", "Log"]);
@@ -39,8 +39,8 @@ assert.equal(spot("planning", ["builder"]), "plan/builder");
 assert.equal(spot("planning", ["analysis"]), "training/form"); // redirected to Form (#247)
 assert.equal(spot("activity", ["123"]), "training/activities");
 assert.equal(spot("zones"), "training/zones");
-assert.equal(spot("zones", ["form"]), "training/form/zones/form");
-assert.equal(spot("zones", ["plan"]), "training/form/zones/plan"); // Plan against done (#424)
+assert.equal(spot("zones", ["form"]), "training/form");
+assert.equal(spot("zones", ["plan"]), "plan/progress"); // Plan against done (#424)
 assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
 assert.equal(spot("diary"), "today/diary");
@@ -65,7 +65,7 @@ assert.equal(spot("settings", ["system"]), null);
 assert.equal(spot("inbox"), null);
 assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("settings") && !settingsRoute("coach"));
 assert.equal(titleFor("planning"), "Calendar");
-assert.equal(titleFor("zones", ["plan"]), "Plan against done");
+assert.equal(titleFor("zones", ["plan"]), "Progress");
 assert.equal(titleFor("zones", ["bests"]), "Performance");
 assert.equal(titleFor("zones", ["form"]), "Form");
 assert.equal(titleFor("kb", ["sources"]), "Sources");

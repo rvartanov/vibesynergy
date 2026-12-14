@@ -5,7 +5,7 @@
 // its explanation and pictures from the exercise library (#300, exercise_info.js), one open at
 // a time per workout; a long explanation stays out of the way until you want it. The closed
 // row shows the name, what to do, and a symbol for each thing it holds (an explanation,
-// pictures), so you see at once that there is more (Robert, 13-12-2026). Everything is
+// pictures), so you see at once that there is more. Everything is
 // escaped; unknown lines stay text, so nothing the coach wrote disappears.
 import { bindExerciseInfo } from "./exercise_info.js";
 import { esc } from "./format.js";
