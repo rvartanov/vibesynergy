@@ -66,26 +66,140 @@ def _details(text: str, tr: Any) -> str:
     return _section(tr("Details"), (table if rows else "") + "".join(loose))
 
 
-def _lead(text: str) -> str:
+def _lead(text: str, tr: Any = None) -> str:
     """The report's text, line by line (8-11: the lines ran together in one paragraph). The
-    first line is the advice, a little larger; "Herstel: …" lines get their heading in bold."""
+    first line is the advice, a little larger; "Herstel: …" lines get their heading in bold.
+    The coach writes light Markdown in a longer report such as the week review: "## Week:"
+    becomes a heading, "- …" lines a list and "! …" lines an attention line with its word
+    and colour, so no Markdown mark shows in the mail."""
     lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
     if not lines:
         return ""
     out = [
         f'<p style="margin:0 0 10px;font-size:16px;line-height:1.5;color:#111">'
-        f"{html.escape(lines[0])}</p>"
+        f"{html.escape(_plain(lines[0]))}</p>"
     ]
+    items: list[str] = []
+
+    def flush() -> None:
+        if items:
+            out.append(
+                f'<ul style="margin:4px 0 8px;padding-left:20px;color:#222">{"".join(items)}</ul>'
+            )
+            items.clear()
+
     for line in lines[1:]:
+        heading = _HEADING.match(line)
+        if heading:
+            flush()
+            out.append(_section(heading.group(1).rstrip(": ").strip(), ""))
+            continue
+        if line.startswith(("- ", "* ", "• ")):
+            items.append(f'<li style="margin:2px 0">{html.escape(_plain(line[2:].strip()))}</li>')
+            continue
+        flush()
+        if line.startswith("!"):
+            symbol, label, ink, wash = LEVELS["warn"]
+            out.append(
+                f'<p style="margin:6px 0">{_chip(symbol, tr(label) if tr else label, ink, wash)} '
+                f'<span style="color:#111">{html.escape(_plain(line.lstrip("! ")))}</span></p>'
+            )
+            continue
         match = re.match(r"^([^:]{2,24}):\s+(.+)$", line)
         if match:
             out.append(
-                f'<p style="margin:4px 0;color:#222"><b>{html.escape(match.group(1))}:</b> '
-                f"{html.escape(match.group(2))}</p>"
+                f'<p style="margin:4px 0;color:#222"><b>{html.escape(_plain(match.group(1)))}:</b> '
+                f"{html.escape(_plain(match.group(2)))}</p>"
             )
         else:
-            out.append(f'<p style="margin:4px 0;color:#222">{html.escape(line)}</p>')
+            out.append(f'<p style="margin:4px 0;color:#222">{html.escape(_plain(line))}</p>')
+    flush()
     return "".join(out)
+
+
+_HEADING = re.compile(r"^#{1,6}\s+(.+)$")
+_EMPHASIS = re.compile(r"(\*\*|__)(.+?)\1")
+
+
+def _plain(text: str) -> str:
+    """The text without Markdown emphasis marks (the mail shows no raw ``**``)."""
+    return _EMPHASIS.sub(r"\2", text)
+
+
+# Plan against done per sport, as in the week view's bars (plan_bars.js): a track whose fill
+# is what was done, the hours as text and the state as a word, so colour is never the only
+# channel. Tables with widths only: mail apps drop SVG and style sheets.
+SPORT_NAMES = {
+    "swim": "Swimming",
+    "ride": "Cycling",
+    "run": "Running",
+    "strength": "Strength",
+    "mobility": "Mobility",
+    "core": "Core",
+    "walk": "Walking",
+}
+PROGRESS_STATES = {
+    "ahead": ("ahead of schedule", "#1b6b33"),
+    "on_track": ("on schedule", "#1b6b33"),
+    "behind": ("behind schedule", "#7a4d00"),
+}
+
+
+def _hours(seconds: Any) -> str:
+    from vibesynergy.core import localisation
+
+    return localisation.number((seconds or 0) / 3600, 1)
+
+
+def _bar_row(name: str, sport: dict[str, Any], tr: Any, *, total: bool = False) -> str:
+    goal, done = sport.get("goal_s") or 0, sport.get("done_s") or 0
+    scale = max(goal, done, 1)
+    fill = max(0, min(100, round(done / scale * 100)))
+    state = PROGRESS_STATES.get(sport.get("state") or "")
+    track = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="border-collapse:collapse;background:#e6e9ee;border-radius:4px"><tr>'
+        + (
+            f'<td width="{fill}%" style="height:10px;background:#175bc4;border-radius:4px;'
+            'font-size:0;line-height:0">&nbsp;</td>'
+            if fill
+            else ""
+        )
+        + (
+            f'<td width="{100 - fill}%" style="height:10px;font-size:0;line-height:0">&nbsp;</td>'
+            if fill < 100
+            else ""
+        )
+        + "</tr></table>"
+    )
+    figures = tr("{done} / {total} {unit}", done=_hours(done), total=_hours(goal), unit="h")
+    word = (
+        f'<br><span style="color:{state[1]};font-size:12px">{html.escape(tr(state[0]))}</span>'
+        if state
+        else ""
+    )
+    weight = "font-weight:600;" if total else ""
+    return (
+        f'<tr><td style="padding:4px 10px 4px 0;white-space:nowrap;{weight}color:#111">'
+        f"{html.escape(name)}</td>"
+        f'<td style="padding:4px 10px 4px 0;width:60%">{track}</td>'
+        f'<td style="padding:4px 0;white-space:nowrap;color:#222;font-size:13px">'
+        f"{html.escape(figures)}{word}</td></tr>"
+    )
+
+
+def _progress(progress: dict[str, Any], tr: Any, title: str) -> str:
+    """The week's bars: the total first, then each sport the plan has time for."""
+    sports = [s for s in progress.get("sports") or [] if (s.get("goal_s") or 0) > 0]
+    if not progress.get("has_plan") or not sports:
+        return ""
+    rows = [_bar_row(tr("Total"), progress.get("totals") or {}, tr, total=True)]
+    rows += [_bar_row(tr(SPORT_NAMES.get(s.get("family") or "", "Other")), s, tr) for s in sports]
+    table = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'style="border-collapse:collapse;font-size:14px">{"".join(rows)}</table>'
+    )
+    return _section(title, table)
 
 
 # The day's colour on a daily advice mail (#89): the same as the dashboard's.
@@ -125,7 +239,9 @@ def _coach(record: dict[str, Any], tr: Any) -> str:
             f'<p style="margin:0 0 8px;color:#444;font-size:13px">'
             f"{html.escape(verdict['stamp'])}</p>"
         )
-    parts.append(_lead(rich.get("text") or ""))
+    parts.append(_lead(rich.get("text") or "", tr))
+    if rich.get("progress"):
+        parts.append(_progress(rich["progress"], tr, rich.get("progress_title") or tr("This week")))
     sessions = rich.get("sessions") or []
     if sessions:
         rows = []
@@ -143,7 +259,8 @@ def _coach(record: dict[str, Any], tr: Any) -> str:
             )
         parts.append(
             _section(
-                tr("Today"), f'<table style="border-collapse:collapse">{"".join(rows)}</table>'
+                rich.get("sessions_title") or tr("Today"),
+                f'<table style="border-collapse:collapse">{"".join(rows)}</table>',
             )
         )
     if rich.get("details"):

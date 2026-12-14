@@ -1732,6 +1732,14 @@ ITEMS: tuple[Item, ...] = (
         "switch it on.",
     ),
     Item(
+        "463-zones-use-this",
+        "you",
+        'Zones & thresholds now offer what your data shows with one tap: "Use this" for a '
+        "maximum heart rate (the highest of the last 12 months) and for the heart rates under "
+        "About you, with Undo. What Garmin and intervals.icu hold sits behind one line, "
+        '"Differs from your watch".',
+    ),
+    Item(
         "463-rpe-chips",
         "you",
         "After a session, RPE and Feel are chips you tap, not a list of ten. When your watch "

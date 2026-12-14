@@ -14,8 +14,8 @@
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 //
-// Plan against done (#/zones/plan, #424), Form's second page: how the weeks went against the
-// plan (plan_done.js); it was a closed row below Plan → Build a plan.
+// The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
+// Progress (pages/planning.js).
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -71,7 +71,7 @@ function headHtml(title, hint) {
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
-  if (args[0] === "plan") return renderPlanDone(view, { stale });
+  if (args[0] === "plan") return progressMoved();
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
@@ -93,7 +93,7 @@ export async function render(view, { args = [], query, meta, stale }) {
   if (strength) strength.className = "card sw-card";
   draw(view, reply.data, [], stale, { profile, strength, talk: meta?.data });
   if (strength) mountStrengthBaseline(strength, { stale });
-  athleteProfile(profile, { stale }).catch((error) => {
+  athleteProfile(profile, { stale, about: reply.data.about }).catch((error) => {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
   });
 }
@@ -230,22 +230,9 @@ async function renderForm(view, { query, meta, stale }) {
 
 // Training → Form → Plan against done (#424) --------------------------------------------------
 
-async function renderPlanDone(view, { stale }) {
-  document.title = `${t("Plan against done")} · ${t("Training")} · VibeSynergy`;
-  view.innerHTML = `${headHtml(N("Plan against done"), t("How your weeks went against the plan, per week and per phase."))}
-    <div data-plan-done-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
-  const [{ planDoneChart, planDoneHtml }, reply] = await Promise.all([
-    import("../plan_done.js"),
-    get("planning").then((r) => r.data, () => null),
-  ]);
-  if (stale()) return;
-  const body = view.querySelector("[data-plan-done-body]");
-  if (!reply) {
-    body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;
-    return;
-  }
-  body.innerHTML = planDoneHtml(reply.trend);
-  planDoneChart(body.querySelector(".planning-trend"), reply.trend);
+// The former Progress / Plan against done address (#424): it is Plan → Progress now.
+function progressMoved() {
+  location.replace("#/planning/progress");
 }
 
 // Training → Performance --------------------------------------------------------------------
@@ -301,7 +288,7 @@ async function renderBests(view, { query, meta, stale }) {
   sport.addEventListener("change", load);
 }
 
-function draw(view, data, results, stale, slots) {
+function draw(view, data, results, stale, slots, applied = null) {
   // The sport you opened stays open when the page redraws after a change (one at a time).
   const open = new Set(
     [...view.querySelectorAll("[data-sport-card] > details[open]")].map((d) => d.parentElement.dataset.sportCard),
@@ -309,6 +296,7 @@ function draw(view, data, results, stale, slots) {
   view.innerHTML = `
     ${headHtml(N("Zones & thresholds"), t("Your plan and workouts use these values. Update them after a test or race."))}
     ${thresholdTalkButtonHtml(slots.talk)}
+    ${applied ? appliedHtml(applied) : ""}
     <p class="notice info" data-zones-status role="status" aria-live="polite"${results.length ? "" : " hidden"}>${resultsText(results)}</p>
     ${proposalsCard(data.proposals || [])}
     ${data.intervals && data.intervals.connected !== false && !data.intervals.ok ? `<p class="notice warning">${esc(t("intervals.icu could not be reached; its values are missing below."))}</p>` : ""}
@@ -322,6 +310,17 @@ function draw(view, data, results, stale, slots) {
   view.querySelector("[data-athlete-profile-slot]").replaceWith(slots.profile);
   bindThresholdTalk(view);
   bind(view, data, stale, slots);
+  // The control that was tapped is gone after the redraw: focus goes to what can undo it.
+  (view.querySelector("[data-undo-threshold]") || view.querySelector("[data-zones-applied]"))?.focus();
+}
+
+// What "Use this" did, in one line that stays until the next change: the new value and Undo
+// (#463). After an undo it says what is in use again.
+function appliedHtml(applied) {
+  const undo = applied.id
+    ? ` <button class="btn small" type="button" data-undo-threshold="${esc(String(applied.id))}" data-sport="${esc(applied.sport)}" data-metric="${esc(applied.metric)}">${esc(t("Undo"))}</button>`
+    : "";
+  return `<p class="notice success zones-applied" data-zones-applied tabindex="-1" role="status" aria-live="polite">${esc(applied.text)}${undo}</p>`;
 }
 
 // Proposals ---------------------------------------------------------------------------------
@@ -367,12 +366,13 @@ export function sportCard(sport, data = {}, { open = false } = {}) {
   return `<section class="card zones-sport" data-sport-card="${esc(sport.sport)}" data-sport="${sportKey(sport.sport)}" aria-labelledby="${titleId}">
     <h2 id="${titleId}"><span class="sport-icon">${sportIcon(sport.sport)}</span>${esc(name)}</h2>
     <p class="zones-summary" data-summary>${esc(summaryLine(sport))}</p>
-    ${mismatchNotice(sport)}
+    ${derivedHtml(sport)}
+    ${compareHtml(sport)}
     <details class="collapsible zones-more" name="zones-sports"${open ? " open" : ""}><summary>${esc(t("Zones, change and history"))}</summary>
     <div class="table-wrap"><table class="zones-values">
       <caption class="visually-hidden">${esc(t("Thresholds for {sport}", { sport: name }))}</caption>
       <thead><tr><th scope="col">${esc(t("Value"))}</th><th scope="col">${esc(t("In your plan"))}</th>
-        <th scope="col">Garmin</th><th scope="col">intervals.icu</th><th scope="col"><span class="visually-hidden">${esc(t("Change"))}</span></th></tr></thead>
+        <th scope="col"><span class="visually-hidden">${esc(t("Change"))}</span></th></tr></thead>
       <tbody>${sport.metrics.map((m) => metricRow(sport, m)).join("")}</tbody></table></div>
     ${editForm(sport)}
     ${zonesBlock(sport)}
@@ -390,7 +390,6 @@ function metricRow(sport, m) {
     ? `<strong>${esc(valueText(m.metric, plan.value))}</strong><span class="sub zones-source">${esc(methodLine(plan))}</span>${powerSourceText(plan)}${sourceLink(plan)}`
     : `<span class="sub">${esc(t("Not set"))}</span>`;
   return `<tr><th scope="row">${esc(label)}</th><td data-label="${esc(t("In your plan"))}">${planCell}</td>
-    ${platformCell(sport, m, "garmin")}${platformCell(sport, m, "intervals")}
     <td class="zones-edit-cell"><button class="btn small" type="button" data-edit="${esc(m.metric)}" aria-label="${esc(t("Change {metric}", { metric: label }))}">${esc(t("Change"))}</button></td></tr>`;
 }
 
@@ -404,7 +403,28 @@ function platformCell(sport, m, platform) {
   return `<td data-label="${PLATFORMS[platform]}">${esc(valueText(m.metric, value))}${differs ? ` <span class="chip warning">${esc(t("differs"))}</span>` : ""}</td>`;
 }
 
-function mismatchNotice(sport) {
+// A value the data itself shows, with one tap to use it (#463): the highest heart rate of the
+// last 12 months. It is marked as coming from your data, not typed; using it applies at once,
+// is logged in the history and can be undone from the line that confirms it.
+function derivedHtml(sport) {
+  const items = (sport.derived || []).map((d) => {
+    const name = t(METRIC_NAMES[d.metric] || d.metric);
+    if (d.value == null) {
+      return `<li class="sub">${esc(t("Not enough heart rate data yet to suggest a value for {metric}.", { metric: name }))}</li>`;
+    }
+    return `<li><span class="zones-derived-text"><span class="zones-derived-mark" aria-hidden="true">✦</span><span class="visually-hidden">${esc(t("from your data"))}: </span>
+      <strong>${esc(name)}: ${esc(valueText(d.metric, d.value))}</strong>
+      <span class="sub">${esc(t("from your data: the highest in the last 12 months, {date}", { date: userDate(d.date) }))}</span></span>
+      <button class="btn small" type="button" data-use-derived data-sport="${esc(sport.sport)}" data-metric="${esc(d.metric)}" data-value="${esc(String(d.value))}" data-activity="${esc(d.activity_id || "")}" aria-label="${esc(t("Use this: {metric} {value}", { metric: name, value: valueText(d.metric, d.value) }))}">${esc(t("Use this"))}</button></li>`;
+  });
+  return items.length ? `<ul class="zones-derived">${items.join("")}</ul>` : "";
+}
+
+// What Garmin and intervals.icu hold, behind one line (#463): "differs from your watch" when
+// they do not match the plan, with the lines, the values side by side and the buttons that
+// send the plan there. When everything matches the line is a plain way in.
+function compareHtml(sport) {
+  const hasValues = (sport.metrics || []).some((m) => m.garmin != null || m.intervals != null);
   const seen = new Set();
   const list = (sport.mismatches || []).filter((x) => {
     const key = `${x.platform}:${x.metric}`;
@@ -412,12 +432,27 @@ function mismatchNotice(sport) {
     seen.add(key);
     return true;
   });
-  if (!list.length) return "";
-  const lines = list.map((x) => `<li>${esc(mismatchLine(x))}</li>`).join("");
+  if (!hasValues && !list.length) return "";
   const platforms = [...new Set(list.map((x) => x.platform))];
-  return `<div class="notice warning zones-mismatch"><p><strong>${esc(t("Not the same everywhere"))}</strong></p><ul>${lines}</ul>
+  const name = sportLabel(sport.sport);
+  let title = t("Compare with your watch and intervals.icu");
+  if (platforms.length === 2) title = t("Differs from your watch and intervals.icu");
+  else if (platforms[0] === "garmin") title = t("Differs from your watch");
+  else if (platforms[0]) title = t("Differs from {platform}", { platform: PLATFORMS[platforms[0]] });
+  const lines = list.length ? `<ul class="zones-mismatch">${list.map((x) => `<li>${esc(mismatchLine(x))}</li>`).join("")}</ul>
     <p class="sub">${esc(t("The button sends the values of your plan and checks that they were kept."))}</p>
-    <div class="zones-actions">${platforms.map((p) => `<button class="btn" type="button" data-push-now="${esc(p)}" data-sport="${esc(sport.sport)}">${esc(t("Set your plan in {platform}", { platform: PLATFORMS[p] }))}</button>`).join("")}</div></div>`;
+    <div class="zones-actions">${platforms.map((p) => `<button class="btn" type="button" data-push-now="${esc(p)}" data-sport="${esc(sport.sport)}">${esc(t("Set your plan in {platform}", { platform: PLATFORMS[p] }))}</button>`).join("")}</div>` : "";
+  return `<details class="collapsible zones-compare" name="zones-compare">
+    <summary>${list.length ? `<span class="chip warning">${esc(title)}</span>` : esc(title)}</summary>
+    ${lines}
+    <div class="table-wrap"><table class="zones-values zones-compare-table">
+      <caption class="visually-hidden">${esc(t("What your watch and intervals.icu hold for {sport}", { sport: name }))}</caption>
+      <thead><tr><th scope="col">${esc(t("Value"))}</th><th scope="col">${esc(t("In your plan"))}</th>
+        <th scope="col">Garmin</th><th scope="col">intervals.icu</th></tr></thead>
+      <tbody>${sport.metrics.map((m) => `<tr><th scope="row">${esc(t(METRIC_NAMES[m.metric] || m.metric))}</th>
+        <td data-label="${esc(t("In your plan"))}">${m.plan ? esc(valueText(m.metric, m.plan.value)) : `<span class="sub">${esc(t("Not set"))}</span>`}</td>
+        ${platformCell(sport, m, "garmin")}${platformCell(sport, m, "intervals")}</tr>`).join("")}</tbody></table></div>
+  </details>`;
 }
 
 function editForm(sport) {
@@ -581,10 +616,12 @@ const UNITS = { ftp: "W", threshold_power: "W", lthr: "bpm", max_hr: "bpm", css:
 
 function bind(view, data, stale, slots) {
   const status = view.querySelector("[data-zones-status]");
-  const redraw = (reply) => {
+  const redraw = (reply, applied = null) => {
     if (stale() || !view.isConnected) return;
-    draw(view, reply.data, reply.data.push_results || [], stale, slots);
+    draw(view, reply.data, reply.data.push_results || [], stale, slots, applied);
   };
+  const planRow = (reply, sport, metric) =>
+    reply.data.sports.find((x) => x.sport === sport)?.metrics.find((m) => m.metric === metric)?.plan || null;
   const fail = (error) => {
     if (stale() || !view.isConnected) return;
     status.hidden = false;
@@ -650,6 +687,45 @@ function bind(view, data, stale, slots) {
         submit.disabled = false;
         error.hidden = false;
         error.textContent = t("Not saved: {error}", { error: problem.message });
+      }
+    });
+  }
+
+  for (const button of view.querySelectorAll("[data-use-derived]")) {
+    button.addEventListener("click", async () => {
+      const { sport, metric } = button.dataset;
+      button.disabled = true;
+      try {
+        const reply = await post("thresholds/set", {
+          sport, metric, value: Number(button.dataset.value), method: "field",
+          activity_id: button.dataset.activity || null,
+        });
+        const row = planRow(reply, sport, metric);
+        redraw(reply, row && {
+          id: row.id, sport, metric,
+          text: t("{metric} is now {value}.", { metric: t(METRIC_NAMES[metric] || metric), value: valueText(metric, row.value) }),
+        });
+      } catch (error) {
+        button.disabled = false;
+        fail(error);
+      }
+    });
+  }
+  for (const button of view.querySelectorAll("[data-undo-threshold]")) {
+    button.addEventListener("click", async () => {
+      const { sport, metric } = button.dataset;
+      button.disabled = true;
+      try {
+        const reply = await post(`thresholds/${button.dataset.undoThreshold}/undo`);
+        const row = planRow(reply, sport, metric);
+        const name = t(METRIC_NAMES[metric] || metric);
+        redraw(reply, {
+          sport, metric,
+          text: row ? t("Back to {value} for {metric}.", { value: valueText(metric, row.value), metric: name }) : t("{metric} is no longer set.", { metric: name }),
+        });
+      } catch (error) {
+        button.disabled = false;
+        fail(error);
       }
     });
   }

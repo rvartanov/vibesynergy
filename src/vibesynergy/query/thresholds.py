@@ -686,6 +686,80 @@ def _highest_hr(engine: Engine, sport: str, today: date) -> dict[str, Any] | Non
     }
 
 
+# Derived values you can take over with one tap (#463). Only what the data itself shows:
+# the highest heart rate of the last 12 months (a maximum can only be at least that high) and
+# the resting heart rate of the last 60 days. Thresholds that need a test (FTP, LTHR, pace) are
+# never derived here: the coach proposes those, with its grounds.
+MAX_HR_MARGIN = 2  # bpm above the current max HR before a measured peak counts
+MIN_SESSIONS = 3  # sessions with a heart rate in the last 12 months before a peak means anything
+MIN_RESTING_DAYS = 14  # resting heart rates in the last 60 days
+
+
+def _hr_sessions(engine: Engine, sports: tuple[str, ...], today: date) -> int:
+    with engine.connect() as conn:
+        return int(
+            conn.scalar(
+                select(func.count())
+                .select_from(activity_unified)
+                .where(
+                    activity_unified.c.sport.in_(sports),
+                    activity_unified.c.local_date >= today - timedelta(days=365),
+                    activity_unified.c.max_hr.is_not(None),
+                    activity_unified.c.max_hr <= 220,
+                )
+            )
+            or 0
+        )
+
+
+def derived_max_hr(
+    engine: Engine, sport: str, today: date, plan_value: float | None
+) -> dict[str, Any] | None:
+    """The max heart rate the data shows for one sport, when it is worth offering: enough
+    sessions, and higher than the plan's value (or the plan has none). ``value`` is None with
+    ``sessions`` when there is too little data to say anything (the page says so)."""
+    sessions = _hr_sessions(engine, ACTIVITY_SPORTS[sport], today)
+    peak = _highest_hr(engine, sport, today)
+    if plan_value is not None and not (peak and peak["value"] > float(plan_value) + MAX_HR_MARGIN):
+        return None
+    if sessions < MIN_SESSIONS or peak is None:
+        # Nothing at all (a sport you do not do) says nothing; a few sessions say "not yet".
+        if plan_value is None and sessions:
+            return {"metric": "max_hr", "value": None, "sessions": sessions}
+        return None
+    return {
+        "metric": "max_hr",
+        "value": round(float(peak["value"])),
+        "date": peak["date"],
+        "activity_id": peak["activity_id"],
+        "sessions": sessions,
+    }
+
+
+def about_you(engine: Engine, today: date) -> dict[str, Any]:
+    """What the data shows for the About you card: max heart rate (the highest of any sport
+    in the last 12 months) and resting heart rate (the mean of the last 60 days); each None
+    when there is too little to say."""
+    peaks = [
+        (p["value"], p["date"])
+        for sport in SPORTS
+        if (p := _highest_hr(engine, sport, today)) is not None
+    ]
+    sessions = _hr_sessions(
+        engine, tuple(n for names in ACTIVITY_SPORTS.values() for n in names), today
+    )
+    peak = max(peaks) if peaks and sessions >= MIN_SESSIONS else None
+    resting = _mean_daily(engine, "hr.resting", today, 60)
+    if resting and resting["days"] < MIN_RESTING_DAYS:
+        resting = None
+    return {
+        "max_hr": {"value": round(float(peak[0])), "date": peak[1]} if peak else None,
+        "resting_hr": {"value": round(resting["value"]), "days": resting["days"]}
+        if resting
+        else None,
+    }
+
+
 def _volume(engine: Engine, today: date) -> dict[str, float]:
     """Training time per sport over the last year, in seconds."""
     sport_of = {name: sport for sport, names in ACTIVITY_SPORTS.items() for name in names}
@@ -841,6 +915,18 @@ def overview(
                 "platforms": platforms,
                 "mismatches": mismatches(sport, plan, zones, platforms),
                 "highest_hr": _highest_hr(engine, sport, today),
+                "derived": [
+                    d
+                    for d in [
+                        derived_max_hr(
+                            engine,
+                            sport,
+                            today,
+                            float(plan["max_hr"]) if plan.get("max_hr") is not None else None,
+                        )
+                    ]
+                    if d
+                ],
                 "vo2max": None,
             }
         )
@@ -874,6 +960,7 @@ def overview(
         "sports": sports,
         "general": general,
         "measured": refs,
+        "about": about_you(engine, today),
         "proposals": sorted(proposals.values(), key=lambda p: p["id"], reverse=True),
         "intervals": icu_state,
         "zwift": {"ftp": (current.get("bike") or {}).get("ftp", {}).get("value")},
@@ -1100,9 +1187,57 @@ def dismiss(engine: Engine, row_id: int) -> dict[str, Any]:
     return _row(confirmed_row(engine, row_id))
 
 
+def undo(engine: Engine, row_id: int) -> dict[str, Any]:
+    """Take back a value that became current: it is marked ``dismissed`` (it stays in the
+    history) and the value it replaced is current again, or none when there was none."""
+    now = utc_now()
+    with engine.begin() as conn:
+        row = (
+            conn.execute(select(threshold_table).where(threshold_table.c.id == row_id))
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise LookupError("threshold row not found")
+        if row["status"] != "current":
+            raise ValueError("only the value in use can be undone")
+        before = (
+            conn.execute(
+                select(threshold_table)
+                .where(threshold_table.c.superseded_by == row_id)
+                .order_by(desc(threshold_table.c.id))
+            )
+            .mappings()
+            .first()
+        )
+        conn.execute(
+            update(threshold_table)
+            .where(threshold_table.c.id == row_id)
+            .values(
+                status="dismissed",
+                history=[*(row["history"] or []), {"at": now.isoformat(), "event": "undone"}],
+                updated_at=now,
+            )
+        )
+        if before:
+            conn.execute(
+                update(threshold_table)
+                .where(threshold_table.c.id == before["id"])
+                .values(
+                    status="current",
+                    superseded_by=None,
+                    history=[
+                        *(before["history"] or []),
+                        {"at": now.isoformat(), "event": "restored", "from": row_id},
+                    ],
+                    updated_at=now,
+                )
+            )
+    return _row(confirmed_row(engine, row_id))
+
+
 # Drift signals (task 11) ---------------------------------------------------------------
 
-MAX_HR_MARGIN = 2  # bpm above the current max HR before a measured peak counts
 RESTING_MARGIN = 3  # bpm between the 60-day resting HR and its baseline
 
 
