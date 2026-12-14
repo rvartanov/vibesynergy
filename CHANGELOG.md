@@ -10,6 +10,7 @@ version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
+- The full plan audit draws each method's sample from its own random stream, so a new method no longer reshuffles the others, and its baseline is current again.
 
 ## Unreleased
 
