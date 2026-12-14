@@ -392,3 +392,31 @@ def test_seed_articles_are_complete_and_say_what_is_interpretation() -> None:
         sections = [s["title"] for s in plan_methods.card(text)]
         assert all(any(t.startswith(n) for t in sections) for n in plan_methods.CARD), ident
         assert "interpretatie" in body.lower(), ident
+
+
+def test_an_article_is_read_once_per_text_and_each_caller_gets_its_own_copy(runtime) -> None:
+    """A page asks for the methods several times; the parse is kept per article text, and a
+    caller that changes what it got does not change what the next caller gets."""
+    _method_kb(runtime, "polarised")
+    first = plan_methods.get(runtime.engine, "polarised")
+    assert first is not None
+    first.data["injected"] = True
+    first.problems.append("injected")
+    second = plan_methods.get(runtime.engine, "polarised")
+    assert second is not None
+    assert "injected" not in second.data
+    assert "injected" not in second.problems
+    assert plan_methods.get(runtime.engine, "no such method") is None
+    assert plan_methods.get(runtime.engine, None) is None
+    assert plan_methods.get(None, "polarised") is None
+    before = plan_methods._parsed.cache_info().misses
+    plan_methods.definitions(runtime.engine)
+    plan_methods.definitions(runtime.engine)
+    assert plan_methods._parsed.cache_info().misses == before  # same texts: no new parse
+    # An edited text is parsed again: the kept parse is per exact text.
+    body = (DOCS / "method-polarised.md").read_text(encoding="utf-8")
+    broken = re.sub(r"^\[hard_days\]\n(.*?\n)\n", "", body, count=1, flags=re.M | re.S)
+    assert broken != body
+    edited = plan_methods.definition({"slug": "method-polarised", "body_md": broken})
+    assert edited.missing or edited.problems
+    assert not plan_methods.definition({"slug": "method-polarised", "body_md": body}).missing

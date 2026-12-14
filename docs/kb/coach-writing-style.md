@@ -52,6 +52,11 @@ antwoord met meer dan twee punten schrijf je in de vorm hierboven.
 - Herhaal niet wat de regels al tonen. De kern zegt waarom, de regels zeggen wat.
 - Hooguit één voorbehoud, en alleen als het advies ervan afhangt.
 - Gebruik geen emoji en noem geen model of aanbieder; zeg "AI-coach".
+- Geen afkortingen in de naam van een training of oefening en in de uitleg erbij: schrijf
+  "Kracht opbouw: squat 45 min", niet "Kracht MT-A 45'"; "Roemeense deadlift", niet "RDL";
+  "opwarmset", "rustig duurtempo", "zwaar maar 2 herhalingen over" in plaats van een
+  afkorting of schaal als RPE. Gangbare oefennamen (squat, lat pulldown) en zones `Z1` tot `Z7`
+  mogen.
 
 ## Voorbeeld (verzonnen)
 

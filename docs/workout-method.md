@@ -519,7 +519,7 @@ core = "core"
 strength = "strength"
 
 [strength_aa]
-name = { nl = "Kracht AA {minutes}'", en = "Strength AA {minutes}'" }
+name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }
 purpose = { nl = "Anatomische adaptatie: pezen en techniek.", en = "Anatomical adaptation: tendons and technique." }
 cue = { nl = "Licht gewicht, techniek eerst, nooit tot falen.", en = "Light weights, technique first, never to failure." }
 phases = ["base"]
@@ -538,12 +538,12 @@ exercises = [
 ]
 
 [strength_aa.steps]
-warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 
 [strength_mt_a]
-name = { nl = "Kracht MT-A {minutes}'", en = "Strength MT-A {minutes}'" }
+name = { nl = "Kracht opbouw: squat {minutes} min", en = "Strength build: squat {minutes} min" }
 purpose = { nl = "Maximale transitie, squat-focus.", en = "Maximum transition, squat focus." }
-cue = { nl = "RPE 7-8, nog 1-3 herhalingen over, nooit tot falen.", en = "RPE 7-8, 1-3 reps in reserve, never to failure." }
+cue = { nl = "Zwaar, maar je houdt 1 tot 3 herhalingen over; nooit tot falen.", en = "Hard, but keep 1 to 3 reps in reserve; never to failure." }
 phases = ["base", "build"]
 load = "hard"
 params = { sets = 3, reps = 10, minutes = 55 }
@@ -563,12 +563,12 @@ exercises = [
 ]
 
 [strength_mt_a.steps]
-warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 
 [strength_mt_b]
-name = { nl = "Kracht MT-B {minutes}'", en = "Strength MT-B {minutes}'" }
+name = { nl = "Kracht opbouw: heup {minutes} min", en = "Strength build: hips {minutes} min" }
 purpose = { nl = "Maximale transitie, heup-focus met de Roemeense deadlift.", en = "Maximum transition, hip focus with the Romanian deadlift." }
-cue = { nl = "RPE 6-7, rug neutraal, nooit tot falen.", en = "RPE 6-7, neutral back, never to failure." }
+cue = { nl = "Stevig, rug neutraal, nooit tot falen.", en = "Firm effort, neutral back, never to failure." }
 phases = ["base", "build"]
 load = "hard"
 params = { sets = 3, reps = 8, minutes = 50 }
@@ -587,10 +587,10 @@ exercises = [
 ]
 
 [strength_mt_b.steps]
-warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 
 [strength_ms]
-name = { nl = "Kracht MS {minutes}'", en = "Strength MS {minutes}'" }
+name = { nl = "Kracht maximaal {minutes} min", en = "Strength maximum {minutes} min" }
 purpose = { nl = "Maximale kracht: zwaar en weinig herhalingen.", en = "Maximum strength: heavy, few reps." }
 cue = { nl = "Lange rust, perfecte techniek.", en = "Long rests, perfect technique." }
 phases = ["build"]
@@ -607,10 +607,10 @@ exercises = [
 ]
 
 [strength_ms.steps]
-warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 
 [strength_sm]
-name = { nl = "Kracht SM {minutes}'", en = "Strength SM {minutes}'" }
+name = { nl = "Kracht onderhoud {minutes} min", en = "Strength maintenance {minutes} min" }
 purpose = { nl = "Onderhoud van kracht in de wedstrijdfase.", en = "Strength maintenance in race season." }
 cue = { nl = "Kort en fris, geen spierpijn.", en = "Short and fresh, no soreness." }
 phases = ["build", "peak"]
@@ -626,7 +626,7 @@ exercises = [
 ]
 
 [strength_sm.steps]
-warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 
 [mobility]
 per_week = 2

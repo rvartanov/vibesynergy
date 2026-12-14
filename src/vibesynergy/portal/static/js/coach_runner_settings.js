@@ -6,7 +6,7 @@
 // from the provider's fetched list, with a recommendation (kind of model, thinking level) as a
 // quiet hint. A task's choices save at once; a suggestion shown is saved only when confirmed.
 import { ApiError, get, post } from "./api.js";
-import { esc, number, userDateTime } from "./format.js";
+import { esc, longDate, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { bindAutosave } from "./settings_autosave.js";
@@ -58,6 +58,35 @@ const EVENT_TEXT = {
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
+// What each task is for, in one line: the first thing on its card.
+const PURPOSE = {
+  morning: N("Today's advice: train as planned, easier or rest, with the reasons."),
+  evening: N("A short look back at today and the advice for tomorrow."),
+  injury: N("Reacts to pain or an injury you log, and adjusts today's advice."),
+  checkin: N("Reacts to your check-in, and adjusts today's advice."),
+  weekly: N("Looks back at the week and ahead to the next one."),
+  monthly: N("A report of the past month."),
+  block: N("Looks back at a phase of your plan when it ends."),
+  race: N("A brief before each race: pacing, food and the last days."),
+  test: N("Reads a test you did and proposes new thresholds."),
+  thresholds: N("Checks whether your measured values still fit your thresholds."),
+  replan: N("Revises your season plan when what it rests on changes."),
+  chat: N("Answers you in the chat."),
+  plan_chat: N("Builds or reshapes your plan when you ask for it in the chat."),
+  chat_summary: N("Keeps a long conversation short."),
+  insight: N("Writes the line under a public activity."),
+  kb: N("Keeps the knowledge base your AI coach reads up to date."),
+  catch_up: N("Makes a report that did not run at all, once, late."),
+};
+// The Tasks page in groups, each task once; a task the server does not know is left out.
+const GROUPS = [
+  [N("Daily advice"), ["morning", "evening", "injury", "checkin"]],
+  [N("Plan"), ["replan", "test", "thresholds"]],
+  [N("Reviews and reports"), ["weekly", "monthly", "block", "race"]],
+  [N("Chat"), ["chat", "plan_chat", "chat_summary"]],
+  [N("Other"), ["insight", "kb", "catch_up"]],
+];
+
 // Tasks that run as code, without a model: a switch and what they do.
 const CODE_TASK_TEXT = {
   catch_up: N("If a report did not run at all today (the server was off, say), it is made once, late. A report that failed is not tried again; you already got a message about it."),
@@ -363,7 +392,8 @@ function modelLine(data, task) {
 function chatTaskHtml(task, data) {
   const id = `coach-task-${task}`;
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub" data-task-line>${esc(modelLine(data, task))}</span></summary>
+    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub"><span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
+    ${purposeHtml(task)}
     <p class="sub">${esc(t(CHAT_TASK_HINTS[task] || ""))}</p>
     ${pickerHtml(data, { task, id })}
   </details>`;
@@ -382,8 +412,9 @@ function taskCardHtml(entry, data) {
   const spec = data.tasks[task] || {};
   if (entry.runs === "code") {
     const on = spec.on !== false;
-    return `<details class="settings-field coach-task" name="coach-tasks">
-    <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))}</span></summary>
+    return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
+    <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))} · ${esc(t("no AI, no cost"))}</span></summary>
+    ${purposeHtml(task)}
     <label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <p class="sub">${esc(t(CODE_TASK_TEXT[task] || ""))}</p>
   </details>`;
@@ -397,22 +428,54 @@ function taskCardHtml(entry, data) {
     : "";
   const when = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event")].join(" · ");
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${name}</strong> <span class="sub">${esc(when)} · <span data-task-line>${esc(modelLine(data, task))}</span></span></summary>
+    <summary><strong>${name}</strong> <span class="sub">${esc(when)} · <span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
+    ${purposeHtml(task)}
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
+    ${task === "morning" ? adviceUpdatesHtml(data) : ""}
     ${pickerHtml(data, { task, id })}
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
     ${!sched && WITH_REPORT.includes(task) ? `<div class="settings-save" data-autosave-skip><button class="btn" type="button" data-runner-test="${esc(task)}"${data.enabled ? "" : " disabled"}>${esc(t("Test now"))}</button></div>` : ""}
     ${loadsLine}
     <p class="sub">${esc(t("Last run"))}: ${lastRunHtml(task, run, data.enabled)}</p>
+    ${skippedHtml(data, task)}
     ${rules}
   </details>`;
 }
 
-// Every task row: the registry's, with the chat's own lines right after the chat.
+// Every task, in its group: the registry's rows and the chat's own lines. A task the groups
+// do not name yet goes under Other, so a new task is never lost.
 function tasksHtml(data) {
-  return (data.registry || []).map((entry) => taskCardHtml(entry, data)
-    + (entry.id === "chat" ? (data.chat_tasks || []).map((task) => chatTaskHtml(task, data)).join("") : "")).join("");
+  const byId = new Map((data.registry || []).map((entry) => [entry.id, entry]));
+  const chatLines = new Set(data.chat_tasks || []);
+  const placed = new Set(GROUPS.flatMap(([, ids]) => ids));
+  const card = (id) => (byId.has(id) ? taskCardHtml(byId.get(id), data) : chatLines.has(id) ? chatTaskHtml(id, data) : "");
+  const groups = GROUPS.map(([title, ids], i) => {
+    const extra = i === GROUPS.length - 1 ? [...byId.keys(), ...chatLines].filter((id) => !placed.has(id)) : [];
+    const cards = [...ids, ...extra].map(card).join("");
+    return cards ? `<h3 class="settings-subhead">${esc(t(title))}</h3><div class="coach-task-list">${cards}</div>` : "";
+  });
+  return groups.join("");
+}
+
+function purposeHtml(task) {
+  return PURPOSE[task] ? `<p data-task-purpose>${esc(t(PURPOSE[task]))}</p>` : "";
+}
+
+// What a task cost in the cost report's period (30 days), all its models together.
+function costLine(data, task) {
+  const rows = ((data.cache_report || {}).jobs || []).filter((r) => r.job === task);
+  if (!rows.length) return "";
+  const cost = rows.reduce((sum, r) => sum + (r.cost_usd || 0), 0);
+  const runs = rows.reduce((sum, r) => sum + (r.runs || 0), 0);
+  const days = number((data.cache_report || {}).days ?? 30);
+  return ` · <span data-task-cost>${esc(t("{cost} in {days} days ({runs} runs)", { cost: dollars(cost), days, runs: number(runs) }))}</span>`;
+}
+
+// Days a scheduled report did not run (the task register's missed-run check).
+function skippedHtml(data, task) {
+  const days = (data.missing || {})[task] || [];
+  return days.length ? `<p class="safety-line">${esc(t("Skipped: {days}", { days: days.map((d) => longDate(d)).join(", ") }))}</p>` : "";
 }
 
 function dollars(value) {
@@ -620,6 +683,19 @@ function scheduleFrom(el) {
   return out;
 }
 
+// Settings → AI coach → Tasks: every task in one place, with what it is for, its switch,
+// when it runs, its model and what it cost.
+function tasksCardHtml(data) {
+  return `<h2 id="coach-runner-title" class="visually-hidden">${esc(t("Tasks"))}</h2>
+    ${data.enabled ? "" : `<div class="notice advice" role="note" data-runner-off><p>${esc(t("Coach via API is off: no task runs until you switch it on."))} <a href="#/coach/settings">${esc(t("Open Settings"))}</a></p></div>`}
+    <p class="sub">${esc(t("Each task can be switched on or off and runs on its own model with its thinking level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
+    <p class="sub">${esc(t("Kinds of model: light is fast and economical, for short tasks; medium is a good balance; heavy is the most thorough, for plans and analyses."))}</p>
+    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each task. Until then, a task without a model does not run."))}</p></div>` : ""}
+    <p class="sub">${esc(usageLine(data))} <a href="#/coach/prompts">${esc(t("Change what each report does"))}</a></p>
+    ${tasksHtml(data)}
+    <p class="sub" role="status" aria-live="polite" tabindex="-1" data-runner-status></p>`;
+}
+
 function cardHtml(data) {
   const share = Math.min(1, data.usage.share || 0);
   return `
@@ -634,7 +710,6 @@ function cardHtml(data) {
         <input class="btn" id="coach-runner-cap" name="monthly_cap_usd" type="number" min="1" max="1000" step="1" inputmode="numeric" aria-describedby="coach-runner-cap-hint" value="${esc(String(data.monthly_cap_usd))}">
         <p class="sub" id="coach-runner-cap-hint">${esc(t("You get a mail at 80%. At 100% your AI coach pauses until next month."))}</p>
       </div>
-      ${adviceUpdatesHtml(data)}
       ${contactHtml(data)}
       <div class="settings-field" data-autosave-skip>
         <label for="coach-runner-name">${esc(t("Your name"))}</label>
@@ -646,11 +721,8 @@ function cardHtml(data) {
     <p class="sub">${esc(t("Keys and sign-ins are kept encrypted and never shown again. Where a provider allows it, you can sign in with your account instead of a key."))}</p>
     <div class="settings-grid">${(data.providers || []).map((p) => providerHtml(p, data)).join("")}</div>
     <h3 class="settings-subhead">${esc(t("Tasks"))}</h3>
-    <p class="sub">${esc(t("Each task can be switched on or off and runs on its own model with its thinking level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
-    <p class="sub">${esc(t("Kinds of model: light is fast and economical, for short tasks; medium is a good balance; heavy is the most thorough, for plans and analyses."))}</p>
-    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each task. Until then, a task without a model does not run."))}</p></div>` : ""}
-    <p class="sub"><a href="#/coach/prompts">${esc(t("Change what each report does"))}</a></p>
-    <div class="settings-grid">${tasksHtml(data)}</div>
+    <p class="sub">${esc(t("What your AI coach does, when, on which model and what it costs: each task on its own card, to switch off or change."))} <a href="#/coach/tasks">${esc(t("Open Tasks"))}</a></p>
+    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each task. Until then, a task without a model does not run."))} <a href="#/coach/tasks">${esc(t("Open Tasks"))}</a></p></div>` : ""}
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
     ${Object.values(data.signin || {}).some((x) => x.linked && x.plan) ? `<p class="sub">${esc(t("Runs on a signed-in account are included in your plan with the provider and count as $0 here; the monthly limit covers runs on an API key."))}</p>` : ""}
@@ -665,18 +737,35 @@ function cardHtml(data) {
 
 const cleanups = new WeakMap();
 
-export async function coachRunnerSettings(el, stale) {
-  const { data } = await get("coach-runner");
+// ``part``: "settings" (the switch, providers, limit, cost) or "tasks" (every task's card).
+export async function coachRunnerSettings(el, stale, part = "settings") {
+  const [{ data }, missing] = await Promise.all([
+    get("coach-runner"),
+    part === "tasks" ? missingRuns() : Promise.resolve({}),
+  ]);
   if (stale() || !el.isConnected) return;
-  draw(el, stale, data);
+  draw(el, stale, { ...data, missing }, part);
 }
 
-function draw(el, stale, data) {
+// The missed-run check of the task register, per task; the page works without it.
+async function missingRuns() {
+  try {
+    const { data } = await get("coach/tasks");
+    return Object.fromEntries((data.tasks || []).filter((x) => (x.missing || []).length).map((x) => [x.id, x.missing]));
+  } catch {
+    return {};
+  }
+}
+
+function draw(el, stale, data, part = "settings") {
   cleanups.get(el)?.();
-  el.innerHTML = cardHtml(data);
+  // A save draws the page again: the task card you were in stays open.
+  const open = [...el.querySelectorAll("details[data-task-card][open]")].map((d) => d.dataset.taskCard);
+  el.innerHTML = part === "tasks" ? tasksCardHtml(data) : cardHtml(data);
+  for (const id of open) el.querySelector(`details[data-task-card="${id}"]`)?.setAttribute("open", "");
   const status = el.querySelector("[data-runner-status]");
   const redraw = (next) => {
-    if (!stale() && el.isConnected) draw(el, stale, next);
+    if (!stale() && el.isConnected) draw(el, stale, { ...next, missing: data.missing }, part);
   };
   const say = (text) => {
     if (status.isConnected) status.textContent = text;
@@ -689,31 +778,35 @@ function draw(el, stale, data) {
       say(t(error.message));
       return true;
     },
+    // Each page sends only what it shows: Settings the switch, limit, providers, contact
+    // window and cache; Tasks the schedule, the switches and the advice wait.
     save: async () => {
+      const changes = part === "tasks"
+        ? {
+          schedule: scheduleFrom(el),
+          // The event tasks' switches; a task's model saves on its own (``bindTasks``).
+          tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-on-]")]
+            .map((box) => [box.name.slice("task-on-".length), { on: box.checked }])),
+          advice: {
+            collapse_minutes: Number(el.querySelector('[name="advice_collapse_minutes"]').value),
+          },
+        }
+        : {
+          monthly_cap_usd: Number(el.querySelector('input[name="monthly_cap_usd"]').value),
+          local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
+          caching: {
+            keep_warm: el.querySelector('[name="caching_keep_warm"]').checked,
+            ttl: el.querySelector('[name="caching_ttl"]').value,
+            local_hints: el.querySelector('[name="caching_local_hints"]').checked,
+          },
+          contact: {
+            on: el.querySelector('[name="contact_on"]').checked,
+            start: el.querySelector('[name="contact_start"]').value,
+            end: el.querySelector('[name="contact_end"]').value,
+          },
+        };
       const toggle = el.querySelector('input[name="enabled"]');
-      const cap = Number(el.querySelector('input[name="monthly_cap_usd"]').value);
-      const changes = {
-        monthly_cap_usd: cap,
-        schedule: scheduleFrom(el),
-        // The event tasks' switches; a task's model saves on its own (``bindTasks``).
-        tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-on-]")]
-          .map((box) => [box.name.slice("task-on-".length), { on: box.checked }])),
-        local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
-        advice: {
-          collapse_minutes: Number(el.querySelector('[name="advice_collapse_minutes"]').value),
-        },
-        caching: {
-          keep_warm: el.querySelector('[name="caching_keep_warm"]').checked,
-          ttl: el.querySelector('[name="caching_ttl"]').value,
-          local_hints: el.querySelector('[name="caching_local_hints"]').checked,
-        },
-        contact: {
-          on: el.querySelector('[name="contact_on"]').checked,
-          start: el.querySelector('[name="contact_start"]').value,
-          end: el.querySelector('[name="contact_end"]').value,
-        },
-      };
-      if (!toggle.disabled) changes.enabled = toggle.checked;
+      if (toggle && !toggle.disabled) changes.enabled = toggle.checked;
       try {
         const { data: next } = await post("coach-runner/settings", changes);
         const wasOn = data.enabled;
@@ -728,7 +821,7 @@ function draw(el, stale, data) {
   cleanups.set(el, () => autosave.unbind());
   bindModelPicker(el, data, say);
   bindTasks(el, data, say, redraw);
-  bindSignin(el, data, say, redraw);
+  if (part === "settings") bindSignin(el, data, say, redraw);
   // The daily limit (#169): the tick box saves at once, the number with its Save button.
   const saveLimit = async (changes, focus) => {
     try {
