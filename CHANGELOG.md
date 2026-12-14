@@ -94,6 +94,7 @@ The short "What changed" the portal shows after an update is in
 - AI cost, part B: each AI coach task sees only the tools it needs and reads knowledge-base articles on request; chat tool results are cut at 8,000 characters; the day's workout insights are written together at the evening review's time; replans run once a day at that time, except for a new injury or illness (#604).
 - The MCP connector address is now the short `<public address>/mcp` (Settings → Sharing, `vibesynergy mcp --url`, the install docs). Apps linked on `<public address>/vibesynergy/mcp` keep working; each address has its own sign-in metadata and a token only works on the address it was issued for (#605).
 - A planned session no longer shows "match uncertain" because one activity fits two sessions of a day. After a pilates class is swapped for a core session, an activity goes to one session only: the session of its own sport first, and a core session that falls back on strength or pilates activities gets the one closest to its planned length. Two sessions of the same sport, or activities that cannot be told apart, stay uncertain.
+- Plan → Calendar: the date picker (the month and year button) now works in every view. In the Day view it shows the month's days and a tap opens that day (it showed rows that did nothing); in the Week view a tap on a day opens that week with that day open, and a tap on a week row or Enter opens the week (#616).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

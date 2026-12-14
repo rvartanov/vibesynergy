@@ -288,8 +288,8 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
       // One open at a time, today first; in Overview and on a wide screen each day is its
       // own group, so every day can be open.
       group: allOpen ? `wv-day-${d.date}` : "wv-day",
-      // The grid opens today, or the day in the address in another week.
-      open: allOpen ? !(list && d.date < today) || wide : d.date === (thisWeek ? today : anchor),
+      // The grid opens the day in the address (today by default), else today.
+      open: allOpen ? !(list && d.date < today) || wide : d.date === (anchor >= start && anchor <= addDays(start, 6) ? anchor : thisWeek ? today : anchor),
     })),
   ].join("");
   const chip = filter
