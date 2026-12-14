@@ -85,6 +85,7 @@ The short "What changed" the portal shows after an update is in
 - Training → Activities: the filters no longer fill the screen. They fold into one closed Filters row that names what is chosen (sport, period, order) with a count; open, it holds the sport, period and order. Reset filters next to it shows every activity again (#591).
 - Training → Activities is a feed of cards: per activity the key figures large (distance, time, pace or speed, climb, heart rate or power), the route on a small map and the first photos with how many more. A wider screen can still switch to the table, kept on the device (#593).
 - Plan → Progress is a new tab: plan against done as a card per week (this week and the three before it) and the chart per week (it was Training → Form → Plan against done; the old address leads there). The calendar is easier to read: the week view has plan against done as one closed row on top, and in Week + Overview every day is open (no folding); the month (grid and Overview) has the running week's plan against done as a closed row on top, and in the Overview every day is a closed tile with a summary of the day. The calendar's controls stay in view while you scroll, in every view (#592).
+- Coach → Settings no longer has the "Trainings you give" card: it only explained the purpose "Coached by me", which you still choose on the activity, and a title with "training geven" is still recognised (#595).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
