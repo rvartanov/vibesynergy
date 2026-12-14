@@ -24,6 +24,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
+from itertools import permutations
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -419,6 +420,12 @@ def plan(
     planned_counts = Counter(
         (i["date"], family(i["sport"])) for i in items if i["kind"] in TRAINING_KINDS
     )
+    candidates: dict[int, tuple[list[dict[str, Any]], str]] = {}
+    for item in items:
+        day = _as_day(item["date"])
+        if item["kind"] in TRAINING_KINDS and day <= today:
+            candidates[id(item)] = _candidates(item, day, by_day, coached, planned_counts)
+    resolved = _resolve_shared(items, candidates)
     for item in items:
         _common(item)
         day = date.fromisoformat(item["date"])
@@ -426,24 +433,10 @@ def plan(
             item["status"] = "upcoming" if day >= today else "past"
             continue
         sport_family = family(item["sport"])
-        matches = by_day.get((day, sport_family), []) if sport_family else []
-        if not matches and sport_family == "core":
-            # A core session (#250) is done by a core activity, else a pilates class, else a
-            # strength session that day.
-            classes = by_day.get((day, "mobility"), [])
-            pilates = [m for m in classes if "pilates" in (m["sport"] or "").lower()]
-            matches = pilates or by_day.get((day, "strength"), [])
-        if not matches and sport_family == "strength" and not planned_counts[(day, "mobility")]:
-            # A strength session (a pilates or yoga class planned as strength) is done by a
-            # pilates or yoga activity, as before mobility had its own family (#126).
-            matches = by_day.get((day, "mobility"), [])
-        if (
-            not matches
-            and sport_family
-            and coaching.is_coached_title(item.get("title"), item.get("sport"))
-        ):
-            matches = coached.get((day, sport_family), [])
-        ambiguous = len(matches) > 1 or (matches and planned_counts[(day, sport_family)] > 1)
+        matches = candidates[id(item)][0]
+        ambiguous = id(item) not in resolved and (
+            len(matches) > 1 or (matches and planned_counts[(day, sport_family)] > 1)
+        )
         item["completion_match"] = {
             "method": "day_sport_heuristic" if sport_family else "none",
             "confidence": "ambiguous" if ambiguous else "heuristic" if matches else "unverified",
@@ -1063,6 +1056,108 @@ def _mirror_link(mirror: dict, garmin: dict) -> dict:
         "schedule_matches": mirror["date"] == garmin["date"],
         "write_authority": False,
     }
+
+
+# Where a planned session's candidate activities came from: its own sport family, a family
+# that stands in for it (core: pilates or strength; strength: pilates or yoga), or a training
+# you give.
+_OWN, _STAND_IN = "own", "stand_in"
+
+
+def _candidates(
+    item: dict[str, Any],
+    day: date,
+    by_day: dict[tuple[date, str | None], list],
+    coached: dict[tuple[date, str | None], list],
+    planned_counts: Counter,
+) -> tuple[list[dict[str, Any]], str]:
+    """The activities of ``day`` that could have done a planned session, and how they match."""
+    sport_family = family(item["sport"])
+    matches = by_day.get((day, sport_family), []) if sport_family else []
+    if matches:
+        return matches, _OWN
+    if sport_family == "core":
+        # A core session (#250) is done by a core activity, else a pilates class, else a
+        # strength session that day.
+        classes = by_day.get((day, "mobility"), [])
+        pilates = [m for m in classes if "pilates" in (m["sport"] or "").lower()]
+        matches = pilates or by_day.get((day, "strength"), [])
+    elif sport_family == "strength" and not planned_counts[(day, "mobility")]:
+        # A strength session (a pilates or yoga class planned as strength) is done by a
+        # pilates or yoga activity, as before mobility had its own family (#126).
+        matches = by_day.get((day, "mobility"), [])
+    if matches:
+        return matches, _STAND_IN
+    if sport_family and coaching.is_coached_title(item.get("title"), item.get("sport")):
+        return coached.get((day, sport_family), []), _STAND_IN
+    return [], _OWN
+
+
+def _cost(item: dict[str, Any], found: dict[str, Any]) -> float:
+    """How far an activity's length is from the planned one (0 when either is unknown)."""
+    planned = planned_duration_s(item)
+    actual = found.get("moving_s") or found.get("elapsed_s")
+    if not planned or not actual:
+        return 0.0
+    return abs(float(actual) - planned) / planned
+
+
+def _resolve_shared(
+    items: list[dict[str, Any]], candidates: dict[int, tuple[list[dict[str, Any]], str]]
+) -> set[int]:
+    """One activity satisfies one planned session.
+
+    Sessions of one day that share candidate activities, where at least one is a stand-in
+    for another family (a core session next to a pilates or strength session), are settled
+    here; two sessions of the same family stay as they are, ambiguous. With as many
+    activities as sessions, each session gets the activity closest to its planned length,
+    when that is the one way to pair them. With fewer, a session keeps the activities of
+    its own family and the stand-in loses what the other holds. Returns the ids of the
+    sessions that are settled (never ambiguous), and rewrites ``candidates`` for them.
+    """
+    groups: list[list[dict[str, Any]]] = []
+    for item in items:
+        if id(item) not in candidates or not candidates[id(item)][0]:
+            continue
+        ids = {m["id"] for m in candidates[id(item)][0]}
+        touching = [
+            g
+            for g in groups
+            if g[0]["date"] == item["date"]
+            and any(ids & {m["id"] for m in candidates[id(x)][0]} for x in g)
+        ]
+        merged = [item]
+        for g in touching:
+            groups.remove(g)
+            merged += g
+        groups.append(merged)
+    settled: set[int] = set()
+    for group in groups:
+        kinds = {candidates[id(x)][1] for x in group}
+        if len(group) < 2 or kinds != {_OWN, _STAND_IN}:
+            continue
+        pool = {m["id"]: m for x in group for m in candidates[id(x)][0]}
+        if len(pool) == len(group):
+            costs = {
+                perm: sum(_cost(x, pool[a]) for x, a in zip(group, perm, strict=True))
+                for perm in permutations(pool)
+            }
+            best = min(costs.values())
+            winners = [p for p, c in costs.items() if abs(c - best) < 1e-9]
+            if len(winners) != 1:
+                continue
+            for x, a in zip(group, winners[0], strict=True):
+                candidates[id(x)] = ([pool[a]], candidates[id(x)][1])
+                settled.add(id(x))
+        elif len(pool) < len(group):
+            held = {
+                m["id"] for x in group if candidates[id(x)][1] == _OWN for m in candidates[id(x)][0]
+            }
+            for x in group:
+                if candidates[id(x)][1] == _STAND_IN:
+                    left = [m for m in candidates[id(x)][0] if m["id"] not in held]
+                    candidates[id(x)] = (left, _STAND_IN)
+    return settled
 
 
 def _combine_mirrors(items: list[dict]) -> list[dict]:
