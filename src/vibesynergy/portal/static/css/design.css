@@ -384,14 +384,23 @@ a.week-day:hover { background: var(--wash); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
 .workout-steps li, .workout-exercises li { margin: 2px 0; }
 .workout-steps .zone-badge { margin: 0 2px; }
-/* An exercise row (#300, exercise_info.js): closed, the name and below it its sets, reps and
-   rest; open, the explanation from the exercise library. The name wraps, so a long label
-   never pushes the page sideways on a phone. */
+/* An exercise row (#300, exercise_info.js): numbered, with a line between the rows. Closed,
+   the name in bold with a symbol for each thing the row holds (an explanation, pictures) and
+   below it what to do; open, the explanation from the exercise library. The name wraps, so a
+   long label never pushes the page sideways on a phone. */
+.workout-exercises { padding-left: 1.75em; }
+.workout-exercises > .exercise-card { margin: 0; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.workout-exercises > .exercise-card:first-child { border-top: 0; }
+.workout-exercises > .exercise-card::marker { font-weight: 700; }
 .workout-exercises .exercise-info > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); font-weight: 400; }
-.workout-exercises .exercise-info > summary > .exercise-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-.workout-exercises .exercise-info > summary > .sub { grid-column: 1; }
+.workout-exercises .exercise-info > summary > .exercise-title { grid-column: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.workout-exercises .exercise-info > summary > .exercise-dose { grid-column: 1; }
 .workout-exercises .exercise-info > summary::after { grid-column: 2; grid-row: 1 / span 2; }
-.workout-exercises .exercise-info[open] > summary > .exercise-name { font-weight: 600; }
+.exercise-marks { display: inline-flex; gap: 6px; vertical-align: -3px; margin-left: 4px; color: var(--muted); }
+.exercise-mark { display: inline-flex; }
+.exercise-dose { font-weight: 400; }
+.exercise-card.is-plain .exercise-title { margin: 0; font-weight: 600; }
+.exercise-card.is-plain .exercise-dose { margin: 0; }
 .exercise-explain { padding: 0 0 var(--space-2); max-width: var(--measure); overflow-wrap: anywhere; }
 .exercise-explain p { margin: var(--space-1) 0 0; }
 .exercise-explain ol, .exercise-explain ul { margin: var(--space-1) 0 0; padding-left: 1.25em; }
@@ -1630,3 +1639,9 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .sched-list-sum { margin-left: auto; }
 .sched-list-link { margin: var(--space-2) 0 0; text-align: right; }
 .sched-list-link a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+
+/* Settings → AI coach → Tasks: one card per task, full width, one under the other. */
+.coach-task-list { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.coach-task-list > .coach-task { margin: 0; max-width: 60rem; }
+.coach-task-list [data-task-purpose] { margin: var(--space-2) 0; }
+.coach-task-list input[type="number"] { max-width: 8rem; }

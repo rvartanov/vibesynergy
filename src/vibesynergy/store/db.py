@@ -8,20 +8,29 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import QueuePool
+
+# Open connections kept for reuse. A portal page makes many small queries; opening SQLite
+# for each one (and reading its schema again) was a large part of a page's time.
+POOL_SIZE = 16
 
 
 def create_db_engine(db_path: Path) -> Engine:
     """Open SQLite for many concurrent readers/writers in one process.
 
-    SQLAlchemy's default QueuePool (size 5, overflow 10) is a poor fit for file-backed
-    SQLite: WAL and ``busy_timeout`` handle contention, while a small pool makes portal,
-    health, MCP and several worker lanes block on ``QueuePool`` timeouts under load.
+    Connections are reused (``POOL_SIZE`` kept open), and the pool never makes anyone wait:
+    beyond those it opens more (unlimited overflow), which close when they are returned. A
+    small pool with a limit made portal, health, MCP and several worker lanes block on
+    ``QueuePool`` timeouts under load; WAL and ``busy_timeout`` handle contention instead.
+    A returned connection is rolled back, so it holds no read snapshot or lock.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
         f"sqlite:///{db_path}",
-        poolclass=NullPool,
+        poolclass=QueuePool,
+        pool_size=POOL_SIZE,
+        max_overflow=-1,
+        pool_pre_ping=False,
         connect_args={"check_same_thread": False},
     )
 

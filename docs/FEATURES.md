@@ -1067,8 +1067,14 @@ Details: [SOURCES.md](SOURCES.md).
   how to do it in three to five steps, the main point, common mistakes, an easier and a
   harder version, and when to take care (a signal for you and the AI coach, not a ban). In a
   workout's exercise list (the calendar, the plan, the start page and anywhere a planned
-  workout opens) each exercise is a row that opens in place to its explanation, one at a
-  time per workout; closed, it shows the exercise with its sets, reps and rest. The library
+  workout opens) each exercise is a numbered row that opens in place to its explanation, one
+  at a time per workout; closed, it shows the exercise in bold with a symbol for an
+  explanation (a book) and, when the picture set has them, for pictures (a picture), and
+  below it what to do (sets, reps, rest, weight); a line separates the rows. The one step that only gives intervals.icu the
+  session's length ("Main set", "40 min free") is left out of a strength session. The
+  strength sessions of the workout library are named in full words, without abbreviations
+  (such as "Strength build: squat 55 min"), and the AI coach writes names and labels without
+  abbreviations (`coach-writing-style`). The library
   is coaching content in the knowledge base (`exercises-strength`, `exercises-core`,
   `exercises-mobility`, `exercises-activation`, synced with `vibesynergy kb sync`), so an
   edit there applies at once; an article an install lacks comes from its seed. An exercise
@@ -1456,6 +1462,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the answer with Undo and a link to the plan. A complaint leads to coaching around it, not
   to a blocked day. There is no result card: the answer is the result. The morning advice
   itself is still written by the morning run; what you agreed goes into the coach memory.
+- **Settings → AI coach → Tasks, one place per task**: every task of the AI coach is one card,
+  in groups (Daily advice, Plan, Reviews and reports, Chat, Other). Its summary line says
+  whether it is on, when it runs, its model and thinking level, and what it cost in the last
+  30 days with its number of runs. Open, it says first what the task is for, then its switch,
+  its model, when it runs (time and days, or the event that starts it; the morning advice
+  also holds the limit and the wait for updates during the day), Test now, the last run and
+  the days it was skipped. Settings → AI coach → Settings keeps what is not one task: the
+  switch, the monthly limit, the contact window, your name, the AI providers, this month's
+  use and the cache report. A shared view still shows the plain list of tasks.
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled

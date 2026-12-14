@@ -58,14 +58,20 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
         strength = open_plan_workout(page, '[data-exercise-code="SQUAT/GOBLET_SQUAT"]')
         row = strength.locator("details.exercise-info").first
+        # Closed, the row already shows a symbol for its explanation and for its pictures.
+        marks = row.locator(":scope > summary [data-exercise-marks]")
+        marks.locator("[data-mark=pictures]").wait_for(state="attached", timeout=10000)
+        assert marks.locator("[data-mark=explain]").count() == 1
+        assert "Afbeeldingen" in marks.inner_text()
         _tap(row.locator(":scope > summary"))
         figure = row.locator("figure.exercise-pictures")
         figure.wait_for(timeout=10000)
         figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
-        page.wait_for_function(
-            "() => [...document.querySelectorAll('img.exercise-picture')]"
-            ".every((i) => i.complete && i.naturalWidth > 0)",
-            timeout=10000,
+        # Pictures load lazily: wait for this row's, now that it is open and in view.
+        row.evaluate(
+            "(row) => Promise.all([...row.querySelectorAll('img.exercise-picture')]"
+            ".map((i) => i.complete && i.naturalWidth > 0 ? null"
+            " : new Promise((ok) => i.addEventListener('load', ok, {once: true}))))"
         )
         shown = row.evaluate(LOADED)
         assert len(shown) == 2, shown
@@ -85,8 +91,11 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         violations = page.evaluate(AXE, [PLAN_SHEET, AXE_TAGS])
         assert violations == [], violations
 
-        # A row of an exercise this set has no picture for shows no empty box.
+        # A row of an exercise this set has no picture for shows no empty box, and no
+        # pictures symbol.
         other = strength.locator("details.exercise-info").nth(2)
+        assert other.locator(":scope > summary [data-mark=pictures]").count() == 0
+        assert other.locator(":scope > summary [data-mark=explain]").count() == 1
         _tap(other.locator(":scope > summary"))
         other.locator(".exercise-cue").wait_for(timeout=10000)
         assert other.locator("figure, img").count() == 0
@@ -185,10 +194,11 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         figure = row.locator("figure.exercise-pictures")
         figure.wait_for(timeout=10000)
         figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
-        page.wait_for_function(
-            "() => [...document.querySelectorAll('img.exercise-picture')]"
-            ".every((i) => i.complete && i.naturalWidth > 0)",
-            timeout=10000,
+        # Pictures load lazily: wait for this row's, now that it is open and in view.
+        row.evaluate(
+            "(row) => Promise.all([...row.querySelectorAll('img.exercise-picture')]"
+            ".map((i) => i.complete && i.naturalWidth > 0 ? null"
+            " : new Promise((ok) => i.addEventListener('load', ok, {once: true}))))"
         )
         shown = row.evaluate(LOADED)
         assert [p["alt"] for p in shown] == [

@@ -2,13 +2,15 @@
 
 Two planned sessions (a strength and a core session from the workout method) on a fixed day in
 the calendar's week list; a tap on one opens it in the item sheet (#424 phase d2). Each
-exercise row opens in place to its explanation from the exercise library, one open at a time
+exercise row shows, closed, a symbol for its explanation (and for pictures when there are
+any), and opens in place to its explanation from the exercise library, one open at a time
 per workout, by tap and by keyboard; the explanation pushes nothing sideways; axe finds no
 WCAG 2.2 AA violation in the open workout. Synthetic
 data only; the day is fixed, never today."""
 
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -28,6 +30,7 @@ from vibesynergy.query import plan_model, workout_library, workout_method
 pytestmark = pytest.mark.integration
 
 PHONE = {"width": 390, "height": 844}
+SHOTS = os.environ.get("VS_SHOTS")
 DAY = date(2030, 6, 12)  # a Wednesday, far from any real date
 
 OPEN = """(name) => [...document.querySelectorAll('details.exercise-info')]
@@ -101,15 +104,31 @@ def test_an_exercise_opens_to_its_explanation_on_a_phone(runtime) -> None:
         rows = strength.locator("details.exercise-info")
         assert rows.count() == 8
         group = rows.first.get_attribute("name")
-        # Closed, a row shows the exercise and its sets and reps.
+        # Closed, a row shows the exercise, what to do, and a symbol for its explanation.
         first = rows.nth(0).locator(":scope > summary")
         assert first.locator(".exercise-name").inner_text() == "Goblet squat"
-        assert first.locator(".sub").inner_text().strip()
+        assert first.locator(".exercise-dose").inner_text().strip()
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('.item-sheet details.exercise-info')]"
+            ".every((d) => d.querySelector('[data-mark=explain]'))",
+            timeout=10000,
+        )
+        assert "Uitleg" in first.locator("[data-exercise-marks]").inner_text()
+        # The warm-up is a plain numbered line, without a symbol.
+        assert strength.locator(".exercise-card.is-plain [data-exercise-marks]").count() == 0
+        if SHOTS:
+            strength.locator(".workout-exercises").evaluate(
+                "(el) => el.scrollIntoView({block: 'start', behavior: 'instant'})"
+            )
+            page.screenshot(path=f"{SHOTS}/strength-workout-closed.png")
         _tap(first)
         body = rows.nth(0).locator("[data-exercise-body]")
         body.locator(".exercise-cue").wait_for(timeout=10000)
         assert body.inner_text().startswith("Let op:")
         assert "Zo doe je het" in body.inner_text() and "Lichter" in body.inner_text()
+        if SHOTS:
+            first.evaluate("(el) => el.scrollIntoView({block: 'start', behavior: 'instant'})")
+            page.screenshot(path=f"{SHOTS}/strength-workout-open.png")
         assert page.evaluate(WIDTH) == PHONE["width"]
 
         # Another row closes the first: one open at a time within the workout.

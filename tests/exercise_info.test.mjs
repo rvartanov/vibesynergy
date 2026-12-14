@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { explanationHtml, normalize, picturesHtml, resolveExercise } from "../src/vibesynergy/portal/static/js/exercise_info.js";
+import { explanationHtml, marksHtml, normalize, picturesHtml, resolveExercise } from "../src/vibesynergy/portal/static/js/exercise_info.js";
 
 // The shape /api/exercises/library sends (exercise_library.portal), made up.
 const ENTRY = {
@@ -67,4 +67,15 @@ test("without pictures there is no figure", () => {
   assert.doesNotMatch(explanationHtml({ ...ENTRY, pictures: [] }, null), /<figure|<img/);
   assert.equal(picturesHtml(undefined, null), "");
   assert.match(picturesHtml([{ src: "x.svg", alt: "x", credit: "C" }], { licence: "CC0" }), /Picture: C · CC0<\/figcaption>/);
+});
+
+test("a closed row shows a symbol for the explanation and, when there are any, for the pictures", () => {
+  assert.equal(marksHtml(null), "");
+  const plain = marksHtml({ cue: "c", steps: [], mistakes: [] });
+  assert.match(plain, /data-mark="explain"/);
+  assert.doesNotMatch(plain, /data-mark="pictures"/);
+  assert.match(plain, /<span class="visually-hidden">Explanation<\/span>/);
+  assert.match(plain, /aria-hidden="true"/);
+  const both = marksHtml({ cue: "c", pictures: [{ src: "x", alt: "y" }] });
+  assert.match(both, /data-mark="pictures"[^>]*title="Pictures"/);
 });

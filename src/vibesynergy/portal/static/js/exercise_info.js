@@ -1,20 +1,22 @@
-// The exercise library in a workout's step list (#300): every exercise row is a collapsed
-// details row that opens in place to its explanation (the main cue first, the pictures of
-// the active picture set when it has them, how to do it, common mistakes, a lighter and a
-// harder variant, when to take care). The library is
-// knowledge-base content (exercises-* articles); the server reads it and sends the Garmin
-// codes and names an exercise line is matched on (query/exercise_library.py), so this file
-// only applies that one rule. The library is fetched once, on the first row opened.
+// The exercise library in a workout's step list (#300): every exercise is a row that opens
+// in place to its explanation (the main cue first, the pictures of the active picture set
+// when it has them, how to do it, common mistakes, a lighter and a harder variant, when to
+// take care). The closed row shows a symbol for an explanation and one for pictures, so you
+// see there is more before you open it. The library is knowledge-base content (exercises-*
+// articles); the server reads it and sends the Garmin codes and names an exercise line is
+// matched on (query/exercise_library.py), so this file only applies that one rule. The
+// library is fetched once, when the first row appears on the page; each row is filled then,
+// so it opens at once.
 import { get } from "./api.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
 
 let pending = null;
-// Another picture set chosen in Settings: the next row opened reads the library again.
+// Another picture set chosen in Settings: the next card drawn reads the library again.
 if (typeof window !== "undefined") window.addEventListener("vibesynergy-exercise-pictures", () => { pending = null; });
 
-// The library in the portal's language, or null when it cannot be read (a later open tries
-// again).
+// The library in the portal's language, or null when it cannot be read (the next card drawn
+// tries again).
 export function loadLibrary() {
   if (!pending) {
     pending = get("exercises/library")
@@ -47,6 +49,22 @@ export function resolveExercise(library, code, label) {
     if (text.startsWith(name) && (text.length === name.length || !WORD.test(text[name.length]))) return library.entries[id] || null;
   }
   return null;
+}
+
+// Lucide "book-open" and "image" (ISC licence, as icons/lucide), drawn like ds_icons.iconSvg.
+const MARKS = {
+  explain: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  pictures: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+};
+
+function markHtml(kind, label) {
+  return `<span class="exercise-mark" data-mark="${kind}" title="${esc(label)}"><svg class="ds-i" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${MARKS[kind]}</svg><span class="visually-hidden">${esc(label)}</span></span>`;
+}
+
+// The symbols on a closed row: an explanation, and pictures when the set has them.
+export function marksHtml(entry) {
+  if (!entry) return "";
+  return [markHtml("explain", t("Explanation")), entry.pictures?.length ? markHtml("pictures", t("Pictures")) : ""].join("");
 }
 
 const items = (lines, tag) => `<${tag}>${(lines || []).map((line) => `<li>${esc(line)}</li>`).join("")}</${tag}>`;
@@ -85,18 +103,23 @@ export function explanationHtml(entry, set = null) {
   ].join("");
 }
 
-async function fill(details) {
-  const body = details.querySelector(":scope > [data-exercise-body]");
-  if (!body || body.dataset.filled) return;
+async function fill(row) {
+  const body = row.querySelector(":scope > [data-exercise-body]");
+  if (!body || body.dataset.filled || body.dataset.filling) return;
+  body.dataset.filling = "1";
   body.setAttribute("aria-busy", "true");
   body.innerHTML = `<p class="sub">${esc(t("Loading…"))}</p>`;
   const library = await loadLibrary();
   body.removeAttribute("aria-busy");
+  delete body.dataset.filling;
   if (!library) {
     body.innerHTML = `<p class="sub">${esc(t("The explanation could not be loaded. Close and open the row to try again."))}</p>`;
+    delete body.dataset.filled;
     return;
   }
-  const entry = resolveExercise(library, details.dataset.exerciseCode, details.dataset.exerciseLabel);
+  const entry = resolveExercise(library, row.dataset.exerciseCode, row.dataset.exerciseLabel);
+  const marks = row.querySelector(":scope > summary [data-exercise-marks]");
+  if (marks) marks.innerHTML = marksHtml(entry);
   body.innerHTML = entry ? explanationHtml(entry, library.picture_set) : `<p class="sub">${esc(t("No explanation for this exercise yet."))}</p>`;
   // A picture that does not load leaves no empty box; the credit goes with the last one.
   for (const img of body.querySelectorAll("img.exercise-picture")) {
@@ -111,13 +134,32 @@ async function fill(details) {
 
 const bound = new WeakSet();
 
-// Fill a row the first time it opens. Bound once per root; toggle does not bubble, so the
-// listener captures.
+// Fill every exercise row as soon as it is on the page (its symbols, and its explanation so
+// it opens at once): the rows there now, and any drawn later (a sheet, a redraw). Bound once
+// per root.
+export function fillExercises(root = document) {
+  for (const card of root.querySelectorAll(".exercise-info")) fill(card);
+}
+
 export function bindExerciseInfo(root = document) {
-  if (bound.has(root)) return;
+  if (bound.has(root) || typeof MutationObserver === "undefined") return;
   bound.add(root);
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      fillExercises(root);
+    });
+  };
+  // A row whose explanation could not be read tries again when it is opened.
   root.addEventListener("toggle", (event) => {
-    const details = event.target;
-    if (details instanceof HTMLDetailsElement && details.open && details.classList.contains("exercise-info")) fill(details);
+    const row = event.target;
+    if (row instanceof HTMLDetailsElement && row.open && row.classList.contains("exercise-info")) fill(row);
   }, true);
+  new MutationObserver((changes) => {
+    if (changes.some((c) => [...c.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.(".exercise-info") || n.querySelector?.(".exercise-info"))))) later();
+  }).observe(root, { childList: true, subtree: true });
+  later();
 }

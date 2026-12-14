@@ -38,7 +38,8 @@ Regels in het blok (sleutel=waarde, tekst tussen dubbele aanhalingstekens):
 - Oefening: `CATEGORIE/NAAM sets=2 reps=15 rest=75s "Nederlandse naam"` met Garmins eigen sleutels (`vibesynergy_exercises` en Garmins oefenbibliotheek). Een naam zonder categorie mag als die maar in één categorie voorkomt. Optioneel `weight=16kg` / `27.5kg` / `35lb` / `bw` per oefening: Garmin vult het gewicht per set in (#190). Een belaste oefening krijgt `weight=` en `src=` (waar het gewicht vandaan komt: `recent`, `older`, `related`, `baseline`, `test` of `basic`), uit `vibesynergy_strength_loads` volgens `strength-load-method` (SLOAD-1); `src=` gaat niet naar het horloge.
 - Houdingen op tijd: `time=30s` in plaats van `reps=`; per kant: `side=both` (links en rechts als aparte stap per set).
 - Pilates/yoga (enige regel in het blok): `pilates time=60m "Pilatesles"` → Garmin Pilates-sessie, niet 'Anders'.
-- Voorbeeld AA: `SQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s weight=12.5kg src=recent "Goblet squat"`, `HIP_STABILITY/DEAD_BUG sets=2 reps=10 rest=45s "Dead bug, per kant"`, `PLANK/SIDE_PLANK sets=3 time=30s side=both rest=30s "Zijplank"`.
+- De naam tussen aanhalingstekens is wat de atleet op het horloge en in de portal leest: voluit, zonder afkortingen (niet "RDL" of "DB", wel "Roemeense deadlift" of "met dumbbells"), en de naam van de sessie ook ("Kracht opbouw: squat 45 min", niet "Kracht MT-A 45'"); zie `coach-writing-style`.
+- Voorbeeld basisblok (pezen en techniek): `SQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s weight=12.5kg src=recent "Goblet squat"`, `HIP_STABILITY/DEAD_BUG sets=2 reps=10 rest=45s "Dead bug, per kant"`, `PLANK/SIDE_PLANK sets=3 time=30s side=both rest=30s "Zijplank"`.
 - Geen `4x` of regels die met `-` beginnen in het blok. Een onbekende oefening of fout in het blok wordt bij het schrijven geweigerd: verbeter de regel.
 
 ## Drempels en zones in intervals.icu
