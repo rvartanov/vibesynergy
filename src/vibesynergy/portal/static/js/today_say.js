@@ -59,7 +59,20 @@ function calendarHtml(sports) {
       </div>`;
 }
 
-function cardHtml(choices, pattern, sports, id, calendar) {
+// `more`: { tags, date } for the note part: every tag to add with a tap, and a date for the note
+// (the Diary page, where the plain path has to do what its old form did).
+function noteExtraHtml(choices, id, more) {
+  const tags = more.tags
+    ? `<details class="say-more" name="${id}-tags"><summary>${esc(t("Add a tag"))}</summary>
+        <p class="actions" role="group" aria-label="${esc(t("Tags"))}" data-say-tag-choices>${(choices.tags || [])
+          .map((tag) => `<button class="btn" type="button" data-tag-choice="${esc(tag)}">${esc(tagName(tag))}</button>`)
+          .join("")}</p></details>`
+    : "";
+  const date = more.date ? `<label>${esc(t("Date"))} <input class="btn" type="date" name="note_date" id="${id}-note-date"></label>` : "";
+  return `${tags}${date}`;
+}
+
+function cardHtml(choices, pattern, sports, id, calendar, more) {
   return `<form class="card say-card" data-say-card aria-labelledby="${id}-card-title">
       <h3 id="${id}-card-title" tabindex="-1">${esc(t("Check and save"))}</h3>
       <p class="actions" role="group" aria-label="${esc(t("What is this?"))}">${KINDS.filter(([kind]) => calendar || !CALENDAR_KINDS.includes(kind)).map(
@@ -68,6 +81,7 @@ function cardHtml(choices, pattern, sports, id, calendar) {
       <div data-say-part="note">
         <p class="sub" data-say-tags-empty>${esc(t("No tags."))}</p>
         <p class="actions" role="group" aria-label="${esc(t("Tags"))}" data-say-tags></p>
+        ${noteExtraHtml(choices, id, more)}
       </div>
       <div data-say-part="pain" hidden>
         <div class="settings-grid">
@@ -100,9 +114,10 @@ function cardHtml(choices, pattern, sports, id, calendar) {
  * screen is on: the draft's day when the words name none), `chips: false` (no "I'm ill" and
  * "Something hurts" chips), `label`, `placeholder`, `submit`, and `settingsHref`: when the AI
  * is off or over its budget the line is greyed with that reason and a link there, and
- * `calendar: false` (a shared view) leaves the calendar kinds out of the card.
+ * `calendar: false` (a shared view) leaves the calendar kinds out of the card, and `more`:
+ * `{ tags: true, date: true }` adds, to the note, every tag to pick and a date (the Diary page).
  */
-export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say", day = today, chips = true, label, placeholder, submit, settingsHref = "", calendar = true }) {
+export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say", day = today, chips = true, label, placeholder, submit, settingsHref = "", calendar = true, more = {} }) {
   const keep = id === "say" ? "today-say" : `${id}-say`;
   const keyName = `${id}-box`;
   host.innerHTML = `${sayBoxHtml({
@@ -286,11 +301,15 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
   async function openCard(text, hint) {
     const sports = await sportsLoaded;
     counter += 1;
-    cardHost.innerHTML = cardHtml(choices, pattern, sports, id, calendar);
+    cardHost.innerHTML = cardHtml(choices, pattern, sports, id, calendar, more);
     const planned = !(day < today);
     card = { form: cardHost.querySelector("form"), token: counter, kind: "note", planned, manual: Boolean(hint), tenseTouched: false, touched: new Set() };
     const { form: cf } = card;
-    cf.querySelector('[name="day"]').value = day;
+    const dayField = cf.querySelector('[name="day"]');
+    if (dayField) dayField.value = day;
+    const noteDate = cf.querySelector('[name="note_date"]');
+    if (noteDate) noteDate.value = day;
+    for (const button of cf.querySelectorAll("[data-tag-choice]")) button.addEventListener("click", () => addTag(button.dataset.tagChoice, false));
     setKind(hint || "note", Boolean(hint));
     cf.addEventListener("change", (event) => {
       if (!event.target.name) return;
@@ -383,7 +402,8 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
       if (card.kind === "note") {
         if (!text) return error(t("Write a few words first."), "button");
         const tags = [...cf.querySelectorAll("[data-tag][aria-pressed=true]")].map((b) => b.dataset.tag);
-        const saved = await post("diary/note", { text, tags });
+        const date = cf.querySelector('[name="note_date"]')?.value;
+        const saved = await post("diary/note", { text, tags, ...(date && date !== today ? { date } : {}) });
         const noteId = saved.data?.id;
         done(
           t("Note saved."),

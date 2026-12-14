@@ -270,29 +270,19 @@ def test_the_health_home_by_keyboard(runtime):
             assert "Synthetic note about a busy week." in days.inner_text()
             assert view.locator("a[href='#/injuries']").count() == 1
             _clean(page, width)
-            page.locator("[data-note-open]").focus()
-            page.keyboard.press("Enter")
-            assert page.evaluate("() => document.activeElement?.name === 'text'")
+            # A note is said first (#463): the say-it box, then its card with the plain fields.
+            page.locator("#diary-text").focus()
             page.keyboard.type(f"Synthetic diary entry {width}")
-            _clean(page, width)
-            page.locator("#diary-note [type=submit]").focus()
+            page.locator("[data-diary-say] [type=submit]").focus()
             page.keyboard.press("Enter")
-            page.locator(".flash", has_text="Notitie opgeslagen.").wait_for()
-            assert f"Synthetic diary entry {width}" in days.inner_text()
-            assert page.locator("#diary-note").is_hidden()
-            assert page.evaluate("() => document.activeElement?.hasAttribute('data-note-open')")
-
-            # Search (#336): parts of words, any case; the match is marked; one result open.
-            page.locator("[data-diary-search] [name=q]").fill("BUSY wee")
-            page.locator("[data-diary-search] [type=submit]").click()
-            page.locator(".diary-hits").wait_for()
-            assert page.locator(".diary-hits mark").first.inner_text().lower() == "busy wee"
-            assert page.locator("[data-diary-days] details").count() == 1
-            assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+            page.locator("[data-diary-say] [data-say-card]").wait_for()
             _clean(page, width)
-            page.get_by_role("link", name="Zoekopdracht wissen").click()
-            page.locator(".diary-hits").wait_for(state="detached")
-            page.locator("[data-diary-days] .diary-history").wait_for()
+            page.locator("[data-diary-say] [data-say-card] button[type=submit]").click()
+            page.locator(".flash .notice").wait_for()
+            assert f"Synthetic diary entry {width}" in days.inner_text()
+            assert page.locator("[data-diary-say] [data-say-card]").count() == 0
+            # The search is More → Search; the Diary has none of its own (#463).
+            assert page.locator("[data-diary-search]").count() == 0
 
             assert not errors, errors
             context.close()

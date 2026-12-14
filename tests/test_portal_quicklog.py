@@ -88,15 +88,14 @@ def test_empty_checkin_and_stale_flash(portal, browser):
         ),
     )
     # The check-in has one place, the quick log on the start page; Health → Diary (#/diary,
-    # also the old #/diary/entry, #247) keeps the note form, behind Add a note (pain moved to
-    # Health → Complaints).
+    # also the old #/diary/entry, #247) says a note first (#463: the say-it box, no form
+    # behind Add a note; pain moved to Health → Complaints).
     page.goto(base + "/#/dashboard")
     page.locator("[data-dash-checkin] .ql-dot").first.wait_for()
     page.goto(base + "/#/diary/entry")
-    page.locator("#view [data-note-open]").click()
-    page.locator("#view .diary-note button[type=submit]").wait_for()
-    assert page.locator(".diary-checkin").count() == 0
-    page.locator(".diary-note button[type=submit]").click()
-    page.locator(".diary-note textarea:invalid").wait_for()
+    page.locator("#view [data-diary-say] [data-say-box]").wait_for()
+    assert page.locator(".diary-checkin, [data-note-open]").count() == 0
+    page.locator("#view [data-say-box] [type=submit]").click()
+    page.locator("#view [data-say-status]", has_text="few words").wait_for()
     assert not posts
     assert not errors

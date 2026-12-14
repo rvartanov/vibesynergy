@@ -142,7 +142,7 @@ ignored now.
 | Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Conversations (`#/coach/chats`) · Memory (`#/coach/memory`) · Log (`#/coach/log`) |
 | More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Knowledge base: Methods, Workouts, Articles, Rules, Sources, Changes (`#/kb/<tab>`, `#/kb/<tab>/<slug>`, `#/kb/search?q=`; the old `#/coach/methods` and `#/coach/knowledge` redirect; a search field sits above its tab row) · Settings (`#/settings/<theme>`; AI coach: one page, `#/coach/settings`; `#/coach/tasks`, `#/coach/prompts` and `#/settings/coach` redirect to its rows) |
 
-Today opens on the dashboard. The diary is the daily record. Do not rename or remove a hash
+Today opens on the dashboard. The diary is the daily record: it opens on Today's say-it box (the same component and card, #463), lists notes and check-ins, keeps the workouts behind a toggle and leaves searching to the Search page in the More menu. Do not rename or remove a hash
 as a side effect of a visual change. Moved pages redirect on load and keep their query string.
 
 | Group | Route(s) | Template and primary contents |
