@@ -194,7 +194,7 @@ def apply(rt, lines: list[dict[str, Any]], *, undo: bool = False) -> dict[str, A
     for line in lines:
         key = line.get("key") if isinstance(line, dict) else None
         to = line.get("to") if isinstance(line, dict) else None
-        if key not in now:
+        if not isinstance(key, str) or key not in now:
             raise ValueError(f"cannot set: {key}")
         if key in POLICY_CHOICES:
             if to not in POLICY_CHOICES[key]:

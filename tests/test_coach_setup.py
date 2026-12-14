@@ -85,6 +85,8 @@ def test_an_event_task_switches_in_the_task_settings(rt):
     [
         {"key": "monthly_cap_usd", "to": 5},
         {"key": "provider", "to": "openai"},
+        {"key": "contact_window", "to": "00:00-23:59"},
+        {"key": ["detail"], "to": "detailed"},
         {"key": "task:injury", "to": False},
         {"key": "task:reply", "to": True},
         {"key": "detail", "to": "enormous"},
@@ -151,3 +153,12 @@ def test_the_routes(rt, monkeypatch):
         headers=WRITE,
     )
     assert bad.status_code == 400
+
+
+def test_a_shared_link_never_reaches_the_setup_routes():
+    from vibesynergy.portal import share
+
+    for pages in (("coach",), ("dashboard", "diary"), (share.ALL,)):
+        link = share.Share("x", "t", pages, True)
+        assert not link.allows("POST", "/coach/setup")
+        assert not link.allows("POST", "/coach/setup/apply")
