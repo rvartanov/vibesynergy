@@ -120,7 +120,10 @@ rebuilds (one engine), then the AI coach fine-tunes within the KB rules with
 same revision: one entry, one notice, one undo. It never changes the builder settings, past
 days, agreements or hand edits, and answers each open comment. `vibesynergy_revision_tune`
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
-It is off until the install switches it on (`[coach_runner] replan`).
+It is off until the install switches it on (`[coach_runner] replan`). To keep the cost down it runs
+once a day, at the time of the evening report, with the day's changes together; a new injury or
+illness, the athlete's comment and a change he carried out himself do not wait
+(`[coach_runner] replan_batch = false` and `replans_per_day` change this).
 
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
 (`vibesynergy_plan_concept_open`, with the athlete's request and choices), write it

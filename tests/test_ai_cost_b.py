@@ -288,3 +288,34 @@ def test_the_cause_names_an_illness(rt) -> None:
 
 def test_one_replan_a_day_by_default(rt) -> None:
     assert replan.per_day(rt) == 1 == replan.DEFAULT_PER_DAY
+
+
+def test_every_family_may_read_the_texts_the_recent_words_block_names() -> None:
+    from vibesynergy.coach_runner import recent_words
+
+    named = set(re.findall(r"vibesynergy_[a-z_]+[a-z]", recent_words.HOW))
+    for fam, shown in task_tools.FAMILY_TOOLS.items():
+        assert named <= shown, (fam, sorted(named - shown))
+
+
+def test_a_comment_on_a_revision_does_not_wait_for_the_evening(rt) -> None:
+    assert "comments" in replan.URGENT_KINDS
+
+
+def test_a_write_result_is_not_cut_at_the_small_read_limit(runtime) -> None:
+    """The chat reads a write's undo and link from its JSON; that result keeps the larger limit."""
+    import types
+
+    box = ToolBox(runtime, caching.offer_scopes("coach"), max_result_chars=1000)
+    body = json.dumps({"data": {"status": "applied", "change_id": 7, "pad": "x" * 3000}})
+
+    async def call_tool(name, arguments):
+        block = types.SimpleNamespace(type="text", text=body)
+        return types.SimpleNamespace(content=[block], is_error=False)
+
+    box._server.call_tool = call_tool  # pyright: ignore[reportAttributeAccessIssue]
+    box._allowed |= {"vibesynergy_plan_session_set", "vibesynergy_today"}
+    written, _ = box.call("vibesynergy_plan_session_set", {})
+    assert json.loads(written)["data"]["change_id"] == 7
+    read, _ = box.call("vibesynergy_today", {})
+    assert len(read) < 1200 and "[cut" in read

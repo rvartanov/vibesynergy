@@ -36,6 +36,7 @@ READ_CORE = _names(
     "activities",
     "activity",
     "activity_assessment",
+    "activity_texts",  # named by the recent_words block
     "intervals",
     "recovery",
     "sleep",

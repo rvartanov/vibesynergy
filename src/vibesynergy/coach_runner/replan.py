@@ -119,10 +119,11 @@ SERIES_FIELDS = ("repeat", "series_id", "occurrence", "duration_min", "session")
 DEBOUNCE = timedelta(minutes=5)
 MAX_WAIT = timedelta(minutes=30)
 # Once a day since the AI cost proposal (part B): the changes of a day wait for the evening
-# moment (``batching``) and go in one run. An injury or an illness does not wait.
+# moment (``batching``) and go in one run. An injury or an illness does not wait, and neither
+# does the athlete's own comment on a revision: he asked for an answer.
 DEFAULT_PER_DAY = 1
 MAX_PER_DAY = 24
-URGENT_KINDS = frozenset({"injury", "illness"})
+URGENT_KINDS = frozenset({"injury", "illness", "comments"})
 # The builder's own inputs: only these make it run again. An injury, a missed week or a
 # comment is for the AI coach (the builder does not read them). A race added, changed or
 # removed is for the AI coach too since #424 part 2: it revises only the weeks around the
@@ -621,7 +622,8 @@ def queue_now(
     for the run; ``interrupted``: the revision whose tuning this change interrupted (#267).
     Returns ``{"queued", "job_id"?, "why"?}``; ``why`` says why nothing was
     queued (the task is off, nothing changed, a replan is busy or the day's limit is hit:
-    then it follows by the usual rules)."""
+    then it follows by the usual rules; a change carried out on purpose does not count
+    toward the day's limit)."""
     from vibesynergy.coach_runner import runner, schedule
     from vibesynergy.coach_runner import settings as runner_settings
 
