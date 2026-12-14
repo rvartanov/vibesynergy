@@ -1,7 +1,8 @@
-"""Quick add (+ in the header): a short menu with a calendar item (training, note, race or
-event, activity), a measurement (weight, blood pressure), the morning check-in and "Tell your
-AI coach". Every type is created at 375 px with its explicit Save; what was saved says so with
-Undo. Axe clean, no sideways scroll. A throwaway portal with synthetic data."""
+"""Quick add (+ in the header): one text line for the AI coach, then the plain ways: a
+measurement (weight, blood pressure), the morning check-in and the four calendar types as
+buttons (training, note, race or event, activity). Every type is created at 375 px with its
+explicit Save; what was saved says so with Undo. Axe clean, no sideways scroll. The line itself
+is tested in test_quick_add_say_browser.py. A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -65,6 +66,7 @@ def _open_menu(page):
     dialog = page.locator(DIALOG)
     dialog.wait_for()
     dialog.locator(".quick-menu").wait_for()
+    dialog.locator("textarea").wait_for()
     return dialog
 
 
@@ -75,13 +77,13 @@ def _choose(dialog, name: str) -> None:
 def test_menu_is_short_and_accessible(session) -> None:
     page, _, _ = session
     dialog = _open_menu(page)
+    assert dialog.locator("textarea").count() == 1
+    assert dialog.get_by_role("button", name="Send", exact=True).count() == 1
     names = dialog.locator(".quick-choice-t").all_inner_texts()
-    assert names == ["Calendar item", "Measurement", "Morning check-in", "Tell your AI coach"]
-    assert "Note" not in dialog.inner_text().split("Calendar item")[0]
-    _clean(page)
-    _choose(dialog, "Calendar item")
-    types = dialog.locator(".quick-choice-t").all_inner_texts()
+    assert names == ["Measurement", "Morning check-in"]
+    types = dialog.locator(".quick-types button").all_inner_texts()
     assert types == ["Training", "Note", "Race or event", "Activity"]
+    assert not dialog.get_by_text("Tell your AI coach").count()
     _clean(page)
     page.keyboard.press("Escape")
     page.wait_for_selector(DIALOG, state="detached")
@@ -100,7 +102,6 @@ def test_create_calendar_item_types(session, runtime, type_name, kind, title) ->
     day = today + timedelta(days=3)
     page.goto(f"{page.url.split('#')[0]}#/schedule?view=month&date={day.isoformat()}")
     dialog = _open_menu(page)
-    _choose(dialog, "Calendar item")
     _choose(dialog, type_name)
     sheet = page.locator("dialog.item-sheet[open]")
     sheet.wait_for()
@@ -118,7 +119,6 @@ def test_create_calendar_item_types(session, runtime, type_name, kind, title) ->
 def test_create_activity(session, runtime) -> None:
     page, _, today = session
     dialog = _open_menu(page)
-    _choose(dialog, "Calendar item")
     _choose(dialog, "Activity")
     dialog.get_by_label("Title").fill("Lunch run")
     dialog.get_by_label("Minutes").fill("40")
@@ -165,7 +165,7 @@ def test_measurements(session, runtime) -> None:
     dialog.get_by_text("Fill in both pressures.").wait_for()
 
 
-def test_check_in_and_coach(session) -> None:
+def test_check_in_and_back_to_the_menu(session) -> None:
     page, _, _ = session
     dialog = _open_menu(page)
     _choose(dialog, "Morning check-in")
@@ -176,6 +176,4 @@ def test_check_in_and_coach(session) -> None:
     dialog.locator(".ql-dot[data-field=mood][data-value='4']").click()
     dialog.get_by_text("Saved.").wait_for()
     dialog.get_by_role("button", name="Back to the menu").click()
-    _choose(dialog, "Tell your AI coach")
-    page.wait_for_selector(DIALOG, state="detached")
-    page.locator("dialog.chat-dialog[open]").wait_for()
+    dialog.locator("textarea").wait_for()

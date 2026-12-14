@@ -866,6 +866,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 .quick-choice:hover { background: var(--subtle); }
 .quick-choice-t { font-weight: 600; }
 .quick-choice-h { font-size: var(--type-secondary); color: var(--secondary); }
+.quick-types, .quick-say { margin: 0 0 var(--space-2); }
+.quick-types { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.quick-say [data-say-off] { margin: 0; }
 .quick-back { margin: 0 0 var(--space-2); }
 .quick-sub { margin: 0 0 var(--space-2); }
 .quick-form { display: grid; gap: var(--space-2); }
@@ -1651,3 +1654,12 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .coach-task-list > .coach-task { margin: 0; max-width: 60rem; }
 .coach-task-list [data-task-purpose] { margin: var(--space-2) 0; }
 .coach-task-list input[type="number"] { max-width: 8rem; }
+
+/* Settings → AI coach (#463): the sentence box, then four closed rows with a one-line summary. */
+.coach-rows { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.coach-row { margin: 0; }
+.coach-row-body { padding-top: var(--space-2); }
+.coach-setup textarea { width: 100%; margin-top: var(--space-1); }
+.setup-lines { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-2); }
+.setup-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.setup-lines li > span { flex: 1 1 14rem; min-width: 0; }

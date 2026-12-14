@@ -9,21 +9,28 @@ import { N, t } from "./i18n.js";
 export const ILLNESSES = [["cold", N("Cold")], ["fever", N("Fever")], ["stomach", N("Stomach")], ["other", N("Other illness")]];
 
 /**
- * The box: a text field, the submit button and the two chips. `id` is the prefix of the ids
+ * The box: a text field, the submit button and the two chips (`chips: false`: no chips, as in
+ * Quick add, where the sentence itself says it). `id` is the prefix of the ids
  * and `attr` the data attribute that names the form (`data-complaint-ask`, `data-say-box`).
  * `status` is the polite live region for messages; it exists before any text is put in it.
  */
-export function sayBoxHtml({ id, attr, today, label, placeholder, submit, keyName = id, card = true, rows = 2 }) {
-  return `<form class="${card ? "card " : ""}complaint-ask" ${attr} data-keep data-dirty-key="${esc(keyName)}" aria-label="${esc(label)}">
-      <label class="visually-hidden" for="${id}-text">${esc(label)}</label>
-      <textarea class="btn wide" id="${id}-text" name="text" rows="${rows}" maxlength="4000" placeholder="${esc(placeholder)}"></textarea>
-      <p class="actions"><button class="btn primary" type="submit">${esc(submit)}</button>
+export function sayBoxHtml({ id, attr, today, label, placeholder, submit, keyName = id, card = true, rows = 2, chips = true }) {
+  const ill = !chips
+    ? ""
+    : `
         <button class="btn" type="button" data-ill-open aria-expanded="false" aria-controls="${id}-ill">${esc(t("I'm ill"))}</button>
-        <button class="btn" type="button" data-hurts>${esc(t("Something hurts"))}</button></p>
+        <button class="btn" type="button" data-hurts>${esc(t("Something hurts"))}</button>`;
+  const choices = !chips
+    ? ""
+    : `
       <div id="${id}-ill" class="complaint-ill" data-ill hidden>
         <p class="actions" role="group" aria-label="${esc(t("What kind of ill?"))}">${ILLNESSES.map(([k, name]) => `<button class="btn" type="button" data-ill-choice="${k}">${esc(t(name))}</button>`).join("")}</p>
         <label>${esc(t("Since"))} <input class="btn" type="date" name="since" value="${esc(today)}" max="${esc(today)}"></label>
-      </div>
+      </div>`;
+  return `<form class="${card ? "card " : ""}complaint-ask" ${attr} data-keep data-dirty-key="${esc(keyName)}" aria-label="${esc(label)}">
+      <label class="visually-hidden" for="${id}-text">${esc(label)}</label>
+      <textarea class="btn wide" id="${id}-text" name="text" rows="${rows}" maxlength="4000" placeholder="${esc(placeholder)}"></textarea>
+      <p class="actions"><button class="btn primary" type="submit">${esc(submit)}</button>${ill}</p>${choices}
       <p class="sub" role="status" aria-live="polite" data-say-status></p>
     </form>`;
 }
@@ -36,8 +43,8 @@ export function sayBoxHtml({ id, attr, today, label, placeholder, submit, keyNam
  */
 export function bindSayBox(form, { onSubmit, onIll, onHurts }) {
   const status = form.querySelector("[data-say-status]");
-  const ill = form.querySelector("[data-ill]");
-  const opener = form.querySelector("[data-ill-open]");
+  const ill = form.querySelector("[data-ill]") || document.createElement("div");
+  const opener = form.querySelector("[data-ill-open]") || document.createElement("button");
   const field = form.querySelector("[name=text]");
   const say = (text, error = false) => {
     status.classList.toggle("error-text", error);
@@ -48,7 +55,7 @@ export function bindSayBox(form, { onSubmit, onIll, onHurts }) {
     opener.setAttribute("aria-expanded", String(!ill.hidden));
     if (!ill.hidden) ill.querySelector("[data-ill-choice]").focus();
   });
-  form.querySelector("[data-hurts]").addEventListener("click", () => (onHurts ? onHurts(field.value.trim()) : field.focus()));
+  form.querySelector("[data-hurts]")?.addEventListener("click", () => (onHurts ? onHurts(field.value.trim()) : field.focus()));
   for (const button of ill.querySelectorAll("[data-ill-choice]")) {
     button.addEventListener("click", async () => {
       const choice = ILLNESSES.find(([k]) => k === button.dataset.illChoice);

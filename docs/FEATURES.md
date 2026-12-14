@@ -175,7 +175,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
-  Complaints; Coach has Messages, Memory, Coach prompts and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
+  Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -203,7 +203,7 @@ Details: [SOURCES.md](SOURCES.md).
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
   judge: "done, not checked".
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint or an illness, that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card
@@ -266,11 +266,22 @@ Details: [SOURCES.md](SOURCES.md).
 - **Any day** (`#/dashboard/<date>`): past days with what happened. A day ahead opens the
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
-- **Quick add** (+ in the header) is a short menu: **Calendar item** (choose training, note,
-  race or event, or activity), **Measurement** (weight or blood pressure), **Morning check-in**
-  and **Tell your AI coach** (opens the chat; limits and complaints go through the chat). A
-  training, note or race or event opens the item sheet on the day (today, or the day picked in
-  the calendar or on a day page) and is saved with its Save and Undo; an activity you did and a
+- **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
+  button; below it are **Measurement** (weight or blood pressure), **Morning check-in** and the
+  four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
+  sentence into a "Check and save" card through the same AI parser as Today's say-it box
+  (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,
+  `today_say.js`), so the two boxes read the same things: a training to plan, an activity you
+  did, a race or event, a calendar note, and also a diary note, a complaint or an illness. The
+  card opens at once with plain fields; what the AI fills in (type, day, time, sport, title,
+  length, distance, and Done or Planned) carries the mark "Filled in by your AI coach", and
+  anything the sentence leaves open stays empty. A day before today always means Done and a
+  later day Planned; on today the AI's reading is preselected and the Done and Planned buttons
+  change it. Nothing is saved before Save, and what was saved is said back with Undo. Without
+  an AI coach, or when its monthly limit is reached, the line is greyed with its reason and a
+  link to Settings → AI coach; the buttons below work as before and the AI never blocks them.
+  A training, note or race or event button opens the item sheet on the day (today, or the day
+  picked in the calendar or on a day page) with its Save and Undo; an activity you did and a
   measurement have their own small form with Save, and what was saved is said back with Undo.
   A weigh-in, blood pressure reading or activity typed in by hand is stored like data from a
   source (source `manual`): for that day's body and blood pressure value your own entry wins,
@@ -1274,8 +1285,8 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
 - **Archived articles** are hidden; "Show archived" lists them, read-only.
 - **Changes**: what waits for your decision, the changes applied without asking (with Undo
   and comments) and the knowledge base's warnings.
-- Coach → Coach prompts keeps the AI coach's own instructions. The old addresses of the
-  Coach's Working method and Knowledge pages redirect.
+- The AI coach's own instructions (the coach prompts) are under Settings → AI coach → Advanced.
+  The old addresses of the Coach's Working method, Knowledge and Coach prompts pages redirect.
 
 ## The AI coach and AI apps
 
@@ -1470,9 +1481,27 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   30 days with its number of runs. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
-  the days it was skipped. Settings → AI coach → Settings keeps what is not one task: the
-  switch, the monthly limit, the contact window, your name, the AI providers, this month's
-  use and the cache report. A shared view still shows the plain list of tasks.
+  the days it was skipped. A task that is planned and not built yet says what happens in its
+  place; a reply you write makes a new version of the daily advice, which reads it. Settings →
+  AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
+  contact window, your name, the AI providers and this month's use; the cache report is under
+  Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
+- **Settings → AI coach, one page** (#463): a box "Set up my coach" on top, then four closed
+  rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
+  explanation detail, advice language), **Tasks** (how many are on and this month's cost),
+  **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
+  (the cache and the coach prompts). Say in a sentence how you want your AI coach ("short
+  and friendly, in English, no month report") and it shows what would change, line by line
+  (old to new, with the change in monthly cost for tasks switched on or off); one tap
+  applies it. Each changed line carries the mark "Filled in by your AI coach" and its own
+  Undo, and the change is logged. The provider, keys, monthly limit, contact window and the
+  injury check are never set from a sentence: they stay manual (the limit and the contact
+  window with their own Save). Without a working AI coach every field is a plain control
+  and the box is greyed with the reason and a link to Limits and provider. The free notes
+  your AI coach reads stay on Coach → Memory. The old addresses of the Coach's Settings, Tasks
+  and Coach prompts pages and of the former Coaching settings open the page on their row. API: `POST /coach/setup`
+  (the proposal; one model call counted as a coach run), `POST /coach/setup/apply` (the lines
+  you accepted, or their undo).
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled
@@ -1604,10 +1633,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   are two choices next to it, "feedback style" is absorbed into the profile and "detail" stays.
   The AI coach reads the profile in every run after the fixed prompt, whose safety knowledge
   and wording rules always come first. API: `GET /coach/profiles`, `POST /coach/policy`,
-  `PUT /coach/profile/custom`. On Coach → Memory a card "Your AI coach" shows the chosen
+  `PUT /coach/profile/custom`. Under Settings → AI coach → Your AI coach a card shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
-- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Memory, Coach prompts and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Conversations, Memory (your notes and what to remember) and Log; the AI coach's settings, tasks and prompts are one page, Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
