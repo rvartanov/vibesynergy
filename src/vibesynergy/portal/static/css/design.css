@@ -1481,6 +1481,9 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
+/* Links that stand alone on a start page line are full-size touch targets (WCAG 2.5.8), so
+   the summary above or the header never sits inside their 24px circle. */
+.wv-cal-link a, .dash-tile-body p.sub > a:only-child, .done-list > li > a { display: inline-flex; align-items: center; min-height: var(--target-min, 24px); }
 .wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wv-sport { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2, 8px);
   width: 100%; min-height: 44px; padding: 0 var(--space-1, 4px); background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; }
