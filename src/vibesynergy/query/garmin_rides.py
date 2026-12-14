@@ -4,8 +4,13 @@ With the switch on (portal preference ``sync_targets.garmin``, off by default), 
 activity VibeSynergy reads from a source other than Garmin is uploaded to Garmin once, so
 Garmin's training load, recovery and training status are complete. The sources are the
 intervals.icu activities in the raw archive (the original file is fetched, read only), imported
-files (the stored file) and Strava (``NO_FILE_SOURCES``: the Strava API gives no original file
-and its terms restrict passing Strava data on, so such an activity is shown as ``no_file``).
+files (the stored file) and Strava. The Strava API gives no original file, so a Strava activity
+is shown as ``no_file`` unless the athlete also ticks "Build a file from Strava's data" (the
+target's ``strava`` flag, off by default; its terms restrict passing Strava data on, and the
+athlete takes that risk). Then VibeSynergy builds a FIT file from the summary and the streams it
+read (``vibesynergy.fit.encode``), or, for an activity without streams (entered by hand), adds a
+manual activity with the time, distance and duration. It waits ``STRAVA_WAIT`` after the end of
+the activity first, so a copy that reaches Garmin by itself (a watch, Zwift) is there to match.
 
 The rules for a write to Garmin apply here as everywhere:
 
@@ -27,9 +32,11 @@ The rules for a write to Garmin apply here as everywhere:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import tempfile
 import time
+import zlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -40,6 +47,7 @@ from sqlalchemy import Engine, select
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.fit.decode import is_fit
+from vibesynergy.fit.encode import Summary, activity_file
 from vibesynergy.sources.tracks import is_gpx, is_tcx
 from vibesynergy.store.schema import activity, audit_log, garmin_upload_ledger, raw_item
 
@@ -55,6 +63,9 @@ ICU = "intervals_icu"
 # stored file is the original, and Strava, which has none (``no_file``).
 FILE_SOURCES = ("files",)
 NO_FILE_SOURCES = ("strava", "strava_export")
+# The source VibeSynergy can build a file for, when the athlete allows it.
+BUILT_SOURCE = "strava"
+STRAVA_WAIT = timedelta(hours=2)
 # Which copy is sent when two sources have the same activity: the original file first.
 _RANK = {ICU: 0, "files": 1}
 
@@ -107,6 +118,19 @@ def set_enabled(data_dir: Path, on: bool, now: datetime | None = None) -> None:
         entry["since"] = (now or utc_now()).isoformat()
     targets = dict(prefs.load(data_dir).get(PREF) or {})
     targets[TARGET] = entry
+    prefs.save(data_dir, {PREF: targets})
+
+
+def strava_enabled(data_dir: Path) -> bool:
+    """Strava-only activities are built into a file and sent (the target's ``strava`` flag)."""
+    return _entry(data_dir).get("strava") is True
+
+
+def set_strava(data_dir: Path, on: bool) -> None:
+    from vibesynergy.portal import prefs
+
+    entry = {**_entry(data_dir), "strava": on}
+    targets = {**(prefs.load(data_dir).get(PREF) or {}), TARGET: entry}
     prefs.save(data_dir, {PREF: targets})
 
 
@@ -227,8 +251,27 @@ def _icu_candidates(engine: Engine, raw, since: datetime, now: datetime) -> list
     return out
 
 
-def _row_candidates(engine: Engine, since: datetime) -> list[dict[str, Any]]:
-    """Activities from imported files and Strava, after ``since``."""
+_SUMMARY = (
+    "sport",
+    "moving_s",
+    "distance_m",
+    "ascent_m",
+    "avg_hr",
+    "max_hr",
+    "avg_power",
+    "avg_speed",
+    "calories",
+    "tz_offset_s",
+    "fit_id",
+    "extra",
+)
+
+
+def _row_candidates(
+    engine: Engine, since: datetime, build_strava: bool = False
+) -> list[dict[str, Any]]:
+    """Activities from imported files and Strava, after ``since``. With ``build_strava`` a
+    Strava activity carries its summary, to build a file from."""
     with engine.connect() as conn:
         rows = conn.execute(
             select(
@@ -238,6 +281,7 @@ def _row_candidates(engine: Engine, since: datetime) -> list[dict[str, Any]]:
                 activity.c.elapsed_s,
                 activity.c.name,
                 activity.c.raw_item_id,
+                *(activity.c[name] for name in _SUMMARY),
             ).where(
                 activity.c.source.in_(FILE_SOURCES + NO_FILE_SOURCES),
                 activity.c.start_utc >= since,
@@ -250,17 +294,24 @@ def _row_candidates(engine: Engine, since: datetime) -> list[dict[str, Any]]:
             "start": _aware(row.start_utc),
             "elapsed_s": row.elapsed_s,
             "name": (row.name or "")[:120] or None,
-            "no_file": row.source in NO_FILE_SOURCES,
+            "no_file": row.source in NO_FILE_SOURCES
+            and not (build_strava and row.source == BUILT_SOURCE),
             "raw_item_id": row.raw_item_id,
+            **(
+                {"summary": {name: getattr(row, name) for name in _SUMMARY}}
+                if build_strava and row.source == BUILT_SOURCE
+                else {}
+            ),
         }
         for row in rows
     ]
 
 
 def _one_each(rides: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The same activity from two sources once: the copy with the original file first."""
+    """The same activity from two sources once: the copy with the original file first, then a
+    copy VibeSynergy can build a file for, then one without a file."""
     kept: list[dict[str, Any]] = []
-    for ride in sorted(rides, key=lambda r: (_RANK.get(r["source"], 9), r["start"])):
+    for ride in sorted(rides, key=lambda r: (r["no_file"], _RANK.get(r["source"], 9), r["start"])):
         if not any(
             same_ride(ride["start"], ride["elapsed_s"], k["start"], k["elapsed_s"]) for k in kept
         ):
@@ -269,10 +320,15 @@ def _one_each(rides: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def candidates(
-    engine: Engine, raw, since: datetime, now: datetime, icu: bool = True
+    engine: Engine,
+    raw,
+    since: datetime,
+    now: datetime,
+    icu: bool = True,
+    build_strava: bool = False,
 ) -> list[dict[str, Any]]:
     """New activities from every source VibeSynergy reads (except Garmin), oldest first."""
-    rides = _row_candidates(engine, since)
+    rides = _row_candidates(engine, since, build_strava)
     if icu:
         rides += _icu_candidates(engine, raw, since, now)
     return _one_each(rides)
@@ -295,7 +351,17 @@ def _covered(known: dict[str, dict[str, Any]], ride: dict[str, Any]) -> bool:
     )
 
 
+def _waiting(ride: dict[str, Any], now: datetime) -> bool:
+    """A Strava activity VibeSynergy would build a file for, still inside ``STRAVA_WAIT``."""
+    if "summary" not in ride:
+        return False
+    end = ride["start"] + timedelta(seconds=ride["elapsed_s"] or 0)
+    return now < end + STRAVA_WAIT
+
+
 def _should_try(row: dict[str, Any] | None, ride: dict[str, Any], now: datetime) -> bool:
+    if _waiting(ride, now):
+        return False
     if row is None:
         return True
     if row["state"] not in _RETRY_STATES:
@@ -471,6 +537,94 @@ def _audit(engine: Engine, ride: dict[str, Any], outcome: str, detail: dict[str,
         )
 
 
+def _built_file(ride: dict[str, Any], parquet) -> bytes | None:
+    """A FIT file built from a Strava activity's summary and streams; None without streams."""
+    summary = ride.get("summary") or {}
+    fit_id = summary.get("fit_id")
+    if parquet is None or not fit_id or not parquet.stream_path(fit_id).exists():
+        return None
+    table = parquet.read_stream(fit_id).to_pydict()
+    times = table.pop("t", None) or []
+    if not times:
+        return None
+    return activity_file(
+        Summary(
+            start=ride["start"],
+            elapsed_s=ride["elapsed_s"] or (times[-1] - times[0]).total_seconds(),
+            moving_s=summary.get("moving_s"),
+            distance_m=summary.get("distance_m"),
+            ascent_m=summary.get("ascent_m"),
+            calories=summary.get("calories"),
+            avg_hr=summary.get("avg_hr"),
+            max_hr=summary.get("max_hr"),
+            avg_power=summary.get("avg_power"),
+            avg_speed=summary.get("avg_speed"),
+            sport_type=summary.get("sport"),
+            tz_offset_s=summary.get("tz_offset_s"),
+        ),
+        times,
+        table,
+        serial=zlib.crc32(ride["id"].encode()) or 1,
+    )
+
+
+# Strava's sport_type -> Garmin's activity type, for a manual activity.
+_GARMIN_TYPES = {
+    "run": "running",
+    "trailrun": "trail_running",
+    "virtualrun": "treadmill_running",
+    "ride": "cycling",
+    "virtualride": "virtual_ride",
+    "gravelride": "gravel_cycling",
+    "mountainbikeride": "mountain_biking",
+    "ebikeride": "e_bike_fitness",
+    "swim": "lap_swimming",
+    "walk": "walking",
+    "hike": "hiking",
+    "weighttraining": "strength_training",
+    "workout": "fitness_equipment",
+    "yoga": "yoga",
+    "pilates": "pilates",
+    "rowing": "rowing",
+    "elliptical": "elliptical",
+    "stairstepper": "stair_climbing",
+}
+
+
+def _time_zone(extra: Any) -> str:
+    """The IANA zone from Strava's ``timezone`` ("(GMT+01:00) Europe/Amsterdam"), else UTC."""
+    text = str((extra or {}).get("timezone") or "") if isinstance(extra, dict) else ""
+    name = text.rsplit(" ", 1)[-1]
+    return name if "/" in name else "UTC"
+
+
+def manual_payload(ride: dict[str, Any]) -> dict[str, Any]:
+    """Garmin's manual activity for a Strava activity without streams (entered by hand):
+    type, name, local start, duration and distance. Private on Garmin."""
+    summary = ride.get("summary") or {}
+    zone = _time_zone(summary.get("extra"))
+    offset = summary.get("tz_offset_s") if zone != "UTC" else 0
+    local = ride["start"] + timedelta(seconds=offset or 0)
+    sport = str(summary.get("sport") or "").replace("_", "").casefold()
+    return {
+        "activityTypeDTO": {"typeKey": _GARMIN_TYPES.get(sport, "other")},
+        "accessControlRuleDTO": {"typeId": 2, "typeKey": "private"},
+        "timeZoneUnitDTO": {"unitKey": zone},
+        "activityName": ride["name"] or "Activity",
+        "metadataDTO": {"autoCalcCalories": True},
+        "summaryDTO": {
+            "startTimeLocal": local.strftime("%Y-%m-%dT%H:%M:%S.000"),
+            "distance": round(summary.get("distance_m") or 0.0, 1),
+            "duration": round(ride["elapsed_s"] or 0.0),
+        },
+    }
+
+
+def _manual_id(reply: Any) -> int | None:
+    ident = reply.get("activityId") if isinstance(reply, dict) else None
+    return ident if isinstance(ident, int) and not isinstance(ident, bool) else None
+
+
 def _file_for(ride: dict[str, Any], icu, raw) -> bytes | None:
     """The original file: read from intervals.icu, or the file that was imported."""
     if ride["source"] == ICU:
@@ -489,9 +643,12 @@ def send_ride(
     now: datetime,
     sleep: Callable[[float], None] = time.sleep,
     raw=None,
+    parquet=None,
 ) -> str:
     """One activity: the duplicate checks, the original file, the upload, the read-back.
     Returns the ledger state. ``api_for`` connects to Garmin only when it is needed."""
+    if "summary" in ride:
+        return _send_built(engine, ride, api_for, now, sleep, parquet)
     if _read_has(engine, ride):
         _save(engine, ride, now, SKIPPED, error=None)
         return SKIPPED
@@ -529,6 +686,55 @@ def send_ride(
     return state
 
 
+def _send_built(
+    engine: Engine,
+    ride: dict[str, Any],
+    api_for: Callable[[], Any],
+    now: datetime,
+    sleep: Callable[[float], None],
+    parquet,
+) -> str:
+    """A Strava activity: a FIT file built from its streams, or a manual activity without."""
+    if _read_has(engine, ride):
+        _save(engine, ride, now, SKIPPED, error=None)
+        return SKIPPED
+    data = _built_file(ride, parquet)
+    payload = None if data is not None else manual_payload(ride)
+    body = data if data is not None else json.dumps(payload, sort_keys=True).encode()
+    sha = hashlib.sha256(body).hexdigest()
+    built = "strava_streams" if data is not None else "strava_summary"
+    api = api_for()
+    if (existing := _garmin_match(api, ride)) is not None:
+        _save(engine, ride, now, SKIPPED, error=None, file_sha256=sha, garmin_activity_id=None)
+        _audit(engine, ride, "skipped", {"reason": "on_garmin", "garmin_activity_id": existing})
+        return SKIPPED
+    if data is not None:
+        had_it, named = _put_on_garmin(api, data, sha, "fit")
+        if had_it:
+            _save(engine, ride, now, SKIPPED, error=None, file_sha256=sha)
+            _audit(engine, ride, "skipped", {"reason": "garmin_refused_duplicate"})
+            return SKIPPED
+    else:
+        named = _manual_id(api.create_manual_activity_from_json(payload))
+    found = _read_back(api, ride, named, sleep)
+    if found is None and data is None:
+        found = named  # Garmin named the manual activity it made; its list may lag
+    state = SENT if found is not None else UNVERIFIED
+    _save(engine, ride, now, state, error=None, file_sha256=sha, garmin_activity_id=found)
+    _audit(
+        engine,
+        ride,
+        "ok",
+        {
+            "garmin_activity_id": found,
+            "file_sha256": sha[:16],
+            "verified": found is not None,
+            "built": built,
+        },
+    )
+    return state
+
+
 def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     """The job: send the new activities, at most ``MAX_PER_RUN``. A failure of one ride is its
     ledger row and never stops the others or the sync."""
@@ -543,9 +749,10 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     since = _since(rt.settings.data_dir, now)
     known = _ledger(rt.engine)
     with_icu = _icu_ready(rt)
+    build = strava_enabled(rt.settings.data_dir)
     todo = [
         ride
-        for ride in candidates(rt.engine, rt.raw, since, now, icu=with_icu)
+        for ride in candidates(rt.engine, rt.raw, since, now, icu=with_icu, build_strava=build)
         if _should_try(known.get(ride["id"]), ride, now) and not _covered(known, ride)
     ][:MAX_PER_RUN]
     result: dict[str, Any] = {SENT: 0, UNVERIFIED: 0, SKIPPED: 0, NO_FILE: 0, FAILED: 0}
@@ -572,6 +779,7 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
                     now,
                     sleep=sleep,
                     raw=rt.raw,
+                    parquet=getattr(rt, "parquet", None),
                 )
             except Exception as exc:
                 log.warning("Garmin: ride %s not sent (%s)", ride["id"], exc)
@@ -619,6 +827,7 @@ def card(engine: Engine, data_dir: Path, garmin_ready: bool) -> dict[str, Any]:
     return {
         "target": TARGET,
         "on": enabled(data_dir),
+        "strava": strava_enabled(data_dir),
         "since": since.isoformat() if since else None,
         "garmin_ready": garmin_ready,
         "sent": sum(1 for r in rows if r["state"] in (SENT, UNVERIFIED)),

@@ -52,3 +52,13 @@ test("the intervals.icu card has one line that links to the new place", () => {
   assert.match(icuRidesHtml(false), /Garmin: off/);
   assert.equal(icuRidesHtml(undefined), "");
 });
+
+test("Strava-only activities: a second box, off by default, only with the switch on", () => {
+  const off = sendMissingHtml([BASE]);
+  assert.match(off, /name="sync_target_strava" value="garmin"[^>]*disabled/);
+  assert.match(off, /Strava&#39;s API terms limit passing its data on/);
+  const on = sendMissingHtml([{ ...BASE, on: true, since: "2026-12-09T08:00:00Z" }]);
+  assert.doesNotMatch(on, /name="sync_target_strava"[^>]*(checked|disabled)/);
+  const both = sendMissingHtml([{ ...BASE, on: true, strava: true, since: "2026-12-09T08:00:00Z" }]);
+  assert.match(both, /name="sync_target_strava"[^>]* checked/);
+});
