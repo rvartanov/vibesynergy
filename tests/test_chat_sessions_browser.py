@@ -208,7 +208,7 @@ def test_the_chat_rows_in_the_settings(rt) -> None:
     prefs.save(rt.settings.data_dir, {"language": "nl"})
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome, base)
-        page.goto(f"{base}/#/coach/settings")
+        page.goto(f"{base}/#/coach/tasks")
         page.locator("[data-task-card=plan_chat]").wait_for(timeout=20000)
         assert not page.locator("[data-level]").count()
         assert not page.locator("[name^=task-level-]").count()

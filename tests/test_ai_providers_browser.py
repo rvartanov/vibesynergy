@@ -92,10 +92,13 @@ def test_task_rows_at_phone_width(runtime):
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
+            # Providers are on Settings → AI coach → Settings; the tasks on its Tasks page.
             page.goto(base + "/#/coach/settings")
             page.locator("[data-unchosen]").wait_for()
             names = page.locator("details[name=coach-providers] > summary strong").all_inner_texts()
             assert names == NAMES
+            page.goto(base + "/#/coach/tasks")
+            page.locator("[data-task-card=morning]").wait_for()
             assert not page.locator("[data-level]").count()
             assert not page.locator("datalist").count()
 
@@ -151,26 +154,8 @@ def test_task_rows_at_phone_width(runtime):
             assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
             assert morning.locator("[data-pick=confirm]").is_hidden()
 
-            # A list that arrives while the dropdown is in use does not redraw it under
-            # the athlete; it is drawn again once the focus has left it.
-            model.focus()
-            page.evaluate(
-                "document.querySelector('[data-task-card=morning] select[data-pick=model]')"
-                ".dataset.mark = 'in-use'"
-            )
-            page.evaluate("document.querySelector('[data-models-refresh=anthropic]').click()")
-            page.wait_for_function(
-                "() => /ververs/i.test(document.querySelector('[data-runner-status]').textContent)"
-            )
-            assert page.evaluate(
-                "document.activeElement.dataset.mark === 'in-use'"
-                " && document.activeElement.isConnected"
-            )
-            provider.focus()
-            page.wait_for_function(
-                "() => !document.querySelector("
-                "'[data-task-card=morning] select[data-pick=model][data-mark]')"
-            )
+            # Refreshing a provider's list is on Settings (with the provider); the Tasks
+            # page reads the list it was drawn with.
             assert model.input_value() == "claude-made-up-sonnet-2"
 
             # A saved model that left the list stays chosen, with its note.

@@ -126,7 +126,7 @@ def test_month_grid_switches_between_time_and_distance(runtime):
 
     _seed(runtime)
     width = 375
-    scope = "#view .sched-summary"
+    scope = "#view [data-sched-now]"
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport={"width": width, "height": 900})
@@ -134,6 +134,7 @@ def test_month_grid_switches_between_time_and_distance(runtime):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&date={TODAY}")
+        page.locator("#view [data-sched-now]:not([hidden]) > summary").click()
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
         chips = page.locator(f"{scope} [data-chips=bars-unit]")
         assert chips.get_by_role("button", name="Distance").get_attribute("aria-pressed") == "true"
@@ -149,19 +150,26 @@ def test_month_grid_switches_between_time_and_distance(runtime):
         )
         _clean(page, width)
         page.reload()
+        # The portal keeps which rows were open across a reload: the bars are open again.
+        page.wait_for_function(
+            "() => document.querySelector('#view [data-sched-now]')?.open === true"
+        )
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
         _in_time(page, scope)
         chips.get_by_role("button", name="Distance").click()
         _in_distance(page, scope)
         assert page.evaluate("localStorage.getItem('vibesynergy-bars-unit')") == "distance"
-        # A week without any distance greys the chip with its reason and counts time.
-        page.locator('.sched-cell[data-day="2026-12-16"]').click()
-        page.locator(f"{scope} .wv-sport[data-sport=strength]").first.wait_for(timeout=5000)
-        _in_time(page, scope)
-        grey = page.locator(f"{scope} [data-chips=bars-unit] [data-chip-value=distance]")
+        # A week without any distance greys the chip with its reason and counts time: the
+        # running week's row of a later month's week view (the week of 14-12-2026).
+        page.goto(f"{base}/#/schedule?view=week&date=2026-12-16")
+        week = "#view [data-wv-more]"
+        page.locator(f"{week} > summary").click()
+        page.locator(f"{week} .wv-sport[data-sport=strength]").first.wait_for(timeout=20000)
+        _in_time(page, week)
+        grey = page.locator(f"{week} [data-chips=bars-unit] [data-chip-value=distance]")
         assert grey.get_attribute("aria-disabled") == "true"
         grey.click(force=True)
-        assert "no distance" in page.locator(f"{scope} .wv-unit-why").inner_text()
+        assert "no distance" in page.locator(f"{week} .wv-unit-why").inner_text()
         _clean(page, width)
         browser.close()
 
@@ -172,7 +180,7 @@ def test_month_overview_follows_the_same_choice(runtime):
 
     _seed(runtime)
     width = 375
-    scope = "#view .sched-list-week"
+    scope = "#view [data-sched-now]"
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport={"width": width, "height": 900})
@@ -180,13 +188,13 @@ def test_month_overview_follows_the_same_choice(runtime):
         page = context.new_page()
         _serve(page)
         page.goto(f"{base}/#/schedule?view=month&list=1&date={TODAY}")
+        page.locator(f"{scope}:not([hidden]) > summary").click()
         page.locator(f"{scope} .wv-sport").first.wait_for(timeout=20000)
-        assert page.locator("#view .sched-day-key [data-chips=bars-unit]").count() == 1
-        first = page.locator(f"{scope} .wv-sports").first
-        assert first.get_attribute("data-bars-mode") == "distance"
-        # The week without a distance stays in time under the same choice.
-        assert page.locator(f"{scope} .wv-sports").nth(1).get_attribute("data-bars-mode") == "time"
-        page.locator("#view .sched-day-key").get_by_role("button", name="Time").click()
+        assert page.locator(f"{scope} [data-chips=bars-unit]").count() == 1
+        assert page.locator(f"{scope} .wv-sports").first.get_attribute("data-bars-mode") == (
+            "distance"
+        )
+        page.locator(scope).get_by_role("button", name="Time").click()
         assert page.locator(f"{scope} .wv-sports[data-bars-mode=distance]").count() == 0
         assert page.evaluate("localStorage.getItem('vibesynergy-bars-unit')") == "time"
         _clean(page, width)
