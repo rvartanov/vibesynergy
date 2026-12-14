@@ -257,6 +257,7 @@ def event_rows(
         row["rs_role"] = runsynergy.calendar_role(links)
         row["origin"] = race_events.shown_origin(r)
         row["event_start"] = r.get("start_time")
+        row["workout_id"] = r.get("workout_id")
         row["effect"] = effects[str(r["id"])]
         row["extra"] = {
             **row["extra"],

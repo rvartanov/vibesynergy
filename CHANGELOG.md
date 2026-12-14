@@ -98,6 +98,7 @@ The short "What changed" the portal shows after an update is in
 - Settings → AI coach is one page: a "Set up my coach" box where one sentence gives a list of changes to your coach's profile, style, detail, language and which tasks are on (with the change in monthly cost), applied with one tap and each line with its own Undo; then closed rows for Your AI coach, Tasks, Limits and provider (with its own Save) and Advanced (cache and coach prompts). Your notes stay on Coach → Memory; the old Coach settings, Tasks and Coach prompts addresses open the page on their row. The planned task "Answer to your reply" says that a reply makes a new version of the daily advice (#463, #606).
 - On a desktop screen a notice in the header (such as "Advice for today updated …") now sits on its own row under the menu instead of squeezing the menu items into each other (#615).
 - Plan → Calendar: the date picker (the month and year button) now works in every view. In the Day view it shows the month's days and a tap opens that day (it showed rows that did nothing); in the Week view a tap on a day opens that week with that day open, and a tap on a week row or Enter opens the week (#616).
+- The calendar subscription (iCal feed) shows a recurring training such as "Training geven" once: an event that links its planned session, and a coaching event on a day whose plan has its own "Training geven" session, are that session, with the event's name and start time in its description.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
