@@ -1,4 +1,4 @@
-"""The AI coach's draft of a diary entry from one short text (#463).
+"""The AI coach's draft of a diary entry or a calendar item from one short text (#463).
 
 One model call without tools, on the chat's own model; the cost is its own ``coach_run`` row
 (job ``chat``, harness task ``diary_draft``), so it counts against the monthly limit like
@@ -41,9 +41,15 @@ def _text_of(response: dict[str, Any]) -> str:
 
 
 def draft(
-    rt, text: Any, today: date, hint: str | None = None, client: ModelClient | None = None
+    rt,
+    text: Any,
+    today: date,
+    hint: str | None = None,
+    client: ModelClient | None = None,
+    context_day: date | None = None,
 ) -> dict[str, Any]:
-    """``{"state": ok|off|budget|failed, "draft": {...} | None}`` for the athlete's words."""
+    """``{"state": ok|off|budget|failed, "draft": {...} | None}`` for the athlete's words.
+    ``context_day`` is the day the athlete is looking at (Quick add on the calendar)."""
     words = chat_q.clean_text(text)[:MAX_TEXT]
     if not words:
         return {"state": FAILED, "draft": None}
@@ -73,7 +79,7 @@ def draft(
             {
                 "model": pick["model"],
                 "max_tokens": MAX_TOKENS,
-                "system": [{"type": "text", "text": draft_q.instruction(today)}],
+                "system": [{"type": "text", "text": draft_q.instruction(today, context_day)}],
                 "messages": [{"role": "user", "content": words}],
             }
         )

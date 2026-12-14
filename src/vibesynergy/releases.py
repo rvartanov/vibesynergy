@@ -1747,6 +1747,12 @@ ITEMS: tuple[Item, ...] = (
         "session and the plan; a suggestion is marked with a star and only counts once you "
         "tap it.",
     ),
+    Item(
+        "463-quick-add",
+        "you",
+        "Quick add now starts with one line: say what you did or plan, and your AI coach "
+        "fills in a card to check and save. The plain buttons stay below it.",
+    ),
 )
 
 VERSION = RELEASES[0].version

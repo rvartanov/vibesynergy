@@ -67,6 +67,7 @@ function saySlot(el, diary, today, refresh) {
       choices: diary.choices,
       today,
       ai: Boolean(el._meta?.data?.coach_chat),
+      calendar: !el._meta?.data?.share,
       pattern: { html: patternFieldsHtml, values: patternValues },
       onSaved: (message, undo) => el._refresh(message, undo),
     });

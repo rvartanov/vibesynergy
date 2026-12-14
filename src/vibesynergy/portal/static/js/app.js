@@ -776,8 +776,8 @@ async function refreshInboxCount() {
   }
 }
 
-// Quick add: a short menu from any page (quick_add.js): a calendar item, a measurement, the
-// morning check-in, or a word to the AI coach. A shared view keeps the quick log alone.
+// Quick add: say it first from any page (quick_add.js), with a measurement, the morning
+// check-in and the calendar types behind plain buttons. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
 const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
@@ -800,7 +800,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
       today: info.data.today,
       opener: header.querySelector(".quick-add"),
       close: () => quickDialog.close(),
-      openChat,
+      ai: Boolean(info.data.coach_chat),
       checkin: (slot) => mountQuickLog(slot, info, () => !quickDialog.open, { variant: "checkin" }),
       itemSaved: (day) => {
         // The calendar shows the new item, with its notice and Undo.

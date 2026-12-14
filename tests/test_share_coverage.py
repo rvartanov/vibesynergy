@@ -56,6 +56,11 @@ OWNER_ONLY = {
     # The text card's warning icon comes from calendar_icons.js, which imports the item sheet
     # (#501); only the owner's calendar opens a sheet, a shared page never calls this.
     ("GET", "/calendar-items/x"),
+    # The say-it box's calendar kinds (#463): a training, an activity, a race or a calendar
+    # note is saved and undone by the owner; a shared view's card leaves those kinds out.
+    ("POST", "/manual/activity"),
+    ("POST", "/manual/undo"),
+    ("POST", "/races/revert"),
     # Undoing the conversion of the fixed moments into events (#424): the owner's.
     ("POST", "/races/fixed-moments/undo"),
     # A running plan revision's progress (#267): the owner's; a shared view shows no line.

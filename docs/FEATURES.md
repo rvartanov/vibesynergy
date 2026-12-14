@@ -203,7 +203,7 @@ Details: [SOURCES.md](SOURCES.md).
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
   judge: "done, not checked".
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint or an illness, that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card
@@ -266,11 +266,22 @@ Details: [SOURCES.md](SOURCES.md).
 - **Any day** (`#/dashboard/<date>`): past days with what happened. A day ahead opens the
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
-- **Quick add** (+ in the header) is a short menu: **Calendar item** (choose training, note,
-  race or event, or activity), **Measurement** (weight or blood pressure), **Morning check-in**
-  and **Tell your AI coach** (opens the chat; limits and complaints go through the chat). A
-  training, note or race or event opens the item sheet on the day (today, or the day picked in
-  the calendar or on a day page) and is saved with its Save and Undo; an activity you did and a
+- **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
+  button; below it are **Measurement** (weight or blood pressure), **Morning check-in** and the
+  four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
+  sentence into a "Check and save" card through the same AI parser as Today's say-it box
+  (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,
+  `today_say.js`), so the two boxes read the same things: a training to plan, an activity you
+  did, a race or event, a calendar note, and also a diary note, a complaint or an illness. The
+  card opens at once with plain fields; what the AI fills in (type, day, time, sport, title,
+  length, distance, and Done or Planned) carries the mark "Filled in by your AI coach", and
+  anything the sentence leaves open stays empty. A day before today always means Done and a
+  later day Planned; on today the AI's reading is preselected and the Done and Planned buttons
+  change it. Nothing is saved before Save, and what was saved is said back with Undo. Without
+  an AI coach, or when its monthly limit is reached, the line is greyed with its reason and a
+  link to Settings → AI coach; the buttons below work as before and the AI never blocks them.
+  A training, note or race or event button opens the item sheet on the day (today, or the day
+  picked in the calendar or on a day page) with its Save and Undo; an activity you did and a
   measurement have their own small form with Save, and what was saved is said back with Undo.
   A weigh-in, blood pressure reading or activity typed in by hand is stored like data from a
   source (source `manual`): for that day's body and blood pressure value your own entry wins,
