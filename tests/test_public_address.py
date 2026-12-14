@@ -34,9 +34,7 @@ def test_every_generated_address_follows_public_url(settings, tmp_path) -> None:
     for base in (OLD, NEW):
         s = _with(settings, public_url=base)
         store = SecretStore(tmp_path / "secrets", "w")
-        server_meta, resource_meta = oauth.metadata_documents(
-            f"{base}/vibesynergy", f"{base}/vibesynergy/mcp"
-        )
+        server_meta, resource_meta = oauth.metadata_documents(f"{base}/vibesynergy", f"{base}/mcp")
         found = [
             json.dumps(server_meta),
             json.dumps(resource_meta),
@@ -78,7 +76,7 @@ def test_check_urls_lists_the_addresses_and_warns_on_mismatch(env) -> None:
     )
     assert runner.invoke(app, ["init"]).exit_code == 0
     result = runner.invoke(app, ["check", "urls", "--no-dns"])
-    assert f"{NEW}/vibesynergy/mcp" in result.output
+    assert f"{NEW}/mcp" in result.output
     assert f"{NEW}/vibesynergy/strava/webhook/" in result.output
     assert result.exit_code == 1
     assert "Links in mail and the portal use" in result.output
@@ -99,7 +97,7 @@ def test_notice_opens_once_when_public_url_changes(settings) -> None:
     assert public_address.notice(first) is None  # first run only records the address
     moved = _with(settings, public_url=NEW)
     notice = public_address.notice(moved)
-    assert notice == {"from": OLD, "mcp_url": f"{NEW}/vibesynergy/mcp", "to": NEW}
+    assert notice == {"from": OLD, "mcp_url": f"{NEW}/mcp", "to": NEW}
     assert public_address.notice(moved) == notice  # stays until dismissed
     public_address.dismiss(moved)
     assert public_address.notice(moved) is None
@@ -115,6 +113,6 @@ def test_settings_api_shows_and_dismisses_the_notice(runtime) -> None:
     path = runtime.settings.config_path
     path.write_text(path.read_text().replace(OLD, NEW))
     notice = client.get("/api/settings").json()["data"]["address_notice"]
-    assert notice["mcp_url"] == f"{NEW}/vibesynergy/mcp"
+    assert notice["mcp_url"] == f"{NEW}/mcp"
     reply = client.post("/api/settings/address_notice/dismiss").json()
     assert reply["data"]["address_notice"] is None

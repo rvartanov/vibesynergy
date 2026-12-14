@@ -1029,7 +1029,7 @@ def mcp(
     if url:
         if not rt.settings.public_url:
             _fail("Set [server] public_url first; OAuth needs the public address.")
-        print(f"{base}/vibesynergy/mcp")
+        print(f"{base}/mcp")
         from vibesynergy.query import auth
 
         if auth.account(rt.engine) is None and not SecretStore(rt.settings.secrets_dir, "mcp").get(

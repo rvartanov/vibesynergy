@@ -135,7 +135,7 @@ uv run vibesynergy webhooks subscribe strava
 ## 6. Connect Claude (or another MCP client)
 
 Open the portal and go to **Settings → Sharing → Coach apps**. Copy the coach address, which
-is `https://server.your-tailnet.ts.net/vibesynergy/mcp` when the public address is set.
+is `https://your-public-address/mcp` when the public address is set.
 
 Add that address as a custom connector in Claude (Settings, Connectors) and click Connect.
 A VibeSynergy page opens that names the app. Log in there with your portal account: the same

@@ -2,8 +2,10 @@
 
 How an AI app (Claude, ChatGPT, …) gets access:
 
-1. It calls ``<public_url>/vibesynergy/mcp`` without a token and receives 401 with a
-   ``WWW-Authenticate`` header pointing at the protected-resource metadata.
+1. It calls ``<public_url>/mcp`` (or the former ``<public_url>/vibesynergy/mcp``) without a
+   token and receives 401 with a ``WWW-Authenticate`` header pointing at the
+   protected-resource metadata of the address it called. Each address is its own resource;
+   a token is bound to one of them and accepted only there.
 2. It registers itself (dynamic client registration) and sends the user's browser to
    ``/vibesynergy/authorize``. VibeSynergy shows a page naming the app and each permission in
    plain words. The owner signs in there with the portal account (the same password, sign-in
@@ -424,13 +426,24 @@ class VibeSynergyOAuthProvider:
     the owner in with the portal account (or, without one, asks the passphrase)."""
 
     def __init__(
-        self, engine: Engine, store: SecretStore, issuer: str, resource: str, rt: Any = None
+        self,
+        engine: Engine,
+        store: SecretStore,
+        issuer: str,
+        resource: str,
+        rt: Any = None,
+        extra_resources: tuple[str, ...] = (),
     ) -> None:
         self.engine = engine
         self.rt = rt  # for the portal sign-in on the approve page (mail, second factor)
         self.store = store
         self.issuer = issuer.rstrip("/")
+        # `resource` is the default: what a request without a resource indicator is bound to.
+        # `extra_resources` are further addresses of the same endpoint (the short ``/mcp``).
+        # A token is bound to exactly one of them and is only accepted where that one is
+        # served (``BearerGuard``).
         self.resource = resource
+        self.resources: tuple[str, ...] = (resource, *extra_resources)
         self._pending: dict[str, tuple[float, str, AuthorizationParams]] = {}
         self._approved: dict[str, _ApprovedRequest] = {}
         self.limiter = PassphraseLimiter()
@@ -484,13 +497,30 @@ class VibeSynergyOAuthProvider:
             },
         )
 
+    def canonical_resource(self, value: str | None) -> str | None:
+        """The served resource a resource indicator names (one optional slash), or None when
+        it names none of them. No indicator means the default resource."""
+        if value is None:
+            return self.resource
+        if not isinstance(value, str):
+            return None
+        return next((r for r in self.resources if _resource_matches(value, r)), None)
+
+    def stored_resource(self, token: str, kind: str) -> str | None:
+        """The resource a stored code or refresh token is bound to (None: unknown or legacy
+        without one)."""
+        grant = self._load_grant(token, kind, None)
+        if grant is None:
+            return None
+        return grant["data"].get("resource") or None
+
     # Authorization --------------------------------------------------------------------------
 
     async def authorize(
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
         """Park the request and send the browser to the approval page."""
-        if not _resource_matches(params.resource, self.resource):
+        if self.canonical_resource(params.resource) is None:
             raise AuthorizeError("invalid_target", "unsupported resource")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", params.code_challenge):
             raise AuthorizeError("invalid_request", "invalid S256 code_challenge")
@@ -627,7 +657,7 @@ class VibeSynergyOAuthProvider:
                 "code_challenge": params.code_challenge,
                 "redirect_uri": str(params.redirect_uri),
                 "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
-                "resource": self.resource,
+                "resource": self.canonical_resource(params.resource) or self.resource,
             },
             CODE_TTL,
         )
@@ -726,9 +756,14 @@ class VibeSynergyOAuthProvider:
         # (the SDK checks this too; #303).
         own = expand_scopes(refresh_token.scopes)
         narrowed = [scope for scope in expand_scopes(scopes) if scope in own] or own
-        # The request's own `resource` was validated in token_route. A legacy grant may carry a
-        # foreign stored resource; new tokens are always bound to this MCP resource.
-        return self._issue(client.client_id or "", narrowed, self.resource)
+        # The request's own `resource` was validated in token_route and agrees with the grant's.
+        # New tokens keep the resource the grant is bound to; a legacy grant that carries a
+        # foreign stored resource gets the default one.
+        return self._issue(
+            client.client_id or "",
+            narrowed,
+            self.canonical_resource(refresh_token.resource) or self.resource,
+        )
 
     def _touch_client(self, client_id: str) -> None:
         """Record the last MCP call of an app, at most once a minute (#345)."""
@@ -746,12 +781,16 @@ class VibeSynergyOAuthProvider:
                 .values(last_used_at=now)
             )
 
-    async def load_access_token(self, token: str) -> AccessToken | None:
+    async def load_access_token(
+        self, token: str, accepted: tuple[str, ...] | None = None
+    ) -> AccessToken | None:
+        """The token, if it is bound to a resource this server serves and, when ``accepted``
+        is given, to one of those (the address the request came in on)."""
         grant = self._load_grant(token, "access", None)
         if grant is None:
             return None
-        resource = grant["data"].get("resource") or self.resource
-        if not _resource_matches(resource, self.resource):
+        resource = self.canonical_resource(grant["data"].get("resource") or self.resource)
+        if resource is None or (accepted is not None and resource not in accepted):
             return None
         self._touch_client(grant["client_id"])
         return AccessToken(
@@ -759,7 +798,7 @@ class VibeSynergyOAuthProvider:
             client_id=grant["client_id"],
             scopes=grant["data"]["scopes"],
             expires_at=int(grant["expires_at"].timestamp()),
-            resource=self.resource,
+            resource=resource,
         )
 
     async def load_personal_access_token(self, token: str) -> AccessToken | None:
@@ -837,9 +876,10 @@ class VibeSynergyOAuthProvider:
 
     def _issue(self, client_id: str, scopes: list[str], resource: str | None) -> OAuthToken:
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        if not _resource_matches(resource, self.resource):
+        bound = self.canonical_resource(resource)
+        if bound is None:
             raise TokenError("invalid_target", "unsupported resource")
-        data = {"scopes": scopes, "resource": self.resource}
+        data = {"scopes": scopes, "resource": bound}
         self._store_grant(access, "access", client_id, data, ACCESS_TTL)
         self._store_grant(refresh, "refresh", client_id, data, REFRESH_TTL)
         return OAuthToken(
@@ -1383,9 +1423,20 @@ def path_prefix_discovery_document(server: dict, issuer: str) -> dict:
     return document
 
 
+def _document_endpoint(document: dict):
+    async def endpoint(request: Request) -> Response:
+        return JSONResponse(document, headers={"Access-Control-Allow-Origin": "*"})
+
+    return endpoint
+
+
 def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
     """All OAuth routes, each served under /vibesynergy and (for the proxy) without it."""
     server_meta, protected_meta = metadata_documents(provider.issuer, provider.resource)
+    protected_by_resource = {
+        resource: metadata_documents(provider.issuer, resource)[1]
+        for resource in provider.resources
+    }
     sdk = create_auth_routes(
         provider,  # type: ignore[arg-type]
         AnyHttpUrl(provider.issuer),
@@ -1471,7 +1522,7 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
         if method != ["S256"]:
             error = ("invalid_request", "code_challenge_method must be S256")
         elif len(resources) > 1 or any(
-            not _resource_matches(value, provider.resource) for value in resources
+            provider.canonical_resource(value) is None for value in resources
         ):
             error = ("invalid_target", "unsupported resource")
         if error:
@@ -1501,8 +1552,24 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
             )
             await response(scope, receive, send)
             return
-        if len(values) > 1 or any(
-            not _resource_matches(value, provider.resource) for value in values
+        form = parse_qs(body.decode(), keep_blank_values=True)
+        stored = None
+        if values and len(values) == 1:
+            # The request names a served resource; it must also be the one the code or the
+            # refresh token was issued for (RFC 8707), never the other address.
+            grant_type = form.get("grant_type", [""])[0]
+            if grant_type == "authorization_code":
+                stored = provider.stored_resource(form.get("code", [""])[0], "code")
+            elif grant_type == "refresh_token":
+                stored = provider.stored_resource(form.get("refresh_token", [""])[0], "refresh")
+        if (
+            len(values) > 1
+            or any(provider.canonical_resource(value) is None for value in values)
+            or (
+                stored is not None
+                and values
+                and provider.canonical_resource(values[0]) != provider.canonical_resource(stored)
+            )
         ):
             response = JSONResponse(
                 {"error": "invalid_target", "error_description": "unsupported resource"},
@@ -1631,9 +1698,17 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
         ]
     route_list += [  # RFC 8414 / 9728 path-inserted locations, if the proxy forwards them
         Route("/.well-known/oauth-authorization-server/vibesynergy", server_metadata),
-        Route("/.well-known/oauth-protected-resource/vibesynergy/mcp", resource_metadata),
         Route("/.well-known/openid-configuration/vibesynergy", path_prefix_discovery),
     ]
+    for resource, document in protected_by_resource.items():
+        # RFC 9728 §3.1: the resource's own path is inserted after the well-known segment, so
+        # each served address has its own document whose `resource` is that address.
+        route_list.append(
+            Route(
+                "/.well-known/oauth-protected-resource" + urlsplit(resource).path,
+                _document_endpoint(document),
+            )
+        )
     return route_list
 
 
@@ -2064,11 +2139,29 @@ class BearerGuard:
     """ASGI wrapper for the MCP endpoint: requires a valid access token, else 401 with the
     discovery header. Rewrites the path to the inner app's route."""
 
-    def __init__(self, app, provider: VibeSynergyOAuthProvider, inner_path: str) -> None:
+    def __init__(
+        self,
+        app,
+        provider: VibeSynergyOAuthProvider,
+        inner_path: str,
+        resource: str | None = None,
+        also_accepts: tuple[str, ...] = (),
+    ) -> None:
         self.app = app
         self.provider = provider
         self.inner_path = inner_path
-        self.metadata_url = provider.issuer + "/.well-known/oauth-protected-resource"
+        # The address this guard serves. Its tokens must be bound to it (or to one of
+        # `also_accepts`); a token for another resource is refused.
+        self.resource = resource or provider.resource
+        self.accepted = (self.resource, *also_accepts)
+        if self.resource == provider.resource:
+            # The long address keeps its issuer-relative metadata URL.
+            self.metadata_url = provider.issuer + "/.well-known/oauth-protected-resource"
+        else:
+            parts = urlsplit(self.resource)
+            self.metadata_url = (
+                f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource{parts.path}"
+            )
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -2078,7 +2171,7 @@ class BearerGuard:
         auth = headers.get(b"authorization", b"").decode()
         bearer_attempt = auth.lower().startswith("bearer ")
         token = auth[7:].strip() if bearer_attempt else ""
-        access = await self.provider.load_access_token(token) if token else None
+        access = await self.provider.load_access_token(token, self.accepted) if token else None
         if access is None and token:
             access = await self.provider.load_personal_access_token(token)
         from vibesynergy.mcp.scopes import SCOPES

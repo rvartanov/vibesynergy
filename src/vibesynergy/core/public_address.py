@@ -32,9 +32,9 @@ def published_urls(settings: Any) -> list[tuple[str, str]]:
     from vibesynergy.portal.hosts import canonical_url, share_base
 
     found = [
-        ("MCP connector", f"{base}{PREFIX}/mcp"),
+        ("MCP connector", f"{base}/mcp"),
         ("OAuth issuer", f"{base}{PREFIX}"),
-        ("OAuth protected resource", f"{base}{PREFIX}/.well-known/oauth-protected-resource"),
+        ("OAuth protected resource", f"{base}/.well-known/oauth-protected-resource/mcp"),
         ("OAuth authorization server", f"{base}{PREFIX}/.well-known/oauth-authorization-server"),
         ("OAuth authorize", f"{base}{PREFIX}/authorize"),
         ("OAuth token", f"{base}{PREFIX}/token"),
@@ -135,7 +135,7 @@ def notice(settings: Any) -> dict[str, Any] | None:
         return None
     return {
         "from": previous,
-        "mcp_url": f"{settings.public_url}{PREFIX}/mcp",
+        "mcp_url": f"{settings.public_url}/mcp",
         "to": settings.public_url,
     }
 

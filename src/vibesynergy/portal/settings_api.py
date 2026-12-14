@@ -573,7 +573,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             # One-time notice after [server] public_url moved (#530); None otherwise.
             "address_notice": public_address.notice(on_disk),
             "read_only": {
-                "mcp_url": f"{on_disk.public_url}/vibesynergy/mcp" if on_disk.public_url else None,
+                "mcp_url": f"{on_disk.public_url}/mcp" if on_disk.public_url else None,
                 "portal_url": canonical_url(on_disk),
                 # #117: the app's own address sets every link; the others are aliases.
                 "canonical_url": canonical_url(on_disk),
@@ -1215,7 +1215,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             "confirm": auth.confirm_method(rt.engine, auth_gate.auth_required(rt.settings)),
             "scopes": [{"id": scope, "label": SCOPE_LABELS[scope]} for scope in SCOPES],
             "coach_scopes": list(COACH_SCOPES),
-            "mcp_url": (f"{settings.public_url}/vibesynergy/mcp" if settings.public_url else None),
+            "mcp_url": (f"{settings.public_url}/mcp" if settings.public_url else None),
         }
 
     @router.get("/mcp_clients")

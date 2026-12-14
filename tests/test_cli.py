@@ -205,9 +205,9 @@ def test_mcp_oauth_url_and_passphrase(env, monkeypatch) -> None:
     add_public_url(env)
     run("init")
     out = run("mcp", "--url")
-    assert "https://server.example.ts.net/vibesynergy/mcp" in out and "Coach apps" in out
+    assert "https://server.example.ts.net/mcp" in out and "Coach apps" in out
     line = next(line for line in out.splitlines() if "/mcp" in line)
-    assert line == "https://server.example.ts.net/vibesynergy/mcp"  # one line, copyable
+    assert line == "https://server.example.ts.net/mcp"  # one line, copyable
     answers = iter(["short", "short"])
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
     result = runner.invoke(app, ["mcp", "set-passphrase"])

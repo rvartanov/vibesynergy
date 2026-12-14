@@ -156,7 +156,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
             _SECRET_URL_WARNED = True
             log.warning(
                 "[server] mcp_secret_url is ignored; the secret-link MCP address has been "
-                "removed (use OAuth or a personal access token at /vibesynergy/mcp)"
+                "removed (use OAuth or a personal access token at /mcp)"
             )
     publication = migrate_publication(
         _without_retired(dict(raw.get("publication", {})), "publication")

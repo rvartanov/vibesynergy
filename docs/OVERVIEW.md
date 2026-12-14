@@ -28,7 +28,7 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 
 - **Ports:** API, webhooks and MCP on `127.0.0.1` at `[server] port` (default 8448); the portal on `127.0.0.1:8447`.
 - **Exposure:** optional, through Tailscale Funnel on the path `/vibesynergy` only (MCP at
-  `/vibesynergy/mcp`); the portal stays on your own network.
+  `/vibesynergy/mcp`; on an own domain the short `/mcp`); the portal stays on your own network.
 - **Config:** `~/.config/vibesynergy/config.toml`; credentials entered in the portal are
   stored encrypted under the config folder.
 - **Updates:** `vibesynergy db upgrade` before restarting the service when a version brings a

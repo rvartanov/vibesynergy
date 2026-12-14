@@ -201,7 +201,7 @@ def test_settings_on_an_alias_show_the_own_domain_and_the_aliases(make_rt) -> No
     assert ro["aliases"] == [f"https://{TAILNET}:8467", f"https://{ALIAS}"]
     assert ro["redirect_aliases"] is False
     # The public gateway for outside services is the Funnel; it is shown as such.
-    assert ro["mcp_url"] == f"https://{TAILNET}/vibesynergy/mcp"
+    assert ro["mcp_url"] == f"https://{TAILNET}/mcp"
 
 
 def test_notices_mails_and_push_use_the_own_domain(make_rt) -> None:
