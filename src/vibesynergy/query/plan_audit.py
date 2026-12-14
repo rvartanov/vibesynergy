@@ -482,13 +482,21 @@ def fast(defs: dict[str, Any]) -> list[Case]:
 
 
 def full(defs: dict[str, Any], sample: int = FULL_SAMPLE, seed: int = SEED) -> list[Case]:
-    """The fast set plus ``sample`` seeded random cases from the whole cross product."""
-    rng = random.Random(seed)
+    """The fast set plus about ``sample`` seeded random cases from the whole cross product.
+
+    Every method draws its own share from its own random stream (seeded by ``seed`` and the
+    method), so adding a method does not redraw the cases of the others: their known
+    failures in ``tests/test_plan_audit_full.py`` stay comparable, and only the new method
+    needs its own lines."""
     methods = season_methods(defs)
-    rows = [
-        {"method": rng.choice(methods), **{n: rng.choice(v) for n, v in LEVELS.items()}}
-        for _ in range(sample if methods else 0)
-    ]
+    per_method = -(-sample // len(methods)) if methods else 0
+    rows = []
+    for method in methods:
+        rng = random.Random(f"{seed}:{method}")
+        rows += [
+            {"method": method, **{n: rng.choice(v) for n, v in LEVELS.items()}}
+            for _ in range(per_method)
+        ]
     return _unique(fast(defs) + _rows_to_cases(defs, rows))
 
 

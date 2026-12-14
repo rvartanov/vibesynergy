@@ -100,6 +100,7 @@ The short "What changed" the portal shows after an update is in
 - Plan → Calendar: the date picker (the month and year button) now works in every view. In the Day view it shows the month's days and a tap opens that day (it showed rows that did nothing); in the Week view a tap on a day opens that week with that day open, and a tap on a week row or Enter opens the week (#616).
 - The calendar subscription (iCal feed) shows a recurring training such as "Training geven" once: an event that links its planned session, and a coaching event on a day whose plan has its own "Training geven" session, are that session, with the event's name and start time in its description.
 - Today → Diary says a note first (#463): the same say-it box and check-and-save card as on Today, where your AI coach fills the tags (marked, with Undo for the tags) and the plain fields stay when it is off, over its limit or slow; a tag can be added by tap and a note can have another date. The page shows notes and check-ins; the workouts of each day are behind "Show workouts", and its search is the Search page in the More menu (an old `#/diary?q=` address goes there).
+- The full plan audit draws each method's sample from its own random stream, so a new method no longer reshuffles the others, and its baseline is current again.
 - Start page: the "Calendar" link in Ahead and the activity links under Done are now full-size touch targets, so they no longer sit too close to the control above them (#628).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
