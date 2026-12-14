@@ -1,6 +1,6 @@
-"""Coach → Memory: the AI coach profile card (#468) in a real browser, at desktop and phone
-width: choose a profile, customise it with an explicit Save, reset, by keyboard; axe clean,
-nothing wider than the screen. Synthetic data only."""
+"""Settings → AI coach → Your coach: the profile card (#468, #463) in a real browser, at
+desktop and phone width: choose a profile, customise it with an explicit Save, reset, by
+keyboard; axe clean, nothing wider than the screen. Synthetic data only."""
 
 import json
 
@@ -50,7 +50,7 @@ def test_profile_card_by_keyboard_on_a_phone_and_a_desktop(runtime):
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
-            page.goto(f"{base}/#/coach/memory")
+            page.goto(f"{base}/#/coach/settings?open=coach")
             page.locator("#coach-profile-title").wait_for()
             assert page.locator("[data-profile-customise]").is_disabled() == (width == 1280)
             _clean(page, width)

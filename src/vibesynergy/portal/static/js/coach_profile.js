@@ -1,12 +1,12 @@
-// Coach → Memory: the AI coach's profile (#468). A card with the chosen profile, Change (the
+// Settings → AI coach → Your coach: the AI coach's profile (#468). A card with the chosen profile, Change (the
 // ready-made profiles; choosing saves at once) and Customise (the text with an explicit Save,
 // humour and strictness that save at once, and Reset to the ready-made text).
 import { get, post, put } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
 
-const HUMOUR = [["profile", N("As the profile says")], ["none", N("None")], ["little", N("A little")], ["often", N("Often")]];
-const STRICTNESS = [["profile", N("As the profile says")], ["gentle", N("Gentle")], ["balanced", N("Balanced")], ["strict", N("Strict")]];
+export const HUMOUR = [["profile", N("As the profile says")], ["none", N("None")], ["little", N("A little")], ["often", N("Often")]];
+export const STRICTNESS = [["profile", N("As the profile says")], ["gentle", N("Gentle")], ["balanced", N("Balanced")], ["strict", N("Strict")]];
 
 const select = (name, id, choices, value) =>
   `<select class="btn" name="${name}" id="${id}">${choices.map(([key, label]) => `<option value="${esc(key)}"${key === value ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>`;
@@ -17,7 +17,7 @@ function cardHtml(state) {
     ? `<p><strong>${esc(chosen.name)}</strong>${chosen.custom ? ` <span class="sub">${esc(t("Your own version"))}</span>` : ""}</p>
        <p class="sub">${esc(chosen.line)}</p>`
     : `<p class="sub">${esc(t("No profile chosen. Pick one that fits how you like to be coached."))}</p>`;
-  return `<h2 id="coach-profile-title">${esc(t("Your AI coach"))}</h2>
+  return `<h3 id="coach-profile-title" class="settings-subhead">${esc(t("Profile"))}</h3>
     <div data-profile-current>${current}</div>
     <div class="memory-actions">
       <button class="btn" type="button" data-profile-change aria-expanded="false" aria-controls="coach-profile-change">${esc(t("Change"))}</button>

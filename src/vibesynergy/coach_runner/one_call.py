@@ -1,0 +1,110 @@
+"""One model call without tools, counted as a coach run (#463).
+
+The shared way a short request to the AI coach goes out and is paid for: Today's say-it box
+(``diary_draft``) and the coach setup sentence (``coach_setup``) both use it, so neither is a
+second coach. The call runs on the chat's own model; its cost is its own ``coach_run`` row (job
+``chat``, harness task = the caller's ``task``), so it counts against the monthly limit like
+every other call. It never raises: without an AI coach, over the budget or on any failure the
+state says why and the portal falls back to the plain controls. Nothing the athlete typed is
+logged.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from vibesynergy.coach_runner import chat, pricing, runner
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner.model import ModelClient, ModelError
+from vibesynergy.core.timeutil import utc_now
+
+log = logging.getLogger(__name__)
+
+OK = "ok"
+OFF = "off"
+BUDGET = "budget"
+FAILED = "failed"
+
+
+def text_of(response: dict[str, Any]) -> str:
+    return "".join(
+        b.get("text", "")
+        for b in response.get("content") or []
+        if isinstance(b, dict) and b.get("type") == "text"
+    ).strip()
+
+
+def ask(
+    rt,
+    task: str,
+    system: str,
+    words: str,
+    parse: Callable[[str], Any],
+    *,
+    max_tokens: int,
+    client: ModelClient | None = None,
+) -> tuple[str, Any]:
+    """``(state, parsed)``: state is ok, off, budget or failed; ``parsed`` is what ``parse``
+    made of the answer (None when it found nothing usable, which is ``failed``)."""
+    why = chat.unavailable(rt)
+    if why:
+        return why, None
+    cfg = runner_settings.load(rt)
+    pick = runner_settings.choice(cfg, chat.TASK)
+    try:
+        model = runner._client(rt, client, pick["provider"])
+    except runner.RunnerError:
+        return OFF, None
+    day = utc_now().astimezone(runner.zone(rt)).date()
+    try:
+        with chat._LOCK:
+            run = chat._new_run(rt, f"{task}-{utc_now().timestamp():.6f}", day, pick["model"])
+            chat._SUMMARIES.add(run["id"])
+        chat._save_run(rt, run["id"], harness={"task": task, "job": task})
+    except Exception:
+        log.warning("%s: no run row", task, exc_info=True)
+        return FAILED, None
+    response: dict[str, Any] = {}
+    state = FAILED
+    result: Any = None
+    try:
+        response = model.create(
+            {
+                "model": pick["model"],
+                "max_tokens": max_tokens,
+                "system": [{"type": "text", "text": system}],
+                "messages": [{"role": "user", "content": words}],
+            }
+        )
+        result = parse(text_of(response))
+        state = OK if result else FAILED
+    except ModelError as exc:
+        response = {"usage": exc.usage or {}, "stop_reason": "error"}
+        chat._save_run(rt, run["id"], status="failed", error=str(exc)[:500])
+    except Exception as exc:
+        chat._save_run(rt, run["id"], status="failed", error=f"crashed ({type(exc).__name__})")
+        log.warning("%s failed (%s)", task, type(exc).__name__)
+    finally:
+        counts = pricing.tokens(response.get("usage"))
+        cost = runner.run_cost(pick["provider"], model, counts, pick["model"])
+        chat._save_run(
+            rt,
+            run["id"],
+            turns=1,
+            input_tokens=counts["input"],
+            output_tokens=counts["output"],
+            cache_write_tokens=counts["cache_write"],
+            cache_read_tokens=counts["cache_read"],
+            cost_usd=round(cost, 6),
+            stop_reason=response.get("stop_reason"),
+            finished_at=utc_now(),
+        )
+        with chat._LOCK:
+            chat._SUMMARIES.discard(run["id"])
+    if state == OK:
+        chat._save_run(rt, run["id"], status="done")
+    elif result is None and response.get("stop_reason") != "error":
+        chat._save_run(rt, run["id"], status="failed", error="no usable answer")
+    return state, result

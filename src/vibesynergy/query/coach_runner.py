@@ -30,11 +30,16 @@ SettingsError = runner_settings.RunnerSettingsError
 
 
 def overview(rt) -> dict[str, Any]:
+    from vibesynergy.coach_runner import chat
+
     cfg = runner_settings.load(rt)
     used = runner.usage(rt)
     cap = cfg.monthly_cap_usd
     return {
         "enabled": cfg.enabled,
+        # Whether a short request to the AI coach can go out now (#463): "ok", or why not
+        # ("off": none set up, "budget": the monthly limit is reached).
+        "ai_state": chat.unavailable(rt) or "ok",
         "api_key_set": cfg.api_key_set,
         "monthly_cap_usd": cap,
         "models": cfg.models,

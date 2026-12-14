@@ -135,8 +135,8 @@ ignored now.
 | Plan | Calendar (`#/schedule`; `#/planning` redirects to its week view) · Events (`#/planning/events`; `#/planning/season` redirects) · Build a plan (`#/planning/builder`) |
 | Training | Activities (`#/activities`, `#/activity/<id>`) · Form (`#/zones/form`; `#/planning/analysis` redirects; second row: Form · Plan against done `#/zones/plan`) · Performance (`#/zones/bests`) · Zones & thresholds (`#/zones`) · Gear (`#/gear`) |
 | Health | Recovery (`#/recovery`) · Sleep (`#/sleep`) · Body (`#/body`) · Complaints (`#/injuries`) · Diary (`#/diary`) |
-| Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Memory (`#/coach/memory`) · Coach prompts (`#/coach/prompts`) · Log (`#/coach/log`) |
-| More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Knowledge base: Methods, Workouts, Articles, Rules, Sources, Changes (`#/kb/<tab>`, `#/kb/<tab>/<slug>`, `#/kb/search?q=`; the old `#/coach/methods` and `#/coach/knowledge` redirect; a search field sits above its tab row) · Settings (`#/settings/<theme>`; AI coach: `#/coach/settings`, `#/coach/tasks`) |
+| Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Conversations (`#/coach/chats`) · Memory (`#/coach/memory`) · Log (`#/coach/log`) |
+| More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Knowledge base: Methods, Workouts, Articles, Rules, Sources, Changes (`#/kb/<tab>`, `#/kb/<tab>/<slug>`, `#/kb/search?q=`; the old `#/coach/methods` and `#/coach/knowledge` redirect; a search field sits above its tab row) · Settings (`#/settings/<theme>`; AI coach: one page, `#/coach/settings`; `#/coach/tasks`, `#/coach/prompts` and `#/settings/coach` redirect to its rows) |
 
 Today opens on the dashboard. The diary is the daily record. Do not rename or remove a hash
 as a side effect of a visual change. Moved pages redirect on load and keep their query string.
@@ -152,7 +152,7 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 | Plan | `#/planning/events` | Events: races and events as an accordion (one closed row each with summary, one open at a time, a new one opens with focus in its name, unsaved input asks before another row opens), with their drafts. `#/planning/season` redirects here, or with `?revision=` to Build a plan |
 | Plan | `#/planning/builder` | Build a plan, one form (#417, #433): the choices and the plan settings in closed groups with a one-line summary, one open at a time, each prefilled from what is saved (Goal, Sports, Days and time, Method, then Tests and starting point, Rhythm and taper, Fixed moments, Preferences, Other races); options greyed with their reason on the option itself (aria-disabled) from one server call after every choice (`chat/functions/plan/fit`); nothing announced on opening; after the athlete's own change one plain line by a field whose choice moved; a small "Anything to add?" field below; one Make my plan button (without an AI coach it shows the builder's preview, plus one line to set up the AI coach); `#/planning/builder/settings` opens this form; the same choices in the chat. Below the form (#247): the open drafts, then closed rows with a one-line summary, one open at a time (`details name="builder-more"`): latest revisions with Herstellen / Commentaar geven (open when the address names a revision), downloads |
 | Training | `#/coach` | Overview tab: messages from the coach, what the coach knows about you (read-only), morning and evening advice, week and block |
-| Training | `#/coach/settings` | Settings tab: advice language, detail and tone, notes for the coach, what to remember, coaching name rules. Saves as you edit. Tabs are page links with `aria-current` |
+| Settings | `#/coach/settings` | AI coach (#463), one page under Settings' tabs: a "Set up my coach" sentence box (the AI coach answers with a diff, one tap applies it, each changed line has the AI mark and its own Undo; greyed with its reason and a link when there is no AI coach), then four closed rows with a one-line summary, one open at a time (`details name="coach-settings"`): Your coach (profile, humour, strictness, detail, language), Tasks, Limits and provider (explicit Save), Advanced (cache, coach prompts). `?open=<row>` opens one. The free notes and what to remember stay on Coach → Memory |
 | Health | `#/sleep` | Latest night, personal trend, coverage, estimate label |
 | Health | `#/body` | Metric selector, recent value and trend. Absent measurements stay absent |
 | Insight | `#/metrics` | Metric, period, trend, units, coverage and data table |
@@ -175,7 +175,7 @@ Legacy hashes redirect: `#/today` and `#/day/<date>` to `#/dashboard[/<date>]`, 
 to Plan → Calendar (`#/schedule`; behind a share link without the calendar page, to the start
 page's calendar section), `#/data` to `#/settings/data/sync`,
 `#/sources` to `#/settings/data/sources`, `#/history` to `#/settings/data/history`,
-`#/settings/coach` to `#/coach/memory`. `#/diary` is Today → Diary (#336; it was under Health), a page of its own.
+`#/settings/coach` to `#/coach/settings?open=coach`, `#/coach/tasks` and `#/coach/prompts` to its Tasks and Advanced rows. `#/diary` is Today → Diary (#336; it was under Health), a page of its own.
 `#/activity/<id>` keeps Training → Activities highlighted.
 
 Shared views keep their own allow-list. A hidden menu entry is not that allow-list.
@@ -239,7 +239,7 @@ disclosures and unsaved values.
 | Source card | Connection and dataset freshness independently; local failure does not mark every source offline |
 | Destructive/action review | Exact object, ownership, outcome, cancellation and read-back status |
 | Home tabs | One row of page links under the header, `aria-current="page"`, scrolls sideways on a narrow screen with the open tab in view; an optional second row for a tab that spans two pages |
-| Settings navigation | Page links with `aria-current="page"`, including Sources with its Connections, Status and History, and AI coach (Settings, Tasks). Wraps on a narrow screen |
+| Settings navigation | Page links with `aria-current="page"`, including Sources with its Connections, Status and History, and AI coach (one page). Wraps on a narrow screen |
 | Coach conversation | Plain assessment first, evidence in a disclosure, chat log with a pending status, reading width `--measure` |
 | Route status | After navigation, announce the page title. Do not mark the whole main region as a live region |
 
