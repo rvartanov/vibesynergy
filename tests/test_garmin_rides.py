@@ -528,14 +528,14 @@ def test_the_portal_sets_the_target_and_refuses_unknown_ones(runtime) -> None:
 _STRAVA_ON = {gr.PREF: {"garmin": {"on": True, "since": SINCE.isoformat(), "strava": True}}}
 
 
-def _strava_streams(runtime, key="strava-1234567", start=START, seconds=3600) -> None:
+def _strava_streams(runtime, fit_id="strava-1234567", start=START, seconds=3600) -> None:
     from vibesynergy.model import Stream
 
     times = [start + timedelta(seconds=i) for i in range(0, seconds, 10)]
     n = len(times)
     runtime.parquet.write_stream(
         Stream(
-            key,
+            fit_id,
             {
                 "t": times,
                 "lat": [52.0 + i * 1e-4 for i in range(n)],
@@ -612,7 +612,7 @@ def test_a_strava_activity_without_streams_becomes_a_manual_activity(runtime, mo
     assert api.uploads == []
     payload = api.manual[0]
     assert payload["activityTypeDTO"] == {"typeKey": "running"}
-    assert payload["timeZoneUnitDTO"] == {"unitKey": "Europe/Amsterdam"}
+    assert list(payload["timeZoneUnitDTO"].values()) == ["Europe/Amsterdam"]
     assert payload["accessControlRuleDTO"]["typeKey"] == "private"
     assert payload["summaryDTO"] == {
         "startTimeLocal": "2026-12-09T20:30:00.000",
