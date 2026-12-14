@@ -573,8 +573,9 @@ Values, not `updated_at`, are compared: a sync that rewrites the same night or a
 the activity table starts nothing. Because the check reads the data, every write path counts
 (syncs, the portal, the MCP, imports) without a hook in each.
 
-**Wait**: a change waits until nothing changed for 5 minutes (`DEBOUNCE`), so three syncs in
-a row give one run, but at most 30 minutes after the first change (`MAX_WAIT`). A note or an
+**Wait**: a change waits until nothing changed for the collapse window (30 minutes by default,
+see "Re-run collapsing" below), so three syncs in a row give one run, but at most three
+windows (at least 30 minutes, `MAX_WAIT`) after the first change. A note or an
 injury runs at once. The scheduler checks every 30 seconds and queues the coach schedule at
 most every 5 minutes, so "at once" is within a few minutes. Before the day's fixed run,
 changes for today wait for it (it reads them), except a note or an injury.
@@ -588,13 +589,27 @@ new data, and what comes in after its start is the next change. The start messag
 model the day the advice is for and, for a new version, what came in (no model or provider
 is named).
 
+**Advice check** (`coach_runner.gate`, task `advice_gate`, the AI cost proposal): before a
+new version is queued, a change in the sleep-check mark alone makes none (a fixed rule, no
+cost), and otherwise one short call to the task's own model (a light one is recommended,
+thinking off) gets the current advice, the kinds that changed and today's and recovery data,
+and answers `RUN` or `SKIP` with a short reason. `SKIP` keeps the advice for that state of the
+data (stored in the `advice_triggers` state document, so it is never asked twice); the next
+change asks again. A note, pain or an injury, the check-in and a reply are never held back.
+Without a model chosen for the task, with its switch off, over the monthly budget, or on a
+failure or an unclear answer, the run goes ahead as before. Each call is a `coach_run` row
+with job `advice_gate`, so its cost counts against the budget and shows on its card under
+Settings → AI coach → Tasks (Daily advice).
+
 **Check-in and injury tasks.** Any check-in saved after the fixed 07:00 run starts the
 check-in task, and any pain or injury logged for today starts the injury task.
 
 **Limit** (#169): the tick box "Limit updates to n per day" (Settings → AI coach; stored as
 `advice.limited` and `advice.max_runs` in the runner settings document, no database
-migration). Default ticked with 10; a number saved before the tick box stays and counts
-(ticked). Ticked: at most n automatic runs per local day (0-1000; 0 switches them off).
+migration). Default ticked with 2 (the AI cost proposal; before it 10); a number saved before
+the tick box stays and counts (ticked). Settings saved before `advice_version` 2 that still had
+the old defaults (10 updates, 5 minutes) move to the new ones (2, 30) once; a value chosen
+otherwise stays. Ticked: at most n automatic runs per local day (0-1000; 0 switches them off).
 Unticked: no daily limit, only the monthly budget stops runs, and the page says so instead of
 showing the cost of a maximum. `triggers.max_runs(cfg)` is `None` without a limit and
 `triggers.update_limit` describes it for the page and for `vibesynergy_coach_state`
@@ -1013,7 +1028,7 @@ memory, another guide or tool set (a release). Every run stores a fingerprint pe
 parts changed.
 
 **Re-run collapsing.** New data for the advice waits until it has been quiet for the
-collapse window (Settings → AI coach, `advice.collapse_minutes`, default 5 minutes,
+collapse window (Settings → AI coach, `advice.collapse_minutes`, default 30 minutes,
 1 to 60) and at most three windows (at least 30 minutes) after the first change; sleep, HRV
 and a check-in that come in close together make one update after the last data. A wider
 window collapses more re-runs at the cost of a later update. The daily maximum of

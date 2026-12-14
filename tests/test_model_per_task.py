@@ -117,11 +117,17 @@ def test_a_task_that_pointed_to_a_level_gets_exactly_that_level(runtime, effort,
 
 def test_a_later_change_of_effort_changes_nothing_an_upgraded_task_runs_on(runtime) -> None:
     _doc(runtime, LEVELS_DOC)
-    before = {task: _runs_on(runtime, task) for task in runner_settings.TASKS}
-    assert all(spec["reasoning"] for spec in _stored(runtime)["tasks"].values())
+    # A task that was added later has no model chosen yet: nothing ran on it before.
+    tasks = [t for t in runner_settings.TASKS if t not in runner_settings.NEW_TASKS]
+    before = {task: _runs_on(runtime, task) for task in tasks}
+    assert all(
+        spec["reasoning"]
+        for task, spec in _stored(runtime)["tasks"].items()
+        if task not in runner_settings.NEW_TASKS
+    )
     rt = _with_effort(runtime, "xhigh")
     try:
-        assert {task: _runs_on(rt, task) for task in runner_settings.TASKS} == before
+        assert {task: _runs_on(rt, task) for task in tasks} == before
     finally:
         rt.close()
 
@@ -267,7 +273,7 @@ def test_the_overview_shows_the_recommendation_and_saves_nothing(runtime) -> Non
     )
     data = runner_q.overview(runtime)
     assert data["recommended"]["replan"] == {"kind": "heavy", "reasoning": "high"}
-    assert data["chat_tasks"] == ["plan_chat", "chat_summary"]
+    assert data["chat_tasks"] == ["plan_chat", "chat_summary", "advice_gate"]
     assert "catch_up" not in data["unchosen"] and "plan_chat" in data["unchosen"]
     assert data["catalog"]["anthropic"]["suggested"] == {
         "light": HAIKU,
