@@ -88,6 +88,7 @@ The short "What changed" the portal shows after an update is in
 - Coach → Settings no longer has the "Trainings you give" card: it only explained the purpose "Coached by me", which you still choose on the activity, and a title with "training geven" is still recognised (#595).
 - Settings → AI coach → Tasks is now the one place for every task: per task what it is for, on or off, when it runs, its model and what it cost in the last 30 days, in groups. The task cards moved there from Settings, which keeps the switch, the providers, the monthly limit and the cost report (#596).
 - Pages load faster: VibeSynergy keeps its database connections open for reuse instead of opening SQLite again for every query, and reads a training-method article once per text. On a three-year test set Today's data comes about 3 to 4 times faster and the calendar and plan about 3 times (#597).
+- Strength workouts are clearer: every exercise is a numbered row whose closed line shows a symbol when it has an explanation or pictures, so you see there is more before you open it. The strength sessions are named in full words instead of abbreviations (for example "Strength build: squat 55 min" instead of "Strength MT-A 55'"), and the AI coach is asked to write names without abbreviations (#598).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

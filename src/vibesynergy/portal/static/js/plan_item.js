@@ -22,7 +22,8 @@ export function planOriginText(item) {
 
 function sheetHtml(item, today) {
   const w = item.workout || {};
-  const facts = [isNum(w.duration_s) && w.duration_s > 0 ? hoursMinutes(w.duration_s) : "", isNum(w.distance_m) && w.distance_m > 0 ? km(w.distance_m) : ""].filter(Boolean).join(" · ");
+  // The length once: not again when the name already says it ("… 40 min · 40 min").
+  const facts = [isNum(w.duration_s) && w.duration_s > 0 ? hoursMinutes(w.duration_s) : "", isNum(w.distance_m) && w.distance_m > 0 ? km(w.distance_m) : ""].filter((f) => f && !(w.name || "").includes(f)).join(" · ");
   const canMove = Boolean(item.can?.move);
   const day = canMove
     ? `<span class="item-chip item-day"><span aria-hidden="true" data-day-shown="date">${esc(shortDay(item.date))}</span><input type="date" name="date" value="${esc(item.date)}" min="${esc(today)}" aria-label="${esc(t("Date"))}" required></span>`

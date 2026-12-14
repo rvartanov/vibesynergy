@@ -45,20 +45,23 @@ test("the strength block reads as exercises", () => {
     options: { sets: "3", reps: "10", weight: "60kg" },
   });
   const html = workoutHtml(STRENGTH);
-  assert.match(html, /<li>5&#39; rustig fietsen <span class="sub">5 min<\/span><\/li>/);
-  // Each exercise is a closed row (#300): its name and sets, reps and rest; it opens in place
-  // to its explanation, one open at a time within the workout.
-  const row = (code, label, facts) =>
-    `<li class="exercise-row"><details class="collapsible exercise-info" name="exercises-\\d+" data-exercise-code="${code}" data-exercise-label="${label}"><summary><span class="exercise-name">${label}</span> <span class="sub">${facts}</span></summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
-  assert.match(html, new RegExp(row("SQUAT/BARBELL_BACK_SQUAT", "Back squat 60 kg", "3 × 10 · 60 kg · rest 2 min")));
-  assert.match(html, new RegExp(row("ROW/INVERTED_ROW", "inverted row", "3 × 10 · bodyweight · rest 75 s")));
-  assert.match(html, new RegExp(row("PLANK/SIDE_PLANK", "Zijplank", "3 × 30 s · both sides · rest 30 s")));
+  assert.match(html, /<li class="exercise-card is-plain"><p class="exercise-title"><span class="exercise-name">5&#39; rustig fietsen<\/span><\/p><p class="exercise-dose">5 min<\/p><\/li>/);
+  // Each exercise is a numbered closed row (#300): its name with a place for the symbols of
+  // what it holds, and what to do; it opens in place to its explanation, one open at a time
+  // within the workout.
+  const card = (code, label, facts) =>
+    `<li class="exercise-card"><details class="collapsible exercise-info" name="exercises-\\d+" data-exercise-code="${code}" data-exercise-label="${label}"><summary><span class="exercise-title"><span class="exercise-name">${label}</span> <span class="exercise-marks" data-exercise-marks></span></span><span class="exercise-dose">${facts}</span></summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
+  assert.match(html, new RegExp(card("SQUAT/BARBELL_BACK_SQUAT", "Back squat 60 kg", "3 × 10 · 60 kg · rest 2 min")));
+  assert.match(html, new RegExp(card("ROW/INVERTED_ROW", "inverted row", "3 × 10 · bodyweight · rest 75 s")));
+  assert.match(html, new RegExp(card("PLANK/SIDE_PLANK", "Zijplank", "3 × 30 s · both sides · rest 30 s")));
   const groups = [...html.matchAll(/name="(exercises-\d+)"/g)].map((m) => m[1]);
   assert.equal(groups.length, 3);
   assert.equal(new Set(groups).size, 1);
   const other = [...workoutHtml(STRENGTH).matchAll(/name="(exercises-\d+)"/g)].map((m) => m[1]);
   assert.notEqual(other[0], groups[0], "another workout is another group");
-  assert.match(html, /<ul class="workout-steps"><li>40 min free<\/li><\/ul>/);
+  // The length for intervals.icu ("- 40m free") is not shown: the athlete reads the exercises.
+  assert.doesNotMatch(html, /40 min free|workout-steps/);
+  assert.doesNotMatch(workoutHtml(`Main set\n- 40m free\n\n${STRENGTH}`), /Main set|40 min free/);
 });
 
 test("free text stays as written and everything is escaped", () => {
@@ -72,13 +75,13 @@ test("a free step reads as a duration, and a known section name goes through t()
   assert.match(html, /<li>15 min free<\/li>/);
 });
 
-test("a weight's source (#448) sits inside the exercise row, never in its main line", () => {
+test("a weight's source (#448) sits inside the exercise row, never in its closed line", () => {
   const sources = ["recent", "older", "related", "baseline", "test", "basic"];
   for (const src of sources) {
     const html = workoutHtml(`[garmin]\nSQUAT/BARBELL_BACK_SQUAT sets=3 reps=8 weight=60kg src=${src} "Back squat"`);
     const row = /<details[^>]*>(.*)<\/details>/s.exec(html)[1];
     const summary = /<summary>(.*?)<\/summary>/s.exec(row)[1];
-    assert.match(row, /<p class="sub exercise-source">Weight: [^<]+<\/p>/, src);
+    assert.match(row, /<\/summary><p class="sub exercise-source">Weight: [^<]+<\/p>/, src);
     assert.doesNotMatch(summary, /exercise-source|src=/, src);
   }
   const text = (src) => /exercise-source">([^<]*)</.exec(workoutHtml(`[garmin]\nSQUAT/GOBLET_SQUAT sets=3 reps=8 weight=20kg src=${src} "Goblet"`))[1];
