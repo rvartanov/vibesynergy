@@ -133,6 +133,11 @@ def test_sport_change_with_a_workout_asks_first(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser, page, errors = _open(playwright, chrome, base)
         page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        # The week grid opens today only; the day may share its week, so open it first.
+        details = page.locator(f"[data-day='{day.isoformat()}'] details")
+        details.wait_for()
+        if details.get_attribute("open") is None:
+            details.locator("summary").click()
         page.locator(f"[data-item-open='{ident}']").first.click()
         sheet = page.locator(SHEET)
         sheet.wait_for()

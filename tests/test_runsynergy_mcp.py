@@ -33,8 +33,10 @@ REDIRECT = f"https://{TAILNET}:8447/api/runsynergy/callback"
 
 
 @pytest.fixture
-def fake(monkeypatch) -> FakeRunSynergy:
-    server = FakeRunSynergy()
+def fake(env, monkeypatch) -> FakeRunSynergy:
+    # The fake's week follows the install's local day, like the code under test; with the
+    # system date the two disagree between local and UTC midnight.
+    server = FakeRunSynergy(today_in(load_settings().timezone))
     server.install(monkeypatch)
     return server
 
