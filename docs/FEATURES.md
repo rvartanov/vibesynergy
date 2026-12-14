@@ -1690,7 +1690,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says when it comes); AI apps read the same
   events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: there are no outgoing coach
   links (#182); stored secrets of such links from an older version are deleted, their history stays.
-- **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke.
+- **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke. The connector address to hand out is the short `<public address>/mcp`; apps linked on `<public address>/vibesynergy/mcp` keep working.
 - **More than one AI coach, with roles** (Settings → Sharing → Coach apps): each app and
   token is your own agent (writes count as approved), the primary AI coach (exactly one;
   gives the daily advice; a plan change needs your approval) or an advisory AI coach (a

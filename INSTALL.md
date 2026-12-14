@@ -340,7 +340,8 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
    name the old host, change them too.
 3. Run `vibesynergy check urls`. It prints every address the install publishes and warns when
    they disagree with `public_url`.
-4. Register the AI connector again with the new connector address (`vibesynergy mcp --url`):
+4. Register the AI connector again with the new connector address (`vibesynergy mcp --url`,
+   `<public_url>/mcp`):
    an OAuth client cannot follow a redirect to another issuer.
 5. Strava: set the Authorization Callback Domain of your Strava app to the new host, then run
    `vibesynergy webhooks subscribe strava`. Withings: update the callback URL of your Withings

@@ -779,7 +779,8 @@ the former external coach keep their stored author and read as `ai_coach` (shown
 "AI coach" / "AI-coach"); audit rows are never rewritten.
 
 Transports are stdio (`vibesynergy mcp`) and streamable HTTP inside `vibesynergy serve` at
-`<public_url>/vibesynergy/mcp`, protected by OAuth 2.1 (`src/vibesynergy/api/oauth.py`):
+`<public_url>/mcp`, protected by OAuth 2.1 (`src/vibesynergy/api/oauth.py`). The former
+address `<public_url>/vibesynergy/mcp` keeps serving apps linked there:
 dynamic client registration, PKCE (S256), approval on a VibeSynergy page after logging in
 with the portal account (#298; the passphrase only while no account exists),
 access tokens for 1 hour, and refresh tokens for 90 days that are replaced on every use. A
@@ -833,8 +834,20 @@ the 401 `WWW-Authenticate` header, `<public_url>/vibesynergy/.well-known/oauth-p
 whose `resource` is exactly `<public_url>/vibesynergy/mcp`. The service also answers the same
 document at `/.well-known/oauth-protected-resource` and the RFC 9728 path-inserted route
 `/.well-known/oauth-protected-resource/vibesynergy/mcp` when a proxy forwards those paths.
-`/.well-known/oauth-protected-resource/mcp` is not served: its `/mcp` path does not match
-the document's `/vibesynergy/mcp` resource.
+
+The short address `<public_url>/mcp` is its own resource. Its RFC 9728 document is
+`<public_url>/.well-known/oauth-protected-resource/mcp` (`resource` is exactly
+`<public_url>/mcp`, `authorization_servers` is `<public_url>/vibesynergy`), and the 401
+challenge on `/mcp` names that URL. The issuer stays `<public_url>/vibesynergy`, so its
+metadata is at `<public_url>/.well-known/oauth-authorization-server/vibesynergy` (RFC 8414)
+and its endpoints under `/vibesynergy`. A reverse proxy in front of the public app routes
+`/mcp`, `/.well-known/oauth-protected-resource/*`, `/.well-known/oauth-authorization-server/*`,
+`/.well-known/openid-configuration/*` and `/vibesynergy/*` to it. A token is bound to the
+resource named in the authorization request (RFC 8707; none means the former address) and
+only works where that resource is served: a token for `/mcp` is refused on
+`/vibesynergy/mcp`, a code or refresh token cannot be redeemed for the other address, and a
+token for any other resource is refused. The Funnel strips `/vibesynergy`, so the former
+address can arrive as `/mcp`; `/mcp` therefore also takes tokens bound to the former address.
 Clients that probe under the MCP address itself
 (`<public_url>/vibesynergy/mcp/.well-known/oauth-protected-resource`,
 `.../oauth-authorization-server` and `.../openid-configuration`, and the same three
@@ -851,7 +864,7 @@ Redirect URIs at dynamic registration: `https`, `http` loopback (`127.0.0.1`, `[
 There is no secret-path address (`/vibesynergy/<secret>/mcp` or per-client paths of that
 kind): every such path answers 404, and a leftover `[server] mcp_secret_url` key
 is ignored with a warning at startup. Coaches use OAuth or a personal access token at
-`/vibesynergy/mcp`.
+`/mcp`.
 
 Differences from the specification below:
 - Values are SI in every response (no unit conversion); the guide tells the AI to convert.
@@ -2237,7 +2250,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
 - Built with the official MCP Python SDK (FastMCP), protocol ≥ `2025-06-18`: structured
   output and tool annotations. Resource templates, completion and cursor pagination are not
   built.
-- Transports: stdio (`vibesynergy mcp`) and streamable HTTP (`/vibesynergy/mcp`) with OAuth 2.1
+- Transports: stdio (`vibesynergy mcp`) and streamable HTTP (`/mcp`) with OAuth 2.1
   (authorization server metadata, dynamic client registration, PKCE).
 - Tool handlers are thin: parse params → call `vibesynergy.query` → shape the envelope. All
   logic lives in the query layer and is unit-tested there; the portal's REST API calls the

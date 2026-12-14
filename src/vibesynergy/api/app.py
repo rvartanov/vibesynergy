@@ -13,7 +13,8 @@ within seconds; the worker does the fetching.
     POST /vibesynergy/strava/webhook/{token}      activity and athlete events
          (/vibesynergy/strava/webhook without a token: only while no tokenised
           subscription is stored, for an install that subscribed before the token)
-    *    /vibesynergy/mcp                         MCP (streamable HTTP; OAuth 2.1 or a PAT)
+    *    /mcp                                     MCP (streamable HTTP; OAuth 2.1 or a PAT)
+    *    /vibesynergy/mcp                         the same, the former address
 """
 
 from __future__ import annotations
@@ -120,8 +121,8 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     )
     router = APIRouter()
     if mcp_app is not None and settings.public_url:
-        # MCP with OAuth 2.1 at <public_url>/vibesynergy/mcp; approval with the portal account
-        # (#298), or the passphrase while no account exists.
+        # MCP with OAuth 2.1 at <public_url>/mcp (and the former <public_url>/vibesynergy/mcp);
+        # approval with the portal account (#298), or the passphrase while no account exists.
         from starlette.routing import Route
 
         from vibesynergy.api import oauth
@@ -132,15 +133,34 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
             issuer=f"{settings.public_url}/vibesynergy",
             resource=f"{settings.public_url}/vibesynergy/mcp",
             rt=rt,
+            extra_resources=(f"{settings.public_url}/mcp",),
         )
         app.state.oauth = provider
         app.router.routes.extend(oauth.routes(provider))
         from vibesynergy.mcp.asgi import McpIdentityMiddleware
 
         oauth_mcp = McpIdentityMiddleware(mcp_app, "oauth")
-        guarded = oauth.BearerGuard(oauth_mcp, provider, "/mcp")
-        app.router.routes.append(Route("/vibesynergy/mcp", guarded))
-        app.router.routes.append(Route("/mcp", guarded))
+        # The address to hand out is <public_url>/mcp (its own resource and metadata). The
+        # long one keeps serving apps linked there. The Funnel strips "/vibesynergy", so a
+        # request for the long address can arrive as "/mcp": that path also accepts tokens
+        # bound to the long resource. The long path never accepts a token bound to "/mcp".
+        long_resource = f"{settings.public_url}/vibesynergy/mcp"
+        short_resource = f"{settings.public_url}/mcp"
+        app.router.routes.append(
+            Route("/vibesynergy/mcp", oauth.BearerGuard(oauth_mcp, provider, "/mcp"))
+        )
+        app.router.routes.append(
+            Route(
+                "/mcp",
+                oauth.BearerGuard(
+                    oauth_mcp,
+                    provider,
+                    "/mcp",
+                    resource=short_resource,
+                    also_accepts=(long_resource,),
+                ),
+            )
+        )
 
     def secrets(source_id: str) -> SecretStore:
         return SecretStore(settings.secrets_dir, source_id)

@@ -275,7 +275,7 @@ def test_actual_app_mounts_discovery_and_bearer_guard(runtime):
         assert reply.json() == expected[name]
     assert challenge.status_code == 401
     assert (
-        f'resource_metadata="{ISSUER}/.well-known/oauth-protected-resource"'
+        f'resource_metadata="{HOST}/.well-known/oauth-protected-resource/mcp"'
         in challenge.headers["www-authenticate"]
     )
 

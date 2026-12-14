@@ -712,7 +712,7 @@ def test_settings_page(runtime, tmp_path) -> None:
     withings = next(s for s in data["sources"] if s["id"] == "withings")
     assert withings["enabled"] and withings["login"]["state"] == "not logged in"
     assert data["restart_needed"] is False
-    assert data["read_only"]["mcp_url"] == f"https://{TAILNET}/vibesynergy/mcp"
+    assert data["read_only"]["mcp_url"] == f"https://{TAILNET}/mcp"
     assert data["read_only"]["portal_url"] == f"https://{TAILNET}:8447"
 
     change = {

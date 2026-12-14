@@ -48,7 +48,7 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    **the preloaded context**: the fixed base (safety and the race calendar; the athlete,
    the communication rule and the coach memory are in the cached prefix, see "Prompt caching"
    below) and the task's own chain.
-4. **Tools.** The same MCP server as `/vibesynergy/mcp`, called in-process
+4. **Tools.** The same MCP server as `/mcp`, called in-process
    (`MCPServer.call_tool`), so every call goes through `vibesynergy.query`, checks its scope and
    is audit-logged with client `coach-runner` (author `client:coach-runner`, label
    "AI coach (API)"). Scopes are those of an AI app that coaches: `read`, `coach.write`
