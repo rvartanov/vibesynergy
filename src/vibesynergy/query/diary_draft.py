@@ -78,11 +78,19 @@ def note_tags() -> list[str]:
     return [tag for tag in journal.SUGGESTED_TAGS if tag not in _OWN]
 
 
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _named(day: date) -> str:
+    """``Monday 2030-03-04``: the weekday in English for the model, whatever the locale."""
+    return f"{_WEEKDAYS[day.weekday()]} {day.isoformat()}"
+
+
 def _days(today: date, context: date | None) -> str:
-    text = f"Today is {today.strftime('%A')} {today.isoformat()}."
+    text = f"Today is {_named(today)}."
     if context is not None and context != today:
         text += (
-            f" The athlete is looking at {context.strftime('%A')} {context.isoformat()}: use it "
+            f" The athlete is looking at {_named(context)}: use it "
             "for a day the message does not name."
         )
     return text
