@@ -143,6 +143,7 @@ def test_calendar_navigation_waits_for_new_rows(runtime, destination: str) -> No
         _settled(page)
         assert page.locator('details[name="wv-day"]').count() == 0
         if destination.startswith("week"):
-            assert page.locator('details[name^="wv-day-"]').count() == 7
+            # Week + Overview: every day an open block, none folded (13-12-2026).
+            assert page.locator(".wv-day.is-flat").count() == 7
         _walk(page, destination, set())
         browser.close()

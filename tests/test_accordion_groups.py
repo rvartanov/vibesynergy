@@ -49,8 +49,10 @@ UNGROUPED = {
     "week_view.js": 1,  # the closed "plan against done" row below the days on a phone (#463)
     "workout_gear.js": 1,  # the gear picker
     # Exceptions with a reason.
-    "pages/schedule.js": 3,  # the week note; two reading views of a multisport's parts, open
-    # on purpose so the parts show (several may be open at once)
+    "pages/schedule.js": 5,  # the week note; two reading views of a multisport's parts, open
+    # on purpose so the parts show (several may be open at once); the closed "plan against
+    # done" row, alone in its place; the day tiles of Month + Overview, where today and the day
+    # in the address are open together
     "pages/data.js": 1,  # one table per source: the athlete compares the sync state of two
     # sources side by side
     # Built by another change (limits and complaints), converted there.

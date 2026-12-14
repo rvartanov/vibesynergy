@@ -49,7 +49,7 @@ export async function loadWeek(day) {
 // words: the week's number, phase and kind, and the hours planned. Every bar is in one group
 // (`name`), so one is open at a time. Nothing when the plan says nothing about the week,
 // unless `always` (the month's Overview).
-export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
+export function weekBarHtml(start, data, planWeek, { always = false, below = "" } = {}) {
   const week = data.weeks.find((w) => w.start === start);
   const note = (week?.note || "").trim();
   const focus = note ? richSummary(note) : "";
@@ -71,7 +71,8 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${note ? `<div class="wp-focus" data-week-note>${richTextHtml(note)}</div>` : ""}
     ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${meta || note || targets.length ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+    ${meta || note || targets.length || below ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+    ${below}
   </details>`;
 }
 
@@ -235,6 +236,11 @@ function dayHtml(day, items, ctx) {
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;
   // Every day leads to its Day view (#466).
   const link = dayLinks ? `<p class="wv-day-link">${dayLinkHtml(day.date)}</p>` : "";
+  // In the calendar's Overview a day is not folded: the week is a list you read at a glance.
+  if (ctx.flat) {
+    return `<li class="wv-day is-flat${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
+    <h2 class="wv-day-head" aria-label="${esc(longDate(day.date))}">${head}</h2>${body}${link}</li>`;
+  }
   return `<li class="wv-day${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
     <details name="${esc(group)}"${open ? " open" : ""}><summary aria-label="${esc(longDate(day.date))}">${head}</summary>${body}${link}</details></li>`;
 }
@@ -260,7 +266,7 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
+export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -270,7 +276,9 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
-  const ctx = { today, canEdit, data, filter, dayLinks };
+  // The calendar's Overview (not the grid, not the tile on Today): every day open as a block,
+  // none folded (Robert, 13-12-2026).
+  const ctx = { today, canEdit, data, filter, dayLinks, flat: list && !compact };
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
   const rows = [
@@ -280,7 +288,8 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
       // One open at a time, today first; in Overview and on a wide screen each day is its
       // own group, so every day can be open.
       group: allOpen ? `wv-day-${d.date}` : "wv-day",
-      open: allOpen ? !(list && d.date < today) || wide : d.date === today,
+      // The grid opens today, or the day in the address in another week.
+      open: allOpen ? !(list && d.date < today) || wide : d.date === (thisWeek ? today : anchor),
     })),
   ].join("");
   const chip = filter
@@ -290,26 +299,33 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const bars = planBarsHtml(progress, { filter });
   const legend = compact ? "" : iconLegendHtml();
   // On a phone the days come first (#463): the status in one line, what needs you, then the
-  // days; plan against done and the icon key follow in one closed row.
+  // days. In the calendar (not the compact tile on Today) plan against done is one closed row
+  // at the top on every width, above the days; all weeks are Plan → Progress.
   const stacked = phone && !compact && !wide;
+  const below = !compact;
   const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
   const top = stacked
     ? `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${watch}${group}`
-    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${bars}${watch}${group}${legend}`;
+    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${below ? "" : bars}${watch}${group}${legend}`;
   const total = progress?.totals;
   const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: "h" }) : "";
-  const more = stacked && (bars || detail)
+  const more = below && (bars || (stacked && detail))
     ? `<details class="collapsible card wv-more" data-wv-more${moreOpen ? " open" : ""}><summary><h2>${esc(t("Plan against done"))}</h2>${done ? ` ${summarySpan(done)}` : ""}</summary>
-        ${detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${legend}</details>`
+        ${stacked && detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${stacked ? legend : ""}${canEdit ? progressLinkHtml() : ""}</details>`
     : "";
   return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}${stacked ? " is-stacked" : ""}" data-week-view>
     <div class="wv-summary">
       ${top}
     </div>
+    ${more}
     ${chip}
     <ol class="plain wv-days" aria-label="${esc(t("Days of the week"))}">${rows}</ol>
-    ${more}
   </div>`;
+}
+
+/** The way to every week's plan against done: Plan → Progress. */
+export function progressLinkHtml() {
+  return `<p class="sub wv-progress-link"><a href="#/planning/progress">${esc(t("Every week in Plan → Progress"))}</a></p>`;
 }
 
 /** Draw the week into `host` and redraw it when a sport row filters it. */

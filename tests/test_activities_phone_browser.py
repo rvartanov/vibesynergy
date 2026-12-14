@@ -1,6 +1,7 @@
 """Activities and the tab rows on a phone (#463), at 390x844.
 
-Activities is one search box and sport chips (period and order wait in a closed row), and each
+Activities is one search box and one closed filter row (sport chips, period and order inside;
+what is chosen shows in the row with a count, and Reset filters clears it), and each
 activity is a card with its date, name, time and distance instead of a clipped table: nothing
 runs sideways. A sport chip filters the list. The Training and Coach tab rows wrap instead of
 clipping their last labels, in English and Dutch. A wide screen keeps the table and the
@@ -93,30 +94,49 @@ def test_activities_are_cards_with_one_search_and_sport_chips(runtime):
         _tabs_fit(page)
         first = page.locator(".act-card").first
         assert "Made-up" in first.inner_text()
-        assert "km" in first.inner_text() and "h" in first.inner_text()
+        assert "km" in first.inner_text() and "Time" in first.inner_text()
         assert first.locator("a.act-card-name").get_attribute("href").startswith("#/activity/")
 
-        # One search box and chips; the four old controls are not all in view: period and
-        # order are in a closed row.
+        # One search box and one closed filter row that says nothing is chosen; no reset yet.
         form = page.locator("form.act-filters")
         assert form.locator("input[type=search]").is_visible()
+        fold = form.locator("details.act-filter")
+        assert fold.get_attribute("open") is None
+        assert "All activities" in fold.locator("> summary").inner_text()
+        assert not fold.locator("select[name=sort]").is_visible()
+        assert form.locator("[data-filter-reset]").count() == 0
+        fold.locator("> summary").click()
         chips = form.locator("[data-chips=sport] [data-chip-value]")
         assert chips.count() == 3  # all, running, cycling
-        more = form.locator("details.act-more")
-        assert more.get_attribute("open") is None
-        assert not more.locator("select[name=sort]").is_visible()
-        more.locator("> summary").click()
-        assert more.locator("select[name=sort]").is_visible()
+        assert fold.locator("select[name=sort]").is_visible()
 
-        # A sport chip filters the list.
+        # A sport chip filters the list; the row closes again and names the choice, with a
+        # count and Reset filters.
         page.locator("[data-chips=sport] [data-chip-value=cycling]").click()
         page.wait_for_function("() => location.hash.includes('sport=cycling')")
         page.wait_for_function("() => document.querySelectorAll('.act-card').length === 2")
+        fold = page.locator("form.act-filters details.act-filter")
+        assert fold.get_attribute("open") is None
+        summary = fold.locator("> summary")
+        assert (
+            "Cycling" in summary.inner_text()
+            and summary.locator(".act-filter-count").inner_text() == "1"
+        )
+        reset = page.locator("[data-filter-reset]")
+        assert reset.is_visible()
+        layout_settled(page, 390)
+        violations = run_axe(page)
+        assert not violations, violations
+        assert _sideways(page) <= 1
+        reset.click()
+        page.wait_for_function("() => document.querySelectorAll('.act-card').length === 8")
+        assert page.locator("[data-filter-reset]").count() == 0
+        fold.locator("> summary").click()
         assert (
             page.locator("[data-chips=sport] [data-chip-value=cycling]").get_attribute(
                 "aria-pressed"
             )
-            == "true"
+            != "true"
         )
         layout_settled(page, 390)
         violations = run_axe(page)
@@ -148,7 +168,7 @@ def test_training_and_coach_tab_rows_do_not_clip(runtime, language):
         browser.close()
 
 
-def test_a_wide_screen_keeps_the_table(runtime):
+def test_a_wide_screen_can_show_the_table(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -158,7 +178,13 @@ def test_a_wide_screen_keeps_the_table(runtime):
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
         page.goto(f"{base}/#/activities")
+        # Cards by default; the table is one choice away.
+        page.locator(".act-cards .act-card").first.wait_for(timeout=20000)
+        page.get_by_role("button", name="Table").click()
         page.locator("table.activities tbody tr").first.wait_for(timeout=20000)
         assert page.locator(".act-cards").count() == 0
+        # The same closed filter row; open, the selects show.
+        assert not page.locator("select[name=sport]").is_visible()
+        page.locator("details.act-filter > summary").click()
         assert page.locator("select[name=sport]").is_visible()
         browser.close()

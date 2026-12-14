@@ -71,11 +71,9 @@ export async function coachMemory(el, stale) {
 export async function coachSettings(el, stale) {
   if (stale() || !el.isConnected) return;
   cleanups.get(el)?.();
-  el.innerHTML = `<section class="card" aria-labelledby="coach-given">
-      <h2 id="coach-given">${t("Trainings you give")}</h2>
-      <p class="sub">${t("A session you give as a trainer doesn't count as your own training. A title with \"training geven\" is recognised by itself; otherwise choose the purpose \"Coached by me\" on the activity.")}</p>
-    </section>
-    <p class="sub">${t("How your AI coach talks to you and what it should remember are under Memory.")} <a href="#/coach/memory">${t("Open Memory")}</a></p>`;
+  // Only the way to Memory: the old "Trainings you give" card only explained the purpose
+  // "Coached by me", which is chosen on the activity itself.
+  el.innerHTML = `<p class="sub">${t("How your AI coach talks to you and what it should remember are under Memory.")} <a href="#/coach/memory">${t("Open Memory")}</a></p>`;
 }
 
 function draw(el, stale, data) {
