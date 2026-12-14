@@ -130,7 +130,7 @@ def test_without_an_ai_coach_the_box_is_greyed_with_its_reason_and_the_fields_wo
     page.locator("#coach-detail").select_option("detailed")
     page.get_by_text("Saved.").first.wait_for()
     assert coach_profiles.policy_values(page.rt.engine)["detail"] == "detailed"
-    assert "Detailed" in head(page, "coach").inner_text()
+    head(page, "coach").filter(has_text="Detailed").wait_for()
 
 
 @pytest.mark.parametrize("settings_page", ["ok"], indirect=True)
