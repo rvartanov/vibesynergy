@@ -1761,6 +1761,14 @@ ITEMS: tuple[Item, ...] = (
         "own Undo. Your AI coach, Tasks, Limits and provider and Advanced are closed rows with a "
         "one-line summary. Your notes stay under Coach → Memory.",
     ),
+    Item(
+        "463-diary",
+        "you",
+        "Today → Diary starts with one box: say what happened, and your AI coach fills in the "
+        "tags on a card to check and save, with Undo for the tags. The page shows your notes "
+        'and check-ins; the workouts are behind "Show workouts", and searching is under '
+        "More → Search.",
+    ),
 )
 
 VERSION = RELEASES[0].version

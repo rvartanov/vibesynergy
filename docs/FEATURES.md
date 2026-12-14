@@ -175,7 +175,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
@@ -1250,8 +1250,16 @@ Details: [SOURCES.md](SOURCES.md).
   what you agreed to in the chat when you let that app. A share link with write access to
   your complaints writes them too, named in the history. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
-  day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
-  of notes to intervals.icu. The check-in is made on Today or with +. Above each day's
+  day your notes and morning check-ins (stay in VibeSynergy); the workouts of each day are
+  behind "Show workouts"; optional private copy of notes to intervals.icu. The check-in is
+  made on Today or with +. A note is said first (#463): the page opens on the say-it box of
+  Today (the same component, `say_box.js`, `today_say.js`, and the same `POST /diary/draft`),
+  and its "Check and save" card holds the plain fields: the text, a date, the tags (a tap on
+  "Add a tag", every tag there) and, when you choose, a complaint or an illness. Your AI coach
+  fills the tags it reads in the words, each with the mark "Filled in by your AI coach"; a
+  saved note says what was saved with "Undo tags". The plain fields are there at once and
+  with no AI coach, over its limit or when it fails. The Diary has no search of its own: use
+  the Search page in the More menu (an old `#/diary?q=` address goes there). Above each day's
   entries one compact line holds that day's own numbers: overnight HRV, resting heart rate,
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
