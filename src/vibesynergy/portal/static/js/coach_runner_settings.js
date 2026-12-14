@@ -49,7 +49,7 @@ const DAYS = [
 ];
 // The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
 const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
-const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
+const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
@@ -74,13 +74,14 @@ const PURPOSE = {
   chat: N("Answers you in the chat."),
   plan_chat: N("Builds or reshapes your plan when you ask for it in the chat."),
   chat_summary: N("Keeps a long conversation short."),
+  advice_gate: N("Checks whether new data changes today's advice before a new version is made."),
   insight: N("Writes the line under a public activity."),
   kb: N("Keeps the knowledge base your AI coach reads up to date."),
   catch_up: N("Makes a report that did not run at all, once, late."),
 };
 // The Tasks page in groups, each task once; a task the server does not know is left out.
 const GROUPS = [
-  [N("Daily advice"), ["morning", "evening", "injury", "checkin"]],
+  [N("Daily advice"), ["morning", "advice_gate", "evening", "injury", "checkin"]],
   [N("Plan"), ["replan", "test", "thresholds"]],
   [N("Reviews and reports"), ["weekly", "monthly", "block", "race"]],
   [N("Chat"), ["chat", "plan_chat", "chat_summary"]],
@@ -122,6 +123,7 @@ const KIND_PHRASE = { light: N("a light model"), medium: N("a medium model"), he
 const CHAT_TASK_HINTS = {
   plan_chat: N("When you ask your AI coach in the chat to make or reshape your plan. Your AI coach can also move to this model when a question needs hard weighing."),
   chat_summary: N("Keeps a long conversation short by summarising the older messages. If this model cannot run, the chat's own model does it."),
+  advice_gate: N("Before new data makes a new version of the advice, a light model reads the advice and the new data and answers whether it changes the advice. Only then the advice runs again. A note, pain, your check-in and a reply always make a new version. A change in the sleep check alone does not. Without a model chosen here, every change makes a new version, as before."),
 };
 // The thinking levels (#291, "Denkniveau"), from least to most; a model shows only those it takes.
 const LEVEL_NAMES = { off: N("Off"), low: N("Low"), medium: N("Medium"), high: N("High"), xhigh: N("Extra high"), max: N("Maximum") };
@@ -388,12 +390,18 @@ function modelLine(data, task) {
   return [name, at ? t(LEVEL_NAMES[at] || at) : ""].filter(Boolean).join(" · ");
 }
 
-// The chat's own lines (#421): "Plan in the chat" and "Chat summary", after the chat's row.
+// The lines that follow another task (#421): "Plan in the chat" and "Chat summary" after the
+// chat's row, the advice check after the morning advice. A line with a switch shows it.
 function chatTaskHtml(task, data) {
   const id = `coach-task-${task}`;
+  const spec = (data.tasks || {})[task] || {};
+  const switchable = task === "advice_gate";
+  const on = spec.on !== false;
+  const state = switchable ? `${esc(on ? t("On") : t("Off"))} · ` : "";
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub"><span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
+    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub">${state}<span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
     ${purposeHtml(task)}
+    ${switchable ? `<label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>` : ""}
     <p class="sub">${esc(t(CHAT_TASK_HINTS[task] || ""))}</p>
     ${pickerHtml(data, { task, id })}
   </details>`;

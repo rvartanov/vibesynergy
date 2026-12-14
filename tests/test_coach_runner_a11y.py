@@ -73,6 +73,11 @@ def test_coach_runner_keyboard_and_axe(runtime):
                 )
                 page.keyboard.press("Space")
                 page.locator("[data-coach-runner] .notice").wait_for()
+                # The "choose a model" notice is there before the switch saves: wait for it.
+                for _ in range(50):
+                    if runner_settings.load(runtime).enabled:
+                        break
+                    page.wait_for_timeout(100)
                 assert runner_settings.load(runtime).enabled
                 page.evaluate("window.scrollTo(0, 0)")
                 violations = run_axe(page)
@@ -145,9 +150,9 @@ def test_update_limit_tick_box_and_number(runtime):
             box = page.locator("input[name=advice_limited]")
             number = page.locator("input[name=advice_max_runs]")
             box.wait_for()
-            assert box.is_checked() and number.input_value() == "10"
+            assert box.is_checked() and number.input_value() == "2"
             number.fill("7")
-            assert runner_settings.load(runtime).advice["max_runs"] == 10  # not saved yet
+            assert runner_settings.load(runtime).advice["max_runs"] == 2  # not saved yet
             page.locator("[data-advice-limit-save]").click()
             page.wait_for_function(
                 "() => document.querySelector('input[name=advice_max_runs]')?.value === '7'"

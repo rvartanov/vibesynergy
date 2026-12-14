@@ -5423,5 +5423,8 @@
  "What your AI coach does, when, on which model and what it costs: each task on its own card, to switch off or change.": "Wat je AI-coach doet, wanneer, op welk model en wat het kost: elke taak op een eigen kaart, om uit te zetten of aan te passen.",
  "Open Tasks": "Taken openen",
  "Coach via API is off: no task runs until you switch it on.": "Coach via API staat uit: geen taak draait tot je die aanzet.",
- "Open Settings": "Instellingen openen"
+ "Open Settings": "Instellingen openen",
+ "Advice check": "Advies-check",
+ "Checks whether new data changes today's advice before a new version is made.": "Kijkt of nieuwe gegevens het advies van vandaag veranderen voordat er een nieuwe versie komt.",
+ "Before new data makes a new version of the advice, a light model reads the advice and the new data and answers whether it changes the advice. Only then the advice runs again. A note, pain, your check-in and a reply always make a new version. A change in the sleep check alone does not. Without a model chosen here, every change makes a new version, as before.": "Voordat nieuwe gegevens een nieuwe versie van het advies maken, leest een licht model het advies en de nieuwe gegevens en zegt of het advies daardoor verandert. Alleen dan wordt het advies opnieuw gemaakt. Een notitie, pijn, je check-in en een antwoord maken altijd een nieuwe versie. Een wijziging in alleen de slaapcheck niet. Zonder model hier maakt elke wijziging een nieuwe versie, zoals voorheen."
 }

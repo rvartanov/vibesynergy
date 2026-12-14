@@ -98,7 +98,11 @@ def _runs_on(cfg, task: str) -> tuple[str, str, str]:
     return (found["provider"], found["model"], found["reasoning"])
 
 
-OLD_TASKS = [t for t in runner_settings.TASKS if t not in runner_settings.CHAT_TASKS]
+OLD_TASKS = [
+    t
+    for t in runner_settings.TASKS
+    if t not in runner_settings.CHAT_TASKS and t not in runner_settings.NEW_TASKS
+]
 UPGRADE_DOCS = {
     "empty": {},
     "blank reasoning": {
@@ -138,6 +142,8 @@ def test_an_upgrade_changes_nothing_any_task_runs_on(rt, name):
     expected = {task: _ran_on_before(doc, task, models) for task in OLD_TASKS}
     expected["plan_chat"] = expected["replan"]
     expected["chat_summary"] = expected["insight"]
+    # Tasks added later start without a model: an upgrade never picks one for them.
+    expected.update({task: ("", "", "off") for task in runner_settings.NEW_TASKS})
     if doc:
         runner_settings.store(rt).set(runner_settings.SETTINGS_DOC, doc)
     cfg = runner_settings.load(rt)
@@ -185,7 +191,7 @@ def test_the_settings_page_and_the_harness_show_the_chat_tasks(rt):
     chat_tasks(rt)
     page = runner_q.overview(rt)
     assert "levels" not in page and "level_names" not in page
-    assert page["chat_tasks"] == ["plan_chat", "chat_summary"]
+    assert page["chat_tasks"] == ["plan_chat", "chat_summary", "advice_gate"]
     assert page["tasks"]["plan_chat"]["model"] == HEAVY
     tasks = {t["id"]: t for t in runner_q.harness_tasks(rt)}
     assert tasks["plan_chat"]["model"] == HEAVY and tasks["chat_summary"]["model"] == LIGHT

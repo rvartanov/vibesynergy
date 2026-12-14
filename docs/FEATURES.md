@@ -1519,8 +1519,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Continuous advice**: your AI coach gives the day's advice at 07:00 (time in Settings →
   AI coach) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
-  reply. It waits until the data has been quiet for a few minutes (you set how long), so
-  several syncs give one update, up to a daily maximum you set with the tick box "Limit updates to n per day" (default on, 10; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
+  reply. It waits until the data has been quiet for a while (you set how long, 30 minutes by
+  default), so several syncs give one update. With a model chosen for the Advice check (a
+  light one is recommended), that model first reads the advice and the new data and answers
+  whether it changes the advice; only then the advice runs again (a note, pain, your check-in
+  and a reply always do). Updates stay within a daily maximum you set with the tick box "Limit updates to n per day" (default on, 2; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
