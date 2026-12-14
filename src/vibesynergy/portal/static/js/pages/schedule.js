@@ -420,7 +420,7 @@ function navHtml({ mode, list, anchor, prev, next, today, href, label }) {
   const choice = (items, current, link, name) => `<span class="sched-views" role="group" aria-label="${esc(t(name))}">${items.map(([id, text]) => `<a class="btn" href="${link(id)}"${id === current ? ' aria-current="true"' : ""}>${esc(t(text))}</a>`).join("")}</span>`;
   return `<nav class="sched-nav" aria-label="${esc(t("Calendar"))}">
       <a class="btn" href="${href(prev)}" aria-label="${esc(t(mode === "day" ? "Previous day" : "Previous"))}" data-sched-prev>‹</a>
-      ${datePickerButtonHtml(label, { mode: mode === "day" ? "month" : mode })}
+      ${datePickerButtonHtml(label, { mode })}
       <a class="btn" href="${href(next)}" aria-label="${esc(t(mode === "day" ? "Next day" : "Next"))}" data-sched-next>›</a>
       <a class="btn" href="${href(today)}" data-sched-today>${esc(t("Today"))}</a>
       ${choice(SPANS, mode, (id) => href(anchor, id), N("Period"))}
@@ -565,7 +565,7 @@ export async function render(view, { query, meta, stale }) {
     value: anchor,
     today,
     onPick: (day) => {
-      location.hash = href(mode === "week" ? day : pickedDay(day, today, 7));
+      location.hash = href(mode === "week" || isDay ? day : pickedDay(day, today, 7));
     },
   });
   if (isDay) {

@@ -1,0 +1,138 @@
+"""The calendar's date picker (the button "December 2026") goes where it is told, with a
+mouse click, in the Day, Week and Month views (#616): a week row in the Week view opens that
+week, a day-view pick of a month opens that month's day, a month pick in the Month view opens
+that month. Today is a fixed made-up day (Thursday 10-12-2026) and the clock is fixed, so no
+test depends on the real weekday. Axe clean with the popup open. All data is made up."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from browser_helpers import portal_server, require_browser, run_axe
+from test_dashboard_phone import _seed
+from test_day_view_browser import _open, _serve
+
+from vibesynergy.portal.app import create_portal_app
+
+pytestmark = pytest.mark.integration
+
+TODAY = "2026-12-10"
+PICKER = "#view .sched-nav [data-date-pick]"
+POPUP = "#view .date-pick-pop[role=dialog]"
+
+
+def _hash(page) -> str:
+    return page.evaluate("location.hash")
+
+
+def _wait_hash(page, *parts: str) -> None:
+    page.wait_for_function(
+        "(parts) => parts.every((p) => location.hash.includes(p))", arg=list(parts), timeout=10000
+    )
+
+
+def _start(page, base: str, view: str, date: str = TODAY) -> None:
+    page.goto(f"{base}/#/schedule?view={view}&date={date}")
+    page.locator(PICKER).wait_for(timeout=20000)
+
+
+def _clean(page) -> None:
+    violations = run_axe(page)
+    assert not violations, json.dumps(violations, indent=2)
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_week_row_in_the_picker_opens_that_week(runtime, width) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, width)
+        _serve(page)
+        _start(page, base, "week")
+        assert page.locator(PICKER).inner_text().startswith("December 2026")
+        page.locator(PICKER).click()
+        page.locator(POPUP).wait_for()
+        _clean(page)
+        # The week of Monday 14-12-2026 is not the open one (07-12-2026).
+        page.locator(f'{POPUP} .date-pick-week[data-week="2026-12-14"]').click(
+            position={"x": 4, "y": 10}
+        )
+        _wait_hash(page, "view=week", "date=2026-12-14")
+        page.wait_for_function(
+            "() => document.querySelector('#view .page-head .sub')"
+            ".textContent.includes('14-12-2026')"
+        )
+        assert page.locator(POPUP).count() == 0
+        # A day of a row opens that week with the day in the address; in the open week too.
+        page.locator(PICKER).click()
+        page.locator(
+            f'{POPUP} .date-pick-week[data-week="2026-12-07"] [data-date="2026-12-08"]'
+        ).click()
+        _wait_hash(page, "view=week", "date=2026-12-08")
+        page.locator('#view .wv-day[data-day="2026-12-08"] > details[open]').wait_for(timeout=20000)
+        # And a week before it, through the same picker.
+        page.locator(PICKER).click()
+        page.locator(f'{POPUP} .date-pick-week[data-week="2026-11-30"]').click(
+            position={"x": 4, "y": 10}
+        )
+        _wait_hash(page, "date=2026-11-30")
+        page.wait_for_function(
+            "() => document.querySelector('#view .page-head .sub')"
+            ".textContent.includes('30-11-2026')"
+        )
+        assert not errors, errors
+        browser.close()
+
+
+def test_day_in_the_picker_opens_that_day(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 1280)
+        _serve(page)
+        _start(page, base, "day")
+        page.locator(PICKER).click()
+        page.locator(POPUP).wait_for()
+        _clean(page)
+        page.locator(f'{POPUP} [data-day="2026-12-15"]').click()
+        _wait_hash(page, "view=day", "date=2026-12-15")
+        page.wait_for_function(
+            "() => document.querySelector('#view .sched-nav [data-date-pick]')"
+            ".textContent.includes('15-12-2026')"
+        )
+        assert page.locator(POPUP).count() == 0
+        # Another month through the same picker: its day opens, even when it is not today's month.
+        page.locator(PICKER).click()
+        page.locator(f"{POPUP} [data-step='1']").click()
+        page.locator(f'{POPUP} [data-day="2027-01-20"]').click()
+        _wait_hash(page, "view=day", "date=2027-01-20")
+        assert not errors, errors
+        browser.close()
+
+
+def test_month_pick_in_the_month_view_opens_that_month(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 1280)
+        _serve(page)
+        _start(page, base, "month")
+        page.locator(PICKER).click()
+        page.locator(POPUP).wait_for()
+        _clean(page)
+        page.locator(f"{POPUP} [data-step='-1']").click()
+        page.locator(f"{POPUP} [data-pick-go]").click()
+        _wait_hash(page, "view=month", "date=2026-11-01")
+        page.wait_for_function(
+            "() => document.querySelector('#view .sched-nav [data-date-pick]')"
+            ".textContent.startsWith('November 2026')"
+        )
+        assert not errors, errors
+        browser.close()

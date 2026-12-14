@@ -512,7 +512,8 @@ Details: [SOURCES.md](SOURCES.md).
   old `#/day/<date>`) opens here.
   **Jump with the mini calendar**: the month and year in the calendar's header open a small
   calendar with a month and a year choice and the month's grid. In Month view "Go to …" jumps
-  to the chosen month, in Week view a tap on a week row jumps to that week. Escape or a tap
+  to the chosen month, in Week view a tap on a day jumps to that week with the day open (a
+  week row by keyboard opens the week), in Day view a tap on a day opens it. Escape or a tap
   outside closes it.
   **Calendar items** (#424 phase b): every event is a calendar item in the calendar, a bar in
   its kind's colour; a **Note** is quieter (an outlined, dashed bar with a note icon) because
