@@ -320,12 +320,17 @@ def test_morning_run_tools_mail_and_audit(rt, mail):
     assert first["cache_control"] == {"type": "ephemeral"}
     names = [t["name"] for t in first["tools"]]
     assert names == sorted(names)
-    assert {"vibesynergy_today", "vibesynergy_kb_upsert", "vibesynergy_icu_create_event"} <= set(
-        names
-    )
-    assert {"vibesynergy_add_note", "vibesynergy_sql", "vibesynergy_activity_publish"}.isdisjoint(
-        names
-    )
+    # Only the tools of the day's advice (AI cost part B): no knowledge-base writes, no
+    # intervals.icu, no tools of other tasks.
+    assert {"vibesynergy_today", "vibesynergy_kb_get", "vibesynergy_plan_session_set"} <= set(names)
+    assert {
+        "vibesynergy_add_note",
+        "vibesynergy_sql",
+        "vibesynergy_activity_publish",
+        "vibesynergy_kb_upsert",
+        "vibesynergy_icu_create_event",
+        "vibesynergy_threshold_test",
+    }.isdisjoint(names)
     assert "vibesynergy_refresh" not in names
     start = first["messages"][0]["content"]
     assert 'idempotency_key "morning-2026-11-01"' in start and "geen." in start
@@ -794,6 +799,8 @@ def test_insight_is_not_queued_while_off(rt):
 
 
 def test_insight_run_on_activity_published(rt, mail, monkeypatch):
+    # At once here; the once-a-day bundle (AI cost part B) has its own tests.
+    monkeypatch.setitem(rt.settings.coach_runner, "insight_batch", False)
     enable(rt)
     result = publish(rt)
     (queued,) = coach_jobs(rt)
@@ -862,6 +869,7 @@ def test_insight_redo_writes_a_new_entry_and_keeps_the_old(rt, mail, monkeypatch
     entry wins and the earlier one stays in the log untouched."""
     from vibesynergy.query import publication_insight
 
+    monkeypatch.setitem(rt.settings.coach_runner, "insight_batch", False)
     enable(rt)
     publish(rt)
     day = START.date().isoformat()

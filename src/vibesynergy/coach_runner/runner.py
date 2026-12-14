@@ -39,6 +39,7 @@ from vibesynergy.coach_runner import (
     registry,
     report,
     restart,
+    task_tools,
 )
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
@@ -1035,6 +1036,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             guard=replan_guard(),
             run=under,
             offer=caching.offer_scopes("coach"),
+            only=task_tools.only(caching.family(job)),
         )
         replies = []
     else:
@@ -1044,6 +1046,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             guard=kb_guard() if job == "kb" else None,
             run=under,
             offer=caching.offer_scopes("coach"),
+            only=task_tools.only(caching.family(job)),
         )
         replies = coach_replies.unread(rt.engine)
     # The comments on KB changes the run is shown (#236): read once the run went well.

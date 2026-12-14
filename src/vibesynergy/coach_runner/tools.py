@@ -225,10 +225,33 @@ def _shrink_check(text: str, limit: int) -> str:
         slim.append(item)
     data["findings"], data["rules"] = slim, rules
 
+    # The check's other long lists (what was not checked, and the like) give way first, to
+    # a quarter of the limit, longest first, with what was left out counted; the findings are
+    # what the model fixes.
+    others: dict[str, int] = {}
+    lists = sorted(
+        (k for k, v in data.items() if isinstance(v, list) and k != "findings"),
+        key=lambda k: -len(json.dumps(data[k], default=str)),
+    )
+
     def dump() -> str:
+        if others:
+            data["more"] = {**(data.get("more") or {}), **others}
         return json.dumps(env, ensure_ascii=False, separators=(",", ":"))
 
-    out = dump()
+    def shorten(budget: int) -> str:
+        out = dump()
+        for key in lists:
+            items = list(data[key])
+            keep = len(items)
+            while len(out) > limit and keep > 0 and len(json.dumps(data[key])) > budget:
+                keep = min(keep - 1, keep * 3 // 4)
+                data[key] = items[:keep]
+                others[f"{key}_not_shown"] = len(items) - keep
+                out = dump()
+        return out
+
+    out = shorten(limit // 4)
     shown = len(slim)
     while len(out) > limit and shown > 0:
         shown = min(shown - 1, shown * 3 // 4)  # fewer until it fits
@@ -246,6 +269,17 @@ def _shrink_check(text: str, limit: int) -> str:
         ids = {f.get("id") for f in slim[:shown]}
         data["rules"] = {k: v for k, v in rules.items() if k in ids}
         out = dump()
+    # Still too long (a small limit, such as the chat's): the count per check and week
+    # becomes a count per check, and the other lists give way altogether.
+    if len(out) > limit and isinstance(data.get("more"), dict):
+        per_check: dict[str, int] = {}
+        for key, n in (data["more"].get("per_check_and_week") or {}).items():
+            name = key.split(" week ")[0]
+            per_check[name] = per_check.get(name, 0) + n
+        data["more"]["per_check_and_week"] = per_check
+        out = dump()
+    if len(out) > limit:
+        out = shorten(0)
     return out
 
 

@@ -699,8 +699,10 @@ Details: [SOURCES.md](SOURCES.md).
   out when it ends; after a restart the scheduler carries out what was left waiting.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
-  revises the season a few minutes after the last change (one at a time, at most
-  `[coach_runner] replans_per_day` a day): the plan builder rebuilds from the first week that
+  revises the season once a day, at the time of the evening report, with all of the day's
+  changes together (one at a time, at most `[coach_runner] replans_per_day` a day, default
+  one); a new injury or illness, and a change you carried out yourself, are followed a few
+  minutes after the last change: the plan builder rebuilds from the first week that
   changes, then the AI coach fine-tunes within the knowledge base's rules in the same
   revision and answers your comments. Applied at once, with the cause in the entry and the
   notice ("Wedstrijd toegevoegd: Hometown 10K (B)"); a chosen setting that did not fit is
@@ -1530,6 +1532,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
+- **A smaller fixed context per AI run**: each task of your AI coach is shown only the tools
+  it needs (the day's advice, the reviews, tests and thresholds, the plan revision and the
+  knowledge base each have their own list), knowledge-base articles are read when the task
+  needs them rather than loaded every time, and in the chat a long tool result is cut at
+  8,000 characters (`[coach_runner] chat_tool_result_chars`), so each run costs less.
 - **One view per advice** (#138, #147): every advice is named after the day it is for and
   says when and why a version came, in plain words: "Advies voor vandaag – za 21 nov",
   "Bijgewerkt 13:48, na je training" (or na je check-in, nacht binnen, plan gewijzigd,
@@ -1678,7 +1685,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
-  VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same
+  VibeSynergy writes the insights of the day's public workouts together, at the time of the
+  evening review (a workout made public after that time gets its insight at once; the workout
+  page says when it comes); AI apps read the same
   events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: there are no outgoing coach
   links (#182); stored secrets of such links from an older version are deleted, their history stays.
 - **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke.

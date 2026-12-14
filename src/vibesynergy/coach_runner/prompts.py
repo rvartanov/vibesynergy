@@ -47,8 +47,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # change. A test pins the text to this number, so the rules cannot change without a new
 # version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
 # settles plan-check findings itself (#465). 23: every text the athlete reads follows the
-# writing style article (#501).
-RULES_VERSION = 24
+# writing style article (#501). 25: each task sees only its own tools, KB articles on request,
+# the day's insights written together (AI cost part B).
+RULES_VERSION = 25
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -66,7 +67,9 @@ Volg deze stappen in deze volgorde. Sla er geen over.
      incomplete of bad, met reasons, de metingen die niet meetellen en de keuze van
      {name} zelf, override) en measurement: meetgaten in de nacht (zie stap 3);
    - checkin, complaints, pain_today, injuries: wat {name} zelf meldde.
-   Haal met de tools alleen op wat je daarna nog mist.
+   Haal met de tools alleen op wat je daarna nog mist. Je krijgt alleen de tools die deze
+   taak nodig heeft. Kennisbankartikelen zitten niet in de context: zoek wat je nodig hebt
+   met vibesynergy_kb_search en lees het met vibesynergy_kb_get.
 {safety_steps}\
 {write_step}. SCHRIJF precies één vibesynergy_coach_write met:
    - entry_type, idempotency_key en for_date: precies zoals opgegeven. for_date is de dag
@@ -371,6 +374,9 @@ INSIGHT_RULES = """\
    onderdelen in de activity_ids. Schrijf voor elk onderdeel zijn eigen inzicht, over dat
    onderdeel, en voor de houder één overkoepelend inzicht over het geheel: hoe de delen op
    elkaar aansloten (bijv. het lopen na de rit), niet de onderdelen opnieuw.
+   Staan er trainingen van de dag in die niet bij elkaar horen (de inzichten worden één keer
+   per dag samen geschreven), schrijf dan voor elke training zijn eigen inzicht, los van de
+   andere.
 6. Wordt een write geweigerd, lees dan de foutmelding, verbeter precies dat en schrijf
    opnieuw.
 7. Je hebt een vast budget per run. Daarna ben je klaar: antwoord met één korte regel.

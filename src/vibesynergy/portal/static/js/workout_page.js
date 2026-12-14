@@ -133,6 +133,7 @@ function coachCommentsHtml(comments, tz) {
 // Whether the insight is being written (again), in words.
 function rewriteText(r) {
   switch (r?.state) {
+    case "evening": return t("Your AI coach writes the insight this evening, together with your other workouts of today.");
     case "writing": return t("Your AI coach is writing the insight.");
     case "rewriting": return t("Your AI coach is rewriting the insight.");
     case "waiting": return t("Your text changed after this insight. Your AI coach rewrites it in a few minutes.");

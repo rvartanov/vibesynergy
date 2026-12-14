@@ -30,8 +30,10 @@ from vibesynergy.store.schema import audit_log, coach_decision_log, plan_session
 
 @pytest.fixture
 def rt(runtime):
-    """The runner on, and the replan task switched on in config.toml."""
-    settings = replace(runtime.settings, coach_runner={"replan": True})
+    """The runner on, and the replan task switched on in config.toml. The once-a-day batch
+    (AI cost part B) is off here: these tests follow one change at the real clock; its own
+    tests are in test_ai_cost_b.py."""
+    settings = replace(runtime.settings, coach_runner={"replan": True, "replan_batch": False})
     opened = Runtime.open(settings)
     runner_settings.set_api_key(opened, KEY)
     runner_settings.save(opened, {"enabled": True})
