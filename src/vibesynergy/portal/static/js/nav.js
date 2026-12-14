@@ -68,8 +68,6 @@ export const HOMES = [
       // Extra conversations with the AI coach next to the main chat (#382 step 3c).
       tab("chats", N("Conversations"), "coach/chats", []),
       tab("memory", N("Memory"), "coach/memory", []),
-      // The coach's own instructions; the knowledge base has its own section (#331).
-      tab("prompts", N("Coach prompts"), "coach/prompts", ["coach"]),
       tab("log", N("Log"), "coach/log"),
     ],
   },
@@ -141,6 +139,26 @@ export const REDIRECTS = {
   knowledge: (query, args = []) => (args[0] ? `kb/article/${args[0]}${query}` : `kb/changes${query}`),
 };
 
+/**
+ * Where an old address of the AI coach's settings goes (#463), or null: Tasks and the coach
+ * prompts are rows of Settings → AI coach, and Settings → Coaching is its Your AI coach row. A
+ * shared view has no Settings: it keeps the Tasks list and the prompts list. A prompt's own
+ * page (`coach/prompts/<slug>`) stays. `parts` is the path split on "/", `search` the query
+ * string without "?".
+ */
+export function coachSettingsRedirect(parts, search = "", shared = false) {
+  const params = new URLSearchParams(search);
+  const to = (row) => {
+    params.set("open", row);
+    return `coach/settings?${params}`;
+  };
+  if (parts[0] === "settings" && parts[1] === "coach") return to("coach");
+  if (parts[0] !== "coach" || shared) return null;
+  if (parts[1] === "tasks") return to("tasks");
+  if (parts[1] === "prompts" && !parts[2]) return to("advanced");
+  return null;
+}
+
 /** The former Training analysis's address keeps only what Training → Form still offers
  * (sport, load, coaching); its period became the page's range. */
 export function formQuery(query) {
@@ -198,9 +216,8 @@ export function locate(name, args = []) {
     case "coach":
       if (first === "memory") return at("coach", "memory");
       if (first === "chats") return at("coach", "chats");
-      if (first === "prompts") return at("coach", "prompts");
       if (first === "log") return at("coach", "log");
-      if (first === "tasks" || first === "settings") return null; // Settings → AI coach
+      if (first === "tasks" || first === "settings" || first === "prompts") return null; // Settings → AI coach (#463)
       return at("coach", "coach");
     case "kb":
       // Search results and a not yet placed article have no tab of their own.
@@ -426,9 +443,9 @@ export function markCurrent(nav, name, args = [], more = null) {
 }
 
 /** Pages that belong to Settings (the gear): its own tabs, the data pages and the AI coach's
- * settings and tasks. */
+ * one page (#463; its tasks and prompts are rows of it, a prompt's own page is one of its articles). */
 export function settingsRoute(name, args = []) {
-  return ["settings", "sources", "data", "history"].includes(name) || (name === "coach" && ["tasks", "settings"].includes(args[0]));
+  return ["settings", "sources", "data", "history"].includes(name) || (name === "coach" && ["tasks", "settings", "prompts"].includes(args[0]));
 }
 
 // Settings card: move homes and tabs up or down, hide tabs. Saved at once.

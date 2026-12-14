@@ -51,10 +51,11 @@ def test_coach_runner_keyboard_and_axe(runtime):
                 page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
                 saved = "Opgeslagen." if language == "nl" else "Saved."
 
-                # Coach → Settings: paste the key, then switch it on, by keyboard only.
-                page.goto(base + "/#/coach/settings")
+                # Settings → AI coach → Limits and provider: paste the key, then switch it on, by
+                # keyboard only.
+                page.goto(base + "/#/coach/settings?open=limits")
                 page.locator("#coach-runner-key-anthropic").wait_for()
-                assert page.locator("[data-coach-runner] input[name=enabled]").is_disabled()
+                assert page.locator("input[name=enabled]").is_disabled()
                 assert tab_until(
                     page,
                     "() => document.activeElement?.id === 'coach-runner-key-anthropic'",
@@ -72,7 +73,7 @@ def test_coach_runner_keyboard_and_axe(runtime):
                     page, "() => document.activeElement?.name === 'enabled'", steps=150
                 )
                 page.keyboard.press("Space")
-                page.locator("[data-coach-runner] .notice").wait_for()
+                page.locator("[data-body=limits] .notice").first.wait_for()
                 # The "choose a model" notice is there before the switch saves: wait for it.
                 for _ in range(50):
                     if runner_settings.load(runtime).enabled:
@@ -192,7 +193,7 @@ def test_sign_in_card_at_phone_width(runtime):
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.goto(base + "/#/coach/settings")
+            page.goto(base + "/#/coach/settings?open=limits")
             token = "made-up-access-token-never-shown"
             runner_settings.store(runtime).set(
                 "signin_openai",
@@ -206,7 +207,9 @@ def test_sign_in_card_at_phone_width(runtime):
                 },
             )
             page.reload()
-            openai = page.locator("details:has([data-signin-unlink=openai]) > summary")
+            openai = page.locator(
+                "details[name=coach-providers]:has([data-signin-unlink=openai]) > summary"
+            )
             openai.wait_for()
             openai.click()
             assert page.locator("[data-signin-unlink=openai]").is_visible()

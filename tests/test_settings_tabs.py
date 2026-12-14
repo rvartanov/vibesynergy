@@ -31,16 +31,23 @@ TABS = ("sources", "sync", "alerts", "sharing", "account", "system")
 # data source (Garmin, Strava, Withings, intervals.icu, RunSynergy, calendar, files), so it
 # grows with the sources. Sharing holds four cards (coach apps, personal tokens, share links
 # and the log), one row per app, token and link.
-LONG_TABS = ("system", "coach-settings", "sources", "sharing")
-# Old tab addresses keep working; Coaching moved to the Coach page, its notes
-# and what to remember to Coach → Memory.
+LONG_TABS = (
+    "system",
+    "coach-settings",
+    "coach-settings-limits",  # a row of the AI coach page, opened: six providers and the limits
+    "coach-settings-advanced",  # the cache report and every coach prompt
+    "sources",
+    "sharing",
+)
+# Old tab addresses keep working; Coaching moved to Settings → AI coach (#463), its notes
+# and what to remember stay on Coach → Memory.
 NOTES_STATUS = '[data-coach-kind="policy"] [data-status]'
 REDIRECTS = {
     "appearance": "system",  # display moved into System
     "advanced": "system",
     "coach-apps": "sharing",
     "ai": "system",
-    "coach": "coach/memory",
+    "coach": "coach/settings",
 }
 # Settings → You was split up: its sport values are on Training → Zones & thresholds.
 PAGE_REDIRECTS = {"you": "#/zones", "profile": "#/zones"}
@@ -222,6 +229,8 @@ def _visit(browser, base: str, axe: str, findings: list[dict]) -> None:
         pages = [(tab, f"settings/{tab}") for tab in TABS] + [
             ("coach-memory", "coach/memory"),
             ("coach-settings", "coach/settings"),
+            ("coach-settings-limits", "coach/settings?open=limits"),
+            ("coach-settings-advanced", "coach/settings?open=advanced"),
         ]
         for tab, path in pages:
             label = f"{width} {tab}"

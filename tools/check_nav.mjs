@@ -7,7 +7,7 @@ globalThis.localStorage = {
   setItem: (key, value) => store.set(key, String(value)),
 };
 
-const { HOMES, INSIGHT, KNOWLEDGE, REDIRECTS, START_PAGES, formQuery, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
+const { HOMES, INSIGHT, KNOWLEDGE, REDIRECTS, START_PAGES, coachSettingsRedirect, formQuery, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
   await import("../src/vibesynergy/portal/static/js/nav.js");
 
 // Five homes, in the approved order, at most five tabs each.
@@ -17,7 +17,7 @@ assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan", "Progress"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
-assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Coach prompts", "Log"]);
+assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Log"]);
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
 // Every tab id is unique: a hidden-page preference names one.
@@ -49,7 +49,7 @@ assert.equal(spot("sleep"), null); // Sleep is part of Recovery & sleep (#462); 
 assert.equal(REDIRECTS.sleep("?x=1"), "recovery?x=1&chart=sleep");
 assert.equal(spot("coach"), "coach/coach");
 assert.equal(spot("coach", ["report", "7"]), "coach/coach");
-assert.equal(spot("coach", ["prompts"]), "coach/prompts");
+assert.equal(spot("coach", ["prompts"]), null); // the coach prompts are a row of Settings → AI coach (#463)
 assert.deepEqual(KNOWLEDGE.tabs.map((x) => x.href), ["kb/methods", "kb/workouts", "kb/articles", "kb/rules", "kb/sources", "kb/changes"]);
 assert.equal(spot("kb", ["rules"]), "kb/kb-rules");
 assert.equal(spot("kb", ["articles", "x"]), "kb/kb-articles");
@@ -63,13 +63,23 @@ assert.equal(spot("coach", ["tasks"]), null);
 assert.equal(spot("sql"), "insight/sql");
 assert.equal(spot("settings", ["system"]), null);
 assert.equal(spot("inbox"), null);
-assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("settings") && !settingsRoute("coach"));
+assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("coach", ["settings"]) && settingsRoute("coach", ["prompts", "x"]) && settingsRoute("settings") && !settingsRoute("coach"));
 assert.equal(titleFor("planning"), "Calendar");
 assert.equal(titleFor("zones", ["plan"]), "Progress");
 assert.equal(titleFor("zones", ["bests"]), "Performance");
 assert.equal(titleFor("zones", ["form"]), "Form");
 assert.equal(titleFor("kb", ["sources"]), "Sources");
 assert.equal(titleFor("injuries"), "Complaints");
+
+// The AI coach's old settings addresses open its one page, on the row they were (#463).
+assert.equal(coachSettingsRedirect(["coach", "tasks"], ""), "coach/settings?open=tasks");
+assert.equal(coachSettingsRedirect(["coach", "prompts"], "x=1"), "coach/settings?x=1&open=advanced");
+assert.equal(coachSettingsRedirect(["settings", "coach"], ""), "coach/settings?open=coach");
+assert.equal(coachSettingsRedirect(["coach", "prompts", "morning"], ""), null, "a prompt's own page stays");
+assert.equal(coachSettingsRedirect(["coach", "memory"], ""), null, "the free notes stay on Coach as Memory");
+assert.equal(coachSettingsRedirect(["coach", "settings"], ""), null);
+assert.equal(coachSettingsRedirect(["coach", "tasks"], "", true), null, "a shared view keeps the Tasks list");
+assert.equal(coachSettingsRedirect(["coach", "prompts"], "", true), null);
 
 // Old addresses keep working.
 assert.equal(REDIRECTS.plan("?week=2026-11-02"), "planning?week=2026-11-02");

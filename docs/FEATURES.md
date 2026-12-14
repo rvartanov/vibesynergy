@@ -175,7 +175,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
-  Complaints; Coach has Messages, Memory, Coach prompts and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
+  Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -1274,8 +1274,8 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
 - **Archived articles** are hidden; "Show archived" lists them, read-only.
 - **Changes**: what waits for your decision, the changes applied without asking (with Undo
   and comments) and the knowledge base's warnings.
-- Coach → Coach prompts keeps the AI coach's own instructions. The old addresses of the
-  Coach's Working method and Knowledge pages redirect.
+- The AI coach's own instructions (the coach prompts) are under Settings → AI coach → Advanced.
+  The old addresses of the Coach's Working method, Knowledge and Coach prompts pages redirect.
 
 ## The AI coach and AI apps
 
@@ -1470,9 +1470,27 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   30 days with its number of runs. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
-  the days it was skipped. Settings → AI coach → Settings keeps what is not one task: the
-  switch, the monthly limit, the contact window, your name, the AI providers, this month's
-  use and the cache report. A shared view still shows the plain list of tasks.
+  the days it was skipped. A task that is planned and not built yet says what happens in its
+  place; a reply you write makes a new version of the daily advice, which reads it. Settings →
+  AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
+  contact window, your name, the AI providers and this month's use; the cache report is under
+  Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
+- **Settings → AI coach, one page** (#463): a box "Set up my coach" on top, then four closed
+  rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
+  explanation detail, advice language), **Tasks** (how many are on and this month's cost),
+  **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
+  (the cache and the coach prompts). Say in a sentence how you want your AI coach ("short
+  and friendly, in English, no month report") and it shows what would change, line by line
+  (old to new, with the change in monthly cost for tasks switched on or off); one tap
+  applies it. Each changed line carries the mark "Filled in by your AI coach" and its own
+  Undo, and the change is logged. The provider, keys, monthly limit, contact window and the
+  injury check are never set from a sentence: they stay manual (the limit and the contact
+  window with their own Save). Without a working AI coach every field is a plain control
+  and the box is greyed with the reason and a link to Limits and provider. The free notes
+  your AI coach reads stay on Coach → Memory. The old addresses of the Coach's Settings, Tasks
+  and Coach prompts pages and of the former Coaching settings open the page on their row. API: `POST /coach/setup`
+  (the proposal; one model call counted as a coach run), `POST /coach/setup/apply` (the lines
+  you accepted, or their undo).
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled
@@ -1604,10 +1622,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   are two choices next to it, "feedback style" is absorbed into the profile and "detail" stays.
   The AI coach reads the profile in every run after the fixed prompt, whose safety knowledge
   and wording rules always come first. API: `GET /coach/profiles`, `POST /coach/policy`,
-  `PUT /coach/profile/custom`. On Coach → Memory a card "Your AI coach" shows the chosen
+  `PUT /coach/profile/custom`. Under Settings → AI coach → Your AI coach a card shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
-- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Memory, Coach prompts and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Conversations, Memory (your notes and what to remember) and Log; the AI coach's settings, tasks and prompts are one page, Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A

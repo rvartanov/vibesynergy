@@ -57,8 +57,8 @@ def _open(playwright, base, chrome, init=()):
     for script in init:
         context.add_init_script(script)
     page = context.new_page()
-    page.goto(base + "/#/coach/settings")
-    page.locator("details:has([data-signin-start=openai]) > summary").click()
+    page.goto(base + "/#/coach/settings?open=limits")
+    page.locator("details[name=coach-providers]:has([data-signin-start=openai]) > summary").click()
     return browser, page
 
 

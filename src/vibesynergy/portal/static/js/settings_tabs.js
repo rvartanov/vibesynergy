@@ -1,6 +1,5 @@
-// Settings' tabs (#/settings/<theme>), shared by the Settings page and the AI coach's settings
-// and tasks, which open from Settings → AI coach (#247) while they still live at
-// #/coach/settings and #/coach/tasks.
+// Settings' tabs (#/settings/<theme>), shared by the Settings page and the AI coach's one
+// settings page, which opens from Settings → AI coach (#247, #463) at #/coach/settings.
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -21,14 +20,10 @@ export function settingsTabsHtml(current) {
     .join("")}</nav>`;
 }
 
-/** Settings → AI coach: the head, Settings' tabs and the two pages, Settings and Tasks. */
-export function aiCoachHeadHtml(current) {
-  const pages = [["settings", t("Settings")], ["tasks", t("Tasks")]];
+/** Settings → AI coach: the head and Settings' tabs; the page itself is one (#463). */
+export function aiCoachHeadHtml() {
   return `<div class="page-head settings-head"><div><p class="settings-caption">${esc(t("Settings"))}</p><h1>${esc(t(AI_COACH[1]))}</h1></div></div>
-    ${settingsTabsHtml("coach")}
-    <nav class="tabs settings-subnav" aria-label="${esc(t(AI_COACH[1]))}">${pages
-      .map(([id, label]) => `<a href="#/coach/${id}"${id === current ? ' aria-current="page"' : ""}>${esc(label)}</a>`)
-      .join("")}</nav>`;
+    ${settingsTabsHtml("coach")}`;
 }
 
 export const aiCoachTitle = () => t(AI_COACH[1]);
