@@ -1,5 +1,5 @@
 // Coach → Memory: the free notes the AI coach reads, and what to remember (#463). Profile,
-// style, detail and language are settings: they live on Settings → AI coach → Your coach.
+// style, detail and language are settings: they live on Settings → AI coach → Your AI coach.
 // Everything saves as you edit; the change log keeps every version.
 // The plan, its rules and race priorities live in the knowledge base, intervals.icu and
 // the start page calendar, so they are not repeated here.
@@ -66,7 +66,7 @@ function draw(el, stale, data) {
   el.innerHTML = `
     <section class="card" data-coach-kind="policy" aria-labelledby="coach-style">
       <h2 id="coach-style">${t("Notes for your AI coach")}</h2>
-      <p class="sub">${t("Your AI coach reads this before giving advice. Profile, style and language are under Settings, AI coach.")} <a href="#/coach/settings?open=coach">${t("Open Your coach")}</a></p>
+      <p class="sub">${t("Your AI coach reads this before giving advice. Profile, style and language are under Settings, AI coach.")} <a href="#/coach/settings?open=coach">${t("Open Your AI coach")}</a></p>
       <div class="settings-field settings-wide"><label for="coach-instructions">${t("Your notes")}</label>
         <textarea class="btn" id="coach-instructions" name="instructions" maxlength="2000" rows="4" aria-describedby="coach-notes-hint">${esc(p.instructions || "")}</textarea>
         <p class="sub" id="coach-notes-hint">${t("Your AI coach can read this. Only you can change it.")}</p></div>

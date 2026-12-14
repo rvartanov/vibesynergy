@@ -1,6 +1,6 @@
 // Settings → AI coach (#463): one page for the coach's settings, defaults out of sight.
 // A sentence box on top ("Set up my coach"), then four closed rows with a one-line summary
-// each: Your coach (profile, style, detail, language), Tasks, Limits and provider, Advanced
+// each: Your AI coach (profile, style, detail, language), Tasks, Limits and provider, Advanced
 // (the cache and the coach prompts).
 //
 // The sentence goes to the AI coach as one model call (counted as a coach run) and comes back
@@ -19,7 +19,7 @@ import { esc, number } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const ROWS = [
-  ["coach", N("Your coach")],
+  ["coach", N("Your AI coach")],
   ["tasks", N("Tasks")],
   ["limits", N("Limits and provider")],
   ["advanced", N("Advanced")],
@@ -126,7 +126,7 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
     .then((module) => module.fillPrompts(advanced.querySelector("[data-prompts]"), { stale }))
     .catch((error) => failed(advanced.querySelector("[data-prompts]"), error));
 
-  const marked = new Set(); // lines the AI coach changed, marked in Your coach
+  const marked = new Set(); // lines the AI coach changed, marked in Your AI coach
   const drawCoach = () => yourCoach(body("coach"), stale, state, marked, () => {
     updateSummaries();
   });
@@ -145,7 +145,7 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
   setupBox(el, stale, state, { marked, drawCoach, updateSummaries });
 }
 
-// Your coach: profile (with humour and strictness), detail and language. A choice saves at once.
+// Your AI coach: profile (with humour and strictness), detail and language. A choice saves at once.
 function yourCoach(host, stale, state, marked, changed) {
   const p = state.policy;
   const mark = (key) => (marked.has(key) ? ` ${aiMark()}` : "");
@@ -218,7 +218,7 @@ function setupBox(el, stale, state, { marked, drawCoach, updateSummaries }) {
     <p class="sub" role="status" aria-live="polite" data-diff-status></p>`;
 
   const refreshOthers = async () => {
-    // The rows read from the server again: policy for Your coach, the runner for Tasks.
+    // The rows read from the server again: policy for Your AI coach, the runner for Tasks.
     const [{ data: coach }, { data: profiles }, { data: runner }] = await Promise.all([get("coach"), get("coach/profiles", { lang: document.documentElement.lang === "en" ? "en" : "nl" }), get("coach-runner")]);
     state.policy = { ...coach.catalogue.policy_defaults, ...(coach.policy.active?.payload || {}) };
     state.profiles = profiles.profiles;

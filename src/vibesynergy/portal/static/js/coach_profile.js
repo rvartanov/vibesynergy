@@ -1,4 +1,4 @@
-// Settings → AI coach → Your coach: the AI coach's profile (#468). A card with the chosen profile, Change (the
+// Settings → AI coach → Your AI coach: the AI coach's profile (#468). A card with the chosen profile, Change (the
 // ready-made profiles; choosing saves at once) and Customise (the text with an explicit Save,
 // humour and strictness that save at once, and Reset to the ready-made text).
 import { get, post, put } from "./api.js";

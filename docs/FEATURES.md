@@ -1476,7 +1476,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
 - **Settings → AI coach, one page** (#463): a box "Set up my coach" on top, then four closed
-  rows with a one-line summary each: **Your coach** (profile with humour and strictness,
+  rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
   explanation detail, advice language), **Tasks** (how many are on and this month's cost),
   **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
   (the cache and the coach prompts). Say in a sentence how you want your AI coach ("short
@@ -1622,7 +1622,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   are two choices next to it, "feedback style" is absorbed into the profile and "detail" stays.
   The AI coach reads the profile in every run after the fixed prompt, whose safety knowledge
   and wording rules always come first. API: `GET /coach/profiles`, `POST /coach/policy`,
-  `PUT /coach/profile/custom`. Under Settings → AI coach → Your coach a card shows the chosen
+  `PUT /coach/profile/custom`. Under Settings → AI coach → Your AI coach a card shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
 - **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Conversations, Memory (your notes and what to remember) and Log; the AI coach's settings, tasks and prompts are one page, Settings → AI coach. A plan

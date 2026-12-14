@@ -1,4 +1,4 @@
-"""Settings → AI coach → Your coach: the profile card (#468, #463) in a real browser, at
+"""Settings → AI coach → Your AI coach: the profile card (#468, #463) in a real browser, at
 desktop and phone width: choose a profile, customise it with an explicit Save, reset, by
 keyboard; axe clean, nothing wider than the screen. Synthetic data only."""
 

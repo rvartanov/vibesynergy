@@ -141,7 +141,7 @@ export const REDIRECTS = {
 
 /**
  * Where an old address of the AI coach's settings goes (#463), or null: Tasks and the coach
- * prompts are rows of Settings → AI coach, and Settings → Coaching is its Your coach row. A
+ * prompts are rows of Settings → AI coach, and Settings → Coaching is its Your AI coach row. A
  * shared view has no Settings: it keeps the Tasks list and the prompts list. A prompt's own
  * page (`coach/prompts/<slug>`) stays. `parts` is the path split on "/", `search` the query
  * string without "?".

@@ -5428,9 +5428,9 @@
  "{cost} of {cap} used": "{cost} van {cap} gebruikt",
  "Not set up · {used}": "Niet ingesteld · {used}",
  "Your AI coach reads this before giving advice. Profile, style and language are under Settings, AI coach.": "Je AI-coach leest dit voor elk advies. Profiel, stijl en taal staan onder Instellingen, AI-coach.",
- "Open Your coach": "Open Jouw coach",
+ "Open Your AI coach": "Open Jouw AI-coach",
  "Your notes": "Je notities",
- "Your coach": "Jouw coach",
+ "Your AI coach": "Jouw AI-coach",
  "Limits and provider": "Limieten en aanbieder",
  "Advanced": "Geavanceerd",
  "No AI coach is set up yet, so there is nothing to ask.": "Er is nog geen AI-coach ingesteld, dus er valt niets te vragen.",
@@ -5456,6 +5456,6 @@
  "Couldn't undo. Check your connection and try again.": "Ongedaan maken lukte niet. Controleer je verbinding en probeer opnieuw.",
  "Change your notes under Memory": "Wijzig je notities onder Geheugen",
  "Change style and language under Settings": "Wijzig stijl en taal onder Instellingen",
- "Settings → AI coach is one page. Say in a sentence how you want your AI coach and it shows what would change, with the cost; one tap applies it, and each change has its own Undo. Your coach, Tasks, Limits and provider and Advanced are closed rows with a one-line summary. Your notes stay under Coach → Memory.": "Instellingen → AI-coach is nu één pagina. Zeg in een zin hoe je je AI-coach wilt en je ziet wat er zou veranderen, met de kosten; één tik past het toe en elke wijziging heeft een eigen Ongedaan maken. Jouw coach, Taken, Limieten en aanbieder en Geavanceerd zijn gesloten rijen met een samenvatting van één regel. Je notities blijven onder Coach → Geheugen.",
+ "Settings → AI coach is one page. Say in a sentence how you want your AI coach and it shows what would change, with the cost; one tap applies it, and each change has its own Undo. Your AI coach, Tasks, Limits and provider and Advanced are closed rows with a one-line summary. Your notes stay under Coach → Memory.": "Instellingen → AI-coach is nu één pagina. Zeg in een zin hoe je je AI-coach wilt en je ziet wat er zou veranderen, met de kosten; één tik past het toe en elke wijziging heeft een eigen Ongedaan maken. Jouw AI-coach, Taken, Limieten en aanbieder en Geavanceerd zijn gesloten rijen met een samenvatting van één regel. Je notities blijven onder Coach → Geheugen.",
  "choose a model": "kies een model"
 }
