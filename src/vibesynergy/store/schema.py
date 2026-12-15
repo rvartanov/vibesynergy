@@ -1829,6 +1829,13 @@ media_item = Table(
     Column("kind", String, nullable=False, server_default="photo"),
     Column("duration_s", Float),
     Column("stream_sha256", String),
+    # Who sees it (#624): private (you, and an MCP agent with the media.read right), share
+    # (also share links) or public_candidate (also share links; may later be offered for
+    # publishing). ``public_id``: the stable opaque ``med_`` alias that share links and MCP
+    # show; the row's own ``id`` keeps working.
+    Column("visibility", String, nullable=False, server_default="private"),
+    Column("public_id", String),
+    Index("ux_media_item_public_id", "public_id", unique=True),
 )
 
 # A photo taken in from Strava or Garmin, by the platform's photo id: fetched once, and never
@@ -1856,6 +1863,35 @@ media_change = Table(
     Column("source", String, nullable=False),
     Column("author", String),
     Column("at", UTCDateTime, nullable=False),
+    # A caption or visibility change: ``{"caption": {"from": .., "to": ..}, ...}`` (undo).
+    Column("detail", JSON),
+)
+
+# An upload in progress (#624; used by the upload transfer, media PR 3): declared up front
+# (size and SHA-256), filled by offset, finished when both match. ``token_hash``: SHA-256 of
+# the one-time address, which is never stored. ``state``: open, complete, cancelled, expired.
+media_transfer = Table(
+    "media_transfer",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("token_hash", String, nullable=False),
+    Column("group_id", String, nullable=False),
+    Column("media_id", String),  # set when finished
+    Column("extension", String),
+    Column("content_type", String),
+    Column("size", Integer, nullable=False),
+    Column("sha256", String, nullable=False),
+    Column("offset", Integer, nullable=False, server_default="0"),
+    Column("caption", String),
+    Column("visibility", String, nullable=False, server_default="private"),
+    Column("strip_location", Boolean, nullable=False, server_default=text("1")),
+    Column("client", String),
+    Column("state", String, nullable=False, server_default="open"),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+    Index("ux_media_transfer_token_hash", "token_hash", unique=True),
+    Index("ix_media_transfer_group_id", "group_id"),
 )
 
 # Which Strava and Garmin copies were looked at for photos, with the stored version of the

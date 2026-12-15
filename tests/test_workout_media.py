@@ -393,16 +393,19 @@ def test_a_share_link_shows_the_photos_but_cannot_change_them(runtime):
     rt = Runtime.open(replace(runtime.settings, server={"public_url": f"https://{host}"}))
     try:
         run = _act(rt, "1")
-        shown = workout_media.add(rt.engine, rt.raw.blobs, run, picture(1))["media"]
-        hidden = workout_media.add(rt.engine, rt.raw.blobs, run, picture(2))["media"]
+        add = workout_media.add
+        shown = add(rt.engine, rt.raw.blobs, run, picture(1), visibility="share")["media"]
+        hidden = add(rt.engine, rt.raw.blobs, run, picture(2), visibility="share")["media"]
         workout_media.remove(rt.engine, run, hidden)
         code, _ = share.create(rt.engine, "Coach Anna", ["activities"], can_write=True)
         client = TestClient(create_app(rt, with_mcp=False), base_url=f"https://{host}")
         base = f"/vibesynergy/share/{code}/api"
         data = client.get(f"{base}/activity-media", params={"id": run}).json()["data"]
-        assert [p["id"] for p in data["photos"]] == [shown]
+        alias = workout_media.photos(rt.engine, run)["photos"][0]["public_id"]
+        assert [p["id"] for p in data["photos"]] == [alias]  # a share link sees the alias only
         assert "removed" not in data and "history" not in data and "from" not in data
         assert client.get(f"{base}/activity-media/photo/{shown}").status_code == 200
+        assert client.get(f"{base}/activity-media/photo/{alias}").status_code == 200
         assert client.get(f"{base}/activity-media/photo/{hidden}").status_code == 404
         write = {"x-vibesynergy": "portal", "origin": f"https://{host}"}
         body = {"id": run, "media": shown}

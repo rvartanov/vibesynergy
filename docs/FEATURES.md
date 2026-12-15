@@ -338,6 +338,12 @@ Details: [SOURCES.md](SOURCES.md).
   only removes it here (it stays on Strava and Garmin, nothing is deleted there) and can be
   put back from the workout's photo history. Shown on the workout page and on share links
   with Activities, always without the camera's location data; a removed photo never.
+  *Edit* on a photo or video sets its caption (the photo's text for screen readers) and who
+  sees it, with an explicit *Save* and an *Undo*; both are in the photo history. *Only you*
+  (the start for a new photo or video) keeps it off share links and out of the activity
+  feed on a share link; *On share links* shows it there. Photos and videos that existed
+  before visibility did are on share links. A share link names photos by an opaque id; the
+  older ids keep working for you.
 - **Videos of a workout** (#114): MP4 and MOV (up to 500 MB), added on the workout page or
   taken in from Strava (also a streamed video) and the Strava archive, each video once (by
   its bytes and by Strava's id). Kept as they came; played from a copy without the file's
@@ -351,6 +357,9 @@ Details: [SOURCES.md](SOURCES.md).
   without the camera's metadata and so without the place, never the original. The
   permission is off for every existing app and token until you add it (the consent page
   and Settings → Sharing list it); each call and each use of an address is in the audit log.
+  An app with the permission sees every photo and video that is not removed, also the ones
+  set to *Only you*, and each item says which visibility it has; the permission is your own
+  grant to look. Items are named by their opaque `med_` id.
 - **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins. They
   are chips you tap (1-10 and Strong to Weak), not selects. When neither you nor the watch gave
   a value, a chip is suggested from the time in each heart-rate zone, the length of the session

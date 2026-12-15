@@ -1338,11 +1338,16 @@ to apps). The scope is opt-in (see section 6 and the implementation status); a t
 it is refused with "This app isn't allowed to see your photos and videos." No tool here
 carries file bytes.
 - `vibesynergy_media_list(activity_id)`: the activity's visible items, oldest first. Each has
-  `id`, `activity_id`, `kind` (`photo` | `video`), `caption`, `width`, `height`, `duration_s`
+  `id` (the opaque `med_` id; the item's older id is accepted wherever an id is asked),
+  `activity_id`, `visibility` (`private` | `share` | `public_candidate`), `kind` (`photo` |
+  `video`), `caption`, `width`, `height`, `duration_s`
   (video), `mime`, `size_bytes` and `checksum_sha256` (of the original file as it came in),
   `origin` (`source`: where it was first seen: `vs`, `strava` or `garmin`; `also_from`: other
   places with the same one), `created` and `taken_at`, and `download.sizes`. An item the
-  athlete hid is left out.
+  athlete hid is left out. Visibility does not hide an item from this scope: `media.read` is
+  the athlete's own grant to look, so private items are listed and can be downloaded; share
+  links, which are for other people, never show or serve a private item. Only
+  `share` and `public_candidate` items are on a share link.
 - `vibesynergy_media_show(media_id)`: the same fields for one item.
 - `vibesynergy_media_download_link(media_id, size?)`: `size` is `display` (default for a photo)
   or `thumb`, and for a video `video` (default, the playable MP4) as well. Returns `url`,

@@ -1210,6 +1210,9 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .workout-media .wm-grid a { display: block; border-radius: 8px; overflow: hidden; }
 .workout-media .wm-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--grid); border-radius: 8px; }
 .workout-media .wm-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.workout-media .wm-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.workout-media .wm-grid li.wm-editing { grid-column: 1 / -1; }
+.workout-media .wm-edit { display: flex; flex-direction: column; gap: var(--space-2); }
 .workout-media .wm-removed img { opacity: 0.6; }
 .workout-media .wm-grid video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--grid); border-radius: 8px; }
 .workout-media .wt-versions { list-style: none; margin: var(--space-2) 0 0; padding: 0; }

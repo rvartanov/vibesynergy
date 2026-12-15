@@ -146,8 +146,10 @@ def test_list_and_show_give_what_the_store_has(rt):
     listed = _data(
         _call(rt, frozenset({"media.read"}), "vibesynergy_media_list", {"activity_id": run})
     )
-    assert [m["id"] for m in listed["media"]] == [media_id]  # the hidden one is left out
     item = listed["media"][0]
+    assert [m["id"] for m in listed["media"]] == [item["id"]]  # the hidden one is left out
+    assert item["id"].startswith("med_") and item["id"] != media_id  # the opaque alias
+    assert item["visibility"] == "private"
     assert item["kind"] == "photo" and item["caption"] is None
     assert item["activity_id"] == listed["activity_id"]
     assert (item["width"], item["height"]) == (480, 640)  # turned upright
@@ -159,7 +161,11 @@ def test_list_and_show_give_what_the_store_has(rt):
     shown = _data(
         _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": media_id})
     )
-    assert shown == item
+    assert shown == item  # the older id is accepted too
+    by_alias = _data(
+        _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": item["id"]})
+    )
+    assert by_alias == item
     gone = _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": hidden})
     assert gone.is_error and "no photo or video" in gone.content[0].text
 

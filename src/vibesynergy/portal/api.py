@@ -89,6 +89,25 @@ class WorkoutMediaChange(BaseModel):
     media: str = Field(min_length=3, max_length=100)
 
 
+class WorkoutMediaEdit(BaseModel):
+    """Save the caption and/or visibility of one photo or video (#624). A field left out is
+    not changed; ``caption`` "" clears it."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=3, max_length=200)
+    media: str = Field(min_length=3, max_length=100)
+    caption: str | None = Field(default=None, max_length=500)
+    visibility: Literal["private", "share", "public_candidate"] | None = None
+
+
+class WorkoutMediaUndo(BaseModel):
+    """Take back one caption or visibility change (the id in the item's history)."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=3, max_length=200)
+    change: int = Field(ge=1)
+
+
 class WorkoutGearRequest(BaseModel):
     """The gear card on the workout page (#114): ``main`` a gear ref, "none" (no main item)
     or null (Strava's or the sport's default); ``extras`` gear of your own."""

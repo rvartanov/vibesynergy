@@ -11,7 +11,9 @@ import { esc, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const SOURCE = { vs: "VibeSynergy", strava: "Strava", garmin: "Garmin" };
-const ACTION = { added: N("Added"), merged: N("Also came in"), removed: N("Removed"), restored: N("Put back") };
+const ACTION = { added: N("Added"), merged: N("Also came in"), removed: N("Removed"), restored: N("Put back"), edited: N("Changed"), undone: N("Change undone") };
+// Who sees an item. A new one is private; share links show only "share" and the later "public_candidate".
+const VISIBILITY = { private: N("Only you"), share: N("On share links"), public_candidate: N("Offered for publishing") };
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov";
 const VIDEO_FILE = /\.(mp4|mov|m4v)$/i;
 
@@ -54,16 +56,37 @@ function placeText(p) {
   return from ? t("From {places}", { places: from }) : "";
 }
 
-function gridHtml(photos, shared) {
+// The edit form of one item: caption and visibility, saved only by the Save button.
+function editHtml(p, n, draft) {
+  const caption = draft?.caption ?? p.caption ?? "";
+  const visibility = draft?.visibility ?? p.visibility;
+  const choices = ["private", "share", ...(p.visibility === "public_candidate" ? ["public_candidate"] : [])];
+  const options = choices.map((v) => `<option value="${esc(v)}"${v === visibility ? " selected" : ""}>${esc(t(VISIBILITY[v]))}</option>`).join("");
+  return `<form class="wm-edit" data-wm-form="${esc(p.id)}">
+    <div class="field"><label for="wm-caption-${n}">${esc(t("Caption"))}</label>
+      <input class="btn" id="wm-caption-${n}" name="caption" type="text" maxlength="500" value="${esc(caption)}" data-wm-caption></div>
+    <div class="field"><label for="wm-visibility-${n}">${esc(t("Who can see this"))}</label>
+      <select class="btn" id="wm-visibility-${n}" name="visibility" data-wm-visibility aria-describedby="wm-visibility-help-${n}">${options}</select>
+      <p class="sub field-help" id="wm-visibility-help-${n}">${esc(t("Share links show only what is set to share links. An AI app you allowed to see photos can see everything that is not removed."))}</p></div>
+    <div class="ql-actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
+      <button class="btn" type="button" data-wm-cancel>${esc(t("Cancel"))}</button></div></form>`;
+}
+
+function gridHtml(photos, shared, editing, drafts) {
   const total = photos.length;
   const items = photos.map((p, i) => {
     const alt = altText(p, i + 1, total);
     const video = p.kind === "video";
     const from = [video && p.duration_s ? clock(p.duration_s) : "", placeText(p)].filter(Boolean).join(" · ");
     const label = video ? t("Remove video {n}", { n: i + 1 }) : t("Remove photo {n}", { n: i + 1 });
+    const editLabel = video ? t("Edit video {n}", { n: i + 1 }) : t("Edit photo {n}", { n: i + 1 });
     const remove = shared ? "" : `<button class="btn wm-remove" type="button" data-wm-remove="${esc(p.id)}" aria-label="${esc(label)}">${esc(t("Remove"))}</button>`;
-    return `<li>${itemHtml(p, alt)}
-      ${from || remove ? `<div class="wm-meta">${from ? `<span class="sub">${esc(from)}</span>` : ""}${remove}</div>` : ""}</li>`;
+    const edit = shared ? "" : `<button class="btn" type="button" data-wm-edit="${esc(p.id)}" aria-label="${esc(editLabel)}" aria-expanded="${editing === p.id}">${esc(t("Edit"))}</button>`;
+    const who = shared ? "" : t(VISIBILITY[p.visibility] || p.visibility);
+    const info = [from, who].filter(Boolean).join(" · ");
+    return `<li${editing === p.id ? ' class="wm-editing"' : ""}>${itemHtml(p, alt)}
+      ${info || remove ? `<div class="wm-meta">${info ? `<span class="sub">${esc(info)}</span>` : ""}<span class="wm-buttons">${edit}${remove}</span></div>` : ""}
+      ${editing === p.id ? editHtml(p, i + 1, drafts[p.id]) : ""}</li>`;
   }).join("");
   return `<ul class="wm-grid" role="list">${items}</ul>`;
 }
@@ -93,9 +116,9 @@ function historyHtml(d, tz) {
     <ol class="wt-versions">${changes}</ol></details>`;
 }
 
-export function mediaHtml(d, { shared, tz }) {
+export function mediaHtml(d, { shared, tz, editing = null, drafts = {} }) {
   const photos = d.photos || [];
-  const grid = photos.length ? gridHtml(photos, shared) : shared ? "" : `<p class="sub">${esc(t("No photos or videos yet."))}</p>`;
+  const grid = photos.length ? gridHtml(photos, shared, editing, drafts) : shared ? "" : `<p class="sub">${esc(t("No photos or videos yet."))}</p>`;
   if (shared) return `<h2 id="wm-title">${t("Photos and videos")}</h2>${grid}`;
   return `<h2 id="wm-title">${t("Photos and videos")}</h2>
     <div data-wm-photos tabindex="-1">${grid}</div>
@@ -142,9 +165,13 @@ export async function workoutMedia(el, id, { stale, tz, shared = false }) {
   if (stale() || !el.isConnected) return;
   if (shared && !(data.photos || []).length) return;
 
-  const draw = (message, focus, error = false) => {
+  // The item whose edit form is open, and what was typed in it so far (kept across a redraw).
+  let editing = null;
+  const drafts = {};
+
+  const draw = (message, focus, error = false, undo = null) => {
     const open = el.querySelector("[data-wm-history]")?.open;
-    el.innerHTML = mediaHtml(data, { shared, tz });
+    el.innerHTML = mediaHtml(data, { shared, tz, editing, drafts });
     el.hidden = false;
     if (shared) return;
     if (open) el.querySelector("[data-wm-history]").open = true;
@@ -152,6 +179,15 @@ export async function workoutMedia(el, id, { stale, tz, shared = false }) {
     const status = el.querySelector("[data-wm-status]");
     if (message) status.textContent = message;
     status.classList.toggle("error-text", error);
+    if (undo) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.dataset.wmUndo = String(undo);
+      button.textContent = t("Undo");
+      status.append(" ", button);
+      button.addEventListener("click", () => undoChange(undo));
+    }
     if (focus) (el.querySelector(focus) || el.querySelector("[data-wm-photos]"))?.focus();
   };
 
@@ -174,7 +210,71 @@ export async function workoutMedia(el, id, { stale, tz, shared = false }) {
     }
   };
 
+  const save = async (form) => {
+    const media = form.dataset.wmForm;
+    busy();
+    try {
+      const reply = await post("activity-media/edit", {
+        id,
+        media,
+        caption: form.querySelector("[data-wm-caption]").value,
+        visibility: form.querySelector("[data-wm-visibility]").value,
+      });
+      if (stale() || !el.isConnected) return;
+      const { change, ...rest } = reply.data;
+      data = { ...data, ...rest };
+      editing = null;
+      delete drafts[media];
+      draw(change ? t("Saved.") : t("Nothing was changed."), `[data-wm-edit="${CSS.escape(media)}"]`, false, change);
+    } catch (error) {
+      const status = el.querySelector("[data-wm-status]");
+      status.classList.add("error-text");
+      status.textContent = t("Not saved: {error}", { error: error.message });
+    }
+  };
+
+  const undoChange = async (change) => {
+    busy();
+    try {
+      const reply = await post("activity-media/undo", { id, change });
+      if (stale() || !el.isConnected) return;
+      const { change: _none, ...rest } = reply.data;
+      data = { ...data, ...rest };
+      draw(t("Change undone."), "[data-wm-photos]");
+    } catch (error) {
+      const status = el.querySelector("[data-wm-status]");
+      status.classList.add("error-text");
+      status.textContent = t("Not undone: {error}", { error: error.message });
+    }
+  };
+
   const bind = () => {
+    for (const button of el.querySelectorAll("[data-wm-edit]")) {
+      button.addEventListener("click", () => {
+        editing = editing === button.dataset.wmEdit ? null : button.dataset.wmEdit;
+        draw(null, editing ? "[data-wm-caption]" : `[data-wm-edit="${CSS.escape(button.dataset.wmEdit)}"]`);
+      });
+    }
+    for (const form of el.querySelectorAll("[data-wm-form]")) {
+      const remember = () => {
+        drafts[form.dataset.wmForm] = {
+          caption: form.querySelector("[data-wm-caption]").value,
+          visibility: form.querySelector("[data-wm-visibility]").value,
+        };
+      };
+      form.addEventListener("input", remember);
+      form.addEventListener("change", remember);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        save(form);
+      });
+      form.querySelector("[data-wm-cancel]").addEventListener("click", () => {
+        const media = form.dataset.wmForm;
+        editing = null;
+        delete drafts[media];
+        draw(null, `[data-wm-edit="${CSS.escape(media)}"]`);
+      });
+    }
     const input = el.querySelector("[data-wm-file]");
     el.querySelector("[data-wm-add]")?.addEventListener("click", () => input.click());
     input?.addEventListener("change", async () => {

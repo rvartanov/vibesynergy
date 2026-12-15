@@ -10,6 +10,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select
 
+from vibesynergy.query.workout_media import SHARE_VISIBILITIES
 from vibesynergy.store.schema import activity_link, activity_unified, media_item
 
 # Photos per card; the card says how many more there are.
@@ -17,10 +18,12 @@ PER_CARD = 3
 
 
 def photos_for(
-    engine: Engine, group_ids: list[str], *, per: int = PER_CARD
+    engine: Engine, group_ids: list[str], *, per: int = PER_CARD, shared: bool = False
 ) -> dict[str, dict[str, Any]]:
     """Per group id: ``{"count": n, "photos": [{id, width, height}]}`` (the first ``per``
-    photos, oldest first). Videos count, and show by their poster; removed media do not."""
+    photos, oldest first). Videos count, and show by their poster; removed media do not. On a
+    share link (``shared``) private items do not either, and an item is named by its opaque
+    ``med_`` alias."""
     groups = [g for g in dict.fromkeys(group_ids) if g]
     if not groups:
         return {}
@@ -34,12 +37,23 @@ def photos_for(
             owner.setdefault(f"{source}:{source_id}", group)
         order = func.coalesce(media_item.c.taken_at, media_item.c.added_at)
         rows = conn.execute(
-            select(media_item.c.id, media_item.c.group_id, media_item.c.width, media_item.c.height)
+            select(
+                media_item.c.id,
+                media_item.c.group_id,
+                media_item.c.width,
+                media_item.c.height,
+                media_item.c.public_id,
+                media_item.c.visibility,
+            )
             .where(media_item.c.group_id.in_(list(owner)), media_item.c.removed_at.is_(None))
             .order_by(order, media_item.c.added_at, media_item.c.id)
         ).all()
     out: dict[str, dict[str, Any]] = {}
-    for media_id, key, width, height in rows:
+    for media_id, key, width, height, public_id, visibility in rows:
+        if shared and visibility not in SHARE_VISIBILITIES:
+            continue
+        if shared and public_id:
+            media_id = public_id
         entry = out.setdefault(owner[key], {"count": 0, "photos": []})
         entry["count"] += 1
         if len(entry["photos"]) < per:

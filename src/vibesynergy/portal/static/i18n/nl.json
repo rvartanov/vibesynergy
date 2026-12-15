@@ -5460,5 +5460,16 @@
  "e.g. Slept badly, legs heavy after the long run": "bijv. Slecht geslapen, zware benen na de lange duurloop",
  "Add a tag": "Een label toevoegen",
  "No notes or check-ins in this period yet.": "Nog geen notities of check-ins in deze periode.",
- "Today → Diary starts with one box: say what happened, and your AI coach fills in the tags on a card to check and save, with Undo for the tags. The page shows your notes and check-ins; the workouts are behind \"Show workouts\", and searching is under More → Search.": "Vandaag → Dagboek begint met één vak: zeg wat er gebeurd is en je AI-coach vult de labels in op een kaart die je controleert en bewaart, met Ongedaan maken voor de labels. De pagina toont je notities en check-ins; de trainingen staan achter ‘Toon trainingen’ en zoeken kan onder Meer → Zoeken."
+ "Today → Diary starts with one box: say what happened, and your AI coach fills in the tags on a card to check and save, with Undo for the tags. The page shows your notes and check-ins; the workouts are behind \"Show workouts\", and searching is under More → Search.": "Vandaag → Dagboek begint met één vak: zeg wat er gebeurd is en je AI-coach vult de labels in op een kaart die je controleert en bewaart, met Ongedaan maken voor de labels. De pagina toont je notities en check-ins; de trainingen staan achter ‘Toon trainingen’ en zoeken kan onder Meer → Zoeken.",
+ "Change undone": "Wijziging ongedaan gemaakt",
+ "On share links": "Op deellinks",
+ "Offered for publishing": "Aangeboden om te publiceren",
+ "Caption": "Bijschrift",
+ "Who can see this": "Wie kan dit zien",
+ "Share links show only what is set to share links. An AI app you allowed to see photos can see everything that is not removed.": "Deellinks tonen alleen wat op deellinks staat. Een AI-app die je foto's mag zien, ziet alles wat niet verwijderd is.",
+ "Edit video {n}": "Video {n} bewerken",
+ "Edit photo {n}": "Foto {n} bewerken",
+ "Nothing was changed.": "Er is niets gewijzigd.",
+ "Change undone.": "Wijziging ongedaan gemaakt.",
+ "Not undone: {error}": "Niet ongedaan gemaakt: {error}"
 }

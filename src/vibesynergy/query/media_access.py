@@ -10,6 +10,14 @@ file's metadata (its poster frame as the same JPEG sizes). Both are made without
 camera's metadata, so the place a photo was taken (EXIF GPS) is never in a download. The
 original file is never served here. A hidden (removed) item is not listed and has no link.
 
+**Visibility** (``media_item.visibility``, #624). An MCP agent with the ``media.read`` right
+sees every item that is not hidden, whatever its visibility (private, share or
+public_candidate): the right is the athlete's own explicit grant, and the item's
+``visibility`` is part of what is listed, so the agent can tell what is meant for others. A
+download link serves a private item to that agent too. Share links are stricter (see
+``query.workout_media``): they never show or serve a private item. The ``id`` listed is the
+item's opaque ``med_`` alias; the older id is accepted wherever an id is asked.
+
 **The link.** ``<payload>.<mac>``: the payload is URL-safe base64 JSON ``{m: media id, s:
 size, x: expiry (epoch seconds), n: random nonce, c: the connection that asked}``; the mac
 is HMAC-SHA256 over the payload with a random install key kept in the secret store (never
@@ -43,7 +51,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, or_, select
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
@@ -88,8 +96,9 @@ def _iso(value: datetime | None) -> str | None:
 
 def _item(row: dict[str, Any], places: list[str], activity_id: str) -> dict[str, Any]:
     return {
-        "id": row["id"],
+        "id": row["public_id"] or row["id"],
         "activity_id": activity_id,
+        "visibility": row["visibility"],
         "kind": row["kind"],
         "caption": row["caption"],
         "width": row["width"],
@@ -146,7 +155,15 @@ def show(engine: Engine, media_id: str) -> dict[str, Any]:
 
 def _row(engine: Engine, media_id: str) -> dict[str, Any]:
     with engine.connect() as conn:
-        row = conn.execute(select(media_item).where(media_item.c.id == media_id)).mappings().first()
+        row = (
+            conn.execute(
+                select(media_item).where(
+                    or_(media_item.c.id == media_id, media_item.c.public_id == media_id)
+                )
+            )
+            .mappings()
+            .first()
+        )
     if row is None or row["removed_at"] is not None:
         raise ValueError(f"no photo or video {media_id!r} (see vibesynergy_media_list)")
     return dict(row)
@@ -224,7 +241,7 @@ def issue_link(
     payload = _b64(
         json.dumps(
             {
-                "m": media_id,
+                "m": row["id"],
                 "s": size,
                 "x": int(expires.timestamp()),
                 "n": nonce,
@@ -237,7 +254,7 @@ def issue_link(
     _audit(
         engine,
         _ISSUED,
-        target=media_id,
+        target=row["public_id"] or row["id"],
         outcome="ok",
         client=client,
         size=size,
@@ -246,7 +263,7 @@ def issue_link(
     sha = {"thumb": "thumb_sha256", "display": "display_sha256", "video": "stream_sha256"}[size]
     return {
         "url": f"{base_url.rstrip('/')}{LINK_PATH}{token}",
-        "media_id": media_id,
+        "media_id": row["public_id"] or row["id"],
         "size": size,
         "mime": "video/mp4" if size == "video" else "image/jpeg",
         # Of the bytes the address serves (a derivative without the camera's metadata).
@@ -319,13 +336,17 @@ def _resolve(engine: Engine, blobs: BlobStore, media_id: str, size: str) -> tupl
         if size == "video":
             try:
                 return (
-                    workout_media.video_file(engine, blobs, media_id, shared=True),
+                    workout_media.video_file(engine, blobs, media_id, shared=True, private_ok=True),
                     "video/mp4",
                     "mp4",
                 )
             except workout_media.NotReady as exc:
                 raise NotReady(str(exc)) from exc
-        return workout_media.file(engine, blobs, media_id, size, shared=True), "image/jpeg", "jpg"
+        return (
+            workout_media.file(engine, blobs, media_id, size, shared=True, private_ok=True),
+            "image/jpeg",
+            "jpg",
+        )
     except (LookupError, FileNotFoundError):
         raise LinkRefused("item gone", 404) from None
 
