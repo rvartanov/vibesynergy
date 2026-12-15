@@ -119,6 +119,51 @@ def test_one_session_stored_twice_counts_once() -> None:
     assert kept == {"garmin", "run", "later"}
 
 
+def _pairwise_without_duplicates(items):
+    """The straightforward version ``without_duplicates`` must keep giving the same answer as."""
+    keep = []
+    for item in sorted(items, key=lambda x: (x.get("start") is None, x.get("start") or 0)):
+        start = item.get("start")
+        twin = None
+        if start is not None:
+            for other in keep:
+                if other["family"] != item["family"] or other.get("start") is None:
+                    continue
+                a0, a1 = other["start"].timestamp(), other["start"].timestamp() + other["seconds"]
+                b0, b1 = start.timestamp(), start.timestamp() + item["seconds"]
+                if min(a1, b1) - max(a0, b0) > 0.5 * min(other["seconds"], item["seconds"]):
+                    twin = other
+                    break
+        if twin is None:
+            keep.append(item)
+        elif own_load._QUALITY.get(item["method"], 0) > own_load._QUALITY.get(twin["method"], 0):  # pyright: ignore[reportPrivateUsage]
+            keep[keep.index(twin)] = item
+    return keep
+
+
+def test_without_duplicates_matches_the_pairwise_comparison() -> None:
+    import random
+
+    rng = random.Random(7)
+    base = datetime(2026, 3, 1, 6, tzinfo=UTC)
+    for _ in range(40):
+        items = []
+        for n in range(rng.randint(0, 60)):
+            start = None if rng.random() < 0.1 else base + timedelta(minutes=rng.randint(0, 900))
+            items.append(
+                {
+                    "id": f"a{n}",
+                    "family": rng.choice(["run", "ride", "swim"]),
+                    "start": start,
+                    "seconds": float(rng.choice([600, 1800, 3600, 5400])),
+                    "method": rng.choice(["power", "hr_stream", "pace", "hr", None]),
+                    "load": float(n),
+                }
+            )
+        got = own_load.without_duplicates(items)
+        assert [x["id"] for x in got] == [x["id"] for x in _pairwise_without_duplicates(items)]
+
+
 def test_planned_load_from_the_steps() -> None:
     def ftp(low, high):
         return {"type": "pct_ftp", "low": low, "high": high}
