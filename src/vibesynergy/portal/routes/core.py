@@ -48,6 +48,7 @@ from vibesynergy.query import (
     catalog,
     chart_ranges,
     coach_workouts,
+    key_sessions,
     periods,
     training,
     views,
@@ -121,6 +122,7 @@ def register(kit: PortalKit) -> None:
             include_calendar=not request.scope.get("vibesynergy_share"),
             include_sync_status=False,
         )
+        key_sessions.mark(engine, rt.settings.data_dir, calendar["items"])
         activity_effort.attach_full(
             engine,
             rt.raw,

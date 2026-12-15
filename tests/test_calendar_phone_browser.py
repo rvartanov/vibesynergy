@@ -1,10 +1,10 @@
 """Plan → Calendar · Week on a phone (#463): the first day is in the first screen.
 
-At 390x844 the status is one short line, and what needs you (the watch check, a waiting group
-training) and the week talk (the AI entry) stay above the days. Plan against done and the icon
-key are one closed row below the days. Nothing is dropped: the row opens on the bars, the
-figures of the status and the key, and a sport row still filters the days. On a wide screen the
-bars stay above the days. The week is the made-up one of ``test_week_view_browser``."""
+At 390x844 plan against done is in the week's note, one closed row above the days (#617), and
+what needs you (the watch check, a waiting group training) and the week talk (the AI entry)
+stay above the days. Nothing is dropped: the note opens on the conclusion, the bars and the
+icon key, and a sport row still filters the days. On a wide screen the bars stay above the days.
+The week is the made-up one of ``test_week_view_browser``."""
 
 from __future__ import annotations
 
@@ -39,50 +39,46 @@ def test_first_day_is_on_the_first_screen(runtime):
         if os.environ.get("VS_SHOTS"):
             page.screenshot(path=f"{os.environ['VS_SHOTS']}/week-phone-first.png")
 
-        # The first day starts on the first screen, below plan against done's closed row.
+        # The first day starts on the first screen, below the week note's closed row.
         head = view.locator(".wv-days > .wv-day summary").first.bounding_box()
         assert head and head["y"] < PHONE_HEIGHT, head
 
-        # The status is one line: the conclusion in a few words; the figures are in the row.
-        conclusion = view.locator(".wv-conclusion")
-        assert conclusion.inner_text().strip() == "Behind schedule."
-        box = conclusion.bounding_box()
-        line = conclusion.evaluate("(el) => parseFloat(getComputedStyle(el).lineHeight)")
-        assert box and box["height"] <= line * 1.5, (box, line)
-
-        # What needs you, the week talk and the closed row of bars stay above the days.
+        # Plan against done is in the week's note, a closed row above the days: its summary says
+        # the hours done against the plan; opening it shows the conclusion line and the bars.
         order = view.evaluate(
             """(el) => {
               const top = (sel) => el.querySelector(sel)?.getBoundingClientRect().top ?? null;
               return {
-                conclusion: top('.wv-conclusion'), watch: top('details.wv-watch'),
-                group: top('[data-wv-group]'), days: top('.wv-days'), more: top('[data-wv-more]'),
+                watch: top('details.wv-watch'), group: top('[data-wv-group]'),
+                days: top('.wv-days'),
+                note: top('details[data-week-text]'),
                 barsInDays: !!el.querySelector('.wv-days .wv-sports'),
+                separate: !!el.querySelector('[data-wv-more]'),
               };
             }"""
         )
         assert order["watch"] is not None and order["group"] is not None, order
-        assert order["conclusion"] < order["watch"] < order["more"] < order["days"], order
-        assert not order["barsInDays"]
+        assert order["note"] < order["watch"] < order["days"], order
+        assert not order["barsInDays"] and not order["separate"]
         assert view.locator(".wv-talk, [data-coach-talk-off]").count() >= 1
-        assert view.locator("[data-wv-more] .wv-talk").count() == 0
+        assert view.locator("details[data-week-text] .wv-talk").count() == 0
 
-        # The closed row says the week's figures; opening it shows everything that moved.
-        more = view.locator("details[data-wv-more]")
-        assert more.get_attribute("open") is None
-        summary = more.locator(":scope > summary").inner_text()
-        assert "Plan against done" in summary and "/" in summary, summary
-        assert not more.locator(".wv-sports").first.is_visible()
-        more.locator(":scope > summary").click()
-        assert more.locator(".wv-sports").is_visible()
-        assert more.locator("details.wv-legend").count() == 1
-        assert more.locator('[data-chips="bars-unit"]').is_visible()
-        assert "You did" in more.locator(".wv-detail-in").inner_text()
+        note = view.locator("details[data-week-text]")
+        assert note.get_attribute("open") is None
+        summary = note.locator(":scope > summary").inner_text()
+        assert "Week" in summary and "/" in summary, summary
+        assert not note.locator(".wv-sports").first.is_visible()
+        note.locator(":scope > summary").click()
+        assert note.locator(".wv-conclusion").inner_text().startswith("Behind schedule.")
+        assert "You did" in note.locator(".wv-conclusion").inner_text()
+        assert note.locator(".wv-sports").is_visible()
+        assert note.locator("details.wv-legend").count() == 1
+        assert note.locator('[data-chips="bars-unit"]').is_visible()
 
-        # A sport row still filters the days, and the row stays open.
-        more.locator('button.wv-sport[data-wv-filter="bike"]').click()
+        # A sport row still filters the days, and the note stays open.
+        note.locator('button.wv-sport[data-wv-filter="bike"]').click()
         view.locator(".wv-filter").wait_for()
-        assert page.locator("details[data-wv-more]").get_attribute("open") is not None
+        assert page.locator("details[data-week-text]").get_attribute("open") is not None
         sports = view.locator(".wv-item").evaluate_all("(els) => els.map((e) => e.dataset.sport)")
         assert sports and set(sports) == {"bike"}, sports
 
@@ -91,7 +87,7 @@ def test_first_day_is_on_the_first_screen(runtime):
         browser.close()
 
 
-def test_a_wide_screen_puts_the_bars_on_top_closed(runtime):
+def test_a_wide_screen_puts_the_bars_in_the_week_note(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -103,8 +99,8 @@ def test_a_wide_screen_puts_the_bars_on_top_closed(runtime):
         page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
         view = page.locator("#view .week-view.is-wide")
         view.wait_for(timeout=20000)
-        # Plan against done is one closed row above the days on every width.
-        more = view.locator("[data-wv-more]")
+        # Plan against done is in the week's note, one closed row above the days on every width.
+        more = view.locator("details[data-week-text]")
         assert more.count() == 1 and more.get_attribute("open") is None
         more.locator("> summary").click()
         bars = view.locator(".wv-sports").bounding_box()
