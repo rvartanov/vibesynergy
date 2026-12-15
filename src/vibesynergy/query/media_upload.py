@@ -18,7 +18,10 @@ the address. It is bound to one upload and dies with it: it works for chunks unt
 ``finish`` stores the file (then it is refused, 410), and it lives ``TTL_S`` seconds from the
 last accepted chunk, at most ``HARD_TTL_S`` in all. Asking to start the same upload again
 (same connection, activity, size and SHA-256) while it is open gives the same address back
-with how far it is, so a lost address does not lose the part that arrived.
+with how far it is, so a lost address does not lose the part that arrived; a different caption,
+type or ``strip_location`` is refused (finish it or let it expire first). A connection may have
+``MAX_OPEN`` (10) uploads open at once. An upload always starts as private: the athlete changes
+the visibility in the portal.
 
 **Checks.** The declared type must be on the allow-list (``ALLOWED``) and the file's first
 bytes must say the same (a file is never trusted by its name or its ``Content-Type``).
@@ -30,13 +33,16 @@ add. A video needs ffmpeg.
 
 **The place.** The stored copies the portal and share links show never hold it. With
 ``strip_location`` (the default) the original that is kept is also stripped of the camera's
-position and of its XMP block (losslessly: the picture's bytes are not re-encoded; a video is
-remuxed without its metadata); without it the original is kept as it came, for the athlete's
-own archive, and is still never served to an agent or a share link.
+position, XMP (also its extended parts), IPTC, comments and anything after the end of a JPEG
+(a Motion Photo's video, secondary pictures), or a GIF's XMP and comment blocks (losslessly: the
+picture's bytes are not re-encoded; a video is remuxed without its metadata); without it the
+original is kept as it came, for the athlete's own archive, and is still never served to an
+agent or a share link.
 
-**Quota.** One connection may start at most ``DEFAULT_QUOTA_MB`` (200) MB of uploads in any 24
-hours (``[server] media_upload_quota_mb``); the size declared at ``start`` counts, an upload
-that was refused, expired or abandoned does not. The refusal says how much is used and when
+**Quota.** One connection may start at most ``DEFAULT_QUOTA_MB`` (1024) MB of uploads in any 24
+hours (``[server] media_upload_quota_mb``); the size declared at ``start`` counts while the
+upload is open or finished, for one that was refused, expired or abandoned the bytes that had
+actually arrived. The refusal says how much is used and when
 room comes back.
 
 **Audit.** ``media.upload.issued``, ``media.upload.used`` (the first accepted chunk),
@@ -83,7 +89,10 @@ UPLOAD_PATH = "/vibesynergy/media/ul/"
 TTL_S = 15 * 60
 HARD_TTL_S = 2 * 3600
 KEEP_DAYS = 7
-DEFAULT_QUOTA_MB = 200
+DEFAULT_QUOTA_MB = 1024
+MAX_OPEN = 10
+CLIENT_MAX = 80
+TOUCH_S = 30
 QUOTA_WINDOW = timedelta(hours=24)
 CHUNK_HINT = 8 * 1024 * 1024
 MAX_CHUNK = 64 * 1024 * 1024
@@ -197,49 +206,136 @@ def sniff(head: bytes) -> tuple[str, str] | None:
 
 _GPS_IFD = 0x8825
 _XMP_JPEG = b"http://ns.adobe.com/xap/1.0/\x00"
+_XMP_EXTENDED = b"http://ns.adobe.com/xmp/extension/\x00"
+_MPF = b"MPF\x00"
+
+
+def _jpeg_segment(marker: int, body: bytes, strip_exif: Any) -> bytes | None:
+    """The segment to keep for one marker segment (``None`` drops it). Dropped: the XMP block
+    and its extended parts, IPTC (APP13), comments, the multi-picture index (APP2 ``MPF``) and
+    the GPS part of the EXIF block."""
+    if marker == 0xE1:
+        if body.startswith(b"Exif\x00\x00"):
+            rebuilt = strip_exif(body)
+            if rebuilt is None or len(rebuilt) + 2 > 0xFFFF:
+                return None
+            return b"\xff\xe1" + struct.pack(">H", len(rebuilt) + 2) + rebuilt
+        if body.startswith((_XMP_JPEG, _XMP_EXTENDED)):
+            return None
+    if marker == 0xED or marker == 0xFE:  # IPTC (APP13), comment
+        return None
+    if marker == 0xE2 and body.startswith(_MPF):
+        return None
+    return b"\xff" + bytes([marker]) + struct.pack(">H", len(body) + 2) + body
 
 
 def _strip_jpeg(data: bytes) -> bytes:
+    """The JPEG without its position, XMP, IPTC, comments and anything after the last picture
+    (a Motion Photo's video, the secondary pictures of a multi-picture file), copying the
+    picture's own bytes as they are."""
     from PIL import Image
 
     if data[:2] != b"\xff\xd8":
         raise Refused("the file is not a readable JPEG")
+
+    def strip_exif(body: bytes) -> bytes | None:
+        exif = Image.Exif()
+        try:
+            exif.load(body)
+            if _GPS_IFD not in exif:
+                return body
+            del exif[_GPS_IFD]
+            return b"Exif\x00\x00" + exif.tobytes()
+        except Exception:  # a block that cannot be read cannot be shown clean: drop it
+            return None
+
     out = bytearray(data[:2])
     pos = 2
-    while pos + 4 <= len(data):
+    size = len(data)
+    while pos + 2 <= size:
         if data[pos] != 0xFF:
             raise Refused("the JPEG is damaged")
         marker = data[pos + 1]
         if marker == 0xFF:  # fill byte
             pos += 1
             continue
-        if marker == 0xDA or marker == 0xD9:  # the picture itself follows: copy it as it is
-            out += data[pos:]
+        if marker == 0xD9:  # end of the picture: whatever follows is not part of it
+            out += b"\xff\xd9"
             return bytes(out)
         if 0xD0 <= marker <= 0xD8 or marker == 0x01:  # markers without a length
             out += data[pos : pos + 2]
             pos += 2
             continue
+        if pos + 4 > size:
+            raise Refused("the JPEG is damaged")
         (length,) = struct.unpack(">H", data[pos + 2 : pos + 4])
-        segment = data[pos : pos + 2 + length]
-        body = segment[4:]
-        if marker == 0xE1 and body.startswith(b"Exif\x00\x00"):
-            exif = Image.Exif()
-            try:
-                exif.load(body)
-                present = _GPS_IFD in exif
-                if present:
-                    del exif[_GPS_IFD]
-                rebuilt = b"Exif\x00\x00" + exif.tobytes() if present else body
-            except Exception:  # a block that cannot be read cannot be shown clean: drop it
-                rebuilt = None
-            if rebuilt is not None and len(rebuilt) + 2 <= 0xFFFF:
-                out += b"\xff\xe1" + struct.pack(">H", len(rebuilt) + 2) + rebuilt
-        elif marker == 0xE1 and body.startswith(_XMP_JPEG):
-            pass  # XMP can carry a position too
-        else:
-            out += segment
+        if length < 2 or pos + 2 + length > size:
+            raise Refused("the JPEG is damaged")
+        kept = _jpeg_segment(marker, data[pos + 4 : pos + 2 + length], strip_exif)
+        if kept is not None:
+            out += kept
         pos += 2 + length
+        if marker == 0xDA:  # entropy-coded data up to the next real marker, copied as it is
+            end = pos
+            while end + 1 < size:
+                if (
+                    data[end] == 0xFF
+                    and data[end + 1] not in (0x00, 0xFF)
+                    and not (0xD0 <= data[end + 1] <= 0xD7)
+                ):
+                    break
+                end += 1
+            else:
+                end = size
+            out += data[pos:end]
+            pos = end
+    return bytes(out)
+
+
+def _strip_gif(data: bytes) -> bytes:
+    """The GIF without comment extensions and XMP application extensions (and anything after
+    the trailer); frames and timing are copied as they are."""
+    if data[:6] not in (b"GIF87a", b"GIF89a") or len(data) < 13:
+        raise Refused("the file is not a readable GIF")
+    size = len(data)
+
+    def table(flags: int) -> int:
+        return 3 * (2 << (flags & 7)) if flags & 0x80 else 0
+
+    def sub_blocks(at: int) -> int:
+        while True:
+            if at >= size:
+                raise Refused("the GIF is damaged")
+            step = data[at]
+            at += 1 + step
+            if step == 0:
+                return at
+
+    pos = 13 + table(data[10])
+    out = bytearray(data[:pos])
+    while pos < size:
+        mark = data[pos]
+        if mark == 0x3B:
+            out.append(0x3B)
+            return bytes(out)
+        if mark == 0x21:
+            if pos + 2 > size:
+                raise Refused("the GIF is damaged")
+            end = sub_blocks(pos + 2)
+            label = data[pos + 1]
+            xmp = label == 0xFF and data[pos + 3 : pos + 14].startswith(b"XMP Data")
+            if label != 0xFE and not xmp:  # not a comment, not the XMP block
+                out += data[pos:end]
+            pos = end
+        elif mark == 0x2C:
+            if pos + 10 > size:
+                raise Refused("the GIF is damaged")
+            end = pos + 10 + table(data[pos + 9])
+            end = sub_blocks(end + 1)
+            out += data[pos:end]
+            pos = end
+        else:
+            raise Refused("the GIF is damaged")
     return bytes(out)
 
 
@@ -284,14 +380,17 @@ def _strip_webp(data: bytes) -> bytes:
 
 
 def strip_location(data: bytes, mime: str) -> bytes:
-    """A photo without the camera's position (EXIF GPS) and XMP block, otherwise the same
-    bytes: the picture is not re-encoded. A GIF has neither. ``Refused`` for a damaged file."""
+    """A photo without the camera's position (EXIF GPS), XMP, IPTC and comments, otherwise the
+    same bytes: the picture is not re-encoded. A JPEG also loses what follows its end (a Motion
+    Photo's video, secondary pictures). ``Refused`` for a damaged file."""
     if mime == "image/jpeg":
         return _strip_jpeg(data)
     if mime == "image/png":
         return _strip_png(data)
     if mime == "image/webp":
         return _strip_webp(data)
+    if mime == "image/gif":
+        return _strip_gif(data)
     return data
 
 
@@ -381,19 +480,54 @@ def _view(row: dict[str, Any], url: str | None = None) -> dict[str, Any]:
 
 
 def _used(conn, client: str, since: datetime) -> tuple[int, datetime | None]:
+    """Bytes counted against the quota: the declared size of an open or finished upload, the
+    bytes that actually arrived of a refused, expired or abandoned one."""
     rows = conn.execute(
-        select(media_transfer.c.size, media_transfer.c.created_at)
-        .where(
-            media_transfer.c.client == client,
-            media_transfer.c.created_at > since,
-            media_transfer.c.state.in_(("open", "complete")),
+        select(
+            media_transfer.c.size,
+            media_transfer.c.offset,
+            media_transfer.c.state,
+            media_transfer.c.created_at,
         )
+        .where(media_transfer.c.client == client, media_transfer.c.created_at > since)
         .order_by(media_transfer.c.created_at)
     ).all()
-    return sum(r.size for r in rows), (_aware(rows[0].created_at) if rows else None)
+    counted = [
+        (r.size if r.state in ("open", "complete") else min(r.offset, r.size), r.created_at)
+        for r in rows
+    ]
+    counted = [c for c in counted if c[0] > 0]
+    return sum(c[0] for c in counted), (_aware(counted[0][1]) if counted else None)
+
+
+class _TooManyOpen(ValueError):
+    pass
 
 
 def start(
+    engine: Engine,
+    blobs: BlobStore,
+    secrets_dir: Path,
+    base_url: str,
+    activity_id: str,
+    **declared: Any,
+) -> dict[str, Any]:
+    """Check the declaration and hand out the upload address (see the module doc). An upload
+    always starts as private; the athlete changes the visibility in the portal. Keywords:
+    ``kind``, ``size``, ``sha256``, ``mime``, ``caption``, ``strip``, ``client``, ``quota``,
+    ``now``."""
+    try:
+        return _start(engine, blobs, secrets_dir, base_url, activity_id, **declared)
+    except _TooManyOpen as exc:
+        client = str(declared["client"])[:CLIENT_MAX]
+        _audit(
+            engine, _REFUSED, target="open-limit", outcome="too many open uploads",
+            client=client, open_limit=MAX_OPEN,
+        )  # fmt: skip
+        raise ValueError(str(exc)) from None
+
+
+def _start(
     engine: Engine,
     blobs: BlobStore,
     secrets_dir: Path,
@@ -405,14 +539,14 @@ def start(
     sha256: str,
     mime: str,
     caption: str | None,
-    visibility: str,
     strip: bool,
     client: str,
     quota: int = DEFAULT_QUOTA_MB * 1024 * 1024,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Check the declaration and hand out the upload address (see the module doc)."""
     now = now or utc_now()
+    client = client[:CLIENT_MAX]
+    visibility = "private"
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     mime = (mime or "").strip().lower()
@@ -433,7 +567,6 @@ def start(
     caption = (caption or "").strip() or None
     if caption and len(caption) > workout_media.MAX_CAPTION:
         raise ValueError(f"a caption can have at most {workout_media.MAX_CAPTION} characters")
-    visibility = workout_media.check_visibility(visibility)
     if kind == "video" and not video.available():
         raise ValueError("this install cannot take in videos yet (ffmpeg is not installed)")
     group, keys = workout_media._group(engine, activity_id)
@@ -481,6 +614,17 @@ def start(
         )
         if open_row is not None:
             row = dict(open_row)
+            if (
+                (row["caption"] or None) != caption
+                or bool(row["strip_location"]) != strip
+                or row["content_type"] != mime
+            ):
+                raise ValueError(
+                    "this file already has an open upload with a different caption, mime or "
+                    "strip_location. Repeat the original declaration to continue it, or "
+                    "finish it, or wait for it to expire (15 minutes after its last chunk), "
+                    "then start again."
+                )
             expires = min(
                 now + timedelta(seconds=TTL_S),
                 _aware(row["created_at"]) + timedelta(seconds=HARD_TTL_S),
@@ -488,18 +632,26 @@ def start(
             conn.execute(
                 update(media_transfer)
                 .where(media_transfer.c.id == row["id"])
-                .values(
-                    caption=caption,
-                    visibility=visibility,
-                    strip_location=strip,
-                    content_type=mime,
-                    updated_at=now,
-                    expires_at=expires,
-                )
+                .values(updated_at=now, expires_at=expires)
             )
             row.update(expires_at=expires)
             token = _token(secrets_dir, row["id"])
             return _started(base_url, row, token, resumed=True)
+        opened = len(
+            conn.execute(
+                select(media_transfer.c.id).where(
+                    media_transfer.c.client == client,
+                    media_transfer.c.state == "open",
+                    media_transfer.c.expires_at > now,
+                )
+            ).all()
+        )
+        if opened >= MAX_OPEN:
+            raise _TooManyOpen(
+                f"this connection already has {MAX_OPEN} uploads open; finish them, or wait "
+                f"for the ones that are not continued to expire ({TTL_S // 60} minutes after "
+                "their last chunk), then start again"
+            )
         used, oldest = _used(conn, client, now - QUOTA_WINDOW)
         if used + size > quota:
             back = (oldest + QUOTA_WINDOW) if oldest else now
@@ -524,7 +676,7 @@ def start(
             "caption": caption,
             "visibility": visibility,
             "strip_location": strip,
-            "client": client[:80],
+            "client": client,
             "state": "open",
             "created_at": now,
             "updated_at": now,
@@ -582,6 +734,8 @@ class Chunk:
     max_bytes: int
     expect: int | None
     size: int
+    deadline: datetime  # the transfer's hard cap: a chunk still streaming past it is cut off
+    touched: datetime
 
 
 def _genuine(secrets_dir: Path, token: str) -> str:
@@ -637,7 +791,12 @@ def _expire(engine: Engine, blobs: BlobStore, transfer_id: str) -> None:
             .where(media_transfer.c.id == transfer_id, media_transfer.c.state == "open")
             .values(state="expired")
         )
-    _unpart(blobs, transfer_id)
+    # the part file goes only when no chunk is writing to it; else the daily cleanup does it
+    if _claim(transfer_id):
+        try:
+            _unpart(blobs, transfer_id)
+        finally:
+            _release(transfer_id)
 
 
 def progress(
@@ -691,29 +850,57 @@ def begin_chunk(
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         path.touch()
-    return Chunk(transfer_id, row["client"] or "", path, first, min(room, MAX_CHUNK), expect, size)
+    deadline = _aware(row["created_at"]) + timedelta(seconds=HARD_TTL_S)
+    return Chunk(
+        transfer_id, row["client"] or "", path, first, min(room, MAX_CHUNK), expect, size,
+        deadline, now,
+    )  # fmt: skip
 
 
 def abort_chunk(chunk: Chunk) -> None:
     _release(chunk.transfer_id)
 
 
+def check_chunk(engine: Engine, chunk: Chunk, *, now: datetime | None = None) -> None:
+    """Called while a chunk's bytes arrive: refuses (410) once the transfer's hard cap has
+    passed, and every ``TOUCH_S`` seconds counts the arriving bytes as activity, so a slow but
+    honest chunk is not expired by the idle window mid-stream (bounded by the hard cap)."""
+    now = now or utc_now()
+    if now >= chunk.deadline:
+        raise UploadRefused("expired", 410, chunk.start)
+    if (now - chunk.touched).total_seconds() < TOUCH_S:
+        return
+    expires = min(now + timedelta(seconds=TTL_S), chunk.deadline)
+    with engine.begin() as conn:
+        found = conn.execute(
+            update(media_transfer)
+            .where(
+                media_transfer.c.id == chunk.transfer_id,
+                media_transfer.c.state == "open",
+                media_transfer.c.offset == chunk.start,
+            )
+            .values(updated_at=now, expires_at=expires)
+        )
+    if not found.rowcount:
+        raise UploadRefused("expired", 410, chunk.start)
+    chunk.touched = now
+
+
 def end_chunk(
     engine: Engine, chunk: Chunk, received: int, *, now: datetime | None = None
 ) -> dict[str, Any]:
-    """Record a chunk that arrived whole; answer where the upload is now."""
+    """Record a chunk that arrived whole; answer where the upload is now. ``UploadRefused``
+    when the transfer is no longer open (410) or no longer at this offset (409)."""
     now = now or utc_now()
     try:
         if received <= 0 or (chunk.expect is not None and received != chunk.expect):
             raise UploadRefused("chunk incomplete", 400, chunk.start)
+        if now >= chunk.deadline:
+            raise UploadRefused("expired", 410, chunk.start)
         new = chunk.start + received
+        expires = min(now + timedelta(seconds=TTL_S), chunk.deadline)
         with engine.begin() as conn:
-            row = _row(conn, chunk.transfer_id) or {}
-            expires = min(
-                now + timedelta(seconds=TTL_S),
-                _aware(row["created_at"]) + timedelta(seconds=HARD_TTL_S),
-            )
-            conn.execute(
+            found = conn.execute(
                 update(media_transfer)
                 .where(
                     media_transfer.c.id == chunk.transfer_id,
@@ -722,6 +909,11 @@ def end_chunk(
                 )
                 .values(offset=new, updated_at=now, expires_at=expires)
             )
+            row = None if found.rowcount else _row(conn, chunk.transfer_id)
+        if not found.rowcount:
+            if row is None or row["state"] != "open":
+                raise UploadRefused("expired", 410, chunk.start)
+            raise UploadRefused("wrong offset", 409, row["offset"])
         if chunk.start == 0 and not _once(engine, _USED, chunk.transfer_id):
             _audit(
                 engine,
@@ -776,9 +968,10 @@ def finish(
     type that does not match what was declared or is not allowed, a photo that cannot be read,
     a full workout. The upload is then closed; start a new one."""
     now = now or utc_now()
+    client = client[:CLIENT_MAX]
     with engine.connect() as conn:
         row = _row(conn, upload_id)
-    if row is None or row["client"] != client[:80]:
+    if row is None or row["client"] != client:
         raise ValueError(
             f"no upload {upload_id!r} for this connection (see vibesynergy_media_upload_start)"
         )
@@ -972,8 +1165,11 @@ def cleanup(engine: Engine, blobs: BlobStore, *, now: datetime | None = None) ->
             for part in folder.glob("*.part"):
                 if part.stem not in live and _claim(part.stem):
                     try:
-                        part.unlink(missing_ok=True)
-                        out["files"] += 1
+                        with engine.connect() as conn:  # re-check under the claim
+                            row = _row(conn, part.stem)
+                        if row is None or row["state"] != "open":
+                            part.unlink(missing_ok=True)
+                            out["files"] += 1
                     finally:
                         _release(part.stem)
     except Exception:

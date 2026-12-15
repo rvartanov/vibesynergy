@@ -1374,14 +1374,15 @@ address. Uploading, editing and deleting media are not part of this scope.
 #### Adding photos and videos *(scope `media.write`)*
 Adds a photo or video to an activity without bytes in MCP. The scope is opt-in; a token
 without it is refused with "This app isn't allowed to add photos and videos." Three steps:
-- `vibesynergy_media_upload_start(activity_id, kind, size, sha256, mime, visibility,
-  caption?, strip_location?)`: everything is declared up front. `kind` is `photo` or `video`;
+- `vibesynergy_media_upload_start(activity_id, kind, size, sha256, mime, caption?,
+  strip_location?)`: everything is declared up front. `kind` is `photo` or `video`;
   `mime` is `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4` or
   `video/quicktime`; `size` in bytes (photos 30 MB at most, videos 500 MB); `sha256` the hex
-  digest of the whole file; `visibility` has no default (`private`, `share` or
-  `public_candidate`); `strip_location` (default `true`) removes the camera's position from
-  the original that is kept (a JPEG, PNG or WebP is rewritten without its GPS and XMP data
-  but is not re-encoded; a video is remuxed without its metadata); with `false` the original
+  digest of the whole file; there is no visibility argument: an upload always lands as
+  `private` and the athlete changes it in the portal; `strip_location` (default `true`) removes the camera's position from
+  the original that is kept (a JPEG, PNG, WebP or GIF is rewritten without its GPS, XMP,
+  IPTC and comment data, a JPEG also without anything after its end (a Motion Photo's video,
+  secondary pictures), but is not re-encoded; a video is remuxed without its metadata); with `false` the original
   is kept as it came. The copies shown never have the position and the original is never
   served. Returns `upload_id`, `url` (the one-time upload address), `offset` (0), `size`,
   `expires_at`, `chunk_bytes` and `max_chunk_bytes`. When the activity already has this
@@ -1392,7 +1393,9 @@ without it is refused with "This app isn't allowed to add photos and videos." Th
   (header `Upload-Offset`), so an interrupted upload continues from there; a chunk at the wrong
   place gets `409` with the right offset, a body past the declared size `413`. Calling
   `upload_start` again with the same declaration while the upload is open gives the same
-  address back with how far it is.
+  address back with how far it is; with a different caption, `mime` or `strip_location` it is
+  refused until the upload is finished or has expired. A connection may have 10 uploads open
+  at once; the 11th start is refused (audited as `media.upload.refused`).
 - `vibesynergy_media_upload_finish(upload_id)`: checks that every byte is there, the size and
   the SHA-256, judges the type by the file's content (a name or `Content-Type` is not
   trusted) against the allow-list and the declared `mime`, strips the position when asked,
@@ -1406,13 +1409,16 @@ The address. `/vibesynergy/media/ul/<token>` on the same public address as the d
 token is `<payload>.<mac>`: the payload is the upload id, the mac is HMAC-SHA256 with the
 install's link key over `ul:` and the payload (so a download address is never an upload
 address). Only the SHA-256 of the token is stored. It works for chunks until the upload is
-finished (then `410`), and for 15 minutes after the last accepted chunk, at most two hours in
-all; an unknown or altered address gets `404` with no detail. The access log shows it as
+finished (then `410`), and for 15 minutes after the last accepted chunk (bytes arriving
+within a chunk count), at most two hours in all (a chunk still streaming past that is cut
+off with `410`); a chunk that finds the upload closed or moved meanwhile gets `410` or `409`
+with the current offset; an unknown or altered address gets `404` with no detail. The access log shows it as
 `[redacted]`.
 
-Quota. A connection may start at most 200 MB of uploads in any 24 hours (`[server]
-media_upload_quota_mb` in the configuration changes it); the declared size counts, a refused,
-expired or abandoned upload does not. A start over the limit is refused with how much is used
+Quota. A connection may start at most 1024 MB of uploads in any 24 hours (`[server]
+media_upload_quota_mb` in the configuration changes it); the declared size counts while an
+upload is open or finished, for a refused, expired or abandoned one the bytes that had
+actually arrived. A start over the limit is refused with how much is used
 and when room comes back.
 
 Audit: each tool call is a row (client, scope `media.write`), and so are `media.upload.issued`,

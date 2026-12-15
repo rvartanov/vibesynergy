@@ -86,7 +86,6 @@ def _start(rt, activity, data, **over):
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
         "mime": "image/jpeg",
-        "visibility": "private",
         **over,
     }
     return _call(rt, "vibesynergy_media_upload_start", args)
@@ -167,7 +166,6 @@ def test_the_tools_need_the_scope(rt, run):
                 "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "mime": "image/jpeg",
-                "visibility": "private",
             },
             granted=granted,
         )
@@ -177,14 +175,14 @@ def test_the_tools_need_the_scope(rt, run):
     assert not _rows(rt)
 
 
-def test_the_tools_are_writes_and_visibility_is_explicit(rt):
+def test_the_tools_are_writes_and_have_no_visibility_argument(rt):
     server = build_server(rt)
     tools = {t.name: t for t in server._tool_manager.list_tools()}
     for name in ("start", "finish"):
         found = tools[f"vibesynergy_media_upload_{name}"]
         assert found.annotations.read_only_hint is False
         assert server.vibesynergy_tool_scopes[found.name] == "media.write"
-    assert "visibility" in tools["vibesynergy_media_upload_start"].parameters["required"]
+    assert "visibility" not in tools["vibesynergy_media_upload_start"].parameters["properties"]
 
 
 # --- a whole upload -----------------------------------------------------------------------
@@ -192,7 +190,7 @@ def test_the_tools_are_writes_and_visibility_is_explicit(rt):
 
 def test_upload_start_chunks_finish_and_read_back(rt, web, run):
     data = with_location(picture(1))
-    started = _data(_start(rt, run, data, caption="Top of the hill", visibility="share"))
+    started = _data(_start(rt, run, data, caption="Top of the hill"))
     assert started["url"].startswith(f"{BASE}/vibesynergy/media/ul/")
     assert started["offset"] == 0 and started["strip_location"] is True
     cut = len(data) // 2
@@ -209,7 +207,7 @@ def test_upload_start_chunks_finish_and_read_back(rt, web, run):
     stored = _data(_finish(rt, started["upload_id"]))
     media = stored["media"]
     assert stored["state"] == "stored" and media["id"].startswith("med_")
-    assert media["caption"] == "Top of the hill" and media["visibility"] == "share"
+    assert media["caption"] == "Top of the hill" and media["visibility"] == "private"
     assert media["kind"] == "photo" and media["mime"] == "image/jpeg"
     assert media["origin"]["source"] == "vs"
     listed = media_access.listing(rt.engine, run)["media"]
@@ -221,13 +219,14 @@ def test_upload_start_chunks_finish_and_read_back(rt, web, run):
     assert len(listed) == 1
 
 
-def test_a_new_photo_is_private_unless_the_agent_says_otherwise(rt, web, run):
+def test_an_agent_upload_always_lands_as_private(rt, web, run):
     data = picture(2)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
+    assert started["visibility"] == "private"
     assert _put(web, started, data).status_code == 200
     assert _data(_finish(rt, started["upload_id"]))["media"]["visibility"] == "private"
-    bad = _start(rt, run, picture(3), visibility="everyone")
-    assert bad.is_error
+    ignored = _data(_start(rt, run, picture(3), visibility="share"))  # not an argument any more
+    assert ignored["visibility"] == "private"
 
 
 # --- resume -------------------------------------------------------------------------------
@@ -235,7 +234,7 @@ def test_a_new_photo_is_private_unless_the_agent_says_otherwise(rt, web, run):
 
 def test_resume_after_a_partial_upload(rt, web, run):
     data = picture(4)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     head = web.head(_path(started))
     assert head.status_code == 200 and head.headers["upload-offset"] == "0"
     assert _put(web, started, data, 0, 999).status_code == 200
@@ -251,9 +250,9 @@ def test_resume_after_a_partial_upload(rt, web, run):
 
 def test_a_lost_address_is_given_again_with_the_progress(rt, web, run):
     data = picture(5)
-    first = _data(_start(rt, run, data, visibility="private"))
+    first = _data(_start(rt, run, data))
     _put(web, first, data, 0, 99)
-    second = _data(_start(rt, run, data, visibility="private"))
+    second = _data(_start(rt, run, data))
     assert second["resumed"] is True and second["url"] == first["url"]
     assert second["upload_id"] == first["upload_id"] and second["offset"] == 100
     assert _used(rt) == len(data)  # counted once
@@ -261,7 +260,7 @@ def test_a_lost_address_is_given_again_with_the_progress(rt, web, run):
 
 def test_a_chunk_that_dies_half_way_leaves_the_offset(rt, web, run, monkeypatch):
     data = picture(6)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     short = web.put(
         _path(started),
         content=data[:500],
@@ -277,7 +276,7 @@ def test_a_chunk_that_dies_half_way_leaves_the_offset(rt, web, run, monkeypatch)
 
 def test_forged_and_malformed_addresses_are_plain_404s_and_not_stored(rt, web, run):
     data = picture(7)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     payload = started["url"].rsplit("/", 1)[1].partition(".")[0]
     for token in (
         f"{payload}.AAAA",
@@ -295,7 +294,7 @@ def test_forged_and_malformed_addresses_are_plain_404s_and_not_stored(rt, web, r
 
 def test_a_download_signature_does_not_pass_for_an_upload(rt, web, run):
     data = picture(7)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     payload = started["url"].rsplit("/", 1)[1].partition(".")[0]
     key = media_access._key(rt.settings.secrets_dir)
     forged = f"{payload}.{media_access._mac(key, payload)}"  # no "ul:" prefix
@@ -304,7 +303,7 @@ def test_a_download_signature_does_not_pass_for_an_upload(rt, web, run):
 
 def test_an_expired_address_is_refused_once_audited_and_cleaned(rt, web, run, clock):
     data = picture(8)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     _put(web, started, data, 0, 99)
     part = media_upload._part(rt.raw.blobs, started["upload_id"])
     assert part.exists()
@@ -321,7 +320,7 @@ def test_an_expired_address_is_refused_once_audited_and_cleaned(rt, web, run, cl
 
 def test_every_chunk_extends_the_address(rt, web, run, clock):
     data = picture(9)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     for step in range(3):
         clock.now = START + timedelta(seconds=(media_upload.TTL_S - 60) * (step + 1))
         assert _put(web, started, data, step * 10, step * 10 + 9).status_code == 200
@@ -329,7 +328,7 @@ def test_every_chunk_extends_the_address(rt, web, run, clock):
 
 def test_a_used_address_is_refused(rt, web, run):
     data = picture(10)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     _put(web, started, data)
     _data(_finish(rt, started["upload_id"]))
     again = _put(web, started, data)
@@ -341,7 +340,7 @@ def test_a_used_address_is_refused(rt, web, run):
 
 def test_the_address_is_never_stored_or_logged(rt, web, run):
     data = picture(11)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     token = started["url"].rsplit("/", 1)[1]
     _put(web, started, data)
     _data(_finish(rt, started["upload_id"]))
@@ -368,14 +367,14 @@ def test_the_access_log_hides_the_upload_address():
 
 def test_a_wrong_checksum_is_refused_and_closes_the_upload(rt, web, run):
     data = picture(12)
-    started = _data(_start(rt, run, data, visibility="private", sha256="0" * 64))
+    started = _data(_start(rt, run, data, sha256="0" * 64))
     _put(web, started, data)
     bad = _finish(rt, started["upload_id"])
     assert bad.is_error and "SHA-256" in bad.content[0].text
     assert _state(rt, started["upload_id"]).state == "rejected"
     assert not media_access.listing(rt.engine, run)["media"]
     assert not media_upload._part(rt.raw.blobs, started["upload_id"]).exists()
-    assert _used(rt) == 0  # the quota is given back
+    assert _used(rt) == len(data)  # the bytes that arrived still count
     assert [r["outcome"][:20] for r in _rows(rt, "media.upload.refused")] == [
         "the SHA-256 of the r"
     ]
@@ -383,19 +382,19 @@ def test_a_wrong_checksum_is_refused_and_closes_the_upload(rt, web, run):
 
 def test_a_file_of_the_wrong_type_is_refused_by_its_content(rt, web, run):
     text = b"<html>not a picture</html>" * 20
-    started = _data(_start(rt, run, text, visibility="private"))
+    started = _data(_start(rt, run, text))
     _put(web, started, text)
     bad = _finish(rt, started["upload_id"])
     assert bad.is_error and "not a JPEG, PNG" in bad.content[0].text
     # a PNG that says it is a JPEG
     png = picture(1, fmt="PNG")
-    started = _data(_start(rt, run, png, visibility="private"))
+    started = _data(_start(rt, run, png))
     _put(web, started, png)
     bad = _finish(rt, started["upload_id"])
     assert bad.is_error and "image/png, not the image/jpeg" in bad.content[0].text
     # magic bytes of a JPEG but not a picture
     junk = b"\xff\xd8\xff" + b"\x00" * 200
-    started = _data(_start(rt, run, junk, visibility="private"))
+    started = _data(_start(rt, run, junk))
     _put(web, started, junk)
     assert _finish(rt, started["upload_id"]).is_error
     assert not media_access.listing(rt.engine, run)["media"]
@@ -403,25 +402,25 @@ def test_a_file_of_the_wrong_type_is_refused_by_its_content(rt, web, run):
 
 def test_types_outside_the_allow_list_never_get_an_address(rt, run):
     for mime in ("application/pdf", "image/svg+xml", "text/html", "image/heic", ""):
-        bad = _start(rt, run, picture(1), visibility="private", mime=mime)
+        bad = _start(rt, run, picture(1), mime=mime)
         assert bad.is_error and "mime must be one of" in bad.content[0].text
-    wrong = _start(rt, run, picture(1), visibility="private", kind="video")
+    wrong = _start(rt, run, picture(1), kind="video")
     assert wrong.is_error and "is a photo, not a video" in wrong.content[0].text
     assert not _count(rt)
 
 
 def test_size_and_checksum_must_be_declared_sensibly(rt, run):
-    big = _start(rt, run, picture(1), visibility="private", size=workout_media.MAX_BYTES + 1)
+    big = _start(rt, run, picture(1), size=workout_media.MAX_BYTES + 1)
     assert big.is_error and "at most 30 MB" in big.content[0].text
     for size in (0, -5):
-        assert _start(rt, run, picture(1), visibility="private", size=size).is_error
-    assert _start(rt, run, picture(1), visibility="private", sha256="xyz").is_error
+        assert _start(rt, run, picture(1), size=size).is_error
+    assert _start(rt, run, picture(1), sha256="xyz").is_error
     assert not _count(rt)
 
 
 def test_a_body_beyond_the_declared_size_is_refused(rt, web, run):
     data = picture(13)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     over = web.put(_path(started), content=data + b"extra")
     assert over.status_code == 413
     assert _state(rt, started["upload_id"]).offset == 0
@@ -436,7 +435,7 @@ def test_a_body_beyond_the_declared_size_is_refused(rt, web, run):
 
 def test_another_connection_cannot_finish_my_upload(rt, web, run):
     data = picture(14)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     _put(web, started, data)
     other = _finish(rt, started["upload_id"], client="pat:other")
     assert other.is_error and "no upload" in other.content[0].text
@@ -448,7 +447,7 @@ def test_another_connection_cannot_finish_my_upload(rt, web, run):
 
 def test_the_daily_quota_stops_a_connection_with_a_clear_message(rt, run, clock):
     one = picture(1)
-    assert media_upload.quota_bytes(rt.settings) == 200 * 1024 * 1024
+    assert media_upload.quota_bytes(rt.settings) == 1024 * 1024 * 1024
     small = replace(rt.settings, server={"public_url": BASE, "media_upload_quota_mb": 0.01})
     assert media_upload.quota_bytes(small) == int(0.01 * 1024 * 1024)
     quota = len(one) * 3
@@ -458,7 +457,7 @@ def test_the_daily_quota_stops_a_connection_with_a_clear_message(rt, run, clock)
         return media_upload.start(
             rt.engine, blobs, rt.settings.secrets_dir, BASE, run,
             kind="photo", size=len(data), sha256=hashlib.sha256(data).hexdigest(),
-            mime="image/jpeg", caption=None, visibility="private", strip=True,
+            mime="image/jpeg", caption=None, strip=True,
             client=client, quota=quota,
         )  # fmt: skip
 
@@ -493,10 +492,10 @@ def test_the_quota_setting_is_checked():
 
 def test_the_same_file_is_not_stored_twice(rt, web, run):
     data = picture(15)
-    first = _data(_start(rt, run, data, visibility="private"))
+    first = _data(_start(rt, run, data))
     _put(web, first, data)
     stored = _data(_finish(rt, first["upload_id"]))
-    again = _data(_start(rt, run, data, visibility="private"))  # known by its SHA-256
+    again = _data(_start(rt, run, data))  # known by its SHA-256
     assert again["state"] == "duplicate" and again["media"]["id"] == stored["media"]["id"]
     assert "url" not in again
     assert _used(rt) == len(data)
@@ -507,10 +506,10 @@ def test_the_same_picture_in_another_size_is_merged_at_finish(rt, web, run):
     shrunk = io.BytesIO()
     Image.open(io.BytesIO(big)).resize((400, 300)).save(shrunk, "JPEG")
     small = shrunk.getvalue()
-    first = _data(_start(rt, run, big, visibility="private"))
+    first = _data(_start(rt, run, big))
     _put(web, first, big)
     one = _data(_finish(rt, first["upload_id"]))
-    second = _data(_start(rt, run, small, visibility="private"))
+    second = _data(_start(rt, run, small))
     assert second["state"] == "open"  # a different file by SHA-256
     _put(web, second, small)
     two = _data(_finish(rt, second["upload_id"]))
@@ -536,7 +535,7 @@ def _stored_original(rt, media_id):
 def test_the_place_is_stripped_from_the_original_when_asked(rt, web, run):
     data = with_location(picture(17))
     assert Image.open(io.BytesIO(data)).getexif().get_ifd(0x8825)
-    started = _data(_start(rt, run, data, visibility="private", strip_location=True))
+    started = _data(_start(rt, run, data, strip_location=True))
     _put(web, started, data)
     done = _data(_finish(rt, started["upload_id"]))
     assert done["location_stripped_from_original"] is True
@@ -551,7 +550,7 @@ def test_the_place_is_stripped_from_the_original_when_asked(rt, web, run):
 
 def test_the_original_is_kept_as_it_came_when_not_asked(rt, web, run):
     data = with_location(picture(18))
-    started = _data(_start(rt, run, data, visibility="private", strip_location=False))
+    started = _data(_start(rt, run, data, strip_location=False))
     _put(web, started, data)
     done = _data(_finish(rt, started["upload_id"]))
     assert done["location_stripped_from_original"] is False
@@ -598,7 +597,7 @@ def test_xmp_is_dropped_from_a_jpeg():
 
 def test_cleanup_expires_abandoned_uploads_and_old_rows(rt, web, run, clock):
     data = picture(19)
-    started = _data(_start(rt, run, data, visibility="private"))
+    started = _data(_start(rt, run, data))
     _put(web, started, data, 0, 99)
     stray = media_upload.directory(rt.raw.blobs) / "ul_stray.part"
     stray.write_bytes(b"x")
@@ -640,7 +639,7 @@ def test_the_scheduler_runs_the_cleanup_daily():
 
 def test_issue_use_finish_and_refusal_are_audited_without_secrets(rt, web, run):
     data = picture(20)
-    started = _data(_start(rt, run, data, visibility="share"))
+    started = _data(_start(rt, run, data))
     _put(web, started, data, 0, 499)
     _put(web, started, data, 500)
     _data(_finish(rt, started["upload_id"]))
@@ -656,7 +655,7 @@ def test_issue_use_finish_and_refusal_are_audited_without_secrets(rt, web, run):
     assert all(token not in json.dumps(r, default=str) for r in rows)
     issued = rows[0]
     assert issued["scope"] == "media.write" and issued["client_id"] == "pat:agent"
-    assert issued["detail"]["size"] == len(data) and issued["detail"]["visibility"] == "share"
+    assert issued["detail"]["size"] == len(data) and issued["detail"]["visibility"] == "private"
     calls = [r for r in _rows(rt, "vibesynergy_media_upload")]
     assert {r["action"] for r in calls} == {
         "vibesynergy_media_upload_start",
@@ -677,7 +676,7 @@ def test_a_video_upload_strips_the_place_from_the_kept_original(rt, web, run, tm
         pytest.skip("ffmpeg is not installed")
     data = make_video(tmp_path / "clip.mp4")
     assert b"private" in data and b"loci" in data  # the clip carries a comment and a place
-    started = _data(_start(rt, run, data, kind="video", mime="video/mp4", visibility="private"))
+    started = _data(_start(rt, run, data, kind="video", mime="video/mp4"))
     cut = len(data) // 3
     _put(web, started, data, 0, cut - 1)
     _put(web, started, data, cut)
@@ -686,3 +685,219 @@ def test_a_video_upload_strips_the_place_from_the_kept_original(rt, web, run, tm
     assert done["media"]["duration_s"]
     original = _stored_original(rt, done["media"]["id"])
     assert b"private" not in original and b"loci" not in original
+
+
+# --- review fixes -------------------------------------------------------------------------
+
+
+def _segment(marker: int, body: bytes) -> bytes:
+    return b"\xff" + bytes([marker]) + (len(body) + 2).to_bytes(2, "big") + body
+
+
+def test_a_jpeg_loses_iptc_extended_xmp_comments_mpf_and_trailing_data():
+    data = picture(1)
+    extras = b"".join(
+        [
+            _segment(0xED, b"Photoshop 3.0\x008BIM-secret-iptc"),
+            _segment(0xE1, b"http://ns.adobe.com/xmp/extension/\x00secret-extended-xmp"),
+            _segment(0xFE, b"secret-comment"),
+            _segment(0xE2, b"MPF\x00secret-mpf"),
+            _segment(0xE2, b"ICC_PROFILE\x00keep-icc"),
+        ]
+    )
+    trailer = b"secret-motion-photo-video"
+    assert data.endswith(b"\xff\xd9")
+    tagged = data[:2] + extras + data[2:] + trailer
+    clean = media_upload.strip_location(tagged, "image/jpeg")
+    for secret in (b"secret-iptc", b"secret-extended-xmp", b"secret-comment", b"secret-mpf"):
+        assert secret not in clean
+    assert b"keep-icc" in clean and clean.endswith(b"\xff\xd9") and trailer not in clean
+    assert clean == data[:2] + _segment(0xE2, b"ICC_PROFILE\x00keep-icc") + data[2:]
+    assert Image.open(io.BytesIO(clean)).size == (640, 480)
+
+
+def test_a_gif_loses_xmp_and_comment_blocks_but_keeps_its_frames():
+    buffer = io.BytesIO()
+    frames = [Image.frombytes("P", (8, 8), bytes(range(i, i + 64))) for i in range(2)]
+    frames[0].save(buffer, "GIF", save_all=True, append_images=frames[1:], duration=50, loop=0)
+    data = buffer.getvalue()
+    at = 13 + (3 * (2 << (data[10] & 7)) if data[10] & 0x80 else 0)
+    comment = b"\x21\xfe\x0bsecret-note\x00"
+    xmp = b"\x21\xff\x0bXMP DataXMP" + b"\x0csecret-place" + b"\x00"
+    tagged = data[:at] + comment + xmp + data[at:]
+    clean = media_upload.strip_location(tagged, "image/gif")
+    assert b"secret" not in clean and clean.endswith(b"\x3b")
+    assert clean == data  # the original GIF had neither: the rest is copied as it came
+    again = Image.open(io.BytesIO(clean))
+    assert again.n_frames == Image.open(io.BytesIO(data)).n_frames
+    with pytest.raises(media_upload.Refused):
+        media_upload.strip_location(b"GIF89a\x01\x00\x01\x00\x00\x00\x00\x21", "image/gif")
+
+
+def _begin(rt, started, first=0, last=None):
+    token = started["url"].rsplit("/", 1)[1]
+    last = started["size"] - 1 if last is None else last
+    return media_upload.begin_chunk(
+        rt.engine, rt.raw.blobs, rt.settings.secrets_dir, token,
+        f"bytes {first}-{last}/{started['size']}", None,
+    )  # fmt: skip
+
+
+def test_a_chunk_that_finds_the_upload_closed_or_moved_is_not_acknowledged(rt, web, run, clock):
+    data = picture(30)
+    started = _data(_start(rt, run, data))
+    chunk = _begin(rt, started, 0, 99)
+    clock.now = START + timedelta(hours=1)
+    assert media_upload.cleanup(rt.engine, rt.raw.blobs)["expired"] == 1
+    with pytest.raises(media_upload.UploadRefused) as gone:
+        media_upload.end_chunk(rt.engine, chunk, 100)
+    assert gone.value.status == 410 and _state(rt, started["upload_id"]).offset == 0
+
+    other = _data(_start(rt, run, picture(31)))
+    moved = _begin(rt, other, 0, 99)
+    with rt.engine.begin() as conn:
+        conn.execute(
+            media_transfer.update()
+            .where(media_transfer.c.id == other["upload_id"])
+            .values(offset=500)
+        )
+    with pytest.raises(media_upload.UploadRefused) as wrong:
+        media_upload.end_chunk(rt.engine, moved, 100)
+    assert wrong.value.status == 409 and wrong.value.offset == 500
+    assert _state(rt, other["upload_id"]).offset == 500
+
+
+def test_expiring_does_not_unlink_a_part_file_a_chunk_is_writing(rt, web, run, clock):
+    data = picture(32)
+    started = _data(_start(rt, run, data))
+    chunk = _begin(rt, started, 0, 99)
+    media_upload._expire(rt.engine, rt.raw.blobs, started["upload_id"])
+    assert chunk.path.exists()  # claimed by the chunk
+    media_upload.abort_chunk(chunk)
+    assert media_upload.cleanup(rt.engine, rt.raw.blobs)["files"] == 1
+    assert not chunk.path.exists()
+
+
+def test_cleanup_rechecks_the_row_under_the_claim(rt, web, run, clock, monkeypatch):
+    data = picture(33)
+    started = _data(_start(rt, run, data))
+    _put(web, started, data, 0, 99)
+    part = media_upload._part(rt.raw.blobs, started["upload_id"])
+    clock.now = START + timedelta(hours=1)
+    real = media_upload._claim
+
+    def claim(transfer_id):
+        found = real(transfer_id)
+        with rt.engine.begin() as conn:  # the upload was taken up again meanwhile
+            conn.execute(
+                media_transfer.update()
+                .where(media_transfer.c.id == transfer_id)
+                .values(state="open", expires_at=clock.now + timedelta(minutes=10))
+            )
+        return found
+
+    monkeypatch.setattr(media_upload, "_claim", claim)
+    assert media_upload.cleanup(rt.engine, rt.raw.blobs)["files"] == 0
+    assert part.exists()
+
+
+def test_a_resumed_start_with_another_declaration_is_refused(rt, run):
+    data = picture(34)
+    first = _data(_start(rt, run, data, caption="one"))
+    for over in ({"caption": "two"}, {"strip_location": False}, {"mime": "image/png"}):
+        refused = _start(rt, run, data, **over)
+        assert refused.is_error and "already has an open upload" in refused.content[0].text
+    same = _data(_start(rt, run, data, caption="one"))
+    assert same["resumed"] is True and same["upload_id"] == first["upload_id"]
+    assert same["strip_location"] is True
+
+
+def test_a_connection_has_at_most_ten_uploads_open(rt, run):
+    for number in range(40, 50):
+        assert _data(_start(rt, run, picture(number)))["state"] == "open"
+    eleventh = _start(rt, run, picture(50))
+    assert eleventh.is_error and "10 uploads open" in eleventh.content[0].text
+    refusals = [r for r in _rows(rt) if r["action"] == "media.upload.refused"]
+    assert len(refusals) == 1 and refusals[0]["client_id"] == "pat:agent"
+    again = _data(_start(rt, run, picture(40)))  # resuming one that is open still works
+    assert again["resumed"] is True
+    other = _data(
+        _call(rt, "vibesynergy_media_upload_start", _args(run, picture(50)), client="pat:b")
+    )
+    assert other["state"] == "open"
+
+
+def _args(activity, data):
+    return {
+        "activity_id": activity,
+        "kind": "photo",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "mime": "image/jpeg",
+    }
+
+
+def test_a_chunk_streaming_past_the_hard_cap_is_cut_off_and_activity_extends(rt, run, clock):
+    data = picture(35)
+    started = _data(_start(rt, run, data))
+    chunk = _begin(rt, started, 0, 99)
+
+    def expires():
+        with rt.engine.connect() as conn:
+            return media_upload._aware(
+                conn.execute(
+                    select(media_transfer.c.expires_at).where(
+                        media_transfer.c.id == started["upload_id"]
+                    )
+                ).scalar_one()
+            )
+
+    assert expires() == START + timedelta(seconds=media_upload.TTL_S)
+    clock.now = START + timedelta(minutes=10)
+    media_upload.check_chunk(rt.engine, chunk)  # bytes still arriving: the window moves on
+    assert expires() == START + timedelta(minutes=25)
+    clock.now = START + timedelta(minutes=10, seconds=5)
+    media_upload.check_chunk(rt.engine, chunk)  # throttled: nothing to write
+    assert expires() == START + timedelta(minutes=25)
+    clock.now = START + timedelta(seconds=media_upload.HARD_TTL_S + 1)
+    with pytest.raises(media_upload.UploadRefused) as late:
+        media_upload.check_chunk(rt.engine, chunk)
+    assert late.value.status == 410
+    with pytest.raises(media_upload.UploadRefused):
+        media_upload.end_chunk(rt.engine, chunk, 100)
+
+
+def test_the_quota_counts_the_bytes_that_arrived_of_an_abandoned_upload(rt, web, run, clock):
+    data = picture(36)
+    started = _data(_start(rt, run, data))
+    assert _used(rt) == len(data)  # declared size while open
+    _put(web, started, data, 0, 99)
+    clock.now = START + timedelta(hours=1)
+    media_upload.cleanup(rt.engine, rt.raw.blobs)
+    assert _state(rt, started["upload_id"]).state == "expired"
+    assert _used(rt) == 100  # what arrived, not the declared size and not nothing
+    empty = _data(_start(rt, run, picture(37)))
+    clock.now = START + timedelta(hours=2)
+    media_upload.cleanup(rt.engine, rt.raw.blobs)
+    assert _state(rt, empty["upload_id"]).state == "expired" and _used(rt) == 100
+
+
+def test_a_long_client_id_is_cut_once_and_used_everywhere(rt, run):
+    long = "pat:" + "x" * 120
+    data = picture(38)
+    blobs = rt.raw.blobs
+
+    def begin():
+        return media_upload.start(
+            rt.engine, blobs, rt.settings.secrets_dir, BASE, run,
+            kind="photo", size=len(data), sha256=hashlib.sha256(data).hexdigest(),
+            mime="image/jpeg", caption=None, strip=True, client=long,
+        )  # fmt: skip
+
+    first = begin()
+    second = begin()
+    assert second["resumed"] is True and second["upload_id"] == first["upload_id"]
+    with rt.engine.connect() as conn:
+        stored = conn.execute(select(media_transfer.c.client)).scalars().all()
+        assert stored == [long[:80]]
+        assert media_upload._used(conn, long[:80], START - timedelta(days=1))[0] == len(data)

@@ -363,12 +363,13 @@ Details: [SOURCES.md](SOURCES.md).
   set to *Only you*, and each item says which visibility it has; the permission is your own
   grant to look. Items are named by their opaque `med_` id.
 - **Adding photos and videos from AI apps** (#624): an app with the `media.write` permission
-  (off until you add it) starts an upload with the size, SHA-256, type and the visibility it
-  chooses, and sends the file in resumable chunks to a one-time address on the same public
+  (off until you add it) starts an upload with the size, SHA-256 and type, and sends the file in resumable chunks to a one-time address on the same public
   address; no file passes through the chat. The file is checked by its content, the size and
   checksum, then stored like a photo you add yourself; a photo you already have is not stored
-  twice. The camera's position is removed from the kept original unless the app is told
-  otherwise. Each connection may add 200 MB per day (configurable). Every step is in the
+  twice. The upload always lands as *Only you*; you change who sees it on the workout page. The
+  camera's position (and XMP, IPTC, comments and trailing data) is removed from the kept
+  original unless the app is told otherwise. Each connection may add 1 GB per day
+  (configurable) and have 10 uploads open at once. Every step is in the
   audit log.
 - **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins. They
   are chips you tap (1-10 and Strong to Weak), not selects. When neither you nor the watch gave

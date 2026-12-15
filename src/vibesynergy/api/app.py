@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from vibesynergy import alerts
 from vibesynergy.core import app_icons
@@ -55,6 +56,21 @@ def _safe_source(source_id: str) -> str:
     """The callback path segment as a log-safe name (it is caller-controlled)."""
     name = source_id.lower()[:32]
     return name if name and set(name) <= _SOURCE_NAME_CHARS else "other"
+
+
+def _open_part(path, start: int):
+    """The part file of an upload, at the offset a chunk continues from (a worker thread)."""
+    out = path.open("r+b")
+    out.seek(start)
+    return out
+
+
+def _write_part(out, part: bytes, engine, chunk) -> None:
+    """Write what arrived and check the transfer's deadline (a worker thread)."""
+    from vibesynergy.query import media_upload
+
+    out.write(part)
+    media_upload.check_chunk(engine, chunk)
 
 
 def _http_status(exc: BaseException) -> str:
@@ -283,7 +299,8 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         from vibesynergy.query import media_upload
 
         try:
-            chunk = media_upload.begin_chunk(
+            chunk = await run_in_threadpool(
+                media_upload.begin_chunk,
                 rt.engine,
                 rt.raw.blobs,
                 settings.secrets_dir,
@@ -294,22 +311,27 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         except media_upload.UploadRefused as exc:
             return _upload_error(exc)
         received = 0
+        out = None
         try:
-            with chunk.path.open("r+b") as out:
-                out.seek(chunk.start)
-                async for part in request.stream():
-                    received += len(part)
-                    if received > chunk.max_bytes:
-                        raise media_upload.UploadRefused("too large", 413, chunk.start)
-                    out.write(part)
+            out = await run_in_threadpool(_open_part, chunk.path, chunk.start)
+            async for part in request.stream():
+                received += len(part)
+                if received > chunk.max_bytes:
+                    raise media_upload.UploadRefused("too large", 413, chunk.start)
+                await run_in_threadpool(_write_part, out, part, rt.engine, chunk)
         except media_upload.UploadRefused as exc:
-            media_upload.refuse_chunk(rt.engine, chunk, exc.reason)
+            if out is not None:
+                await run_in_threadpool(out.close)
+            await run_in_threadpool(media_upload.refuse_chunk, rt.engine, chunk, exc.reason)
             return _upload_error(exc)
         except BaseException:
+            if out is not None:
+                out.close()
             media_upload.abort_chunk(chunk)  # a broken connection: the offset stays
             raise
+        await run_in_threadpool(out.close)
         try:
-            done = media_upload.end_chunk(rt.engine, chunk, received)
+            done = await run_in_threadpool(media_upload.end_chunk, rt.engine, chunk, received)
         except media_upload.UploadRefused as exc:
             return _upload_error(exc)
         return JSONResponse(

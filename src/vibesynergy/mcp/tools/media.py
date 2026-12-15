@@ -66,7 +66,6 @@ def register(kit: ToolKit) -> None:
         size: int,
         sha256: str,
         mime: str,
-        visibility: str,
         caption: str | None = None,
         strip_location: bool = True,
     ) -> dict[str, Any]:
@@ -76,12 +75,14 @@ def register(kit: ToolKit) -> None:
         or GET on the url says how far the server is, so a broken upload resumes), then call
         vibesynergy_media_upload_finish. Declare everything up front: kind (photo or video),
         size in bytes, sha256 (hex of the whole file), mime (image/jpeg, image/png,
-        image/webp, image/gif, video/mp4 or video/quicktime), and visibility, which you must
-        choose: private (only the athlete and apps with media.read), share (also share links)
-        or public_candidate. strip_location (default true) removes the camera's position from
-        the original that is kept; the copies shown are always without it. A file the activity
-        already has gives state duplicate and no address. Limits: photos 30 MB, videos 500 MB,
-        60 items per activity, and a daily upload quota per connection (200 MB by default)."""
+        image/webp, image/gif, video/mp4 or video/quicktime). The item always lands as private
+        (only the athlete and apps with media.read); the athlete changes who sees it in the
+        portal. strip_location (default true) removes the camera's position from the original
+        that is kept; the copies shown are always without it. A file the activity already has
+        gives state duplicate and no address. Starting the same upload again while it is open
+        resumes it, but only with the same caption, mime and strip_location. Limits: photos
+        30 MB, videos 500 MB, 60 items per activity, 10 open uploads per connection, and a
+        daily upload quota per connection (1024 MB by default)."""
         public_url = getattr(settings, "public_url", None)
         if not public_url:
             raise ValueError(
@@ -99,7 +100,6 @@ def register(kit: ToolKit) -> None:
                 sha256=sha256,
                 mime=mime,
                 caption=caption,
-                visibility=visibility,
                 strip=strip_location,
                 client=current_connection().client,
                 quota=media_upload.quota_bytes(settings),

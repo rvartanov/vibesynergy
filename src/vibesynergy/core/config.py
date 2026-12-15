@@ -543,8 +543,8 @@ units = "metric"   # metric | imperial
 # The address new share links start with: "public" (public_url, the default) or "own"
 # (canonical_url). Both addresses serve every link; this only picks the one shown.
 # share_links = "public"
-# How many MB of photos and videos one AI app connection may upload in 24 hours (default 200).
-# media_upload_quota_mb = 200
+# How many MB of photos and videos one AI app connection may upload in 24 hours (default 1024).
+# media_upload_quota_mb = 1024
 
 # Sources are disabled until enabled here. Each source documents its own options.
 # See docs/SOURCES.md. To try VibeSynergy without any account, enable the demo source
