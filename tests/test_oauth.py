@@ -740,6 +740,31 @@ def test_revoke_personal_access_token_prefers_id_over_name(runtime) -> None:
     assert by_id.revoked_at is not None
 
 
+def test_opt_in_scopes_are_unchecked_on_the_consent_page(setup) -> None:
+    _, client = setup
+    client_id = _register(client, name="Opt in")
+    _, challenge = _pkce()
+    reply = client.get(
+        "/vibesynergy/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": REDIRECT_HTTPS,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "st-optin",
+            "scope": "read media.read publish plan.write",
+            "resource": f"{HOST}/vibesynergy/mcp",
+        },
+        follow_redirects=False,
+    )
+    page = client.get(f"/vibesynergy/approve?request={_request_id(reply.headers['location'])}")
+    boxes = dict(re.findall(r'value="([a-z.]+)"( checked)?>', page.text))
+    for scope in ("media.read", "publish", "plan.write"):
+        assert scope in boxes and not boxes[scope], scope
+    assert boxes["read"]
+
+
 def test_consent_grants_only_read(setup) -> None:
     _, client = setup
     client_id = _register(client, name="Read only")

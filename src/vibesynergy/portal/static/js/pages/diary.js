@@ -1,9 +1,12 @@
-// Today → Diary (#247, #336): your notes and check-ins day by day, with the workouts of each
-// day. "Add a note" opens the form (dates and tags); a check-in is made on Today or with +,
-// and pain and complaints have their own home, Health → Complaints. Saving or deleting a
-// note redraws only the days, and what you type survives a reload (dirty_forms.js).
+// Today → Diary (#247, #336, #463): your notes and check-ins day by day; the workouts of each
+// day are behind a toggle. A note is said first in Today's say-it box (the same component and
+// card: the AI coach fills the tags, the plain fields are always there, Undo takes the tags
+// back); a check-in is made on Today or with +, pain and complaints have their own home,
+// Health → Complaints, and the search is More → Search. Saving or deleting a note redraws
+// only the days, and what you type survives a reload (dirty_forms.js).
 import { get, post } from "../api.js";
-import { dropForm, keepForms } from "../dirty_forms.js";
+import { mountSay } from "../today_say.js";
+import { patternFieldsHtml, patternValues } from "../quicklog.js";
 import { addDays, esc, hoursMinutes, isNum, km, number, shortDate, sourceName, sportName, tagName } from "../format.js";
 import { tagChip } from "../symbols.js";
 import { N, t } from "../i18n.js";
@@ -13,7 +16,6 @@ import { noteActivityHtml } from "./day.js";
 import { bindDiaryTalk, diaryTalkButtonHtml } from "../diary_chat.js";
 
 const DEFAULT = { period: "last_1m" };
-const KEEP = "diary";
 const CHECKIN_LABELS = {
   sleep_quality: [N("Sleep quality"), N("poor"), N("good")],
   soreness: [N("Muscle soreness"), N("fresh"), N("heavy")],
@@ -22,121 +24,89 @@ const CHECKIN_LABELS = {
   motivation: [N("Motivation"), N("low"), N("high")],
 };
 
-function noteFormHtml(data, today) {
-  return `<p class="actions"><button class="btn" type="button" data-note-open aria-expanded="false" aria-controls="diary-note">${esc(t("Add a note"))}</button></p>
-    <form class="card diary-note" id="diary-note" data-diary-note data-keep data-dirty-key="diary-note" aria-labelledby="diary-note-title" hidden>
-      <h2 id="diary-note-title">${esc(t("Add a note"))}</h2>
-      <div class="diary-dates">
-        <label>${esc(t("Date"))} <input class="btn" type="date" name="date" value="${esc(today)}" required></label>
-        <label>${esc(t("Until"))} <input class="btn" type="date" name="end" placeholder="${esc(t("optional"))}"></label>
-      </div>
-      <label class="diary-text">${esc(t("What happened"))} <textarea class="diary-textarea" name="text" maxlength="5000" required placeholder="${esc(t("e.g. Cold since yesterday; stayed home"))}"></textarea></label>
-      <div class="diary-tags" role="group" aria-label="${esc(t("Tags"))}">${data.choices.tags.map((tag) => `<label class="tag-pick"><input type="checkbox" name="tag" value="${esc(tag)}"><span>${esc(tagName(tag))}</span></label>`).join("")}</div>
-      <label class="diary-text">${esc(t("Other tags"))} <input class="btn wide" name="more_tags" placeholder="${esc(t("comma separated"))}"></label>
-      <p class="actions"><button class="btn primary" type="submit">${esc(t("Save note"))}</button>
-        <button class="btn" type="button" data-note-cancel>${esc(t("Cancel"))}</button></p>
-    </form>`;
-}
-
 export async function render(view, ctx) {
   const { query, meta, stale } = ctx;
   const share = meta?.data?.share;
   const write = !share || share.can_write;
   const today = meta.data.today;
+  // The search lives in More → Search (#463); an old address with a query goes there.
+  const old = (query.get("q") || "").trim();
+  if (old) {
+    location.replace(`#/search?q=${encodeURIComponent(old.slice(0, 200))}`);
+    return;
+  }
   const period = pagePeriod({ screen: "diary", route: "#/diary", query, today, defaultValue: DEFAULT });
-  const q = (query.get("q") || "").trim().slice(0, 200);
-  const kind = ["note", "checkin"].includes(query.get("kind")) ? query.get("kind") : "";
-  const params = { ...period.api(), ...(q ? { q, ...(kind ? { kind } : {}) } : {}) };
+  const params = { ...period.api() };
   const reply = await get("diary", params);
   if (stale()) return;
   document.title = `${t("Diary")} · ${t("Today")} · VibeSynergy`;
   const { data } = reply;
+  let workouts = query.get("workouts") === "1"; // workouts repeat Training → Activities: off by default
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Diary"))}</h1>
-      <p class="sub">${esc(t("Your notes and check-ins, day by day, with the workouts of each day."))}</p></div></div>
-    <p class="sub">${esc(t("Check in on Today or with +."))} ${esc(t("Pain and complaints:"))} <a href="#/injuries">${esc(t("Health → Complaints"))}</a></p>
-    <form class="filters diary-search" role="search" data-diary-search>
-      <label class="diary-search-q"><span class="visually-hidden">${esc(t("Search the diary"))}</span><input class="btn" type="search" name="q" value="${esc(q)}" maxlength="200" autocomplete="off" placeholder="${esc(t("Search the diary"))}"></label>
-      <label><span class="visually-hidden">${esc(t("Kind of entry"))}</span><select class="btn" name="kind" aria-label="${esc(t("Kind of entry"))}">
-        <option value=""${kind ? "" : " selected"}>${esc(t("All entries"))}</option>
-        <option value="note"${kind === "note" ? " selected" : ""}>${esc(t("Notes"))}</option>
-        <option value="checkin"${kind === "checkin" ? " selected" : ""}>${esc(t("Check-ins"))}</option></select></label>
-      <button class="btn" type="submit">${esc(t("Search"))}</button>
-      ${q ? `<a class="btn" href="#/diary${periodOnly(query)}">${esc(t("Clear search"))}</a>` : ""}
-    </form>
-    <form class="filters">${period.html()}</form>
-    ${write ? noteFormHtml(data, today) : ""}
+      <p class="sub">${esc(t("Your notes and check-ins, day by day."))}</p></div></div>
+    <p class="sub">${esc(t("Check in on Today or with +."))} ${esc(t("Pain and complaints:"))} <a href="#/injuries">${esc(t("Health → Complaints"))}</a>
+      · ${esc(t("Search:"))} <a href="#/search">${esc(t("More → Search"))}</a></p>
+    ${write ? '<div class="card say-it" data-diary-say></div>' : ""}
+    <form class="filters">${period.html()}
+      <button class="btn" type="button" data-workouts aria-pressed="${workouts}">${esc(t("Show workouts"))}</button></form>
     <div class="flash" role="status"></div>
-    <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(q ? t("Search results") : t("Day by day"))}</h2>
-      <div data-diary-days>${historyHtml(data, write, meta.data)}</div></section>`;
+    <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(t("Day by day"))}</h2>
+      <div data-diary-days>${historyHtml(data, write, meta.data, workouts)}</div></section>`;
 
   oneOpenPerGroup(view);
-  view.querySelector("[data-diary-search]").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const f = new FormData(event.target);
-    const next = new URLSearchParams(query);
-    next.delete("q");
-    next.delete("kind");
-    const word = String(f.get("q") || "").trim();
-    if (word) next.set("q", word);
-    if (word && f.get("kind")) next.set("kind", String(f.get("kind")));
-    const qs = next.toString();
-    location.hash = `#/diary${qs ? `?${qs}` : ""}`;
-  });
   period.bind(view);
-  bindDiaryTalk(view.querySelector("[data-diary-days]"));
+  const days = view.querySelector("[data-diary-days]");
+  let latest = data;
+  bindDiaryTalk(days);
+  const toggle = view.querySelector("[data-workouts]");
+  toggle.addEventListener("click", () => {
+    workouts = !workouts;
+    toggle.setAttribute("aria-pressed", String(workouts));
+    days.innerHTML = historyHtml(latest, write, meta.data, workouts);
+  });
   if (!write) return;
 
-  const flash = (message, tone = "success") => {
-    view.querySelector(".flash").innerHTML = message ? `<div class="notice ${tone}">${esc(message)}</div>` : "";
+  const flash = (message, tone = "success", undo = null) => {
+    const slot = view.querySelector(".flash");
+    slot.innerHTML = message ? `<div class="notice ${tone}">${esc(message)}${undo ? ` <button type="button" class="btn small" data-flash-undo>${esc(undo.label)}</button>` : ""}</div>` : "";
+    slot.querySelector("[data-flash-undo]")?.addEventListener("click", async (event) => {
+      event.target.disabled = true;
+      try {
+        await undo.run();
+        await redrawDays();
+        flash(undo.done);
+      } catch (error) {
+        flash(t("Not saved: {error}", { error: error.message }), "error");
+      }
+    });
   };
-  // Only the days are drawn again: the note form keeps what it holds.
+  // Only the days are drawn again: the say-it box keeps its words and an open card.
   const redrawDays = async () => {
     const fresh = await get("diary", params);
     if (stale()) return;
-    view.querySelector("[data-diary-days]").innerHTML = historyHtml(fresh.data, write, meta.data);
+    latest = fresh.data;
+    days.innerHTML = historyHtml(latest, write, meta.data, workouts);
   };
-  const form = view.querySelector("[data-diary-note]");
-  const opener = view.querySelector("[data-note-open]");
-  const show = (open, { focus = true } = {}) => {
-    form.hidden = !open;
-    opener.setAttribute("aria-expanded", String(open));
-    if (open && focus) form.querySelector("[name=text]").focus();
-  };
-  opener.addEventListener("click", () => {
-    flash("");
-    show(form.hidden);
-  });
-  const cancel = () => {
-    form.reset();
-    dropForm(KEEP, "diary-note");
-    show(false);
-    opener.focus();
-  };
-  form.querySelector("[data-note-cancel]").addEventListener("click", cancel);
-  form.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") cancel();
-  });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    flash("");
-    const f = new FormData(form);
-    const tags = [...f.getAll("tag"), ...String(f.get("more_tags") || "").split(",")].map((tag) => tag.trim()).filter(Boolean);
-    try {
-      await post("diary/note", { text: f.get("text"), date: f.get("date"), end: f.get("end") || null, tags });
-      dropForm(KEEP, "diary-note");
-      form.reset();
-      show(false);
+  mountSay(view.querySelector("[data-diary-say]"), {
+    choices: data.choices,
+    today,
+    ai: Boolean(meta.data.coach_chat),
+    calendar: false,
+    chips: false,
+    id: "diary",
+    label: t("Say what happened"),
+    placeholder: t("e.g. Slept badly, legs heavy after the long run"),
+    submit: t("Add"),
+    more: { tags: true, date: true },
+    pattern: { html: patternFieldsHtml, values: patternValues },
+    onSaved: async (message, undo) => {
       await redrawDays();
-      flash(t("Note saved."));
-      opener.focus();
-    } catch (error) {
-      flash(error.message, "error");
-    }
+      flash(message, "success", undo);
+    },
   });
-  keepForms(view, KEEP, { reveal: () => show(true, { focus: false }) });
 
   // Delete a note: asks once on the button itself.
-  view.querySelector("[data-diary-days]").addEventListener("click", async (event) => {
+  days.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-delete-note]");
     if (!button) return;
     if (button.dataset.confirm !== "1") {
@@ -166,70 +136,6 @@ function noteBody(item, write, talk) {
   return `${tags} ${esc(item.text)}<div class="sub">${esc(sourceName(item.source))}${remove}${discuss ? ` · ${discuss}` : ""}</div>`;
 }
 
-// The period and nothing of the search, for "Clear search".
-function periodOnly(query) {
-  const next = new URLSearchParams(query);
-  next.delete("q");
-  next.delete("kind");
-  const qs = next.toString();
-  return qs ? `?${qs}` : "";
-}
-
-// The text with every match of `q` (case-insensitive, parts of words) in <mark>.
-export function highlight(text, q) {
-  const raw = String(text ?? "");
-  const needle = (q || "").trim().toLowerCase();
-  if (!needle) return esc(raw);
-  const lower = raw.toLowerCase();
-  let out = "";
-  let at = 0;
-  for (let hit = lower.indexOf(needle); hit >= 0; hit = lower.indexOf(needle, at)) {
-    out += `${esc(raw.slice(at, hit))}<mark>${esc(raw.slice(hit, hit + needle.length))}</mark>`;
-    at = hit + needle.length;
-  }
-  return out + esc(raw.slice(at));
-}
-
-// A search result: one entry open at a time, the others a one-line summary (#334, #336).
-function searchHtml(data, write, talk) {
-  const q = data.query;
-  const entries = [
-    ...data.notes.map((n) => ({ date: n.start_date, kind: "note", item: n })),
-    ...data.checkins.map((c) => ({ date: c.date, kind: "checkin", item: c })),
-  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  if (!entries.length) return `<div class="empty">${esc(t("Nothing found for “{q}”.", { q }))}</div>`;
-  const rows = entries.map(({ date, kind, item }) => {
-    const text = kind === "note" ? item.text : item.note;
-    const chip = kind === "note" ? t("note") : t("check-in");
-    let body;
-    if (kind === "note") {
-      const tags = item.tags.map((tag) => tagChip(tag, tagName(tag))).join(" ");
-      const remove = write ? ` · <button class="linkish" type="button" data-delete-note="${esc(item.id)}">${esc(t("Delete"))}</button>` : "";
-      const activity = item.activity_id ? noteActivityHtml(item) : "";
-      const discuss = diaryTalkButtonHtml(item, talk);
-      body = `${tags} ${highlight(item.text, q)}<div class="sub">${esc(sourceName(item.source))}${remove}${discuss ? ` · ${discuss}` : ""}</div>${activity}`;
-    } else {
-      const scores = Object.entries(CHECKIN_LABELS)
-        .filter(([k]) => item[k] !== null && item[k] !== undefined)
-        .map(([k, [label]]) => `${esc(t(label))} <b>${item[k]}</b>`)
-        .join(" · ");
-      body = `${scores}<div>${highlight(item.note, q)}</div>`;
-    }
-    return `<li><details name="diary-hit" class="diary-hit"><summary><span class="when">${esc(shortDate(date))}</span>
-      <span class="chip">${esc(chip)}</span> <span class="diary-hit-line">${highlight(oneLine(text, q), q)}</span></summary>
-      <div class="diary-hit-body">${body}</div></details></li>`;
-  });
-  return `<p class="sub" role="status">${esc(t("{n} found for “{q}”.", { n: entries.length, q }))}</p><ul class="diary-history diary-hits">${rows.join("")}</ul>`;
-}
-
-// One line around the first match, for the closed row.
-function oneLine(text, q, width = 120) {
-  const flat = String(text || "").split(/\s+/).join(" ");
-  if (flat.length <= width) return flat;
-  const at = Math.max(0, flat.toLowerCase().indexOf(q.toLowerCase()) - Math.floor(width / 3));
-  return `${at ? "…" : ""}${flat.slice(at, at + width)}${at + width < flat.length ? "…" : ""}`;
-}
-
 // The day's own numbers (13-12-2026): HRV, resting heart rate, the night's sleep, fitness and
 // form, in one compact line like a check-in's, each linking to where it is explained. A page
 // that is not part of a shared view gets the number without a link.
@@ -252,9 +158,8 @@ function dayNumbersHtml(date, nums, share) {
   return `<li class="diary-daynums"><span class="when">${esc(shortDate(date))}</span><div><span class="chip recovery">${esc(t("Day"))}</span> ${parts.join(" · ")}</div></li>`;
 }
 
-function historyHtml(data, write, talk) {
-  if (data.query) return searchHtml(data, write, talk);
-  const events = data.events || [];
+function historyHtml(data, write, talk, workouts) {
+  const events = workouts ? data.events || [] : [];
   const byGroup = Object.fromEntries(events.map((e) => [e.group_id, e]));
   // A Garmin and a Strava note about the same merged activity (e.g. its feel and its
   // description) belong on that activity's line, not as separate look-alike entries.
@@ -273,7 +178,7 @@ function historyHtml(data, write, talk) {
     ...standaloneNotes.map((n) => ({ date: n.start_date, kind: "note", item: n })),
     ...data.checkins.map((c) => ({ date: c.date, kind: "checkin", item: c })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : KIND_ORDER[a.kind] - KIND_ORDER[b.kind]));
-  if (!entries.length) return `<div class="empty">${t("No notes, check-ins or workouts in this period yet.")}</div>`;
+  if (!entries.length) return `<div class="empty">${t("No notes or check-ins in this period yet.")}</div>`;
   const days = data.days || {};
   const share = talk?.share;
   let lastDate = null;

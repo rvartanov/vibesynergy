@@ -207,8 +207,21 @@ export async function renderPrompts(view, { args = [], stale, share = null }) {
   const body = coachShell(view, "prompts", {
     intro: t("What your AI coach does and how it works. Change a text here and your AI coach uses it from the next run."),
   });
+  paintPrompts(view, body, data, { stale, share });
+}
+
+// The coach prompts under Settings → AI coach → Advanced (#463): the same list, in a row.
+export async function fillPrompts(body, { stale, share = null }) {
+  const { data } = await get("knowledge/methods");
+  if (stale() || !body.isConnected) return;
+  paintPrompts(body, body, data, { stale, share });
+}
+
+// ``owner`` keeps the rule editors' cleanup; ``body`` is where the list goes.
+function paintPrompts(owner, body, data, { stale, share }) {
   // The workout method and the plan methods are knowledge base articles (#331).
   const ours = (article) => article.slug !== "workout-method" && !article.slug.endsWith("-plan");
+  const h = owner === body ? 3 : 2; // in a row of the settings page, one level below its row
   body.innerHTML = GROUPS.map(([key, label, hint]) => {
     const articles = (data.groups?.[key] || []).filter(ours);
     const empty = key === "prompts"
@@ -217,14 +230,14 @@ export async function renderPrompts(view, { args = [], stale, share = null }) {
          <p class="sub" data-seed-status role="status" aria-live="polite"></p>`
       : `<p class="empty">${esc(t("Nothing here yet."))}</p>`;
     return `<section class="card" aria-labelledby="methods-${key}">
-      <h2 id="methods-${key}">${esc(t(label))}</h2>
+      <h${h} id="methods-${key}">${esc(t(label))}</h${h}>
       <p class="sub">${esc(t(hint))}</p>
       ${articles.length ? articles.map((article) => methodCard(article)).join("") : empty}
     </section>`;
   }).join("");
-  cleanups.get(view)?.();
-  const refresh = () => renderPrompts(view, { args, stale, share });
-  cleanups.set(view, bindRules(body, refresh));
+  cleanups.get(owner)?.();
+  const refresh = () => (owner === body ? fillPrompts(body, { stale, share }) : renderPrompts(owner, { args: [], stale, share }));
+  cleanups.set(owner, bindRules(body, refresh));
   body.querySelector("[data-seed-prompts]")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const status = body.querySelector("[data-seed-status]");
@@ -232,12 +245,12 @@ export async function renderPrompts(view, { args = [], stale, share = null }) {
     status.textContent = t("Saving…");
     try {
       await post("knowledge/seed-prompts");
-      if (stale() || !view.isConnected) return;
-      await renderPrompts(view, { args, stale, share });
-      view.querySelector("#methods-prompts")?.setAttribute("tabindex", "-1");
-      view.querySelector("#methods-prompts")?.focus();
+      if (stale() || !body.isConnected) return;
+      await refresh();
+      body.querySelector("#methods-prompts")?.setAttribute("tabindex", "-1");
+      body.querySelector("#methods-prompts")?.focus();
     } catch {
-      if (stale() || !view.isConnected) return;
+      if (stale() || !body.isConnected) return;
       button.disabled = false;
       status.textContent = t("Couldn't save. Check your connection and try again.");
     }

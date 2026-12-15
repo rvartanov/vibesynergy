@@ -487,6 +487,19 @@ def test_the_matrix_is_reproducible_and_covers_every_declared_option() -> None:
     ]
 
 
+def test_a_method_added_does_not_redraw_the_sample_of_the_others() -> None:
+    """The full set draws per method: with one method more in the definitions, the other
+    methods keep the cases they had (a new method must not make every known failure of the
+    weekly full run obsolete)."""
+    fewer = {m: d for m, d in DEFS.items() if m != METHODS[-1]}
+    assert METHODS[-1] not in plan_audit.season_methods(fewer)
+    others = [m for m in METHODS if m != METHODS[-1]]
+    before = {c.id for c in plan_audit.full(fewer, sample=60)}
+    fast = {c.id for c in plan_audit.fast(DEFS)}
+    drawn = {c.id for c in plan_audit.full(DEFS, sample=60) if c.method in others} - fast
+    assert drawn and drawn <= before
+
+
 def test_a_case_reads_as_valid_builder_settings() -> None:
     from vibesynergy.query import plan_builder
 

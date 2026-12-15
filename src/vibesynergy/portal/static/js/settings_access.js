@@ -14,6 +14,7 @@ const SCOPE_LABELS = [
   N("Fetch new data from my accounts"),
   N("Publish stats to Strava or Garmin"),
   N("Run read-only database queries"),
+  N("See the photos and videos of my activities"),
 ];
 
 // The role of a connection among the AI coaches (#118). The server sends the ids.

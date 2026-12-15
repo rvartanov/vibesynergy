@@ -250,7 +250,13 @@ a.tile.link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px
 .dash-tomorrow p { margin: var(--space-1) 0 0; }
 /* The day's advice in the header (#147): one or two lines, then "View" and ×. */
 .header-sync-chip[data-advice-notice] { border-radius: 12px; }
-@media (min-width: 601px) { .header-sync-chip[data-advice-notice] { flex: 1 1 22rem; max-width: 40rem; } }
+/* A chip or notice never shares the bar's row on a wide screen either: it wraps to its own row
+   under the menu, so a long text cannot squeeze the homes into each other (#615). */
+@media (min-width: 601px) {
+  .top { flex-wrap: wrap; }
+  .header-sync-chips, .header-warn-notices { order: 4; flex-basis: 100%; margin: 0 0 6px; }
+  .header-sync-chip[data-advice-notice] { flex: 1 1 22rem; max-width: 40rem; }
+}
 .header-sync-chip[data-advice-notice] > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; flex: 1; }
 .header-sync-chip[data-advice-notice] > a { white-space: nowrap; }
 /* The colour state of an advice (#147): its colour and meaning, or "Done for today" with the
@@ -778,11 +784,9 @@ table.activities td { vertical-align: middle; }
    from a button. */
 .complaint-pain { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
 .complaint-pain input:not([type=checkbox]) { width: 100%; }
-.complaint-pain .actions, .complaint-add .actions, .diary-note .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
+.complaint-pain .actions, .complaint-add .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
 .complaint-add { margin-top: 0; }
-.complaint-add h2, .diary-note h2 { margin: 0; }
-.diary-note { margin-top: 0; }
-.diary-note:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-2); }
+.complaint-add h2 { margin: 0; }
 .rec-band-key { margin-top: var(--space-1); }
 
 /* Health → Complaints (#461): the message field, the active list, the log. */
@@ -860,6 +864,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 .quick-choice:hover { background: var(--subtle); }
 .quick-choice-t { font-weight: 600; }
 .quick-choice-h { font-size: var(--type-secondary); color: var(--secondary); }
+.quick-types, .quick-say { margin: 0 0 var(--space-2); }
+.quick-types { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.quick-say [data-say-off] { margin: 0; }
 .quick-back { margin: 0 0 var(--space-2); }
 .quick-sub { margin: 0 0 var(--space-2); }
 .quick-form { display: grid; gap: var(--space-2); }
@@ -1130,6 +1137,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 button.date-pick-week { cursor: pointer; min-height: var(--control); }
 button.date-pick-week:hover { border-color: var(--line); background: var(--wash); }
 button.date-pick-week[aria-pressed="true"] { border: 2px solid var(--focus); }
+button.date-pick-daybtn { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; min-height: var(--control); padding: 0; }
+button.date-pick-daybtn:hover { border-color: var(--line); background: var(--wash); }
+button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .date-pick-day.is-outside { color: var(--muted); }
 .date-pick-day.is-today { color: var(--focus); font-weight: 700; text-decoration: underline; }
 .date-pick-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
@@ -1312,16 +1322,6 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 }
 @media (max-width: 340px) { .home-link { font-size: 11px; } }
 
-/* Diary search (#336): a compact field, results as an accordion with the match marked. */
-.diary-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.diary-search .diary-search-q { flex: 1 1 14em; min-width: 0; }
-.diary-search input[type=search] { width: 100%; }
-.diary-hits mark { background: var(--highlight, #ffe58a); color: inherit; border-radius: 2px; padding: 0 1px; }
-.diary-hits li { display: block; }
-.diary-hit > summary { display: flex; align-items: baseline; gap: var(--space-2); cursor: pointer; min-width: 0; }
-.diary-hit-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.diary-hit[open] .diary-hit-line { white-space: normal; }
-.diary-hit-body { padding: var(--space-1) 0 0; }
 /* RunSynergy link: which trainings come in as events (#425). */
 .runsynergy-roles { border: 0; padding: 0; margin: var(--space-3) 0; min-width: 0; }
 .runsynergy-roles legend { font-weight: 600; padding: 0; }
@@ -1481,6 +1481,9 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
+/* Links that stand alone on a start page line are full-size touch targets (WCAG 2.5.8), so
+   the summary above or the header never sits inside their 24px circle. */
+.wv-cal-link a, .dash-tile-body p.sub > a:only-child, .done-list > li > a { display: inline-flex; align-items: center; min-height: var(--target-min, 24px); }
 .wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wv-sport { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2, 8px);
   width: 100%; min-height: 44px; padding: 0 var(--space-1, 4px); background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; }
@@ -1645,3 +1648,12 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .coach-task-list > .coach-task { margin: 0; max-width: 60rem; }
 .coach-task-list [data-task-purpose] { margin: var(--space-2) 0; }
 .coach-task-list input[type="number"] { max-width: 8rem; }
+
+/* Settings → AI coach (#463): the sentence box, then four closed rows with a one-line summary. */
+.coach-rows { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.coach-row { margin: 0; }
+.coach-row-body { padding-top: var(--space-2); }
+.coach-setup textarea { width: 100%; margin-top: var(--space-1); }
+.setup-lines { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-2); }
+.setup-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.setup-lines li > span { flex: 1 1 14rem; min-width: 0; }

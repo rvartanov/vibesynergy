@@ -176,10 +176,11 @@ def reset_custom(engine: Engine, slug: str, *, author: str = "user") -> dict[str
 
 
 def choose(engine: Engine, changes: dict[str, Any], *, actor: str = "portal") -> dict[str, Any]:
-    """Set the policy's ``profile``, ``humour``, ``strictness`` or ``detail`` and activate it.
+    """Set the policy's ``profile``, ``humour``, ``strictness``, ``detail`` or ``language`` and
+    activate it.
 
     Everything else in the policy stays as it is. An empty ``profile`` means none."""
-    allowed = {"profile", "humour", "strictness", "detail"}
+    allowed = {"profile", "humour", "strictness", "detail", "language"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"cannot set: {', '.join(sorted(unknown))}")

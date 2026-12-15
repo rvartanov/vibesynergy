@@ -12,7 +12,7 @@ import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
 import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
-import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
+import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 // One open collapsible per named group, on every page (#334): `<details name="…">`.
@@ -292,9 +292,10 @@ function applyRedirects() {
   const [path, search = ""] = raw.split("?");
   const parts = path.split("/").filter(Boolean);
   const name = parts[0] || "dashboard";
-  // Settings → Coaching moved to the Coach page's Settings tab.
-  if (name === "settings" && parts[1] === "coach") {
-    history.replaceState(null, "", `#/coach/memory${search ? `?${search}` : ""}`);
+  // Settings → Coaching, the AI coach's Tasks and its prompts are Settings → AI coach (#463).
+  const coachTarget = coachSettingsRedirect(parts, search, Boolean(sharedPages));
+  if (coachTarget) {
+    history.replaceState(null, "", `#/${coachTarget}`);
     return true;
   }
   // Settings → You split up: the athlete's values went to Training → Zones &
@@ -776,8 +777,8 @@ async function refreshInboxCount() {
   }
 }
 
-// Quick add: a short menu from any page (quick_add.js): a calendar item, a measurement, the
-// morning check-in, or a word to the AI coach. A shared view keeps the quick log alone.
+// Quick add: say it first from any page (quick_add.js), with a measurement, the morning
+// check-in and the calendar types behind plain buttons. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
 const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
@@ -800,7 +801,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
       today: info.data.today,
       opener: header.querySelector(".quick-add"),
       close: () => quickDialog.close(),
-      openChat,
+      ai: Boolean(info.data.coach_chat),
       checkin: (slot) => mountQuickLog(slot, info, () => !quickDialog.open, { variant: "checkin" }),
       itemSaved: (day) => {
         // The calendar shows the new item, with its notice and Undo.

@@ -275,11 +275,20 @@ def register(kit: PortalKit) -> None:
     @router.post("/diary/draft")
     def diary_draft(request: DraftRequest) -> dict[str, Any]:
         """The AI coach's draft of an entry from the athlete's words (#463): a note with tags,
-        a complaint or an illness, to read and save with one tap. Nothing is stored; the
-        answer says why when there is no draft (``off``, ``budget`` or ``failed``)."""
+        a complaint, an illness or a calendar item, to read and save with one tap. Nothing is
+        stored; the answer says why when there is no draft (``off``, ``budget`` or
+        ``failed``)."""
         from vibesynergy.coach_runner import diary_draft as drafting
 
-        return envelope(drafting.draft(rt, request.text, today(), request.hint))
+        context = None
+        if request.day:
+            try:
+                context = date.fromisoformat(request.day)
+            except ValueError:
+                context = None
+        return envelope(
+            drafting.draft(rt, request.text, today(), request.hint, context_day=context)
+        )
 
     @router.post("/diary/checkin")
     def diary_checkin(request: CheckinRequest) -> dict[str, Any]:

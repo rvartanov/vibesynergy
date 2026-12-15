@@ -381,7 +381,7 @@ favicon of the connector's site instead, is up to the app.
   `vibesynergy_kb_upsert` refuses it with the list, and a grounded or editorial proposal
   waits for the athlete (`grounds.reason` / `editorial.reason` `plan_audit`; the result is
   in `editorial.plan_audit` and in `meta.warnings`). The athlete's own approval and edits are
-  not checked. The athlete can also edit articles and rules directly (Knowledge base for your own articles, Coach → Coach prompts for the coach's texts); those versions have author `user` and show in Coach → Log with a diff and
+  not checked. The athlete can also edit articles and rules directly (Knowledge base for your own articles, Settings → AI coach → Advanced for the coach's texts); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists
@@ -893,19 +893,22 @@ Differences from the specification below:
 - The significance tests use normal approximations, and results say so.
 
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
-`plan.propose`, `plan.write`, `sync`, `publish`, `sql`. Each tool checks the token. `sql` is its own
+`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
 `read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
-`publish` and `plan.write`, so including `sql`; an audit entry
+`publish`, `plan.write` and `media.read`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
 words (Dutch and English) and stores the checked set: on the tokens, and per app as
 `oauth_client.granted_scopes` (what the owner granted at the latest approval; #303). A
 client that omits a scope at registration may request any advertised scope; the consent
-page is the grant. `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
+page is the grant. `media.read` (photos and videos, see section 3.4) is opt-in like `publish`
+and `plan.write`: no existing token, app or default request has it; it is ticked on the consent page
+when an app asks for it by name, or added with `vibesynergy mcp token scopes <name> --add
+media.read` and `vibesynergy mcp scopes <client_id> --add media.read`. `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
 away from the granted set, from what the app may ask for, and from each live code, access
 and refresh token, starting from that token's own scopes; a token left with nothing ends.
 `--add` only lets the app ask for a scope: no live token widens until the owner approves
@@ -1328,6 +1331,40 @@ Records and performance curves.
 - Returns: best value per duration/distance with the activity it came from and date;
   with `compare_period`, the curve for both periods and the gap; modelled CP/W′ (critical
   power) and critical speed where enough data exists.
+
+#### Photos and videos *(scope `media.read`)*
+Read-only access to the photos and videos of an activity (#114 stored them, #624 offers them
+to apps). The scope is opt-in (see section 6 and the implementation status); a token without
+it is refused with "This app isn't allowed to see your photos and videos." No tool here
+carries file bytes.
+- `vibesynergy_media_list(activity_id)`: the activity's visible items, oldest first. Each has
+  `id`, `activity_id`, `kind` (`photo` | `video`), `caption`, `width`, `height`, `duration_s`
+  (video), `mime`, `size_bytes` and `checksum_sha256` (of the original file as it came in),
+  `origin` (`source`: where it was first seen: `vs`, `strava` or `garmin`; `also_from`: other
+  places with the same one), `created` and `taken_at`, and `download.sizes`. An item the
+  athlete hid is left out.
+- `vibesynergy_media_show(media_id)`: the same fields for one item.
+- `vibesynergy_media_download_link(media_id, size?)`: `size` is `display` (default for a photo)
+  or `thumb`, and for a video `video` (default, the playable MP4) as well. Returns `url`,
+  `mime`, `sha256` (of the bytes the address serves), `expires_at`, `expires_in_s` (300) and
+  `single_use`. Fetch `url` with a plain HTTPS GET, once, before it expires; no
+  Authorization header is needed.
+
+How the download address works. It is on the install's public address under
+`/vibesynergy/media/dl/<token>`, the host and path the MCP endpoint and the webhooks already use;
+there is no new host or Funnel entry. The token is `<payload>.<mac>`: the payload is the media
+id, size, expiry (five minutes), a random nonce and the asking connection, and the mac is
+HMAC-SHA256 with a random per-install key in the secret store. The first successful fetch
+writes an audit row keyed by the nonce's hash, so a second fetch, in parallel or after a
+restart, gets `410`; an expired address gets `410`; an unknown, altered or foreign one gets
+`404` with no detail; a video still being prepared gets `503` with `Retry-After` and the
+address stays valid. What is served is the copy a share link serves (a JPEG at `display`
+or `thumb` size, or the MP4 without the file's metadata): the camera's metadata, including
+the GPS position, is removed, and the original file is never served by any route here.
+Audit: each tool call is a row (client, scope `media.read`, media id, outcome), and so are
+`media.link.issued`, `media.link.used` and `media.link.refused`, with the media id and the
+client but never the token. A file is fetched whole; there are no Range requests on a used
+address. Uploading, editing and deleting media are not part of this scope.
 
 ### 3.5 Training
 
@@ -2158,7 +2195,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 145 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 148 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
@@ -2210,7 +2247,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
   distribution, baselines, anomalies, streams, activity_analyze, intervals, sql, result),
   `full` (everything). Small or local models get `core`; frontier models get `full`.
 - **Scopes** (OAuth, implemented): `read`, `read.expert`, `diary.write`, `coach.write`,
-  `plan.propose`, `plan.write`, `sync`, `publish`, `sql`. See the implementation status above. The
+  `plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`. See the implementation status above. The
   per-domain exclusions in this design (`-location`, `-ecg`, `-menstrual`) are not built.
 - **Annotations**: `readOnlyHint` on read tools; `openWorldHint` on `vibesynergy_refresh`,
   `vibesynergy_activity_publish` and `vibesynergy_activity_unpublish`; `destructiveHint` on

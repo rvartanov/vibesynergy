@@ -130,6 +130,76 @@ def test_a_moved_session_keeps_its_uid_and_a_removed_one_disappears(runtime) -> 
     assert ical_feed.uid("session", gone) in before and ical_feed.uid("session", gone) not in after
 
 
+def _training_event(runtime, day: date, kind: str = "coaching_session", **values) -> str:
+    out = race_events.add(
+        runtime.engine,
+        {
+            "kind": kind,
+            "name": "Training geven Synthetic Club",
+            "date": day.isoformat(),
+            "start_time": "19:00",
+            **values,
+        },
+        reason="r",
+        author="t",
+    )
+    return out["race"]["id"]
+
+
+def test_a_training_with_its_workout_is_one_event_not_two(runtime) -> None:
+    """A RunSynergy training is an event that links its workout, a planned session: the
+    feed gives it once, as the session, with the event's time and name."""
+    _plan(runtime)
+    day = TODAY + timedelta(days=2)
+    session = _add(runtime, day, name="Training geven 60'")
+    event = _training_event(runtime, day)
+    with runtime.engine.begin() as conn:
+        race_events.link_workout(conn, event, session)
+    events = _events(ical_feed.render(runtime.engine, TODAY, HORIZON_END, tr=NL))
+    same_day = [e for e in events.values() if e["DTSTART"].dt == day]
+    assert len(same_day) == 1
+    only = same_day[0]
+    assert str(only["UID"]) == ical_feed.uid("session", session)
+    assert "Main set" in str(only["DESCRIPTION"])  # the workout is kept
+    assert "19:00" in str(only["DESCRIPTION"]) and "Synthetic Club" in str(only["DESCRIPTION"])
+
+
+def test_a_repeating_training_linked_per_date_is_one_event_per_date(runtime) -> None:
+    _plan(runtime)
+    first = TODAY + timedelta(days=1)
+    event = _training_event(runtime, first, repeat={"freq": "weekly"})
+    sessions = {}
+    for week in range(2):
+        day = first + timedelta(weeks=week)
+        sessions[day] = _add(runtime, day, name="Training geven 60'")
+        with runtime.engine.begin() as conn:
+            race_events.link_workout(conn, f"{event}@{day.isoformat()}", sessions[day])
+    events = _events(ical_feed.render(runtime.engine, TODAY, HORIZON_END, tr=NL))
+    for day in sessions:
+        assert len([e for e in events.values() if e["DTSTART"].dt == day]) == 1
+
+
+def test_a_training_without_a_workout_yet_and_other_events_stay(runtime) -> None:
+    _plan(runtime)
+    day = TODAY + timedelta(days=2)
+    _add(runtime, day, name="Duurloop 45'")
+    _training_event(runtime, day)  # no workout linked, no coached session: its own item
+    events = _events(ical_feed.render(runtime.engine, TODAY, HORIZON_END, tr=NL))
+    assert len([e for e in events.values() if e["DTSTART"].dt == day]) == 2
+
+
+def test_a_coaching_event_and_the_plans_own_training_geven_session_are_one(runtime) -> None:
+    """The plan's own "Training geven" session and the coaching event of that day, not yet
+    linked, are the same moment."""
+    _plan(runtime)
+    day = TODAY + timedelta(days=2)
+    session = _add(runtime, day, name="Training geven 60'")
+    _training_event(runtime, day)
+    events = _events(ical_feed.render(runtime.engine, TODAY, HORIZON_END, tr=NL))
+    same_day = [e for e in events.values() if e["DTSTART"].dt == day]
+    assert [str(e["UID"]) for e in same_day] == [ical_feed.uid("session", session)]
+
+
 def test_folding_never_splits_a_character() -> None:
     line = "DESCRIPTION:" + "é" * 80
     folded = ical_feed.fold(line)

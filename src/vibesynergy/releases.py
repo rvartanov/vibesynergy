@@ -1747,6 +1747,28 @@ ITEMS: tuple[Item, ...] = (
         "session and the plan; a suggestion is marked with a star and only counts once you "
         "tap it.",
     ),
+    Item(
+        "463-quick-add",
+        "you",
+        "Quick add now starts with one line: say what you did or plan, and your AI coach "
+        "fills in a card to check and save. The plain buttons stay below it.",
+    ),
+    Item(
+        "463-coach-settings",
+        "you",
+        "Settings → AI coach is one page. Say in a sentence how you want your AI coach and it "
+        "shows what would change, with the cost; one tap applies it, and each change has its "
+        "own Undo. Your AI coach, Tasks, Limits and provider and Advanced are closed rows with a "
+        "one-line summary. Your notes stay under Coach → Memory.",
+    ),
+    Item(
+        "463-diary",
+        "you",
+        "Today → Diary starts with one box: say what happened, and your AI coach fills in the "
+        "tags on a card to check and save, with Undo for the tags. The page shows your notes "
+        'and check-ins; the workouts are behind "Show workouts", and searching is under '
+        "More → Search.",
+    ),
 )
 
 VERSION = RELEASES[0].version

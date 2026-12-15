@@ -87,6 +87,7 @@ from vibesynergy.mcp.scopes import (
     LEGACY_EXPANSION,
     LEGACY_SCOPE,
     LEGACY_SCOPE_ERROR,
+    OPT_IN_SCOPES,
     PAT_DAYS,
     PAT_DEFAULT_DAYS,
     SCOPE_LABELS,
@@ -2093,7 +2094,8 @@ def _page(
             boxes = "".join(
                 "<label style='display:block;margin:.35em 0'>"
                 "<input type=checkbox name=scope "
-                f'value="{html.escape(scope, quote=True)}" checked> '
+                f'value="{html.escape(scope, quote=True)}"'
+                f"{'' if scope in OPT_IN_SCOPES else ' checked'}> "
                 f"{_tx(tr, SCOPE_LABELS[scope])}</label>"
                 for scope in requested
                 if scope in SCOPE_LABELS

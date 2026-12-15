@@ -12,7 +12,14 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_script,
+    describe_violations,
+    layout_settled,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from sqlalchemy import insert
 from tests_helpers import add_race
 
@@ -156,8 +163,8 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             assert page.get_attribute("[data-arrange-toggle]", "aria-expanded") == "true"
             hint = page.locator("#dash-arrange").inner_text()
             assert "The week against your plan" in hint
-            violations = run_axe(page)
-            assert not violations, violations
+            violations = _axe_at_top(page)
+            assert not violations, describe_violations(violations)
 
             # Move "Ahead" up twice with the keyboard; focus stays on it.
             _tab_to(page, lambda html: 'data-move="-1" data-id="ahead"' in html)
@@ -241,13 +248,24 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             _wait(lambda: _open_tiles(visit) == ["advice"], "advice open on a new visit")
             visit.close()
             page.click("[data-arrange-toggle]")
-            violations = run_axe(page)
-            assert not violations, violations
+            violations = _axe_at_top(page)
+            assert not violations, describe_violations(violations)
             width = page.evaluate("() => document.documentElement.scrollWidth")
             assert width <= 390
             browser.close()
     finally:
         rt.close()
+
+
+def _axe_at_top(page) -> list[dict]:
+    """axe's violations with the page scrolled to its top. Tabbing to a control far down the
+    page leaves the page scrolled, and the sticky header then covers the top of whichever
+    target sits under it; axe counts a partly covered target as undersized (target-size), so
+    where the page happens to rest decided the result. At the top nothing is covered."""
+    page.evaluate("() => window.scrollTo({ top: 0, behavior: 'instant' })")
+    page.wait_for_function("() => window.scrollY === 0")
+    layout_settled(page)
+    return run_axe(page)
 
 
 def _ahead_ready(page) -> None:
