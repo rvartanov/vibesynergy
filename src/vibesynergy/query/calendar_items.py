@@ -25,6 +25,7 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.query import (
     item_sports,
+    key_sessions,
     plan_model,
     race_events,
     race_series,
@@ -142,8 +143,9 @@ def _week_of(weeks: list[tuple[date, int]], day: date) -> int | None:
     return number if number >= 1 else None
 
 
-def _workout(s: dict[str, Any]) -> dict[str, Any]:
-    """A planned session as the workout part of an item."""
+def _workout(s: dict[str, Any], keys: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """A planned session as the workout part of an item; ``key`` when it is a key session
+    (#609)."""
     seconds, metres = s.get("duration_s"), s.get("distance_m")
     if seconds is None and metres is None:
         seconds, metres = workout_model.planned_totals(
@@ -158,11 +160,17 @@ def _workout(s: dict[str, Any]) -> dict[str, Any]:
         "duration_s": seconds,
         "distance_m": metres,
         "description": plan_model.session_text(s),
+        "key": str(s["id"]) in keys,
     }
 
 
-def _plan_item(s: dict[str, Any], weeks: list[tuple[date, int]], today: date) -> dict[str, Any]:
-    workout = _workout(s)
+def _plan_item(
+    s: dict[str, Any],
+    weeks: list[tuple[date, int]],
+    today: date,
+    keys: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    workout = _workout(s, keys)
     seconds = workout["duration_s"]
     return {
         "id": plan_item_id(str(s["id"])),
@@ -185,7 +193,10 @@ def _plan_item(s: dict[str, Any], weeks: list[tuple[date, int]], today: date) ->
 
 
 def _row_item(
-    r: dict[str, Any], states: dict[str, Any], sessions: dict[str, dict[str, Any]]
+    r: dict[str, Any],
+    states: dict[str, Any],
+    sessions: dict[str, dict[str, Any]],
+    keys: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     shown = race_events.public(r)
     state = states.get(str(r["id"]))
@@ -196,7 +207,7 @@ def _row_item(
             workout["duration_s"] = float(state["duration_min"]) * 60
         found = sessions.get(str(state.get("session_id") or ""))
         if found is not None:
-            workout.update({k: v for k, v in _workout(found).items() if k != "sport"})
+            workout.update({k: v for k, v in _workout(found, keys).items() if k != "sport"})
     source = bool(shown.get("runsynergy"))
     return {
         "id": shown["id"],
@@ -218,14 +229,17 @@ def _row_item(
     }
 
 
-def items(engine: Engine, start: date, end: date, today: date) -> list[dict[str, Any]]:
+def items(
+    engine: Engine, start: date, end: date, today: date, data_dir: Any = None
+) -> list[dict[str, Any]]:
     """Every calendar item that touches ``start`` to ``end``, in one shape, by date: the
     rows of ``calendar_item`` and the planned sessions no item points to (see the module).
     Each has ``id``, ``kind``, ``origin`` (plan, own, runsynergy or coach), ``title``,
     ``date``, ``end_date``, ``start_time``, ``duration_min``, ``sport``, ``can`` (what may
     change here: ``move``, ``skip``, ``delete``) and ``workout`` (None, or its ``state``
     ``empty`` or ``filled``; a filled one with ``session_id``, ``name``, ``duration_s``,
-    ``distance_m`` and ``description``). A plan item also has ``plan_week``."""
+    ``distance_m``, ``description`` and ``key``, true for a key session, #609; ``key`` is read
+    when ``data_dir`` is given). A plan item also has ``plan_week``."""
     if end < start:
         raise ValueError("end before start")
     if (end - start).days + 1 > MAX_DAYS:
@@ -246,12 +260,13 @@ def items(engine: Engine, start: date, end: date, today: date) -> list[dict[str,
         engine, [r for r in expanded if (r.get("kind") or races.RACE) != races.RACE]
     )
     by_id = {str(s["id"]): s for s in filled}
-    out = [_row_item(r, states, by_id) for r in expanded]
-    out += [_plan_item(s, weeks, today) for s in own if str(s["id"]) not in linked]
+    keys = key_sessions.ids(engine, data_dir)
+    out = [_row_item(r, states, by_id, keys) for r in expanded]
+    out += [_plan_item(s, weeks, today, keys) for s in own if str(s["id"]) not in linked]
     return sorted(out, key=lambda i: (i["date"], i.get("start_time") or "", i["id"]))
 
 
-def item(engine: Engine, ident: str, today: date) -> dict[str, Any] | None:
+def item(engine: Engine, ident: str, today: date, data_dir: Any = None) -> dict[str, Any] | None:
     """One item by its id: ``plan:<session id>`` for a planned session no item points to
     (None when it is no longer planned, or an item links it: then that item is the one to
     open), else a race or event (one date of a repeating one as ``<series>@<date>``)."""
@@ -261,7 +276,7 @@ def item(engine: Engine, ident: str, today: date) -> dict[str, Any] | None:
         if found is None or found.get("deleted_at") is not None:
             return None
         day = found["date"]
-        hits = [i for i in items(engine, day, day, today) if i["id"] == ident]
+        hits = [i for i in items(engine, day, day, today, data_dir) if i["id"] == ident]
         return hits[0] if hits else _row_item(found, {}, {})
     plan_id = plan_model.leading_plan(engine)
     if plan_id is None:
@@ -271,7 +286,7 @@ def item(engine: Engine, ident: str, today: date) -> dict[str, Any] | None:
         if not found_sessions or session_id in linked_sessions(_rows(conn)):
             return None
         weeks = _weeks(conn, plan_id)
-    return _plan_item(found_sessions[0], weeks, today)
+    return _plan_item(found_sessions[0], weeks, today, key_sessions.ids(engine, data_dir))
 
 
 def owner_of(engine: Engine, session_id: str) -> str | None:

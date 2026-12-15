@@ -12,6 +12,7 @@ import { sessionChatRequest, sessionTalkButtonHtml } from "./session_chat.js";
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
 import { t } from "./i18n.js";
+import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
 import { workoutHtml } from "./workout_text.js";
 
@@ -45,7 +46,7 @@ function sheetHtml(item, today) {
     </div>
     <p class="item-eff item-pad">${esc(canMove ? t("Changes go through your plan: the calendar, intervals.icu and Garmin follow within minutes.") : t("A past day stays as it was."))}</p>
     <div class="item-block item-workout-main" data-workout-box>
-      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}</span></div>
+      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
       ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
     </div>
     <div class="item-row">${sessionTalkButtonHtml(item, today)}</div>
