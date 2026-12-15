@@ -482,7 +482,9 @@ Details: [SOURCES.md](SOURCES.md).
   week reads at a glance. On every width, plan against done, its conclusion and the icon key
   sit inside the week's text, one closed row above the days (the week talk and what needs you,
   the watch check or a waiting group training, follow it). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
-  RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
+  RunSynergy, AI coach) and status as icons with an accessible name; a key workout of the
+  plan (a key session of its method) also shows a key icon, in the calendar, on Today and in
+  the session sheet. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
   paragraph of the week note), the targets per sport and the full note. Month + Overview has

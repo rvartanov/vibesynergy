@@ -416,7 +416,9 @@ def register(kit: ToolKit) -> None:
 
         span = kit.window(period, start, end, "next_14d")
         try:
-            found = calendar_items.items(engine, span.start, span.end, today())
+            found = calendar_items.items(
+                engine, span.start, span.end, today(), rt.settings.data_dir
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         return envelope({"items": found}, span=span)

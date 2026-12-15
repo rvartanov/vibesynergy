@@ -149,12 +149,15 @@ PLANNING = {
 }
 
 
-def _serve_week(page, *, role: str = "athlete", note: str = "") -> None:
+def _serve_week(page, *, role: str = "athlete", note: str = "", key: str = "") -> None:
     """Serve the made-up week, and today as Thursday 10-12-2026."""
     schedule = copy.deepcopy(SCHEDULE)
     if note:
         schedule["weeks"] = [{"start": START, "note": note, "targets": []}]
     schedule["events"][0]["rs_role"] = role
+    for day in schedule["days"]:
+        for planned in day["planned"]:
+            planned["key"] = planned["session_id"] == key
     payloads = {
         "/api/schedule": schedule,
         "/api/schedule/progress": PROGRESS,
@@ -598,5 +601,34 @@ def test_the_week_text_is_an_ordered_card(runtime):
             _clean(page, width)
             if SHOTS:
                 bar.screenshot(path=f"{SHOTS}/week-text-{width}.png")
+            assert not errors, errors
+            browser.close()
+
+
+def test_a_key_workout_shows_a_key_icon_with_its_name(runtime):
+    """#609: a key session of the plan has a quiet key icon with the name "Key workout" in
+    the week tile; the other sessions have none. Axe clean, nothing sideways at 320 and 375."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        for width in (375, 320):
+            browser, page, errors = _open(playwright, chrome, width)
+            _serve_week(page, key="s4")
+            page.goto(f"{base}/#/dashboard?section=week")
+            view = page.locator("#view .dash-week .week-view")
+            view.wait_for(timeout=20000)
+            tempo = view.locator(".wv-item", has_text="Tempo run")
+            icon = tempo.locator('.cal-ic[data-icon="key"]')
+            assert icon.count() == 1
+            assert icon.get_attribute("role") == "img"
+            assert icon.get_attribute("aria-label") == "Key workout"
+            assert (
+                view.locator(".wv-item", has_text="Strength A").locator('[data-icon="key"]').count()
+                == 0
+            )
+            view.locator(".wv-sports").evaluate("e => e.scrollIntoView({ block: 'center' })")
+            _clean(page, width)
             assert not errors, errors
             browser.close()

@@ -14,7 +14,7 @@ import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, number, week
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
-import { calIcon, iconLegendHtml, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
+import { calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
 import { richSummary, richTextHtml } from "./rich_text.js";
 import { workoutHtml } from "./workout_text.js";
@@ -157,7 +157,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
   for (const e of events) {
     const waiting = e.runsynergy && e.rs_role === "athlete" && e.kind === "group_training" && e.date >= today;
     const workout = planOf.get(e.workout_id);
-    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
+    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, key: workout?.key, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
   }
   for (const p of day.planned) {
     if (planOf.has(p.session_id)) continue;
@@ -168,6 +168,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
       kind: "workout",
       sport: sportKey(p.sport),
       plan: true,
+      key: p.key,
       title: p.title || did?.name || sportLabel(p.sport),
       seconds: did?.moving_s ?? p.planned_s,
       startUtc: did?.start_utc,
@@ -189,7 +190,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
-  const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
+  const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(item.title)}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
   const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}${style ? ` style="${esc(style)}"` : ""}`;
