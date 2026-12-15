@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_media_access import BASE, _call, _data, _link, _path
 from test_workout_media import _act, picture
 
@@ -19,7 +19,7 @@ from vibesynergy.api.app import create_app
 from vibesynergy.portal import share
 from vibesynergy.query import activity_feed, media_access, workout_media
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import media_change, media_item
+from vibesynergy.store.schema import audit_log, media_change, media_item
 
 pytestmark = pytest.mark.usefixtures("_clock")
 
@@ -201,6 +201,15 @@ def test_a_share_link_never_shows_or_serves_a_private_item(rt, shared):
             assert client.get(f"{base}/activity-media/{kind}/{media_id}").status_code == 404
     for media_id in (shown, candidate, *aliases):
         assert client.get(f"{base}/activity-media/photo/{media_id}").status_code == 200
+    # Every size, and the video route, refuse a private item the same way.
+    for media_id in (private, _row(rt, private)["public_id"]):
+        for size in ("thumb", "display"):
+            got = client.get(f"{base}/activity-media/photo/{media_id}", params={"size": size})
+            assert got.status_code == 404
+        assert client.get(f"{base}/activity-media/video/{media_id}").status_code == 404
+    for media_id in (shown, candidate):
+        got = client.get(f"{base}/activity-media/photo/{media_id}", params={"size": "thumb"})
+        assert got.status_code == 200
     # The owner still sees all three.
     own = workout_media.photos(rt.engine, run)["photos"]
     assert {p["id"] for p in own} == {private, shown, candidate}
@@ -262,3 +271,40 @@ def test_an_mcp_agent_with_media_read_sees_every_item_that_is_not_removed(rt):
     workout_media.remove(rt.engine, run, private)
     assert web.get(_path(again)).status_code == 404
     json.dumps(listed)
+
+
+def test_a_refused_link_is_audited_under_the_alias(rt):
+    run = _act(rt, "1")
+    item = _add(rt, run, 1)
+    alias = _row(rt, item)["public_id"]
+    web = TestClient(create_app(rt, with_mcp=False), base_url=BASE)
+    link = _link(rt, item)
+    workout_media.remove(rt.engine, run, item)
+    assert web.get(_path(link)).status_code == 404
+    with rt.engine.connect() as conn:
+        targets = set(
+            conn.execute(select(audit_log.c.target).where(audit_log.c.action.like("%refus%")))
+            .scalars()
+            .all()
+        )
+    assert alias in targets and item not in targets
+
+
+def test_startup_gives_a_row_without_an_alias_the_migration_alias(rt):
+    import importlib.util
+    from pathlib import Path
+
+    run = _act(rt, "1")
+    item = _add(rt, run, 1)
+    with rt.engine.begin() as conn:
+        conn.execute(update(media_item).where(media_item.c.id == item).values(public_id=None))
+    assert workout_media.backfill_public_ids(rt.engine) == 1
+    assert workout_media.backfill_public_ids(rt.engine) == 0
+    path = (
+        Path(workout_media.__file__).parents[1]
+        / "store/migrations/versions/0109_media_visibility.py"
+    )
+    spec = importlib.util.spec_from_file_location("m0109", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert _row(rt, item)["public_id"] == mod.public_id_for(item)

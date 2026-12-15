@@ -250,6 +250,37 @@ def new_public_id() -> str:
     return f"med_{secrets.token_hex(16)}"
 
 
+# Frozen with migration 0109: the alias of a row that was there before aliases existed.
+_ALIAS_LABEL = "vibesynergy.media.public-id:"
+
+
+def derived_public_id(media_id: str) -> str:
+    """The deterministic alias migration 0109 gives an existing row's id."""
+    return "med_" + hashlib.sha256((_ALIAS_LABEL + media_id).encode()).hexdigest()[:32]
+
+
+def backfill_public_ids(engine: Engine) -> int:
+    """Give every row that still has no alias the one migration 0109 would give it (a row an
+    older version inserted while the update was rolling out). Returns how many; 0 when none."""
+    with engine.begin() as conn:
+        ids = (
+            conn.execute(
+                select(media_item.c.id)
+                .where(media_item.c.public_id.is_(None))
+                .order_by(media_item.c.id)
+            )
+            .scalars()
+            .all()
+        )
+        for media_id in ids:
+            conn.execute(
+                update(media_item)
+                .where(media_item.c.id == media_id, media_item.c.public_id.is_(None))
+                .values(public_id=derived_public_id(media_id))
+            )
+    return len(ids)
+
+
 def check_visibility(visibility: str) -> str:
     if visibility not in VISIBILITIES:
         raise ValueError(f"visibility must be one of {', '.join(VISIBILITIES)}")

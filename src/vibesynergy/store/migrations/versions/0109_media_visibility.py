@@ -18,6 +18,10 @@
 Plain ADD COLUMN / DROP COLUMN (SQLite 3.35+), no table rebuild. The whole migration runs in
 one transaction: a failure leaves the database as it was.
 
+Downgrade drops ``visibility``, so after a rollback a share link shows every item again,
+including those that were private. Before downgrading, revoke the share links on the
+activities page.
+
 Revision ID: 0109
 Revises: 0108
 """

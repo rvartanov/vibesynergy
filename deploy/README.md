@@ -89,7 +89,13 @@ systemd's stop timeout of 90 seconds (`TimeoutStopSec` in `vibesynergy.service`)
 container gets 10 seconds from `docker stop` by default; give it `--time 90`
 (`stop_grace_period: 90s` in Compose) for the same. A container or a git checkout cannot update itself this way; the page says
 what to do instead (pull the new image; `git pull`, `uv sync`, `vibesynergy db upgrade` and a
-restart). Legacy: a server run from a checkout that has its own
+restart).
+
+**Rolling back across migration 0109** (photo and video visibility): the downgrade drops
+`media_item.visibility`, so afterwards a share link shows every item again, also those that
+were private. Before downgrading, revoke the share links on the activities page.
+
+Legacy: a server run from a checkout that has its own
 `vibesynergy-autodeploy.service` user unit (not shipped here) gets the button too, and it
 starts that unit.
 

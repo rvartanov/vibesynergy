@@ -406,6 +406,11 @@ def _refuse(engine: Engine, media_id: str, reason: str, client: str, nonce: str)
     """Audit a refusal of a genuine link once per nonce; later ones only go to the log."""
     nid = _nonce_id(nonce)
     with engine.connect() as conn:
+        # One item, one audit id: the alias, as when the link was issued.
+        alias = conn.execute(
+            select(media_item.c.public_id).where(media_item.c.id == media_id)
+        ).scalar()
+        media_id = alias or media_id
         rows = conn.execute(
             select(audit_log.c.detail).where(
                 audit_log.c.action == _REFUSED, audit_log.c.target == media_id

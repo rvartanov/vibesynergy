@@ -344,6 +344,8 @@ Details: [SOURCES.md](SOURCES.md).
   feed on a share link; *On share links* shows it there. Photos and videos that existed
   before visibility did are on share links. A share link names photos by an opaque id; the
   older ids keep working for you.
+  Rolling back to a version before visibility shows every item on share links again; revoke
+  the share links on the activities page before a downgrade.
 - **Videos of a workout** (#114): MP4 and MOV (up to 500 MB), added on the workout page or
   taken in from Strava (also a streamed video) and the Strava archive, each video once (by
   its bytes and by Strava's id). Kept as they came; played from a copy without the file's

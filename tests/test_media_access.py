@@ -215,7 +215,7 @@ def test_the_link_expires(rt, web, monkeypatch):
     got = web.get(_path(link))
     assert got.status_code == 410
     row = _rows(rt, "media.link.refused")[-1]
-    assert row["outcome"] == "expired" and row["target"] == media_id
+    assert row["outcome"] == "expired" and row["target"] == link["media_id"]
     # Just before the end it still worked.
     fresh = _link(rt, media_id)
     just = datetime.fromisoformat(fresh["expires_at"]) - timedelta(seconds=1)
@@ -347,7 +347,7 @@ def test_every_call_and_use_is_audited_without_the_token(rt, web):
     refused = _rows(rt, "media.link.refused")
     assert len(issued) == 1 and len(used) == 1 and len(refused) == 1
     assert used[0]["detail"]["media_id"] == media_id and used[0]["client_id"] == "pat:reader"
-    assert refused[0]["outcome"] == "used" and refused[0]["target"] == media_id
+    assert refused[0]["outcome"] == "used" and refused[0]["target"] == issued[0]["target"]
     everything = json.dumps(
         [
             {k: str(v) for k, v in r.items()}
