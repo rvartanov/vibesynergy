@@ -48,6 +48,18 @@ def _own_callbacks(client: WithingsClient, store: SecretStore) -> list[tuple[int
     return found
 
 
+def _listed(
+    client: WithingsClient, store: SecretStore, outcome: dict[str, str]
+) -> list[tuple[int, str]]:
+    """``_own_callbacks``; when Withings does not give the list, the work on the current
+    address goes on and the outcome says the earlier addresses were not checked."""
+    try:
+        return _own_callbacks(client, store)
+    except WithingsError as exc:
+        outcome["earlier addresses"] = f"not checked: {exc}"
+        return []
+
+
 def _revoke(client: WithingsClient, appli: int, url: str) -> str:
     try:
         client.call("/notify", "revoke", callbackurl=url, appli=appli)
@@ -63,8 +75,8 @@ def _label(appli: int, url: str, current: str) -> str:
 
 def subscribe(client: WithingsClient, settings: Settings, store: SecretStore) -> dict[str, str]:
     url = callback_url(settings, store)
-    outcome = {}
-    for appli, old in _own_callbacks(client, store):  # earlier public addresses of this install
+    outcome: dict[str, str] = {}
+    for appli, old in _listed(client, store, outcome):  # earlier public addresses of this install
         if old != url:
             outcome[_label(appli, old, url)] = _revoke(client, appli, old)
     for appli, label in APPLIS.items():
@@ -79,9 +91,9 @@ def subscribe(client: WithingsClient, settings: Settings, store: SecretStore) ->
 def unsubscribe(client: WithingsClient, settings: Settings, store: SecretStore) -> dict[str, str]:
     """Revoke every callback of this install that Withings lists, on any public address."""
     url = callback_url(settings, store)
+    outcome: dict[str, str] = {}
     targets = {(appli, url) for appli in APPLIS}  # the current address, even if not listed
-    targets.update(_own_callbacks(client, store))
-    outcome = {}
+    targets.update(_listed(client, store, outcome))
     for appli, target in sorted(targets):
         outcome[_label(appli, target, url)] = _revoke(client, appli, target)
     return outcome

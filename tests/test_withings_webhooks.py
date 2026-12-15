@@ -21,6 +21,7 @@ class FakeNotify:
     def __init__(self, subs: list[tuple[int, str]]) -> None:
         self.subs = list(subs)
         self.calls: list[tuple[str, dict]] = []
+        self.list_fails = False
 
     def __call__(self, url: str, data: dict[str, Any], headers: dict[str, str]) -> dict:
         if url.endswith("/v2/oauth2"):
@@ -28,6 +29,8 @@ class FakeNotify:
                                           "expires_in": 3600, "userid": "1"}}  # fmt: skip
         action = data["action"]
         self.calls.append((action, dict(data)))
+        if action == "list" and self.list_fails:
+            return {"status": 2555, "error": "list not available"}
         if action == "list":
             profiles = [{"appli": a, "callbackurl": u, "comment": "x"} for a, u in self.subs]
             return {"status": 0, "body": {"profiles": profiles}}
@@ -87,3 +90,15 @@ def test_subscribe_drops_earlier_addresses_first(settings, tmp_path) -> None:
     assert (1, f"{OLD}{PATH}/tok") not in fake.subs
     assert {u for _, u in fake.subs} == {f"{NOW}{PATH}/tok"}
     assert len(fake.subs) == len(hooks.APPLIS)
+
+
+def test_a_failing_list_does_not_stop_subscribe_or_unsubscribe(settings, tmp_path) -> None:
+    client, s, store, fake = _setup(settings, tmp_path, [])
+    fake.list_fails = True
+    outcome = hooks.subscribe(client, s, store)
+    assert outcome.pop("earlier addresses").startswith("not checked")
+    assert set(outcome.values()) == {"subscribed"} and len(fake.subs) == len(hooks.APPLIS)
+    outcome = hooks.unsubscribe(client, s, store)
+    assert outcome.pop("earlier addresses").startswith("not checked")
+    assert set(outcome.values()) == {"removed"} and fake.subs == []
+    assert "tok" not in str(outcome)

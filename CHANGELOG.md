@@ -103,8 +103,8 @@ The short "What changed" the portal shows after an update is in
 - The full plan audit draws each method's sample from its own random stream, so a new method no longer reshuffles the others, and its baseline is current again.
 - Start page: the "Calendar" link in Ahead and the activity links under Done are now full-size touch targets, so they no longer sit too close to the control above them (#628).
 - AI apps can read an activity's photos and videos with the new `media.read` permission (off for every existing app and token until you add it): three read-only tools list what is stored and give a one-time download address that works for five minutes and serves the copy a share link shows, without the camera's location, never the original. Every call and every use of an address is in the audit log (#624). The consent page leaves the optional permissions (media.read, publish, plan.write) unchecked.
-
 - `vibesynergy webhooks unsubscribe withings` (and subscribe) now removes every Withings notification of this install, also those that still point at an earlier public address, not only the current one (#619).
+
 ## 0.1.0-beta.0.48 – 09-12-2026
 
 - One week view: Plan → Calendar · Week and the "This week" tile on Today are now the same view. It starts with how the week goes in one sentence, then plan against done per sport: a bar with a tick for where the plan says you should be now; behind is hatched with a warning sign and bold numbers. When the threshold for "on schedule" is passed comes from the knowledge base (`week-on-track`). Tap a sport to show only its sessions. The watch check and a group training you join show only when they need you; then the days, today open. Every item shows its sport, kind, origin and status as icons with a name; ⓘ explains them (#424).
