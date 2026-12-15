@@ -500,8 +500,8 @@ favicon of the connector's site instead, is up to the app.
     the plan's workouts. Each item has `id`, `kind`, `origin` (`plan`, `own`, `runsynergy`
     or `coach`), `title`, `date`, `end_date`, `start_time`, `duration_min`, `sport`, `can`
     (`move`, `skip`, `delete`: what may change) and `workout` (null, or `state` `empty` or
-    `filled`; a filled one has `session_id`, `name`, `duration_s`, `distance_m` and
-    `description`). A planned session that an item links (its `workout_id`) shows once, as
+    `filled`; a filled one has `session_id`, `name`, `duration_s`, `distance_m`,
+    `description` and `key`, true for a key session of the plan's method). A planned session that an item links (its `workout_id`) shows once, as
     that item's workout; a planned session no item links is an item of its own with origin
     `plan`, id `plan:<session id>` and `plan_week`. Read only: a plan item changes with
     `vibesynergy_plan_session_move` or `vibesynergy_plan_session_skip` (a new plan version,

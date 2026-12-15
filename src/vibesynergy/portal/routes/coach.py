@@ -448,6 +448,11 @@ def register(kit: PortalKit) -> None:
         end_day = horizon.window(rt.settings.data_dir, day)[1]
         return envelope(
             schedule.calendar(
-                engine, date.fromisoformat(start), date.fromisoformat(end), day, end_day
+                engine,
+                date.fromisoformat(start),
+                date.fromisoformat(end),
+                day,
+                end_day,
+                rt.settings.data_dir,
             )
         )
