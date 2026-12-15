@@ -394,9 +394,9 @@ def test_calendar_week_grid_overview_and_wide(runtime):
             opened = view.locator(".wv-day > details[open]")
             assert opened.count() == 1
             assert opened.first.evaluate("(d) => d.parentElement.dataset.day") == TODAY
-            # Plan against done, the week talk and the icon key are one closed row above the
-            # days on a phone (#463).
-            view.locator("details[data-wv-more] > summary").click()
+            # Plan against done and the icon key are in the week's note, one closed row above the
+            # days on a phone (#463, #617).
+            view.locator("details[data-week-text] > summary").click()
             legend = view.locator("details.wv-legend")
             assert legend.get_attribute("open") is None
             legend.locator("summary").click()
