@@ -49,7 +49,7 @@ export async function loadWeek(day) {
 // words: the week's number, phase and kind, and the hours planned. Every bar is in one group
 // (`name`), so one is open at a time. Nothing when the plan says nothing about the week,
 // unless `always` (the month's Overview).
-export function weekBarHtml(start, data, planWeek, { always = false, below = "" } = {}) {
+export function weekBarHtml(start, data, planWeek, { always = false, below = "", done = "", open = false } = {}) {
   const week = data.weeks.find((w) => w.start === start);
   const note = (week?.note || "").trim();
   const focus = note ? richSummary(note) : "";
@@ -65,8 +65,10 @@ export function weekBarHtml(start, data, planWeek, { always = false, below = "" 
   const distance = planned.reduce((sum, p) => sum + (isNum(p.distance_m) ? p.distance_m : 0), 0);
   const amount = [time ? hoursMinutes(time) : planWeek?.hours_label || "", distance > 0 ? kmText(distance) : ""].filter(Boolean).join(" · ");
   const lead = meta || (focus ? workoutLine(focus) : "");
-  const line = [lead, amount ? t("{amount} planned", { amount }) : ""].filter(Boolean).join(" · ");
-  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}">
+  // With the week's progress (the calendar's week view) the summary says the hours done
+  // against the plan; otherwise the hours planned.
+  const line = [lead, done || (amount ? t("{amount} planned", { amount }) : "")].filter(Boolean).join(" · ");
+  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}"${open ? " open" : ""}>
     <summary><h2>${esc(title)}</h2> ${summarySpan(line || t("Nothing planned yet"))}</summary>
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${note ? `<div class="wp-focus" data-week-note>${richTextHtml(note)}</div>` : ""}
@@ -303,21 +305,21 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
   // at the top on every width, above the days; all weeks are Plan → Progress.
   const stacked = phone && !compact && !wide;
   const below = !compact;
-  const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail && !stacked ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail && !stacked ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
-  const top = stacked
-    ? `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${watch}${group}`
-    : `${weekBarHtml(start, data, planWeek)}${sentence}${talkHtml}${below ? "" : bars}${watch}${group}${legend}`;
+  const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
   const total = progress?.totals;
   const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: "h" }) : "";
-  const more = below && (bars || (stacked && detail))
-    ? `<details class="collapsible card wv-more" data-wv-more${moreOpen ? " open" : ""}><summary><h2>${esc(t("Plan against done"))}</h2>${done ? ` ${summarySpan(done)}` : ""}</summary>
-        ${stacked && detail ? `<p class="wv-detail-in">${esc(detail)}</p>` : ""}${bars}${stacked ? legend : ""}${canEdit ? progressLinkHtml() : ""}</details>`
-    : "";
+  // In the calendar the week's note holds plan against done: the conclusion, the bars and the
+  // way to every week, in the same closed row as the note (#617). The tile on Today keeps its
+  // sentence and bars on top.
+  const inNote = below && (bars || sentence) ? `${sentence}${bars}${legend}${canEdit ? progressLinkHtml() : ""}` : "";
+  const weekBar = weekBarHtml(start, data, planWeek, { always: Boolean(inNote), below: inNote, done: inNote ? done : "", open: moreOpen });
+  const top = below
+    ? `${weekBar}${talkHtml}${watch}${group}`
+    : `${weekBar}${sentence}${talkHtml}${bars}${watch}${group}`;
   return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}${stacked ? " is-stacked" : ""}" data-week-view>
     <div class="wv-summary">
       ${top}
     </div>
-    ${more}
     ${chip}
     <ol class="plain wv-days" aria-label="${esc(t("Days of the week"))}">${rows}</ol>
   </div>`;
@@ -333,7 +335,7 @@ export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
   let filter = options.filter || "";
   if (options.talk) bindWeekTalk(host);
   const draw = () => {
-    const moreOpen = Boolean(host.querySelector("[data-wv-more]")?.open);
+    const moreOpen = Boolean(host.querySelector("[data-week-text]")?.open);
     host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen });
     onDraw(host);
   };

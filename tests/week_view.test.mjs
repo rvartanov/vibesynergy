@@ -56,28 +56,32 @@ test("the conclusion has a status in a few words and the figures after it", () =
   assert.deepEqual(conclusionParts({ has_plan: false }), { headline: "", detail: "" });
 });
 
-test("in the calendar plan against done is one closed row on top; the Overview folds no day", () => {
+test("in the calendar plan against done sits in the week's note; the Overview folds no day", () => {
   const html = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true });
-  assert.ok(html.indexOf("data-wv-more") < html.indexOf('class="plain wv-days"'));
-  assert.ok(html.indexOf("data-wv-more") < html.indexOf("data-bars="));
-  assert.doesNotMatch(html, /data-wv-more[^>]* open/);
-  assert.doesNotMatch(html, /wv-detail"/); // the figures moved into the closed row
+  const note = html.slice(html.indexOf("data-week-text"), html.indexOf("</details>", html.indexOf("data-week-text")));
+  assert.ok(html.indexOf("data-week-text") < html.indexOf('class="plain wv-days"'));
+  assert.ok(html.indexOf("data-week-text") < html.indexOf("data-bars="));
+  assert.match(note, /data-bars=/); // the bars are inside the note, not a separate block
+  assert.match(note, /class="wv-conclusion"/); // and so is the conclusion line
+  assert.match(note, / \/ .* h/); // the summary says the hours done against the plan
+  assert.doesNotMatch(html, /data-wv-more/);
+  assert.doesNotMatch(html.slice(0, html.indexOf("data-week-text")), /wv-conclusion/);
+  assert.doesNotMatch(html, /data-week-text[^>]* open/);
   // The grid keeps its days in folds (today open); the Overview is a list read at a glance:
   // every day a block, none folded.
   assert.match(html, /<details name="wv-day/);
   const list = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, list: true });
   assert.doesNotMatch(list.slice(list.indexOf('class="plain wv-days"')), /<details name="wv-day/);
   assert.match(list, /class="wv-day is-flat/);
-  // A wide screen keeps the figures in the sentence on top; the bars sit in the closed row.
   const wide = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, wide: true });
-  assert.ok(wide.indexOf("data-wv-more") < wide.indexOf('class="plain wv-days"'));
-  assert.match(wide, /wv-detail"/);
+  assert.match(wide.slice(wide.indexOf("data-week-text"), wide.indexOf('class="plain wv-days"')), /wv-detail"/);
   assert.match(wide, /href="#\/planning\/progress"/);
   const shared = weekViewHtml(week, { today: "2026-12-10", phone: true, wide: true });
   assert.doesNotMatch(shared, /#\/planning\/progress/);
-  // The tile on Today keeps its folded days and has no closed row.
+  // The tile on Today keeps its folded days, its sentence and bars on top.
   const compact = weekViewHtml(week, { today: "2026-12-10", canEdit: true, phone: true, compact: true });
   assert.doesNotMatch(compact, /data-wv-more/);
+  assert.ok(compact.indexOf("wv-conclusion") < compact.indexOf("data-bars="));
   assert.match(compact, /<details name="wv-day/);
 });
 
