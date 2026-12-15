@@ -112,6 +112,17 @@ test("items carry kind, origin and status as named icons", () => {
   assert.match(html, /data-icon="no_watch"/);
 });
 
+test("a key workout shows a key icon with its name, and only a key workout does", () => {
+  const keyed = structuredClone(week);
+  keyed.data.days[3].planned[0].key = true;
+  const rows = (html) => html.match(/<li class="wv-item"[\s\S]*?<\/li>/g) || [];
+  const mine = (html) => rows(html).filter((r) => r.includes("Strength A"));
+  assert.ok(mine(weekViewHtml(keyed, { today: "2026-12-10", canEdit: true })).length);
+  assert.ok(mine(weekViewHtml(keyed, { today: "2026-12-10", canEdit: true })).every((r) => /data-icon="key" role="img" aria-label="Key workout"/.test(r)));
+  assert.ok(mine(weekViewHtml(week, { today: "2026-12-10", canEdit: true })).every((r) => !/data-icon="key"/.test(r)));
+  assert.equal(dayItems(week.data.days[3], week.data, { today: "2026-12-10" })[0].key, undefined);
+});
+
 test("filtering on a sport leaves only that sport's items", () => {
   const html = weekViewHtml(week, { today: "2026-12-10", canEdit: true, filter: "strength" });
   assert.match(html, /Filter: /);

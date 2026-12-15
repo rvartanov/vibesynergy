@@ -17,6 +17,7 @@ import { weekRecords } from "../bests_block.js";
 import { formTileEmpty, formTileHtml, formTileLine, mountFormTileChart } from "../form_block.js";
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
 import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
+import { keyIcon } from "../calendar_icons.js";
 import { sportKey, withSportIcon } from "../symbols.js";
 import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
 import { openItemSheet } from "../calendar_item.js";
@@ -710,6 +711,7 @@ export function planHtml(sessions, shared) {
     const chip = word && session.status !== "upcoming" && session.status !== "today"
       ? ` <span class="chip ${tone}">${esc(word)}</span>`
       : "";
+    const mark = keyIcon(session.key);
     const id = session.done_by?.[0]?.id;
     const link = id && (!shared || shared.has("activities"))
       ? ` · <a href="#/activity/${encodeURIComponent(id)}">${t("Open activity")}</a>`
@@ -726,9 +728,9 @@ export function planHtml(sessions, shared) {
     });
     // Click a planned workout to open what it is, as in "This week" (18-11-2026).
     if (session.description) {
-      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${chip} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
+      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${mark ? ` ${mark}` : ""}${chip} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
     }
-    return `<li>${withSportIcon(session.sport, esc(title))}${chip}${link}${reason}</li>`;
+    return `<li>${withSportIcon(session.sport, esc(title))}${mark ? ` ${mark}` : ""}${chip}${link}${reason}</li>`;
   };
   const parts = new Set(linked.flat());
   const multi = linked.map((g) => `<li>${withSportIcon("brick", esc(combinedTitle(g.map((x) => x.title || ""))))} <span class="sub">${esc(t("Multisport"))}</span><ul class="trends done-parts">${g.map(one).join("")}</ul></li>`).join("");
