@@ -16,6 +16,11 @@ the uv receipt pins another one), backs up the database (`backups/before-update-
 newest three are kept), applies the migrations with the new code and restarts the user
 service (without `--restart` or without a running user service it says to restart it:
 `systemctl --user restart vibesynergy.service`), with a log in `reports/update-*.log`.
+If `db upgrade` fails (or the backup cannot be made), `update` reinstalls the previous build,
+puts the pre-upgrade backup back when the migration changed the schema halfway (and nothing
+else wrote meanwhile; otherwise it says what to restore by hand), leaves the service as it
+was, prints `Rolled back to <short sha>` and exits non-zero. Migrations are also run in CI on
+a database filled with synthetic rows (`tests/test_migrations_filled.py`).
 It never commits, tags, pushes or releases anything; the maintainer does that with
 the **Release** workflow in the GitHub Actions tab (on `main`) or `vibesynergy release`.
 The release workflow publishes the tagged container image; deploying remains a separate
@@ -308,7 +313,7 @@ GitHub environment `production`, joins the private network as a short-lived CI n
 the server to install exactly that commit, which makes a backup first. The connection
 details are repository secrets, never files in the repository. The Actions log is public, so the
 workflow prints only fixed status lines (start, backup, done with the login status, or a generic
-failure with the exit code); the server's own output stays in the server's log. The route from the
+failure with the exit code, plus `rolled back to <short sha>` when the update undid itself); the server's own output stays in the server's log. The route from the
 home machine (`vibesynergy update`) stays as the fallback.
 
 ## 8. History
