@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Any
 
 from vibesynergy.mcp.identity import current_connection
-from vibesynergy.mcp.server import READ, ToolKit
-from vibesynergy.query import media_access
+from vibesynergy.mcp.server import READ, WRITE, ToolKit
+from vibesynergy.query import media_access, media_upload
 
 
 def register(kit: ToolKit) -> None:
@@ -58,3 +58,70 @@ def register(kit: ToolKit) -> None:
             client=current_connection().client,
         )
         return envelope(link)
+
+    @tool(WRITE, "media.write")
+    def vibesynergy_media_upload_start(
+        activity_id: str,
+        kind: str,
+        size: int,
+        sha256: str,
+        mime: str,
+        visibility: str,
+        caption: str | None = None,
+        strip_location: bool = True,
+    ) -> dict[str, Any]:
+        """Start adding a photo or video to an activity. No bytes pass through MCP: this
+        returns a one-time HTTPS upload address (url) on this host. Send the file there with
+        PUT in chunks, each with 'Content-Range: bytes first-last/size' (start at offset; HEAD
+        or GET on the url says how far the server is, so a broken upload resumes), then call
+        vibesynergy_media_upload_finish. Declare everything up front: kind (photo or video),
+        size in bytes, sha256 (hex of the whole file), mime (image/jpeg, image/png,
+        image/webp, image/gif, video/mp4 or video/quicktime), and visibility, which you must
+        choose: private (only the athlete and apps with media.read), share (also share links)
+        or public_candidate. strip_location (default true) removes the camera's position from
+        the original that is kept; the copies shown are always without it. A file the activity
+        already has gives state duplicate and no address. Limits: photos 30 MB, videos 500 MB,
+        60 items per activity, and a daily upload quota per connection (200 MB by default)."""
+        public_url = getattr(settings, "public_url", None)
+        if not public_url:
+            raise ValueError(
+                "upload addresses need this install's public address (public_url in the settings)"
+            )
+        return envelope(
+            media_upload.start(
+                engine,
+                kit.rt.raw.blobs,
+                settings.secrets_dir,
+                public_url,
+                activity_id,
+                kind=kind,
+                size=size,
+                sha256=sha256,
+                mime=mime,
+                caption=caption,
+                visibility=visibility,
+                strip=strip_location,
+                client=current_connection().client,
+                quota=media_upload.quota_bytes(settings),
+            )
+        )
+
+    @tool(WRITE, "media.write")
+    def vibesynergy_media_upload_finish(upload_id: str) -> dict[str, Any]:
+        """Finish an upload once every byte is sent (offset equals size): the size and SHA-256
+        are checked, the type is judged by the file's content, the position is stripped when
+        asked, the file is stored with the activity's photos and videos and read back. The
+        result is the stored item (same fields as vibesynergy_media_show). A file the activity
+        already had is not stored twice: state duplicate returns the existing item. If a check
+        fails the upload is closed with the reason; start a new one. upload_id: from
+        vibesynergy_media_upload_start. Asking again after success returns the same item."""
+        conn = current_connection()
+        return envelope(
+            media_upload.finish(
+                engine,
+                kit.rt.raw.blobs,
+                upload_id,
+                client=conn.client,
+                author=conn.author,
+            )
+        )

@@ -111,6 +111,7 @@ _.SHADOW  # query/plan_model.py
 _.Purpose  # query/session_purpose.py
 _.ACTIONS  # query/workout_media.py
 _.media_transfer  # store/schema.py: the upload transfer table, used by media PR 3 (#624)
+_.media_upload_chunk  # api/app.py: route handler (#624)
 _.TITLE  # query/workout_method.py
 _.LINT_CHECK  # query/workout_method.py
 _.PARTS  # sources/runsynergy/feed.py

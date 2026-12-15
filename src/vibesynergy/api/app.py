@@ -14,6 +14,7 @@ within seconds; the worker does the fetching.
          (/vibesynergy/strava/webhook without a token: only while no tokenised
           subscription is stored, for an install that subscribed before the token)
     GET  /vibesynergy/media/dl/{token}            one-time photo or video download (#624)
+    PUT  /vibesynergy/media/ul/{token}            chunked photo or video upload; HEAD/GET: offset
     *    /mcp                                     MCP (streamable HTTP; OAuth 2.1 or a PAT)
     *    /vibesynergy/mcp                         the same, the former address
 """
@@ -237,6 +238,83 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         if got.path is not None:
             return FileResponse(got.path, media_type=got.media_type, headers=headers)
         return Response(got.data, media_type=got.media_type, headers=headers)
+
+    _UPLOAD_HEADERS = {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer",
+    }
+
+    def _upload_error(exc: Any) -> Response:
+        """Plain answers that name nothing about the upload; the offset is the sender's own."""
+        text = {404: "Not found", 410: "Gone", 409: "Wrong offset", 413: "Too large"}.get(
+            exc.status, "Bad request"
+        )
+        headers = dict(_UPLOAD_HEADERS)
+        if exc.offset is not None:
+            headers["Upload-Offset"] = str(exc.offset)
+        body = {"error": text, "offset": exc.offset} if exc.offset is not None else {"error": text}
+        return JSONResponse(status_code=exc.status, content=body, headers=headers)
+
+    @router.api_route("/media/ul/{token}", methods=["GET", "HEAD"])
+    def media_upload_progress(token: str, request: Request) -> Response:
+        """How far an upload is, for resuming (#624). The address is the proof."""
+        from vibesynergy.query import media_upload
+
+        try:
+            found = media_upload.progress(rt.engine, rt.raw.blobs, settings.secrets_dir, token)
+        except media_upload.UploadRefused as exc:
+            return _upload_error(exc)
+        headers = {
+            **_UPLOAD_HEADERS,
+            "Upload-Offset": str(found["offset"]),
+            "Upload-Length": str(found["size"]),
+        }
+        if request.method == "HEAD":
+            return Response(status_code=200, headers=headers)
+        return JSONResponse(content=found, headers=headers)
+
+    @router.put("/media/ul/{token}")
+    async def media_upload_chunk(token: str, request: Request) -> Response:
+        """One chunk of an upload (#624): ``Content-Range: bytes first-last/size`` at the
+        offset the server is at. Nothing is stored for the activity until
+        ``vibesynergy_media_upload_finish``."""
+        from vibesynergy.query import media_upload
+
+        try:
+            chunk = media_upload.begin_chunk(
+                rt.engine,
+                rt.raw.blobs,
+                settings.secrets_dir,
+                token,
+                request.headers.get("content-range"),
+                request.headers.get("content-length"),
+            )
+        except media_upload.UploadRefused as exc:
+            return _upload_error(exc)
+        received = 0
+        try:
+            with chunk.path.open("r+b") as out:
+                out.seek(chunk.start)
+                async for part in request.stream():
+                    received += len(part)
+                    if received > chunk.max_bytes:
+                        raise media_upload.UploadRefused("too large", 413, chunk.start)
+                    out.write(part)
+        except media_upload.UploadRefused as exc:
+            media_upload.refuse_chunk(rt.engine, chunk, exc.reason)
+            return _upload_error(exc)
+        except BaseException:
+            media_upload.abort_chunk(chunk)  # a broken connection: the offset stays
+            raise
+        try:
+            done = media_upload.end_chunk(rt.engine, chunk, received)
+        except media_upload.UploadRefused as exc:
+            return _upload_error(exc)
+        return JSONResponse(
+            content=done, headers={**_UPLOAD_HEADERS, "Upload-Offset": str(done["offset"])}
+        )
 
     @router.get("/icons/{name}")
     def app_icon(name: str) -> Response:

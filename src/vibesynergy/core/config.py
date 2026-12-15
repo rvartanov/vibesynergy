@@ -360,6 +360,11 @@ def _validate(settings: Settings) -> None:
     if url and not str(url).startswith("https://"):
         raise ConfigError("[server] public_url must start with https://")
     _check_addresses(settings.server)
+    quota = settings.server.get("media_upload_quota_mb")
+    if quota is not None and (
+        isinstance(quota, bool) or not isinstance(quota, (int, float)) or quota <= 0
+    ):
+        raise ConfigError("[server] media_upload_quota_mb must be a number above 0")
     service_port = settings.server.get("port", DEFAULT_SERVICE_PORT)
     if not isinstance(service_port, int) or not 0 < service_port < 65536:
         raise ConfigError(f"[server] port must be a port number, got {service_port!r}")
@@ -538,6 +543,8 @@ units = "metric"   # metric | imperial
 # The address new share links start with: "public" (public_url, the default) or "own"
 # (canonical_url). Both addresses serve every link; this only picks the one shown.
 # share_links = "public"
+# How many MB of photos and videos one AI app connection may upload in 24 hours (default 200).
+# media_upload_quota_mb = 200
 
 # Sources are disabled until enabled here. Each source documents its own options.
 # See docs/SOURCES.md. To try VibeSynergy without any account, enable the demo source

@@ -54,7 +54,7 @@ plan builder), but using it with an AI coach is recommended.
   rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
   and custom articles of your own. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 148 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 150 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.
@@ -161,8 +161,8 @@ Any MCP client (Claude, ChatGPT, a local model, …) connects in the portal unde
 **Settings → Sharing → Coach apps**. Give the app the MCP address and approve it on the
 consent page by logging in with your portal account (already logged in to the portal in that
 browser: you only confirm). Without a portal account you set a passphrase there instead. You choose per app what it may do: `read`, `read.expert`, `diary.write`,
-`coach.write`, `plan.propose`, `plan.write`, `sync`, `publish`, `sql` and `media.read`. Writing to
-your plan, publishing, free-form queries and reading your photos and videos stay off unless
+`coach.write`, `plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read` and `media.write`. Writing to
+your plan, publishing, free-form queries and reading or adding your photos and videos stay off unless
 you turn them on.
 
 Personal access tokens are made on the same page and always expire (30, 90 or 365 days).

@@ -753,14 +753,14 @@ def test_opt_in_scopes_are_unchecked_on_the_consent_page(setup) -> None:
             "code_challenge": challenge,
             "code_challenge_method": "S256",
             "state": "st-optin",
-            "scope": "read media.read publish plan.write",
+            "scope": "read media.read media.write publish plan.write",
             "resource": f"{HOST}/vibesynergy/mcp",
         },
         follow_redirects=False,
     )
     page = client.get(f"/vibesynergy/approve?request={_request_id(reply.headers['location'])}")
     boxes = dict(re.findall(r'value="([a-z.]+)"( checked)?>', page.text))
-    for scope in ("media.read", "publish", "plan.write"):
+    for scope in ("media.read", "media.write", "publish", "plan.write"):
         assert scope in boxes and not boxes[scope], scope
     assert boxes["read"]
 
