@@ -386,6 +386,11 @@ def run(
         record["result"] = "ok"
     except (RuntimeError, OSError, sqlite3.Error) as exc:
         note(f"Update failed: {exc}")
+        if record.get("rolled_back") and info.get("commit"):
+            record["rolled_back_to"] = info["commit"][:7]
+            note(f"Rolled back to {info['commit'][:7]}")
+        elif "rolled_back" in record:
+            note("Not rolled back: put the previous version back by hand before a restart.")
     finally:
         _write(settings, record, lines)
     return record
