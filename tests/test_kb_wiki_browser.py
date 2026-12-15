@@ -219,6 +219,7 @@ def test_more_menu_group(runtime) -> None:
         page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
         page.locator(".more-toggle").click()
         group = page.locator("#more-menu .more-group", has_text="Kennisbank")
+        group.locator("summary").click()
         assert group.locator("a").all_inner_texts() == [
             "Methodes",
             "Trainingen",

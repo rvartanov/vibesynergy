@@ -21,6 +21,58 @@ export const summarySpan = (text, attr = "data-summary") => `<span class="sub" $
 
 const bound = new WeakSet();
 
+// Compact or All open (#618), per screen and per device. Compact: at most one part of a group
+// open (the default). All open: any number. The browser itself closes the others of a
+// `<details name>` group, so All open takes the name off (kept in `data-group`) and Compact
+// puts it back. The More menu is outside this: its sections stay one at a time.
+const COMPACT_KEY = "vibesynergy.compact.";
+const OUTSIDE = ".more-menu";
+let compact = true;
+
+export function compactFor(page) {
+  try {
+    return globalThis.localStorage?.getItem(COMPACT_KEY + page) !== "all";
+  } catch {
+    return true;
+  }
+}
+
+export function rememberCompact(page, on) {
+  try {
+    if (on) globalThis.localStorage?.removeItem(COMPACT_KEY + page);
+    else globalThis.localStorage?.setItem(COMPACT_KEY + page, "all");
+  } catch {
+    // Storage blocked: the choice holds until the page is left.
+  }
+}
+
+const parts = (root) => [...root.querySelectorAll("details[name], details[data-group]")].filter((d) => !d.closest(OUTSIDE));
+
+/** Apply the mode to the parts in `root`; true when there are any collapsible parts. */
+export function applyCompact(root, on = compact) {
+  compact = on;
+  const all = parts(root);
+  for (const d of all) {
+    if (on) {
+      if (d.dataset.group) d.setAttribute("name", d.dataset.group);
+      delete d.dataset.group;
+    } else if (d.hasAttribute("name")) {
+      d.dataset.group = d.getAttribute("name");
+      d.removeAttribute("name");
+    }
+  }
+  if (on) {
+    const seen = new Set();
+    for (const d of all) {
+      const group = d.getAttribute("name");
+      if (!d.open || !group) continue;
+      if (seen.has(group)) d.open = false;
+      else seen.add(group);
+    }
+  }
+  return all.length > 0;
+}
+
 export function oneOpenPerGroup(root = document) {
   if (bound.has(root)) return;
   bound.add(root);
@@ -29,6 +81,7 @@ export function oneOpenPerGroup(root = document) {
     if (!(opened instanceof HTMLDetailsElement) || !opened.open) return;
     const group = opened.getAttribute("name");
     if (!group) return;
+    if (!compact && !opened.closest(OUTSIDE)) return;
     for (const other of root.querySelectorAll("details[name][open]")) {
       if (other !== opened && other.getAttribute("name") === group) other.open = false;
     }

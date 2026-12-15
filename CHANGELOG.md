@@ -103,6 +103,7 @@ The short "What changed" the portal shows after an update is in
 - The full plan audit draws each method's sample from its own random stream, so a new method no longer reshuffles the others, and its baseline is current again.
 - Start page: the "Calendar" link in Ahead and the activity links under Done are now full-size touch targets, so they no longer sit too close to the control above them (#628).
 - AI apps can read an activity's photos and videos with the new `media.read` permission (off for every existing app and token until you add it): three read-only tools list what is stored and give a one-time download address that works for five minutes and serves the copy a share link shows, without the camera's location, never the original. Every call and every use of an address is in the audit log (#624). The consent page leaves the optional permissions (media.read, publish, plan.write) unchecked.
+- Refresh and a new Compact button are small icon buttons on the left under the header (with a name and tooltip). Compact keeps one part of a screen open at a time (the default); All open lets you open several. The choice is remembered per screen on each device, and the button shows only on screens with collapsible parts. The More menu now shows its sections collapsed; tap a heading to open one (#618).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

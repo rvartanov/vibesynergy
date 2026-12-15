@@ -55,9 +55,14 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .version-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) auto; max-width: var(--content); }
 .version-notice .btn { min-width: var(--control); }
 /* Refresh by hand (#266): one small line under the header on every page. */
-.page-refresh { max-width: var(--content); margin: 0 auto; padding: 0 var(--space-3); display: flex; flex-direction: column; align-items: flex-end; }
-.page-refresh-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-1); font-size: var(--type-secondary); color: var(--ink-2); }
+.page-refresh { max-width: var(--content); margin: 0 auto; padding: 0 var(--space-3); display: flex; flex-direction: column; align-items: flex-start; }
+.page-refresh-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-start; gap: 0 var(--space-1); font-size: var(--type-secondary); color: var(--ink-2); }
 .page-refresh-line .foot-link { padding: 0 var(--space-2); }
+/* Refresh and Compact (#618): small icon buttons on the left, each a full touch target. */
+.page-refresh-buttons { display: inline-flex; gap: var(--space-1); margin-right: var(--space-2); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: var(--control); padding: 0; }
+.icon-btn[aria-pressed="true"] { background: var(--subtle); }
+.icon-btn[hidden] { display: none; }
 .page-refresh-line [hidden] { display: none; }
 .page-refresh-ask { align-self: stretch; margin: var(--space-2) 0; }
 /* A running plan revision (#267): in front of "Updated · Refresh", and on the plan pages. */
@@ -1285,7 +1290,11 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .more-menu a:hover { background: var(--subtle); }
 .more-menu a[aria-current="page"] { background: var(--subtle); font-weight: 600; }
 .more-group { border-top: 1px solid var(--subtle); border-bottom: 1px solid var(--subtle); margin: var(--space-1) 0; padding: var(--space-1) 0; }
-.more-heading { display: block; padding: var(--space-1) var(--space-3) 0; font-size: var(--type-secondary); color: var(--ink-2); }
+.more-heading { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); padding: 0 var(--space-3); font-size: var(--type-secondary); color: var(--ink-2); cursor: pointer; list-style: none; }
+.more-heading::-webkit-details-marker { display: none; }
+.more-heading::after { content: ""; width: 0.5em; height: 0.5em; margin-left: var(--space-3); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--motion); }
+.more-group[open] > .more-heading::after { transform: rotate(-135deg); }
+.more-heading:hover { background: var(--subtle); }
 .more-group a { padding-left: var(--space-5); }
 .home-tabs { width: 100%; max-width: calc(var(--content) + 2 * var(--space-4)); margin: 0 auto; padding: 0 var(--space-4); box-sizing: border-box; }
 .home-tabs[hidden] { display: none; }

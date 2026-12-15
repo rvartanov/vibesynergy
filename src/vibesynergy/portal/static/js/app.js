@@ -13,7 +13,7 @@ import { hideNews, showNews } from "./release_news.js";
 import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
-import { oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
+import { applyCompact, compactFor, oneOpenPerGroup, rememberCompact, scrollOnOpen } from "./accordion.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 // One open collapsible per named group, on every page (#334): `<details name="…">`.
 oneOpenPerGroup(document);
@@ -456,6 +456,7 @@ async function render() {
     }
   }
   if (rendered) loadedOnce = true;
+  if (rendered) syncCompact();
   if (rendered) {
     renderedAt = Date.now();
     // The header says when the data is from (the newest sync), not when the page was drawn (#271).
@@ -738,7 +739,22 @@ const pageRefresh = mountPageRefresh(header, {
     await redraw();
   },
   dirty: () => holdsInput(view),
+  onCompact: (on) => {
+    rememberCompact(route().name, on);
+    syncCompact();
+  },
 });
+// Compact or All open for the open screen (#618): remembered per screen on this device. The
+// button shows only where the screen has collapsible parts; parts drawn later (a section
+// that loads when opened) follow the mode through the observer.
+function syncCompact() {
+  const on = compactFor(route().name);
+  const available = applyCompact(view, on);
+  pageRefresh.compact({ available, on });
+}
+new MutationObserver(() => {
+  if (!compactFor(route().name)) syncCompact();
+}).observe(view, { childList: true, subtree: true });
 setInterval(refreshPage, REFRESH_POLL_MS);
 // Timers are suspended on mobile/background tabs. Catch up as soon as the user returns.
 document.addEventListener("visibilitychange", refreshPage);
