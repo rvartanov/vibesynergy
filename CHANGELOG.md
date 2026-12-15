@@ -10,6 +10,7 @@ version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
+- The week bars, the "is behind" sentence, the targets list and the filter now show the plan's core and stability sessions as their own row, "Core" (nl "Core en stabiliteit"), with its own icon instead of a second "Strength" row (#637).
 
 ## Unreleased
 
