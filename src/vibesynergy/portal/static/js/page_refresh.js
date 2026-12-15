@@ -123,10 +123,15 @@ export function mountPageRefresh(header, { refresh, dirty, extra = null, onCompa
     compact(next) {
       if (next.available === compact.available && next.on === compact.on) return;
       compact = next;
-      const focused = document.activeElement?.hasAttribute?.("data-page-compact");
+      // Drawn again for the other icon: an open question, a running refresh and the focus stay.
+      const open = !ask().hidden;
+      const active = document.activeElement;
+      const focused = ["data-page-compact", "data-page-refresh-now", "data-page-refresh-yes", "data-page-refresh-no"].find((attr) => active?.hasAttribute?.(attr));
       draw();
       show();
-      if (focused) bar.querySelector("[data-page-compact]").focus({ preventScroll: true });
+      ask().hidden = !open;
+      if (busy) button().setAttribute("aria-busy", "true");
+      if (focused) bar.querySelector(`[${focused}]`).focus({ preventScroll: true });
     },
     relabel() {
       const open = !ask().hidden;

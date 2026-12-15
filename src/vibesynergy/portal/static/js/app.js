@@ -223,6 +223,8 @@ moreToggle.addEventListener("click", () => {
   const open = moreMenu.hidden;
   moreMenu.hidden = !open;
   moreToggle.setAttribute("aria-expanded", String(open));
+  // The menu opens on the section that holds the page you are on; the others stay closed.
+  if (open) for (const group of moreMenu.querySelectorAll("details.more-group")) group.open = Boolean(group.querySelector('a[aria-current="page"]'));
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".more") || event.target.closest(".more-menu a")) closeMore();
@@ -446,6 +448,8 @@ async function render() {
     }
   }
   if (id !== renderId) return;
+  // Before the sections you had open come back: in All open they must not close each other.
+  if (rendered) syncCompact();
   if (rendered && !loadedOnce) {
     // The first page of this load: when the browser threw the tab away while you were in
     // another app, you get back the sections you had open and where you were (#340).
@@ -456,7 +460,6 @@ async function render() {
     }
   }
   if (rendered) loadedOnce = true;
-  if (rendered) syncCompact();
   if (rendered) {
     renderedAt = Date.now();
     // The header says when the data is from (the newest sync), not when the page was drawn (#271).

@@ -64,6 +64,9 @@ def test_compact_toggle_and_collapsed_more(runtime, width: int) -> None:
         page.reload()
         _ready(page)
         assert page.locator("[data-page-compact]").get_attribute("aria-pressed") == "false"
+        # The parts that were open come back open, both of them (All open, #340).
+        days = page.locator("details[data-group]")
+        assert days.nth(0).evaluate("d => d.open") and days.nth(1).evaluate("d => d.open")
         page.goto(f"{base}/#/dashboard")
         _ready(page)
         other = page.locator("[data-page-compact]")
