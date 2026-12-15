@@ -13,6 +13,7 @@ within seconds; the worker does the fetching.
     POST /vibesynergy/strava/webhook/{token}      activity and athlete events
          (/vibesynergy/strava/webhook without a token: only while no tokenised
           subscription is stored, for an install that subscribed before the token)
+    GET  /vibesynergy/media/dl/{token}            one-time photo or video download (#624)
     *    /mcp                                     MCP (streamable HTTP; OAuth 2.1 or a PAT)
     *    /vibesynergy/mcp                         the same, the former address
 """
@@ -32,7 +33,7 @@ from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from vibesynergy import alerts
 from vibesynergy.core import app_icons
@@ -203,6 +204,39 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         if request.headers.get("if-none-match") == headers["ETag"]:
             return Response(status_code=304, headers=headers)
         return Response(content=body, media_type="text/calendar; charset=utf-8", headers=headers)
+
+    @router.get("/media/dl/{token}")
+    def media_download(token: str) -> Response:
+        """A photo or video for an MCP agent (#624): the address made by
+        ``vibesynergy_media_download_link`` is the whole proof. It works once, for a few
+        minutes, and serves the share-link copy without camera metadata, never the
+        original. Anything wrong (unknown, expired, used) is a plain error with no detail."""
+        from vibesynergy.query import media_access
+
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Robots-Tag": "noindex",
+            "Referrer-Policy": "no-referrer",
+        }
+        try:
+            got = media_access.redeem_link(rt.engine, rt.raw.blobs, settings.secrets_dir, token)
+        except media_access.LinkRefused as exc:
+            text = "Gone" if exc.status == 410 else "Not found"
+            return Response(
+                status_code=exc.status, content=text, media_type="text/plain", headers=headers
+            )
+        except media_access.NotReady:
+            return Response(
+                status_code=503,
+                content="Being prepared, try again",
+                media_type="text/plain",
+                headers={**headers, "Retry-After": "10"},
+            )
+        headers["Content-Disposition"] = f'attachment; filename="{got.filename}"'
+        if got.path is not None:
+            return FileResponse(got.path, media_type=got.media_type, headers=headers)
+        return Response(got.data, media_type=got.media_type, headers=headers)
 
     @router.get("/icons/{name}")
     def app_icon(name: str) -> Response:

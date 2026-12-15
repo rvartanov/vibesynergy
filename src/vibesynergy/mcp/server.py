@@ -65,7 +65,16 @@ ICU_WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorld
 ICU_DELETE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
 _READ_AUDIT_KEEP = timedelta(days=180)
 _last_read_prune = 0.0
-_AUDIT_TARGET_KEYS = ("id", "activity_id", "injury_id", "for_date", "date", "slug", "rule_id")
+_AUDIT_TARGET_KEYS = (
+    "media_id",
+    "id",
+    "activity_id",
+    "injury_id",
+    "for_date",
+    "date",
+    "slug",
+    "rule_id",
+)
 
 
 def _audit_target(arguments: dict) -> str:
@@ -341,6 +350,7 @@ def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import diary as tools_diary
     from vibesynergy.mcp.tools import harness as tools_harness
     from vibesynergy.mcp.tools import knowledge as tools_knowledge
+    from vibesynergy.mcp.tools import media as tools_media
     from vibesynergy.mcp.tools import orientation as tools_orientation
     from vibesynergy.mcp.tools import plan_concepts as tools_plan_concepts
     from vibesynergy.mcp.tools import power as tools_power
@@ -376,6 +386,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_diary.register(kit)
     tools_knowledge.register(kit)
     tools_power.register(kit)
+    tools_media.register(kit)
 
     # Prompts (they only orchestrate tools; no hidden logic) ------------------------------
 
