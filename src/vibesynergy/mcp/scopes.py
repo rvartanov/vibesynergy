@@ -2,7 +2,7 @@
 
 ``vibesynergy`` is the old single scope. It is no longer advertised and a new grant
 cannot ask for it. Grants stored with it are rewritten once to the concrete names it stood
-for (every scope except ``publish`` and ``plan.write``; see
+for (every scope except ``publish``, ``plan.write`` and ``media.read``; see
 ``vibesynergy.api.oauth.expand_legacy_scope_grants``); until then reading a stored grant
 still expands it. ``sql`` stays its own scope: free-form queries are not part of read,
 write or publish.
@@ -11,6 +11,11 @@ write or publish.
 from __future__ import annotations
 
 from collections.abc import Iterable
+
+# Scopes a request or stored grant without scopes does not mean: they are only ever added on
+# purpose (a consent the owner ticks, or a token scope the owner adds). ``media.read`` (#624)
+# joined them when it was introduced, so no existing token or app gained it.
+OPT_IN_SCOPES = frozenset({"publish", "plan.write", "media.read"})
 
 # Order is the consent-page order.
 SCOPES: tuple[str, ...] = (
@@ -23,10 +28,11 @@ SCOPES: tuple[str, ...] = (
     "sync",
     "publish",
     "sql",
+    "media.read",
 )
 LEGACY_SCOPE = "vibesynergy"
 # What the old scope stood for, and what a request or stored grant without any scope means.
-LEGACY_EXPANSION: tuple[str, ...] = tuple(s for s in SCOPES if s not in {"publish", "plan.write"})
+LEGACY_EXPANSION: tuple[str, ...] = tuple(s for s in SCOPES if s not in OPT_IN_SCOPES)
 LEGACY_SCOPE_ERROR = (
     "The 'vibesynergy' scope is retired. Ask for the permissions you need by name: "
     + ", ".join(SCOPES)
@@ -49,6 +55,7 @@ SCOPE_LABELS: dict[str, str] = {
     "sync": "Fetch new data from my accounts",
     "publish": "Publish stats to Strava or Garmin",
     "sql": "Run read-only database queries",
+    "media.read": "See the photos and videos of my activities",
 }
 
 # Shown to the model when a tool is outside the token. Not athlete UI copy.
@@ -62,17 +69,18 @@ SCOPE_DENIED: dict[str, str] = {
     "sync": "This app isn't allowed to fetch new data from your accounts.",
     "publish": "This app isn't allowed to publish stats.",
     "sql": "This app isn't allowed to run database queries.",
+    "media.read": "This app isn't allowed to see your photos and videos.",
 }
 
-READ_SCOPES = frozenset({"read", "read.expert", "sql"})
+READ_SCOPES = frozenset({"read", "read.expert", "sql", "media.read"})
 _SCOPE_SET = frozenset(SCOPES)
 
 
 def expand_scopes(scopes: Iterable[str] | None) -> list[str]:
     """Turn a stored or requested scope list into concrete scopes, in catalogue order.
 
-    The legacy name ``vibesynergy`` becomes every scope except ``publish`` and
-    ``plan.write``. Unknown names
+    The legacy name ``vibesynergy`` becomes every scope except the opt-in ones
+    (``publish``, ``plan.write``, ``media.read``). Unknown names
     are dropped. The result never contains ``vibesynergy`` itself.
     """
     found: list[str] = []
