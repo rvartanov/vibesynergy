@@ -34,6 +34,7 @@ __all__ = [
     "Served",
     "axe_script",
     "chrome",
+    "describe_violations",
     "free_port",
     "portal_server",
     "require_browser",
@@ -138,6 +139,17 @@ def run_axe(page) -> list[dict]:
         }""",
         AXE_TAGS,
     )
+
+
+def describe_violations(violations: list[dict]) -> str:
+    """One short line per violating node (rule, selector, html), for an assertion message:
+    CI cuts the raw axe dicts short, which hides the element."""
+    lines = []
+    for v in violations:
+        for n in v.get("nodes", []):
+            html = " ".join(str(n.get("html", "")).split())[:100]
+            lines.append(f"{v['id']} ({v['count']}): {n.get('target')} {html}")
+    return "\n".join(lines) or "no violations"
 
 
 def tab_until(page, expression: str, arg=None, steps: int = 60) -> bool:
