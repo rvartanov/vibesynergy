@@ -48,3 +48,30 @@ def test_calendar_items_and_schedule_carry_key(kb) -> None:  # noqa: F811
         assert marked
         assert any(p["key"] for d in days["days"] for p in d["planned"])
         assert not any(i["workout"] and i["workout"].get("key") for i in plain)
+
+
+def test_a_new_plan_version_reads_the_key_sessions_again(kb, monkeypatch) -> None:  # noqa: F811
+    """A change to the plan is a new plan version: the remembered answer is not reused."""
+    from sqlalchemy import update
+
+    from vibesynergy.query import plan_builder
+    from vibesynergy.store.schema import plan
+
+    case = CASES["polarised"]
+    with applied(kb, case) as (rt, _season):
+        calls: list[str] = []
+        real = plan_checks.stored
+
+        def counted(*args, **kwargs):
+            calls.append("read")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(plan_checks, "stored", counted)
+        with plan_builder.pending(case.settings()):
+            first = key_sessions.ids(rt.engine, rt.settings.data_dir)
+            assert key_sessions.ids(rt.engine, rt.settings.data_dir) == first
+            assert len(calls) == 1  # the same plan state is read once
+            with rt.engine.begin() as conn:
+                conn.execute(update(plan).values(current_version=plan.c.current_version + 1))
+            assert key_sessions.ids(rt.engine, rt.settings.data_dir) == first
+        assert len(calls) == 2

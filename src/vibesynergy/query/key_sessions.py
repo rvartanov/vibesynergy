@@ -28,10 +28,15 @@ _CACHE: dict[str, tuple[str, frozenset[str]]] = {}
 def _state(engine: Any, data_dir: Any, plan_id: str) -> str:
     from vibesynergy.query import plan_builder
 
+    # Every change to the plan's sessions makes a new plan version; ``updated_at`` moves only
+    # when the plan itself is made or imported, so the version is what tells a change.
     with engine.connect() as conn:
-        updated = conn.execute(select(plan.c.updated_at).where(plan.c.id == plan_id)).scalar()
+        head = conn.execute(
+            select(plan.c.current_version, plan.c.updated_at).where(plan.c.id == plan_id)
+        ).first()
+    version, updated = (head.current_version, head.updated_at) if head else (None, None)
     chosen = json.dumps(plan_builder.chosen_settings(data_dir), sort_keys=True, default=str)
-    return f"{plan_id}|{updated}|{chosen}"
+    return f"{plan_id}|{version}|{updated}|{chosen}"
 
 
 def ids(engine: Any, data_dir: Any) -> frozenset[str]:
