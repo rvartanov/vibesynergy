@@ -58,7 +58,9 @@ class Task:
     writes: tuple[str, ...]  # what the task may do on its own
     approval: tuple[str, ...]  # what waits for the athlete's yes
     requires: tuple[str, ...] = ("tool_use",)  # model capabilities (tool use always)
-    runs: str = "model"  # "model", or "code": a routine without a model (no provider)
+    # "model": a run with tools (the harness); "call": one model call without tools; "code": a
+    # routine without a model (no provider).
+    runs: str = "model"
     scopes: tuple[str, ...] = ()  # tool scopes beyond the coach's own (read, coach/plan write)
     default_on: bool = True
     status: str = "live"  # live, planned
@@ -369,6 +371,7 @@ TASKS: tuple[Task, ...] = (
         # One call without tools (coach_runner.reply_answer): the model's reply is text only.
         scopes=(),
         requires=(),
+        runs="call",
         notes="One short answer in the thread, from one call without tools. A reply also "
         "makes a new version of the current advice (#90), which carries out an approval or "
         "a change; the advice check of #602 never holds a reply back.",

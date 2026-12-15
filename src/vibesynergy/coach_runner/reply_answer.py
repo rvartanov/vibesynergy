@@ -169,6 +169,8 @@ def run(
 
     if not _on(cfg):
         return runner.RunResult(status="skipped")
+    if runner.over_budget(rt, cfg):
+        return runner.RunResult(status="budget", stop="monthly_cap")
     pending = coach_replies.pending_answer(rt.engine)
     if pending is None:
         return runner.RunResult(status="skipped")  # answered meanwhile
