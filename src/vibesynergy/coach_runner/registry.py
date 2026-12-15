@@ -363,19 +363,15 @@ TASKS: tuple[Task, ...] = (
         triggers=(Trigger("event", "reply"),),
         contract=Contract(None),
         prompt="evening",
-        chain=(
-            "day_thread",
-            "replies",
-            "coach_team",
-            "recent_reports",
-            "plan_horizon",
-            "recent_words",
-        ),
-        writes=("answer",),
-        approval=("the approved action itself",),
-        status="planned",
-        notes="A reply makes a new version of the current advice (#90), which reads it; "
-        "an answer of its own is not built yet.",
+        chain=("day_thread", "replies", "plan_horizon", "recent_words"),
+        writes=("an answer in the thread of the report",),
+        approval=(),
+        # One call without tools (coach_runner.reply_answer): the model's reply is text only.
+        scopes=(),
+        requires=(),
+        notes="One short answer in the thread, from one call without tools. A reply also "
+        "makes a new version of the current advice (#90), which carries out an approval or "
+        "a change; the advice check of #602 never holds a reply back.",
     ),
 )
 

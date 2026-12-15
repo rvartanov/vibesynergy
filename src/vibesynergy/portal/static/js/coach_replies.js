@@ -1,18 +1,23 @@
 // Replies to a coach report (Coach page and the report page a mail links to). A new reply
 // is sent with its button; a reply the coach has not read yet can still be changed and
-// saves as you type. The coach reads unread replies at its next run; "akkoord" or "ja" on a
-// proposal approves it.
-import { post } from "./api.js";
+// saves as you type. The AI coach answers a reply in the same thread (#606); the next advice
+// run also reads it, and "akkoord" or "ja" on a proposal approves it.
+import { get, post } from "./api.js";
+import { aiMark } from "./ai_mark.js";
 import { dayDateTime, esc } from "./format.js";
 import { t } from "./i18n.js";
 import { bindAutosave } from "./settings_autosave.js";
 
 export const REPLYABLE = new Set(["morning", "evening", "note"]);
 
-function replyHtml(reply) {
+function replyHtml(reply, answeredAt = "") {
   const id = esc(String(reply.id));
   const when = esc(dayDateTime(reply.updated_at || reply.at));
-  if (reply.read) {
+  if (reply.by_coach) {
+    return `<li class="coach-reply coach-reply-answer"><p>${esc(reply.text)}</p>
+      <p class="sub">${when} · ${aiMark()} ${esc(t("Answer from your AI coach"))}</p></li>`;
+  }
+  if (reply.read || (answeredAt && answeredAt >= reply.at)) {
     return `<li class="coach-reply"><p>${esc(reply.text)}</p>
       <p class="sub">${when} · ${esc(t("Read by your AI coach"))}</p></li>`;
   }
@@ -28,11 +33,13 @@ export function repliesHtml(entry) {
   if (!entry?.id || !REPLYABLE.has(entry.entry_type)) return "";
   const id = esc(String(entry.id));
   const replies = entry.replies || [];
+  // The AI coach has answered every reply written before its answer: those cannot be changed.
+  const answeredAt = replies.filter((r) => r.by_coach).map((r) => r.at).sort().pop() || "";
   return `<div class="coach-replies" data-replies="${id}">
-    ${replies.length ? `<ul class="coach-reply-list">${replies.map(replyHtml).join("")}</ul>` : ""}
+    ${replies.length ? `<ul class="coach-reply-list">${replies.map((r) => replyHtml(r, answeredAt)).join("")}</ul>` : ""}
     <label for="reply-new-${id}">${esc(t("Reply to your AI coach"))}</label>
     <textarea class="btn" id="reply-new-${id}" rows="2" maxlength="4000" aria-describedby="reply-new-${id}-hint"></textarea>
-    <p class="sub" id="reply-new-${id}-hint">${esc(t("Your AI coach reads this at the next run. Write “akkoord” to approve a proposal."))}</p>
+    <p class="sub" id="reply-new-${id}-hint">${esc(t("Your AI coach answers here, and reads it in the next update of the advice. Write “akkoord” to approve a proposal."))}</p>
     <div class="settings-save"><button class="btn" type="button" data-reply-send>${esc(t("Send reply"))}</button></div>
     <p class="sub" role="status" aria-live="polite" data-reply-status></p>
   </div>`;
@@ -47,6 +54,33 @@ function bindEdits(block) {
         await post(`coach/replies/${item.dataset.replyId}`, { text: area.value });
       },
     });
+  }
+}
+
+// After a reply, the AI coach's answer comes into the thread by itself: look every few
+// seconds, for a couple of minutes, then stop (it stays in the thread for the next visit).
+const WAIT_MS = 5000;
+const WAIT_TRIES = 30;
+
+async function waitForAnswer(block, entry, entryFor, tries = WAIT_TRIES) {
+  const id = Number(block.dataset.replies);
+  for (let i = 0; i < tries; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+    if (!block.isConnected) return;
+    const { data } = await get(`coach/replies/${id}`);
+    if (data.some((r) => r.by_coach && !(entry.replies || []).some((x) => x.id === r.id))) {
+      entry.replies = data;
+      const fresh = document.createElement("div");
+      fresh.innerHTML = repliesHtml(entry);
+      const next = fresh.firstElementChild;
+      const draft = block.querySelector(`#reply-new-${CSS.escape(String(id))}`)?.value || "";
+      block.replaceWith(next);
+      bindReplies(next.parentElement, entryFor);
+      const area = next.querySelector("textarea[id^='reply-new-']");
+      if (area) area.value = draft;
+      next.querySelector("[data-reply-status]").textContent = t("Your AI coach answered.");
+      return;
+    }
   }
 }
 
@@ -75,8 +109,11 @@ export function bindReplies(root, entryFor) {
         block.replaceWith(next);
         bindReplies(next.parentElement, entryFor);
         const nextStatus = next.querySelector("[data-reply-status]");
-        nextStatus.textContent = t("Sent. Your AI coach reads it at the next run.");
+        nextStatus.textContent = data.answering
+          ? t("Sent. Your AI coach is answering.")
+          : t("Sent. Your AI coach reads it in the next update of the advice.");
         next.querySelector("textarea[id^='reply-new-']")?.focus();
+        if (data.answering && entry) waitForAnswer(next, entry, entryFor).catch(() => {});
       } catch (error) {
         status.textContent = t(error.message);
         button.disabled = false;

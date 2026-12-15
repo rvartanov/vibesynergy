@@ -226,12 +226,22 @@ def build_coach_runner_router(rt: Runtime) -> APIRouter:
 
     @router.post("/coach/replies")
     def add_reply(body: NewReply) -> Any:
+        from vibesynergy.coach_runner import reply_answer
+
         try:
-            return {"data": coach_replies.add(rt.engine, body.entry_id, body.text)}
+            reply = coach_replies.add(rt.engine, body.entry_id, body.text)
         except LookupError:
             return _bad("This report no longer exists.", 404)
         except coach_replies.ReplyError as exc:
             return _bad(str(exc))
+        # The AI coach's own short answer (#606): queued now, the tick is the safety net.
+        reply["answering"] = reply_answer.queue(rt, reply) is not None
+        return {"data": reply}
+
+    @router.get("/coach/replies/{entry_id}")
+    def entry_replies(entry_id: int) -> Any:
+        """The thread under one report, for the page waiting for the AI coach's answer."""
+        return {"data": coach_replies.for_entries(rt.engine, [entry_id])[entry_id]}
 
     @router.post("/coach/replies/{reply_id}")
     def edit_reply(reply_id: int, body: ReplyBody) -> Any:

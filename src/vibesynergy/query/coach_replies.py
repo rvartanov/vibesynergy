@@ -18,6 +18,9 @@ from vibesynergy.store.schema import audit_log, coach_decision_log, coach_reply
 
 MAX_CHARS = 4000
 AUTHOR = "user"
+# The AI coach's own answer to a reply, in the same thread (#606). It is never "unread": the
+# advice runs read the athlete's replies only.
+COACH = "coach"
 
 
 class ReplyError(ValueError):
@@ -43,6 +46,7 @@ def _row(row) -> dict[str, Any]:
         "at": iso(row["at"]),
         "updated_at": iso(row["updated_at"]),
         "author": row["author"],
+        "by_coach": row["author"] == COACH,
         "text": row["text"],
         "read": row["read_at"] is not None,
         "read_at": iso(row["read_at"]),
@@ -89,7 +93,7 @@ def edit(engine: Engine, reply_id: int, text: str, *, actor: str = "portal") -> 
         )
         if row is None:
             raise LookupError("no such reply")
-        if row["read_at"] is not None:
+        if row["read_at"] is not None or _answered(conn, row):
             raise ReplyError("Your AI coach has already read this reply. Add a new one instead.")
         conn.execute(
             update(coach_reply)
@@ -99,6 +103,62 @@ def edit(engine: Engine, reply_id: int, text: str, *, actor: str = "portal") -> 
         _audit(conn, "coach.reply.edit", reply_id, row["entry_id"], len(value), actor)
         fresh = conn.execute(select(coach_reply).where(coach_reply.c.id == reply_id)).mappings()
         return _row(fresh.one())
+
+
+def _answered(conn, row) -> bool:
+    """The AI coach answered this reply: its answer is stamped with the time it read the thread."""
+    found = conn.scalar(
+        select(coach_reply.c.id).where(
+            coach_reply.c.entry_id == row["entry_id"],
+            coach_reply.c.author == COACH,
+            coach_reply.c.at >= row["at"],
+        )
+    )
+    return found is not None
+
+
+def pending_answer(engine: Engine) -> dict[str, Any] | None:
+    """The newest reply of the athlete that has no answer yet (its entry has no answer from
+    the AI coach stamped after it), or None. One answer covers every earlier reply on the entry."""
+    with engine.connect() as conn:
+        mine = conn.execute(
+            select(coach_reply.c.id, coach_reply.c.entry_id, coach_reply.c.at)
+            .where(coach_reply.c.author == AUTHOR)
+            .order_by(coach_reply.c.id.desc())
+            .limit(40)
+        ).all()
+        for reply_id, entry_id, at in mine:
+            row = {"entry_id": entry_id, "at": at}
+            if not _answered(conn, row):
+                return {"id": reply_id, "entry_id": entry_id, "at": at.isoformat()}
+    return None
+
+
+def add_answer(
+    engine: Engine, entry_id: int, text: str, *, read_at, run_id: int | None = None
+) -> dict[str, Any]:
+    """Store the AI coach's answer in the thread of ``entry_id``. ``read_at`` is when the run
+    read the thread: a reply written after that is still waiting for its own answer."""
+    value = (text or "").strip()[:MAX_CHARS]
+    if not value:
+        raise ReplyError("The answer is empty.")
+    with engine.begin() as conn:
+        reply_id = conn.execute(
+            coach_reply.insert()
+            .values(
+                entry_id=entry_id,
+                at=read_at,
+                updated_at=utc_now(),
+                author=COACH,
+                text=value,
+                read_at=read_at,
+                read_run_id=run_id,
+            )
+            .returning(coach_reply.c.id)
+        ).scalar_one()
+        _audit(conn, "coach.reply.answer", reply_id, entry_id, len(value), "coach")
+        row = conn.execute(select(coach_reply).where(coach_reply.c.id == reply_id)).mappings()
+        return _row(row.one())
 
 
 def for_entries(engine: Engine, entry_ids: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
@@ -127,7 +187,7 @@ def unread(engine: Engine, *, limit: int = 30) -> list[dict[str, Any]]:
                 coach_decision_log.c.text.label("entry_text"),
             )
             .join(coach_decision_log, coach_decision_log.c.id == coach_reply.c.entry_id)
-            .where(coach_reply.c.read_at.is_(None))
+            .where(coach_reply.c.read_at.is_(None), coach_reply.c.author == AUTHOR)
             .order_by(coach_reply.c.at, coach_reply.c.id)
             .limit(limit)
         ).mappings()

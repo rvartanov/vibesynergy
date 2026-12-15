@@ -708,7 +708,12 @@ def thread(rt, day: date) -> dict[str, Any]:
                     for title, decision in _decisions(e).values()
                 ],
                 "replies": [
-                    {"reply_id": r["id"], "at": r["at"], "text": r["text"]}
+                    {
+                        "reply_id": r["id"],
+                        "at": r["at"],
+                        "text": r["text"],
+                        "by_coach": r["by_coach"],
+                    }
                     for r in replies.get(e["id"], [])
                 ],
             }

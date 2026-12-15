@@ -1498,8 +1498,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   30 days with its number of runs. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
-  the days it was skipped. A task that is planned and not built yet says what happens in its
-  place; a reply you write makes a new version of the daily advice, which reads it. Settings →
+  the days it was skipped. Settings →
   AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
@@ -1603,6 +1602,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   shows its session the same way, as do the workouts under Coming up on the start page; on
   the plan page a done workout links to its activity. The stored advice is never changed:
   the links are made when it is read.
+- **A reply gets its own answer** (#606): when you reply to a report on the Coach page, your
+  AI coach writes one short answer under your reply, in the same thread, and the page shows it
+  when it is there. It is one call without tools on the model you choose for the task
+  "Answer to your reply" (Settings → AI coach → Tasks → Daily advice; a light model is
+  recommended; without a model, or with the task off, a reply is read by the next update of
+  the advice only). The answer never changes your plan: your reply also makes a new version of
+  the advice, which carries out an "akkoord" or a change, and the advice check never holds that
+  back. A reply that has an answer can no longer be changed. Each answer counts toward the
+  monthly limit.
 - **One ongoing conversation per day** (#115): every run of your AI coach (07:00, an
   update, the evening, a check-in, pain) starts from the day so far: the earlier versions
   of the advice and your replies. A new version says what changed and why ("Changed
