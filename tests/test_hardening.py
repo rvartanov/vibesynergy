@@ -37,6 +37,11 @@ KEY = "q8Zk3vN0pX2wY7rT5uB1cD4eF6gH9jKmLnOaSbVc"
         # A calendar feed: the key with a file extension (#306).
         (f"/vibesynergy/calendar/{KEY}.ics", "/vibesynergy/calendar/[redacted].ics"),
         (f"/vibesynergy/calendar/{KEY}.ics?x=1", "/vibesynergy/calendar/[redacted].ics?[redacted]"),
+        # A media link: <payload>.<mac>, the mac is URL-safe base64 with - and _.
+        (
+            "/vibesynergy/media/dl/eyJtIjoiYWJjMTIzIiwicyI6ImRpc3BsYXkiLCJ4IjoxNzAwMDAwMDAwfQ.ab-cd_efghijklmnopqrstuvwxyz0123456789-_AB",
+            "/vibesynergy/media/dl/[redacted]",
+        ),
         ("/vibesynergy/static/app.js", "/vibesynergy/static/app.js"),
         ("/vibesynergy/health", "/vibesynergy/health"),
         ("/vibesynergy/strava/webhook", "/vibesynergy/strava/webhook"),

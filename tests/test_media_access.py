@@ -236,6 +236,7 @@ def test_a_wrong_token_is_refused(rt, web):
         f"{payload}.",
         f".{mac}",
         token + "x",
+        f"{payload}.{mac[:-2]}%C3%A9",  # non-ASCII in the mac: refused, not a 500
         "a" * 2000,
     ):
         got = web.get(f"/vibesynergy/media/dl/{bad}")
@@ -279,6 +280,19 @@ def test_two_requests_at_once_get_one_file(rt):
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(use, range(8)))
     assert results.count("ok") == 1 and results.count("used") == 7
+
+
+def test_repeated_refusals_of_one_link_write_one_audit_row(rt, web):
+    _, media_id, _ = _item(rt)
+    link = _link(rt, media_id)
+    assert web.get(_path(link)).status_code == 200
+    for _ in range(4):
+        assert web.get(_path(link)).status_code == 410
+    assert len(_rows(rt, "media.link.refused")) == 1
+    other = _link(rt, media_id)  # another link is its own nonce
+    assert web.get(_path(other)).status_code == 200
+    assert web.get(_path(other)).status_code == 410
+    assert len(_rows(rt, "media.link.refused")) == 2
 
 
 def test_used_stays_used_after_a_restart(rt, web):

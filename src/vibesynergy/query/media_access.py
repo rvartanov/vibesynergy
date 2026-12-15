@@ -19,6 +19,13 @@ that failed to resolve a file (a video still being prepared) is not used up. The
 the write happen under one lock, so two parallel requests cannot both succeed; the
 single-use record survives a restart because it is the audit row, not memory. The token
 itself is never stored or logged.
+
+**One server process.** Single use rests on a process-local lock around the check and the
+audit write. That holds while the server runs as one process (as the deploy does); running
+several workers would need a database-level guard instead.
+
+A refusal of one link is written to the audit log once (the first); later refusals of the
+same link only go to the log, so repeated requests cannot grow the table.
 """
 
 from __future__ import annotations
@@ -270,7 +277,11 @@ def _parse(secrets_dir: Path, token: str, now: datetime) -> dict[str, Any]:
     payload, dot, mac = token.partition(".")
     if not dot or len(token) > 1024:
         raise LinkRefused("malformed")
-    if not hmac.compare_digest(_mac(_key(secrets_dir), payload), mac):
+    try:
+        mac_bytes = mac.encode("ascii")
+    except UnicodeEncodeError:
+        raise LinkRefused("malformed") from None
+    if not hmac.compare_digest(_mac(_key(secrets_dir), payload).encode("ascii"), mac_bytes):
         raise LinkRefused("bad signature")
     try:
         data = json.loads(_unb64(payload))
@@ -342,26 +353,12 @@ def redeem_link(
     media_id, size, nonce, client = data["m"], data["s"], data["n"], data["c"]
     with _use_lock:
         if _was_used(engine, nonce):
-            _audit(
-                engine,
-                _REFUSED,
-                target=media_id,
-                outcome="used",
-                client=client,
-                nonce=_nonce_id(nonce),
-            )
+            _refuse(engine, media_id, "used", client, nonce)
             raise LinkRefused("used", 410)
         try:
             found, media_type, ext = _resolve(engine, blobs, media_id, size)
         except LinkRefused as exc:
-            _audit(
-                engine,
-                _REFUSED,
-                target=media_id,
-                outcome=exc.reason,
-                client=client,
-                nonce=_nonce_id(nonce),
-            )
+            _refuse(engine, media_id, exc.reason, client, nonce)
             raise
         _audit(
             engine,
@@ -384,18 +381,33 @@ def redeem_link(
     )
 
 
+def _refuse(engine: Engine, media_id: str, reason: str, client: str, nonce: str) -> None:
+    """Audit a refusal of a genuine link once per nonce; later ones only go to the log."""
+    nid = _nonce_id(nonce)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(audit_log.c.detail).where(
+                audit_log.c.action == _REFUSED, audit_log.c.target == media_id
+            )
+        ).scalars()
+        seen = any(isinstance(d, dict) and d.get("nonce") == nid for d in rows)
+    if seen:
+        log.info("media link refused again: %s", reason)
+        return
+    _audit(engine, _REFUSED, target=media_id, outcome=reason, client=client, nonce=nid)
+
+
 def _refused(engine: Engine, token: str, reason: str) -> None:
     """An expired but genuine link: say which media it was for (the signature held)."""
     try:
         payload = token.partition(".")[0]
         data = json.loads(_unb64(payload))
-        _audit(
+        _refuse(
             engine,
-            _REFUSED,
-            target=str(data.get("m", ""))[:80],
-            outcome=reason,
-            client=str(data.get("c", ""))[:80],
-            nonce=_nonce_id(str(data.get("n", ""))),
+            str(data.get("m", ""))[:80],
+            reason,
+            str(data.get("c", ""))[:80],
+            str(data.get("n", "")),
         )
     except Exception:
         log.exception("could not write the media link audit row")
