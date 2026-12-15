@@ -613,6 +613,8 @@ a.week-day:hover { background: var(--wash); }
 [data-sport="bike"] { --sport-ink: var(--sport-bike); --sport-tint: var(--sport-bike-bg); --sport-edge: var(--sport-bike-border); }
 [data-sport="run"] { --sport-ink: var(--sport-run); --sport-tint: var(--sport-run-bg); --sport-edge: var(--sport-run-border); }
 [data-sport="strength"], [data-sport="core"] { --sport-ink: var(--sport-strength); --sport-tint: var(--sport-strength-bg); --sport-edge: var(--sport-strength-border); }
+/* Charts read the colour as a token (plan_done.js): core keeps strength's. */
+:root { --sport-core: var(--sport-strength); }
 .ds-sport--core { --tone: var(--sport-strength); --tone-bg: var(--sport-strength-bg); --tone-border: var(--sport-strength-border); }
 [data-sport="mobility"] { --sport-ink: var(--sport-mobility); --sport-tint: var(--sport-mobility-bg); --sport-edge: var(--sport-mobility-border); }
 [data-sport="brick"] { --sport-ink: var(--sport-brick); --sport-tint: var(--sport-brick-bg); --sport-edge: var(--sport-brick-border); }
