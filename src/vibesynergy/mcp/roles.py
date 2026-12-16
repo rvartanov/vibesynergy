@@ -154,6 +154,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_plan_session_skip": PLAN,
     "vibesynergy_plan_week_set": PLAN,
     "vibesynergy_plan_target_set": PLAN,
+    # The season engine run again from a day on (#643): the replan task's first step, as one
+    # revision. A plan change like the others: a proposal unless approved.
+    "vibesynergy_plan_replan_apply": PLAN,
     # Undoing a whole plan revision (#229) is a plan change like the others.
     "vibesynergy_plan_revision_revert": PLAN,
     # Concept plans (#382): staging changes nothing, so every role may open, write and

@@ -3,7 +3,8 @@
 The built-in coach decides in several places that a task is due (``schedule.fixed_runs`` for
 the scheduled reports, ``triggers.check`` for new data, ``reply_answer`` for a reply,
 ``schedule.tests_done`` for a test, the ``activity.published`` event for an insight, and for
-the chat ``query.chat.unanswered`` and ``summaries_due``). ``items``
+the chat ``query.chat.unanswered`` and ``summaries_due``, and ``replan.inbox_item`` for the
+replan). ``items``
 asks the same rules, but reads only the settings and the data, never the API key or the
 budget, so an AI agent over MCP that does not use the API coach gets the same triggers.
 ``query.agent_events.emit_due`` records them as ``coach.due`` events, once per idempotency
@@ -38,6 +39,7 @@ REASON_REPLY = "reply"
 REASON_TEST = "test_done"
 REASON_PUBLISHED = "activity_published"
 REASON_CHAT = "chat_unanswered"
+REASON_REPLAN = "plan_inputs_changed"
 REASON_SUMMARY = "chat_summary"
 CHAT_TASK = "chat"
 SUMMARY_TASK = "chat_summary"
@@ -148,6 +150,24 @@ def items(rt, now: datetime | None = None) -> list[dict[str, Any]]:
             )
     except Exception:
         log.exception("coach inbox: the tests could not be read")
+
+    try:
+        from vibesynergy.coach_runner import replan
+
+        found_replan = replan.inbox_item(rt, cfg, now)
+        if found_replan is not None:
+            out.append(
+                _item(
+                    replan.TASK,
+                    REASON_REPLAN,
+                    found_replan["run_key"],
+                    found_replan["for_date"],
+                    due_at=found_replan["due_at"],
+                    context=found_replan["context"],
+                )
+            )
+    except Exception:
+        log.exception("coach inbox: the replan could not be read")
 
     try:
         out.extend(_chat(rt, cfg, now))
@@ -330,37 +350,98 @@ def log_mcp_run(
             # The inputs this advice was made from: the next change of the data is measured
             # against them, as for the API coach's runs.
             harness["inputs"] = triggers.fingerprint(rt, daily_advice.target_day(job, for_date))
-        with rt.engine.begin() as conn:
-            if conn.scalar(
-                select(coach_run.c.id).where(coach_run.c.job == job, coach_run.c.run_key == run_key)
-            ):
-                return None
-            run_id = conn.execute(
-                coach_run.insert().values(
-                    job=job,
-                    run_key=run_key,
-                    for_date=for_date,
-                    trigger=TRIGGER,
-                    status="done",
-                    attempts=1,
-                    model=OWNER,
-                    started_at=now,
-                    updated_at=now,
-                    finished_at=now,
-                    turns=0,
-                    input_tokens=0,
-                    output_tokens=0,
-                    cache_write_tokens=0,
-                    cache_read_tokens=0,
-                    cost_usd=0.0,
-                    entry_id=entry_id,
-                    harness=harness,
-                )
-            ).inserted_primary_key[0]
+        run_id = _insert_run(rt, job, run_key, for_date, entry_id, harness, now)
+        if run_id is None:
+            return None
         _mail(rt, run_id, job, for_date, entry_id)
         return run_id
     except Exception:
         log.exception("coach inbox: logging the MCP run failed")
+        return None
+
+
+def _insert_run(
+    rt,
+    job: str,
+    run_key: str,
+    for_date: date,
+    entry_id: int | None,
+    harness: dict[str, Any],
+    now: datetime,
+) -> int | None:
+    """One ``coach_run`` row per (task, run key), owner "mcp agent", cost 0; None when the
+    run is logged already."""
+    with rt.engine.begin() as conn:
+        if conn.scalar(
+            select(coach_run.c.id).where(coach_run.c.job == job, coach_run.c.run_key == run_key)
+        ):
+            return None
+        return conn.execute(
+            coach_run.insert().values(
+                job=job,
+                run_key=run_key,
+                for_date=for_date,
+                trigger=TRIGGER,
+                status="done",
+                attempts=1,
+                model=OWNER,
+                started_at=now,
+                updated_at=now,
+                finished_at=now,
+                turns=0,
+                input_tokens=0,
+                output_tokens=0,
+                cache_write_tokens=0,
+                cache_read_tokens=0,
+                cost_usd=0.0,
+                entry_id=entry_id,
+                harness=harness,
+            )
+        ).inserted_primary_key[0]
+
+
+def log_mcp_replan(
+    rt,
+    due_key: str,
+    *,
+    revision: int | None,
+    author: str | None = None,
+    now: datetime | None = None,
+) -> int | None:
+    """An MCP agent replanned (``vibesynergy_plan_replan_apply``) for the key of a
+    ``coach.due`` of the task ``replan``: log it as a run (it counts toward the day's replans
+    and the built-in coach does not run that batch again) and take the pending changes it
+    answered. None when the key matches no such ``coach.due`` or the run is logged already.
+    Never raises."""
+    try:
+        from vibesynergy.coach_runner import replan
+
+        found = due_for_key(rt, (due_key or "").strip())
+        if found is None or found.get("task") != replan.TASK or not found.get("run_key"):
+            return None
+        now = now or utc_now()
+        harness: dict[str, Any] = {
+            "owner": OWNER,
+            "via": "mcp",
+            "idempotency_key": found.get("idempotency_key"),
+            "due": {"reason": found.get("reason"), "due_at": found.get("due_at")},
+            "replan": {"revision": revision},
+        }
+        if author:
+            harness["author"] = author
+        run_id = _insert_run(
+            rt,
+            replan.TASK,
+            found["run_key"],
+            date.fromisoformat(found["for_date"]),
+            None,
+            harness,
+            now,
+        )
+        replan.clear_pending(rt, {"changes": (found.get("context") or {}).get("changes")})
+        return run_id
+    except Exception:
+        log.exception("coach inbox: logging the MCP replan failed")
         return None
 
 

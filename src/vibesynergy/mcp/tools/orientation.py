@@ -1055,6 +1055,78 @@ def register(kit: ToolKit) -> None:
             chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
+    @tool(READ, "read")
+    def vibesynergy_plan_replan_preview(from_date: str | None = None) -> dict[str, Any]:
+        """What the plan builder's replan would do, before anyone runs it (#643): the same
+        deterministic step the built-in AI coach's replan task starts with, as a dry run
+        from a day on (default next Monday; not in the past). Nothing is written. The
+        builder reads the settings, races, limits and recent training and rebuilds the
+        season layer from that day, keeping past days, agreements and hand edits. Returns
+        per week phase, kind and hours before and after, the sessions added, moved,
+        changed or taken out, the counts, the warnings (a chosen setting that did not fit,
+        a missing KB rule, a race block that does not fit), start_point and horizon_end;
+        error says why there is nothing to show (no plan, no race). Run it for real with
+        vibesynergy_plan_replan_apply."""
+        from vibesynergy.query import plan_replan
+
+        try:
+            return envelope(
+                plan_replan.preview(
+                    engine,
+                    rt.settings.data_dir,
+                    today(),
+                    from_day=_date(from_date) if from_date else None,
+                )
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @tool(ICU_WRITE, "plan.write")
+    def vibesynergy_plan_replan_apply(
+        reason: str,
+        from_date: str | None = None,
+        approval_id: str | None = None,
+        due_key: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Run the plan builder's replan (#643): the deterministic step the built-in AI
+        coach's replan task starts with, from from_date (default next Monday) as one plan
+        revision with your reason as its cause, a notice and one undo
+        (vibesynergy_plan_revision_revert). Preview it first with
+        vibesynergy_plan_replan_preview. The builder changes no setting and no race; fine-tune
+        the revision afterwards with the plan tools and read vibesynergy_plan_check (the
+        result carries its findings). A plan tool: the athlete's own agent writes at once, the
+        primary AI coach needs approval_id, an advisory one (or no approval) is stored as a
+        proposal (written false). A whole-season rebuild is never applied from a chat: with
+        athlete_confirmed it is still a proposal (held_because tool). due_key: the
+        idempotency_key of the coach.due of task replan (vibesynergy_events) that you are
+        answering: the run is logged (owner mcp agent), the pending changes are taken and the
+        built-in coach does not replan that batch again. While another revision runs the call
+        waits for it (queued_behind_revision). A reason is required."""
+        if not (reason or "").strip():
+            raise ToolError("a reason is required")
+        arguments: dict[str, Any] = {}
+        if from_date:
+            arguments["from_date"] = _date(from_date).isoformat()
+        out = _plan_write(
+            "vibesynergy_plan_replan_apply",
+            arguments,
+            reason,
+            approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
+        )
+        found = out.get("data")
+        data: dict[str, Any] = found if isinstance(found, dict) else {}
+        if data.get("written") and (due_key or "").strip():
+            from vibesynergy.coach_runner import trigger_inbox
+
+            trigger_inbox.log_mcp_replan(
+                rt, due_key or "", revision=data.get("revision"), author=current_author()
+            )
+        return out
+
     @tool(WRITE, "coach.write")
     def vibesynergy_revision_comment(revision_id: int, text: str) -> dict[str, Any]:
         """Add a comment to a plan revision ("Commentaar geven"), for the athlete's own agent

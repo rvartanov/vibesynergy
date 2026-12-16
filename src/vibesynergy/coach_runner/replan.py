@@ -546,6 +546,32 @@ def run_key(pending: dict[str, Any]) -> str:
     return f"replan-{_digest([pending.get('changes'), pending.get('first')])}"
 
 
+def ready(rt, cfg, now: datetime) -> dict[str, Any] | None:
+    """The pending changes a replan may take now, or None: they waited out the quiet time,
+    the evening moment has come unless an injury, an illness or a change carried out on
+    purpose is among them, no replan runs and the day's limit is not reached. The state is
+    only read."""
+    pending = state(rt).get("pending")
+    if not isinstance(pending, dict) or not pending.get("changes"):
+        return None
+    quiet = now - datetime.fromisoformat(pending["last"]) >= DEBOUNCE
+    waited = now - datetime.fromisoformat(pending["first"]) >= MAX_WAIT
+    # A change carried out on purpose (the athlete's Doorvoeren, or a change he asked the
+    # AI coach for, #245) skips the quiet wait: the plan follows it at once.
+    if not (quiet or waited or pending.get("now")):
+        return None
+    # The day's changes go in one run at the evening moment (AI cost part B). An injury or
+    # an illness, and a change the athlete carried out on purpose (#245), do not wait and do
+    # not count toward the day's limit.
+    urgent = bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now"))
+    if not urgent and batching.replan_waits(rt, cfg, now):
+        return None
+    limit = MAX_PER_DAY if urgent else per_day(rt)
+    if busy(rt) or runs_today(rt, now) >= limit:
+        return None  # waits for the running replan, or for tomorrow
+    return pending
+
+
 def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     """The replan to queue now, if any (the scheduler, every tick; ``check`` first). The
     state is only read here, so asking twice in one tick gives the same answer; the run
@@ -568,24 +594,9 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
         add_week_texts(rt, now)
     except Exception:  # a failure here never stops the other runs
         log.exception("adding the week texts rewrite failed")
-    pending = state(rt).get("pending")
-    if not isinstance(pending, dict) or not pending.get("changes"):
+    pending = ready(rt, cfg, now)
+    if pending is None:
         return None
-    quiet = now - datetime.fromisoformat(pending["last"]) >= DEBOUNCE
-    waited = now - datetime.fromisoformat(pending["first"]) >= MAX_WAIT
-    # A change carried out on purpose (the athlete's Doorvoeren, or a change he asked the
-    # AI coach for, #245) skips the quiet wait: the plan follows it at once.
-    if not (quiet or waited or pending.get("now")):
-        return None
-    # The day's changes go in one run at the evening moment (AI cost part B). An injury or
-    # an illness, and a change the athlete carried out on purpose (#245), do not wait and do
-    # not count toward the day's limit.
-    urgent = bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now"))
-    if not urgent and batching.replan_waits(rt, cfg, now):
-        return None
-    limit = MAX_PER_DAY if urgent else per_day(rt)
-    if busy(rt) or runs_today(rt, now) >= limit:
-        return None  # waits for the running replan, or for tomorrow
     key = run_key(pending)
     if runner.get_run(rt, TASK, key) is not None:
         return None
@@ -603,6 +614,40 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
             "requests": pending.get("requests") or [],
             # The revision this one interrupted (#267): the AI coach tunes for both causes.
             "interrupted": pending.get("interrupted"),
+        },
+    }
+
+
+def inbox_item(rt, cfg, now: datetime) -> dict[str, Any] | None:
+    """The replan as a ``coach.due`` item (#643, ``trigger_inbox``): the same rules as
+    ``due`` (the task is on, the quiet time, the evening moment, the day's limit), without
+    queueing anything, so an AI agent over MCP replans when the built-in coach would. The
+    changes and the cause are in its context; ``vibesynergy_plan_replan_preview`` and
+    ``_apply`` run the builder, with the item's idempotency key as ``due_key``."""
+    from vibesynergy.coach_runner import runner
+
+    if not enabled(rt) or (cfg.tasks.get(TASK) or {}).get("on") is False:
+        return None
+    try:
+        check(rt, now)
+    except Exception:
+        log.exception("checking the replan fingerprint failed")
+        return None
+    pending = ready(rt, cfg, now)
+    if pending is None:
+        return None
+    key = run_key(pending)
+    if runner.get_run(rt, TASK, key) is not None:
+        return None
+    cause = cause_of(rt, pending["changes"], pending.get("trigger_info") or {})
+    return {
+        "run_key": key,
+        "for_date": now.astimezone(runner.zone(rt)).date().isoformat(),
+        "due_at": pending["last"],
+        "context": {
+            "changes": pending["changes"],
+            "cause": cause["text"],
+            "urgent": bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now")),
         },
     }
 
@@ -973,7 +1018,7 @@ def first_affected(
 # --- the run ---------------------------------------------------------------------------------
 
 
-def _clear_pending(rt, payload: dict[str, Any]) -> None:
+def clear_pending(rt, payload: dict[str, Any]) -> None:
     """The run takes its changes: what still waits is only what came after."""
     from vibesynergy.coach_runner import settings as runner_settings
 
@@ -995,7 +1040,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     earlier = (row.get("harness") or {}).get("replan")
     if isinstance(earlier, dict) and earlier.get("cause"):
         return earlier
-    _clear_pending(rt, payload)
+    clear_pending(rt, payload)
     found = payload.get("changes") or {}
     info = payload.get("trigger_info") or {}
     cause = cause_of(rt, found, info)

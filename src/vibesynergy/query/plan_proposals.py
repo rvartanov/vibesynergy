@@ -235,6 +235,8 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 
 # The plan builder settings (#245): rest days, fixed moments, mobility, core, strength, hours.
 SETTINGS_TOOL = "vibesynergy_plan_settings_set"
+# The season engine run again from a day on (#643): the replan builder as a tool.
+REPLAN_TOOL = "vibesynergy_plan_replan_apply"
 
 
 def _race_values(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -335,6 +337,21 @@ def execute(
         # Checked again now (#339): the settings may have changed since it was held.
         return plan_changes.save_settings(
             data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
+        )
+    if tool == REPLAN_TOOL:
+        from vibesynergy.query import plan_replan
+
+        data_dir = data_dir or getattr(getattr(rt, "settings", None), "data_dir", None)
+        if data_dir is None:
+            raise ValueError("the builder settings are not reachable here")
+        return plan_replan.apply(
+            engine,
+            data_dir,
+            utc_now().date(),
+            reason=reason,
+            author=author,
+            from_day=_day(arguments["from_date"]) if arguments.get("from_date") else None,
+            request=arguments.get("request"),
         )
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
@@ -504,6 +521,13 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         if action == "revert":
             values = {"audit_id": arguments.get("audit_id")}
         return race_events.describe(engine, action, values)
+    if tool == REPLAN_TOOL:
+        from vibesynergy.query import plan_replan
+
+        first = plan_replan.first_day(
+            utc_now().date(), _day(arguments["from_date"]) if arguments.get("from_date") else None
+        )
+        return {"action": "replan", "date": first.isoformat(), "text": ""}
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments
