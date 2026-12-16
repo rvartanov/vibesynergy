@@ -1092,8 +1092,8 @@ def register(kit: ToolKit) -> None:
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Run the plan builder's replan (#643): the deterministic step the
-        built-in AI coach's replan task starts with, from from_date (default next Monday) as one plan
-        revision with your reason as its cause, a notice and one undo
+        built-in AI coach's replan task starts with, from from_date (default next Monday) as one
+        plan revision with your reason as its cause, a notice and one undo
         (vibesynergy_plan_revision_revert). Preview it first with
         vibesynergy_plan_replan_preview. The builder changes no setting and no race; fine-tune
         the revision afterwards with the plan tools and read vibesynergy_plan_check (the
