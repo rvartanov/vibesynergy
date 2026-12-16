@@ -166,7 +166,23 @@ def test_the_same_key_returns_the_stored_answer_and_another_is_refused(rt):
     assert again["message"]["text"] == "Rustig aan met die kuit."
     assert len(messages(rt)) == 2
     other = reply(rt, user, key="chat-other")
-    assert other.is_error and "answered already" in _text(other)
+    assert other.is_error and "idempotency key" in _text(other)
+    assert len(messages(rt)) == 2
+
+
+def test_an_older_message_gets_one_answer_however_often_the_agent_tries(rt):
+    # A failed turn that kept some text, then a newer exchange: the reply lands at the end,
+    # outside the messages right after the athlete's. Only the key holds a second one off.
+    user, _ = ask(rt, answer="Half antw")
+    _, later = chat_q.start_turn(rt.engine, user["session_id"], "Nog iets")
+    chat_q.finish(rt.engine, later["id"], status=chat_q.DONE, text="Prima.")
+    first = _data(reply(rt, user))
+    assert first["replayed"] is False and first["message"]["seq"] == 5
+    again = _data(reply(rt, user, text="Nog een antwoord."))
+    assert again["replayed"] is True and again["message"]["id"] == first["message"]["id"]
+    assert reply(rt, user, key="chat-again").is_error
+    assert reply(rt, user, key=f"msg-{later['id']}").is_error  # a built-in turn's run key
+    assert len(messages(rt)) == 5
 
 
 def test_a_reply_without_a_failed_turn_is_the_next_message(rt):

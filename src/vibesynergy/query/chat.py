@@ -854,13 +854,22 @@ def agent_reply(
     place of a turn that failed, else after the last message), with a ``coach_run`` row
     (owner "mcp agent", cost 0) under ``key``: the same key returns that answer again
     (``replayed``). Refused (``ChatError``) for a message that is not the athlete's, not
-    in the main session, or answered already; ``Busy`` while an answer is being written."""
+    in the main session, or answered already, and for a ``key`` that is not this message's
+    (``reply_key``); ``Busy`` while an answer is being written."""
     value = str(text or "").strip()
     if not value:
         raise ChatError("Write an answer first.")
     key = (key or "").strip()
     if not key:
         raise ChatError("An idempotency key is required.", "key")
+    # One key per message, the ``coach.due`` event's: the unique run row then holds a second
+    # answer to the same message off wherever the first one landed, and a reply can never
+    # take the key of a built-in turn or summary.
+    if key != reply_key(message_id):
+        raise ChatError(
+            f'The idempotency key of the answer to this message is "{reply_key(message_id)}".',
+            "key",
+        )
     try:
         return _agent_reply(engine, int(message_id), value, key, author, day)
     except IntegrityError:  # the same key at the same moment: that one won
