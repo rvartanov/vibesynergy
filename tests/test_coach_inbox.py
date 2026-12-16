@@ -242,6 +242,107 @@ def test_new_data_updates_by_an_mcp_agent_count_for_the_daily_limit(runtime):
             ],
             now=now,
         )
-        assert trigger_inbox.log_mcp_run(runtime, key, entry_id=None, now=now) is not None
+        assert (
+            trigger_inbox.log_mcp_run(runtime, key, entry_id=None, entry_type="morning", now=now)
+            is not None
+        )
     assert triggers.runs_today(runtime, now) == 2
     assert triggers.limit_reached(runtime, runner_settings.load(runtime), now)
+
+
+def _due(rt, task: str, key: str, day) -> None:
+    now = utc_now()
+    agent_events.record_due(
+        rt,
+        [
+            {
+                "task": task,
+                "reason": "scheduled",
+                "due_at": now.isoformat(),
+                "idempotency_key": key,
+                "run_key": day.isoformat(),
+                "for_date": day.isoformat(),
+            }
+        ],
+        now=now,
+    )
+
+
+def test_an_entry_of_another_type_than_the_task_logs_no_run(rt):
+    day = _today(rt)
+    key = f"morning-{day.isoformat()}"
+    _due(rt, "morning", key, day)
+    # an evening entry written with the morning's key does not stand in for the morning
+    _call(
+        rt,
+        "oa-own",
+        FULL,
+        "vibesynergy_coach_write",
+        entry_type="evening",
+        summary="Rustig herstellen vanavond.",
+        idempotency_key=key,
+        for_date=day.isoformat(),
+        safety=OK,
+    )
+    _call(
+        rt,
+        "oa-own",
+        FULL,
+        "vibesynergy_coach_write",
+        entry_type="note",
+        summary="Een losse notitie.",
+        idempotency_key=key + "-x",
+        for_date=day.isoformat(),
+    )
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(coach_run.c.id)).all() == []
+    assert runner.get_run(rt, "morning", day.isoformat()) is None
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    from vibesynergy import alerts, mailer
+
+    sent = []
+    monkeypatch.setattr(mailer, "configured", lambda settings: True)
+    monkeypatch.setattr(alerts, "recipient", lambda settings, engine=None: "athlete@example.test")
+    monkeypatch.setattr(
+        mailer, "send", lambda settings, to, subject, body, html=None: sent.append(subject)
+    )
+    return sent
+
+
+def test_a_report_written_over_mcp_is_mailed_once(rt, mail):
+    day = _today(rt)
+    key = f"weekly-{day.isoformat()}"
+    _due(rt, "weekly", key, day)
+    write = dict(
+        entry_type="note",
+        summary="Een rustige week met genoeg slaap; volgende week iets meer duur.",
+        idempotency_key=key,
+        for_date=day.isoformat(),
+    )
+    entry = _data(_call(rt, "oa-own", FULL, "vibesynergy_coach_write", **write))
+    assert len(mail) == 1
+    run = runner.get_run(rt, "weekly", day.isoformat())
+    assert run["entry_id"] == entry["id"] and run["mailed_at"] and run["mail_error"] is None
+    _call(rt, "oa-own", FULL, "vibesynergy_coach_write", **write)  # the same key again
+    assert len(mail) == 1
+
+
+def test_a_daily_advice_logged_over_mcp_is_not_mailed(rt, mail):
+    day = _today(rt)
+    key = f"morning-{day.isoformat()}"
+    _due(rt, "morning", key, day)
+    _call(
+        rt,
+        "oa-own",
+        FULL,
+        "vibesynergy_coach_write",
+        entry_type="morning",
+        summary="Rustig aan vandaag.",
+        idempotency_key=key,
+        for_date=day.isoformat(),
+        safety=OK,
+    )
+    assert mail == []

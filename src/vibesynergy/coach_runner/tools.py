@@ -46,7 +46,16 @@ INSIGHT_TOOLS = frozenset(
     }
 )
 # Never offered: fetching from the sources and writes outside the coach's role.
-NEVER = frozenset({"vibesynergy_refresh", "vibesynergy_sql", "vibesynergy_garmin_retry"})
+NEVER = frozenset(
+    {
+        "vibesynergy_refresh",
+        "vibesynergy_sql",
+        "vibesynergy_garmin_retry",
+        # The built-in coach answers the chat and writes its summary itself (#643).
+        "vibesynergy_chat_reply",
+        "vibesynergy_chat_summary_write",
+    }
+)
 MAX_RESULT_CHARS = 100_000
 WRITE_RESULT_CHARS = 20_000
 Guard = Callable[[str, dict[str, Any]], str | None]

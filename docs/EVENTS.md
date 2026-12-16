@@ -28,11 +28,17 @@ Events reach an AI coach in one of two ways:
   also reaches the athlete as an alert.
 
 - `coach.due`: the trigger inbox (#643). A task the built-in coach would start:
-  `data.task`, `reason` (`scheduled`, `new_data`, `reply`, `test_done`, `activity_published`),
+  `data.task`, `reason` (`scheduled`, `new_data`, `reply`, `test_done`, `activity_published`,
+  `chat_unanswered`, `chat_summary`),
   `due_at`, `deadline` (or null), `idempotency_key` to write the entry with, `run_key`,
   `for_date` and `context` (hints such as activity ids). Recorded once per idempotency key,
-  whether or not the API coach runs. An entry written with that key is logged as a run by
-  "mcp agent" with no cost.
+  whether or not the API coach runs. An entry written with that key, of the type the task
+  writes, is logged as a run by "mcp agent" with no cost. The chat tasks carry ids only:
+  `chat` (`context`: `session_id`, `message_id`, `seq`; key `chat-<message id>`) is the
+  athlete's newest message in the main chat whose answer did not come (its turn failed or hit
+  the monthly limit); `chat_summary` (`context`: `session_id`, `through`, `messages`,
+  `summary_through`; key `summary-<session id>-<through>`) is a conversation with messages
+  to fold into its rolling summary.
 
 ## Event schema (version 1)
 

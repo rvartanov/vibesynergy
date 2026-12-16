@@ -2,7 +2,8 @@
 
 The built-in coach decides in several places that a task is due (``schedule.fixed_runs`` for
 the scheduled reports, ``triggers.check`` for new data, ``reply_answer`` for a reply,
-``schedule.tests_done`` for a test, the ``activity.published`` event for an insight). ``items``
+``schedule.tests_done`` for a test, the ``activity.published`` event for an insight, and for
+the chat ``query.chat.unanswered`` and ``summaries_due``). ``items``
 asks the same rules, but reads only the settings and the data, never the API key or the
 budget, so an AI agent over MCP that does not use the API coach gets the same triggers.
 ``query.agent_events.emit_due`` records them as ``coach.due`` events, once per idempotency
@@ -22,7 +23,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import registry, report, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import agent_event, coach_decision_log, coach_run
@@ -36,6 +37,10 @@ REASON_NEW_DATA = "new_data"  # triggers.MCP_NEW_DATA
 REASON_REPLY = "reply"
 REASON_TEST = "test_done"
 REASON_PUBLISHED = "activity_published"
+REASON_CHAT = "chat_unanswered"
+REASON_SUMMARY = "chat_summary"
+CHAT_TASK = "chat"
+SUMMARY_TASK = "chat_summary"
 
 
 def _entry_exists(rt, key: str) -> bool:
@@ -57,13 +62,14 @@ def _item(
     due_at: str,
     deadline: str | None = None,
     context: dict[str, Any] | None = None,
+    key: str | None = None,
 ) -> dict[str, Any]:
     return {
         "task": task,
         "reason": reason,
         "due_at": due_at,
         "deadline": deadline,
-        "idempotency_key": runner.entry_key(task, date.fromisoformat(for_date), run_key),
+        "idempotency_key": key or runner.entry_key(task, date.fromisoformat(for_date), run_key),
         "run_key": run_key,
         "for_date": for_date,
         "context": context or {},
@@ -143,7 +149,80 @@ def items(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     except Exception:
         log.exception("coach inbox: the tests could not be read")
 
+    try:
+        out.extend(_chat(rt, cfg, now))
+    except Exception:
+        log.exception("coach inbox: the chat could not be read")
+
     return [i for i in out if not _entry_exists(rt, i["idempotency_key"])]
+
+
+def _chat_run_exists(rt, key: str) -> bool:
+    with rt.engine.connect() as conn:
+        return (
+            conn.scalar(
+                select(coach_run.c.id).where(
+                    coach_run.c.job == CHAT_TASK, coach_run.c.run_key == key
+                )
+            )
+            is not None
+        )
+
+
+def _chat(rt, cfg, now: datetime) -> list[dict[str, Any]]:
+    """The chat's two tasks, ids only (the text is read with ``vibesynergy_chat_history``):
+    the athlete's message that has no answer (``chat``: its turn failed or hit the monthly
+    limit; answered with ``vibesynergy_chat_reply``), and a session whose rolling summary has
+    messages to fold (``chat_summary``; written with ``vibesynergy_chat_summary_write``). The
+    summary's key is the built-in runner's own, so only one of them writes a fold."""
+    from vibesynergy.query import chat as chat_q
+
+    day = now.astimezone(runner.zone(rt)).date().isoformat()
+    out: list[dict[str, Any]] = []
+    if (cfg.tasks.get(CHAT_TASK) or {}).get("on") is not False:
+        message = chat_q.unanswered(rt.engine)
+        if message is not None:
+            key = chat_q.reply_key(message["id"])
+            if not _chat_run_exists(rt, key):
+                out.append(
+                    _item(
+                        CHAT_TASK,
+                        REASON_CHAT,
+                        key,
+                        day,
+                        due_at=now.isoformat(),
+                        key=key,
+                        context={
+                            "session_id": message["session_id"],
+                            "message_id": message["id"],
+                            "seq": message["seq"],
+                        },
+                    )
+                )
+    if (cfg.tasks.get(SUMMARY_TASK) or {}).get("on") is not False:
+        from vibesynergy.coach_runner import chat as chat_runner
+
+        for due in chat_q.summaries_due(rt.engine, cfg.chat_history, chat_runner.SUMMARY_SLACK):
+            key = chat_q.summary_key(due["session_id"], due["through"])
+            if _chat_run_exists(rt, key):
+                continue
+            out.append(
+                _item(
+                    SUMMARY_TASK,
+                    REASON_SUMMARY,
+                    key,
+                    day,
+                    due_at=now.isoformat(),
+                    key=key,
+                    context={
+                        "session_id": due["session_id"],
+                        "through": due["through"],
+                        "messages": due["folded"],
+                        "summary_through": due["summary_through"],
+                    },
+                )
+            )
+    return out
 
 
 def _replies(rt, cfg, now: datetime, reply_answer) -> list[dict[str, Any]]:
@@ -213,20 +292,27 @@ def log_mcp_run(
     idempotency_key: str,
     *,
     entry_id: int | None,
+    entry_type: str | None = None,
     author: str | None = None,
     now: datetime | None = None,
 ) -> int | None:
     """An MCP client wrote an entry with the key of a ``coach.due``: log it as a run (owner
     "mcp agent", cost 0) in the table the Tasks page reads. One row per (task, run key); the
-    API coach then does not run it again. Returns the run id, or None when the key matches
-    no ``coach.due`` or the run is logged already. Never raises."""
+    API coach then does not run it again. The entry must be of the type the task writes
+    (``registry`` contract: a morning key counts for a morning entry only); another type
+    logs nothing. A report that is mailed (every report task but the daily advice, which has
+    its notice) is mailed now, as the built-in runner does, once per key. Returns the run
+    id, or None when the key matches no ``coach.due``, the entry is of another type or the run
+    is logged already. Never raises."""
     try:
         key = (idempotency_key or "").strip()
         found = due_for_key(rt, key)
         if found is None or not found.get("run_key") or not found.get("for_date"):
             return None
-        now = now or utc_now()
         job, run_key = found["task"], found["run_key"]
+        if entry_type is None or entry_type != task_entry_type(job):
+            return None
+        now = now or utc_now()
         for_date = date.fromisoformat(found["for_date"])
         harness: dict[str, Any] = {
             "owner": OWNER,
@@ -249,7 +335,7 @@ def log_mcp_run(
                 select(coach_run.c.id).where(coach_run.c.job == job, coach_run.c.run_key == run_key)
             ):
                 return None
-            return conn.execute(
+            run_id = conn.execute(
                 coach_run.insert().values(
                     job=job,
                     run_key=run_key,
@@ -271,6 +357,33 @@ def log_mcp_run(
                     harness=harness,
                 )
             ).inserted_primary_key[0]
+        _mail(rt, run_id, job, for_date, entry_id)
+        return run_id
     except Exception:
         log.exception("coach inbox: logging the MCP run failed")
         return None
+
+
+def task_entry_type(task: str) -> str | None:
+    """The coach entry type a task writes (its output contract), or None for a task that
+    writes none (the chat, a reply, a replan)."""
+    spec = registry.BY_ID.get(task)
+    return spec.contract.entry_type if spec is not None else None
+
+
+def _mail(rt, run_id: int, job: str, for_date: date, entry_id: int | None) -> None:
+    """Send the report of a logged run the way the built-in runner does (``runner._mail``:
+    ``report.send``, the contact window, ``mailed_at`` on the run row). A daily advice goes
+    to its notice and push (``daily_advice.announce``), not to the mail."""
+    from vibesynergy.query import daily_advice
+
+    if entry_id is None or job not in registry.reports() or job in daily_advice.ADVICE_JOBS:
+        return
+    try:
+        entry = report.stored(rt, entry_id)
+        with rt.engine.connect() as conn:
+            row = conn.execute(select(coach_run).where(coach_run.c.id == run_id)).mappings().one()
+        if entry is not None:
+            runner._mail(rt, dict(row), job, for_date, entry, runner.RunResult(status="done"))
+    except Exception:  # the entry is stored and the run logged; the mail can be sent by hand
+        log.exception("coach inbox: mailing the report of an MCP run failed")

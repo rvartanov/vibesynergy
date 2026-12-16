@@ -27,6 +27,7 @@ from vibesynergy.store.schema import (
     audit_log,
     chat_message,
     chat_session,
+    coach_run,
     plan_chat_change,
     plan_concept,
 )
@@ -699,6 +700,383 @@ def set_summary(engine: Engine, session_id: int, summary: str, through: int) -> 
             .values(summary=summary, summary_through=through, summary_at=utc_now())
         )
     return bool(done.rowcount)
+
+
+# --- an AI agent over MCP answers in the chat (#643) -------------------------------------------
+
+AGENT = "mcp agent"  # the owner of a run an AI agent over MCP logged (coach_run.model)
+# An answer that did not come: a turn that failed or hit the monthly limit. A turn the athlete
+# stopped, or one still running, is not waiting for an agent.
+UNANSWERED = (FAILED, BUDGET)
+NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn; a restart goes on with it
+
+
+def reply_key(message_id: int) -> str:
+    """The idempotency key of the answer to the athlete's message ``message_id``."""
+    return f"chat-{int(message_id)}"
+
+
+def summary_key(session_id: int, through: int) -> str:
+    """The key of the rolling summary of a session up to ``seq`` ``through``; the built-in
+    runner's run row has the same key, so one of them writes it."""
+    return f"summary-{int(session_id)}-{int(through)}"
+
+
+def _replies_to(conn: Any, message: Any) -> list[Any]:
+    """The assistant messages after the athlete's message, up to his next one."""
+    later = conn.execute(
+        select(func.min(chat_message.c.seq)).where(
+            chat_message.c.session_id == message["session_id"],
+            chat_message.c.role == USER,
+            chat_message.c.seq > message["seq"],
+        )
+    ).scalar()
+    query = select(chat_message).where(
+        chat_message.c.session_id == message["session_id"],
+        chat_message.c.role == ASSISTANT,
+        chat_message.c.seq > message["seq"],
+    )
+    if later is not None:
+        query = query.where(chat_message.c.seq < later)
+    return list(conn.execute(query.order_by(chat_message.c.seq)).mappings())
+
+
+def _is_unanswered(replies: list[Any]) -> bool:
+    """No answer is there, none is being written and none was stopped by the athlete."""
+    return all(
+        r["status"] in UNANSWERED and r["note"] != NOTE_INTERRUPTED for r in replies
+    ) and not any(r["text"] for r in replies)
+
+
+def unanswered(engine: Engine) -> dict[str, Any] | None:
+    """The athlete's newest message in the main session when no answer came for it (the
+    turn failed or the monthly limit was reached) and none is being written; else None."""
+    with engine.connect() as conn:
+        session = conn.execute(select(chat_session.c.id).where(chat_session.c.kind == MAIN)).first()
+        if session is None:
+            return None
+        message = (
+            conn.execute(
+                select(chat_message)
+                .where(chat_message.c.session_id == session[0], chat_message.c.role == USER)
+                .order_by(chat_message.c.seq.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        if message is None or not _is_unanswered(_replies_to(conn, message)):
+            return None
+        return dict(message)
+
+
+def fold_point(engine: Engine, session_id: int, keep: int, slack: int) -> dict[str, Any] | None:
+    """What the rolling summary of a session may fold now: the messages older than the newest
+    ``keep``, once more than ``keep + slack`` lie after the summary. ``{through, folded,
+    summary_through}`` (``through`` is the last folded message's ``seq``), or None."""
+    session = get_session(engine, session_id)
+    if session is None or session["set_aside_at"] is not None:
+        return None
+    rows = [
+        r
+        for r in after(engine, session_id, session["summary_through"], until=2**31)
+        if r["status"] != RUNNING
+    ]
+    if len(rows) <= keep + slack:
+        return None
+    folded = rows[: len(rows) - keep]
+    return {
+        "through": int(folded[-1]["seq"]),
+        "folded": len(folded),
+        "summary_through": session["summary_through"],
+    }
+
+
+def summaries_due(engine: Engine, keep: int, slack: int) -> list[dict[str, Any]]:
+    """Every session in use whose rolling summary has messages to fold (``fold_point``)."""
+    with engine.connect() as conn:
+        ids = [
+            r[0]
+            for r in conn.execute(
+                select(chat_session.c.id)
+                .where(chat_session.c.set_aside_at.is_(None))
+                .order_by(chat_session.c.id)
+            )
+        ]
+    out = []
+    for session_id in ids:
+        found = fold_point(engine, session_id, keep, slack)
+        if found is not None:
+            out.append({"session_id": session_id, **found})
+    return out
+
+
+def _agent_run(key: str, day: Any, now: Any, harness: dict[str, Any]) -> dict[str, Any]:
+    """The run row of something an AI agent did in the chat: owner "mcp agent", no cost."""
+    return {
+        "job": "chat",
+        "run_key": key,
+        "for_date": day,
+        "trigger": "mcp",
+        "status": "done",
+        "attempts": 1,
+        "model": AGENT,
+        "started_at": now,
+        "updated_at": now,
+        "finished_at": now,
+        "turns": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+        "cost_usd": 0.0,
+        "harness": {"owner": AGENT, "via": "mcp", "idempotency_key": key, **harness},
+    }
+
+
+def _logged_run(conn: Any, key: str) -> int | None:
+    return conn.execute(
+        select(coach_run.c.id).where(coach_run.c.job == "chat", coach_run.c.run_key == key)
+    ).scalar()
+
+
+def agent_reply(
+    engine: Engine,
+    message_id: int,
+    text: Any,
+    *,
+    key: str,
+    author: str,
+    day: Any,
+) -> dict[str, Any]:
+    """An AI agent answers the athlete's message ``message_id`` in the main session, as the
+    AI coach. The answer is stored as the AI coach's own message (role assistant, in the
+    place of a turn that failed, else after the last message), with a ``coach_run`` row
+    (owner "mcp agent", cost 0) under ``key``: the same key returns that answer again
+    (``replayed``). Refused (``ChatError``) for a message that is not the athlete's, not
+    in the main session, or answered already, and for a ``key`` that is not this message's
+    (``reply_key``); ``Busy`` while an answer is being written."""
+    value = str(text or "").strip()
+    if not value:
+        raise ChatError("Write an answer first.")
+    key = (key or "").strip()
+    if not key:
+        raise ChatError("An idempotency key is required.", "key")
+    # One key per message, the ``coach.due`` event's: the unique run row then holds a second
+    # answer to the same message off wherever the first one landed, and a reply can never
+    # take the key of a built-in turn or summary.
+    if key != reply_key(message_id):
+        raise ChatError(
+            f'The idempotency key of the answer to this message is "{reply_key(message_id)}".',
+            "key",
+        )
+    try:
+        return _agent_reply(engine, int(message_id), value, key, author, day)
+    except IntegrityError:  # the same key at the same moment: that one won
+        with engine.connect() as conn:
+            found = _replayed(conn, key)
+        if found is None:
+            raise
+        return found
+
+
+def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
+    run_id = _logged_run(conn, key)
+    if run_id is None:
+        return None
+    row = (
+        conn.execute(select(chat_message).where(chat_message.c.run_id == run_id)).mappings().first()
+    )
+    if row is None:
+        raise ChatError("This idempotency key was used for something else.", "key")
+    return {"message": message_view(row), "replayed": True}
+
+
+def _agent_reply(
+    engine: Engine, message_id: int, value: str, key: str, author: str, day: Any
+) -> dict[str, Any]:
+    now = utc_now()
+    with engine.begin() as conn:
+        found = _replayed(conn, key)
+        if found is not None:
+            return found
+        message = (
+            conn.execute(select(chat_message).where(chat_message.c.id == message_id))
+            .mappings()
+            .first()
+        )
+        session = (
+            conn.execute(select(chat_session).where(chat_session.c.id == message["session_id"]))
+            .mappings()
+            .first()
+            if message is not None
+            else None
+        )
+        if message is None or message["role"] != USER or session is None:
+            raise ChatError("There is no such message of the athlete.", "no_message")
+        if session["kind"] != MAIN:
+            raise ChatError("Only the main conversation is answered over MCP.", "not_main")
+        if conn.execute(
+            select(chat_message.c.id).where(
+                chat_message.c.session_id == session["id"], chat_message.c.status == RUNNING
+            )
+        ).first():
+            raise Busy("The AI coach is still answering a message in this conversation.")
+        replies = _replies_to(conn, message)
+        if any(r["status"] in (DONE, LIMIT, STOPPED) for r in replies):
+            raise ChatError("This message is answered already.", "answered")
+        run_id = conn.execute(
+            coach_run.insert().values(
+                **_agent_run(key, day, now, {"author": author, "in_reply_to": message_id})
+            )
+        ).inserted_primary_key
+        run_id = run_id[0] if run_id else None
+        # A turn that failed left an empty answer in its place: the reply fills it, so the
+        # conversation reads user, answer. Without one the reply is the next message.
+        placeholder = next(
+            (r for r in replies if r["status"] in UNANSWERED and not r["text"]), None
+        )
+        values = {
+            "text": value,
+            "tools": [],
+            "cost_usd": 0.0,
+            "status": DONE,
+            "note": None,
+            "run_id": run_id,
+            "updated_at": now,
+        }
+        if placeholder is not None:
+            conn.execute(
+                update(chat_message).where(chat_message.c.id == placeholder["id"]).values(**values)
+            )
+            answer_id = placeholder["id"]
+        else:
+            last = conn.execute(
+                select(func.max(chat_message.c.seq)).where(
+                    chat_message.c.session_id == session["id"]
+                )
+            ).scalar()
+            answer_id = conn.execute(
+                chat_message.insert()
+                .values(
+                    session_id=session["id"],
+                    seq=int(last or 0) + 1,
+                    role=ASSISTANT,
+                    created_at=now,
+                    **values,
+                )
+                .returning(chat_message.c.id)
+            ).scalar_one()
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == session["id"]).values(last_used_at=now)
+        )
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="mcp",
+                action="chat.reply",
+                author=author,
+                target=f"chat_session:{session['id']}",
+                detail={
+                    "session_id": session["id"],
+                    "in_reply_to": message_id,
+                    "chars": len(value),
+                },
+            )
+        )
+        row = (
+            conn.execute(select(chat_message).where(chat_message.c.id == answer_id))
+            .mappings()
+            .one()
+        )
+    return {"message": message_view(row), "replayed": False}
+
+
+def agent_summary(
+    engine: Engine,
+    session_id: int,
+    summary: Any,
+    through: int,
+    *,
+    keep: int,
+    slack: int,
+    author: str,
+    day: Any,
+) -> dict[str, Any]:
+    """An AI agent writes the rolling summary of a session up to ``seq`` ``through`` (the
+    ``through`` of its ``coach.due``, ``fold_point``): never beyond the messages that may be
+    folded, never over a newer summary. A run row (owner "mcp agent", cost 0) under the
+    key ``summary-<session>-<through>``, the built-in runner's own, so only one writes it;
+    the same call again returns ``replayed``. Raises ``ChatError`` or ``LookupError``."""
+    text = str(summary or "").strip()
+    if not text:
+        raise ChatError("Write the summary first.")
+    through = int(through)
+    key = summary_key(session_id, through)
+    try:
+        return _agent_summary(engine, int(session_id), text, through, key, keep, slack, author, day)
+    except IntegrityError:  # the built-in runner, or another agent, has this fold
+        raise ChatError(
+            "This part of the conversation is being summarized already.", "key"
+        ) from None
+
+
+def _agent_summary(engine, session_id, text, through, key, keep, slack, author, day):
+    now = utc_now()
+    with engine.begin() as conn:
+        if _logged_run(conn, key) is not None:
+            return {"session_id": session_id, "through": through, "stored": False, "replayed": True}
+    if get_session(engine, session_id) is None:
+        raise LookupError(session_id)
+    point = fold_point(engine, session_id, keep, slack)
+    if point is None:
+        raise ChatError("There is nothing to summarize in this conversation yet.", "nothing")
+    if through > point["through"] or (
+        point["summary_through"] is not None and through <= point["summary_through"]
+    ):
+        raise ChatError(
+            f"through must be above {point['summary_through'] or 0} and at most "
+            f"{point['through']} (the newest {keep} messages stay in full).",
+            "through",
+        )
+    with engine.begin() as conn:
+        exists = conn.execute(
+            select(chat_message.c.id).where(
+                chat_message.c.session_id == session_id, chat_message.c.seq == through
+            )
+        ).first()
+        if exists is None:
+            raise ChatError("There is no message with that seq in this conversation.", "through")
+        conn.execute(
+            coach_run.insert().values(
+                **_agent_run(
+                    key,
+                    day,
+                    now,
+                    {"author": author, "session_id": session_id, "through": through},
+                )
+            )
+        )
+        stored = conn.execute(
+            update(chat_session)
+            .where(
+                chat_session.c.id == session_id,
+                (chat_session.c.summary_through.is_(None))
+                | (chat_session.c.summary_through < through),
+            )
+            .values(summary=text, summary_through=through, summary_at=now)
+        ).rowcount
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="mcp",
+                action="chat.summary",
+                author=author,
+                target=f"chat_session:{session_id}",
+                detail={"session_id": session_id, "through": through, "chars": len(text)},
+            )
+        )
+    return {"session_id": session_id, "through": through, "stored": bool(stored), "replayed": False}
 
 
 def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, Any]]:

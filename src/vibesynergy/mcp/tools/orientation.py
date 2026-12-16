@@ -1622,7 +1622,11 @@ def register(kit: ToolKit) -> None:
             from vibesynergy.coach_runner import trigger_inbox
 
             trigger_inbox.log_mcp_run(
-                rt, idempotency_key, entry_id=row.get("id"), author=current_author()
+                rt,
+                idempotency_key,
+                entry_id=row.get("id"),
+                entry_type=row.get("entry_type") or entry_type,
+                author=current_author(),
             )
         return envelope({**row, "harness": stamp}, warnings=warnings)
 
