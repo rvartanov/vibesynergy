@@ -323,3 +323,146 @@ def test_an_approved_proposal_for_a_due_replan_logs_the_run(agents) -> None:
     [run] = _replan_runs(agents)
     assert run["run_key"] == item["run_key"] and run["cost_usd"] == 0
     assert "pending" not in replan.state(agents)
+
+
+# --- who handles the replan (#643): the built-in coach, the athlete's own agent or both --------
+
+
+def _handled_by(rt, value: str) -> None:
+    from test_task_handler import connect
+
+    connect(rt)
+    runner_settings.save(rt, {"tasks": {"replan": {"handler": value}}})
+
+
+def _replan_jobs(rt) -> list:
+    from vibesynergy.store.schema import job
+
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(job.c.payload).where(job.c.kind == "coach_run")).all()
+    return [p for (p,) in rows if (p or {}).get("job") == "replan"]
+
+
+def test_the_own_agent_replans_and_the_built_in_revision_is_skipped(agents) -> None:
+    from vibesynergy.coach_runner import runner, schedule
+
+    _season(agents)
+    _handled_by(agents, "mcp")
+    item = _due_item(agents)  # the coach.due is recorded whoever handles the task
+    later = _now() + timedelta(minutes=11)
+    cfg = runner_settings.load(agents)
+    # The built-in coach queues and runs nothing: not on the tick, not at once, not as a run.
+    assert replan.due(agents, cfg, later) is None
+    assert "replan" not in [r["job"] for r in schedule.due_runs(agents, later)]
+    assert replan.queue_now(agents, now=later) == {"queued": False, "why": "waits"}
+    assert _replan_jobs(agents) == [] and not replan.busy(agents)
+    skipped = runner.run(agents, "replan", item["run_key"], _today(agents), trigger="replan")
+    assert skipped.status == "skipped" and skipped.run_id is None
+    assert _replan_runs(agents) == []
+    # The changes stay pending for the agent, and its replan takes them.
+    assert replan.state(agents)["pending"]["changes"]
+    assert [i for i in trigger_inbox.items(agents, later) if i["task"] == "replan"]
+    done = _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="More hours",
+            due_key=item["idempotency_key"],
+        )
+    )
+    assert done["written"] is True
+    [run] = _replan_runs(agents)
+    assert run["model"] == trigger_inbox.OWNER and run["run_key"] == item["run_key"]
+    assert "pending" not in replan.state(agents)
+
+
+def test_with_both_the_first_replan_for_the_key_wins(agents) -> None:
+    from vibesynergy.coach_runner import runner
+
+    _season(agents)
+    _handled_by(agents, "both")
+    item = _due_item(agents)
+    later = _now() + timedelta(minutes=11)
+    cfg = runner_settings.load(agents)
+    # Both may do it: the built-in coach would queue the same batch the agent was told about.
+    queued = replan.due(agents, cfg, later)
+    assert queued is not None and queued["run_key"] == item["run_key"]
+    # The agent is first: its replan is the run of that key.
+    first = _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="More hours",
+            due_key=item["idempotency_key"],
+        )
+    )
+    assert first["written"] is True
+    after = _revisions(agents)
+    # The built-in coach's turn for the same batch then does nothing: no new run, no revision.
+    assert replan.due(agents, cfg, later) is None
+    late = runner.run(
+        agents, "replan", item["run_key"], _today(agents), trigger="replan", payload={}
+    )
+    assert late.status == "skipped"
+    [run] = _replan_runs(agents)
+    assert run["model"] == trigger_inbox.OWNER and late.run_id == run["id"]
+    assert _revisions(agents) == after
+    # And the agent asking again for that key gets the first replan back.
+    again = _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="More hours",
+            due_key=item["idempotency_key"],
+        )
+    )
+    assert again["written"] is False and again["revision"] == first["revision"]
+
+
+def test_the_built_in_replan_first_leaves_nothing_for_the_agent(agents) -> None:
+    _season(agents)
+    _handled_by(agents, "both")
+    item = _due_item(agents)
+    now = _now()
+    # The built-in coach ran this batch first (its run row carries the revision it made).
+    with agents.engine.begin() as conn:
+        conn.execute(
+            coach_run.insert().values(
+                job="replan",
+                run_key=item["run_key"],
+                for_date=_today(agents),
+                status="done",
+                trigger="replan",
+                model="model-x",
+                attempts=1,
+                started_at=now,
+                finished_at=now,
+                updated_at=now,
+                turns=1,
+                input_tokens=0,
+                output_tokens=0,
+                cache_write_tokens=0,
+                cache_read_tokens=0,
+                cost_usd=0.0,
+                harness={"replan": {"revision": 41}},
+            )
+        )
+    before = _revisions(agents)
+    late = _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="More hours",
+            due_key=item["idempotency_key"],
+        )
+    )
+    assert late["written"] is False and late["replay"] is True
+    assert _revisions(agents) == before and len(_replan_runs(agents)) == 1

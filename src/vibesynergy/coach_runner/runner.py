@@ -34,6 +34,7 @@ from vibesynergy.coach_runner import (
     context,
     contract,
     guards,
+    handler,
     pricing,
     prompts,
     registry,
@@ -772,6 +773,10 @@ def run(
     cfg = runner_settings.load(rt)
     if not cfg.enabled or not cfg.api_key_set:
         return RunResult(status="off")
+    if trigger not in handler.MANUAL_TRIGGERS and not handler.builtin_runs(cfg, job):
+        # The athlete's own AI agent handles this task (#643): no API run, no cost. The
+        # trigger is in the inbox (``coach.due``); the agent writes the entry.
+        return RunResult(status="skipped")
     if job == "reply":
         # The answer to a reply (#606): one call without tools on its own small path.
         from vibesynergy.coach_runner import reply_answer

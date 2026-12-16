@@ -49,7 +49,7 @@ function archivedRowHtml(session) {
 }
 
 function stateHtml(data) {
-  if (!data.state) return "";
+  if (!data.state) return data.agent ? `<p class="sub">${esc(t("Your own AI agent answers here."))}</p>` : "";
   const text = data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed for the chat.");
   const link = data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach");
   return `<p class="notice">${esc(text)} <a href="${esc(data.settings_link || "#/coach/settings")}">${esc(link)}</a></p>`;

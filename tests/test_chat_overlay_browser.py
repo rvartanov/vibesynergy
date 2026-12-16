@@ -243,3 +243,39 @@ def test_an_answer_in_the_card_notation_shows_as_blocks(rt, monkeypatch) -> None
         assert run_axe(page) == []
         assert not errors, errors
         browser.close()
+
+
+def test_a_chat_the_own_agent_answers_takes_messages_without_an_ai_coach(rt) -> None:
+    from test_task_handler import connect, due, set_handler
+
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    connect(rt)
+    set_handler(rt, "chat", "mcp")
+    prefs.save(rt.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        note = page.locator("dialog.chat-dialog [data-chat-state]")
+        note.wait_for(timeout=10000)
+        assert note.inner_text().strip() == "Your own AI agent answers here."
+        assert note.locator("a").count() == 0  # no "Set up the AI coach" link
+        page.fill("#chat-input", DRAFT)
+        page.locator("[data-chat-send]").click()
+        page.locator(".chat-msg", has_text=DRAFT).wait_for(timeout=10000)
+        page.locator("[data-chat-status]", has_text="Your own AI agent answers here.").wait_for()
+        assert not page.locator("[data-chat-stop]").is_visible()
+        found = due(rt, "chat")
+        assert len(found) == 1 and DRAFT not in str(found[0])
+        _fits(page, "agent")
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()

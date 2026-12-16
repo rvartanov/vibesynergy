@@ -5492,5 +5492,14 @@
  "Not undone: {error}": "Niet ongedaan gemaakt: {error}",
  "Compact": "Compact",
  "Compact: one part open. Show all parts open": "Compact: één onderdeel open. Alles open tonen",
- "All parts open. Show compact": "Alle onderdelen open. Compact tonen"
+ "All parts open. Show compact": "Alle onderdelen open. Compact tonen",
+ "Who handles it": "Wie doet dit",
+ "AI coach in VibeSynergy": "AI-coach in VibeSynergy",
+ "Your own AI agent": "Je eigen AI-agent",
+ "Both": "Beide",
+ "Your own AI agent skips the AI coach's run for this task and only records what is due; it does the task over MCP. Both lets either one do it; the first to write wins.": "Je eigen AI-agent slaat de run van de AI-coach voor deze taak over en ziet alleen wat er te doen is; hij doet de taak via MCP. Bij Beide mag elk van de twee het doen; wie het eerst schrijft wint.",
+ "Connect your own AI agent over MCP first, with permission to write messages to you.": "Verbind eerst je eigen AI-agent via MCP, met toestemming om berichten aan jou te schrijven.",
+ "How to connect": "Zo verbind je",
+ "Your own AI agent answers here.": "Je eigen AI-agent antwoordt hier.",
+ "Choose who handles this task.": "Kies wie deze taak doet."
 }

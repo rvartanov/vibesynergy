@@ -1033,7 +1033,7 @@ def rerun_key(day: date, rules: list[str]) -> str:
 def _rerun(rt, day: date, fresh: list[str], *, active: bool, over: bool, trigger: bool) -> str:
     """The new AI run for a hard signal: ``queued``, ``running``, ``done``, ``failed`` or
     ``unavailable`` (it cannot run). Queued at most once per day and set of signals."""
-    from vibesynergy.coach_runner import runner, schedule, triggers
+    from vibesynergy.coach_runner import handler, runner, schedule, triggers
     from vibesynergy.coach_runner import settings as runner_settings
 
     key = rerun_key(day, fresh)
@@ -1046,7 +1046,12 @@ def _rerun(rt, day: date, fresh: list[str], *, active: bool, over: bool, trigger
     if not active or over:
         return "unavailable"
     try:
-        if triggers.limit_reached(rt, runner_settings.load(rt)):
+        cfg = runner_settings.load(rt)
+        if not handler.builtin_runs(cfg, RERUN_JOB):
+            # The athlete's own AI agent writes the advice (#643): no API run is queued for
+            # the signal; the agent gets it as ``coach.due`` and the rules speak until then.
+            return "unavailable"
+        if triggers.limit_reached(rt, cfg):
             return "limit"
     except Exception:
         log.debug("reading the advice limit failed", exc_info=True)
