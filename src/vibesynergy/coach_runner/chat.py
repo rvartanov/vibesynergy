@@ -182,6 +182,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_plan_concept_check",
         "vibesynergy_plan_model",
         "vibesynergy_plan_preview",
+        "vibesynergy_plan_replan_preview",
         "vibesynergy_plan_revisions",
         "vibesynergy_plan_vs_done",
         "vibesynergy_prediction_scores",

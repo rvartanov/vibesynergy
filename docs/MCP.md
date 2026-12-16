@@ -68,7 +68,7 @@ provider or model, and the server enforces them for every write tool
   safety floor rules it out (`refuse`, or `flag` for a hard session; `safety_unknown` when
   it cannot be read), or a plan revision is running (`revision`). Skipping a session is never
   held back by the floor. Races, builder settings, thresholds, the knowledge base and
-  `vibesynergy_plan_revision_revert` are never applied from a chat (`tool`).
+  `vibesynergy_plan_revision_revert` and `vibesynergy_plan_replan_apply` are never applied from a chat (`tool`).
 - **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A
@@ -176,7 +176,7 @@ favicon of the connector's site instead, is up to the app.
   insight. `coach.due` is the trigger inbox (`{task, reason, due_at, deadline,
   idempotency_key, run_key, for_date, context}`): every task the built-in coach would start
   (scheduled reports, new data for the advice, a reply, a done test, an insight, an
-  unanswered chat message, a chat summary to write), once per idempotency key, whether or
+  unanswered chat message, a chat summary to write, a replan of the plan), once per idempotency key, whether or
   not the API coach runs; write the entry with that key, of the type the task writes, and it
   is logged as a run of the task by "mcp agent" (no cost); a report that is mailed (week,
   month and the other reports, not the daily advice) is mailed then, once. Poll
@@ -1728,6 +1728,37 @@ approved.
 - Params: `reason`, `revision_id`, `approval_id`.
 - Returns: `revision`, `version`, `restored` (counts), `kept`.
 
+#### `vibesynergy_plan_replan_preview` *(scope `read`)*
+What the plan builder's replan would do (#643): the deterministic step the built-in AI
+coach's replan task starts with, as a dry run of the one season engine from a day on.
+Nothing is written. The engine reads the builder settings, races, limits and recent training
+and rebuilds the season layer from that day; past days, agreements and hand edits stay.
+- Params: `from_date` (default next Monday; not in the past).
+- Returns: `from_day`, `horizon_end`, `counts`, `sessions` (added, moved, changed, removed),
+  `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),
+  `warnings` (a chosen setting that did not fit, a missing KB rule, a race block that does
+  not fit), `start_point`, `blocks` and `error` (no plan, no race).
+
+#### `vibesynergy_plan_replan_apply` *(scope `plan.write`)*
+Run the same replan for real, as one plan revision (cause: the given reason, a notice and one
+undo with `vibesynergy_plan_revision_revert`). It changes no setting and no race; fine-tune
+the revision with the plan tools afterwards. A plan tool with the plan tools' approval rules:
+the athlete's own agent writes at once, the primary AI coach needs `approval_id`, an advisory
+coach (or a call without approval) is stored as a proposal (`written: false`). A whole-season
+rebuild is never applied from a chat agreement (`held_because: tool`). While another revision
+runs, the call waits for it (`queued_behind_revision`). The built-in runner's once-a-day
+batching is a cost rule for API runs: it decides when `coach.due` of task `replan` appears,
+not whether an agent may apply.
+- Params: `reason` (required), `from_date`, `approval_id`, `due_key` (the `idempotency_key` of
+  the `coach.due` of task `replan` being answered: the run is logged as "mcp agent" at no
+  cost, its pending changes are taken and the built-in coach does not replan that batch
+  again, also when the call became a proposal that the athlete approves later; sent again
+  with the same key nothing is built twice), `athlete_confirmed`, `confirmation`,
+  `idempotency_key`.
+- Returns: `written`, `revision`, `version`, `from_day`, `counts`, `warnings`, `kept`,
+  `season` and `findings` (the plan checks on the weeks it touched, for you to weigh). A
+  repeated `due_key`: `written: false`, `replay: true`, the earlier `revision` and `run_id`.
+
 #### `vibesynergy_plan_check`
 Check the plan as it is now against the plan invariants (#382): the checks the plan
 builder's audit runs on its draft, here on any stored plan, whoever made it (the builder, an
@@ -2285,7 +2316,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 152 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 154 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
