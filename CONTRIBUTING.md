@@ -45,7 +45,7 @@ A change to the plan builder (`query/plan_builder.py`, `plan_methods.py`, the wo
 or method) or to a method article in `docs/plan-methods` runs the builder audit (#290). Its
 fast set is `tests/test_plan_audit.py` (part of `pytest`); `KNOWN_FAILURES` there lists what
 fails today, strictly: a new failure fails the test, and so does a known one that is fixed
-(the test prints the lines to paste). On a machine with a knowledge base:
+(the test prints the lines to paste). Its revision checks also run the plan checks on the stored season and the replan tool (`plan_replan`: preview, apply from a day, undo, apply again). On a machine with a knowledge base:
 
 ```bash
 vibesynergy plan audit                 # fast set, installed KB (read-only), readable report
