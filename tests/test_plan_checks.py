@@ -194,7 +194,7 @@ def test_a_race_block_session_keeps_its_mark_in_the_saved_plan(kb) -> None:
 
 
 def test_every_invariant_is_checked_or_named_with_why(kb) -> None:
-    """The 54 invariants: each runs on a stored plan or is named as not for one, with why."""
+    """Every invariant: each runs on a stored plan or is named as not for one, with why."""
     assert set(plan_checks.NEEDS) | set(plan_checks.NOT_FOR_STORED) == set(
         plan_invariants.INVARIANTS
     )
