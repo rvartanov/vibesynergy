@@ -625,13 +625,16 @@ function bind(view, ctx) {
   view.querySelectorAll("[data-ride-remove]").forEach((button) => {
     button.addEventListener("click", async () => {
       const strava = button.dataset.target === "strava";
-      const ask = strava
+      const icu = button.dataset.target === "intervals";
+      const ask = icu
+        ? t("Delete this activity from intervals.icu? It stays in VibeSynergy and on its own service.")
+        : strava
         ? t("Undo this upload? Strava does not let VibeSynergy delete activities, so VibeSynergy only stops keeping track of it. You delete the activity on Strava yourself.")
         : t("Remove this activity from Garmin? It stays in VibeSynergy and on its own service.");
       if (!window.confirm(ask)) return;
       const status = button.closest("[data-send-missing]")?.querySelector("[data-send-missing-status]");
       try {
-        const reply = await post(strava ? "strava_uploads/remove" : "garmin_rides/remove", { id: button.dataset.rideRemove });
+        const reply = await post(icu ? "intervals_uploads/remove" : strava ? "strava_uploads/remove" : "garmin_rides/remove", { id: button.dataset.rideRemove });
         button.hidden = true;
         if (!status) return;
         status.classList.remove("error-text");
@@ -643,7 +646,7 @@ function bind(view, ctx) {
           link.rel = "noopener noreferrer";
           link.textContent = t("Open it on Strava");
           status.append(link);
-        } else status.textContent = t("Removed from Garmin.");
+        } else status.textContent = icu ? t("Removed from intervals.icu.") : t("Removed from Garmin.");
       } catch (error) {
         if (status) status.textContent = t("Not removed: {error}", { error: error.message });
       }

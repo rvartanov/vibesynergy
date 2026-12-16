@@ -114,6 +114,12 @@ Details: [SOURCES.md](SOURCES.md).
   the permission to add activities. Strava's API cannot delete an activity, so Undo stops
   VibeSynergy keeping track of it and links to the activity on Strava, where you delete it
   yourself (details in SOURCES.md).
+- **Missing activities to intervals.icu**: the third switch of that part (off by default)
+  adds every new activity from Garmin and imported files that intervals.icu does not have to
+  intervals.icu once, as its original file, two hours after it ends. An activity intervals.icu
+  already has, also through its own Garmin or Strava link or from another device, is skipped;
+  an activity without an original file (only on Strava) is shown as such. Undo deletes the
+  activity on intervals.icu again (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
   workouts' photos and videos.

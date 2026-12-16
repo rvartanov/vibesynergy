@@ -402,6 +402,11 @@ def build_settings_router(rt: Runtime) -> APIRouter:
 
         return strava_uploads.card(rt)
 
+    def send_missing_intervals() -> dict[str, Any]:
+        from vibesynergy.query import intervals_uploads
+
+        return intervals_uploads.card(rt)
+
     @router.get("/sources/runsynergy/link")
     def runsynergy_link_status() -> dict[str, Any]:
         """Whether a calendar link is set and its host; never the link."""
@@ -541,7 +546,11 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "targets": publication_targets(on_disk.publication),
                 "text_sync_enabled": on_disk.publication.get("text_sync_enabled") is True,
                 # "Send missing activities" (#559): one entry per target, Garmin first.
-                "send_missing": [send_missing_garmin(), send_missing_strava()],
+                "send_missing": [
+                    send_missing_garmin(),
+                    send_missing_strava(),
+                    send_missing_intervals(),
+                ],
                 "text_sync": text_sync.status(rt),
                 # On by default (#114, phase 7a); a saved false switches it off.
                 "auto_name_enabled": on_disk.publication.get("auto_name_enabled", True)
@@ -1044,7 +1053,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def change_prefs(request: PrefsChange) -> dict[str, Any]:
         """The portal's own preferences (the menu order): saved at once, no restart."""
         changes = dict(request.changes)
-        from vibesynergy.query import garmin_rides, strava_uploads
+        from vibesynergy.query import garmin_rides, intervals_uploads, strava_uploads
 
         # Switching on starts the clock: only activities after it are sent (#477, #559). The
         # time is set by the switch only; a page from before #559 still sends ``garmin_rides``.
@@ -1065,6 +1074,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 elif target == strava_uploads.TARGET:
                     if isinstance(entry.get("on"), bool):
                         strava_uploads.set_enabled(settings.data_dir, entry["on"])
+                elif target == intervals_uploads.TARGET:
+                    if isinstance(entry.get("on"), bool):
+                        intervals_uploads.set_enabled(settings.data_dir, entry["on"])
                 else:
                     raise HTTPException(422, f"unknown sync target {target!r}")
         return {"data": prefs.save(settings.data_dir, changes)}
@@ -1092,6 +1104,20 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         if found is None:
             raise HTTPException(404, "that activity was not sent by VibeSynergy")
         return {"data": {"removed": True, "strava_activity_id": found}}
+
+    @router.post("/intervals_uploads/remove")
+    def intervals_upload_remove(request: RideRemove) -> dict[str, Any]:
+        """Undo one upload: delete that activity on intervals.icu (only one in the ledger)."""
+        from vibesynergy.query import intervals_uploads
+        from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient
+
+        try:
+            done = intervals_uploads.remove(rt.engine, request.id, IntervalsIcuClient.from_env)
+        except Exception as exc:
+            raise HTTPException(502, str(exc)[:300]) from exc
+        if not done:
+            raise HTTPException(404, "that activity was not sent by VibeSynergy")
+        return {"data": {"removed": True}}
 
     def ical_state() -> dict[str, Any]:
         from vibesynergy.query import ical_feed

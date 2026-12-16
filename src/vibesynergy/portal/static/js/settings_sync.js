@@ -137,6 +137,19 @@ const SEND_TARGETS = {
     },
     undo: N("Undo"),
   },
+  intervals: {
+    label: N("Send activities that are missing on intervals.icu"),
+    first: N("Connect intervals.icu first."),
+    states: {
+      sent: N("Sent"),
+      unverified: N("Sent, not yet seen on intervals.icu"),
+      skipped: N("intervals.icu already has it"),
+      no_file: N("No original file"),
+      failed: N("Failed, tries again"),
+      removed: N("Removed from intervals.icu"),
+    },
+    undo: N("Remove from intervals.icu"),
+  },
 };
 
 function ledgerItem(target, item) {
@@ -162,6 +175,8 @@ function sendTargetHtml(row) {
       : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is only sent when you tick the box below.");
   } else if (row.blocked === "not_connected") {
     hint = t(config.first);
+  } else if (target === "intervals") {
+    hint = t("New activities from Garmin and imported files that intervals.icu does not have yet are added to intervals.icu once, as the original file, two hours after they end. Activities from before you switch it on are left alone. Undo deletes the activity on intervals.icu again.");
   } else if (row.blocked === "no_write") {
     hint = t("Strava needs permission to add activities.");
   } else {

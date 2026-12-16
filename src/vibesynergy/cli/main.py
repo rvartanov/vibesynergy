@@ -919,6 +919,7 @@ def serve(
             calendar_mirror,
             garmin_rides,
             garmin_strength,
+            intervals_uploads,
             kb_editorial,
             media_pull,
             media_upload,
@@ -951,6 +952,8 @@ def serve(
                 garmin_rides.JOB: lambda: garmin_rides.due(rt),
                 # New activities that Strava is missing, once each; off until switched on (#559).
                 strava_uploads.JOB: lambda: strava_uploads.due(rt),
+                # The same for intervals.icu (#559).
+                intervals_uploads.JOB: lambda: intervals_uploads.due(rt),
                 # Quotes from Wikiquote, Quotable and ZenQuotes when a theme runs low.
                 quote_sources.JOB: lambda: quote_sources.due_service(rt),
                 # Agent events: debounced activity.ready, activity.published and missed runs.

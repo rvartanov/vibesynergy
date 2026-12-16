@@ -667,7 +667,7 @@ line shows the start date and the counts; behind it the ledger list has date, ac
 source and state (sent, Garmin already has it, no original file, failed), and "Remove from
 Garmin" for what was sent (one confirmation; it works only on activities in the ledger). The
 intervals.icu card (Settings → Sources) says whether the switch is on and links there.
-Strava is the second target (below); intervals.icu follows in a later step.
+Strava is the second target and intervals.icu the third (both below).
 
 The parts every target shares (the switch and its start time, the candidates from every
 source, the overlap test, the ledger, the retry rules, the audit line) are in
@@ -705,6 +705,31 @@ from another source) and the list links to it on
 Strava, where the athlete deletes it. Activities are uploaded with Strava's defaults for the
 account (who can see them is set on Strava). The uploads count against Strava's rate limits
 like every other call.
+
+### Missing activities to intervals.icu
+
+With the target `intervals` of `sync_targets` on (off by default), every new activity VibeSynergy
+reads from Garmin or an imported file is uploaded to intervals.icu once
+(`query/intervals_uploads.py`), as its original file (FIT, TCX or GPX), through
+`POST /athlete/{id}/activities` with the API key from Settings → Sources
+(`IntervalsIcuClient.upload_activity`). The key needs no other permission. The file comes from
+the raw archive (Garmin's `activity_files`) or the imported file; a Strava-only activity (Strava
+gives no original file) or a Garmin activity without a stored file has the ledger state
+`no_file` and is tried again for three days. Never uploaded: intervals.icu activities, a Garmin
+activity VibeSynergy itself put on Garmin, a Strava activity VibeSynergy itself put on Strava
+(and the other targets do not send on an intervals.icu activity VibeSynergy uploaded). An
+activity waits two hours after its end first, so intervals.icu's own Garmin or Strava link has
+brought its copy. Then it is skipped when the intervals.icu activities VibeSynergy has read
+(the raw archive) or intervals.icu's own activity list have one with the same start (within 2
+minutes and 2 percent duration) or sharing at least 80 percent of the longer one's time. Only
+activities that start after the switch went on are sent. The ledger is `sync_upload_ledger`
+(target `intervals`; the key is `<source>:<id>`; the intervals.icu activity id is `remote_id`);
+every upload is an `intervals.activity_upload` line in the audit log, and a failure keeps its
+reason and is tried again after an hour for three days. An upload intervals.icu answers without
+naming the activity is `unverified`: never sent twice and not removable.
+
+Undo (`DELETE /activity/{id}`) deletes exactly the activity named in the ledger, nothing else;
+an activity already gone counts as removed, and an undone activity is not sent again.
 
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes
