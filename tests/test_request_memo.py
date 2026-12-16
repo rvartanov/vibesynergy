@@ -151,3 +151,15 @@ def test_warm_up_asks_the_first_pages_and_never_fails() -> None:
 
     warm_up(app)
     assert asked == ["/api/dashboard", "/api/today", "/api/day", "/api/planning"]
+
+
+def test_warm_up_runs_behind_the_login_gate(web, monkeypatch) -> None:
+    """With a login required the warm-up would only get "Log in first": it calls the app
+    behind the gate, in process (no address serves that)."""
+    from vibesynergy.portal import app as portal_app
+
+    called: list[object] = []
+    monkeypatch.setattr(portal_app, "warm_up", called.append)
+    create_portal_app(web)
+    web.portal_warm_up()
+    assert [type(app) for app in called] == [portal_app.RequestMemo]

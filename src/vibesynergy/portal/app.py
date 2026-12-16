@@ -383,7 +383,10 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     if not share_mode:
         from vibesynergy.portal.auth_gate import AuthGate
 
-        rt.portal_warm_up = lambda: warm_up(inner)
+        # The warm-up calls the app behind the login gate, in process only: bound here by
+        # value, because ``inner`` is the gate itself one line further.
+        behind_login = inner
+        rt.portal_warm_up = lambda: warm_up(behind_login)
         inner = AuthGate(inner, rt)
     guarded = PortalGuard(
         inner,
