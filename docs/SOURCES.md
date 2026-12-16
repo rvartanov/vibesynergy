@@ -696,10 +696,12 @@ start after the switch went on are sent. The ledger is `sync_upload_ledger` (tar
 `strava`; the key is `<source>:<id>` or the intervals.icu id; the Strava activity id and upload
 id are stored as text); every upload is a `strava.activity_upload` line in the audit log, and
 a failure keeps its reason and is tried again after an hour for three days. An upload Strava
-is still processing after a few checks is `unverified` and never sent twice.
+is still processing after a few checks is `unverified` and never sent twice: the next runs
+ask Strava for that upload again until it names the activity (`sent`) or refuses the file.
 
 Strava's API has no call to delete an activity, so Undo cannot remove the uploaded activity:
-it takes it off the ledger (state `removed`, never sent again) and the list links to it on
+it takes it off the ledger (state `removed`, never sent again, also not as the same activity
+from another source) and the list links to it on
 Strava, where the athlete deletes it. Activities are uploaded with Strava's defaults for the
 account (who can see them is set on Strava). The uploads count against Strava's rate limits
 like every other call.

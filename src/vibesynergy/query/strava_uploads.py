@@ -17,7 +17,9 @@ this module has what is Strava's:
 - Only activities that start after the switch went on (``since``); there is no backfill.
 - An activity without an original file is ``no_file`` and tried again for a few days.
 - After the upload Strava names the new activity; its id goes in the ledger
-  (``sync_upload_ledger``, target ``strava``). Strava's API has no call to delete an activity,
+  (``sync_upload_ledger``, target ``strava``). When Strava is still processing the file, the
+  next runs ask again (``settle``) until it names the activity or refuses the file.
+  Strava's API has no call to delete an activity,
   so an undo only takes the activity off the ledger (VibeSynergy never sends it again) and the
   athlete deletes it on Strava. VibeSynergy never changes an activity that is not in its ledger.
 - Every upload is a line in the audit log (``strava.activity_upload``).
@@ -323,6 +325,48 @@ def _audit(engine: Engine, ride: dict[str, Any], outcome: str, detail: dict[str,
     common.audit(engine, ACTION, "strava.write", ride, outcome, detail)
 
 
+def _unsettled(known: dict[str, dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Uploads Strava was still processing when the run ended: sent, the activity not named."""
+    return [
+        row
+        for row in known.values()
+        if row["state"] == UNVERIFIED
+        and row["upload_id"]
+        and not row["remote_id"]
+        and row["start_utc"] is not None
+        and now - common.aware(row["start_utc"]) <= common.GIVE_UP_AFTER
+    ][:MAX_PER_RUN]
+
+
+def settle(engine: Engine, row: dict[str, Any], client, now: datetime) -> str:
+    """Ask Strava once more what became of an upload it was still processing: the activity
+    it made goes in the ledger (so an undo can name it and no target sends it back), a
+    duplicate is "Strava already has it", another refusal is a failure that is tried again.
+    Nothing is uploaded here. Returns the ledger state."""
+    ride = {
+        "id": row["key"],
+        "start": common.aware(row["start_utc"]),
+        "elapsed_s": row["elapsed_s"],
+        "name": row["name"],
+    }
+    status = client.upload_status(str(row["upload_id"]))
+    status = status if isinstance(status, dict) else {}
+    if found := status.get("activity_id"):
+        LEDGER.save(engine, ride, now, SENT, error=None, remote_id=str(found))
+        _audit(engine, ride, "ok", {"strava_activity_id": str(found), "verified": True})
+        return SENT
+    if _duplicate(status.get("error")):
+        LEDGER.save(engine, ride, now, SKIPPED, error=None)
+        _audit(engine, ride, "skipped", {"reason": "strava_refused_duplicate"})
+        return SKIPPED
+    if status.get("error"):
+        message = str(status["error"])[:500]
+        LEDGER.save(engine, ride, now, FAILED, error=message)
+        _audit(engine, ride, "error", {"error": message})
+        return FAILED
+    return UNVERIFIED
+
+
 def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     """The job: upload the new activities, at most ``MAX_PER_RUN``. A failure of one activity is
     its ledger row and never stops the others or the sync."""
@@ -343,10 +387,13 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     todo = [
         ride
         for ride in candidates(rt.engine, rt.raw, since, now, icu=with_icu)
-        if _should_try(known.get(ride["id"]), ride, now) and not common.covered(known, ride)
+        if _should_try(known.get(ride["id"]), ride, now)
+        # An undone upload stays undone, also when another source now has the same activity.
+        and not common.covered(known, ride, (SENT, UNVERIFIED, REMOVED))
     ][:MAX_PER_RUN]
     result: dict[str, Any] = {SENT: 0, UNVERIFIED: 0, SKIPPED: 0, NO_FILE: 0, FAILED: 0}
-    if not todo:
+    unsettled = _unsettled(known, now)
+    if not todo and not unsettled:
         return result
     store = SecretStore(rt.settings.secrets_dir, "strava")
     icu = IntervalsIcuClient.from_env() if with_icu else None
@@ -357,6 +404,11 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
             cached.append(StravaClient(store, timeout=http_timeout_seconds(rt.settings, "strava")))
         return cached[0]
 
+    for row in unsettled:
+        try:
+            settle(rt.engine, row, client_for(), now)
+        except Exception as exc:  # asked again next run
+            log.warning("Strava: upload of %s not read back (%s)", row["key"], exc)
     for ride in todo:
         try:
             state = send_ride(rt.engine, ride, client_for, icu, now, sleep=sleep, raw=rt.raw)

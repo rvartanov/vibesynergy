@@ -388,6 +388,53 @@ def test_write_permission_is_the_activity_write_scope(tmp_path) -> None:
 # Undo -------------------------------------------------------------------------------------
 
 
+def test_an_upload_strava_finishes_later_gets_its_activity_without_a_second_upload(
+    runtime, monkeypatch
+) -> None:
+    api = FakeStrava(slow=True)
+    _wire(runtime, monkeypatch, api)
+    _garmin(runtime)
+    assert su.run(runtime)["unverified"] == 1
+    assert su.uploaded_ids(runtime.engine) == set()
+    api.slow = False  # Strava is done: the status names the activity
+    su.run(runtime)
+    row = _ledger(runtime)["garmin:9001"]
+    assert row["state"] == "sent" and row["remote_id"] == "555001" and len(api.uploads) == 1
+    assert su.uploaded_ids(runtime.engine) == {"555001"}
+    assert su.forget(runtime.engine, "garmin:9001") == "555001"  # an undo can name it now
+
+
+def test_an_upload_strava_refuses_later_is_a_failure_or_a_duplicate(runtime, monkeypatch) -> None:
+    api = FakeStrava(slow=True)
+    _wire(runtime, monkeypatch, api)
+    _garmin(runtime)
+    su.run(runtime)
+    api.error = "duplicate of activity 444"
+    su.run(runtime)
+    assert _ledger(runtime)["garmin:9001"]["state"] == "skipped" and len(api.uploads) == 1
+
+
+def test_an_undone_upload_is_not_sent_again_from_another_source(runtime, monkeypatch) -> None:
+    api = FakeStrava()
+    _wire(runtime, monkeypatch, api)
+    _garmin(runtime)
+    su.run(runtime)
+    assert su.forget(runtime.engine, "garmin:9001") == "555001"
+    api.activities.clear()  # the athlete deleted it on Strava
+    with runtime.engine.begin() as conn:
+        conn.execute(activity.delete().where(activity.c.source == "garmin"))
+    stored = runtime.raw.put(
+        source="files",
+        dataset="upload",
+        item_key="ride.fit",
+        payload=FIT,
+        content_type="application/octet-stream",
+    )
+    _row(runtime, "files", "ride-1", START, raw_item_id=stored.id)  # the same ride, imported
+    assert su.run(runtime)["sent"] == 0 and len(api.uploads) == 1
+    assert "files:ride-1" not in _ledger(runtime)
+
+
 def test_undo_only_takes_the_activity_off_the_ledger(runtime, monkeypatch) -> None:
     api = FakeStrava()
     _wire(runtime, monkeypatch, api)

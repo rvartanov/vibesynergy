@@ -386,10 +386,15 @@ class Ledger:
             )
 
 
-def covered(known: dict[str, dict[str, Any]], ride: dict[str, Any]) -> bool:
-    """Another copy of this activity was already sent from a different source."""
+def covered(
+    known: dict[str, dict[str, Any]],
+    ride: dict[str, Any],
+    states: tuple[str, ...] = (SENT, UNVERIFIED),
+) -> bool:
+    """Another copy of this activity was already sent from a different source (a ledger row
+    in one of ``states``)."""
     return any(
-        row["state"] in (SENT, UNVERIFIED)
+        row["state"] in states
         and row["start_utc"] is not None
         and key != ride["id"]
         and same_ride(ride["start"], ride["elapsed_s"], aware(row["start_utc"]), row["elapsed_s"])
