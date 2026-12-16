@@ -921,6 +921,7 @@ def serve(
             garmin_strength,
             kb_editorial,
             media_pull,
+            media_upload,
             publication_auto,
             quote_sources,
             text_sync,
@@ -930,6 +931,8 @@ def serve(
             rt.settings,
             rt.registry,
             rt.jobs,
+            # Expired and abandoned media uploads: their part files and rows (#624).
+            housekeeping=(lambda: media_upload.cleanup(rt.engine, rt.raw.blobs),),
             services={
                 # New workouts to Strava and/or Garmin, when Settings → Publishing and sync
                 # has "New workouts: public".

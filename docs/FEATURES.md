@@ -368,6 +368,15 @@ Details: [SOURCES.md](SOURCES.md).
   An app with the permission sees every photo and video that is not removed, also the ones
   set to *Only you*, and each item says which visibility it has; the permission is your own
   grant to look. Items are named by their opaque `med_` id.
+- **Adding photos and videos from AI apps** (#624): an app with the `media.write` permission
+  (off until you add it) starts an upload with the size, SHA-256 and type, and sends the file in resumable chunks to a one-time address on the same public
+  address; no file passes through the chat. The file is checked by its content, the size and
+  checksum, then stored like a photo you add yourself; a photo you already have is not stored
+  twice. The upload always lands as *Only you*; you change who sees it on the workout page. The
+  camera's position (and XMP, IPTC, comments and trailing data) is removed from the kept
+  original unless the app is told otherwise. Each connection may add 1 GB per day
+  (configurable) and have 10 uploads open at once. Every step is in the
+  audit log.
 - **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins. They
   are chips you tap (1-10 and Strong to Weak), not selects. When neither you nor the watch gave
   a value, a chip is suggested from the time in each heart-rate zone, the length of the session
@@ -1750,10 +1759,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 148 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 150 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside

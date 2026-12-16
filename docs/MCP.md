@@ -893,22 +893,22 @@ Differences from the specification below:
 - The significance tests use normal approximations, and results say so.
 
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
-`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`. Each tool checks the token. `sql` is its own
+`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
 `read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
-`publish`, `plan.write` and `media.read`, so including `sql`; an audit entry
+`publish`, `plan.write`, `media.read` and `media.write`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
 words (Dutch and English) and stores the checked set: on the tokens, and per app as
 `oauth_client.granted_scopes` (what the owner granted at the latest approval; #303). A
 client that omits a scope at registration may request any advertised scope; the consent
-page is the grant. `media.read` (photos and videos, see section 3.4) is opt-in like `publish`
+page is the grant. `media.read` and `media.write` (photos and videos, see section 3.4) are opt-in like `publish`
 and `plan.write`: no existing token, app or default request has it; it is ticked on the consent page
 when an app asks for it by name, or added with `vibesynergy mcp token scopes <name> --add
-media.read` and `vibesynergy mcp scopes <client_id> --add media.read`. `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
+media.read` and `vibesynergy mcp scopes <client_id> --add media.read` (the same for `media.write`). `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
 away from the granted set, from what the app may ask for, and from each live code, access
 and refresh token, starting from that token's own scopes; a token left with nothing ends.
 `--add` only lets the app ask for a scope: no live token widens until the owner approves
@@ -1370,6 +1370,62 @@ Audit: each tool call is a row (client, scope `media.read`, media id, outcome), 
 `media.link.issued`, `media.link.used` and `media.link.refused`, with the media id and the
 client but never the token. A file is fetched whole; there are no Range requests on a used
 address. Uploading, editing and deleting media are not part of this scope.
+
+#### Adding photos and videos *(scope `media.write`)*
+Adds a photo or video to an activity without bytes in MCP. The scope is opt-in; a token
+without it is refused with "This app isn't allowed to add photos and videos." Three steps:
+- `vibesynergy_media_upload_start(activity_id, kind, size, sha256, mime, caption?,
+  strip_location?)`: everything is declared up front. `kind` is `photo` or `video`;
+  `mime` is `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4` or
+  `video/quicktime`; `size` in bytes (photos 30 MB at most, videos 500 MB); `sha256` the hex
+  digest of the whole file; there is no visibility argument: an upload always lands as
+  `private` and the athlete changes it in the portal; `strip_location` (default `true`) removes the camera's position from
+  the original that is kept (a JPEG, PNG, WebP or GIF is rewritten without its GPS, XMP,
+  IPTC and comment data, a JPEG also without anything after its end (a Motion Photo's video,
+  secondary pictures), but is not re-encoded; a video is remuxed without its metadata); with `false` the original
+  is kept as it came. The copies shown never have the position and the original is never
+  served. Returns `upload_id`, `url` (the one-time upload address), `offset` (0), `size`,
+  `expires_at`, `chunk_bytes` and `max_chunk_bytes`. When the activity already has this
+  file (same SHA-256) it returns `state: duplicate` and the existing item, with no address.
+- Send the file to `url` with `PUT`, in chunks, each with `Content-Range: bytes
+  <first>-<last>/<size>` starting at the offset (one `PUT` without the header sends the whole
+  file). The answer is `{offset, size, complete}`. `HEAD` or `GET` on `url` gives the offset
+  (header `Upload-Offset`), so an interrupted upload continues from there; a chunk at the wrong
+  place gets `409` with the right offset, a body past the declared size `413`. Calling
+  `upload_start` again with the same declaration while the upload is open gives the same
+  address back with how far it is; with a different caption, `mime` or `strip_location` it is
+  refused until the upload is finished or has expired. A connection may have 10 uploads open
+  at once; the 11th start is refused (audited as `media.upload.refused`).
+- `vibesynergy_media_upload_finish(upload_id)`: checks that every byte is there, the size and
+  the SHA-256, judges the type by the file's content (a name or `Content-Type` is not
+  trusted) against the allow-list and the declared `mime`, strips the position when asked,
+  stores it with the activity's photos and videos (the same pipeline as the portal) and
+  returns what was stored (the fields of `vibesynergy_media_show`) with `state` `stored` or
+  `duplicate` (the same file or, for a photo, the same picture was already there: nothing
+  is stored twice). A failed check closes the upload with the reason; start a new one. Only
+  the connection that started an upload can finish it.
+
+The address. `/vibesynergy/media/ul/<token>` on the same public address as the downloads. The
+token is `<payload>.<mac>`: the payload is the upload id, the mac is HMAC-SHA256 with the
+install's link key over `ul:` and the payload (so a download address is never an upload
+address). Only the SHA-256 of the token is stored. It works for chunks until the upload is
+finished (then `410`), and for 15 minutes after the last accepted chunk (bytes arriving
+within a chunk count), at most two hours in all (a chunk still streaming past that is cut
+off with `410`); a chunk that finds the upload closed or moved meanwhile gets `410` or `409`
+with the current offset; an unknown or altered address gets `404` with no detail. The access log shows it as
+`[redacted]`.
+
+Quota. A connection may start at most 1024 MB of uploads in any 24 hours (`[server]
+media_upload_quota_mb` in the configuration changes it); the declared size counts while an
+upload is open or finished, for a refused, expired or abandoned one the bytes that had
+actually arrived. A start over the limit is refused with how much is used
+and when room comes back.
+
+Audit: each tool call is a row (client, scope `media.write`), and so are `media.upload.issued`,
+`media.upload.used` (the first accepted chunk), `media.upload.finished` and
+`media.upload.refused` (once per upload), with the upload id, client, sizes and reason but never
+the address. Open uploads that are not continued are expired, and their part files removed, by
+the scheduler's daily housekeeping and at every start.
 
 ### 3.5 Training
 
@@ -2200,7 +2256,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 148 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 150 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
@@ -2252,7 +2308,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
   distribution, baselines, anomalies, streams, activity_analyze, intervals, sql, result),
   `full` (everything). Small or local models get `core`; frontier models get `full`.
 - **Scopes** (OAuth, implemented): `read`, `read.expert`, `diary.write`, `coach.write`,
-  `plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`. See the implementation status above. The
+  `plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`. See the implementation status above. The
   per-domain exclusions in this design (`-location`, `-ecg`, `-menstrual`) are not built.
 - **Annotations**: `readOnlyHint` on read tools; `openWorldHint` on `vibesynergy_refresh`,
   `vibesynergy_activity_publish` and `vibesynergy_activity_unpublish`; `destructiveHint` on

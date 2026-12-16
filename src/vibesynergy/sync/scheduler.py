@@ -80,7 +80,9 @@ class Scheduler:
         *,
         clock: Callable[[], float] = time.monotonic,
         services: dict[str, Callable[[], bool]] | None = None,
+        housekeeping: tuple[Callable[[], object], ...] = (),
     ) -> None:
+        self._housekeeping = housekeeping
         self._services = services or {}
         self._settings = settings
         self._registry = registry
@@ -156,6 +158,11 @@ class Scheduler:
         if now < self._next_prune:
             return
         self._next_prune = now + PRUNE_EVERY_S
+        for task in self._housekeeping:  # e.g. expired media uploads
+            try:
+                task()
+            except Exception:
+                log.exception("daily housekeeping failed")
         try:
             removed = self._jobs.prune(
                 older_than=timedelta(days=PRUNE_DAYS), statuses=PRUNE_STATUSES, apply=True
