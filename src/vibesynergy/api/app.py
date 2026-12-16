@@ -135,7 +135,13 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
             yield
 
     app = FastAPI(
-        title="VibeSynergy", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="VibeSynergy",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+        # A redirect to the slash variant would build its Location from the Host header.
+        redirect_slashes=False,
     )
     router = APIRouter()
     if mcp_app is not None and settings.public_url:
