@@ -2136,6 +2136,18 @@ alternative; a template gives `name`, `type`, `text` (intervals.icu syntax), pla
 version of the workout method that built it. Put it in the plan with
 `vibesynergy_plan_session_set` and the same `template_id` and `params`. Scope `read`.
 
+**Own workouts and sport profiles** (#443). The catalogue also has `own`: the athlete's own
+workouts (`id` `own:<slug>`, `sport`, `name`, `purpose`, `seconds`), and `profiles`: per sport
+the fields a step can have (`time`, `distance`, `reps`, `lap`, `pace`, `heart_rate`, `power`,
+`cadence`, `stroke`, `rest`, `exercise`, `weight`), read from `[profiles.<sport>]` in the
+workout method. A profile is a check for you, not a gate. `template_id` `own:<slug>` returns
+that workout as above (`name`, `type`, `text`, `seconds`; no `params`). An own workout is a
+private knowledge-base article: write it with `vibesynergy_kb_upsert` (`layer` `private`,
+`topic` `custom-workout`), a one-line purpose and a fenced `toml` block with `sport`,
+`purpose` and `text` (the steps in the intervals.icu text form; a `[garmin]` block for
+strength, core and mobility). It shows in Training → Workouts with the "own" mark, an update
+never overwrites it, and its change has an undo.
+
 **Where the values live** (#142). The code holds only each template's structure (which
 steps, repeats, which parameter sets a length, rendering for intervals.icu, Zwift and
 Garmin). Every coaching value (cadence bands, cues, % FTP, % LTHR, HR and pace zones,

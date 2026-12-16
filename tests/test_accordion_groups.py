@@ -29,6 +29,7 @@ UNGROUPED = {
     "form_block.js": 1,
     "group_training.js": 1,
     "pages/activities.js": 1,  # "Period and order" on a phone (#463)
+    "pages/workouts.js": 1,  # "What a step can have" inside one open workout (#443)
     "pages/coach.js": 2,  # coach note per message; the archive of earlier messages
     "pages/dashboard.js": 2,  # "Other measurements"; the parts of one multisport activity
     "pages/metrics.js": 1,

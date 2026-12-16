@@ -186,7 +186,7 @@ def test_homes_tabs_and_more(runtime) -> None:
                 "Correlaties",
                 "SQL",
                 "Methodes",
-                "Trainingen",
+                "Workouts",
                 "Artikelen",
                 "Regels",
                 "Bronnen",

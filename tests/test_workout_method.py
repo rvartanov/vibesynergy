@@ -80,6 +80,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.RUN_POWER,  # the running power zones (#327)
         workout_method.GROUP_TRAINING,  # the easy words of a group training (#447)
         workout_method.SWIM_DRILLS,  # the swim technique drill rotation (#155)
+        workout_method.PROFILES,  # the fields a step of each sport can have (#443)
     }
     assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []

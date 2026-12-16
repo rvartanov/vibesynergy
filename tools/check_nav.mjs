@@ -15,10 +15,11 @@ assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health",
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan", "Progress"]); // Week went (#424)
-assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
+assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Workouts", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Log"]);
-for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
+// Training has a sixth tab, Workouts (#443, the maintainer's decision of 16-12-2026).
+for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= (home.id === "training" ? 6 : 5), home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
 // Every tab id is unique: a hidden-page preference names one.
 const ids = [...HOMES, INSIGHT, KNOWLEDGE].flatMap((h) => h.tabs.map((x) => x.id));

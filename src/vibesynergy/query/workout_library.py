@@ -355,7 +355,14 @@ _ICU_TYPE = {
     "strength": "WeightTraining",
     "mobility": "Yoga",
     "core": "WeightTraining",  # core and stability (#250)
+    "pilates": "Pilates",
+    "yoga": "Yoga",
 }
+
+
+def icu_type(sport: str) -> str:
+    """intervals.icu's activity type of a sport; a sport it has no type for is a Workout."""
+    return _ICU_TYPE.get(sport, "Workout")
 
 
 def _method(method: Method | None) -> Method:

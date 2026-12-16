@@ -817,6 +817,20 @@ input.garmin-mark {
 .kb-row-title { font-weight: 600; overflow-wrap: anywhere; }
 .kb-row-body { padding: 0 0 var(--space-2); }
 .kb-mark { display: inline-flex; align-items: center; color: var(--ink-2); }
+/* Training → Workouts (#443): a workout as steps and repeat blocks, indented; a field the sport
+   does not have is greyed (and said in words). Phone first: parts wrap, nothing runs sideways. */
+.wk-group h2 { display: flex; align-items: center; gap: var(--space-2); }
+.wk-own { display: inline-flex; margin-left: var(--space-2); color: var(--ink-2); vertical-align: middle; }
+.wk-steps { margin: var(--space-2) 0; padding-left: 0; list-style: none; }
+.wk-steps .wk-steps { margin: var(--space-1) 0 var(--space-1) var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--subtle); }
+.wk-step { padding: var(--space-1) 0; overflow-wrap: anywhere; }
+.wk-part + .wk-part::before, .wk-part + .wk-cue::before { content: " · "; color: var(--ink-2); }
+.wk-kind { font-weight: 600; }
+.wk-part.is-off { color: var(--ink-2); font-style: italic; text-decoration: underline dotted; }
+.wk-cue { color: var(--ink-2); }
+.wk-times { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; }
+.wk-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.item-link { margin-left: var(--space-2); }
 .kb-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
 .kb-details dt { color: var(--ink-2); }
 .kb-details dd { margin: 0; overflow-wrap: anywhere; }

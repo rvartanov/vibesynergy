@@ -140,6 +140,26 @@ GROUP_TRAINING_FIELDS = {
 # drills of each focus, the equipment, the words of the intro). A value the article lacks or
 # holds in the wrong form comes from the seed, and ``fallback["swim_drills"]`` names it.
 SWIM_DRILLS = "swim_drills"
+# The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
+# ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
+# them to check a workout's steps and to grey a field that does not fit; the values and
+# targets themselves stay in the templates. A sport the article lacks or gets wrong comes
+# from the seed.
+PROFILES = "profiles"
+PROFILE_FIELDS = (
+    "time",
+    "distance",
+    "reps",
+    "lap",
+    "pace",
+    "heart_rate",
+    "power",
+    "cadence",
+    "stroke",
+    "rest",
+    "exercise",
+    "weight",
+)
 SETTING_TABLES = (
     MOBILITY,
     CORE,
@@ -149,6 +169,7 @@ SETTING_TABLES = (
     RUN_POWER,
     GROUP_TRAINING,
     SWIM_DRILLS,
+    PROFILES,
 )
 
 
@@ -665,6 +686,33 @@ def _group_training_settings(mine: Any, seed: Any, problems: list[str]) -> dict[
     return out or None
 
 
+def _profiles_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
+    """The [profiles] tables (#443): per sport the article's field list, a sport it lacks or
+    gets wrong from the seed's. ``{sport: {"fields": [...]}}``."""
+    given = mine if isinstance(mine, dict) else {}
+    if mine is not None and not isinstance(mine, dict):
+        problems.append(f"{PROFILES} is not a table")
+    base = seed if isinstance(seed, dict) else {}
+
+    def fields_of(entry: Any) -> list[str] | None:
+        found = entry.get("fields") if isinstance(entry, dict) else None
+        if not isinstance(found, list) or not found:
+            return None
+        if not all(isinstance(f, str) and f in PROFILE_FIELDS for f in found):
+            return None
+        return list(dict.fromkeys(found))
+
+    out: dict[str, Any] = {}
+    for sport in dict.fromkeys([*base, *given]):
+        mine_fields = fields_of(given.get(sport)) if sport in given else None
+        if sport in given and mine_fields is None:
+            problems.append(f"{PROFILES}.{sport} has the wrong form")
+        chosen = mine_fields or fields_of(base.get(sport))
+        if chosen:
+            out[sport] = {"fields": chosen}
+    return out or None
+
+
 def _swim_text_with(token: str):
     def check(value: Any) -> bool:
         return _text(value) and all(token in value[lang] for lang in LANGS)
@@ -884,6 +932,10 @@ def merge_all(
             settings[SWIM_DRILLS] = found
         if swim_fallback:
             fallbacks[SWIM_DRILLS] = swim_fallback
+    if PROFILES in seed:
+        found = _profiles_settings(data.get(PROFILES), seed[PROFILES], problems)
+        if found is not None:
+            settings[PROFILES] = found
     if FIXED_KINDS in seed:
         found = _fixed_kinds_settings(data.get(FIXED_KINDS), problems, missing)
         if found is not None:
@@ -1072,6 +1124,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "garmin_swim": method.settings.get(GARMIN_SWIM),
         "group_training": method.settings.get(GROUP_TRAINING),
         "swim_drills": method.settings.get(SWIM_DRILLS),
+        "profiles": method.settings.get(PROFILES),
         "fixed_kinds": method.settings.get(FIXED_KINDS),
         "fixed_templates": method.settings.get(FIXED_TEMPLATES),
         "templates": {

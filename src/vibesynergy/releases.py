@@ -1783,6 +1783,20 @@ ITEMS: tuple[Item, ...] = (
         'and check-ins; the workouts are behind "Show workouts", and searching is under '
         "More → Search.",
     ),
+    Item(
+        "443-workouts",
+        "you",
+        "Training has a new tab, Workouts: every ready workout per sport with how long it "
+        "takes, and your own with a small icon. Open one to see its steps and repeat blocks, "
+        "copy it into your own, or use it on a date.",
+    ),
+    Item(
+        "443-own-workouts",
+        "ai",
+        "vibesynergy_workout_library also lists the athlete's own workouts (own:<slug>, "
+        "private knowledge-base articles of topic custom-workout) and the sport profiles of "
+        "the workout method.",
+    ),
 )
 
 VERSION = RELEASES[0].version

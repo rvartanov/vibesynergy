@@ -113,7 +113,7 @@ def test_knowledge_base_section(runtime) -> None:
             )
             assert tabs == [
                 "Methodes",
-                "Trainingen",
+                "Workouts",
                 "Artikelen",
                 "Regels",
                 "Bronnen",
@@ -222,7 +222,7 @@ def test_more_menu_group(runtime) -> None:
         group.locator("summary").click()
         assert group.locator("a").all_inner_texts() == [
             "Methodes",
-            "Trainingen",
+            "Workouts",
             "Artikelen",
             "Regels",
             "Bronnen",

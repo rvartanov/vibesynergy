@@ -192,7 +192,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
+  Performance, Zones & thresholds, Workouts and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
@@ -1236,6 +1236,22 @@ Details: [SOURCES.md](SOURCES.md).
   `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
   into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
   Data (compared side by side) and a multisport's open parts are the listed exceptions.
+- **Workouts** (#443): the workout library as a tab of Training. The ready workouts of the
+  workout method and your own, per sport, each a closed row with its name, what it is for and
+  how long it takes; your own carry a quiet icon with the name "Your own workout". Open one
+  to see its steps and repeat blocks as an indented list (`4 times`: the work and the
+  recovery inside it), with the exercises of a strength, core or mobility session. **Use on a
+  date** opens the item sheet with this workout chosen; **Copy** makes a ready workout (or
+  one of your own) into a new workout of your own, logged with an Undo. An own workout is a
+  private knowledge-base article (topic `custom-workout`; steps in the workout model's text
+  form), so it has versions and a change log, an update never overwrites it, and your AI
+  coach can write one with `vibesynergy_kb_upsert`. The sport profiles of the workout method
+  (`[profiles.<sport>]`: which fields a step has: run pace, heart rate and cadence; ride
+  power, heart rate and cadence; swim distance, stroke and rest; strength, pilates, yoga and
+  mobility exercise, reps, weight or time) are read by the page: a field that does not fit
+  the sport is greyed with its reason; nothing is blocked. The item sheet's "Pick from the
+  library" lists the same workouts, own ones included, and links here. Phase 1 is read-only;
+  editing, building from parts and asking the AI coach follow.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
@@ -1335,7 +1351,9 @@ Details: [SOURCES.md](SOURCES.md).
 
 A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; you browse it.
 
-- **Tabs**: Methods, Workouts, Articles, Rules, Sources and Changes, one row, with a search
+- **Tabs**: Methods, Workouts, Articles, Rules, Sources and Changes, one row (the Workouts tab
+  keeps the workout method and the exercise library and links to Training → Workouts, where
+  the ready workouts and your own are), with a search
   field above it over the whole knowledge base (articles, rules and sources in use). Each
   tab is a list of closed rows with a one-line "used for"; quiet icons mark your own
   (custom) articles and articles that have notes.

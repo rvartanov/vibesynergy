@@ -9,7 +9,8 @@ articles.
 An article belongs to one section. The AI coach's own instructions (routine prompts,
 profiles, the coach loop) are the ``coach`` section: the portal shows them under Coach, not
 here. A custom article's section is stored in its topic (``custom-method``,
-``custom-exercise``, ``custom-article``); a private article that supplements a shipped one
+``custom-exercise``, ``custom-article``, ``custom-workout`` for the own workouts of Training →
+Workouts); a private article that supplements a shipped one
 sits in that one's section.
 """
 
@@ -38,7 +39,13 @@ CUSTOM_TOPICS = {
     WORKOUTS: "custom-exercise",
     ARTICLES: "custom-article",
 }
-_CUSTOM_SECTION = {topic: section for section, topic in CUSTOM_TOPICS.items()}
+# An own workout (#443) is a private article of the Workouts section that Training → Workouts
+# lists; the Knowledge base's Workouts tab keeps the method and the exercises.
+OWN_WORKOUT_TOPIC = "custom-workout"
+_CUSTOM_SECTION = {
+    **{topic: section for section, topic in CUSTOM_TOPICS.items()},
+    OWN_WORKOUT_TOPIC: WORKOUTS,
+}
 WORKOUT_TOPICS = frozenset({"workout-method", "exercises"})
 METHOD_TOPICS = frozenset({"plan-methods", "season-method"})
 TITLE_MAX = 200
@@ -136,7 +143,7 @@ def listing(engine: Engine, tab: str, *, archived: bool = False) -> dict[str, An
     items = []
     away = 0
     for row in by_slug.values():
-        if _section(row, by_slug) != tab:
+        if _section(row, by_slug) != tab or row["topic"] == OWN_WORKOUT_TOPIC:
             continue
         if knowledge.in_use(row["status"]) != archived:
             items.append(_item(row, tab, live_notes, rules, sources))
