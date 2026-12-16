@@ -52,6 +52,8 @@ def week_progress(
 ) -> dict[str, Any]:
     """The week starting ``monday`` against the plan. ``plan`` is a ``plan.plan`` result
     that covers this week (and, for the next-week line, the week after)."""
+    from vibesynergy.query import plan_model
+
     monday = monday - timedelta(days=monday.weekday())
     sunday = monday + timedelta(days=6)
     if plan is None:
@@ -106,7 +108,8 @@ def week_progress(
     this_week = weeks.get(lo)
     targets = {t["family"]: t for t in (this_week or {}).get("targets") or []}
     sports = _sports(sessions, activities, used, containers, targets, today > sunday)
-    overall = _judge(engine, sports)
+    model = plan_model.summary(engine, counts=False)  # read once for the season and the judge
+    overall = _judge(engine, sports, model)
     counts = {
         status: sum(1 for s in sessions if s["status"] == status)
         for status in (
@@ -121,7 +124,7 @@ def week_progress(
         )
     }
     nxt = weeks.get((monday + timedelta(days=7)).isoformat())
-    season = _season(engine, sunday)
+    season = _season(model, sunday)
     return {
         "start": lo,
         "end": hi,
@@ -147,11 +150,9 @@ def week_progress(
     }
 
 
-def _season(engine: Engine, day: date) -> dict[str, Any] | None:
-    """The season: VibeSynergy's plan that runs on ``day`` (not intervals.icu's SEASON_START)."""
-    from vibesynergy.query import plan_model
-
-    found = plan_model.summary(engine)
+def _season(found: dict[str, Any] | None, day: date) -> dict[str, Any] | None:
+    """The season: VibeSynergy's plan (``found``, its row) that runs on ``day`` (not
+    intervals.icu's SEASON_START)."""
     if not found or not found.get("start") or found["start"] > day.isoformat():
         return None
     if found.get("end") and found["end"] < (day - timedelta(days=6)).isoformat():
@@ -471,13 +472,15 @@ def _sports(
     return out
 
 
-def _judge(engine: Engine, sports: list[dict[str, Any]]) -> dict[str, Any]:
+def _judge(
+    engine: Engine, sports: list[dict[str, Any]], model: dict[str, Any] | None
+) -> dict[str, Any]:
     """Each sport's ``state`` against the plan so far, with the KB's threshold for that
     sport and the plan's method (``week_on_track``); returns the whole week's."""
-    from vibesynergy.query import plan_model, week_on_track
+    from vibesynergy.query import week_on_track
 
     kb = week_on_track.load(engine)
-    method = (plan_model.summary(engine) or {}).get("method")
+    method = (model or {}).get("method")
     for sport in sports:
         rule = week_on_track.threshold(kb, sport["family"], method)
         sport.update(week_on_track.judge(sport["done_s"], sport["expected_s"], rule))
