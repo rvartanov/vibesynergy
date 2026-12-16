@@ -180,6 +180,13 @@ class RoleRequest(BaseModel):
     role: str
 
 
+class MediaRightRequest(BaseModel):
+    client_id: str = Field(min_length=1, max_length=200)
+    scope: str
+    on: bool
+    passphrase: str = ""
+
+
 class ChatApplyRequest(BaseModel):
     client_id: str = Field(min_length=1, max_length=200)
     on: bool
@@ -1208,12 +1215,18 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.query import chat_approval
 
         chat = chat_approval.all_enabled(rt.engine)
+        from vibesynergy.query import media_rights
+
         for row in rows:
             row["role"] = roles.role_of(rt.engine, row["client_id"], found)
             row["chat_apply"] = row["client_id"] in chat
+            # Photo and video rights (#624): granted now, and offered at the next approval.
+            row["media"] = media_rights.media_of(row["scopes"])
+            row["media_offered"] = media_rights.media_of(row["offered"])
         for row in tokens:
             row["role"] = roles.role_of(rt.engine, f"pat:{row['id']}", found)
             row["chat_apply"] = f"pat:{row['id']}" in chat
+            row["media"] = media_rights.media_of(row["scopes"])
         store = SecretStore(settings.secrets_dir, "mcp")
         return {
             "clients": rows,
@@ -1283,6 +1296,37 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             raise ValueError("No app or token with that id.")
         chat_approval.set_enabled(rt.engine, request.client_id, request.on)
         return {"data": _mcp_payload()}
+
+    @router.post("/mcp/media_rights")
+    def set_media_right(request: MediaRightRequest, http: Request) -> dict[str, Any]:
+        """Switch one photo and video right of one connection (#624): ``media.read``,
+        ``media.write`` or ``media.delete``. Taking a right away works at once, also for
+        tokens already issued. Giving one needs the same confirmation as a new token; for an
+        app it only lets the app ask for it at its next approval (no live token widens).
+        The scope change is in the audit log, with the connection."""
+        from vibesynergy.query import media_rights
+
+        if request.scope not in media_rights.MEDIA_SCOPES:
+            raise ValueError("Unknown photo and video right.")
+        if request.on:
+            confirm_access(request.passphrase, "media_right", http)
+        change = {"add": [request.scope]} if request.on else {"remove": [request.scope]}
+        if request.client_id.startswith("pat:"):
+            tokens = {row["id"]: row for row in mcp_oauth.list_personal_access_tokens(rt.engine)}
+            token = tokens.get(request.client_id.removeprefix("pat:"))
+            if token is None or token["revoked"]:
+                raise ValueError("No active token with that id.")
+            mcp_oauth.update_personal_access_token_scopes(rt.engine, token["name"], **change)
+        else:
+            mcp_oauth.update_oauth_client_scopes(rt.engine, request.client_id, **change)
+        return {"data": _mcp_payload()}
+
+    @router.get("/mcp/media_activity")
+    def media_activity(client_id: str, limit: int = 40) -> dict[str, Any]:
+        """What one connection did with photos and videos, and when its rights changed."""
+        from vibesynergy.query import media_rights
+
+        return {"data": {"events": media_rights.activity(rt.engine, client_id, limit=limit)}}
 
     @router.get("/mcp/pats")
     def list_pats() -> dict[str, Any]:

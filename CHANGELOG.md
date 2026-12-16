@@ -125,6 +125,7 @@ The short "What changed" the portal shows after an update is in
 - The plan builder audit (#290) also checks what an AI coach works with: the plan checks run on every stored season without a check stopping, and the replan tool (preview, apply from a day, undo, apply again) writes nothing in its preview, changes nothing before its day, restores the plan on undo and is idempotent.
 - Garmin naps are kept as measurements (`sleep.nap_duration`, `sleep.nap_count`), apart from the night's sleep; Garmin's running economy, cycling ability and stamina curve are archived once a day for later mapping (#125).
 - With your own AI agent handling the chat, the small forms of the chat functions (today's advice, change a planned session, activity feedback, week review, threshold, diary note, race) now work too: the form is stored with your message, the `coach.due` for the chat names the function, and the agent reads its goal, instructions, your answers and context with the new `vibesynergy_chat_function` before answering with `vibesynergy_chat_reply` (part of #382, #643). The plan form still stays with the AI coach in VibeSynergy.
+- Photos and videos over MCP: a new `media.delete` permission (off for every app and token until you add it) lets an app hide a photo or video, nothing is erased; `media.write` now also changes captions and visibility and shows hidden items again. Settings → Sharing → Photos and videos shows, per app and token, which of the three rights it has, lets you take one away at once, and lists what it did (#624).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

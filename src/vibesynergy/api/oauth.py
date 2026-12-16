@@ -1105,6 +1105,11 @@ def list_clients(engine: Engine) -> list[dict[str, Any]]:
             "approved": r.approved_at,
             "revoked": r.revoked_at,
             "last_used": r.last_used_at,
+            # What the owner granted at the latest approval, and what the app may ask for.
+            "scopes": expand_scopes(r.granted_scopes or []),
+            "offered": expand_scopes(
+                ((r.info or {}).get("scope") or " ".join(DEFAULT_SCOPES)).split()
+            ),
         }
         for r in rows
     ]
@@ -1255,6 +1260,7 @@ def update_personal_access_token_scopes(
                 at=now,
                 actor="oauth",
                 action="oauth.pat.scopes",
+                client_id=f"pat:{row.id}",
                 detail={"name": row.name, "id": row.id, "before": current, "after": updated},
             )
         )

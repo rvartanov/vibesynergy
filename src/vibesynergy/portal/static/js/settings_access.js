@@ -15,7 +15,8 @@ const SCOPE_LABELS = [
   N("Publish stats to Strava or Garmin"),
   N("Run read-only database queries"),
   N("See the photos and videos of my activities"),
-  N("Add photos and videos to my activities"),
+  N("Add and edit photos and videos of my activities"),
+  N("Hide photos and videos of my activities"),
 ];
 
 // The role of a connection among the AI coaches (#118). The server sends the ids.
@@ -31,6 +32,78 @@ function roleSelect(access, clientId, role, name, only) {
     .map((item) => `<option value="${esc(item.id)}"${item.id === role ? " selected" : ""}>${esc(t(ROLE_LABELS[item.id] || item.label))}</option>`)
     .join("");
   return `<select class="btn" data-role-client="${esc(clientId)}" aria-label="${esc(t("Role of {app}", { app: name }))}" aria-describedby="role-explain-${esc(role)}">${options}</select>`;
+}
+
+// Photos and videos (#624): three rights per connection, each its own switch.
+const MEDIA_RIGHTS = [
+  { id: "media.read", label: N("Look") },
+  { id: "media.write", label: N("Add and edit") },
+  { id: "media.delete", label: N("Hide") },
+];
+const MEDIA_EVENTS = {
+  vibesynergy_media_list: N("looked at the photos and videos of an activity"),
+  vibesynergy_media_show: N("looked at a photo or video"),
+  vibesynergy_media_download_link: N("asked to download a photo or video"),
+  vibesynergy_media_upload_start: N("started adding a photo or video"),
+  vibesynergy_media_upload_finish: N("finished adding a photo or video"),
+  vibesynergy_media_update: N("changed a caption or who sees a photo or video"),
+  vibesynergy_media_restore: N("showed a hidden photo or video again"),
+  vibesynergy_media_delete: N("hid a photo or video"),
+  "media.link.issued": N("got a download address"),
+  "media.link.used": N("downloaded a photo or video"),
+  "media.link.refused": N("was refused a download"),
+  "media.upload.issued": N("got an upload address"),
+  "media.upload.used": N("started sending a file"),
+  "media.upload.finished": N("finished sending a file"),
+  "media.upload.refused": N("was refused an upload"),
+};
+
+function mediaRows(access) {
+  const apps = (access.clients || []).filter((c) => !c.revoked && c.approved).map((c) => ({
+    id: c.client_id,
+    name: c.display_name || c.name || c.client_id,
+    media: c.media || [],
+    offered: c.media_offered || [],
+    app: true,
+  }));
+  const tokens = (access.tokens || []).filter((row) => !tokenEnded(row)).map((row) => ({
+    id: `pat:${row.id}`,
+    name: row.display_name || row.name,
+    media: row.media || [],
+    offered: [],
+    app: false,
+  }));
+  return [...apps, ...tokens];
+}
+
+function mediaSwitch(row, right) {
+  const on = row.media.includes(right.id);
+  const asks = !on && row.offered.includes(right.id);
+  const name = `${t(right.label)}: ${row.name}`;
+  return `<label class="check media-right"><input type="checkbox" data-media-right="${esc(right.id)}" data-media-client="${esc(row.id)}"${on ? " checked" : ""} aria-label="${esc(name)}"> ${esc(t(right.label))}${asks ? ` <span class="sub">${esc(t("may ask for it"))}</span>` : ""}</label>`;
+}
+
+export function mediaRightsHtml(access) {
+  const all = mediaRows(access);
+  const withRights = all.filter((row) => row.media.length || row.offered.length);
+  const without = all.filter((row) => !withRights.includes(row));
+  const line = (row) => `<li data-media-row="${esc(row.id)}">
+      <div class="media-row-head"><strong>${esc(row.name)}</strong></div>
+      <div class="media-switches">${MEDIA_RIGHTS.map((right) => mediaSwitch(row, right)).join("")}</div>
+      <details data-media-log="${esc(row.id)}"><summary>${esc(t("Details"))}</summary><div class="sub" data-media-events>${esc(t("Loading…"))}</div></details>
+    </li>`;
+  const secret = access.confirm && access.confirm !== "none"
+    ? `<p><label>${esc(t(access.confirm === "password" ? "Your password" : "Your coach passphrase"))} <input class="btn" type="password" name="media_passphrase" autocomplete="current-password" aria-describedby="media-secret-hint"></label></p>
+       <p class="sub" id="media-secret-hint">${esc(t("Needed to give a right. Taking one away needs nothing."))}</p>`
+    : "";
+  return `<section class="card" data-media-rights>
+      <h2>${t("Photos and videos")}</h2>
+      <p class="sub">${t("Each app and token gets only the rights you switch on. Taking a right away works at once.")}</p>
+      ${secret}
+      <ul class="media-rights-list">${withRights.length ? withRights.map(line).join("") : `<li class="empty">${esc(t("No app or token may use your photos and videos."))}</li>`}</ul>
+      ${without.length ? `<details><summary>${esc(t("Other apps and tokens"))}</summary><ul class="media-rights-list">${without.map(line).join("")}</ul></details>` : ""}
+      <p class="sub" data-media-status role="status"></p>
+    </section>`;
 }
 
 function lastUsed(when) {
@@ -190,7 +263,8 @@ export function coachAppsHtml(access) {
       </form>
       <div data-revealed></div>
       <div class="table-wrap"><table><thead><tr><th>${t("Token")}</th><th>${t("Role")}</th><th>${t("Permissions")}</th><th>${t("Expires")}</th><th>${t("Last used")}</th><th>${t("Action")}</th></tr></thead><tbody>${tokenRows}</tbody></table></div>
-    </section>`;
+    </section>
+    ${mediaRightsHtml(access)}`;
 }
 
 export function logHtml() {
@@ -286,6 +360,7 @@ export function bindCoachApps(view, ctx, draw) {
       }
     });
   });
+  bindMediaRights(view, refresh);
   view.querySelectorAll("[data-chat-apply]").forEach((box) => {
     box.addEventListener("change", async () => {
       try {
@@ -313,6 +388,65 @@ export function bindCoachApps(view, ctx, draw) {
     });
   });
   loadActivity(view, accessClientId(ctx), stale);
+}
+
+function bindMediaRights(view, refresh) {
+  const card = view.querySelector("[data-media-rights]");
+  if (!card) return;
+  const status = card.querySelector("[data-media-status]");
+  card.querySelectorAll("[data-media-right]").forEach((box) => {
+    box.addEventListener("change", async () => {
+      const secret = card.querySelector("[name=media_passphrase]");
+      secret?.removeAttribute("aria-invalid");
+      const on = box.checked;
+      try {
+        const reply = await post("mcp/media_rights", {
+          client_id: box.dataset.mediaClient,
+          scope: box.dataset.mediaRight,
+          on,
+          passphrase: secret ? secret.value : "",
+        });
+        if (secret) secret.value = "";
+        refresh(reply, on ? t("Right given.") : t("Right taken away."));
+      } catch (error) {
+        box.checked = !on;
+        if (status) status.textContent = t(error.message);
+        if (secret && /passphrase|password|attempts/i.test(error.message)) {
+          secret.setAttribute("aria-invalid", "true");
+          secret.focus();
+        }
+      }
+    });
+  });
+  card.querySelectorAll("[data-media-log]").forEach((details) => {
+    details.addEventListener("toggle", async () => {
+      if (!details.open || details.dataset.loaded) return;
+      details.dataset.loaded = "1";
+      const slot = details.querySelector("[data-media-events]");
+      try {
+        const reply = await get("mcp/media_activity", { client_id: details.dataset.mediaLog });
+        const events = reply.data.events || [];
+        slot.innerHTML = events.length
+          ? `<ul class="activity-log">${events.map((event) => `<li>${esc(userDateTime(event.at))} · ${esc(mediaEventText(event))}</li>`).join("")}</ul>`
+          : esc(t("Nothing yet."));
+      } catch (error) {
+        slot.textContent = t(error.message);
+      }
+    });
+  });
+}
+
+function mediaEventText(event) {
+  if (event.granted || event.withdrawn) {
+    const names = (list) => (list || []).map((id) => t(MEDIA_RIGHTS.find((r) => r.id === id)?.label || id)).join(", ");
+    return [
+      event.granted?.length ? t("right given: {rights}", { rights: names(event.granted) }) : "",
+      event.withdrawn?.length ? t("right taken away: {rights}", { rights: names(event.withdrawn) }) : "",
+    ].filter(Boolean).join("; ");
+  }
+  const text = t(MEDIA_EVENTS[event.action] || N("used a photo or video tool"));
+  const refused = /^(error|denied|refused|crash)/.test(event.outcome || "") || event.action.endsWith(".refused");
+  return refused ? `${text} (${t("refused")})` : text;
 }
 
 // The log card after a change elsewhere on the page (a revoked share link).
