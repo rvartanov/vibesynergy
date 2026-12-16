@@ -991,6 +991,10 @@ def serve(
 
         _lanes.register("portal", portal_thread)
         threads.append(portal_thread)
+        if rt.portal_warm_up is not None:
+            # The first dashboard request of a process is the slow one (#594): make it here,
+            # in the background, so a visit right after a start is not.
+            threads.append(threading.Thread(target=rt.portal_warm_up, name="portal-warm-up"))
         console.print(f"Portal on http://127.0.0.1:{portal_port(rt.settings)}")
     for thread in threads:
         thread.daemon = True
