@@ -272,7 +272,7 @@ def projection(
 
     rate = load_per_hour(engine, rows, today)
     used_rate = rate or DEFAULT_LOAD_PER_HOUR
-    inputs = training.ThresholdTimeline(engine, athlete).on(today)
+    inputs = training.threshold_timeline(engine, athlete).on(today)
     rates = family_rates(engine, today, athlete, parquet=parquet)
     plan = plan_q.plan(engine, Window(today, horizon), today, include_sync_status=False)
     # VibeSynergy's plan holds each session's steps; a Garmin-only workout (before the plan

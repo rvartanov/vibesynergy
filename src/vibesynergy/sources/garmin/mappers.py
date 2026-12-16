@@ -149,6 +149,7 @@ def build(timezone: str) -> dict[str, Mapper]:
         "max_metrics": map_max_metrics,
         "fitness_age": map_fitness_age,
         "hydration": map_hydration,
+        "naps": map_naps,
         "body_composition": map_body_composition,
         "blood_pressure": map_blood_pressure,
         "race_predictions": map_race_predictions,
@@ -490,6 +491,24 @@ def map_fitness_age(raw: RawRecord) -> Iterable[Record]:
     value = num((raw.json() or {}).get("fitnessAge"))
     if value is not None:
         yield DailyMetric(_day(raw), "fitness.fitness_age", value, "years")
+
+
+def map_naps(raw: RawRecord) -> Iterable[Record]:
+    """The day's naps, as total time and number. Garmin files a nap under the day it ended
+    in the profile's time zone, which is the day this item is keyed by."""
+    day = _day(raw)
+    naps = [
+        n
+        for n in _as_list(raw.json())
+        if (seconds := num(n.get("napTimeSec"))) is not None
+        and seconds > 0
+        and str(n.get("calendarDate") or day.isoformat())[:10] == day.isoformat()
+    ]
+    if naps:
+        yield DailyMetric(
+            day, "sleep.nap_duration", sum(num(n["napTimeSec"]) or 0 for n in naps), "s"
+        )
+        yield DailyMetric(day, "sleep.nap_count", float(len(naps)), "count")
 
 
 def map_hydration(raw: RawRecord) -> Iterable[Record]:

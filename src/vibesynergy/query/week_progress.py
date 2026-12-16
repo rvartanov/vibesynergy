@@ -171,7 +171,7 @@ def _planned_loads(engine: Engine, sessions: list[dict], today: date) -> dict[st
         return {}
     days = [date.fromisoformat(str(s["date"])[:10]) for s in wanted]
     try:
-        inputs = training.ThresholdTimeline(engine).on(today)
+        inputs = training.threshold_timeline(engine).on(today)
         steps_of = plan_model.session_steps(engine, own, min(days), max(days))
     except Exception:  # the week still answers without loads
         return {}

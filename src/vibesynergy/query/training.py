@@ -280,6 +280,16 @@ class ThresholdTimeline:
         return self._cache[day]
 
 
+def threshold_timeline(engine: Engine, athlete: dict[str, Any] | None = None) -> ThresholdTimeline:
+    """The threshold timeline, built once per portal request (#594); a new one elsewhere."""
+    from vibesynergy.query import request_memo
+
+    return request_memo.once(
+        ("training.timeline", id(engine), repr(sorted((athlete or {}).items(), key=str))),
+        lambda: ThresholdTimeline(engine, athlete),
+    )
+
+
 def activity_loads(
     engine: Engine,
     window: Window,
@@ -319,7 +329,7 @@ def _loads_with_kind(
     from vibesynergy.query import plan as plan_q
     from vibesynergy.store.schema import activity_load
 
-    timeline = ThresholdTimeline(engine, athlete)
+    timeline = threshold_timeline(engine, athlete)
     t = activity_unified
     where: list[Any] = [t.c.local_date.between(window.start, window.end)]
     if sport:
