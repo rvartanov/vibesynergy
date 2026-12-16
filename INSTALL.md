@@ -321,6 +321,16 @@ update backup) use the SQLite backup API. They contain neither the key nor the e
 documents. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
 Exclude both `keys/` and the credential source from that backup.
 
+**Running the CLI by hand.** Only the service units get the credential. A plain
+`vibesynergy` call in a shell fails with "no key at ..." and a hint about this. Run the command
+inside a transient unit that loads the same credential, as in the verification above, for example
+`systemd-run --user -P --wait -p "LoadCredential=vibesynergy-secrets-key:$dest" "$HOME/.local/bin/vibesynergy" <command>`,
+or keep that line in a small wrapper script.
+
+CI restores a backup of a synthetic database into a fresh directory on every run
+(`tests/test_backup_restore.py`) and checks integrity, schema and row counts. That does not replace
+the restore test below, which also covers your own key copy.
+
 Test a restore quarterly and after changing the backup setup. Restore the database and
 `secrets/` into scratch data and config directories. Restore the original key from its separate
 recovery copy, as a credential or owner-only key file. Run `vibesynergy secrets key-source --verify`
