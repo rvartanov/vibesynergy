@@ -3,7 +3,7 @@ Registered when cli/main.py imports it."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.markup import escape
@@ -130,6 +130,10 @@ def secrets_encrypt(
 @check_app.command("urls")
 def check_urls(
     dns: Annotated[bool, typer.Option(help="Also check that the public name resolves.")] = True,
+    remote: Annotated[
+        bool,
+        typer.Option(help="Also ask Strava and Withings where they notify (read-only)."),
+    ] = False,
     config: ConfigOpt = None,
 ) -> None:
     """Print every public address this install gives out and warn when they disagree.
@@ -147,11 +151,51 @@ def check_urls(
         warning = reachability_warning(settings.public_url)
         if warning:
             warnings.append(warning)
+    if remote:
+        rt = _runtime(config)
+        warnings += public_address.stale_callbacks(settings, _remote_callbacks(rt))
     for line in warnings:
         console.print(f"[yellow]warning:[/] {escape(line)}")
     if warnings:
         raise typer.Exit(1)
     console.print(escape("All public addresses follow [server] public_url."), style="green")
+
+
+def _remote_callbacks(rt: Any) -> dict[str, list[str]]:
+    """Callback URLs Strava and Withings hold for this app; a provider that is not set up or
+    does not answer is reported on screen and skipped."""
+    found: dict[str, list[str]] = {}
+    for name in ("strava", "withings"):
+        try:
+            src = rt.registry.get(name, require_enabled=False)
+            if name == "strava":
+                from vibesynergy.sources.strava import webhooks as strava_hooks
+
+                subs = strava_hooks.listing(src.client, src.ctx.secrets)
+                found["Strava webhook"] = [str(s.get("callback_url") or "") for s in subs]
+            else:
+                from vibesynergy.sources.withings import webhooks as withings_hooks
+
+                profiles = withings_hooks.listing(src.client)
+                found["Withings notifications"] = [
+                    str(p.get("callbackurl") or "") for p in profiles
+                ]
+        except Exception as exc:
+            console.print(escape(f"{name}: not checked ({_safe_reason(exc)})"))
+    return found
+
+
+def _safe_reason(exc: Exception) -> str:
+    """Why a provider was not checked, without anything secret: only our own error types
+    carry a message; a transport error can quote the request URL, which for Strava holds the
+    app's client secret, so it is named by its type alone."""
+    from vibesynergy.sources import oauth
+    from vibesynergy.sources.strava.client import StravaError
+    from vibesynergy.sources.withings.client import WithingsError
+
+    if isinstance(exc, (oauth.AuthError, StravaError, WithingsError)):
+        return f"{type(exc).__name__}: {exc}"
+    return type(exc).__name__
 
 
 @secrets_app.command("key-source")

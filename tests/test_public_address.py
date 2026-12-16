@@ -116,3 +116,61 @@ def test_settings_api_shows_and_dismisses_the_notice(runtime) -> None:
     assert notice["mcp_url"] == f"{NEW}/mcp"
     reply = client.post("/api/settings/address_notice/dismiss").json()
     assert reply["data"]["address_notice"] is None
+
+
+def test_stale_callbacks_flag_registrations_on_another_host(settings) -> None:
+    s = _with(settings, public_url=NEW)
+    found = {
+        "Strava webhook": [f"{OLD}/vibesynergy/strava/webhook/tok"],
+        "Withings notifications": [
+            f"{NEW}/vibesynergy/withings/notify/tok",
+            f"{OLD}/vibesynergy/withings/notify/tok",
+        ],
+    }
+    warnings = public_address.stale_callbacks(s, found)
+    assert len(warnings) == 2
+    assert all("old.example.test" in w and "new.example.test" in w for w in warnings)
+    assert public_address.stale_callbacks(s, {"Strava webhook": [], "Withings": [""]}) == []
+
+
+def test_check_urls_remote_reports_stale_registrations(env, monkeypatch) -> None:
+    from vibesynergy.cli import ops_cmds
+
+    env.write_text(env.read_text() + f'\n[server]\npublic_url = "{NEW}"\n')
+    assert CliRunner().invoke(app, ["init"]).exit_code == 0
+    monkeypatch.setattr(
+        ops_cmds,
+        "_remote_callbacks",
+        lambda rt: {"Strava webhook": [f"{OLD}/vibesynergy/strava/webhook/tok"]},
+    )
+    result = CliRunner().invoke(app, ["check", "urls", "--no-dns", "--remote"])
+    assert result.exit_code == 1
+    assert "Strava webhook still calls old.example.test" in result.output
+
+
+def test_check_urls_remote_prints_no_secret(env, monkeypatch) -> None:
+    """The callback token never reaches the screen, and a transport error that quotes the
+    request URL (with the app secret in its query) is named by type only."""
+    from vibesynergy.cli import ops_cmds
+    from vibesynergy.sources import oauth
+    from vibesynergy.sources.strava import webhooks as strava_hooks
+    from vibesynergy.sources.withings import webhooks as withings_hooks
+
+    env.write_text(env.read_text() + f'\n[server]\npublic_url = "{NEW}"\n')
+    assert CliRunner().invoke(app, ["init"]).exit_code == 0
+
+    def strava_fails(client, store):
+        raise OSError("no route for url: /push_subscriptions?client_secret=made-up-secret")
+
+    monkeypatch.setattr(strava_hooks, "listing", strava_fails)
+    monkeypatch.setattr(
+        withings_hooks,
+        "listing",
+        lambda client: [{"callbackurl": f"{OLD}/vibesynergy/withings/notify/made-up-token"}],
+    )
+    result = CliRunner().invoke(app, ["check", "urls", "--no-dns", "--remote"])
+    assert result.exit_code == 1
+    assert "strava: not checked (OSError)" in result.output
+    assert "Withings notifications still calls old.example.test" in result.output
+    assert "made-up-secret" not in result.output and "made-up-token" not in result.output
+    assert "no strava app" in ops_cmds._safe_reason(oauth.AuthError("no strava app configured"))

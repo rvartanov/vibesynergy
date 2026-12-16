@@ -349,7 +349,9 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
    file) and restart the service. If `canonical_url`, `[portal] hosts` or `passkey_rp_id`
    name the old host, change them too.
 3. Run `vibesynergy check urls`. It prints every address the install publishes and warns when
-   they disagree with `public_url`.
+   they disagree with `public_url`. With `--remote` it also asks Strava and Withings (read
+   only) where they send notifications and warns about each one that still calls another host;
+   run it again after step 5 to confirm none is left. It exits with 1 on any warning.
 4. Register the AI connector again with the new connector address (`vibesynergy mcp --url`,
    `<public_url>/mcp`):
    an OAuth client cannot follow a redirect to another issuer.
@@ -359,7 +361,20 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
    point at the old address (`vibesynergy webhooks unsubscribe withings` removes all of them).
 6. Passkeys belong to a host name; add a passkey on the new host (a passkey made on a parent
    domain named in `[portal] passkey_rp_id` keeps working).
-7. Settings → Sources shows a notice once after the address changed; dismiss it when done.
+7. Share links and the calendar feed keep their path and secret, so only the host changes:
+   links already handed out work through the redirect of step 1; give the new calendar feed
+   address (Settings → Publishing and sync) to the calendar apps that subscribe and drop
+   the old subscription once it works.
+8. Nothing to re-register for Garmin and intervals.icu: VibeSynergy calls them, they never
+   call it, and the plan copy on intervals.icu does not contain the address. The mail login
+   links and portal links follow `canonical_url` (or `public_url`) from the restart on.
+9. DNS and proxy: the new name resolves to the proxy, its certificate is valid, and it routes
+   `/vibesynergy*` to the API port. `check urls` warns when the name does not resolve
+   (`--no-dns` skips that).
+10. Verify from outside the network: the portal login page answers 200; `<public_url>/mcp`
+    answers 401 with a challenge naming the new host; `<public_url>/vibesynergy/.well-known/oauth-authorization-server`
+    has the issuer and every endpoint on the new host; the old name answers 308 to the new one.
+    Settings → Sources shows a notice once after the address changed; dismiss it when done.
 
 ## Problems
 
