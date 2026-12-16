@@ -808,3 +808,51 @@ def test_a_rate_limit_on_steps_stops_the_dataset(garmin) -> None:
     fake.get_activity_step_details = limited
     result = rt.sync.sync("garmin", ["activities"], Window(DAY, DAY))[0]
     assert result.error and result.stop_source
+
+
+_FITNESS_SNAPSHOTS = {
+    "running_economy": "get_running_economy",
+    "cycling_ability": "get_cycling_ability",
+    "stamina": "get_stamina_curve",
+}
+
+
+def test_fitness_model_snapshots_are_archived_daily_without_mapping(garmin) -> None:
+    from garminconnect import Garmin
+
+    from vibesynergy.sources.garmin.datasets import BY_NAME
+
+    rt, _ = garmin
+    for dataset, method in _FITNESS_SNAPSHOTS.items():
+        assert hasattr(Garmin, method)
+        spec = BY_NAME[dataset].spec
+        assert spec.default_enabled and spec.keep_history and spec.min_age_minutes == 24 * 60
+    assert BY_NAME["naps"].spec.min_age_minutes == 60  # a plain sync: once an hour
+    assert not set(_FITNESS_SNAPSHOTS) & set(rt.registry.get("garmin").mappers())
+    results = rt.sync.sync("garmin", list(_FITNESS_SNAPSHOTS), Window(DAY, DAY))
+    assert {r.dataset: r.error for r in results if r.error} == {}
+    stored = {
+        name: rt.raw.load(next(rt.raw.current_ids("garmin", name))).json()
+        for name in _FITNESS_SNAPSHOTS
+    }
+    assert stored["running_economy"]["placeholder"] == "get_running_economy"
+    assert set(stored["stamina"]) == {"running", "cycling"}
+    assert stored["stamina"]["cycling"]["args"] == ["None", "cycling"]
+
+
+def test_stamina_isolates_a_sport_without_a_curve(garmin) -> None:
+    from garminconnect import GarminConnectConnectionError
+
+    rt, fake = garmin
+
+    def curve(cdate, sport):
+        if sport == "cycling":
+            raise GarminConnectConnectionError("no cycling curve")
+        return {"sport": sport}
+
+    fake.get_stamina_curve = curve
+    results = rt.sync.sync("garmin", ["stamina"], Window(DAY, DAY))
+    assert not [r for r in results if r.error]
+    stored = rt.raw.load(next(rt.raw.current_ids("garmin", "stamina"))).json()
+    assert stored["running"] == {"sport": "running"}
+    assert "cycling" not in stored and "no cycling curve" in stored["errors"]["cycling"]

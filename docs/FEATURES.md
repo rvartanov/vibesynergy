@@ -88,10 +88,11 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Garmin Connect**: activities with streams and laps, the steps of a structured workout
   and the rounds of a HIIT class, daily health (sleep, HRV, resting heart rate, stress, Body
-  Battery, readiness with its morning factors, steps, intraday heart rate), Garmin's own
+  Battery, naps, readiness with its morning factors, steps, intraday heart rate), Garmin's own
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
-  and thresholds, the training calendar, gear. History from the API or from a Garmin
+  and thresholds, the training calendar, gear. Running economy, cycling ability and the
+  stamina curve are archived daily. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that

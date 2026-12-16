@@ -466,6 +466,20 @@ def test_every_invariant_has_an_id_a_severity_and_a_text() -> None:
         assert inv.id == ident and inv.severity in ("error", "warning") and inv.text.strip()
 
 
+def test_the_replan_tool_and_the_plan_checks_hold_on_a_stored_plan(audit) -> None:
+    """#290 re-audit: a season applied, then the plan checks on it and the replan tool (preview,
+    apply from a day, undo, apply again) keep the replan invariants."""
+    case = next(c for c in FAST if c.revise and c.weeks >= 6)
+    season, refused, error = plan_audit.build(audit, case)
+    assert season is not None, refused or error
+    with plan_audit.copy_of(audit) as other:
+        found = plan_invariants.check_revisions(other, case, season)
+    replan = {f.invariant for f in found if f.invariant.startswith(("replan.", "revise.checks"))}
+    assert replan == set()
+    for ident in ("revise.checks_run", "replan.runs", "replan.preview_dry", "replan.from_day"):
+        assert ident in plan_invariants.INVARIANTS
+
+
 def test_the_matrix_is_reproducible_and_covers_every_declared_option() -> None:
     """The fast set is the same on every run; every method has each sport and distance it
     declares, its edge cases, and every pair of option levels appears in some case."""

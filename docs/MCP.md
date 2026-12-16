@@ -1034,7 +1034,8 @@ daily.*      steps, floors, active_calories, total_calories, intensity_minutes.m
 hr.*         resting, min, max, avg (intraday: hr.sample)
 hrv.*        night_avg, status, baseline_low|high, weekly_avg (intraday: hrv.reading)
 sleep.*      score, duration, deep, light, rem, awake, efficiency, onset, wake, latency,
-             regularity, avg_hr, avg_hrv, avg_respiration, spo2_avg, restless_moments
+             regularity, avg_hr, avg_hrv, avg_respiration, spo2_avg, restless_moments,
+             nap_duration, nap_count (Garmin naps; not part of duration)
 recovery.*   readiness, readiness.morning, readiness.sleep|sleep_history|recovery_time|hrv|
              acute_load|stress_history (Garmin's readiness factors, %), recovery_time,
              body_battery.max|min|charged|drained, stress.avg|rest|high_minutes
