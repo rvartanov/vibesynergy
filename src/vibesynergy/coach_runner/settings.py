@@ -86,6 +86,9 @@ EVENT_TASKS = (
     "advice_gate",
     "reply",
 )
+# Who handles a task (#643): the built-in AI coach, the athlete's own agent over MCP, or both
+# (``coach_runner.handler``). Saved as ``tasks.<id>.handler``; none saved is the built-in coach.
+HANDLERS = ("builtin", "mcp", "both")
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0
@@ -481,6 +484,8 @@ def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
         out[task] = _own(mine, old)
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
+        if mine.get("handler") in HANDLERS:
+            out[task]["handler"] = mine["handler"]  # who handles it (#643); absent: builtin
     return out
 
 
@@ -583,6 +588,8 @@ def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
         }
         if task in EVENT_TASKS:
             spec["on"] = mine.get("on") is not False
+        if mine.get("handler") in HANDLERS:
+            spec["handler"] = mine["handler"]
         tasks[task] = spec
     out = {k: v for k, v in doc.items() if k != "levels"}
     out["tasks"] = tasks
@@ -749,6 +756,22 @@ def _checked_choice(rt, before: dict[str, Any], spec: dict[str, Any]) -> dict[st
     return {"provider": merged["provider"], "model": model, "reasoning": reasoning}
 
 
+def _checked_handler(rt, task: str, mine: dict[str, Any], value: Any) -> dict[str, Any]:
+    """A task's handler (#643). The agent choices need an MCP connection that was made once;
+    going back to the built-in coach is always allowed. The value is stored only when it is not
+    the default, so an untouched install keeps no key."""
+    from vibesynergy.coach_runner import handler
+
+    if value not in HANDLERS or task not in handler.CHOOSABLE:
+        raise RunnerSettingsError("Choose who handles this task.")
+    if value != handler.DEFAULT and value != mine.get("handler") and not handler.mcp_connected(rt):
+        raise RunnerSettingsError(handler.NOT_CONNECTED)
+    out = {k: v for k, v in mine.items() if k != "handler"}
+    if value != handler.DEFAULT:
+        out["handler"] = value
+    return out
+
+
 def _key_doc(provider: str) -> str:
     return KEY_DOC if provider == "anthropic" else f"{KEY_DOC}_{provider}"
 
@@ -834,7 +857,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
             raise RunnerSettingsError("Unknown setting.")
         current = _tasks(doc.get("tasks"), _models(doc.get("models"), legacy))
         for task, spec in value.items():
-            allowed = {"provider", "model", "reasoning"} | (
+            allowed = {"provider", "model", "reasoning", "handler"} | (
                 {"on"} if task in EVENT_TASKS else set()
             )
             if not isinstance(spec, dict) or set(spec) - allowed:
@@ -843,6 +866,8 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
                 raise RunnerSettingsError("Choose on or off.")
             own = {k: spec[k] for k in ("provider", "model", "reasoning") if k in spec}
             mine = current[task]
+            if "handler" in spec:
+                mine = _checked_handler(rt, task, mine, spec["handler"])
             if own:
                 mine = {**mine, **_checked_choice(rt, mine, own)}
             current[task] = mine

@@ -216,3 +216,57 @@ def test_old_addresses_open_the_page_on_their_row(settings_page):
     page.goto(f"{page.base}/#/coach")
     tabs = page.get_by_role("navigation", name="Coach").locator("a").all_inner_texts()
     assert tabs == ["Messages", "Conversations", "Memory", "Log"]
+
+
+def open_morning(page):
+    if row(page, "tasks").get_attribute("open") is None:
+        head(page, "tasks").click()
+    card = page.locator('details[data-task-card="morning"]')
+    card.wait_for()
+    if card.get_attribute("open") is None:
+        card.locator("> summary").click()
+    return card
+
+
+def test_who_handles_a_task_is_greyed_until_an_agent_is_connected_then_saves_with_undo(
+    settings_page,
+):
+    from test_task_handler import connect
+
+    page = settings_page
+    card = open_morning(page)
+    pick = card.get_by_label("Who handles it")
+    assert pick.input_value() == "builtin"
+    assert pick.locator("option[value=mcp]").is_disabled()
+    assert pick.locator("option[value=both]").is_disabled()
+    reason = card.locator("[data-handler-reason]")
+    assert "Connect your own AI agent over MCP first." in reason.inner_text()
+    assert reason.get_by_role("link", name="How to connect").get_attribute("href") == (
+        "#/settings/sharing"
+    )
+    assert "reason" in pick.get_attribute("aria-describedby")
+    layout_settled(page, 390)
+    assert clean(page) == []
+    # An MCP connection was made: the choices open and save at once.
+    connect(page.rt)
+    page.reload()
+    page.locator("[data-setup]").wait_for()
+    card = open_morning(page)
+    pick = card.get_by_label("Who handles it")
+    assert not pick.locator("option[value=mcp]").is_disabled()
+    assert card.locator("[data-handler-reason]").count() == 0
+    pick.select_option("mcp")
+    page.get_by_text("Saved.").first.wait_for()
+    assert runner_settings.load(page.rt).tasks["morning"]["handler"] == "mcp"
+    assert "Your own AI agent" in card.locator("> summary").inner_text()
+    layout_settled(page, 390)
+    assert clean(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+    page.get_by_role("button", name="Undo").first.click()
+    for _ in range(50):
+        if "handler" not in runner_settings.load(page.rt).tasks["morning"]:
+            break
+        page.wait_for_timeout(100)
+    assert "handler" not in runner_settings.load(page.rt).tasks["morning"]
+    assert pick.input_value() == "builtin"
+    assert not page.errors, page.errors

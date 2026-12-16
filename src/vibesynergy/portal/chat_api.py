@@ -28,6 +28,7 @@ main session.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -36,6 +37,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from vibesynergy.coach_runner import chat as chat_runner
+from vibesynergy.coach_runner import handler, runner, trigger_inbox
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import agent_events
 from vibesynergy.query import chat as chat_q
 from vibesynergy.runtime import Runtime
 
@@ -97,6 +102,9 @@ class SessionRef(BaseModel):
 CONFLICTS = ("set_aside", "elsewhere")
 
 
+log = logging.getLogger(__name__)
+
+
 def _error(
     message: str,
     status: int = 400,
@@ -137,6 +145,55 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     NO_SESSION = ("There is no such conversation.", 404, "no_session")
 
+    def _agent_answers(main: bool) -> bool:
+        """Whether the athlete's own AI agent answers the main conversation (#643): the chat
+        task's handler is "Your own AI agent", or "Both" while the API coach cannot answer."""
+        if not main:
+            return False  # only the main conversation is answered over MCP
+        cfg = runner_settings.load(rt)
+        if (cfg.tasks.get(handler.CHAT) or {}).get("on") is False:
+            return False
+        mode = handler.of(cfg, handler.CHAT)
+        return mode == handler.MCP or (
+            mode == handler.BOTH and chat_runner.unavailable(rt) is not None
+        )
+
+    def _is_main(session_id: int | None) -> bool:
+        if session_id is None:
+            return True
+        found = chat_q.get_session(engine, session_id)
+        return bool(found and found["kind"] == chat_q.MAIN)
+
+    def _record_due(message: dict[str, Any]) -> None:
+        """The athlete's new message is a ``coach.due`` for task ``chat`` (ids only; the text
+        is read with ``vibesynergy_chat_history``). The inbox would find it too, a moment
+        later; this is the moment it is sent. Never raises: the message is stored."""
+        try:
+            now = utc_now()
+            key = chat_q.reply_key(message["id"])
+            agent_events.record_due(
+                rt,
+                [
+                    {
+                        "task": handler.CHAT,
+                        "reason": trigger_inbox.REASON_CHAT,
+                        "due_at": now.isoformat(),
+                        "deadline": None,
+                        "idempotency_key": key,
+                        "run_key": key,
+                        "for_date": now.astimezone(runner.zone(rt)).date().isoformat(),
+                        "context": {
+                            "session_id": message["session_id"],
+                            "message_id": message["id"],
+                            "seq": message["seq"],
+                        },
+                    }
+                ],
+                now=now,
+            )
+        except Exception:
+            log.exception("chat: recording the coach.due for a new message failed")
+
     @router.get("/chat")
     def chat_open(limit: int = chat_q.PAGE_SIZE, session: int | None = None) -> Any:
         """A session (the main one without ``session``): the newest messages, the answer
@@ -153,9 +210,13 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             found = chat_q.page(engine, session_row["id"], limit=limit)
             busy = chat_q.running(engine, session_row["id"])
             running = busy["id"] if busy else None
+        agent = _agent_answers(_is_main(session))
         return {
             "data": {
-                "state": chat_runner.unavailable(rt),
+                "state": None if agent else chat_runner.unavailable(rt),
+                # The athlete's own AI agent answers here (#643): the page says so quietly
+                # instead of the API coach's error.
+                "agent": agent,
                 "settings_link": SETTINGS_LINK,
                 "session": chat_q.session_view(session_row) if session_row else None,
                 "running": running,
@@ -177,6 +238,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     @router.post("/chat/messages")
     def chat_send(body: NewMessage) -> Any:
+        if body.form is None and _agent_answers(_is_main(body.session_id)):
+            return _agent_send(body)
         try:
             user, answer = chat_runner.send(
                 rt, body.text, body.page, form=body.form, session_id=body.session_id
@@ -188,18 +251,38 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except chat_q.ChatError as exc:
             status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
             return _error(str(exc), status, exc.code, exc.values)
+        if _is_main(body.session_id) and handler.agent_handles(
+            runner_settings.load(rt), handler.CHAT
+        ):
+            _record_due(user)  # "Both": the agent may answer too; the first answer wins
         return {
             "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
         }
+
+    def _agent_send(body: NewMessage) -> Any:
+        """The message of a conversation the athlete's own AI agent answers (#643): stored
+        alone, recorded as a ``coach.due`` for task ``chat``, and no API turn starts."""
+        try:
+            session_row = chat_q.main_session(engine, create=True)
+            user = chat_q.start_message(engine, session_row["id"], body.text, body.page)
+        except chat_q.Busy as exc:
+            return _error(str(exc), 409, "busy")
+        except chat_q.ChatError as exc:
+            status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
+            return _error(str(exc), status, exc.code, exc.values)
+        _record_due(user)
+        return {"data": {"message": chat_q.message_view(user), "answer": None, "agent": True}}
 
     # --- extra sessions (#382 step 3c) ----------------------------------------------------
 
     @router.get("/chat/sessions")
     def chat_sessions() -> dict[str, Any]:
         """The main chat and the extra sessions in use and those archived, last used first."""
+        agent = _agent_answers(True)
         return {
             "data": {
-                "state": chat_runner.unavailable(rt),
+                "state": None if agent else chat_runner.unavailable(rt),
+                "agent": agent,
                 "settings_link": SETTINGS_LINK,
                 "main": chat_q.main_entry(engine),
                 "sessions": chat_q.sessions(engine, aside=False),

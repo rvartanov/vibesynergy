@@ -286,8 +286,10 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     const box = q("[data-chat-state]");
     const form = q("[data-chat-form]");
     if (!data.state) {
-      box.hidden = true;
-      box.replaceChildren();
+      // The athlete's own AI agent answers here (#643): a quiet note, the form stays open.
+      if (data.agent) box.replaceChildren(el("p", "sub", t("Your own AI agent answers here.")));
+      else box.replaceChildren();
+      box.hidden = !data.agent;
       form.hidden = false;
       return;
     }
@@ -496,6 +498,14 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       q(".chat-empty")?.remove();
       for (const old of root.querySelectorAll(".chat-ask")) old.remove();
       if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
+      if (!data.answer) {
+        // Your own AI agent answers (#643): nothing runs here; its answer shows when it is written.
+        drawMessages([data.message]);
+        toBottom();
+        say(t("Your own AI agent answers here."));
+        root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
+        return true;
+      }
       drawMessages([data.message, data.answer]);
       toBottom();
       setBusy(true);

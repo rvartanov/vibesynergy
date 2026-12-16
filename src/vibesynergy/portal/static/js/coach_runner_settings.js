@@ -382,10 +382,35 @@ function pickerHtml(data, { task, id }) {
   </div>`;
 }
 
+// Who handles a task (#643): the built-in AI coach, the athlete's own AI agent over MCP, or both.
+// Saves at once; the agent choices are greyed with their reason until an MCP connection was made.
+const HANDLER_NAMES = { builtin: "AI coach in VibeSynergy", mcp: "Your own AI agent", both: "Both" };
+const HANDLER_MORE = "Your own AI agent skips the AI coach's run for this task and only records what is due; it does the task over MCP. Both lets either one do it; the first to write wins.";
+
+function handlerOf(data, task) {
+  return ((data.handler || {}).tasks || {})[task] || "builtin";
+}
+
+function handlerHtml(data, task) {
+  const info = data.handler || {};
+  if (!(task in (info.tasks || {}))) return "";
+  const id = `coach-task-${task}-handler`;
+  const now = handlerOf(data, task);
+  const open = Boolean(info.connected);
+  const option = (value) => `<option value="${value}"${now === value ? " selected" : ""}${value !== "builtin" && !open && now !== value ? " disabled" : ""}>${esc(t(HANDLER_NAMES[value]))}</option>`;
+  const reason = open ? "" : `<p class="sub" id="${id}-reason" data-handler-reason>${esc(t("Connect your own AI agent over MCP first."))} <a href="#/settings/sharing">${esc(t("How to connect"))}</a></p>`;
+  return `<div class="task-handler" data-handler-slot="${esc(task)}" data-autosave-skip>
+    <label for="${id}">${esc(t("Who handles it"))}</label>
+    <select class="btn" id="${id}" data-handler-pick aria-describedby="${id}-more${open ? "" : ` ${id}-reason`}">${["builtin", "mcp", "both"].map(option).join("")}</select>
+    <p class="sub" id="${id}-more">${esc(t(HANDLER_MORE))}</p>${reason}
+  </div>`;
+}
+
 // A task's line in its summary: its model (display name) and thinking level, or that a model
 // is still to be chosen.
 function modelLine(data, task) {
   const spec = (data.tasks || {})[task] || {};
+  if (handlerOf(data, task) === "mcp") return t(HANDLER_NAMES.mcp);
   if (!spec.provider || !spec.model) return t("Choose a model");
   const name = listedModel(data, spec.provider, spec.model)?.name || spec.model;
   const at = runsAt(data, task, spec.provider, spec.model, spec.reasoning || "");
@@ -405,6 +430,7 @@ function chatTaskHtml(task, data) {
     ${purposeHtml(task)}
     ${switchable ? `<label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>` : ""}
     <p class="sub">${esc(t(CHAT_TASK_HINTS[task] || ""))}</p>
+    ${handlerHtml(data, task)}
     ${pickerHtml(data, { task, id })}
   </details>`;
 }
@@ -442,6 +468,7 @@ function taskCardHtml(entry, data) {
     ${purposeHtml(task)}
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     ${task === "morning" ? adviceUpdatesHtml(data) : ""}
+    ${handlerHtml(data, task)}
     ${pickerHtml(data, { task, id })}
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
@@ -1000,6 +1027,40 @@ function bindTasks(el, data, say, redraw) {
     const { data: next } = await post("coach-runner/settings", { tasks });
     return next;
   };
+  for (const slot of el.querySelectorAll("[data-handler-slot]")) {
+    const task = slot.dataset.handlerSlot;
+    const select = slot.querySelector("[data-handler-pick]");
+    const change = async (value, before) => {
+      try {
+        const next = await saveTasks({ [task]: { handler: value } });
+        data.tasks = next.tasks;
+        data.handler = next.handler;
+        data.unchosen = next.unchosen;
+        const line = el.querySelector(`[data-task-card="${task}"] [data-task-line]`);
+        if (line) line.textContent = modelLine(data, task);
+        el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
+        say(t("Saved."));
+        if (before !== value) {
+          const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn small", textContent: t("Undo") });
+          undo.addEventListener("click", async () => {
+            select.value = before;
+            held = before;
+            await change(before, before);
+          });
+          el.querySelector("[data-runner-status]")?.append(" ", undo);
+        }
+      } catch (error) {
+        select.value = before;
+        say(t(error.message));
+      }
+    };
+    let held = select.value;
+    select.addEventListener("change", () => {
+      const before = held;
+      held = select.value;
+      change(select.value, before);
+    });
+  }
   for (const slot of el.querySelectorAll("[data-model-slot]")) {
     const task = slot.dataset.task;
     const card = slot.closest("[data-task-card]");

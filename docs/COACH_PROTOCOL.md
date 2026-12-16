@@ -544,6 +544,16 @@ without its own scheduler works like this:
    (`summary-<session>-<through>`), so only one of you writes a fold; a newer event covers
    the older ones.
 
+**Who handles a task.** Each task has a handler in Settings → AI coach → Tasks, shown as
+`handler` in `vibesynergy_harness_tasks`: `builtin` (the API coach runs it; the default),
+`mcp` (your agent owns it: the API run is skipped, so no cost and no model is needed, and
+`coach.due` is still recorded) or `both` (either may do it; the first entry with the
+idempotency key wins and the other skips). A task you own that you miss stays missed (the
+`coach.run_missed` alert); it never falls back to the API coach. A run the athlete starts
+himself ("Test now") is not skipped. For task `chat` with handler `mcp` (or `both` while the
+API coach cannot answer) the portal accepts the athlete's message even with the API coach
+off and records a `coach.due` for it at once.
+
 `data` is `{task, reason, due_at, deadline, idempotency_key, run_key, for_date, context}`;
 `reason` is `scheduled`, `new_data`, `reply`, `test_done`, `activity_published`,
 `chat_unanswered` or `chat_summary`; `deadline`

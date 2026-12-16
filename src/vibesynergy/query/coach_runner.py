@@ -14,6 +14,7 @@ from vibesynergy.coach_runner import (
     JOBS,
     catalog,
     contact,
+    handler,
     prompts,
     registry,
     runner,
@@ -64,8 +65,12 @@ def overview(rt) -> dict[str, Any]:
             task
             for task in runner_settings.TASKS
             if task not in runner_settings.CODE_TASKS
+            and handler.builtin_runs(cfg, task)  # the athlete's own agent needs no model (#643)
             and not runner_settings.chosen(runner_settings.choice(cfg, task))
         ],
+        # Who handles each task (#643): the built-in coach, the athlete's own AI agent or both,
+        # and whether the agent choices are open (an MCP connection was made) or greyed.
+        "handler": handler.view(rt, cfg),
         # The recommendation per task: {task: {"kind", "reasoning"}} (never applied by itself).
         "recommended": {
             task: {"kind": kind, "reasoning": level}
@@ -306,6 +311,7 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                 **entry,
                 "on": sched["on"] if sched else spec.get("on", True),
                 "schedule": sched,
+                **_handled_by(cfg, task),
                 **_runs_on(cfg, task, spec),
                 "last_run": run,
             }
@@ -323,10 +329,20 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                     if task in runner_settings.EVENT_TASKS
                     else {}
                 ),
+                **_handled_by(cfg, task),
                 **_runs_on(cfg, task, {}),
             }
         )
     return out
+
+
+def _handled_by(cfg, task: str) -> dict[str, Any]:
+    """Who handles a task (#643): ``builtin`` (the API coach), ``mcp`` (the athlete's own AI
+    agent: the API run is skipped, the agent acts on ``coach.due``) or ``both`` (the first
+    entry with the idempotency key wins). Only for a task an agent can do."""
+    if task not in handler.CHOOSABLE:
+        return {}
+    return {"handler": handler.of(cfg, task)}
 
 
 def _runs_on(cfg, task: str, spec: dict[str, Any]) -> dict[str, Any]:

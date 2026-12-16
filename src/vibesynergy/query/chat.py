@@ -529,6 +529,57 @@ def start_turn(
     return found[USER], found[ASSISTANT]
 
 
+def start_message(
+    engine: Engine, session_id: int, text: Any, page: Any = None, *, author: str = "user"
+) -> dict[str, Any]:
+    """Store the athlete's message alone, for a conversation the athlete's own AI agent
+    answers (#643: ``vibesynergy_chat_reply``): no answer is made ready, so the message reads
+    as one that is not answered yet (``unanswered``). Refused with ``Busy`` while an answer in
+    this session still runs."""
+    value = clean_text(text)
+    where = clean_page(page)
+    now = utc_now()
+    with engine.begin() as conn:
+        if conn.execute(
+            select(chat_message.c.id).where(
+                chat_message.c.session_id == session_id, chat_message.c.status == RUNNING
+            )
+        ).first():
+            raise Busy("The AI coach is still answering your previous message.")
+        last = conn.execute(
+            select(func.max(chat_message.c.seq)).where(chat_message.c.session_id == session_id)
+        ).scalar()
+        message_id = conn.execute(
+            chat_message.insert()
+            .values(
+                session_id=session_id,
+                seq=int(last or 0) + 1,
+                role=USER,
+                text=value,
+                status=DONE,
+                page=where,
+                created_at=now,
+                updated_at=now,
+            )
+            .returning(chat_message.c.id)
+        ).scalar_one()
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == session_id).values(last_used_at=now)
+        )
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="portal",
+                action="chat.message",
+                author=author,
+                target=f"chat_session:{session_id}",
+                detail={"session_id": session_id, "seq": int(last or 0) + 1, "chars": len(value)},
+            )
+        )
+        row = conn.execute(select(chat_message).where(chat_message.c.id == message_id)).mappings()
+        return dict(row.one())
+
+
 # --- the function active in a session (#382 step 3b) -------------------------------------------
 
 # A function not used for this long is over: the next message is ordinary chat again.

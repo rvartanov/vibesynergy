@@ -68,6 +68,7 @@ from vibesynergy.coach_runner import (
     context,
     functions,
     guards,
+    handler,
     pricing,
     prompts,
     registry,
@@ -1794,6 +1795,8 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     on the "Chat summary" task's model, or the chat's own model when that cannot run
     (``_summary_model``; no reasoning: it is a plain summary). Its cost is its own
     ``coach_run`` row. True when the summary was rewritten."""
+    if not handler.builtin_runs(cfg, SUMMARY_TASK):
+        return False  # the athlete's own AI agent writes the summary (#643)
     session = chat_q.get_session(rt.engine, session_id)
     if session is None:
         return False
