@@ -847,11 +847,17 @@ resource named in the authorization request (RFC 8707; none means the former add
 only works where that resource is served: a token for `/mcp` is refused on
 `/vibesynergy/mcp`, a code or refresh token cannot be redeemed for the other address, and a
 token for any other resource is refused. The Funnel strips `/vibesynergy`, so the former
-address can arrive as `/mcp`; `/mcp` therefore also takes tokens bound to the former address.
+address can arrive as `/mcp`; `/mcp` therefore also takes tokens bound to the former address
+until apps have moved to the short one. The token endpoint refuses a repeated `grant_type`,
+`code`, `refresh_token`, `client_id`, `code_verifier` or `redirect_uri` with `invalid_request`,
+and a repeated `resource` with `invalid_target`. A `multipart/form-data` token request is
+refused with `invalid_request`; the endpoint reads the form encoding only. A path with a trailing slash (`/mcp/`) is not
+redirected; only the exact addresses serve the endpoint.
 Clients that probe under the MCP address itself
 (`<public_url>/vibesynergy/mcp/.well-known/oauth-protected-resource`,
 `.../oauth-authorization-server` and `.../openid-configuration`, and the same three
-paths after the Funnel strips `/vibesynergy`) receive those same documents. Those routes
+paths after the Funnel strips `/vibesynergy`) receive those same documents; under
+`<public_url>/mcp/.well-known/oauth-protected-resource` the document names `<public_url>/mcp`. Those routes
 are registered before the MCP endpoint so the endpoint does not take the request.
 VibeSynergy does not change the Funnel mapping, so the strict path-inserted URL is not
 publicly reachable when the root belongs to another service.

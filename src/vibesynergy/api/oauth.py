@@ -222,6 +222,18 @@ _BLOCKED_REDIRECT_SCHEMES = frozenset(
 )
 
 
+# Token endpoint parameters that may appear once (RFC 6749 section 3.2; `resource` is checked
+# on its own and answers invalid_target).
+_SINGLE_TOKEN_PARAMS = (
+    "grant_type",
+    "code",
+    "refresh_token",
+    "client_id",
+    "code_verifier",
+    "redirect_uri",
+)
+
+
 def _resource_matches(value: str | None, resource: str) -> bool:
     """The only accepted resource indicator is this MCP endpoint, with one optional slash."""
     if value is None:
@@ -1554,6 +1566,24 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
             await response(scope, receive, send)
             return
         form = parse_qs(body.decode(), keep_blank_values=True)
+        # The resource check reads the first value of a parameter and the SDK the last; a
+        # repeated one is refused so both read the same. A multipart body is refused whole:
+        # the SDK would read it, and the checks here read only the form encoding RFC 6749 asks.
+        content_type = Request(scope).headers.get("content-type", "")
+        multipart = content_type.split(";")[0].strip().lower() == "multipart/form-data"
+        if multipart or any(len(form.get(name, ())) > 1 for name in _SINGLE_TOKEN_PARAMS):
+            description = "unsupported content type" if multipart else "repeated parameter"
+            response = JSONResponse(
+                {"error": "invalid_request", "error_description": description},
+                status_code=400,
+                headers={
+                    "Cache-Control": "no-store",
+                    "Pragma": "no-cache",
+                    "Access-Control-Allow-Origin": "*",
+                },
+            )
+            await response(scope, receive, send)
+            return
         stored = None
         if values and len(values) == 1:
             # The request names a served resource; it must also be the one the code or the
@@ -1639,8 +1669,15 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
     async def empty_jwks(request: Request) -> Response:
         return JSONResponse({"keys": []}, headers={"Access-Control-Allow-Origin": "*"})
 
-    async def resource_metadata(request: Request) -> Response:
-        return JSONResponse(protected_meta, headers={"Access-Control-Allow-Origin": "*"})
+    def resource_metadata_for(document: dict):
+        async def resource_metadata(request: Request) -> Response:
+            return JSONResponse(document, headers={"Access-Control-Allow-Origin": "*"})
+
+        return resource_metadata
+
+    # The long address keeps the document of the long resource. The same paths without the
+    # prefix are what the Funnel delivers for the short address (or, stripped, the long one).
+    short_meta = protected_by_resource[provider.resources[-1]]
 
     async def approve_page(request: Request) -> Response:
         tr = translator(request_language(request))
@@ -1686,14 +1723,20 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
         route_list += [
             Route(prefix + "/approve", approve_page, methods=["GET", "POST"]),
             Route(prefix + "/.well-known/oauth-authorization-server", server_metadata),
-            Route(prefix + "/.well-known/oauth-protected-resource", resource_metadata),
+            Route(
+                prefix + "/.well-known/oauth-protected-resource",
+                resource_metadata_for(protected_meta),
+            ),
             # Path-appended discovery. With the prefix this is the URL the Funnel
             # forwards; without it, the same request after the prefix is stripped.
             Route(prefix + "/.well-known/openid-configuration", path_prefix_discovery),
             Route(prefix + "/.well-known/jwks.json", empty_jwks),
             # Under the MCP URL. create_app registers this list before the /mcp
             # endpoint, so that endpoint does not take these requests.
-            Route(prefix + "/mcp/.well-known/oauth-protected-resource", resource_metadata),
+            Route(
+                prefix + "/mcp/.well-known/oauth-protected-resource",
+                resource_metadata_for(protected_meta if prefix else short_meta),
+            ),
             Route(prefix + "/mcp/.well-known/oauth-authorization-server", server_metadata),
             Route(prefix + "/mcp/.well-known/openid-configuration", path_prefix_discovery),
         ]

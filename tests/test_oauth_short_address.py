@@ -253,3 +253,132 @@ def test_resource_indicator_must_be_served_and_match_the_grant(setup):
             },
         )
         assert wrong.status_code == 400 and wrong.json()["error"] == "invalid_target"
+
+
+def test_refresh_cannot_move_to_the_other_resource(setup):
+    _, client = setup
+    for issued, asked in ((SHORT, LONG), (LONG, SHORT)):
+        tokens = _tokens(client, issued)
+        wrong = client.post(
+            "/vibesynergy/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": tokens["refresh_token"],
+                "client_id": tokens["client_id"],
+                "resource": asked,
+            },
+        )
+        assert wrong.status_code == 400 and wrong.json()["error"] == "invalid_target"
+
+
+def test_refresh_without_resource_keeps_the_binding(setup):
+    _, client = setup
+    tokens = _tokens(client, SHORT)
+    refreshed = client.post(
+        "/vibesynergy/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tokens["refresh_token"],
+            "client_id": tokens["client_id"],
+        },
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    assert _call(client, "/mcp", refreshed.json()["access_token"]).status_code == 200
+    assert _call(client, "/vibesynergy/mcp", refreshed.json()["access_token"]).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [("grant_type", "authorization_code")],
+        [("code", "other")],
+        [("refresh_token", "other")],
+        [("client_id", "other")],
+    ],
+)
+def test_repeated_token_parameters_are_refused(setup, extra):
+    _, client = setup
+    tokens = _tokens(client, SHORT)
+    base = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", tokens["refresh_token"]),
+        ("client_id", tokens["client_id"]),
+        ("code", "x"),
+    ]
+    reply = client.post(
+        "/vibesynergy/token",
+        content="&".join(f"{k}={v}" for k, v in [*base, *extra]),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert reply.status_code == 400 and reply.json()["error"] == "invalid_request"
+    # The refresh token was not consumed by the refused request.
+    again = client.post(
+        "/vibesynergy/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tokens["refresh_token"],
+            "client_id": tokens["client_id"],
+        },
+    )
+    assert again.status_code == 200, again.text
+
+
+def test_multipart_token_request_is_refused(setup):
+    _, client = setup
+    tokens = _tokens(client, SHORT)
+    reply = client.post(
+        "/vibesynergy/token",
+        files=[
+            ("grant_type", (None, "refresh_token")),
+            ("client_id", (None, tokens["client_id"])),
+            ("refresh_token", (None, "other")),
+            ("refresh_token", (None, tokens["refresh_token"])),
+            ("resource", (None, LONG)),
+        ],
+    )
+    assert reply.status_code == 400 and reply.json()["error"] == "invalid_request"
+    # Not consumed: the same refresh token still works in a form-encoded request.
+    again = client.post(
+        "/vibesynergy/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tokens["refresh_token"],
+            "client_id": tokens["client_id"],
+        },
+    )
+    assert again.status_code == 200, again.text
+
+
+def test_metadata_under_the_mcp_address_follows_the_address(setup):
+    _, client = setup
+    assert client.get("/mcp/.well-known/oauth-protected-resource").json()["resource"] == SHORT
+    for path in (
+        "/vibesynergy/mcp/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/vibesynergy/mcp",
+    ):
+        assert client.get(path).json()["resource"] == LONG
+
+
+def test_foreign_host_header_does_not_reach_the_challenge_or_a_redirect(setup):
+    _, client = setup
+    reply = client.post("/mcp", json=INIT, headers={**HEADERS, "host": "evil.example"})
+    assert "evil.example" not in reply.headers.get("www-authenticate", "")
+    assert "evil.example" not in reply.headers.get("location", "")
+    for path in ("/mcp/", "/vibesynergy/mcp/"):
+        slash = client.get(path, headers={"host": "evil.example"})
+        assert "location" not in slash.headers
+        assert slash.status_code in (404, 421)
+
+
+@pytest.mark.parametrize("path", ["/mcpx", "/mcp/x", "/vibesynergy/mcpx", "/vibesynergy/mcp/x"])
+def test_neighbouring_paths_are_not_the_endpoint(setup, path):
+    _, client = setup
+    reply = client.post(path, json=INIT, headers=HEADERS)
+    assert reply.status_code == 404
+
+
+def test_personal_token_works_on_both_addresses(setup):
+    rt, client = setup
+    secret = oauth.create_personal_access_token(rt.engine, "Synthetic token")
+    assert _call(client, "/mcp", secret).status_code == 200
+    assert _call(client, "/vibesynergy/mcp", secret).status_code == 200
