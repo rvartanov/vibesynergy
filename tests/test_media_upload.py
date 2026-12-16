@@ -169,9 +169,9 @@ def test_the_tools_need_the_scope(rt, run):
             },
             granted=granted,
         )
-        assert denied.is_error and "isn't allowed to add photos" in denied.content[0].text
+        assert denied.is_error and "isn't allowed to add or change photos" in denied.content[0].text
         gone = _call(rt, "vibesynergy_media_upload_finish", {"upload_id": "ul_x"}, granted=granted)
-        assert gone.is_error and "isn't allowed to add photos" in gone.content[0].text
+        assert gone.is_error and "isn't allowed to add or change photos" in gone.content[0].text
     assert not _rows(rt)
 
 

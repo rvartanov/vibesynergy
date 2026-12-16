@@ -169,6 +169,80 @@ def _row(engine: Engine, media_id: str) -> dict[str, Any]:
     return dict(row)
 
 
+# --- changes over MCP (media.write, media.delete) ------------------------------------------
+
+
+def _any_row(engine: Engine, media_id: str) -> dict[str, Any]:
+    """An item by id or alias, hidden or not (a hidden one can be restored)."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(media_item).where(
+                    or_(media_item.c.id == media_id, media_item.c.public_id == media_id)
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise ValueError(f"no photo or video {media_id!r} (see vibesynergy_media_list)")
+    return dict(row)
+
+
+def _answer(engine: Engine, row: dict[str, Any], state: str, **extra: Any) -> dict[str, Any]:
+    with engine.connect() as conn:
+        fresh = (
+            conn.execute(select(media_item).where(media_item.c.id == row["id"])).mappings().one()
+        )
+        places = _places(conn, [dict(fresh)])
+    item = _item(dict(fresh), places[row["id"]], row["group_id"])
+    return {"state": state, "hidden": fresh["removed_at"] is not None, **item, **extra}
+
+
+def update(
+    engine: Engine,
+    media_id: str,
+    *,
+    caption: str | None,
+    visibility: str | None,
+    author: str | None,
+) -> dict[str, Any]:
+    """Change the caption and/or visibility of one visible item; read back what is stored.
+    The old values stay in ``media_change`` (the portal can undo them)."""
+    row = _row(engine, media_id)
+    if caption is None and visibility is None:
+        raise ValueError("give a caption and/or a visibility to change")
+    change = workout_media.edit(
+        engine,
+        row["group_id"],
+        row["id"],
+        caption=caption,
+        visibility=visibility,
+        author=author,
+    )
+    return _answer(engine, row, "unchanged" if change is None else "updated", change=change)
+
+
+def hide(engine: Engine, media_id: str, *, author: str | None) -> dict[str, Any]:
+    """Hide one item in VibeSynergy. It stays on Strava and Garmin, nothing is deleted, and
+    ``restore`` brings it back. Asking again for a hidden item changes nothing."""
+    row = _any_row(engine, media_id)
+    was_hidden = row["removed_at"] is not None
+    workout_media.remove(engine, row["group_id"], row["id"], author=author)
+    return _answer(engine, row, "already_hidden" if was_hidden else "hidden")
+
+
+def restore(engine: Engine, media_id: str, *, author: str | None) -> dict[str, Any]:
+    """Show a hidden item again."""
+    row = _any_row(engine, media_id)
+    was_hidden = row["removed_at"] is not None
+    try:
+        workout_media.restore(engine, row["group_id"], row["id"], author=author)
+    except workout_media.TooMany as exc:
+        raise ValueError(str(exc)) from exc
+    return _answer(engine, row, "restored" if was_hidden else "already_visible")
+
+
 # --- the link -----------------------------------------------------------------------------
 
 

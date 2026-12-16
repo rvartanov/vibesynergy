@@ -128,6 +128,9 @@ WRITE_POLICY: dict[str, str] = {
     # Photos and videos (#624): the media.write scope is the athlete's own explicit grant.
     "vibesynergy_media_upload_start": OPEN,
     "vibesynergy_media_upload_finish": OPEN,
+    "vibesynergy_media_update": OPEN,
+    "vibesynergy_media_restore": OPEN,
+    "vibesynergy_media_delete": OPEN,
     # Notes and proposals: every AI coach.
     "vibesynergy_coach_write": ENTRY,
     "vibesynergy_coach_log": OPEN,
