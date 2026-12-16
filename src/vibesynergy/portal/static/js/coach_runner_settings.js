@@ -383,7 +383,8 @@ function pickerHtml(data, { task, id }) {
 }
 
 // Who handles a task (#643): the built-in AI coach, the athlete's own AI agent over MCP, or both.
-// Saves at once; the agent choices are greyed with their reason until an MCP connection was made.
+// Saves at once; the agent choices are greyed with their reason until an MCP
+// connection that may write as a coach was made.
 const HANDLER_NAMES = { builtin: "AI coach in VibeSynergy", mcp: "Your own AI agent", both: "Both" };
 const HANDLER_MORE = "Your own AI agent skips the AI coach's run for this task and only records what is due; it does the task over MCP. Both lets either one do it; the first to write wins.";
 
@@ -398,7 +399,7 @@ function handlerHtml(data, task) {
   const now = handlerOf(data, task);
   const open = Boolean(info.connected);
   const option = (value) => `<option value="${value}"${now === value ? " selected" : ""}${value !== "builtin" && !open && now !== value ? " disabled" : ""}>${esc(t(HANDLER_NAMES[value]))}</option>`;
-  const reason = open ? "" : `<p class="sub" id="${id}-reason" data-handler-reason>${esc(t("Connect your own AI agent over MCP first."))} <a href="#/settings/sharing">${esc(t("How to connect"))}</a></p>`;
+  const reason = open ? "" : `<p class="sub" id="${id}-reason" data-handler-reason>${esc(t("Connect your own AI agent over MCP first, with permission to write messages to you."))} <a href="#/settings/sharing">${esc(t("How to connect"))}</a></p>`;
   return `<div class="task-handler" data-handler-slot="${esc(task)}" data-autosave-skip>
     <label for="${id}">${esc(t("Who handles it"))}</label>
     <select class="btn" id="${id}" data-handler-pick aria-describedby="${id}-more${open ? "" : ` ${id}-reason`}">${["builtin", "mcp", "both"].map(option).join("")}</select>
@@ -1051,6 +1052,7 @@ function bindTasks(el, data, say, redraw) {
         }
       } catch (error) {
         select.value = before;
+        held = before;
         say(t(error.message));
       }
     };

@@ -757,9 +757,9 @@ def _checked_choice(rt, before: dict[str, Any], spec: dict[str, Any]) -> dict[st
 
 
 def _checked_handler(rt, task: str, mine: dict[str, Any], value: Any) -> dict[str, Any]:
-    """A task's handler (#643). The agent choices need an MCP connection that was made once;
-    going back to the built-in coach is always allowed. The value is stored only when it is not
-    the default, so an untouched install keeps no key."""
+    """A task's handler (#643). The agent choices need an MCP connection with the coach write
+    scope, made once; going back to the built-in coach is always allowed. The value is stored
+    only when it is not the default, so an untouched install keeps no key."""
     from vibesynergy.coach_runner import handler
 
     if value not in HANDLERS or task not in handler.CHOOSABLE:

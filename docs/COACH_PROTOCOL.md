@@ -562,7 +562,10 @@ without its own scheduler works like this:
 `coach.due` is still recorded) or `both` (either may do it; the first entry with the
 idempotency key wins and the other skips). A task you own that you miss stays missed (the
 `coach.run_missed` alert); it never falls back to the API coach. A run the athlete starts
-himself ("Test now") is not skipped. For task `chat` with handler `mcp` (or `both` while the
+himself ("Test now", "Update advice") is not skipped. The agent choices need a connection
+with `coach.write`. For task `replan` with handler `mcp` the API coach queues no revision:
+the changes stay pending as `coach.due` until `vibesynergy_plan_replan_apply` is called with
+its key; with `both` the first replan for the key wins. For task `chat` with handler `mcp` (or `both` while the
 API coach cannot answer) the portal accepts the athlete's message even with the API coach
 off and records a `coach.due` for it at once.
 

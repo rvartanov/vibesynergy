@@ -69,7 +69,8 @@ def overview(rt) -> dict[str, Any]:
             and not runner_settings.chosen(runner_settings.choice(cfg, task))
         ],
         # Who handles each task (#643): the built-in coach, the athlete's own AI agent or both,
-        # and whether the agent choices are open (an MCP connection was made) or greyed.
+        # and whether the agent choices are open (an MCP connection with ``coach.write`` was
+        # made) or greyed.
         "handler": handler.view(rt, cfg),
         # The recommendation per task: {task: {"kind", "reasoning"}} (never applied by itself).
         "recommended": {

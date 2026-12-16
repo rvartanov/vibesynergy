@@ -240,7 +240,7 @@ def test_who_handles_a_task_is_greyed_until_an_agent_is_connected_then_saves_wit
     assert pick.locator("option[value=mcp]").is_disabled()
     assert pick.locator("option[value=both]").is_disabled()
     reason = card.locator("[data-handler-reason]")
-    assert "Connect your own AI agent over MCP first." in reason.inner_text()
+    assert "Connect your own AI agent over MCP first, with permission" in reason.inner_text()
     assert reason.get_by_role("link", name="How to connect").get_attribute("href") == (
         "#/settings/sharing"
     )

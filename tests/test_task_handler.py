@@ -20,24 +20,40 @@ from vibesynergy.query import agent_events
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import coach_runner as runner_q
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import agent_event, mcp_pat
+from vibesynergy.store.schema import agent_event, mcp_pat, oauth_client
 
 TAILNET = "server.example.ts.net"
 WRITE = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}
 
 
-def connect(rt) -> None:
-    """One MCP connection was made (a personal access token)."""
+def connect(rt, scopes=("read", "coach.write"), *, name="agent", revoked=False) -> None:
+    """One MCP connection was made (a personal access token), by default one that may write
+    as a coach."""
     with rt.engine.begin() as conn:
         conn.execute(
             mcp_pat.insert().values(
-                id="t1",
-                name="agent",
-                token_hash="0" * 64,
+                id=f"t-{name}",
+                name=name,
+                token_hash=f"{name:0>64}"[:64],
                 token_prefix="vs_x",
                 created_at=utc_now(),
                 expires_at=utc_now(),
-                scopes=["read"],
+                revoked_at=utc_now() if revoked else None,
+                scopes=None if scopes is None else list(scopes),
+            )
+        )
+
+
+def approve_app(rt, client_id, granted, *, approved=True) -> None:
+    """An app registered over OAuth; approved with ``granted`` unless ``approved`` is false."""
+    with rt.engine.begin() as conn:
+        conn.execute(
+            oauth_client.insert().values(
+                client_id=client_id,
+                info={"client_id": client_id, "client_name": "App"},
+                created_at=utc_now(),
+                approved_at=utc_now() if approved else None,
+                granted_scopes=granted,
             )
         )
 
@@ -75,6 +91,44 @@ def test_the_agent_choices_need_an_mcp_connection(runtime):
     assert handler.of(cfg, "morning") == "mcp" and handler.of(cfg, "evening") == "builtin"
     assert runner_q.overview(runtime)["handler"]["tasks"]["morning"] == "mcp"
     assert runner_q.overview(runtime)["tasks"]["morning"]["handler"] == "mcp"
+
+
+def test_a_connection_that_only_reads_does_not_open_the_agent_choices(runtime):
+    connect(runtime, ("read", "diary.write"), name="reader")
+    approve_app(runtime, "app-read", ["read", "plan.propose"])
+    approve_app(runtime, "app-new", ["read", "coach.write"], approved=False)  # never approved
+    assert not handler.mcp_connected(runtime)
+    assert runner_q.overview(runtime)["handler"]["connected"] is False
+    with pytest.raises(runner_settings.RunnerSettingsError, match="permission to write"):
+        set_handler(runtime, "morning", "mcp")
+
+
+@pytest.mark.parametrize("scopes", [("read", "coach.write"), ("vibesynergy",), None])
+def test_a_token_that_may_write_as_a_coach_opens_them_even_after_it_was_revoked(runtime, scopes):
+    # (the retired single scope and a token saved without scopes stand for the default set)
+    connect(runtime, scopes, revoked=True)
+    assert handler.mcp_connected(runtime)
+    assert runner_q.overview(runtime)["handler"] == {
+        "tasks": dict.fromkeys(handler.CHOOSABLE, "builtin"),
+        "connected": True,
+        "reason": None,
+    }
+    set_handler(runtime, "morning", "both")
+
+
+def test_an_approved_app_that_may_write_as_a_coach_opens_them(runtime):
+    approve_app(runtime, "app-coach", ["read", "coach.write"])
+    assert handler.mcp_connected(runtime)
+    set_handler(runtime, "evening", "mcp")
+
+
+def test_the_dashboards_update_advice_is_the_athletes_own_run(runtime):
+    enable(runtime)
+    connect(runtime)
+    set_handler(runtime, "morning", "mcp")
+    # "Update advice" (trigger manual) goes on to the run itself; a signal's run does not.
+    assert runner.run(runtime, "morning", "refresh-1", DAY, trigger="manual").status != "skipped"
+    assert runner.run(runtime, "morning", "signal-1", DAY, trigger="signal").status == "skipped"
 
 
 def test_back_to_the_built_in_coach_is_always_allowed_and_stores_nothing(runtime):

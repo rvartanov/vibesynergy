@@ -16,9 +16,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.mcp.scopes import LEGACY_SCOPE, expand_scopes
 from vibesynergy.store.schema import mcp_pat, oauth_client
 
 BUILTIN = "builtin"
@@ -34,10 +35,13 @@ CHOOSABLE = tuple(
     for task in runner_settings.TASKS
     if task not in runner_settings.CODE_TASKS and task not in ("advice_gate", "plan_chat")
 )
-# A run the athlete asks for ("Test now", "write it again") is never skipped.
-MANUAL_TRIGGERS = ("test", "redo")
+# A run the athlete asks for ("Test now", "write it again", "Update advice") is never skipped.
+MANUAL_TRIGGERS = ("test", "redo", "manual")
 CHAT = "chat"
-NOT_CONNECTED = "Connect your own AI agent over MCP first."
+WRITE_SCOPE = "coach.write"  # what an agent needs to do a task (write entries and answers)
+NOT_CONNECTED = (
+    "Connect your own AI agent over MCP first, with permission to write messages to you."
+)
 
 
 def of(cfg, task: str) -> str:
@@ -56,22 +60,29 @@ def agent_handles(cfg, task: str) -> bool:
     return of(cfg, task) != BUILTIN
 
 
+def _may_write(scopes: Any) -> bool:
+    """Whether a stored grant holds the coach write scope. A grant saved without scopes (or
+    with the retired single scope) stands for the default set, which has it."""
+    return WRITE_SCOPE in expand_scopes(scopes or [LEGACY_SCOPE])
+
+
 def mcp_connected(rt) -> bool:
-    """Whether any MCP connection has ever been made: an app that was approved over OAuth, or
-    a personal access token (kept, or revoked since)."""
+    """Whether an MCP connection that may write as a coach (``coach.write``) exists or ever
+    existed: an app the athlete approved over OAuth, or a personal access token; one that was
+    revoked or has expired since still counts. A connection that may only read does not: an
+    agent cannot do a task with it."""
     with rt.engine.connect() as conn:
-        tokens = conn.scalar(select(func.count()).select_from(mcp_pat))
-        apps = conn.scalar(
-            select(func.count())
-            .select_from(oauth_client)
-            .where(oauth_client.c.approved_at.is_not(None))
-        )
-    return bool(tokens or apps)
+        tokens = conn.execute(select(mcp_pat.c.scopes)).all()
+        apps = conn.execute(
+            select(oauth_client.c.granted_scopes).where(oauth_client.c.approved_at.is_not(None))
+        ).all()
+    return any(_may_write(scopes) for (scopes,) in (*tokens, *apps))
 
 
 def view(rt, cfg) -> dict[str, Any]:
     """What the Tasks page needs: the handler per choosable task, and whether the agent
-    choices are open (an MCP connection exists) or greyed with their reason."""
+    choices are open (an MCP connection that may write as a coach was made) or greyed with
+    their reason."""
     connected = mcp_connected(rt)
     return {
         "tasks": {task: of(cfg, task) for task in CHOOSABLE},

@@ -1568,12 +1568,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   for your agent over MCP; a task your agent misses stays missed, so a switched-off agent
   never spends API money unnoticed. With Both either may do the task and the first to write
   with the idempotency key wins. The two agent choices are greyed with "Connect your own AI
-  agent over MCP first" until an MCP connection has been made. When the chat is handled by
+  agent over MCP first, with permission to write messages to you" until an MCP connection
+  with the `coach.write` permission exists or has existed (an approved app or a token). When the chat is handled by
   your own agent, the chat accepts your messages even with the AI coach off, records each
   one as a `coach.due` for task `chat` (ids only) and says "Your own AI agent answers here."
   instead of asking you to set up the AI coach; your agent answers with
   `vibesynergy_chat_reply`. Extra conversations and the plan-in-the-chat forms stay with the
-  AI coach in VibeSynergy.
+  AI coach in VibeSynergy. The plan revision (task `replan`) has the same choice: with your
+  own agent the AI coach queues no revision and the changes wait as `coach.due` for the
+  agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
+  **Update advice** on the dashboard is a run you start yourself and still uses the AI coach.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model is a dropdown of the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with **Refresh model list** and the time of the last fetch, and fetched
