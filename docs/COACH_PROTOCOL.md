@@ -514,7 +514,7 @@ whether or not the API coach is switched on, once per idempotency key: a schedul
 (morning, evening, weekly, monthly, block, race, thresholds), new data for the day's advice
 (including the injury and check-in reactions), a reply to answer, a planned test that was
 done, the insight of an activity that was just published, the athlete's chat message whose
-answer did not come, and a chat conversation whose summary has messages to fold. An agent
+answer did not come, and a chat conversation whose summary has messages to fold, and a replan of the season plan. An agent
 without its own scheduler works like this:
 
 1. Poll `vibesynergy_events(types=["coach.due"], since=<next_since>)`.
@@ -543,10 +543,22 @@ without its own scheduler works like this:
    newest messages stay in full outside it. The key is the built-in coach's own
    (`summary-<session>-<through>`), so only one of you writes a fold; a newer event covers
    the older ones.
+6. Task `replan`: the plan's inputs changed (a setting, an injury, a missed week, a comment,
+   a KB trigger; `data.context.cause` and `changes`) and the built-in coach would replan, by
+   its own rules (the quiet time, once a day at the evening moment unless an injury or an
+   illness is among them). Do what the built-in task does: run the deterministic builder with
+   `vibesynergy_plan_replan_preview(from_date)` (nothing written) and
+   `vibesynergy_plan_replan_apply(reason, from_date, due_key=data.idempotency_key)` (one plan
+   revision with undo and a notice; the same approval rules as every plan write: the athlete's
+   own agent writes, the primary AI coach needs `approval_id`, an advisory one proposes), then
+   fine-tune that revision within the KB rules with the plan tools and answer open comments
+   with `vibesynergy_revision_comment`. The call logs the run (owner "mcp agent", no cost),
+   takes the pending changes and the built-in coach does not replan that batch again. The
+   task exists only when `[coach_runner] replan = true`.
 
 `data` is `{task, reason, due_at, deadline, idempotency_key, run_key, for_date, context}`;
 `reason` is `scheduled`, `new_data`, `reply`, `test_done`, `activity_published`,
-`chat_unanswered` or `chat_summary`; `deadline`
+`chat_unanswered`, `chat_summary` or `plan_inputs_changed`; `deadline`
 is the end of the window the built-in coach would still start the run in, or null. A written
 entry with that key is logged as a run of the task (owner "mcp agent", no cost) in Settings →
 AI coach → Tasks, and the built-in coach then does not run that task for the same key. An

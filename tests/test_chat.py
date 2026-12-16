@@ -540,6 +540,7 @@ NEVER_IN_CHAT = (
     "vibesynergy_coach_write",
     "vibesynergy_race_delete",
     "vibesynergy_plan_revision_revert",
+    "vibesynergy_plan_replan_apply",
     "vibesynergy_workout_rerender",
     "vibesynergy_plan_settings_set",
     "vibesynergy_limit_add",

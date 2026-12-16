@@ -235,6 +235,8 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 
 # The plan builder settings (#245): rest days, fixed moments, mobility, core, strength, hours.
 SETTINGS_TOOL = "vibesynergy_plan_settings_set"
+# The season engine run again from a day on (#643): the replan builder as a tool.
+REPLAN_TOOL = "vibesynergy_plan_replan_apply"
 
 
 def _race_values(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -336,6 +338,36 @@ def execute(
         return plan_changes.save_settings(
             data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
         )
+    if tool == REPLAN_TOOL:
+        from vibesynergy.query import plan_replan
+
+        data_dir = data_dir or getattr(getattr(rt, "settings", None), "data_dir", None)
+        if data_dir is None:
+            raise ValueError("the builder settings are not reachable here")
+        from vibesynergy.core.timeutil import today_in
+
+        # The athlete's own date, not UTC, as the preview uses: "from today" and "next
+        # Monday" are his day around midnight.
+        zone = getattr(getattr(rt, "settings", None), "timezone", None)
+        done = plan_replan.apply(
+            engine,
+            data_dir,
+            today_in(zone) if zone else utc_now().date(),
+            reason=reason,
+            author=author,
+            from_day=_day(arguments["from_date"]) if arguments.get("from_date") else None,
+            request=arguments.get("request"),
+        )
+        if arguments.get("due_key") and rt is not None:
+            # The answer to a coach.due of the task replan: logged as the MCP agent's run
+            # (no cost) and the pending changes taken, also when the athlete approved it
+            # as a proposal, so the built-in AI coach does not replan that batch again.
+            from vibesynergy.coach_runner import trigger_inbox
+
+            trigger_inbox.log_mcp_replan(
+                rt, str(arguments["due_key"]), revision=done.get("revision"), author=author
+            )
+        return done
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments
@@ -504,6 +536,13 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         if action == "revert":
             values = {"audit_id": arguments.get("audit_id")}
         return race_events.describe(engine, action, values)
+    if tool == REPLAN_TOOL:
+        from vibesynergy.query import plan_replan
+
+        first = plan_replan.first_day(
+            utc_now().date(), _day(arguments["from_date"]) if arguments.get("from_date") else None
+        )
+        return {"action": "replan", "date": first.isoformat(), "text": ""}
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments

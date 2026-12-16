@@ -70,6 +70,9 @@ export function planChangeText(change) {
     // Undo a whole plan revision (#229).
     case "revision_revert":
       return t("Undo plan revision {n}.", { n: c.revision });
+    // The plan builder run again from a day on (#643): a whole-season rebuild.
+    case "replan":
+      return t("Rebuild your plan from {day} on.", { day });
     case "target":
       return t("New weekly target for plan week {week}{sport}.", { week: c.week, sport: sport(c) });
     // Races and events (#91).
