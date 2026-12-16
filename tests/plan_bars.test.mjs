@@ -95,3 +95,13 @@ test("a distance-only week counted in Time keeps its list and the unit switch, w
   assert.match(html, /data-chips="bars-unit"/);
   assert.equal(planBarsHtml({ has_plan: false, sports: [] }, { mode: "time" }), "");
 });
+
+test("a core row is named Core with its own icon, apart from the strength row (#637)", async () => {
+  const core = { family: "core", goal_s: 1800, done_s: 0, expected_s: 1800, state: "behind", behind_s: 1800, goal_distance_m: null };
+  const html = planBarsHtml({ has_plan: true, totals: { goal_s: 3600, done_s: 0, expected_s: 1800 }, sports: [strength, core] });
+  assert.match(html, /data-sport="core"/);
+  assert.match(html, /aria-label="sport: Core: /);
+  assert.equal((html.match(/aria-label="sport\.strength: /g) || []).length, 1);
+  const { sportIcon } = await import("../src/vibesynergy/portal/static/js/symbols.js");
+  assert.ok(html.includes(sportIcon("core")) && html.includes(sportIcon("strength")));
+});

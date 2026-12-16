@@ -106,6 +106,7 @@ The short "What changed" the portal shows after an update is in
 - When `vibesynergy update` (also the server deploy) fails to migrate the database, it now puts the previous version back, restores the pre-update backup if the migration had changed the schema halfway, says "Rolled back to <short sha>" and exits with an error; migrations are also tested in CI on a database filled with synthetic rows (#556).
 - A key workout of your plan now shows a small key icon (named "Key workout" for a screen reader) next to the session in the calendar (week, month and day), on Today, and in the session sheet; a legend entry explains it. The plan's method says which sessions are key; the calendar items of the AI apps (`vibesynergy_calendar_items`) carry `key` on the workout too.
 - Plan → Calendar · Week: plan against done is now part of the week's note instead of a separate block. The note's summary says the hours done against the plan; opened, it shows the conclusion line, the bars per sport and the icon key, with a link to every week in Plan → Progress (#617).
+- The week bars, the "is behind" sentence, the targets list and the filter now show the plan's core and stability sessions as their own row, "Core" (nl "Core en stabiliteit"), with its own icon instead of a second "Strength" row (#637).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
