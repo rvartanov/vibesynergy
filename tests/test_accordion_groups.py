@@ -38,8 +38,8 @@ UNGROUPED = {
     "plan_builder.js": 1,  # the method card under the method choice
     "quicklog.js": 1,
     "race_predictions.js": 1,
-    "settings_access.js": 3,  # the token form; "Other apps and tokens" and each connection's photo and
-    # video details (compared side by side, so several may be open)
+    "settings_access.js": 3,  # the token form; "Other apps and tokens"; each connection's
+    # photo and video details (compared side by side, so several may be open)
     "settings_sources.js": 2,  # the plan-copy and indoor-rides details of the intervals.icu card
     "settings_sync.js": 3,  # "What goes in the text" and its themes, inside one form, and the
     # ledger of sent activities (#559)
