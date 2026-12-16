@@ -800,8 +800,10 @@ def test_insight_is_not_queued_while_off(rt):
 
 def test_insight_run_on_activity_published(rt, mail, monkeypatch):
     # At once here; the once-a-day bundle (AI cost part B) has its own tests.
+    # (the published event starts it under a waiting timing; "Right away" is in
+    # test_insight_timing.py)
     monkeypatch.setitem(rt.settings.coach_runner, "insight_batch", False)
-    enable(rt)
+    enable(rt, tasks={"insight": {"timing": "fixed"}})
     result = publish(rt)
     (queued,) = coach_jobs(rt)
     payload = queued["payload"]
@@ -944,7 +946,7 @@ def test_insight_run_needs_no_outgoing_link(rt):
     result = publish(rt)
     assert result["published"]
     (queued,) = coach_jobs(rt)
-    assert queued["payload"]["run_key"] == result["published"]
+    assert queued["payload"]["run_key"] == result["event"]  # "Right away": at activity.ready
     assert queued["payload"]["trigger"] == "event"
     with rt.engine.connect() as conn:
         assert conn.execute(select(agent_event_delivery)).first() is None

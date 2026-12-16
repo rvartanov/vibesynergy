@@ -38,6 +38,7 @@ REASON_NEW_DATA = "new_data"  # triggers.MCP_NEW_DATA
 REASON_REPLY = "reply"
 REASON_TEST = "test_done"
 REASON_PUBLISHED = "activity_published"
+REASON_READY = "activity_ready"  # the insight timing is "Right away"
 REASON_CHAT = "chat_unanswered"
 REASON_REPLAN = "plan_inputs_changed"
 REASON_SUMMARY = "chat_summary"
@@ -263,9 +264,15 @@ def _replies(rt, cfg, now: datetime, reply_answer) -> list[dict[str, Any]]:
     ]
 
 
-def insight_items(event_id: str, activities: list[dict[str, Any]], now: datetime) -> list[dict]:
-    """The insight task for each published activity still without a public insight; the key
-    is the one the insight is written with (``insight-<id>``)."""
+def insight_items(
+    event_id: str,
+    activities: list[dict[str, Any]],
+    now: datetime,
+    reason: str = REASON_PUBLISHED,
+) -> list[dict]:
+    """The insight task for each published (or, with the timing "Right away", ready) activity
+    still without a public insight; the key is the one the insight is written with
+    (``insight-<id>``), so an activity that was ready and is published later is one item."""
     out = []
     for activity in activities:
         if not activity.get("public_insight_missing", True):
@@ -273,7 +280,7 @@ def insight_items(event_id: str, activities: list[dict[str, Any]], now: datetime
         out.append(
             {
                 "task": "insight",
-                "reason": REASON_PUBLISHED,
+                "reason": reason,
                 "due_at": now.isoformat(),
                 "deadline": None,
                 "idempotency_key": runner.insight_key(str(activity["id"])),

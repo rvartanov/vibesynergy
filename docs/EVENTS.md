@@ -14,8 +14,10 @@ Events reach an AI coach in one of two ways:
   as `fn(rt, conn, event)` in the transaction that stores it. Nothing leaves the process;
   each subscriber decides itself whether it is on, and a failing subscriber never stops the
   event. The only one is the API coach runner
-  ([COACH_RUNNER.md](COACH_RUNNER.md)): when it is switched on, an `activity.published`
-  with an activity still missing its insight queues one insight run.
+  ([COACH_RUNNER.md](COACH_RUNNER.md)): when it is switched on, an `activity.ready` (with the
+  default insight timing "Right away") or an `activity.published` (the other timings, or an
+  activity that was not ready before) with an activity still missing its insight queues one
+  insight run.
 
 ## Types
 
@@ -29,7 +31,7 @@ Events reach an AI coach in one of two ways:
 
 - `coach.due`: the trigger inbox (#643). A task the built-in coach would start:
   `data.task`, `reason` (`scheduled`, `new_data`, `reply`, `test_done`, `activity_published`,
-  `chat_unanswered`, `chat_summary`),
+  `activity_ready`, `chat_unanswered`, `chat_summary`),
   `due_at`, `deadline` (or null), `idempotency_key` to write the entry with, `run_key`,
   `for_date` and `context` (hints such as activity ids). Recorded once per idempotency key,
   whether or not the API coach runs. An entry written with that key, of the type the task

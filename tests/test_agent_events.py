@@ -63,7 +63,7 @@ def test_debounce_merges_garmin_and_strava_into_one_event(started, heard):
     assert agent_events.due(rt, now=T0 + timedelta(minutes=9))
     result = agent_events.run(rt, now=T0 + timedelta(minutes=9))
     assert result["event"]
-    events = agent_events.recent(rt, since_at=START.isoformat())["events"]
+    events = agent_events.recent(rt, since_at=START.isoformat(), types=["activity.ready"])["events"]
     assert len(events) == 1
     (event,) = events
     assert event["type"] == "activity.ready" and event["version"] == 1
@@ -94,7 +94,8 @@ def test_idempotent_across_runs_restarts_and_later_merges(started, heard):
     for minutes in (20, 30, 60):
         agent_events.run(rt, now=T0 + timedelta(minutes=minutes))
     assert len(heard) == 1
-    assert len(agent_events.recent(rt, since_at=START.isoformat())["events"]) == 1
+    ready = ["activity.ready"]  # the insight timing "Right away" adds a coach.due
+    assert len(agent_events.recent(rt, since_at=START.isoformat(), types=ready)["events"]) == 1
 
 
 def test_several_activities_share_one_event(started):
@@ -103,7 +104,9 @@ def test_several_activities_share_one_event(started):
     put(rt, "garmin", replace(activity(), source_id="5", start_utc=START + timedelta(hours=3)))
     agent_events.run(rt, now=START + timedelta(hours=4))
     agent_events.run(rt, now=START + timedelta(hours=4, minutes=6))
-    (event,) = agent_events.recent(rt, since_at=START.isoformat())["events"]
+    (event,) = agent_events.recent(rt, since_at=START.isoformat(), types=["activity.ready"])[
+        "events"
+    ]
     assert [a["id"] for a in event["data"]["activities"]] == ["garmin:1", "garmin:5"]
 
 
@@ -119,9 +122,12 @@ def test_events_pull_cursor_and_types(started):
     put(rt, "garmin", activity())
     agent_events.observe(rt, now=T0)
     agent_events.emit_ready(rt, now=T0 + timedelta(minutes=6))
-    first = agent_events.recent(rt, since_at=START.isoformat())
+    first = agent_events.recent(rt, since_at=START.isoformat(), types=["activity.ready"])
     assert len(first["events"]) == 1
-    assert agent_events.recent(rt, since_at=first["next_since"])["events"] == []
+    assert (
+        agent_events.recent(rt, since_at=first["next_since"], types=["activity.ready"])["events"]
+        == []
+    )
     with pytest.raises(ValueError):
         agent_events.recent(rt, types=["vibesynergy.test"])
     with pytest.raises(ValueError):

@@ -12,7 +12,7 @@
 // and keeps every earlier insight.
 import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
-import { esc, userDateTime } from "./format.js";
+import { esc, userDateTime, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const SOURCE = { vs: "VibeSynergy", strava: "Strava", garmin: "Garmin", ai: N("AI coach") };
@@ -131,9 +131,9 @@ function coachCommentsHtml(comments, tz) {
 }
 
 // Whether the insight is being written (again), in words.
-function rewriteText(r) {
+function rewriteText(r, tz) {
   switch (r?.state) {
-    case "evening": return t("Your AI coach writes the insight this evening, together with your other workouts of today.");
+    case "evening": return t("Your AI coach writes the insight at {time}, together with your other workouts of today.", { time: userTime(r.starts_at, tz) });
     case "writing": return t("Your AI coach is writing the insight.");
     case "rewriting": return t("Your AI coach is rewriting the insight.");
     case "waiting": return t("Your text changed after this insight. Your AI coach rewrites it in a few minutes.");
@@ -182,7 +182,7 @@ export function insightHtml(data, tz) {
     : "";
   return `<div data-wt-insight aria-busy="${busy ? "true" : "false"}">
     <h4>${t("Insight from your AI coach")}</h4>${line}
-    <p class="sub" role="status" data-wt-rewrite>${esc(rewriteText(data.public.rewrite))}</p>
+    <p class="sub" role="status" data-wt-rewrite>${esc(rewriteText(data.public.rewrite, tz))}</p>
     ${insightVersionsHtml(data.public.insight_versions, tz)}
     ${correction}
   </div>`;

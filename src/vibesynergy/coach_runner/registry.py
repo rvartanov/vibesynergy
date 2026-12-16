@@ -279,6 +279,7 @@ TASKS: tuple[Task, ...] = (
         # The Publish tick, a text changed after the insight and the athlete's correction
         # start it too (#114, coach_runner.insight_rewrite).
         triggers=(
+            Trigger("event", "activity.ready"),
             Trigger("event", "activity.published"),
             Trigger("event", "workout.published"),
             Trigger("event", "workout.texts_changed"),

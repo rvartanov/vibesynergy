@@ -28,12 +28,19 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    by an *internal subscriber* of the agent events (`schedule.on_agent_event`, see
    [EVENTS.md](EVENTS.md)) in the same transaction that stores the `activity.published`
    event, only for activities still missing their public insight. No HTTP is involved.
-   It waits for the time of the evening report (`coach_runner.batching`, the AI cost
-   proposal): the workouts published before it join one queued run (`payload.bundle`, at most
+   When it starts follows `tasks.insight.timing` (Settings → AI coach → Tasks, the Insight
+   card; `coach_runner.batching`): `direct` (the default) queues the run at `activity.ready`
+   (that event already waits for the quiet minutes in which a second source copy merges, and
+   the run names the workout by the group id it has when it runs), `next_run` and `fixed`
+   wait for `activity.published`, then for the next scheduled report of the day (or a
+   triggered run, which releases the waiting insights) or for `tasks.insight.time` (none: the
+   evening report's time). Waiting workouts join one queued run (`payload.bundle`, at most
    `context.MAX_ACTIVITIES` workouts; then a second one), so the fixed context is paid once a
-   day. A workout published after that time gets its insight at once. The workout page says
-   so (state `evening`). A redo, a rewrite and the Publish tick go at once as before.
-   `[coach_runner] insight_batch = false` writes every insight at once.
+   day; with nothing left to wait for today the run goes at once. An activity gets one first
+   insight run whichever event comes first (`insight_busy`, `public_insight_missing`). The
+   workout page says when it comes (state `evening`). A redo, a rewrite and the Publish tick
+   go at once as before. `[coach_runner] insight_batch = false` writes every insight at once,
+   whatever the setting says. The monthly limit and the task's handler apply as for any run.
 2. **Lane.** `coach_run` jobs run in their own worker lane (`coach`), so a run of a few
    minutes never holds up syncs or Strava webhooks.
 3. **Prompt.** System = the MCP guide (`GUIDE` in `mcp/server.py`) + the task prompt (the

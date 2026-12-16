@@ -202,6 +202,7 @@ def dedupe_key(job: str, run_key: str) -> str:
 
 def enqueue_due(rt, now: datetime | None = None) -> list[int]:
     queued = []
+    started: list[str] = []
     for item in due_runs(rt, now):
         job_id = rt.jobs.enqueue(
             JOB,
@@ -212,11 +213,40 @@ def enqueue_due(rt, now: datetime | None = None) -> list[int]:
         )
         if job_id:
             queued.append(job_id)
+            started.append(item["job"])
             if item["job"] == "replan":
                 from vibesynergy.coach_runner import replan
 
                 replan.queued(rt, item, job_id, now)
+    if (
+        any(item_job not in ("insight", caching.KEEP_WARM_JOB) for item_job in started)
+        and batching.insight_timing(runner_settings.load(rt)) == "next_run"
+    ):
+        release_waiting_insights(rt, now)
     return queued
+
+
+def release_waiting_insights(rt, now: datetime | None = None) -> int:
+    """ "With the next coach run": a coach run that starts now (a scheduled report or a
+    triggered update of the advice) takes the insights that wait for the next run along;
+    they run now, still in one run. Returns how many runs were released."""
+    now = now or utc_now()
+    released = 0
+    with rt.engine.begin() as conn:
+        rows = conn.execute(
+            select(job_table.c.id, job_table.c.payload, job_table.c.run_after).where(
+                job_table.c.kind == JOB, job_table.c.status == "queued"
+            )
+        ).all()
+        for ident, payload, at in rows:
+            if not isinstance(payload, dict) or payload.get("job") != "insight" or at is None:
+                continue
+            if "bundle" in (payload.get("payload") or {}) and _aware(at) > now:
+                conn.execute(
+                    job_table.update().where(job_table.c.id == ident).values(run_after=now)
+                )
+                released += 1
+    return released
 
 
 class TestRunError(ValueError):
@@ -511,14 +541,20 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
     Runs inside the transaction that stores the event, so the run is queued exactly when
     the event exists. Nothing here leaves the process.
     """
-    from vibesynergy.query.agent_events import ACTIVITY_PUBLISHED, COACH_RUN_MISSED
+    from vibesynergy.query.agent_events import ACTIVITY_PUBLISHED, ACTIVITY_READY, COACH_RUN_MISSED
 
     cfg = _active(rt)
     if cfg is None:
         return None
     if event.get("type") == COACH_RUN_MISSED:
         return _catch_up(rt, conn, cfg, event)
-    if event.get("type") != ACTIVITY_PUBLISHED:
+    if event.get("type") == ACTIVITY_READY:
+        # "Right away" (default): the insight starts when the activity is ready, after the
+        # quiet minutes in which a second source copy merges. The other choices wait for
+        # activity.published, as before.
+        if batching.insight_timing(cfg) != "direct":
+            return None
+    elif event.get("type") != ACTIVITY_PUBLISHED:
         return None
     if cfg.tasks.get("insight", {}).get("on") is False:
         return None
@@ -527,9 +563,15 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
         for a in (event.get("data") or {}).get("activities") or []
         if a.get("public_insight_missing", True)
     ]
+    if event.get("type") == ACTIVITY_PUBLISHED and batching.insight_timing(cfg) == "direct":
+        # A run at activity.ready already had its turn (done, or ended without writing): the
+        # publish event does not start a second model call for the same activity.
+        activities = [a for a in activities if not _ran_at_ready(conn, a)]
     if not activities:
         return None
-    # The Publish tick or a rewrite may have queued the insight already (#114).
+    # The Publish tick, a rewrite or the run at ``activity.ready`` may have queued the insight
+    # already (#114); an activity gets one first insight (``public_insight_missing`` above
+    # is False once it has one).
     if insight_busy(conn, [str(a["id"]) for a in activities]):
         return None
     key = dedupe_key("insight", event["id"])
@@ -576,6 +618,32 @@ def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
         )
         .returning(job_table.c.id)
     ).scalar_one()
+
+
+def _ran_at_ready(conn, item: dict[str, Any]) -> bool:
+    """True when an insight run started by an ``activity.ready`` event named this activity
+    (by its id or any source copy) and finished (a ``done`` ``coach_run`` row). A run that
+    failed or hit the monthly limit is not counted: the publish event may try again."""
+    from vibesynergy.query.agent_events import ACTIVITY_READY
+    from vibesynergy.store.schema import agent_event, coach_run
+
+    mine = {str(item.get("id"))} | {str(r) for r in item.get("sources") or []}
+    finished = (
+        select(coach_run.c.run_key)
+        .where(coach_run.c.job == "insight", coach_run.c.status == "done")
+        .order_by(coach_run.c.id.desc())
+        .limit(500)
+    )
+    rows = conn.execute(
+        select(agent_event.c.data).where(
+            agent_event.c.type == ACTIVITY_READY, agent_event.c.id.in_(finished)
+        )
+    ).all()
+    for (data,) in rows:
+        for a in (data or {}).get("activities") or []:
+            if mine & ({str(a.get("id"))} | {str(r) for r in a.get("sources") or []}):
+                return True
+    return False
 
 
 def _join_bundle(conn, run_after: datetime, ids: list[str], day: str, event_id: str) -> bool:

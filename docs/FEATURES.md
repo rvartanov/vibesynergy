@@ -1825,9 +1825,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
-  VibeSynergy writes the insights of the day's public workouts together, at the time of the
-  evening review (a workout made public after that time gets its insight at once; the workout
-  page says when it comes); AI apps read the same
+  VibeSynergy writes the insight of a new workout as soon as it is complete (*Right away*,
+  the default, after a few quiet minutes in which a second copy can merge). On the Insight card
+  (Settings → AI coach → Tasks) you can choose *With the next coach run* or *At a fixed time*
+  (a time you set; the evening report's time until you do) instead: the insights of the day
+  are then written together in one run, which costs less, and the workout page says when yours
+  comes. Either way a workout gets one first insight; AI apps read the same
   events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: there are no outgoing coach
   links (#182); stored secrets of such links from an older version are deleted, their history stays.
 - **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke. The connector address to hand out is the short `<public address>/mcp`; apps linked on `<public address>/vibesynergy/mcp` keep working.
