@@ -2,7 +2,7 @@
 // per sport, from the design system (ds_icons.js and css/semantic.css, both vendored). The
 // colour is never the only signal: an icon (aria-hidden) always sits next to a word.
 // Sport colours are not zone colours; zones keep their Z1…Zn swatches.
-import { MESSAGE_TYPES, SPORTS, iconSvg, sportOf } from "./ds_icons.js";
+import { ICONS, MESSAGE_TYPES, SPORTS as DS_SPORTS, iconSvg, sportOf } from "./ds_icons.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -14,9 +14,16 @@ export const LABELS = [
   N("sport.brick"), N("sport.walk"), N("sport.other"),
 ];
 
+// The plan's core and stability family (#637) has its own name and icon: the design system
+// files stay as vendored, so the local entry is added here (Lucide "target", ISC licence).
+// Its colour is strength's (design.css [data-sport="core"]); the icon and name set it apart.
+const CORE_ICON = "target";
+if (!ICONS[CORE_ICON]) ICONS[CORE_ICON] = '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>';
+const SPORTS = { ...DS_SPORTS, core: { icon: CORE_ICON, label: N("sport: Core") } };
+
 // Garmin, Strava, intervals.icu or week-plan sport ("lap_swimming", "ride") → a sport key.
 export function sportKey(type) {
-  return sportOf(type);
+  return String(type ?? "").toLowerCase() === "core" ? "core" : sportOf(type);
 }
 
 // The short sport name ("Swim" / "Zwemmen") for a sport key or a source type.

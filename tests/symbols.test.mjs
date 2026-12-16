@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gradeChip, messageIcon, sportChip, sportKey, sportLabel, tagChip, withSportIcon } from "../src/vibesynergy/portal/static/js/symbols.js";
+import { gradeChip, messageIcon, sportChip, sportIcon, sportKey, sportLabel, tagChip, withSportIcon } from "../src/vibesynergy/portal/static/js/symbols.js";
 
 test("VibeSynergy's sport names map onto the design system's sports", () => {
   const cases = {
@@ -35,4 +35,12 @@ test("diary tags and evidence grades are tone chips with their word, escaped", (
   assert.equal(gradeChip("A", "Strong evidence"), '<span class="chip success">Strong evidence</span>');
   assert.equal(gradeChip("D", "Weak evidence"), '<span class="chip warning">Weak evidence</span>');
   assert.equal(gradeChip("A", ""), "");
+});
+
+test("the plan's core family has its own name and icon, not strength's (#637)", () => {
+  assert.equal(sportKey("core"), "core");
+  assert.equal(sportKey("strength"), "strength");
+  assert.equal(sportLabel("core"), "sport: Core");
+  assert.notEqual(sportIcon("core"), sportIcon("strength"));
+  assert.match(sportChip("core"), /^<span class="ds-sport ds-sport--core">/);
 });
