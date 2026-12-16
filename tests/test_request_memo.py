@@ -1,0 +1,153 @@
+"""The per-request memo (#594): a value asked for many times while one page is built is
+worked out once, and the answer is the same as without it. Counts statements, not time, so
+it does not depend on the machine."""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+from tests_helpers import add_public_url
+
+from vibesynergy.core.config import load_settings
+from vibesynergy.core.timeutil import Window
+from vibesynergy.portal.app import create_portal_app, warm_up
+from vibesynergy.query import journal, request_memo, training
+from vibesynergy.runtime import Runtime
+
+DAY = date(2026, 3, 10)
+
+
+@pytest.fixture
+def web(env):
+    add_public_url(env)
+    rt = Runtime.open(load_settings())
+    rt.migrate()
+    yield rt
+    rt.close()
+
+
+@pytest.fixture
+def statements(runtime):
+    seen: list[str] = []
+
+    def record(_conn, _cursor, statement, _params, _context, _many):
+        seen.append(re.sub(r"\s+", " ", statement))
+
+    event.listen(runtime.engine, "before_cursor_execute", record)
+    yield seen
+    event.remove(runtime.engine, "before_cursor_execute", record)
+
+
+def from_note(seen: list[str]) -> list[str]:
+    return [s for s in seen if re.search(r"FROM note\b", s)]
+
+
+def test_once_computes_per_scope_and_forget_drops_it() -> None:
+    calls: list[int] = []
+
+    def compute() -> int:
+        calls.append(1)
+        return len(calls)
+
+    assert request_memo.once("k", compute) == 1 and request_memo.once("k", compute) == 2  # no scope
+    calls.clear()
+    with request_memo.scope():
+        assert request_memo.once("k", compute) == request_memo.once("k", compute) == 1
+        request_memo.forget()
+        assert request_memo.once("k", compute) == 2
+    with request_memo.scope():
+        assert request_memo.once("k", compute) == 3  # a new request starts empty
+    assert not request_memo.active()
+
+
+def test_tagged_days_are_the_same_with_and_without_the_memo(runtime) -> None:
+    engine = runtime.engine
+    journal.add_note(
+        engine, text="Synthetic", start=DAY, end=DAY + timedelta(days=4), tags=["sick"]
+    )
+    journal.add_note(engine, text="Synthetic", start=DAY - timedelta(days=30), tags=["Sick"])
+    journal.add_note(engine, text="Synthetic", start=DAY - timedelta(days=60), tags=["travel"])
+    windows = [
+        Window(DAY - timedelta(days=2), DAY),
+        Window(DAY + timedelta(days=3), DAY + timedelta(days=20)),
+        Window(DAY - timedelta(days=90), DAY + timedelta(days=90)),
+        Window(DAY + timedelta(days=50), DAY + timedelta(days=60)),
+    ]
+    for tags in (["sick"], ["travel"], ["sick", "travel"], ["nothing"], []):
+        plain = [journal.tagged_days(engine, w, tags) for w in windows]
+        with request_memo.scope():
+            memo = [journal.tagged_days(engine, w, tags) for w in windows]
+        assert memo == plain
+    assert len(journal.tagged_days(engine, windows[2], ["sick"])) == 6
+
+
+def test_tagged_days_read_the_notes_once_per_request(runtime, statements) -> None:
+    journal.add_note(runtime.engine, text="Synthetic", start=DAY, tags=["sick"])
+    statements.clear()
+    with request_memo.scope():
+        for back in range(10):
+            journal.tagged_days(
+                runtime.engine, Window(DAY - timedelta(days=back * 7), DAY), ["sick"]
+            )
+    assert len(from_note(statements)) == 1
+
+
+def test_a_note_written_in_the_request_is_seen_after(runtime) -> None:
+    window = Window(DAY, DAY)
+    with request_memo.scope():
+        assert journal.tagged_days(runtime.engine, window, ["sick"]) == set()
+        journal.add_note(runtime.engine, text="Synthetic", start=DAY, tags=["sick"])
+        assert journal.tagged_days(runtime.engine, window, ["sick"]) == {DAY}
+
+
+def test_the_timeline_is_built_once_per_request(runtime, statements) -> None:
+    engine = runtime.engine
+    first = training.threshold_timeline(engine)
+    assert training.threshold_timeline(engine) is not first  # outside a request: always new
+    with request_memo.scope():
+        statements.clear()
+        a = training.threshold_timeline(engine)
+        built = len(statements)
+        assert training.threshold_timeline(engine) is a and len(statements) == built
+        assert training.threshold_timeline(engine, {"max_hr": 190}) is not a
+        assert training.threshold_timeline(engine, {"max_hr": 190}) is training.threshold_timeline(
+            engine, {"max_hr": 190}
+        )
+
+
+# Statements a page may spend on the diary notes and on the threshold zones. Before the memo
+# the dashboard read the notes 10 times and the zones 8 times, Today read the notes 13 times.
+BUDGET = {"/api/dashboard": (3, 4), "/api/today": (2, 0)}
+
+
+@pytest.mark.parametrize("path", list(BUDGET))
+def test_a_page_does_not_repeat_the_notes_and_zone_reads(web, path) -> None:
+    seen: list[str] = []
+
+    def record(_conn, _cursor, statement, _params, _context, _many):
+        seen.append(re.sub(r"\s+", " ", statement))
+
+    journal.add_note(web.engine, text="Synthetic", start=date.today(), tags=["sick"])
+    client = TestClient(create_portal_app(web), base_url="https://server.example.ts.net:8447")
+    client.get(path)  # the first call fills caches that are not this memo's business
+    event.listen(web.engine, "before_cursor_execute", record)
+    assert client.get(path).status_code == 200
+    notes, zones = BUDGET[path]
+    assert len(from_note(seen)) <= notes
+    assert len([s for s in seen if "FROM zone_set" in s]) <= zones
+
+
+def test_warm_up_asks_the_first_pages_and_never_fails() -> None:
+    asked: list[str] = []
+
+    async def app(scope, receive, send) -> None:
+        asked.append(scope["path"])
+        if scope["path"] == "/api/day":
+            raise RuntimeError("synthetic failure")
+
+    warm_up(app)
+    assert asked == ["/api/dashboard", "/api/today", "/api/day", "/api/planning"]
