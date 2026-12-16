@@ -272,6 +272,10 @@ def test_actual_app_mounts_discovery_and_bearer_guard(runtime):
     for reply in under_mcp:
         assert reply.status_code == 200, reply.request.url
         name = reply.request.url.path.rsplit("/", 1)[-1]
+        if name == "oauth-protected-resource" and reply.request.url.path.startswith("/mcp/"):
+            # The short address names itself.
+            assert reply.json() == {**expected[name], "resource": f"{HOST}/mcp"}
+            continue
         assert reply.json() == expected[name]
     assert challenge.status_code == 401
     assert (
