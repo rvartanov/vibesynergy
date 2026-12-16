@@ -70,7 +70,7 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
         stamp = page.locator("[data-page-refresh-time]")
         assert re.fullmatch(r"Bijgewerkt \d{1,2}:\d{2}", stamp.inner_text()), stamp.inner_text()
         now = page.locator("[data-page-refresh-now]")
-        assert now.inner_text() == "Vernieuwen"
+        assert now.get_attribute("aria-label") == "Deze pagina vernieuwen"
         assert tab_until(
             page, "() => document.activeElement?.hasAttribute('data-page-refresh-now')", steps=40
         ), "Vernieuwen is not reached by Tab"

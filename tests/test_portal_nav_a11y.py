@@ -204,7 +204,9 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert page.locator("#more-menu").is_hidden(), where
             assert page.evaluate("() => document.activeElement.classList.contains('more-toggle')")
             page.keyboard.press("Enter")
-            page.keyboard.press("Tab")
+            page.keyboard.press("Tab")  # Search
+            page.keyboard.press("Tab")  # the collapsed Insight heading (#618)
+            page.keyboard.press("Enter")  # opens its section
             page.keyboard.press("Tab")
             page.keyboard.press("Enter")
             page.wait_for_function("() => location.hash === '#/metrics'")
