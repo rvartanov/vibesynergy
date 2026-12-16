@@ -827,6 +827,10 @@ back (a reply never is). The answer is stored as a reply of the author `coach`; 
 "unread reply" and does not start a new version of the advice. A reply with an answer can
 no longer be changed. No model is chosen in code: without one for the task, with the task
 switched off or over the monthly limit, a reply is read by the next advice run only, as before.
+A run answers the reply its key names and stores the answer only while that reply has none, so
+a reply is answered once; a failed call, or a text the model did not finish, stores nothing.
+The reply, the report and the context reach the model as data in the message, never as
+instructions.
 
 ## Garmin multisport workouts (brick, duathlon, triathlon)
 

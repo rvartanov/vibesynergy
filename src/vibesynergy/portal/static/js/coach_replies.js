@@ -73,11 +73,17 @@ async function waitForAnswer(block, entry, entryFor, tries = WAIT_TRIES) {
       const fresh = document.createElement("div");
       fresh.innerHTML = repliesHtml(entry);
       const next = fresh.firstElementChild;
-      const draft = block.querySelector(`#reply-new-${CSS.escape(String(id))}`)?.value || "";
+      // What you are typing in the box for a new reply stays, with the cursor where it was.
+      const old = block.querySelector(`#reply-new-${CSS.escape(String(id))}`);
+      const typing = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
       block.replaceWith(next);
       bindReplies(next.parentElement, entryFor);
       const area = next.querySelector("textarea[id^='reply-new-']");
-      if (area) area.value = draft;
+      if (area) area.value = old?.value || "";
+      if (area && typing) {
+        area.focus({ preventScroll: true });
+        area.setSelectionRange(...typing);
+      }
       next.querySelector("[data-reply-status]").textContent = t("Your AI coach answered.");
       return;
     }

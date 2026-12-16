@@ -134,16 +134,53 @@ def pending_answer(engine: Engine) -> dict[str, Any] | None:
     return None
 
 
+def waiting(engine: Engine, reply_id: int) -> dict[str, Any] | None:
+    """The athlete's reply ``reply_id`` while it has no answer yet, else None."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(coach_reply.c.id, coach_reply.c.entry_id, coach_reply.c.at).where(
+                    coach_reply.c.id == reply_id, coach_reply.c.author == AUTHOR
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None or _answered(conn, row):
+            return None
+        return {"id": row["id"], "entry_id": row["entry_id"], "at": row["at"].isoformat()}
+
+
 def add_answer(
-    engine: Engine, entry_id: int, text: str, *, read_at, run_id: int | None = None
-) -> dict[str, Any]:
+    engine: Engine,
+    entry_id: int,
+    text: str,
+    *,
+    read_at,
+    run_id: int | None = None,
+    reply_id: int | None = None,
+) -> dict[str, Any] | None:
     """Store the AI coach's answer in the thread of ``entry_id``. ``read_at`` is when the run
-    read the thread: a reply written after that is still waiting for its own answer."""
-    value = (text or "").strip()[:MAX_CHARS]
+    read the thread: a reply written after that is still waiting for its own answer. With
+    ``reply_id`` the answer is stored only while that reply has none yet (None otherwise), so
+    a reply gets one answer whatever ran next to this. The answer is kept whole."""
+    value = (text or "").strip()
     if not value:
         raise ReplyError("The answer is empty.")
     with engine.begin() as conn:
-        reply_id = conn.execute(
+        if reply_id is not None:
+            asked = (
+                conn.execute(
+                    select(coach_reply.c.entry_id, coach_reply.c.at).where(
+                        coach_reply.c.id == reply_id
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if asked is None or _answered(conn, asked):
+                return None
+        answer_id = conn.execute(
             coach_reply.insert()
             .values(
                 entry_id=entry_id,
@@ -156,8 +193,8 @@ def add_answer(
             )
             .returning(coach_reply.c.id)
         ).scalar_one()
-        _audit(conn, "coach.reply.answer", reply_id, entry_id, len(value), "coach")
-        row = conn.execute(select(coach_reply).where(coach_reply.c.id == reply_id)).mappings()
+        _audit(conn, "coach.reply.answer", answer_id, entry_id, len(value), "coach")
+        row = conn.execute(select(coach_reply).where(coach_reply.c.id == answer_id)).mappings()
         return _row(row.one())
 
 
