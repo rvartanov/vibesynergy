@@ -45,7 +45,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import batching, caching, insight_rewrite, runner, triggers
+from vibesynergy.coach_runner import batching, caching, handler, insight_rewrite, runner, triggers
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import multisport
@@ -142,7 +142,8 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
                 "payload": {"activity_ids": ids, "session_id": session_id},
             }
         )
-    return out
+    # A task the athlete's own AI agent handles is not queued for the API coach (#643).
+    return [item for item in out if handler.builtin_runs(cfg, item["job"])]
 
 
 def _reply_due(rt, cfg, now: datetime) -> dict[str, Any] | None:

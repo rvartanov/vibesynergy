@@ -576,7 +576,7 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     """The replan to queue now, if any (the scheduler, every tick; ``check`` first). The
     state is only read here, so asking twice in one tick gives the same answer; the run
     clears the pending changes it takes (``prepare``)."""
-    from vibesynergy.coach_runner import runner
+    from vibesynergy.coach_runner import handler, runner
 
     now = now or utc_now()
     try:
@@ -589,6 +589,11 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     except Exception:
         log.exception("carrying out the held plan changes failed")
     if not enabled(rt) or (cfg.tasks.get(TASK) or {}).get("on") is False:
+        return None
+    if not handler.builtin_runs(cfg, TASK):
+        # The athlete's own AI agent replans (#643): nothing is queued here, so no revision
+        # shows as running; the changes stay pending and ``inbox_item`` gives them as
+        # ``coach.due`` until the agent's replan clears them (``trigger_inbox.log_mcp_replan``).
         return None
     try:
         add_week_texts(rt, now)

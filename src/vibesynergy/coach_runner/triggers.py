@@ -496,7 +496,7 @@ def check(
     ``remember`` keeps the debounce state (the scheduler); a read leaves it alone. Without
     ``ask_gate`` the gate's model is never asked (the trigger inbox while the API coach is
     off: no paid call for a coach that is switched off)."""
-    from vibesynergy.coach_runner import gate, runner
+    from vibesynergy.coach_runner import gate, handler, runner
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.query import daily_advice
 
@@ -563,7 +563,8 @@ def check(
         if asked.get("decision") == gate.SKIP:
             out["gated"] = asked.get("reason") or "no change"
             return out
-    elif remember and ask_gate:
+    elif remember and ask_gate and handler.builtin_runs(cfg, job):
+        # (the gate is the built-in coach's check: not asked for a task the agent handles, #643)
         found = gate.decide(rt, cfg, target, today, changes, f"gate-{key}-{digest}")
         if found["by"] != "none":
             mine = {**mine, "gate": {"digest": digest, **found}}

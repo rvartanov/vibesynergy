@@ -394,7 +394,9 @@ favicon of the connector's site instead, is up to the app.
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists
   every coach task with its trigger, context chain, approval, switch, schedule, provider,
-  model, `reasoning` level (the chosen one or the task's default, #291) and last run; `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
+  model, `reasoning` level (the chosen one or the task's default, #291), `handler` (who
+  handles it: `builtin`, `mcp` or `both`, see COACH_PROTOCOL.md §7; absent for a task an agent
+  does not do) and last run; `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
   what was preloaded and the output-contract result; `vibesynergy_harness_run(task, activity_id?)`
   (`coach.write`) starts one run of a report task now, like Test now (it costs like any run);
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with

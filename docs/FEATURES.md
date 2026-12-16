@@ -1561,6 +1561,23 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   "(recommended)", and **Use this model**; nothing is saved until you choose. The update
   changes nothing that runs: a task that ran on a model level keeps exactly that model and
   thinking level as its own. A plan concept is open in one conversation at a time.
+- **Who handles a task** (Settings → AI coach → Tasks, #643): every task an AI agent can do
+  has a choice on its card: **AI coach in VibeSynergy** (the default), **Your own AI agent** or
+  **Both**. It saves as you change it, with Undo. With your own agent the AI coach's run of
+  that task is skipped (no cost, no model needed) and the task is only recorded as `coach.due`
+  for your agent over MCP; a task your agent misses stays missed, so a switched-off agent
+  never spends API money unnoticed. With Both either may do the task and the first to write
+  with the idempotency key wins. The two agent choices are greyed with "Connect your own AI
+  agent over MCP first, with permission to write messages to you" until an MCP connection
+  with the `coach.write` permission exists or has existed (an approved app or a token). When the chat is handled by
+  your own agent, the chat accepts your messages even with the AI coach off, records each
+  one as a `coach.due` for task `chat` (ids only) and says "Your own AI agent answers here."
+  instead of asking you to set up the AI coach; your agent answers with
+  `vibesynergy_chat_reply`. Extra conversations and the plan-in-the-chat forms stay with the
+  AI coach in VibeSynergy. The plan revision (task `replan`) has the same choice: with your
+  own agent the AI coach queues no revision and the changes wait as `coach.due` for the
+  agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
+  **Update advice** on the dashboard is a run you start yourself and still uses the AI coach.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model is a dropdown of the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with **Refresh model list** and the time of the last fetch, and fetched

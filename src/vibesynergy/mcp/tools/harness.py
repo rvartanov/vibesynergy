@@ -22,7 +22,10 @@ def register(kit: ToolKit) -> None:
     @tool(READ, "read")
     def vibesynergy_harness_tasks() -> dict[str, Any]:
         """The AI coach's tasks: trigger, context chain, approval, switch, schedule, provider,
-        model and last run (with what was preloaded and the output-contract result)."""
+        model and last run (with what was preloaded and the output-contract result). ``handler``
+        says who handles a task: ``builtin`` (the API coach), ``mcp`` (your own agent: the API
+        run is skipped, you act on its ``coach.due``) or ``both`` (the first entry with the
+        idempotency key wins)."""
         return envelope({"tasks": coach_runner.harness_tasks(rt)})
 
     @tool(READ, "read")
