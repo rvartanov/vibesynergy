@@ -345,7 +345,8 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
    an OAuth client cannot follow a redirect to another issuer.
 5. Strava: set the Authorization Callback Domain of your Strava app to the new host, then run
    `vibesynergy webhooks subscribe strava`. Withings: update the callback URL of your Withings
-   app, then `vibesynergy webhooks subscribe withings`.
+   app, then `vibesynergy webhooks subscribe withings`; it also removes the notifications that still
+   point at the old address (`vibesynergy webhooks unsubscribe withings` removes all of them).
 6. Passkeys belong to a host name; add a passkey on the new host (a passkey made on a parent
    domain named in `[portal] passkey_rp_id` keeps working).
 7. Settings → Sources shows a notice once after the address changed; dismiss it when done.
