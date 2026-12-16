@@ -30,9 +30,9 @@ from vibesynergy.store.schema import agent_event, coach_decision_log, coach_run
 log = logging.getLogger(__name__)
 
 OWNER = "mcp agent"
-TRIGGER = "mcp"
+TRIGGER = "mcp"  # triggers.MCP_TRIGGER: runs_today counts the new-data ones
 REASON_SCHEDULED = "scheduled"
-REASON_NEW_DATA = "new_data"
+REASON_NEW_DATA = "new_data"  # triggers.MCP_NEW_DATA
 REASON_REPLY = "reply"
 REASON_TEST = "test_done"
 REASON_PUBLISHED = "activity_published"
@@ -99,7 +99,11 @@ def items(rt, now: datetime | None = None) -> list[dict[str, Any]]:
         log.exception("coach inbox: the scheduled reports could not be read")
 
     try:
-        found = triggers.check(rt, cfg, now, remember=True)
+        # The gate's model is asked only while the API coach itself runs: the inbox never
+        # spends on a coach that is switched off.
+        found = triggers.check(
+            rt, cfg, now, remember=True, ask_gate=bool(cfg.enabled and cfg.api_key_set)
+        )
         if found["due"]:
             run = found["item"]
             out.append(

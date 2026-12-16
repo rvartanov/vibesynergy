@@ -521,14 +521,17 @@ scheduler works like this:
    (`vibesynergy_coach_entries`). Otherwise do the task named in `data.task` with this
    handbook: `vibesynergy_coach_prompt(job=task)` gives the prompt and context.
 3. Write the entry with `vibesynergy_coach_write` and `idempotency_key` =
-   `data.idempotency_key` (your author suffix is added for you), for `data.for_date`.
+   `data.idempotency_key`, for `data.for_date` (an advisory coach's key gets its author
+   suffix and logs no run: the task stays the primary coach's).
    `data.context` has hints such as `activity_id`, `changes` or `reply_id`.
 
 `data` is `{task, reason, due_at, deadline, idempotency_key, run_key, for_date, context}`;
 `reason` is `scheduled`, `new_data`, `reply`, `test_done` or `activity_published`; `deadline`
 is the end of the window the built-in coach would still start the run in, or null. A written
 entry with that key is logged as a run of the task (owner "mcp agent", no cost) in Settings →
-AI coach → Tasks, and the built-in coach then does not run that task for the same key. The
+AI coach → Tasks, and the built-in coach then does not run that task for the same key. An
+update for new data counts as one of the day's automatic updates (Settings → AI coach), and
+the advice check's model is only asked while the built-in coach is switched on. The
 chat answers and the chat summary are not in the inbox yet.
 
 ## 8. When something fails

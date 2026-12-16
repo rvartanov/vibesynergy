@@ -190,3 +190,58 @@ def test_an_entry_without_a_due_key_logs_no_run(rt):
     )
     with rt.engine.connect() as conn:
         assert conn.execute(select(coach_run.c.id)).all() == []
+
+
+def test_the_inbox_never_asks_the_gate_model_while_the_api_coach_is_off(runtime, monkeypatch):
+    from test_coach_runner import KEY, FakeModel
+    from test_continuous_advice import at, base_run, hrv
+
+    from vibesynergy.coach_runner import gate, trigger_inbox, triggers
+
+    monkeypatch.setattr(triggers, "DEFAULT_COLLAPSE_MINUTES", 5)
+    fake = FakeModel()
+    monkeypatch.setattr(runner, "_client", lambda rt, client=None, provider="anthropic": fake)
+    # A key and a model for the advice check are still stored, but the coach is switched off.
+    runner_settings.set_api_key(runtime, KEY)
+    runner_settings.save(
+        runtime,
+        {
+            "enabled": False,
+            "tasks": {gate.TASK: {"provider": "anthropic", "model": "claude-haiku-4-5-20251001"}},
+        },
+    )
+    base_run(runtime)
+    hrv(runtime, 48.0)
+    trigger_inbox.items(runtime, at(12, 0))
+    items = trigger_inbox.items(runtime, at(12, 6))
+    assert [i["reason"] for i in items] == ["new_data"]
+    assert fake.requests == []
+    with runtime.engine.connect() as conn:
+        assert conn.execute(select(coach_run.c.id).where(coach_run.c.job == gate.TASK)).all() == []
+
+
+def test_new_data_updates_by_an_mcp_agent_count_for_the_daily_limit(runtime):
+    from test_continuous_advice import at
+
+    from vibesynergy.coach_runner import trigger_inbox, triggers
+
+    now = at(12, 0)
+    for n, reason in enumerate(("new_data", "new_data", "scheduled")):
+        key = f"morning-{DAY.isoformat()}-event-{n}"
+        agent_events.record_due(
+            runtime,
+            [
+                {
+                    "task": "morning",
+                    "reason": reason,
+                    "due_at": now.isoformat(),
+                    "idempotency_key": key,
+                    "run_key": f"event-{n}",
+                    "for_date": DAY.isoformat(),
+                }
+            ],
+            now=now,
+        )
+        assert trigger_inbox.log_mcp_run(runtime, key, entry_id=None, now=now) is not None
+    assert triggers.runs_today(runtime, now) == 2
+    assert triggers.limit_reached(runtime, runner_settings.load(runtime), now)
