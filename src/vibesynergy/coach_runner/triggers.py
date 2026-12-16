@@ -95,6 +95,9 @@ MAX_RUNS_LIMIT = 1000
 # Runs that count against the daily limit: these triggers and #89's new-signal re-run.
 AUTO_TRIGGERS = ("event", "signal")
 TRIGGER = "event"
+# A run an MCP agent logged for a ``coach.due`` (``trigger_inbox``) and its new-data reason.
+MCP_TRIGGER = "mcp"
+MCP_NEW_DATA = "new_data"
 STATE_DOC = "advice_triggers"
 COST_DAYS = 30
 
@@ -365,7 +368,7 @@ def runs_today(rt, now: datetime | None = None) -> int:
     now = now or utc_now()
     start = day_start(rt, now.astimezone(runner.zone(rt)).date())
     with rt.engine.connect() as conn:
-        return int(
+        own = int(
             conn.scalar(
                 select(func.count()).where(
                     coach_run.c.trigger.in_(AUTO_TRIGGERS),
@@ -377,6 +380,20 @@ def runs_today(rt, now: datetime | None = None) -> int:
             )
             or 0
         )
+        # An update an MCP agent made for new data (trigger inbox, #643) is one of the day's
+        # updates too; its scheduled reports are not, like the API coach's.
+        logged = conn.execute(
+            select(coach_run.c.harness).where(
+                coach_run.c.trigger == MCP_TRIGGER,
+                coach_run.c.job.in_(daily_advice.ADVICE_JOBS),
+                coach_run.c.started_at >= start,
+            )
+        ).all()
+    return own + sum(
+        1
+        for (harness,) in logged
+        if ((harness or {}).get("due") or {}).get("reason") == MCP_NEW_DATA
+    )
 
 
 def max_runs(cfg) -> int | None:
@@ -469,12 +486,16 @@ def job_for(cfg, target: date, today: date, changes: list[str]) -> str:
 # --- the check ----------------------------------------------------------------------------------
 
 
-def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> dict[str, Any]:
+def check(
+    rt, cfg, now: datetime | None = None, *, remember: bool = False, ask_gate: bool = True
+) -> dict[str, Any]:
     """Where the current advice stands against the data now.
 
     Returns ``{target, today, changes, held, limit, off, busy, seen, due, item}``. ``due`` is true
     when a new version should be made now; ``item`` is then the run for the job queue.
-    ``remember`` keeps the debounce state (the scheduler); a read leaves it alone."""
+    ``remember`` keeps the debounce state (the scheduler); a read leaves it alone. Without
+    ``ask_gate`` the gate's model is never asked (the trigger inbox while the API coach is
+    off: no paid call for a coach that is switched off)."""
     from vibesynergy.coach_runner import gate, runner
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.query import daily_advice
@@ -542,7 +563,7 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
         if asked.get("decision") == gate.SKIP:
             out["gated"] = asked.get("reason") or "no change"
             return out
-    elif remember:
+    elif remember and ask_gate:
         found = gate.decide(rt, cfg, target, today, changes, f"gate-{key}-{digest}")
         if found["by"] != "none":
             mine = {**mine, "gate": {"digest": digest, **found}}

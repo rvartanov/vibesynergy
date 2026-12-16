@@ -1616,6 +1616,14 @@ def register(kit: ToolKit) -> None:
                 daily_advice.announce(rt, row["id"])
             except Exception:  # the entry is stored; the notice is not worth a failed write
                 log.exception("announcing the advice version failed")
+        if under is None:
+            # An entry written for a coach.due (#643) is a run of that task: logged with the
+            # other runs, owner "mcp agent", cost 0.
+            from vibesynergy.coach_runner import trigger_inbox
+
+            trigger_inbox.log_mcp_run(
+                rt, idempotency_key, entry_id=row.get("id"), author=current_author()
+            )
         return envelope({**row, "harness": stamp}, warnings=warnings)
 
     def _thread_previous(target, key: str) -> dict[str, Any] | None:
@@ -1661,7 +1669,11 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """VibeSynergy's events, for AI coaches that poll (VibeSynergy pushes none), oldest
         first: {type, version, id, occurred_at, data}. since is an ISO time (default the
-        last 24 hours); pass next_since back to continue. types: activity.ready (new
+        last 24 hours); pass next_since back to continue. types: coach.due (the trigger inbox:
+        a task the built-in coach would start, as {task, reason, due_at, deadline,
+        idempotency_key, run_key, for_date, context}; do it with the handbook, write with
+        that idempotency_key; recorded once per key, whether or not the API coach runs),
+        coach.run_missed (a scheduled report that did not run), activity.ready (new
         merged activities with ids, date, sport and public_insight_missing) and
         activity.published (the athlete made the Strava copy public: title, description and
         gear are final, so write the public insight now). Events carry

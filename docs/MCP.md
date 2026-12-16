@@ -173,7 +173,13 @@ favicon of the connector's site instead, is up to the app.
   hours; `next_since` continues). `activity.ready` names new merged activities with
   `public_insight_missing`; `activity.published` names activities the athlete just made
   public on Strava (title, description and gear final): the moment to write the public
-  insight. A polling coach knows what to fill without a webhook. Schema:
+  insight. `coach.due` is the trigger inbox (`{task, reason, due_at, deadline,
+  idempotency_key, run_key, for_date, context}`): every task the built-in coach would start
+  (scheduled reports, new data for the advice, a reply, a done test, an insight), once per
+  idempotency key, whether or not the API coach runs; write the entry with that key and it is
+  logged as a run of the task by "mcp agent" (no cost). Poll
+  `vibesynergy_events(types=["coach.due"])`; see COACH_PROTOCOL.md §7. A polling coach knows
+  what to fill without a webhook. Schema:
   [EVENTS.md](EVENTS.md).
 - No workout proposal tools: `vibesynergy_coach_propose`, `vibesynergy_plan_status` and
   `vibesynergy_plan_withdraw` do not exist. The plan is written with

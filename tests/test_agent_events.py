@@ -256,7 +256,11 @@ def test_events_are_emitted_with_no_link_and_nothing_is_queued_to_send(started, 
     assert result["event"] and result["published"]
     pulled = agent_events.recent(rt, since_at=START.isoformat())["events"]
     # Same run, same time: the pull orders them by id.
-    assert sorted(e["type"] for e in pulled) == ["activity.published", "activity.ready"]
+    assert sorted(e["type"] for e in pulled) == [
+        "activity.published",
+        "activity.ready",
+        "coach.due",  # the insight of the published activity (#643)
+    ]
     assert [e["id"] for e in heard] == [result["event"], result["published"]]
     assert deliveries(rt) == []
 
