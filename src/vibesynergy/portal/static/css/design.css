@@ -612,7 +612,10 @@ a.week-day:hover { background: var(--wash); }
 [data-sport="swim"] { --sport-ink: var(--sport-swim); --sport-tint: var(--sport-swim-bg); --sport-edge: var(--sport-swim-border); }
 [data-sport="bike"] { --sport-ink: var(--sport-bike); --sport-tint: var(--sport-bike-bg); --sport-edge: var(--sport-bike-border); }
 [data-sport="run"] { --sport-ink: var(--sport-run); --sport-tint: var(--sport-run-bg); --sport-edge: var(--sport-run-border); }
-[data-sport="strength"] { --sport-ink: var(--sport-strength); --sport-tint: var(--sport-strength-bg); --sport-edge: var(--sport-strength-border); }
+[data-sport="strength"], [data-sport="core"] { --sport-ink: var(--sport-strength); --sport-tint: var(--sport-strength-bg); --sport-edge: var(--sport-strength-border); }
+/* Charts read the colour as a token (plan_done.js): core keeps strength's. */
+:root { --sport-core: var(--sport-strength); }
+.ds-sport--core { --tone: var(--sport-strength); --tone-bg: var(--sport-strength-bg); --tone-border: var(--sport-strength-border); }
 [data-sport="mobility"] { --sport-ink: var(--sport-mobility); --sport-tint: var(--sport-mobility-bg); --sport-edge: var(--sport-mobility-border); }
 [data-sport="brick"] { --sport-ink: var(--sport-brick); --sport-tint: var(--sport-brick-bg); --sport-edge: var(--sport-brick-border); }
 [data-sport="walk"] { --sport-ink: var(--sport-walk); --sport-tint: var(--sport-walk-bg); --sport-edge: var(--sport-walk-border); }
@@ -1474,10 +1477,6 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-talk { margin: 0; }
-.wv-more { margin-top: var(--space-3, 12px); }
-.wv-more > summary h2 { margin: 0; font-size: 1rem; }
-.wv-more > :not(summary) { margin-top: var(--space-2, 8px); }
-.wv-detail-in { margin: 0; }
 .week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }

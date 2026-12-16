@@ -31,6 +31,7 @@ from vibesynergy.query import (
     fitness_model,
     injury_assessment,
     journal,
+    key_sessions,
     latency,
     measurement,
     safety_floor,
@@ -184,6 +185,8 @@ def dashboard(
         if allow_ai and rt is not None
         else None
     )
+    if not _failed(plan) and rt is not None:
+        _block(lambda: key_sessions.mark(engine, rt.settings.data_dir, plan["items"]))
     plan_view = _block(lambda: _plan_view(plan, today))
     week = _block(lambda: _week(engine, today, None if _failed(plan) else plan))
     progress = _block(

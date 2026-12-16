@@ -323,7 +323,7 @@ def begin_register(
     )
     options, state = _server(exact, rp_id).register_begin(
         user,
-        exclude,
+        credentials=exclude,
         resident_key_requirement=ResidentKeyRequirement.REQUIRED,
         user_verification=UserVerificationRequirement.REQUIRED,
     )
