@@ -138,6 +138,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_calendar_items",
         "vibesynergy_catalog",
         "vibesynergy_changes",
+        "vibesynergy_chat_function",
         "vibesynergy_chat_history",
         "vibesynergy_coach_entries",
         "vibesynergy_coach_handbook",
@@ -555,6 +556,43 @@ def function_block(
         f"{instruction}\n\nVooraf geladen context voor deze functie (stand van nu; haal meer "
         f"op met de tools):\n{packs['text']}\n</function>"
     )
+
+
+AGENT_NOTES = (
+    "Je bent de eigen AI-agent van de atleet, geen ingebouwde coach: de tools "
+    "chat_function_start en chat_function_end bestaan voor jou niet. Ontbreekt een keuze, "
+    "vraag er in je antwoord in gewone woorden naar (bied een paar mogelijkheden aan); het "
+    "antwoord op zijn formulier is zelf het resultaat, een vervolgbericht van hem gaat "
+    "gewoon door. Voer wat hij vraagt uit met de gewone MCP-tools (de plan-, check- en "
+    "schrijftools, met hun eigen regels voor goedkeuring), noem de ongedaan-maken-mogelijkheid "
+    "van een wijziging, en antwoord met vibesynergy_chat_reply."
+)
+
+
+def function_brief(rt, message_id: int, day: date) -> dict[str, Any] | None:
+    """What an AI agent over MCP needs to answer a message that was sent with a function's
+    form (#643, #382): the function's goal and prompt article, its context packs as of now,
+    the form's answers in words, the checks to read and the tools to use. None when the
+    message was sent without a form."""
+    message = chat_q.get_message(rt.engine, message_id)
+    form = (message or {}).get("form")
+    if not isinstance(form, dict) or form.get("function") not in functions.FUNCTIONS:
+        return None
+    fn = functions.FUNCTIONS[form["function"]]
+    answers = form.get("answers") or {}
+    return {
+        "message_id": int(message_id),
+        "function": fn.id,
+        "title": fn.title,
+        "goal": fn.goal,
+        "answers": answers,
+        "words": form.get("words") or "",
+        "concept_id": form.get("concept_id"),
+        "checks": list(fn.checks),
+        "tools": sorted(fn.tools),
+        "brief": function_block(rt, fn, day, None, f"chat:{int(message_id)}", selection=answers),
+        "notes": AGENT_NOTES,
+    }
 
 
 class ChatUnavailable(Exception):

@@ -182,11 +182,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                         "idempotency_key": key,
                         "run_key": key,
                         "for_date": now.astimezone(runner.zone(rt)).date().isoformat(),
-                        "context": {
-                            "session_id": message["session_id"],
-                            "message_id": message["id"],
-                            "seq": message["seq"],
-                        },
+                        "context": chat_q.due_context(message),
                     }
                 ],
                 now=now,
@@ -238,7 +234,10 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     @router.post("/chat/messages")
     def chat_send(body: NewMessage) -> Any:
-        if body.form is None and _agent_answers(_is_main(body.session_id)):
+        # The plan form stays with the API coach (it builds a concept in a session of its own);
+        # every other function's form goes to the agent like a message (#382, #643).
+        own_plan = isinstance(body.form, dict) and body.form.get("function") == "plan"
+        if not own_plan and _agent_answers(_is_main(body.session_id)):
             return _agent_send(body)
         try:
             user, answer = chat_runner.send(
@@ -261,10 +260,16 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     def _agent_send(body: NewMessage) -> Any:
         """The message of a conversation the athlete's own AI agent answers (#643): stored
-        alone, recorded as a ``coach.due`` for task ``chat``, and no API turn starts."""
+        alone, recorded as a ``coach.due`` for task ``chat``, and no API turn starts. A
+        function's form is checked and kept with it, as for the API coach; the agent reads
+        it with ``vibesynergy_chat_function``."""
         try:
+            kept, text = None, body.text
+            if body.form is not None:
+                kept, fallback = chat_runner.form_of(rt, body.form)
+                text = str(text or "").strip() or fallback
             session_row = chat_q.main_session(engine, create=True)
-            user = chat_q.start_message(engine, session_row["id"], body.text, body.page)
+            user = chat_q.start_message(engine, session_row["id"], text, body.page, form=kept)
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
