@@ -116,3 +116,33 @@ def test_settings_api_shows_and_dismisses_the_notice(runtime) -> None:
     assert notice["mcp_url"] == f"{NEW}/mcp"
     reply = client.post("/api/settings/address_notice/dismiss").json()
     assert reply["data"]["address_notice"] is None
+
+
+def test_stale_callbacks_flag_registrations_on_another_host(settings) -> None:
+    s = _with(settings, public_url=NEW)
+    found = {
+        "Strava webhook": [f"{OLD}/vibesynergy/strava/webhook/tok"],
+        "Withings notifications": [
+            f"{NEW}/vibesynergy/withings/notify/tok",
+            f"{OLD}/vibesynergy/withings/notify/tok",
+        ],
+    }
+    warnings = public_address.stale_callbacks(s, found)
+    assert len(warnings) == 2
+    assert all("old.example.test" in w and "new.example.test" in w for w in warnings)
+    assert public_address.stale_callbacks(s, {"Strava webhook": [], "Withings": [""]}) == []
+
+
+def test_check_urls_remote_reports_stale_registrations(env, monkeypatch) -> None:
+    from vibesynergy.cli import ops_cmds
+
+    env.write_text(env.read_text() + f'\n[server]\npublic_url = "{NEW}"\n')
+    assert CliRunner().invoke(app, ["init"]).exit_code == 0
+    monkeypatch.setattr(
+        ops_cmds,
+        "_remote_callbacks",
+        lambda rt: {"Strava webhook": [f"{OLD}/vibesynergy/strava/webhook/tok"]},
+    )
+    result = CliRunner().invoke(app, ["check", "urls", "--no-dns", "--remote"])
+    assert result.exit_code == 1
+    assert "Strava webhook still calls old.example.test" in result.output

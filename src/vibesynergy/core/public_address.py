@@ -51,6 +51,22 @@ def published_urls(settings: Any) -> list[tuple[str, str]]:
     return found
 
 
+def stale_callbacks(settings: Any, found: dict[str, list[str]]) -> list[str]:
+    """Warnings for provider registrations (label -> callback URLs the provider holds) that
+    point at another host than ``public_url``. Read-only: it only compares."""
+    public = _host(settings.public_url)
+    out = []
+    for label, urls in found.items():
+        for url in urls:
+            host = _host(url)
+            if host and host != public:
+                out.append(
+                    f"{label} still calls {host}; register it again for {public or 'public_url'} "
+                    "(see INSTALL.md, Moving to a new public address)."
+                )
+    return out
+
+
 def problems(settings: Any) -> list[str]:
     """Plain warnings when the published addresses disagree with ``public_url``."""
     base = settings.public_url
