@@ -181,8 +181,21 @@ def _remote_callbacks(rt: Any) -> dict[str, list[str]]:
                     str(p.get("callbackurl") or "") for p in profiles
                 ]
         except Exception as exc:
-            console.print(escape(f"{name}: not checked ({type(exc).__name__}: {exc})"))
+            console.print(escape(f"{name}: not checked ({_safe_reason(exc)})"))
     return found
+
+
+def _safe_reason(exc: Exception) -> str:
+    """Why a provider was not checked, without anything secret: only our own error types
+    carry a message; a transport error can quote the request URL, which for Strava holds the
+    app's client secret, so it is named by its type alone."""
+    from vibesynergy.sources import oauth
+    from vibesynergy.sources.strava.client import StravaError
+    from vibesynergy.sources.withings.client import WithingsError
+
+    if isinstance(exc, (oauth.AuthError, StravaError, WithingsError)):
+        return f"{type(exc).__name__}: {exc}"
+    return type(exc).__name__
 
 
 @secrets_app.command("key-source")
