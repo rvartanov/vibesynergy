@@ -323,3 +323,85 @@ def test_the_builtin_summary_does_not_fold_what_an_agent_folded(rt):
     )
     assert chat_q.fold_point(rt.engine, session["id"], keep, chat.SUMMARY_SLACK) is None
     assert trigger_inbox.CHAT_TASK == "chat"
+
+
+# --- a chat function's form, answered by the agent (#382) -----------------------------------
+
+
+@pytest.fixture
+def agent_chat(rt):
+    """The portal over the same install, with the chat handled by the athlete's own agent."""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+    from test_task_handler import TAILNET, WRITE, connect, set_handler
+
+    from vibesynergy.portal.app import create_portal_app
+    from vibesynergy.runtime import Runtime
+
+    settings = replace(rt.settings, server={"public_url": f"https://{TAILNET}"})
+    portal_rt = Runtime.open(settings)
+    connect(portal_rt)
+    set_handler(portal_rt, "chat", "mcp")
+    http = TestClient(create_portal_app(portal_rt), base_url=f"https://{TAILNET}:8447")
+    yield rt, lambda body: http.post("/api/chat/messages", json=body, headers=WRITE)
+    portal_rt.close()
+
+
+def test_a_function_form_is_kept_with_the_message_and_named_in_the_due(agent_chat):
+    rt, post = agent_chat
+    sent = post({"text": "", "form": {"function": "daily", "answers": {"minutes": "40"}}})
+    assert sent.status_code == 200, sent.text
+    body = sent.json()["data"]
+    assert body["answer"] is None and body["agent"] is True
+    message = body["message"]
+    assert message["text"] == "Let's talk about today's advice."
+    assert message["form"]["function"] == "daily"
+    assert "40 minuten" in message["form"]["words"]
+    agent_events.run(rt)
+    [item] = chat_due(rt)
+    assert item["context"] == {
+        "session_id": message["session_id"],
+        "message_id": message["id"],
+        "seq": message["seq"],
+        "function": "daily",
+    }
+    assert "40" not in json.dumps(item["context"])  # ids and the function only
+
+
+def test_the_agent_reads_the_functions_brief_and_answers(agent_chat):
+    rt, post = agent_chat
+    message = post(
+        {
+            "text": "Ik heb maar 40 minuten",
+            "form": {"function": "daily", "answers": {"minutes": "40"}},
+        }
+    ).json()["data"]["message"]
+    found = _data(_call(rt, OWN_AGENT, READ, "vibesynergy_chat_function", message_id=message["id"]))
+    assert found["function"] == "daily" and found["answers"] == {"minutes": "40"}
+    assert "40 minuten" in found["words"]
+    assert f"chat:{message['id']}" in found["brief"] and "Doel:" in found["brief"]
+    assert "chat_function_start" in found["notes"]  # the agent is told it has no such tool
+    done = _data(reply(rt, message))
+    assert done["replayed"] is False
+
+
+def test_the_function_brief_needs_a_form(agent_chat):
+    from vibesynergy.coach_runner import tools
+
+    rt, post = agent_chat
+    plain = post({"text": "Hoi"}).json()["data"]["message"]
+    missing = _call(rt, OWN_AGENT, READ, "vibesynergy_chat_function", message_id=plain["id"])
+    assert missing.is_error and "function" in _text(missing)
+    assert "vibesynergy_chat_function" not in tools.NEVER  # a read tool, harmless to it
+
+
+def test_a_bad_form_is_refused_and_the_plan_form_stays_with_the_api_coach(agent_chat):
+    rt, post = agent_chat
+    assert post({"text": "x", "form": {"function": "nope", "answers": {}}}).status_code in (
+        400,
+        404,
+    )
+    assert messages(rt) == []
+    refused = post({"text": "", "form": {"function": "plan", "answers": {}}})
+    assert refused.status_code == 409  # the API coach is off: the plan is not the agent's

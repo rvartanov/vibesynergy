@@ -1584,7 +1584,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   your own agent, the chat accepts your messages even with the AI coach off, records each
   one as a `coach.due` for task `chat` (ids only) and says "Your own AI agent answers here."
   instead of asking you to set up the AI coach; your agent answers with
-  `vibesynergy_chat_reply`. Extra conversations and the plan-in-the-chat forms stay with the
+  `vibesynergy_chat_reply`; the small forms of the chat functions (today's advice, change a session, activity, week, threshold, diary, race) are stored with the message and read by the agent with `vibesynergy_chat_function`. Extra conversations and the plan-in-the-chat form stay with the
   AI coach in VibeSynergy. The plan revision (task `replan`) has the same choice: with your
   own agent the AI coach queues no revision and the changes wait as `coach.due` for the
   agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
@@ -1787,7 +1787,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 154 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 155 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`). OAuth approved by logging in with your portal account (or a passphrase, without an

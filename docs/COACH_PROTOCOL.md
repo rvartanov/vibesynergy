@@ -536,6 +536,11 @@ without its own scheduler works like this:
    Use the normal tools for what he asks (with their approval rules), and
    `vibesynergy_coach_memory_write` for agreements. Only the athlete's own agent and the
    primary AI coach may answer; an advisory coach writes a note instead.
+   When `data.context.function` is set, the athlete sent a chat function's small form (today's
+   advice, change a session, activity, week, threshold, diary, race): read
+   `vibesynergy_chat_function(message_id)` first; its `brief` is the function's instructions
+   with the current context, `words` and `answers` are his choices. Ask a missing choice in
+   your answer; the answer is the result.
 5. Task `chat_summary`: read the session with `vibesynergy_chat_history(session_id=...)`,
    then write one summary of the earlier summary and every message up to `through` with
    `vibesynergy_chat_summary_write(session_id, through, summary)`: agreements, injuries,
