@@ -624,14 +624,45 @@ function bind(view, ctx) {
   });
   view.querySelectorAll("[data-ride-remove]").forEach((button) => {
     button.addEventListener("click", async () => {
-      if (!window.confirm(t("Remove this activity from Garmin? It stays in VibeSynergy and on its own service."))) return;
+      const strava = button.dataset.target === "strava";
+      const ask = strava
+        ? t("Undo this upload? Strava does not let VibeSynergy delete activities, so VibeSynergy only stops keeping track of it. You delete the activity on Strava yourself.")
+        : t("Remove this activity from Garmin? It stays in VibeSynergy and on its own service.");
+      if (!window.confirm(ask)) return;
       const status = button.closest("[data-send-missing]")?.querySelector("[data-send-missing-status]");
       try {
-        await post("garmin_rides/remove", { id: button.dataset.rideRemove });
+        const reply = await post(strava ? "strava_uploads/remove" : "garmin_rides/remove", { id: button.dataset.rideRemove });
         button.hidden = true;
-        if (status) status.textContent = t("Removed from Garmin.");
+        if (!status) return;
+        status.classList.remove("error-text");
+        if (strava) {
+          status.textContent = `${t("Taken off the list. Delete the activity on Strava yourself.")} `;
+          const link = document.createElement("a");
+          link.href = `https://www.strava.com/activities/${encodeURIComponent(reply.data.strava_activity_id)}`;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = t("Open it on Strava");
+          status.append(link);
+        } else status.textContent = t("Removed from Garmin.");
       } catch (error) {
         if (status) status.textContent = t("Not removed: {error}", { error: error.message });
+      }
+    });
+  });
+  view.querySelectorAll("[data-grant-strava]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const status = button.closest("[data-send-missing]")?.querySelector("[data-send-missing-status]");
+      const consentTab = window.open("about:blank", "_blank");
+      button.disabled = true;
+      try {
+        const reply = await post("sources/strava/connect", { client_id: null, client_secret: null, portal: location.origin + location.pathname });
+        if (consentTab) { consentTab.opener = null; consentTab.location.href = reply.data.url; }
+        else window.location.assign(reply.data.url);
+        if (status) status.textContent = t("Approve access in Strava; you return here when done.");
+      } catch (error) {
+        consentTab?.close();
+        button.disabled = false;
+        if (status) status.textContent = error.message;
       }
     });
   });

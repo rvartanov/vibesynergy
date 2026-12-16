@@ -667,7 +667,44 @@ line shows the start date and the counts; behind it the ledger list has date, ac
 source and state (sent, Garmin already has it, no original file, failed), and "Remove from
 Garmin" for what was sent (one confirmation; it works only on activities in the ledger). The
 intervals.icu card (Settings → Sources) says whether the switch is on and links there.
-Strava and intervals.icu as targets follow in later steps.
+Strava is the second target (below); intervals.icu follows in a later step.
+
+The parts every target shares (the switch and its start time, the candidates from every
+source, the overlap test, the ledger, the retry rules, the audit line) are in
+`query/activity_sync.py`.
+
+### Missing activities to Strava
+
+With the target `strava` of `sync_targets` on (off by default), every new activity VibeSynergy
+reads from another source than Strava is uploaded to Strava once (`query/strava_uploads.py`),
+through the official `POST /uploads` (FIT, TCX or GPX; `StravaClient.upload_activity`, then
+`GET /uploads/{id}` until Strava names the activity). It needs the `activity:write` scope,
+which Settings → Sources already asks for when Strava is connected; a connection without it
+is greyed with "Strava needs permission to add activities" and a button that opens the same
+Strava consent (no other sign-in). The sources are Garmin (its original file from the raw
+archive, `activity_files`), imported files and the intervals.icu activities that did not come
+through Strava (the file from `GET /activity/{id}/file`). An activity without an original
+file has the ledger state `no_file` and is tried again for three days. Never uploaded: Strava
+activities (`strava`, `strava_export`), and a Garmin activity that VibeSynergy itself put on
+Garmin (and the other way round, the Garmin target skips a Strava activity VibeSynergy
+uploaded). An activity waits two hours after its end first, so Garmin's own link to Strava
+(or any other service) has put its copy there and VibeSynergy has read it. Then it is skipped
+when VibeSynergy has read a Strava activity with the same start (within 2 minutes and 2
+percent duration) or sharing at least 80 percent of the longer one's time, when Strava's own
+activity list has one, or when Strava refuses the file as a duplicate. Only activities that
+start after the switch went on are sent. The ledger is `sync_upload_ledger` (target
+`strava`; the key is `<source>:<id>` or the intervals.icu id; the Strava activity id and upload
+id are stored as text); every upload is a `strava.activity_upload` line in the audit log, and
+a failure keeps its reason and is tried again after an hour for three days. An upload Strava
+is still processing after a few checks is `unverified` and never sent twice: the next runs
+ask Strava for that upload again until it names the activity (`sent`) or refuses the file.
+
+Strava's API has no call to delete an activity, so Undo cannot remove the uploaded activity:
+it takes it off the ledger (state `removed`, never sent again, also not as the same activity
+from another source) and the list links to it on
+Strava, where the athlete deletes it. Activities are uploaded with Strava's defaults for the
+account (who can see them is set on Strava). The uploads count against Strava's rate limits
+like every other call.
 
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes

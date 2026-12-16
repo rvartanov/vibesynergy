@@ -1028,6 +1028,26 @@ garmin_upload_ledger = Table(
     Column("updated_at", UTCDateTime, nullable=False),
 )
 
+# The same ledger for the targets after Garmin (#559): one row per target and activity.
+# ``remote_id`` is the id the target gave the copy (Strava: the activity id, as text),
+# ``upload_id`` the target's upload, while it is still processing.
+sync_upload_ledger = Table(
+    "sync_upload_ledger",
+    metadata,
+    Column("target", String, primary_key=True),
+    Column("activity_key", String, primary_key=True),
+    Column("file_sha256", String(64)),
+    Column("remote_id", String),
+    Column("upload_id", String),
+    Column("state", String, nullable=False),
+    Column("error", Text),
+    Column("start_utc", UTCDateTime),
+    Column("elapsed_s", Float),
+    Column("name", String),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+)
+
 coach_decision_log = Table(
     "coach_decision_log",
     metadata,
