@@ -1091,8 +1091,8 @@ def register(kit: ToolKit) -> None:
         confirmation: str | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        """Run the plan builder's replan (#643): the deterministic step the built-in AI
-        coach's replan task starts with, from from_date (default next Monday) as one plan
+        """Run the plan builder's replan (#643): the deterministic step the
+        built-in AI coach's replan task starts with, from from_date (default next Monday) as one plan
         revision with your reason as its cause, a notice and one undo
         (vibesynergy_plan_revision_revert). Preview it first with
         vibesynergy_plan_replan_preview. The builder changes no setting and no race; fine-tune
@@ -1101,9 +1101,9 @@ def register(kit: ToolKit) -> None:
         primary AI coach needs approval_id, an advisory one (or no approval) is stored as a
         proposal (written false). A whole-season rebuild is never applied from a chat: with
         athlete_confirmed it is still a proposal (held_because tool). due_key: the
-        idempotency_key of the coach.due of task replan (vibesynergy_events) that you are
+        idempotency_key of a coach.due of task replan (vibesynergy_events) that you are
         answering: the run is logged (owner mcp agent), the pending changes are taken and the
-        built-in coach does not replan that batch again. While another revision runs the call
+        built-in AI coach does not replan that batch again. While another revision runs the call
         waits for it (queued_behind_revision). A reason is required."""
         if not (reason or "").strip():
             raise ToolError("a reason is required")
