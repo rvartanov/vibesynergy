@@ -1,0 +1,272 @@
+"""The trigger inbox (#643): what the built-in coach would start, as ``coach.due`` events.
+
+The built-in coach decides in several places that a task is due (``schedule.fixed_runs`` for
+the scheduled reports, ``triggers.check`` for new data, ``reply_answer`` for a reply,
+``schedule.tests_done`` for a test, the ``activity.published`` event for an insight). ``items``
+asks the same rules, but reads only the settings and the data, never the API key or the
+budget, so an AI agent over MCP that does not use the API coach gets the same triggers.
+``query.agent_events.emit_due`` records them as ``coach.due`` events, once per idempotency
+key; the agent polls ``vibesynergy_events(types=["coach.due"])``.
+
+The idempotency key is the one the entry is written with (``runner.entry_key``, for an
+insight ``runner.insight_key``). When an MCP client writes an entry with such a key,
+``log_mcp_run`` adds a ``coach_run`` row (owner "mcp agent", cost 0), so Settings → AI coach
+→ Tasks shows who did what, and the API coach does not run the same task again.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import select
+
+from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.store.schema import agent_event, coach_decision_log, coach_run
+
+log = logging.getLogger(__name__)
+
+OWNER = "mcp agent"
+TRIGGER = "mcp"
+REASON_SCHEDULED = "scheduled"
+REASON_NEW_DATA = "new_data"
+REASON_REPLY = "reply"
+REASON_TEST = "test_done"
+REASON_PUBLISHED = "activity_published"
+
+
+def _entry_exists(rt, key: str) -> bool:
+    with rt.engine.connect() as conn:
+        return (
+            conn.scalar(
+                select(coach_decision_log.c.id).where(coach_decision_log.c.idempotency_key == key)
+            )
+            is not None
+        )
+
+
+def _item(
+    task: str,
+    reason: str,
+    run_key: str,
+    for_date: str,
+    *,
+    due_at: str,
+    deadline: str | None = None,
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "task": task,
+        "reason": reason,
+        "due_at": due_at,
+        "deadline": deadline,
+        "idempotency_key": runner.entry_key(task, date.fromisoformat(for_date), run_key),
+        "run_key": run_key,
+        "for_date": for_date,
+        "context": context or {},
+    }
+
+
+def items(rt, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The tasks the built-in coach would start now, as ``coach.due`` items. A failure of one
+    source never hides the others. Tasks whose entry exists already are left out."""
+    from vibesynergy.coach_runner import reply_answer, schedule, triggers
+
+    now = now or utc_now()
+    cfg = runner_settings.load(rt)
+    stamp = now.isoformat()
+    out: list[dict[str, Any]] = []
+
+    try:
+        for run in schedule.fixed_runs(rt, cfg, now):
+            start, end = run["window"]
+            ctx = {"signals": run["run_key"]} if run["job"] == "thresholds" else {}
+            out.append(
+                _item(
+                    run["job"],
+                    REASON_SCHEDULED,
+                    run["run_key"],
+                    run["for_date"],
+                    due_at=start,
+                    deadline=end,
+                    context=ctx,
+                )
+            )
+    except Exception:
+        log.exception("coach inbox: the scheduled reports could not be read")
+
+    try:
+        found = triggers.check(rt, cfg, now, remember=True)
+        if found["due"]:
+            run = found["item"]
+            out.append(
+                _item(
+                    run["job"],
+                    REASON_NEW_DATA,
+                    run["run_key"],
+                    run["for_date"],
+                    due_at=stamp,
+                    context={
+                        "changes": run["payload"]["changes"],
+                        "target": run["payload"]["target"],
+                    },
+                )
+            )
+    except Exception:
+        log.exception("coach inbox: the advice inputs could not be read")
+
+    try:
+        out.extend(_replies(rt, cfg, now, reply_answer))
+    except Exception:
+        log.exception("coach inbox: the replies could not be read")
+
+    try:
+        day = now.astimezone(runner.zone(rt)).date()
+        for session_id, ids in schedule.tests_done(rt, cfg, day):
+            out.append(
+                _item(
+                    "test",
+                    REASON_TEST,
+                    session_id,
+                    day.isoformat(),
+                    due_at=stamp,
+                    context={"session_id": session_id, "activity_ids": ids},
+                )
+            )
+    except Exception:
+        log.exception("coach inbox: the tests could not be read")
+
+    return [i for i in out if not _entry_exists(rt, i["idempotency_key"])]
+
+
+def _replies(rt, cfg, now: datetime, reply_answer) -> list[dict[str, Any]]:
+    """The athlete's reply that has no answer yet: the reply task is due."""
+    from vibesynergy.query import coach_replies
+
+    if (cfg.tasks.get(reply_answer.TASK) or {}).get("on") is False:
+        return []
+    pending = coach_replies.pending_answer(rt.engine)
+    if pending is None:
+        return []
+    day = now.astimezone(runner.zone(rt)).date()
+    return [
+        _item(
+            reply_answer.TASK,
+            REASON_REPLY,
+            reply_answer.key_of(pending["id"]),
+            day.isoformat(),
+            due_at=now.isoformat(),
+            context={"reply_id": pending["id"]},
+        )
+    ]
+
+
+def insight_items(event_id: str, activities: list[dict[str, Any]], now: datetime) -> list[dict]:
+    """The insight task for each published activity still without a public insight; the key
+    is the one the insight is written with (``insight-<id>``)."""
+    out = []
+    for activity in activities:
+        if not activity.get("public_insight_missing", True):
+            continue
+        out.append(
+            {
+                "task": "insight",
+                "reason": REASON_PUBLISHED,
+                "due_at": now.isoformat(),
+                "deadline": None,
+                "idempotency_key": runner.insight_key(str(activity["id"])),
+                "run_key": event_id,
+                "for_date": activity.get("local_date"),
+                "context": {
+                    "activity_id": activity["id"],
+                    "sources": activity.get("sources") or [],
+                },
+            }
+        )
+    return out
+
+
+def due_for_key(rt, key: str, now: datetime | None = None) -> dict[str, Any] | None:
+    """The ``coach.due`` data recorded for an idempotency key, or None."""
+    from vibesynergy.query.agent_events import COACH_DUE
+
+    with rt.engine.connect() as conn:
+        for (data,) in conn.execute(
+            select(agent_event.c.data)
+            .where(agent_event.c.type == COACH_DUE)
+            .order_by(agent_event.c.occurred_at.desc())
+        ):
+            if (data or {}).get("idempotency_key") == key:
+                return dict(data)
+    return None
+
+
+def log_mcp_run(
+    rt,
+    idempotency_key: str,
+    *,
+    entry_id: int | None,
+    author: str | None = None,
+    now: datetime | None = None,
+) -> int | None:
+    """An MCP client wrote an entry with the key of a ``coach.due``: log it as a run (owner
+    "mcp agent", cost 0) in the table the Tasks page reads. One row per (task, run key); the
+    API coach then does not run it again. Returns the run id, or None when the key matches
+    no ``coach.due`` or the run is logged already. Never raises."""
+    try:
+        key = (idempotency_key or "").strip()
+        found = due_for_key(rt, key)
+        if found is None or not found.get("run_key") or not found.get("for_date"):
+            return None
+        now = now or utc_now()
+        job, run_key = found["task"], found["run_key"]
+        for_date = date.fromisoformat(found["for_date"])
+        harness: dict[str, Any] = {
+            "owner": OWNER,
+            "via": "mcp",
+            "idempotency_key": key,
+            "due": {"reason": found.get("reason"), "due_at": found.get("due_at")},
+        }
+        if author:
+            harness["author"] = author
+        from vibesynergy.query import daily_advice
+
+        if job in daily_advice.ADVICE_JOBS:
+            from vibesynergy.coach_runner import triggers
+
+            # The inputs this advice was made from: the next change of the data is measured
+            # against them, as for the API coach's runs.
+            harness["inputs"] = triggers.fingerprint(rt, daily_advice.target_day(job, for_date))
+        with rt.engine.begin() as conn:
+            if conn.scalar(
+                select(coach_run.c.id).where(coach_run.c.job == job, coach_run.c.run_key == run_key)
+            ):
+                return None
+            return conn.execute(
+                coach_run.insert().values(
+                    job=job,
+                    run_key=run_key,
+                    for_date=for_date,
+                    trigger=TRIGGER,
+                    status="done",
+                    attempts=1,
+                    model=OWNER,
+                    started_at=now,
+                    updated_at=now,
+                    finished_at=now,
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    cache_write_tokens=0,
+                    cache_read_tokens=0,
+                    cost_usd=0.0,
+                    entry_id=entry_id,
+                    harness=harness,
+                )
+            ).inserted_primary_key[0]
+    except Exception:
+        log.exception("coach inbox: logging the MCP run failed")
+        return None

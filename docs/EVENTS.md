@@ -27,6 +27,13 @@ Events reach an AI coach in one of two ways:
   catches the run up when it is on; the run writes the entry for that `date`. The missed run
   also reaches the athlete as an alert.
 
+- `coach.due`: the trigger inbox (#643). A task the built-in coach would start:
+  `data.task`, `reason` (`scheduled`, `new_data`, `reply`, `test_done`, `activity_published`),
+  `due_at`, `deadline` (or null), `idempotency_key` to write the entry with, `run_key`,
+  `for_date` and `context` (hints such as activity ids). Recorded once per idempotency key,
+  whether or not the API coach runs. An entry written with that key is logged as a run by
+  "mcp agent" with no cost.
+
 ## Event schema (version 1)
 
 ```json

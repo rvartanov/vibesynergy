@@ -66,12 +66,9 @@ def _active(rt) -> runner_settings.RunnerSettings | None:
     return cfg if cfg.enabled and cfg.api_key_set else None
 
 
-def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
-    """The scheduled runs due now: inside their window and not run yet today."""
-    now = now or utc_now()
-    cfg = _active(rt)
-    if cfg is None or runner.over_budget(rt, cfg, now):
-        return []
+def fixed_runs(rt, cfg, now: datetime) -> list[dict[str, Any]]:
+    """The scheduled reports due now: inside their window and not run yet today. Reads the
+    schedule only, so it is the same whether or not the API coach runs (``trigger_inbox``)."""
     tz = runner.zone(rt)
     local = now.astimezone(tz)
     day = local.date()
@@ -98,7 +95,26 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
         existing = runner.get_run(rt, name, run_key)
         if existing is not None and not runner.may_retry(rt, existing):
             continue
-        out.append({"job": name, "run_key": run_key, "for_date": day.isoformat()})
+        out.append(
+            {
+                "job": name,
+                "run_key": run_key,
+                "for_date": day.isoformat(),
+                "window": (start.isoformat(), (start + GRACE).isoformat()),
+            }
+        )
+    return out
+
+
+def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The scheduled runs due now: inside their window and not run yet today."""
+    now = now or utc_now()
+    cfg = _active(rt)
+    if cfg is None or runner.over_budget(rt, cfg, now):
+        return []
+    tz = runner.zone(rt)
+    day = now.astimezone(tz).date()
+    out = [{k: v for k, v in item.items() if k != "window"} for item in fixed_runs(rt, cfg, now)]
     # New data since the current advice (#90): sleep, HRV, check-in, a note, pain or an
     # injury, a workout, the plan, a reply. The injury and check-in tasks run from here.
     if (update := triggers.due(rt, cfg, now)) is not None:

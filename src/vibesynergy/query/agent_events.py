@@ -21,6 +21,15 @@ final and the duplicates are gone, so it is the trigger for the coach's public i
 emitted once per activity, for watched activities first seen after the type existed
 (``published_since``); a deleted Strava copy has no flag left and never emits.
 
+``coach.due`` is the trigger inbox (#643): every time the built-in coach would start a task
+(a scheduled report, new data for the advice, a reply to answer, a test to evaluate, an
+insight after ``activity.published``), the event says so, with the task, the reason, when it
+is due, its deadline when it has one, the idempotency key the entry is written with and
+context hints. It is recorded whether or not the API coach runs, once per idempotency key, so
+an AI agent connected over MCP can poll ``vibesynergy_events(types=["coach.due"])`` and do the
+task itself. A coach entry written with such a key logs a run row (``coach_run``, owner
+"mcp agent", no cost).
+
 The internal subscribers (the API coach runner's ``on_agent_event``) get every event in the
 transaction that stores it. Each decides itself whether it is switched on.
 
@@ -57,7 +66,8 @@ VERSION = 1
 ACTIVITY_READY = "activity.ready"
 ACTIVITY_PUBLISHED = "activity.published"
 COACH_RUN_MISSED = "coach.run_missed"
-TYPES = (ACTIVITY_READY, ACTIVITY_PUBLISHED, COACH_RUN_MISSED)
+COACH_DUE = "coach.due"
+TYPES = (ACTIVITY_READY, ACTIVITY_PUBLISHED, COACH_RUN_MISSED, COACH_DUE)
 # What the athlete has settled once the activity is public (the texts themselves never travel).
 FINAL = ("title", "description", "gear")
 # Reserved for later versions (docs/EVENTS.md): day.checkin, plan.changed.
@@ -437,7 +447,19 @@ def emit_published(rt, *, now: datetime | None = None) -> str | None:
                 "data": {"activities": activities, "final": list(FINAL)},
             },
         )
+        _insight_due(rt, conn, event_id, activities, now)
     return event_id
+
+
+def _insight_due(rt, conn, event_id: str, activities: list[dict[str, Any]], now) -> None:
+    """The insight task of a published activity is due: ``coach.due`` for each one still
+    without a public insight, whether or not the API coach writes it."""
+    from vibesynergy.coach_runner import trigger_inbox
+
+    try:
+        record_due(rt, trigger_inbox.insight_items(event_id, activities, now), now=now, conn=conn)
+    except Exception:
+        log.exception("agent events: recording the insight trigger failed")
 
 
 def _missed_unsent(rt, conn, now: datetime) -> bool:
@@ -509,6 +531,85 @@ def emit_missed(rt, *, now: datetime | None = None) -> list[str]:
     return out
 
 
+def _due_keys(conn, now: datetime) -> set[str]:
+    return {
+        str((data or {}).get("idempotency_key"))
+        for (data,) in conn.execute(
+            select(agent_event.c.data).where(
+                agent_event.c.type == COACH_DUE, agent_event.c.occurred_at >= now - KEEP
+            )
+        )
+    }
+
+
+def record_due(
+    rt,
+    items: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+    conn=None,
+) -> list[str]:
+    """Record one ``coach.due`` event per item whose idempotency key has none yet; returns
+    the new event ids. An item is ``{task, reason, due_at, idempotency_key, deadline?,
+    run_key?, for_date?, context?}``. Times are ISO strings; ``context`` holds hints such
+    as activity ids. Safe to call any number of times."""
+    now = now or utc_now()
+    if conn is None:
+        with rt.engine.begin() as own:
+            return record_due(rt, items, now=now, conn=own)
+    seen = _due_keys(conn, now)
+    out = []
+    for item in items:
+        key = item["idempotency_key"]
+        if key in seen:
+            continue
+        seen.add(key)
+        data = {
+            "task": item["task"],
+            "reason": item["reason"],
+            "due_at": item["due_at"],
+            "deadline": item.get("deadline"),
+            "idempotency_key": key,
+            "run_key": item.get("run_key"),
+            "for_date": item.get("for_date"),
+            "context": item.get("context") or {},
+        }
+        event_id = _new_id()
+        conn.execute(
+            agent_event.insert().values(
+                id=event_id, type=COACH_DUE, version=VERSION, occurred_at=now, data=data
+            )
+        )
+        out.append(event_id)
+    return out
+
+
+def _due_items(rt, now: datetime) -> list[dict[str, Any]]:
+    from vibesynergy.coach_runner import trigger_inbox
+
+    try:
+        return trigger_inbox.items(rt, now)
+    except Exception:
+        log.exception("agent events: the coach trigger inbox could not be read")
+        return []
+
+
+def emit_due(rt, *, now: datetime | None = None) -> list[str]:
+    """One ``coach.due`` event per task the built-in coach would start now (once per
+    idempotency key), whether or not the API coach runs. Returns the new event ids."""
+    now = now or utc_now()
+    items = _due_items(rt, now)
+    return record_due(rt, items, now=now) if items else []
+
+
+def _due_unsent(rt, now: datetime) -> bool:
+    items = _due_items(rt, now)
+    if not items:
+        return False
+    with rt.engine.connect() as conn:
+        return any(i["idempotency_key"] not in _due_keys(conn, now) for i in items)
+
+
 def envelope(row) -> dict[str, Any]:
     occurred = _aware(row["occurred_at"]).astimezone(UTC)
     return {
@@ -570,8 +671,9 @@ def run(rt, *, now: datetime | None = None) -> dict[str, Any]:
     event_id = emit_ready(rt, now=now)
     published = emit_published(rt, now=now)
     missed = emit_missed(rt, now=now)
+    coach_due = emit_due(rt, now=now)
     _prune(rt, now)
-    return {"event": event_id, "published": published, "missed": missed}
+    return {"event": event_id, "published": published, "missed": missed, "due": coach_due}
 
 
 def _prune(rt, now: datetime) -> None:
@@ -605,7 +707,7 @@ def due(rt, *, now: datetime | None = None) -> bool:
                 return True
             if _published_watches(rt, conn, now):
                 return True
-            return _missed_unsent(rt, conn, now)
+            return _missed_unsent(rt, conn, now) or _due_unsent(rt, now)
     except Exception:
         log.exception("checking for agent events failed")
         return False
