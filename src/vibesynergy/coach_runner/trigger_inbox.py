@@ -445,6 +445,38 @@ def log_mcp_replan(
         return None
 
 
+def mcp_replan_done(rt, due_key: str) -> dict[str, Any] | None:
+    """The replan already logged for the key of a ``coach.due`` of the task ``replan``
+    (``log_mcp_replan``, or the built-in coach's own run of that batch): its run id, owner and
+    revision, so a repeated ``vibesynergy_plan_replan_apply`` with the same ``due_key`` does
+    not build a second revision. None when the key matches no such ``coach.due`` or no run
+    is logged for it. Never raises."""
+    try:
+        from vibesynergy.coach_runner import replan
+
+        found = due_for_key(rt, (due_key or "").strip())
+        if found is None or found.get("task") != replan.TASK or not found.get("run_key"):
+            return None
+        with rt.engine.connect() as conn:
+            row = (
+                conn.execute(
+                    select(coach_run.c.id, coach_run.c.model, coach_run.c.harness).where(
+                        coach_run.c.job == replan.TASK, coach_run.c.run_key == found["run_key"]
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        earlier = (row["harness"] or {}).get("replan")
+        revision = earlier.get("revision") if isinstance(earlier, dict) else None
+        return {"run_id": row["id"], "owner": row["model"], "revision": revision}
+    except Exception:
+        log.exception("coach inbox: reading the MCP replan failed")
+        return None
+
+
 def task_entry_type(task: str) -> str | None:
     """The coach entry type a task writes (its output contract), or None for a task that
     writes none (the chat, a reply, a replan)."""

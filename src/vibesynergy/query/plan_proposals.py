@@ -344,15 +344,30 @@ def execute(
         data_dir = data_dir or getattr(getattr(rt, "settings", None), "data_dir", None)
         if data_dir is None:
             raise ValueError("the builder settings are not reachable here")
-        return plan_replan.apply(
+        from vibesynergy.core.timeutil import today_in
+
+        # The athlete's own date, not UTC, as the preview uses: "from today" and "next
+        # Monday" are his day around midnight.
+        zone = getattr(getattr(rt, "settings", None), "timezone", None)
+        done = plan_replan.apply(
             engine,
             data_dir,
-            utc_now().date(),
+            today_in(zone) if zone else utc_now().date(),
             reason=reason,
             author=author,
             from_day=_day(arguments["from_date"]) if arguments.get("from_date") else None,
             request=arguments.get("request"),
         )
+        if arguments.get("due_key") and rt is not None:
+            # The answer to a coach.due of the task replan: logged as the MCP agent's run
+            # (no cost) and the pending changes taken, also when the athlete approved it
+            # as a proposal, so the built-in AI coach does not replan that batch again.
+            from vibesynergy.coach_runner import trigger_inbox
+
+            trigger_inbox.log_mcp_replan(
+                rt, str(arguments["due_key"]), revision=done.get("revision"), author=author
+            )
+        return done
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments

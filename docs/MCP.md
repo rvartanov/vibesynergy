@@ -1750,9 +1750,12 @@ not whether an agent may apply.
 - Params: `reason` (required), `from_date`, `approval_id`, `due_key` (the `idempotency_key` of
   the `coach.due` of task `replan` being answered: the run is logged as "mcp agent" at no
   cost, its pending changes are taken and the built-in coach does not replan that batch
-  again), `athlete_confirmed`, `confirmation`, `idempotency_key`.
+  again, also when the call became a proposal that the athlete approves later; sent again
+  with the same key nothing is built twice), `athlete_confirmed`, `confirmation`,
+  `idempotency_key`.
 - Returns: `written`, `revision`, `version`, `from_day`, `counts`, `warnings`, `kept`,
-  `season` and `findings` (the plan checks on the weeks it touched, for you to weigh).
+  `season` and `findings` (the plan checks on the weeks it touched, for you to weigh). A
+  repeated `due_key`: `written: false`, `replay: true`, the earlier `revision` and `run_id`.
 
 #### `vibesynergy_plan_check`
 Check the plan as it is now against the plan invariants (#382): the checks the plan

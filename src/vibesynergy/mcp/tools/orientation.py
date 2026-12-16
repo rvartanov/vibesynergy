@@ -1103,29 +1103,41 @@ def register(kit: ToolKit) -> None:
         athlete_confirmed it is still a proposal (held_because tool). due_key: the
         idempotency_key of a coach.due of task replan (vibesynergy_events) that you are
         answering: the run is logged (owner mcp agent), the pending changes are taken and the
-        built-in AI coach does not replan that batch again. While another revision runs the call
-        waits for it (queued_behind_revision). A reason is required."""
+        built-in AI coach does not replan that batch again; sent again with the same due_key
+        nothing is built twice (replay true, the earlier revision). While another revision
+        runs the call waits for it (queued_behind_revision). A reason is required."""
         if not (reason or "").strip():
             raise ToolError("a reason is required")
         arguments: dict[str, Any] = {}
         if from_date:
             arguments["from_date"] = _date(from_date).isoformat()
-        out = _plan_write(
+        if (due_key or "").strip():
+            from vibesynergy.coach_runner import trigger_inbox
+
+            # The key goes with the call, so a proposal the athlete approves later logs
+            # the run and takes the pending changes too (plan_proposals.execute).
+            arguments["due_key"] = (due_key or "").strip()
+            earlier = trigger_inbox.mcp_replan_done(rt, due_key or "")
+            if earlier is not None:
+                # Sent again (a retry), or the built-in AI coach took that batch: one
+                # replan per coach.due, so nothing is built a second time.
+                return envelope(
+                    {
+                        "written": False,
+                        "replay": True,
+                        "revision": earlier["revision"],
+                        "run_id": earlier["run_id"],
+                        "note": "This coach.due was answered already: nothing changed "
+                        "again. Leave due_key out for a replan of your own.",
+                    }
+                )
+        return _plan_write(
             "vibesynergy_plan_replan_apply",
             arguments,
             reason,
             approval_id,
             chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
-        found = out.get("data")
-        data: dict[str, Any] = found if isinstance(found, dict) else {}
-        if data.get("written") and (due_key or "").strip():
-            from vibesynergy.coach_runner import trigger_inbox
-
-            trigger_inbox.log_mcp_replan(
-                rt, due_key or "", revision=data.get("revision"), author=current_author()
-            )
-        return out
 
     @tool(WRITE, "coach.write")
     def vibesynergy_revision_comment(revision_id: int, text: str) -> dict[str, Any]:
