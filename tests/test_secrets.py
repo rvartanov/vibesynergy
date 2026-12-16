@@ -136,8 +136,9 @@ def test_wrong_key_names_the_document_and_the_key_file(tmp_path):
     assert "github/token" in message and "another key" in message and str(key) in message
     assert SECRET not in message
     key.unlink()
-    with pytest.raises(SecretError, match="no key at"):
+    with pytest.raises(SecretError, match="no key at") as missing:
         SecretStore(root, "github").get("token")
+    assert CREDENTIAL_NAME in str(missing.value) and "systemd-run" in str(missing.value)  # #620
 
 
 def test_cli_encrypt_dry_run_then_apply_never_prints_values(tmp_path, monkeypatch):

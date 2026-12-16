@@ -135,7 +135,14 @@ def _load_key(root: Path, *, create: bool) -> tuple[bytes, str]:
     if file_key is not None:
         return file_key, source
     if not create or _first_encrypted(root) is not None:
-        raise SecretError(f"no key at {path}; restore the original key to open your secrets")
+        raise SecretError(
+            f"no key at {path}; restore the original key to open your secrets. "
+            f"If the key is the systemd credential {CREDENTIAL_NAME}, only the service units "
+            "get it: "
+            "run this command with the same credential, for example with `systemd-run --user -P "
+            f"--wait -p LoadCredential={CREDENTIAL_NAME}:<credential source> vibesynergy ...` "
+            "(INSTALL.md, Secrets key and backups)"
+        )
     keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(keys_dir, 0o700)
     key = os.urandom(32)
