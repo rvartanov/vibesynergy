@@ -49,7 +49,7 @@ from vibesynergy.coach_runner import batching, caching, handler, insight_rewrite
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import multisport
-from vibesynergy.store.schema import activity_unified
+from vibesynergy.store.schema import activity_link, activity_unified
 from vibesynergy.store.schema import job as job_table
 
 log = logging.getLogger(__name__)
@@ -249,9 +249,42 @@ def enqueue_test(rt, job: str, now: datetime | None = None) -> int:
 REDO_EVENT = "insight.redo"
 
 
+def _groups_now(conn, ids: list[Any]) -> list[str]:
+    """The groups these activity ids belong to now, in order, each once. A workout queued
+    under its Strava id is merged into the Garmin group when that copy comes in, so a waiting
+    run names it by an id that is a member by then. An id nobody knows stays as it is."""
+    out: list[str] = []
+    for ident in ids:
+        ident = str(ident)
+        source, _, source_id = ident.partition(":")
+        group = conn.scalar(
+            select(activity_link.c.group_id).where(
+                activity_link.c.source == source, activity_link.c.source_id == source_id
+            )
+        )
+        group = str(group) if group else ident
+        if group not in out:
+            out.append(group)
+    return out
+
+
+def current_groups(engine, ids: list[Any]) -> list[str]:
+    """The workouts of a queued insight run under the group ids they have now, without the
+    ones that are gone (unknown everywhere)."""
+    with engine.connect() as conn:
+        groups = _groups_now(conn, ids)
+        known = set(
+            conn.scalars(
+                select(activity_unified.c.group_id).where(activity_unified.c.group_id.in_(groups))
+            )
+        )
+    return [g for g in groups if g in known]
+
+
 def insight_busy(conn, groups: list[str]) -> bool:
-    """True when an insight run for one of ``groups`` is queued or running (any trigger)."""
-    wanted = set(groups)
+    """True when an insight run for one of ``groups`` is queued or running (any trigger),
+    also when it was queued under the id the workout had before a merge."""
+    wanted = set(_groups_now(conn, groups))
     rows = conn.execute(
         select(job_table.c.payload).where(
             job_table.c.kind == JOB, job_table.c.status.in_(("queued", "running"))
@@ -261,7 +294,7 @@ def insight_busy(conn, groups: list[str]) -> bool:
         if not isinstance(payload, dict) or payload.get("job") != "insight":
             continue
         ids = (payload.get("payload") or {}).get("activity_ids") or []
-        if wanted & {str(i) for i in ids}:
+        if wanted & set(_groups_now(conn, ids)):
             return True
     return False
 
@@ -273,11 +306,12 @@ def insight_waits(conn, group: str, now: datetime) -> datetime | None:
             job_table.c.kind == JOB, job_table.c.status == "queued"
         )
     ).all()
+    wanted = set(_groups_now(conn, [group]))
     for payload, at in rows:
         if not isinstance(payload, dict) or payload.get("job") != "insight" or at is None:
             continue
         inner = payload.get("payload") or {}
-        if "bundle" in inner and group in {str(i) for i in inner.get("activity_ids") or []}:
+        if "bundle" in inner and wanted & set(_groups_now(conn, inner.get("activity_ids") or [])):
             at = _aware(at)
             if at > now:
                 return at
@@ -450,9 +484,25 @@ def handle(rt, job, *, client=None) -> runner.RunResult:
         p["run_key"],
         date.fromisoformat(p["for_date"]),
         trigger=p.get("trigger", "schedule"),
-        payload=p.get("payload"),
+        payload=_insight_payload(rt, p) if p["job"] == "insight" else p.get("payload"),
         client=client,
     )
+
+
+def _insight_payload(rt, p: dict[str, Any]) -> dict[str, Any] | None:
+    """A first insight that waited (the day's bundle) names its workouts by the group ids
+    they have when it runs: a Strava-first workout merged with its Garmin copy since then is
+    read, keyed and matched to the plan under its current id, once. A redo keeps its id: its
+    idempotency key was given out with it."""
+    inner = p.get("payload")
+    if not isinstance(inner, dict) or inner.get("redo") or not inner.get("activity_ids"):
+        return inner
+    try:
+        groups = current_groups(rt.engine, inner["activity_ids"])
+    except Exception:  # the run still goes, with the ids it was queued with
+        log.exception("reading the current groups of an insight run failed")
+        return inner
+    return {**inner, "activity_ids": groups} if groups else inner
 
 
 def on_agent_event(rt, conn, event: dict[str, Any]) -> int | None:
