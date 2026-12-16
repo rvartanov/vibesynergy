@@ -198,10 +198,10 @@ function sendTargetHtml(row) {
     : "";
   return `<div data-send-missing data-target="${target}">
     <label class="check"><input type="checkbox" name="sync_target" value="${target}" data-autosave-skip aria-describedby="send-${target}-hint"${row.on ? " checked" : ""}${blocked ? " disabled" : ""}> ${t(config.label)}</label>
-    ${blocked ? `<p class="sub" id="send-${target}-hint">${esc(hint)}${grant}</p>` : ""}
+    <p class="sub" id="send-${target}-hint">${esc(hint)}${grant}</p>
     ${fromStrava}
     <details><summary>${t("Details")}${warn} ${summarySpan(line)}</summary>
-      ${blocked ? "" : `<p class="sub" id="send-${target}-hint">${esc(hint)}</p>`}${failure}${items ? `<ul class="ledger-list">${items}</ul>` : `<p class="sub">${t("Nothing sent yet")}</p>`}
+      ${failure}${items ? `<ul class="ledger-list">${items}</ul>` : `<p class="sub">${t("Nothing sent yet")}</p>`}
     </details>
     <p class="sub" role="status" data-send-missing-status></p>
   </div>`;
