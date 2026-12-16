@@ -850,7 +850,8 @@ token for any other resource is refused. The Funnel strips `/vibesynergy`, so th
 address can arrive as `/mcp`; `/mcp` therefore also takes tokens bound to the former address
 until apps have moved to the short one. The token endpoint refuses a repeated `grant_type`,
 `code`, `refresh_token`, `client_id`, `code_verifier` or `redirect_uri` with `invalid_request`,
-and a repeated `resource` with `invalid_target`. A path with a trailing slash (`/mcp/`) is not
+and a repeated `resource` with `invalid_target`. A `multipart/form-data` token request is
+refused with `invalid_request`; the endpoint reads the form encoding only. A path with a trailing slash (`/mcp/`) is not
 redirected; only the exact addresses serve the endpoint.
 Clients that probe under the MCP address itself
 (`<public_url>/vibesynergy/mcp/.well-known/oauth-protected-resource`,

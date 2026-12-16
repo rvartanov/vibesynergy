@@ -1567,10 +1567,14 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
             return
         form = parse_qs(body.decode(), keep_blank_values=True)
         # The resource check reads the first value of a parameter and the SDK the last; a
-        # repeated one is refused so both read the same.
-        if any(len(form.get(name, ())) > 1 for name in _SINGLE_TOKEN_PARAMS):
+        # repeated one is refused so both read the same. A multipart body is refused whole:
+        # the SDK would read it, and the checks here read only the form encoding RFC 6749 asks.
+        content_type = Request(scope).headers.get("content-type", "")
+        multipart = content_type.split(";")[0].strip().lower() == "multipart/form-data"
+        if multipart or any(len(form.get(name, ())) > 1 for name in _SINGLE_TOKEN_PARAMS):
+            description = "unsupported content type" if multipart else "repeated parameter"
             response = JSONResponse(
-                {"error": "invalid_request", "error_description": "repeated parameter"},
+                {"error": "invalid_request", "error_description": description},
                 status_code=400,
                 headers={
                     "Cache-Control": "no-store",

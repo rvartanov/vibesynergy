@@ -323,6 +323,32 @@ def test_repeated_token_parameters_are_refused(setup, extra):
     assert again.status_code == 200, again.text
 
 
+def test_multipart_token_request_is_refused(setup):
+    _, client = setup
+    tokens = _tokens(client, SHORT)
+    reply = client.post(
+        "/vibesynergy/token",
+        files=[
+            ("grant_type", (None, "refresh_token")),
+            ("client_id", (None, tokens["client_id"])),
+            ("refresh_token", (None, "other")),
+            ("refresh_token", (None, tokens["refresh_token"])),
+            ("resource", (None, LONG)),
+        ],
+    )
+    assert reply.status_code == 400 and reply.json()["error"] == "invalid_request"
+    # Not consumed: the same refresh token still works in a form-encoded request.
+    again = client.post(
+        "/vibesynergy/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tokens["refresh_token"],
+            "client_id": tokens["client_id"],
+        },
+    )
+    assert again.status_code == 200, again.text
+
+
 def test_metadata_under_the_mcp_address_follows_the_address(setup):
     _, client = setup
     assert client.get("/mcp/.well-known/oauth-protected-resource").json()["resource"] == SHORT
