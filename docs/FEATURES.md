@@ -104,6 +104,16 @@ Details: [SOURCES.md](SOURCES.md).
   Strava's data two hours after the activity ends, or a manual activity on Garmin when there is
   no recorded data. The list behind the switch has "Remove from Garmin" to undo one upload
   (details in SOURCES.md).
+- **Missing activities to Strava**: the same part of Settings has a switch per target; the
+  Strava one (off by default) adds every new activity from Garmin, imported files and
+  intervals.icu that Strava does not have to Strava once, as its original file, two hours
+  after it ends (so Garmin's own link to Strava has time to bring its copy). An activity that
+  Strava already has, also from another device or through that link, is skipped, and nothing
+  from Strava ever goes back to Strava. An activity without an original file is shown as such.
+  The switch is greyed with its reason when Strava is not connected, or with the button to give
+  the permission to add activities. Strava's API cannot delete an activity, so Undo stops
+  VibeSynergy keeping track of it and links to the activity on Strava, where you delete it
+  yourself (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
   workouts' photos and videos.

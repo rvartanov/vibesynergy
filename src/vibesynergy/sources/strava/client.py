@@ -70,7 +70,10 @@ def _requests_http(
     if method == "PUT":
         r = requests.put(url, data=params, headers=headers, timeout=timeout)
     elif method == "POST":
-        r = requests.post(url, data=params, headers=headers, timeout=timeout)
+        # A (file name, bytes) value is a file part of a multipart upload (POST /uploads).
+        files = {k: v for k, v in params.items() if isinstance(v, tuple)}
+        data = {k: v for k, v in params.items() if not isinstance(v, tuple)}
+        r = requests.post(url, data=data, files=files or None, headers=headers, timeout=timeout)
     elif method == "DELETE":
         r = requests.delete(url, params=params, headers=headers, timeout=timeout)
     else:
@@ -264,13 +267,42 @@ class StravaClient:
             return self._update(activity_id, dict(fields))
 
     def _update(self, activity_id: str, fields: dict[str, str]) -> Any:
+        return self._write("PUT", f"/activities/{activity_id}", fields)
+
+    # Uploads (#559): the file types Strava's POST /uploads takes.
+    UPLOAD_TYPES = ("fit", "tcx", "gpx")
+
+    def upload_activity(
+        self, data: bytes, data_type: str, *, external_id: str, name: str | None = None
+    ) -> Any:
+        """Upload an original FIT, TCX or GPX file (needs the ``activity:write`` scope). The
+        reply names the upload; Strava makes the activity a moment later (``upload_status``).
+        Strava has no call to delete an activity, so VibeSynergy cannot undo this."""
+        if data_type not in self.UPLOAD_TYPES:
+            raise ValueError(f"only {', '.join(self.UPLOAD_TYPES)} files can be uploaded")
+        fields: dict[str, Any] = {
+            "file": (f"{external_id}.{data_type}", data),
+            "data_type": data_type,
+            "external_id": external_id,
+        }
+        if name:
+            fields["name"] = name
+        with self._call_lock:
+            return self._write("POST", "/uploads", fields)
+
+    def upload_status(self, upload_id: str) -> Any:
+        """One upload: ``activity_id`` is set when Strava made the activity, ``error`` says why
+        it did not (for example a duplicate)."""
+        return self.get(f"/uploads/{upload_id}")
+
+    def _write(self, method: str, path: str, fields: dict[str, Any]) -> Any:
         if blocked := self._blocked():
             raise StravaRateLimited(429, blocked[1], blocked[0])
         for attempt in (1, 2):
             access = self._access_token()
             reply = self._http(
-                "PUT",
-                f"{API}/activities/{activity_id}",
+                method,
+                f"{API}{path}",
                 fields,
                 {"Authorization": f"Bearer {access}"},
             )

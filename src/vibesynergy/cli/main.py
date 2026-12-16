@@ -924,6 +924,7 @@ def serve(
             media_upload,
             publication_auto,
             quote_sources,
+            strava_uploads,
             text_sync,
         )
 
@@ -948,6 +949,8 @@ def serve(
                 garmin_strength.JOB: lambda: garmin_strength.due(rt),
                 # New indoor rides from intervals.icu to Garmin, once each; off until switched on.
                 garmin_rides.JOB: lambda: garmin_rides.due(rt),
+                # New activities that Strava is missing, once each; off until switched on (#559).
+                strava_uploads.JOB: lambda: strava_uploads.due(rt),
                 # Quotes from Wikiquote, Quotable and ZenQuotes when a theme runs low.
                 quote_sources.JOB: lambda: quote_sources.due_service(rt),
                 # Agent events: debounced activity.ready, activity.published and missed runs.

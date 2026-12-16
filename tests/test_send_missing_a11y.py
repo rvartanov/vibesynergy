@@ -1,6 +1,7 @@
-"""Settings → Publishing and sync → "Send missing activities" (#559): the Garmin switch is
-greyed with its reason while Garmin is not linked, then works by keyboard with the ledger list
-behind a tap and Undo for what was sent; axe clean and no sideways scroll at 390 px. A
+"""Settings → Publishing and sync → "Send missing activities" (#559): the Garmin and Strava
+switches are greyed with their reason while the service is not linked, then work by keyboard
+with the ledger list behind a tap and Undo for what was sent (Strava also greyed when it may not
+add activities, with the button that grants it); axe clean and no sideways scroll at 390 px. A
 throwaway portal with synthetic data."""
 
 import json
@@ -11,8 +12,8 @@ from browser_helpers import axe_script, portal_server, require_browser, run_axe
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import garmin_rides
-from vibesynergy.store.schema import garmin_upload_ledger
+from vibesynergy.query import garmin_rides, strava_uploads
+from vibesynergy.store.schema import garmin_upload_ledger, sync_upload_ledger
 
 pytestmark = pytest.mark.integration
 
@@ -61,12 +62,16 @@ def test_the_send_missing_part_at_phone_width(runtime, monkeypatch):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/settings/sync")
-        part = page.locator("[data-send-missing]")
+        part = page.locator("[data-send-missing][data-target=garmin]")
         part.wait_for()
         switch = part.get_by_label("Send activities that are missing on Garmin")
         # Garmin is not linked in this portal: greyed, with its reason.
         assert switch.is_disabled()
         assert "Connect Garmin first" in part.inner_text()
+        # Strava is not linked either: greyed, with its own reason.
+        strava = page.locator("[data-send-missing][data-target=strava]")
+        assert strava.get_by_label("Send activities that are missing on Strava").is_disabled()
+        assert "Connect Strava first" in strava.inner_text()
         assert "09-12-2026" in part.inner_text() and "1 sent · 2 skipped" in part.inner_text()
         part.locator("summary").click()
         assert "No original file" in part.inner_text()
@@ -78,7 +83,7 @@ def test_the_send_missing_part_at_phone_width(runtime, monkeypatch):
         monkeypatch.setattr(garmin_rides, "garmin_ready", lambda rt: True)
         page.reload()
         page.wait_for_load_state("networkidle")
-        part = page.locator("[data-send-missing]")
+        part = page.locator("[data-send-missing][data-target=garmin]")
         part.wait_for()
         if not part.locator("details").evaluate("e => e.open"):  # kept open over the reload
             part.locator("summary").click()
@@ -104,6 +109,67 @@ def test_the_send_missing_part_at_phone_width(runtime, monkeypatch):
         part.locator("[data-ride-remove]").click()
         part.get_by_text("Removed from Garmin.").wait_for()
         assert removed == ["r1"]
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert not errors, errors
+        browser.close()
+
+
+def test_the_strava_target_asks_for_permission_and_undo_points_to_strava(runtime, monkeypatch):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            sync_upload_ledger.insert().values(
+                target="strava",
+                activity_key="garmin:9001",
+                state="sent",
+                remote_id="555001",
+                name="Example ride",
+                start_utc=WHEN,
+                elapsed_s=3600.0,
+                created_at=WHEN,
+                updated_at=WHEN,
+            )
+        )
+    strava_uploads.set_enabled(runtime.settings.data_dir, True, WHEN)
+    monkeypatch.setattr(strava_uploads, "connected", lambda rt: True)
+    monkeypatch.setattr(strava_uploads, "may_write", lambda secrets_dir: False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 320, "height": 900})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.on("dialog", lambda dialog: dialog.accept())
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/settings/sync")
+        part = page.locator("[data-send-missing][data-target=strava]")
+        part.wait_for()
+        assert part.get_by_label("Send activities that are missing on Strava").is_disabled()
+        assert "Strava needs permission to add activities" in part.inner_text()
+        assert part.get_by_role("button", name="Allow adding activities").is_visible()
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+
+        monkeypatch.setattr(strava_uploads, "may_write", lambda secrets_dir: True)
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        part = page.locator("[data-send-missing][data-target=strava]")
+        part.wait_for()
+        switch = part.get_by_label("Send activities that are missing on Strava")
+        assert switch.is_enabled() and switch.is_checked()
+        assert part.get_by_role("button", name="Allow adding activities").count() == 0
+        if not part.locator("details").evaluate("e => e.open"):
+            part.locator("summary").click()
+        part.get_by_role("button", name="Undo").click()
+        part.get_by_text("Taken off the list. Delete the activity on Strava yourself.").wait_for()
+        link = part.get_by_role("link", name="Open it on Strava")
+        assert link.get_attribute("href") == "https://www.strava.com/activities/555001"
+        assert strava_uploads.LEDGER.one(runtime.engine, "garmin:9001")["state"] == "removed"
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
         assert not errors, errors

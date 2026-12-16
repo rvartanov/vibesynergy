@@ -397,6 +397,11 @@ def build_settings_router(rt: Runtime) -> APIRouter:
 
         return garmin_rides.card(rt.engine, settings.data_dir, garmin_rides.garmin_ready(rt))
 
+    def send_missing_strava() -> dict[str, Any]:
+        from vibesynergy.query import strava_uploads
+
+        return strava_uploads.card(rt)
+
     @router.get("/sources/runsynergy/link")
     def runsynergy_link_status() -> dict[str, Any]:
         """Whether a calendar link is set and its host; never the link."""
@@ -536,7 +541,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "targets": publication_targets(on_disk.publication),
                 "text_sync_enabled": on_disk.publication.get("text_sync_enabled") is True,
                 # "Send missing activities" (#559): one entry per target, Garmin first.
-                "send_missing": [send_missing_garmin()],
+                "send_missing": [send_missing_garmin(), send_missing_strava()],
                 "text_sync": text_sync.status(rt),
                 # On by default (#114, phase 7a); a saved false switches it off.
                 "auto_name_enabled": on_disk.publication.get("auto_name_enabled", True)
@@ -1039,7 +1044,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def change_prefs(request: PrefsChange) -> dict[str, Any]:
         """The portal's own preferences (the menu order): saved at once, no restart."""
         changes = dict(request.changes)
-        from vibesynergy.query import garmin_rides
+        from vibesynergy.query import garmin_rides, strava_uploads
 
         # Switching on starts the clock: only activities after it are sent (#477, #559). The
         # time is set by the switch only; a page from before #559 still sends ``garmin_rides``.
@@ -1050,12 +1055,18 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         targets = changes.pop("sync_targets", None)
         if isinstance(targets, dict):
             for target, entry in targets.items():
-                if target != garmin_rides.TARGET or not isinstance(entry, dict):
+                if not isinstance(entry, dict):
                     raise HTTPException(422, f"unknown sync target {target!r}")
-                if isinstance(entry.get("on"), bool):
-                    garmin_rides.set_enabled(settings.data_dir, entry["on"])
-                if isinstance(entry.get("strava"), bool):
-                    garmin_rides.set_strava(settings.data_dir, entry["strava"])
+                if target == garmin_rides.TARGET:
+                    if isinstance(entry.get("on"), bool):
+                        garmin_rides.set_enabled(settings.data_dir, entry["on"])
+                    if isinstance(entry.get("strava"), bool):
+                        garmin_rides.set_strava(settings.data_dir, entry["strava"])
+                elif target == strava_uploads.TARGET:
+                    if isinstance(entry.get("on"), bool):
+                        strava_uploads.set_enabled(settings.data_dir, entry["on"])
+                else:
+                    raise HTTPException(422, f"unknown sync target {target!r}")
         return {"data": prefs.save(settings.data_dir, changes)}
 
     @router.post("/garmin_rides/remove")
@@ -1070,6 +1081,17 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         if not done:
             raise HTTPException(404, "that ride was not sent by VibeSynergy")
         return {"data": {"removed": True}}
+
+    @router.post("/strava_uploads/remove")
+    def strava_upload_remove(request: RideRemove) -> dict[str, Any]:
+        """Undo one upload. Strava's API cannot delete an activity: it leaves the ledger (it is
+        never sent again) and the answer says which activity to delete on Strava."""
+        from vibesynergy.query import strava_uploads
+
+        found = strava_uploads.forget(rt.engine, request.id)
+        if found is None:
+            raise HTTPException(404, "that activity was not sent by VibeSynergy")
+        return {"data": {"removed": True, "strava_activity_id": found}}
 
     def ical_state() -> dict[str, Any]:
         from vibesynergy.query import ical_feed

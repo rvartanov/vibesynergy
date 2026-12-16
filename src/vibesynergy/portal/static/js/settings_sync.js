@@ -108,52 +108,96 @@ export function publicationOptions(s) {
   </div>`;
 }
 
-// "Send missing activities" (#559): one row per target, only Garmin for now. The ledger list
+// "Send missing activities" (#559): one row per target, Garmin and Strava. The ledger list
 // behind a tap has what was sent, what was skipped and why, and Undo for what was sent.
-const LEDGER_STATES = {
-  sent: N("Sent"),
-  unverified: N("Sent, not yet seen on Garmin"),
-  skipped: N("Garmin already has it"),
-  no_file: N("No original file"),
-  failed: N("Failed, tries again"),
-  removed: N("Removed from Garmin"),
+const SEND_TARGETS = {
+  garmin: {
+    label: N("Send activities that are missing on Garmin"),
+    first: N("Connect Garmin first."),
+    states: {
+      sent: N("Sent"),
+      unverified: N("Sent, not yet seen on Garmin"),
+      skipped: N("Garmin already has it"),
+      no_file: N("No original file"),
+      failed: N("Failed, tries again"),
+      removed: N("Removed from Garmin"),
+    },
+    undo: N("Remove from Garmin"),
+  },
+  strava: {
+    label: N("Send activities that are missing on Strava"),
+    first: N("Connect Strava first."),
+    states: {
+      sent: N("Sent"),
+      unverified: N("Sent, not yet seen on Strava"),
+      skipped: N("Strava already has it"),
+      no_file: N("No original file"),
+      failed: N("Failed, tries again"),
+      removed: N("Taken off the list"),
+    },
+    undo: N("Undo"),
+  },
 };
 
-function ledgerItem(item) {
-  const state = LEDGER_STATES[item.state] ? t(LEDGER_STATES[item.state]) : item.state;
+function ledgerItem(target, item) {
+  const config = SEND_TARGETS[target];
+  const state = config.states[item.state] ? t(config.states[item.state]) : item.state;
   const undo = item.removable
-    ? ` <button class="btn" type="button" data-ride-remove="${esc(item.id)}">${t("Remove from Garmin")}</button>`
+    ? ` <button class="btn" type="button" data-ride-remove="${esc(item.id)}" data-target="${target}">${t(config.undo)}</button>`
     : "";
   return `<li>${esc(userDate(item.at))} · ${esc(item.name || t("Activity"))} <span class="sub">${esc(sourceName(item.source))} · ${esc(state)}</span>${undo}</li>`;
 }
 
-export function sendMissingHtml(targets) {
-  const garmin = (targets || []).find((target) => target.target === "garmin");
-  if (!garmin) return "";
-  const blocked = !garmin.garmin_ready;
-  const line = garmin.since
-    ? t("since {date} · {sent} sent · {skipped} skipped", { date: userDate(garmin.since), sent: garmin.sent, skipped: garmin.skipped })
+function sendTargetHtml(row) {
+  const target = row.target;
+  const config = SEND_TARGETS[target];
+  const blocked = !row.ready;
+  const line = row.since
+    ? t("since {date} · {sent} sent · {skipped} skipped", { date: userDate(row.since), sent: row.sent, skipped: row.skipped })
     : t("Off. Nothing is sent until you switch it on.");
-  const hint = blocked
-    ? t("Connect Garmin first.")
-    : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is only sent when you tick the box below.");
-  const items = (garmin.items || []).map(ledgerItem).join("");
-  const warn = garmin.failure
+  let hint;
+  if (target === "garmin") {
+    hint = blocked
+      ? t(config.first)
+      : t("From the moment you switch it on, every new activity from your other services that Garmin does not have yet is sent to Garmin once, so its training load and recovery are complete. Strava does not hand out the original file, so an activity only on Strava is only sent when you tick the box below.");
+  } else if (row.blocked === "not_connected") {
+    hint = t(config.first);
+  } else if (row.blocked === "no_write") {
+    hint = t("Strava needs permission to add activities.");
+  } else {
+    hint = t("New activities from your other services that Strava does not have yet are added to Strava once, as the original file, two hours after they end. Activities from before you switch it on are left alone. Strava does not let VibeSynergy delete an activity, so Undo only stops VibeSynergy keeping track of it.");
+  }
+  const grant = row.blocked === "no_write"
+    ? ` <button class="btn" type="button" data-grant-strava>${t("Allow adding activities")}</button>`
+    : "";
+  const items = (row.items || []).map((item) => ledgerItem(target, item)).join("");
+  const warn = row.failure
     ? ` <span class="warn-icon" role="img" aria-label="${esc(t("Last upload failed"))}">⚠</span>`
     : "";
-  const failure = garmin.failure
-    ? `<p class="sub error-text">${esc(t("Last upload failed: {error}", { error: garmin.failure.error || "" }))}</p>`
+  const failure = row.failure
+    ? `<p class="sub error-text">${esc(t("Last upload failed: {error}", { error: row.failure.error || "" }))}</p>`
     : "";
-  return `<div data-send-missing>
-    <h3 class="settings-subhead">${t("Send missing activities")}</h3>
-    <label class="check"><input type="checkbox" name="sync_target" value="garmin" data-autosave-skip aria-describedby="send-garmin-hint"${garmin.on ? " checked" : ""}${blocked ? " disabled" : ""}> ${t("Send activities that are missing on Garmin")}</label>
-    <p class="sub" id="send-garmin-hint">${esc(hint)}</p>
-    <label class="check"><input type="checkbox" name="sync_target_strava" value="garmin" data-autosave-skip aria-describedby="send-strava-hint"${garmin.strava ? " checked" : ""}${blocked || !garmin.on ? " disabled" : ""}> ${t("Also send activities that are only on Strava")}</label>
-    <p class="sub" id="send-strava-hint">${esc(t("VibeSynergy builds a file from what Strava gives (route, heart rate, power, cadence, altitude) and sends it two hours after the activity ends. An activity without that data, entered by hand, becomes a manual activity on Garmin with its time, distance and duration. Strava's API terms limit passing its data on to other services; if Strava objects, it can stop VibeSynergy's access to Strava. Off by default."))}</p>
+  const fromStrava = target === "garmin"
+    ? `<label class="check"><input type="checkbox" name="sync_target_strava" value="garmin" data-autosave-skip aria-describedby="send-strava-hint"${row.strava ? " checked" : ""}${blocked || !row.on ? " disabled" : ""}> ${t("Also send activities that are only on Strava")}</label>
+    <p class="sub" id="send-strava-hint">${esc(t("VibeSynergy builds a file from what Strava gives (route, heart rate, power, cadence, altitude) and sends it two hours after the activity ends. An activity without that data, entered by hand, becomes a manual activity on Garmin with its time, distance and duration. Strava's API terms limit passing its data on to other services; if Strava objects, it can stop VibeSynergy's access to Strava. Off by default."))}</p>`
+    : "";
+  return `<div data-send-missing data-target="${target}">
+    <label class="check"><input type="checkbox" name="sync_target" value="${target}" data-autosave-skip aria-describedby="send-${target}-hint"${row.on ? " checked" : ""}${blocked ? " disabled" : ""}> ${t(config.label)}</label>
+    <p class="sub" id="send-${target}-hint">${esc(hint)}${grant}</p>
+    ${fromStrava}
     <details><summary>${t("Details")}${warn} ${summarySpan(line)}</summary>
       ${failure}${items ? `<ul class="ledger-list">${items}</ul>` : `<p class="sub">${t("Nothing sent yet")}</p>`}
     </details>
     <p class="sub" role="status" data-send-missing-status></p>
+  </div>`;
+}
+
+export function sendMissingHtml(targets) {
+  const rows = (targets || []).filter((row) => SEND_TARGETS[row.target]);
+  if (!rows.length) return "";
+  return `<div data-send-missing-all>
+    <h3 class="settings-subhead">${t("Send missing activities")}</h3>
+    ${rows.map(sendTargetHtml).join("")}
   </div>`;
 }
 

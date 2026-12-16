@@ -8,10 +8,10 @@ import { sendMissingHtml } from "../src/vibesynergy/portal/static/js/settings_sy
 // intervals.icu card.
 
 const BASE = {
-  target: "garmin", on: false, since: null, garmin_ready: true, sent: 0, skipped: 0, failure: null, items: [],
+  target: "garmin", on: false, since: null, ready: true, sent: 0, skipped: 0, failure: null, items: [],
 };
 
-test("only Garmin is shown, off by default, the list behind a tap", () => {
+test("Garmin is shown, off by default, the list behind a tap", () => {
   const html = sendMissingHtml([BASE]);
   assert.match(html, /name="sync_target" value="garmin"/);
   assert.doesNotMatch(html, /checked/);
@@ -20,7 +20,7 @@ test("only Garmin is shown, off by default, the list behind a tap", () => {
 });
 
 test("disabled with its reason while Garmin is not linked", () => {
-  const html = sendMissingHtml([{ ...BASE, garmin_ready: false }]);
+  const html = sendMissingHtml([{ ...BASE, ready: false }]);
   assert.match(html, /disabled/);
   assert.match(html, /Connect Garmin first/);
 });
@@ -61,4 +61,47 @@ test("Strava-only activities: a second box, off by default, only with the switch
   assert.doesNotMatch(on, /name="sync_target_strava"[^>]*(checked|disabled)/);
   const both = sendMissingHtml([{ ...BASE, on: true, strava: true, since: "2026-12-09T08:00:00Z" }]);
   assert.match(both, /name="sync_target_strava"[^>]* checked/);
+});
+
+// Step 2: Strava as a target.
+const STRAVA = {
+  target: "strava", on: false, since: null, ready: true, blocked: null, sent: 0, skipped: 0, failure: null, items: [],
+};
+
+test("Strava is its own row with its own switch, off by default", () => {
+  const html = sendMissingHtml([BASE, STRAVA]);
+  assert.match(html, /name="sync_target" value="strava"/);
+  assert.match(html, /Send activities that are missing on Strava/);
+  assert.equal((html.match(/data-send-missing data-target=/g) || []).length, 2);
+  assert.doesNotMatch(sendMissingHtml([STRAVA]), /sync_target_strava/);
+  assert.doesNotMatch(sendMissingHtml([STRAVA]), /checked|disabled/);
+});
+
+test("Strava greyed with its reason: not connected, or no permission with the button", () => {
+  const none = sendMissingHtml([{ ...STRAVA, ready: false, blocked: "not_connected" }]);
+  assert.match(none, /disabled/);
+  assert.match(none, /Connect Strava first/);
+  assert.doesNotMatch(none, /data-grant-strava/);
+  const noWrite = sendMissingHtml([{ ...STRAVA, ready: false, blocked: "no_write" }]);
+  assert.match(noWrite, /disabled/);
+  assert.match(noWrite, /Strava needs permission to add activities/);
+  assert.match(noWrite, /<button[^>]*data-grant-strava[^>]*>Allow adding activities<\/button>/);
+});
+
+test("Strava list: its own state words, Undo only for what was sent", () => {
+  const html = sendMissingHtml([{
+    ...STRAVA,
+    on: true,
+    since: "2026-12-09T08:00:00Z",
+    sent: 1,
+    skipped: 1,
+    items: [
+      { id: "garmin:9001", name: "Example ride", source: "garmin", state: "sent", at: "2026-12-09T19:30:00Z", removable: true },
+      { id: "files:2", name: "Example run", source: "files", state: "skipped", at: "2026-12-10T07:00:00Z", removable: false },
+    ],
+  }]);
+  assert.match(html, /data-ride-remove="garmin:9001" data-target="strava">Undo</);
+  assert.doesNotMatch(html, /data-ride-remove="files:2"/);
+  assert.match(html, /Strava already has it/);
+  assert.doesNotMatch(html, /Remove from Garmin/);
 });

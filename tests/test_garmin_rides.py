@@ -501,7 +501,7 @@ def test_the_card_is_greyed_without_garmin_and_counts_skipped_and_no_file(runtim
     _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
     _send(runtime, _ride("s", no_file=True, start=START + timedelta(hours=5)), FakeIcu({}), api)
     card = gr.card(runtime.engine, runtime.settings.data_dir, False)
-    assert card["garmin_ready"] is False and card["on"] is False
+    assert card["ready"] is False and card["on"] is False
     assert card["skipped"] == 2 and card["sent"] == 0 and card["target"] == "garmin"
     assert gr.due(runtime) is False
 
@@ -516,7 +516,7 @@ def test_the_portal_sets_the_target_and_refuses_unknown_ones(runtime) -> None:
     assert client.post("/api/prefs", json=on, headers=WRITE).status_code == 200
     assert gr.enabled(runtime.settings.data_dir)
     assert gr.since_of(runtime.settings.data_dir).year != 2020  # the clock is the switch's own
-    other = {"changes": {"sync_targets": {"strava": {"on": True}}}}
+    other = {"changes": {"sync_targets": {"nowhere": {"on": True}}}}
     assert client.post("/api/prefs", json=other, headers=WRITE).status_code == 422
     legacy = {"changes": {"garmin_rides": False}}
     assert client.post("/api/prefs", json=legacy, headers=WRITE).status_code == 200
