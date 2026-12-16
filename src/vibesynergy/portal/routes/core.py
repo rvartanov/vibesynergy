@@ -113,7 +113,16 @@ def register(kit: PortalKit) -> None:
         when = _date(date) if date else today()
         span = Window(when - timedelta(days=TREND_DAYS - 1), when)
         day = views.day(engine, when)
-        baselines = {m: b for m in TODAY_METRICS if (b := qs.baseline(engine, m, when)) is not None}
+        # The day already holds the baselines of its own five metrics: not computed twice.
+        baselines: dict[str, Any] = {}
+        for m in TODAY_METRICS:
+            if m in views.DAY_BASELINE_METRICS:
+                found = (day.get("vs_baseline_60d") or {}).get(m)
+                found = dict(found) if found is not None else None
+            else:
+                found = qs.baseline(engine, m, when)
+            if found is not None:
+                baselines[m] = found
         trend = qs.series(engine, TODAY_METRICS, span, granularity="day", max_points=TREND_DAYS)
         calendar = plan_q.plan(
             engine,

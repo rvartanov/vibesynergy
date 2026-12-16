@@ -10,6 +10,8 @@ without the article (install or seed) nothing is judged.
 
 from __future__ import annotations
 
+import copy
+import functools
 from typing import Any
 
 from sqlalchemy import select
@@ -35,7 +37,13 @@ def _clean(table: Any) -> dict[str, float]:
 
 
 def parse(body_md: str | None) -> dict[str, Any]:
-    """The article's thresholds in a checked shape."""
+    """The article's thresholds in a checked shape. Read once per exact text (a page asks
+    for them once per week it shows); every call gets its own copy."""
+    return copy.deepcopy(_parsed(body_md or ""))
+
+
+@functools.lru_cache(maxsize=8)
+def _parsed(body_md: str) -> dict[str, Any]:
     raw = season_method.parse(body_md) or {}
     methods: dict[str, Any] = {}
     for name, table in (raw.get("methods") or {}).items():
