@@ -53,6 +53,9 @@ def test_text_with_quotes_and_odd_endings_survives_the_toml_block(runtime) -> No
     body = own_workouts.body_for(sport="run", purpose='Say "hi"', text=odd)
     assert own_workouts._read(body)["text"] == odd.strip()
     assert own_workouts._read(body)["purpose"] == 'Say "hi"'
+    fenced = "Warmup\n- 10m free\n```\n- 5m free\n```"
+    body = own_workouts.body_for(sport="run", purpose="Synthetic.", text=fenced)
+    assert own_workouts._read(body)["text"] == fenced
 
 
 def test_an_article_that_does_not_read_is_left_out(runtime) -> None:

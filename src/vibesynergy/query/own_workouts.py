@@ -59,8 +59,10 @@ def _slug_of(workout_id: str) -> str:
 
 
 def _toml_string(value: str) -> str:
-    """A TOML string: a multi-line literal when the text allows, else a basic string."""
-    if "\n" in value and "'''" not in value and not value.endswith("'") and "\r" not in value:
+    """A TOML string: a multi-line literal when the text allows, else a basic string (one
+    line, so a line of the text that is a code fence cannot end the article's block)."""
+    plain = "'''" not in value and not value.endswith("'") and "\r" not in value
+    if "\n" in value and plain and not re.search(r"^```", value, re.MULTILINE):
         return f"'''\n{value}'''"
     import json
 
