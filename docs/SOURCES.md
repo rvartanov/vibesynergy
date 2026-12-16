@@ -128,6 +128,7 @@ version.
 | `cycling_ftp` | `fitness.cycling_ftp` (W) on the day Garmin set it (history dataset) |
 | `max_metrics`, `fitness_age` | `fitness.vo2max.run/ride`, `fitness.fitness_age` |
 | `hydration` | `nutrition.hydration` |
+| `naps` | `sleep.nap_duration` (s, all naps of the day) and `sleep.nap_count`; Garmin files a nap under the day it ended, and a nap is not part of `sleep.duration` |
 | `body_composition` | `body_measurement` per weigh-in (time from `timestampGMT`); last of the day as `body.weight/bmi/fat_pct/water_pct/bone_mass/muscle_mass/visceral_fat` |
 | `blood_pressure` | `body_measurement`; `bp.systolic/diastolic/pulse` |
 | `race_predictions` | `fitness.race_pred.5k/10k/half/marathon` (seconds) |
@@ -140,7 +141,7 @@ version.
 | `heart_rate` | wellness Parquet `hr.sample` (every 2 min, from the API; complements the FIT files, which arrive days later) |
 | `stress` | wellness Parquet `stress.sample` (every 3 min; "not measured" values dropped) and `bodybattery.sample` |
 
-Archived but not mapped: SpO2 and respiration intraday, weigh-in sources, devices, gear,
+Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), SpO2 and respiration intraday, weigh-in sources, devices, gear,
 badges, personal records, goals and `device_solar` (no daily measurement), and datasets
 whose values already come from a mapped one: `rhr` and `body_battery` (the daily summary),
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`

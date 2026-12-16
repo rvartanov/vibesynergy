@@ -270,6 +270,7 @@ def test_cycling_ftp_on_the_day_it_was_set() -> None:
         ("running_tolerance", "2026-09"),
         ("lactate_threshold", "2026-09"),
         ("cycling_ftp", "current"),
+        ("naps", "2026-09-20"),
     ],
 )
 @pytest.mark.parametrize("payload", [None, {}, [], {"placeholder": "x"}, "text", [1, "a"]])
@@ -294,6 +295,25 @@ def test_garmin_models_take_garmin_as_their_source() -> None:
     # The day's readiness keeps the general order; a VO2max from Withings is unaffected.
     assert source_order("recovery.readiness")[0] == "garmin"
     assert "withings" in source_order("fitness.vo2max.withings")
+
+
+def test_naps_add_up_on_the_day_they_ended() -> None:
+    payload = [
+        {"calendarDate": "2026-09-20", "napTimeSec": 1200, "napSource": 1,
+         "napStartTimestampGMT": "2026-09-20T12:00:00.0", "someNewField": 1},
+        {"calendarDate": "2026-09-20", "napTimeSec": 600, "napSource": 2},
+        {"calendarDate": "2026-09-20", "napTimeSec": 0},
+        {"calendarDate": "2026-09-19", "napTimeSec": 3000},
+        {"napTimeSec": None},
+    ]  # fmt: skip
+    got = metrics(mappers.map_naps(raw("naps", "2026-09-20", payload)))
+    assert got == {("2026-09-20", "sleep.nap_duration"): 1800, ("2026-09-20", "sleep.nap_count"): 2}
+    assert list(mappers.map_naps(raw("naps", "2026-09-20", []))) == []  # a day without naps
+
+
+def test_nap_metrics_are_garmin_sleep_metrics() -> None:
+    assert source_order("sleep.nap_duration")[0] == "garmin"
+    assert "sleep.nap_duration" in KNOWN and "sleep.nap_count" in KNOWN
 
 
 # Activities: workout steps and rounds ------------------------------------------------------
