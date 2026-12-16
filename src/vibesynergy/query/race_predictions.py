@@ -114,7 +114,7 @@ def _threshold(engine: Engine, on: date) -> dict[str, Any] | None:
     set_on = _threshold_date(engine, on)
     if set_on is None:
         return None  # not known yet on that day (never projected backwards)
-    pace = training.ThresholdTimeline(engine).value("run", "threshold_pace", on)
+    pace = training.threshold_timeline(engine).value("run", "threshold_pace", on)
     if not pace:
         return None
     return {

@@ -168,6 +168,18 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A small change (a C race, an unavailable day) changes only the weeks it touches."),
         _inv("revise.revert_exact", ERROR, "revision",
              "Undoing a revision restores the plan exactly."),
+        _inv("revise.checks_run", ERROR, "revision",
+             "The plan checks run on the stored plan and on a replan's weeks without an error."),
+        _inv("replan.runs", ERROR, "revision",
+             "The replan tool (preview and apply) runs on a stored plan of every method."),
+        _inv("replan.preview_dry", ERROR, "revision",
+             "The replan preview writes nothing."),
+        _inv("replan.from_day", ERROR, "revision",
+             "A replan from a day changes nothing before that day."),
+        _inv("replan.idempotent", ERROR, "revision",
+             "A replan with unchanged settings changes nothing."),
+        _inv("replan.revert_exact", ERROR, "revision",
+             "Undoing a replan restores the plan exactly."),
     ]
 )  # fmt: skip
 
@@ -1995,6 +2007,9 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
         again = apply("audit again")
         if any((again.get("counts") or {}).values()):
             out.append(_fail("revise.idempotent", case, "", f"changes {again.get('counts')}"))
+        out += _check_stored(engine, data_dir, case)
+        if len(season["weeks"]) >= 6:
+            out += check_replan(rt, case)
         before = _state(engine)
         # A C race in the middle of the season: only its week and its easy days change.
         weeks = len(season["weeks"])
@@ -2041,6 +2056,87 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
                 )
             _remove(engine, "audit-off")
     return out
+
+
+def _check_stored(
+    engine: Any, data_dir: Any, case: Any, revision: int | None = None
+) -> list[Failure]:
+    """The plan checks (``plan_checks``, what the tools show an AI coach) on the stored plan,
+    or the weeks of a revision: they run, and no check stops with an error."""
+    from vibesynergy.query import plan_checks
+
+    try:
+        found = plan_checks.check(engine, data_dir, revision=revision)
+    except Exception as exc:
+        return [_fail("revise.checks_run", case, "", f"{type(exc).__name__}: {exc}")]
+    stopped = [x for x in found.get("not_checked") or [] if x.get("error")]
+    if stopped:
+        names = ", ".join(f"{','.join(x['ids'])}: {x['error']}" for x in stopped)
+        return [_fail("revise.checks_run", case, "", f"{len(stopped)} checks stopped ({names})")]
+    return []
+
+
+def check_replan(rt: Any, case: Any) -> list[Failure]:
+    """The replan tool (``plan_replan``, #643) on the stored plan: a preview that writes
+    nothing, an apply from a day with more hours that changes nothing before that day, the
+    plan checks on its weeks, its undo, and a replan with unchanged settings. ``rt`` is a
+    copy with the season applied; this writes to it."""
+    from dataclasses import replace
+
+    from vibesynergy.query import plan_builder, plan_replan, plan_revision
+    from vibesynergy.query.plan_audit import HOURS_RANGE, TODAY
+
+    out: list[Failure] = []
+    engine, data_dir = rt.engine, rt.settings.data_dir
+    first = case.start + timedelta(days=14)
+    more = replace(
+        case,
+        hours=(
+            min(case.hours[0] * 1.15, HOURS_RANGE[1] - 1),
+            min(case.hours[1] * 1.15, HOURS_RANGE[1]),
+        ),
+    )
+    before = _state(engine)
+    with plan_builder.pending(more.settings()):
+        try:
+            preview = plan_replan.preview(engine, data_dir, TODAY, from_day=first)
+        except Exception as exc:
+            return [_fail("replan.runs", case, "preview", f"{type(exc).__name__}: {exc}")]
+        if preview.get("error"):
+            return [_fail("replan.runs", case, "preview", str(preview["error"]))]
+        if _state(engine) != before:
+            out.append(_fail("replan.preview_dry", case, "", "the preview changed the plan"))
+        try:
+            done = plan_replan.apply(
+                engine, data_dir, TODAY, reason="audit replan", author="athlete", from_day=first
+            )
+        except Exception as exc:
+            return [*out, _fail("replan.runs", case, "apply", f"{type(exc).__name__}: {exc}")]
+    early = [d for d in _changed_days({"changes": done.get("changes")}) if d < first]
+    if _state_before(engine, before, first):
+        out.append(_fail("replan.from_day", case, str(first), "sessions before the day changed"))
+    elif early:
+        out.append(_fail("replan.from_day", case, str(first), f"first {min(early)}"))
+    revision = done.get("revision")
+    if revision:
+        out += _check_stored(engine, data_dir, case, int(revision))
+        plan_revision.revert(engine, int(revision), author="athlete", today=TODAY)
+        if _state(engine) != before:
+            out.append(_fail("replan.revert_exact", case, "", "state differs"))
+    with plan_builder.pending(case.settings()):
+        same = plan_replan.apply(
+            engine, data_dir, TODAY, reason="audit same", author="athlete", from_day=first
+        )
+    if any((same.get("counts") or {}).values()):
+        out.append(_fail("replan.idempotent", case, "", f"changes {same.get('counts')}"))
+    return out
+
+
+def _state_before(engine: Any, before: list[tuple[Any, ...]], first: date) -> bool:
+    """True when a session dated before ``first`` differs from the stored state ``before``."""
+    now = {x for x in _state(engine) if x[0] == "s" and x[2] < first.isoformat()}
+    was = {x for x in before if x[0] == "s" and x[2] < first.isoformat()}
+    return now != was
 
 
 def ctx_kb(engine: Any) -> dict[str, Any]:

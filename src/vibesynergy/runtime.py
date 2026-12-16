@@ -35,6 +35,8 @@ class Runtime:
     # The share-link gate (#231): one for the public and the portal app, so a link's tile
     # limit counts on both addresses together. Made by portal.app.share_gate.
     share_gate: Any = None
+    # Asks the portal's first pages once after a start (#594). Made by portal.app.
+    portal_warm_up: Any = None
 
     @classmethod
     def open(
