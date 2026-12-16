@@ -250,8 +250,10 @@ def test_a_share_link_plays_the_video_but_never_a_removed_one(runtime, clip, oth
     rt = Runtime.open(replace(runtime.settings, server={"public_url": f"https://{host}"}))
     try:
         run = _act(rt, "1")
-        shown = workout_media.add(rt.engine, rt.raw.blobs, run, clip)["media"]
-        hidden = workout_media.add(rt.engine, rt.raw.blobs, run, other_clip)["media"]
+        shown = workout_media.add(rt.engine, rt.raw.blobs, run, clip, visibility="share")["media"]
+        hidden = workout_media.add(rt.engine, rt.raw.blobs, run, other_clip, visibility="share")[
+            "media"
+        ]
         workout_media.remove(rt.engine, run, hidden)
         code, _ = share.create(rt.engine, "Coach Anna", ["activities"], can_write=False)
         client = TestClient(create_app(rt, with_mcp=False), base_url=f"https://{host}")
@@ -676,7 +678,7 @@ def test_a_share_link_does_not_remake_a_video_in_its_own_request(runtime, tmp_pa
     rt = Runtime.open(replace(runtime.settings, server={"public_url": f"https://{host}"}))
     try:
         run = _act(rt, "1")
-        media = workout_media.add(rt.engine, rt.raw.blobs, run, clip)["media"]
+        media = workout_media.add(rt.engine, rt.raw.blobs, run, clip, visibility="share")["media"]
         shown = workout_media.photos(rt.engine, run)["photos"][0]
         assert shown["stream"] and len(shown["stream"]) == 16  # the ?v= of its address
         path = workout_media.video_file(rt.engine, rt.raw.blobs, media)

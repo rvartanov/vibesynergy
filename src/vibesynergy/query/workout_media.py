@@ -31,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import secrets
 import tempfile
 import threading
 import warnings
@@ -40,7 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.ids import new_id
@@ -53,7 +54,16 @@ log = logging.getLogger(__name__)
 SOURCES: tuple[str, ...] = ("vs", "strava", "garmin")
 # added: a new photo; merged: the same photo also came from another place (or again);
 # removed / restored: hidden in VibeSynergy, or back.
-ACTIONS: tuple[str, ...] = ("added", "merged", "removed", "restored")
+# edited: caption and/or visibility changed; undone: such a change was taken back (#624).
+ACTIONS: tuple[str, ...] = ("added", "merged", "removed", "restored", "edited", "undone")
+# Who sees an item (#624). private: you, and an MCP agent holding the media.read right (the
+# athlete's own grant, see ``query.media_access``); share: also a share link; public_candidate:
+# also a share link, and the only value that may later be offered for publishing. A new item
+# is private; the items that existed before visibility did are share (what links showed).
+VISIBILITIES: tuple[str, ...] = ("private", "share", "public_candidate")
+DEFAULT_VISIBILITY = "private"
+SHARE_VISIBILITIES: tuple[str, ...] = ("share", "public_candidate")
+MAX_CAPTION = 500
 SIZES: tuple[str, ...] = ("display", "thumb")
 # Technical limits: what a phone photo is at most, and what a page can show.
 MAX_BYTES = 30 * 1024 * 1024
@@ -218,12 +228,63 @@ def _rows(conn, keys: list[str]) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def _change(conn, group: str, media_id: str, action: str, source: str, author, now) -> None:
-    conn.execute(
+def _change(
+    conn, group: str, media_id: str, action: str, source: str, author, now, detail=None
+) -> int:
+    result = conn.execute(
         media_change.insert().values(
-            group_id=group, media_id=media_id, action=action, source=source, author=author, at=now
+            group_id=group,
+            media_id=media_id,
+            action=action,
+            source=source,
+            author=author,
+            at=now,
+            detail=detail,
         )
     )
+    return int(result.inserted_primary_key[0])
+
+
+def new_public_id() -> str:
+    """A random opaque alias for a new item (existing rows got a derived one, migration 0109)."""
+    return f"med_{secrets.token_hex(16)}"
+
+
+# Frozen with migration 0109: the alias of a row that was there before aliases existed.
+_ALIAS_LABEL = "vibesynergy.media.public-id:"
+
+
+def derived_public_id(media_id: str) -> str:
+    """The deterministic alias migration 0109 gives an existing row's id."""
+    return "med_" + hashlib.sha256((_ALIAS_LABEL + media_id).encode()).hexdigest()[:32]
+
+
+def backfill_public_ids(engine: Engine) -> int:
+    """Give every row that still has no alias the one migration 0109 would give it (a row an
+    older version inserted while the update was rolling out). Returns how many; 0 when none."""
+    with engine.begin() as conn:
+        ids = (
+            conn.execute(
+                select(media_item.c.id)
+                .where(media_item.c.public_id.is_(None))
+                .order_by(media_item.c.id)
+            )
+            .scalars()
+            .all()
+        )
+        for media_id in ids:
+            conn.execute(
+                update(media_item)
+                .where(media_item.c.id == media_id, media_item.c.public_id.is_(None))
+                .values(public_id=derived_public_id(media_id))
+            )
+    return len(ids)
+
+
+def check_visibility(visibility: str) -> str:
+    if visibility not in VISIBILITIES:
+        raise ValueError(f"visibility must be one of {', '.join(VISIBILITIES)}")
+    return visibility
 
 
 def known(engine: Engine, source: str, photo_id: str) -> bool:
@@ -271,6 +332,7 @@ def add(
     source: str = "vs",
     origin: tuple[str, str] | None = None,
     caption: str | None = None,
+    visibility: str = DEFAULT_VISIBILITY,
     taken_at: datetime | None = None,
     author: str | None = None,
     now: datetime | None = None,
@@ -283,6 +345,7 @@ def add(
     taken in before. A photo you add again after removing it comes back (``restored``); one
     from Strava or Garmin does not."""
     _check(source, origin)
+    check_visibility(visibility)
     if origin and known(engine, source, origin[0]):
         return {"state": "known", "media": None}
     if video.looks_like_video(data[:16]):
@@ -291,7 +354,7 @@ def add(
             path.write_bytes(data)
             return add_video(
                 engine, blobs, activity_id, path, source=source, origin=origin,
-                caption=caption, taken_at=taken_at, author=author, now=now,
+                caption=caption, visibility=visibility, taken_at=taken_at, author=author, now=now,
             )  # fmt: skip
     photo = process(data)
 
@@ -311,7 +374,7 @@ def add(
 
     return _keep(
         engine, activity_id, photo.sha256, photo.phash, store, source=source, origin=origin,
-        caption=caption, taken_at=taken_at, author=author, now=now,
+        caption=caption, visibility=visibility, taken_at=taken_at, author=author, now=now,
     )  # fmt: skip
 
 
@@ -324,6 +387,7 @@ def add_video(
     source: str = "vs",
     origin: tuple[str, str] | None = None,
     caption: str | None = None,
+    visibility: str = DEFAULT_VISIBILITY,
     taken_at: datetime | None = None,
     author: str | None = None,
     now: datetime | None = None,
@@ -333,6 +397,7 @@ def add_video(
     One video once: by its SHA-256 and by the platform's id. ``NoVideoTool`` when ffmpeg is
     not installed; photos are not affected by that."""
     _check(source, origin)
+    check_visibility(visibility)
     if origin and known(engine, source, origin[0]):
         return {"state": "known", "media": None}
     with path.open("rb") as fh:
@@ -375,7 +440,7 @@ def add_video(
 
     return _keep(
         engine, activity_id, sha256, None, store, source=source, origin=origin,
-        caption=caption, taken_at=taken_at, author=author, now=now,
+        caption=caption, visibility=visibility, taken_at=taken_at, author=author, now=now,
     )  # fmt: skip
 
 
@@ -431,6 +496,7 @@ def _keep(
     source: str,
     origin: tuple[str, str] | None,
     caption: str | None,
+    visibility: str,
     taken_at: datetime | None,
     author: str | None,
     now: datetime | None,
@@ -441,6 +507,7 @@ def _keep(
     before any transaction. The write itself takes SQLite's write lock up front (``BEGIN
     IMMEDIATE``) and looks again at what may have changed meanwhile: the same file or platform
     photo added by another request, or the workout filled up."""
+    check_visibility(visibility)
     group, keys = _group(engine, activity_id)
     now = now or utc_now()
     with engine.connect() as conn:
@@ -469,9 +536,11 @@ def _keep(
             conn.execute(
                 media_item.insert().values(
                     id=media_id,
+                    public_id=new_public_id(),
+                    visibility=visibility,
                     group_id=group,
                     sha256=sha256,
-                    caption=(caption or "").strip()[:500] or None,
+                    caption=(caption or "").strip()[:MAX_CAPTION] or None,
                     taken_at=taken_at,
                     source=source,
                     author=author,
@@ -536,7 +605,10 @@ def _merge(
 def _own(conn, keys: list[str], media_id: str) -> dict[str, Any]:
     row = (
         conn.execute(
-            select(media_item).where(media_item.c.id == media_id, media_item.c.group_id.in_(keys))
+            select(media_item).where(
+                or_(media_item.c.id == media_id, media_item.c.public_id == media_id),
+                media_item.c.group_id.in_(keys),
+            )
         )
         .mappings()
         .first()
@@ -556,8 +628,8 @@ def remove(
         row = _own(conn, keys, media_id)
         if row["removed_at"] is not None:
             return
-        conn.execute(update(media_item).where(media_item.c.id == media_id).values(removed_at=now))
-        _change(conn, group, media_id, "removed", "vs", author, now)
+        conn.execute(update(media_item).where(media_item.c.id == row["id"]).values(removed_at=now))
+        _change(conn, group, row["id"], "removed", "vs", author, now)
 
 
 def restore(
@@ -577,13 +649,87 @@ def restore(
         )
         if (live or 0) >= MAX_PER_WORKOUT:
             raise TooMany(f"a workout can have at most {MAX_PER_WORKOUT} photos and videos")
-        conn.execute(update(media_item).where(media_item.c.id == media_id).values(removed_at=None))
-        _change(conn, group, media_id, "restored", "vs", author, now)
+        conn.execute(update(media_item).where(media_item.c.id == row["id"]).values(removed_at=None))
+        _change(conn, group, row["id"], "restored", "vs", author, now)
 
 
-def _public(row: dict[str, Any], places: list[str]) -> dict[str, Any]:
+def _edit_values(row: dict[str, Any], caption: str | None, visibility: str | None) -> dict:
+    """What a save changes, as ``{field: {"from": old, "to": new}}`` (empty: nothing)."""
+    detail: dict[str, dict[str, Any]] = {}
+    if caption is not None:
+        new = caption.strip()[:MAX_CAPTION] or None
+        if new != row["caption"]:
+            detail["caption"] = {"from": row["caption"], "to": new}
+    if visibility is not None:
+        check_visibility(visibility)
+        if visibility != row["visibility"]:
+            detail["visibility"] = {"from": row["visibility"], "to": visibility}
+    return detail
+
+
+def edit(
+    engine: Engine,
+    activity_id: str,
+    media_id: str,
+    *,
+    caption: str | None = None,
+    visibility: str | None = None,
+    author: str | None = None,
+    now=None,
+) -> int | None:
+    """Save a new caption (``""`` clears it) and/or visibility of one item (None: leave as
+    is). One ``media_change`` row ``edited`` keeps what it replaced, so it can be undone.
+    Returns that row's id, or None when nothing differed (nothing is written)."""
+    group, keys = _group(engine, activity_id)
+    now = now or utc_now()
+    with engine.begin() as conn:
+        row = _own(conn, keys, media_id)
+        detail = _edit_values(row, caption, visibility)
+        if not detail:
+            return None
+        values = {field: change["to"] for field, change in detail.items()}
+        conn.execute(update(media_item).where(media_item.c.id == row["id"]).values(**values))
+        return _change(conn, group, row["id"], "edited", "vs", author, now, detail)
+
+
+def undo(
+    engine: Engine, activity_id: str, change_id: int, *, author: str | None = None, now=None
+) -> int:
+    """Take back one ``edited`` change: the caption and visibility it replaced come back. Only
+    while the item still has what that change set (a later edit is not overwritten); logged
+    as ``undone``. Returns the new change's id."""
+    group, keys = _group(engine, activity_id)
+    now = now or utc_now()
+    with engine.begin() as conn:
+        change = (
+            conn.execute(
+                select(media_change).where(
+                    media_change.c.id == change_id,
+                    media_change.c.group_id.in_(keys),
+                    media_change.c.action == "edited",
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if change is None:
+            raise LookupError("no such change")
+        row = _own(conn, keys, change["media_id"])
+        detail = change["detail"] or {}
+        if any(row[field] != step["to"] for field, step in detail.items()):
+            raise ValueError("this photo was changed again since; nothing was undone")
+        back = {field: {"from": step["to"], "to": step["from"]} for field, step in detail.items()}
+        values = {field: step["to"] for field, step in back.items()}
+        conn.execute(update(media_item).where(media_item.c.id == row["id"]).values(**values))
+        return _change(conn, group, row["id"], "undone", "vs", author, now, back)
+
+
+def _public(row: dict[str, Any], places: list[str], shared: bool = False) -> dict[str, Any]:
+    # A share link only ever sees the opaque alias, never the row's own id.
     return {
-        "id": row["id"],
+        "id": (row["public_id"] or row["id"]) if shared else row["id"],
+        "public_id": row["public_id"],
+        "visibility": row["visibility"],
         "kind": row["kind"],
         "duration_s": row["duration_s"],
         # In the video's address, so a copy made again is never served from a stale cache.
@@ -627,7 +773,11 @@ def photos(engine: Engine, activity_id: str, *, shared: bool = False) -> dict[st
     for media_id, source in merged:
         if source not in places[media_id]:
             places[media_id].append(source)
-    shown = [_public(r, places[r["id"]]) for r in rows if r["removed_at"] is None]
+    shown = [
+        _public(r, places[r["id"]], shared)
+        for r in rows
+        if r["removed_at"] is None and (not shared or r["visibility"] in SHARE_VISIBILITIES)
+    ]
     out: dict[str, Any] = {"group": group, "photos": shown}
     if not shared:
         number = {r["id"]: n for n, r in enumerate(rows, 1)}
@@ -641,28 +791,49 @@ def photos(engine: Engine, activity_id: str, *, shared: bool = False) -> dict[st
                 "media": c["media_id"],
                 "number": number.get(c["media_id"]),
                 "kind": kind.get(c["media_id"], "photo"),
+                "detail": c["detail"],
+                "id": c["id"],
             }
             for c in changes
         ]
     return out
 
 
-def _shown(engine: Engine, media_id: str, shared: bool) -> dict[str, Any]:
+def _shown(engine: Engine, media_id: str, shared: bool, private_ok: bool = False) -> dict[str, Any]:
+    """The item by its own id or its ``med_`` alias. ``shared``: served to someone other than
+    the owner, so never a removed item and, unless ``private_ok`` (an MCP agent with the
+    media.read right), never a private one."""
     with engine.connect() as conn:
-        row = conn.execute(select(media_item).where(media_item.c.id == media_id)).mappings().first()
+        row = (
+            conn.execute(
+                select(media_item).where(
+                    or_(media_item.c.id == media_id, media_item.c.public_id == media_id)
+                )
+            )
+            .mappings()
+            .first()
+        )
     if row is None or (shared and row["removed_at"] is not None):
+        raise LookupError("no such photo")
+    if shared and not private_ok and row["visibility"] not in SHARE_VISIBILITIES:
         raise LookupError("no such photo")
     return dict(row)
 
 
 def file(
-    engine: Engine, blobs: BlobStore, media_id: str, size: str, *, shared: bool = False
+    engine: Engine,
+    blobs: BlobStore,
+    media_id: str,
+    size: str,
+    *,
+    shared: bool = False,
+    private_ok: bool = False,
 ) -> bytes:
     """The JPEG of one photo in ``size`` (display or thumb); of a video, its poster frame. A
-    share link gets no removed photo; the original file is never served."""
+    share link gets no removed and no private photo; the original file is never served."""
     if size not in SIZES:
         raise ValueError(f"size must be one of {', '.join(SIZES)}")
-    row = _shown(engine, media_id, shared)
+    row = _shown(engine, media_id, shared, private_ok)
     return blobs.get(row["display_sha256" if size == "display" else "thumb_sha256"])
 
 
@@ -707,14 +878,21 @@ def _remake_quietly(engine: Engine, blobs: BlobStore, row: dict[str, Any]) -> No
         log.warning("making a video's playable copy again failed", exc_info=True)
 
 
-def video_file(engine: Engine, blobs: BlobStore, media_id: str, *, shared: bool = False) -> Path:
+def video_file(
+    engine: Engine,
+    blobs: BlobStore,
+    media_id: str,
+    *,
+    shared: bool = False,
+    private_ok: bool = False,
+) -> Path:
     """The playable copy of a video (MP4 without the file's metadata), as a file to serve in
     parts. Never the original itself.
 
     A missing copy is made again from the original, by one request at a time. On your own
     portal the request waits for it; a share link never starts that work in its own request:
     it gets ``NotReady`` while the copy is made in the background."""
-    row = _shown(engine, media_id, shared)
+    row = _shown(engine, media_id, shared, private_ok)
     if row["kind"] != "video" or not row["stream_sha256"]:
         raise LookupError("no such video")
     path = blobs.plain_path(row["stream_sha256"], ".mp4")
@@ -722,7 +900,7 @@ def video_file(engine: Engine, blobs: BlobStore, media_id: str, *, shared: bool 
         return path
     if not shared:
         return _remake(engine, blobs, row)
-    if not _remux_lock(media_id).locked():
+    if not _remux_lock(row["id"]).locked():
         threading.Thread(
             target=_remake_quietly, args=(engine, blobs, row), daemon=True, name="video-remux"
         ).start()

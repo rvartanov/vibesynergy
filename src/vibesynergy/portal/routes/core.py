@@ -40,6 +40,8 @@ from vibesynergy.portal.api import (
     PortalKit,
     WorkoutGearRequest,
     WorkoutMediaChange,
+    WorkoutMediaEdit,
+    WorkoutMediaUndo,
     _date,
     tile_url,
 )
@@ -214,6 +216,7 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/activities")
     def activities_page(
+        request: Request,
         period: str | None = None,
         start: str | None = None,
         end: str | None = None,
@@ -239,7 +242,11 @@ def register(kit: PortalKit) -> None:
         # The list is a feed of cards (key figures, a map, photos): a few photos per card.
         from vibesynergy.query import activity_feed
 
-        media = activity_feed.photos_for(engine, [a["group_id"] for a in data["activities"]])
+        media = activity_feed.photos_for(
+            engine,
+            [a["group_id"] for a in data["activities"]],
+            shared=bool(request.scope.get("vibesynergy_share")),
+        )
         for row in data["activities"]:
             if row["group_id"] in media:
                 row["media"] = media[row["group_id"]]
@@ -938,6 +945,35 @@ def register(kit: PortalKit) -> None:
         except (LookupError, ValueError) as exc:
             return _media_error(exc)
         return envelope(workout_media.photos(engine, request.id))
+
+    @router.post("/activity-media/edit")
+    def activity_media_edit(request: WorkoutMediaEdit):
+        """Save an item's caption and/or visibility (explicit Save in the portal)."""
+        from vibesynergy.query import workout_media
+
+        try:
+            change = workout_media.edit(
+                engine,
+                request.id,
+                request.media,
+                caption=request.caption,
+                visibility=request.visibility,
+                author="portal",
+            )
+        except (LookupError, ValueError) as exc:
+            return _media_error(exc)
+        return envelope({**workout_media.photos(engine, request.id), "change": change})
+
+    @router.post("/activity-media/undo")
+    def activity_media_undo(request: WorkoutMediaUndo):
+        """Take back one caption or visibility change."""
+        from vibesynergy.query import workout_media
+
+        try:
+            workout_media.undo(engine, request.id, request.change, author="portal")
+        except (LookupError, ValueError) as exc:
+            return _media_error(exc)
+        return envelope({**workout_media.photos(engine, request.id), "change": None})
 
     @router.post("/activity-media/restore")
     def activity_media_restore(request: WorkoutMediaChange):

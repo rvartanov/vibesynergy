@@ -94,6 +94,18 @@ def _score_open_predictions(rt: Runtime) -> None:
         logging.getLogger(__name__).exception("scoring coach predictions failed")
 
 
+def _backfill_media_aliases(rt: Runtime) -> None:
+    """Rows an older version inserted during a rollout get their media alias. A miss does not
+    stop startup."""
+    try:
+        from vibesynergy.query import workout_media
+
+        if count := workout_media.backfill_public_ids(rt.engine):
+            console.print(f"Gave {count} photo(s) or video(s) their public id")
+    except Exception:
+        logging.getLogger(__name__).exception("media alias backfill failed")
+
+
 def _fail(message: str) -> None:
     console.print(f"[red]{message}[/]")
     raise typer.Exit(1)
@@ -864,6 +876,7 @@ def serve(
     if port is None:
         port = rt.settings.service_port
     _score_open_predictions(rt)
+    _backfill_media_aliases(rt)
     _move_icu_key_from_env(rt)
     from vibesynergy.coach_runner import restart as coach_restart
 

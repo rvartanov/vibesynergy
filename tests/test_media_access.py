@@ -146,8 +146,10 @@ def test_list_and_show_give_what_the_store_has(rt):
     listed = _data(
         _call(rt, frozenset({"media.read"}), "vibesynergy_media_list", {"activity_id": run})
     )
-    assert [m["id"] for m in listed["media"]] == [media_id]  # the hidden one is left out
     item = listed["media"][0]
+    assert [m["id"] for m in listed["media"]] == [item["id"]]  # the hidden one is left out
+    assert item["id"].startswith("med_") and item["id"] != media_id  # the opaque alias
+    assert item["visibility"] == "private"
     assert item["kind"] == "photo" and item["caption"] is None
     assert item["activity_id"] == listed["activity_id"]
     assert (item["width"], item["height"]) == (480, 640)  # turned upright
@@ -159,7 +161,11 @@ def test_list_and_show_give_what_the_store_has(rt):
     shown = _data(
         _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": media_id})
     )
-    assert shown == item
+    assert shown == item  # the older id is accepted too
+    by_alias = _data(
+        _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": item["id"]})
+    )
+    assert by_alias == item
     gone = _call(rt, frozenset({"media.read"}), "vibesynergy_media_show", {"media_id": hidden})
     assert gone.is_error and "no photo or video" in gone.content[0].text
 
@@ -209,7 +215,7 @@ def test_the_link_expires(rt, web, monkeypatch):
     got = web.get(_path(link))
     assert got.status_code == 410
     row = _rows(rt, "media.link.refused")[-1]
-    assert row["outcome"] == "expired" and row["target"] == media_id
+    assert row["outcome"] == "expired" and row["target"] == link["media_id"]
     # Just before the end it still worked.
     fresh = _link(rt, media_id)
     just = datetime.fromisoformat(fresh["expires_at"]) - timedelta(seconds=1)
@@ -341,7 +347,7 @@ def test_every_call_and_use_is_audited_without_the_token(rt, web):
     refused = _rows(rt, "media.link.refused")
     assert len(issued) == 1 and len(used) == 1 and len(refused) == 1
     assert used[0]["detail"]["media_id"] == media_id and used[0]["client_id"] == "pat:reader"
-    assert refused[0]["outcome"] == "used" and refused[0]["target"] == media_id
+    assert refused[0]["outcome"] == "used" and refused[0]["target"] == issued[0]["target"]
     everything = json.dumps(
         [
             {k: str(v) for k, v in r.items()}
