@@ -35,7 +35,9 @@ MERGED = PUBLISHED + timedelta(minutes=20)
 def rt(runtime):
     opened = Runtime.open(runtime.settings)
     runner_settings.set_api_key(opened, KEY)
-    runner_settings.save(opened, {"enabled": True})
+    # The waiting case: "At a fixed time" (the evening report's); "Right away" is in
+    # test_insight_timing.py.
+    runner_settings.save(opened, {"enabled": True, "tasks": {"insight": {"timing": "fixed"}}})
     yield opened
     opened.close()
 
@@ -165,3 +167,28 @@ def test_with_default_settings_a_queued_insight_is_not_skipped(rt, monkeypatch) 
     assert fake.requests, "the API coach was asked"
     (row,) = _runs(rt)
     assert row["model"] != "mcp agent" and row["status"] != "skipped"
+
+
+def test_right_away_a_merged_workout_still_gets_exactly_one_run(rt, monkeypatch) -> None:
+    """ "Right away": the insight is queued at activity.ready under the id the workout had
+    (the Strava one); when the Garmin copy merges before it runs, it is read and written under
+    the Garmin id, and the publish event and the Publish tick add nothing."""
+    runner_settings.save(rt, {"tasks": {"insight": {"timing": "direct"}}})
+    published = _strava_first(rt, monkeypatch)
+    (queued,) = _jobs(rt)  # one run for ready and published together
+    assert queued["payload"]["run_key"] != published  # it is the ready event's
+    assert queued["payload"]["payload"]["event_type"] == agent_events.ACTIVITY_READY
+    assert queued["payload"]["payload"]["activity_ids"] == ["strava:2"]
+    assert schedule._aware(queued["run_after"]) <= PUBLISHED  # pyright: ignore[reportPrivateUsage]
+
+    _merge(rt)
+    assert insight_rewrite.after_publish(rt, "garmin:1", MERGED) is None
+    fake = FakeModel(done())
+    monkeypatch.setattr(runner, "AnthropicClient", lambda key: fake)
+    worker = rt.worker(lane="coach")
+    assert worker.run_once() is True
+    assert worker.run_once() is False
+    assert len(fake.requests) == 1
+    start = fake.requests[0]["messages"][0]["content"]
+    assert "activity_ids=garmin:1" in start
+    assert "strava:2" not in start.split("</routine-fire-payload>")[0]

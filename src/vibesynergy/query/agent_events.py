@@ -361,6 +361,7 @@ def emit_ready(rt, *, now: datetime | None = None) -> str | None:
             conn,
             {"type": ACTIVITY_READY, "id": event_id, "data": {"activities": activities}},
         )
+        _insight_due_at_ready(rt, conn, event_id, activities, now)
     return event_id
 
 
@@ -449,6 +450,24 @@ def emit_published(rt, *, now: datetime | None = None) -> str | None:
         )
         _insight_due(rt, conn, event_id, activities, now)
     return event_id
+
+
+def _insight_due_at_ready(rt, conn, event_id: str, activities: list[dict[str, Any]], now) -> None:
+    """With the insight timing "Right away" (the default) the insight is due as soon as the
+    activity is ready: ``coach.due`` for each one still without a public insight. The other
+    timings leave it to ``activity.published``."""
+    from vibesynergy.coach_runner import batching, trigger_inbox
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    try:
+        if batching.insight_timing(runner_settings.load(rt)) != "direct":
+            return
+        items = trigger_inbox.insight_items(
+            event_id, activities, now, reason=trigger_inbox.REASON_READY
+        )
+        record_due(rt, items, now=now, conn=conn)
+    except Exception:
+        log.exception("agent events: recording the insight trigger failed")
 
 
 def _insight_due(rt, conn, event_id: str, activities: list[dict[str, Any]], now) -> None:

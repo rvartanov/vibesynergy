@@ -407,6 +407,37 @@ function handlerHtml(data, task) {
   </div>`;
 }
 
+// When the insight of a new activity is written. "Right away" is the default; "At a fixed
+// time" has its own time field with a Save button (a typed field never saves while typing).
+const TIMING_NAMES = { direct: "Right away", next_run: "With the next coach run", fixed: "At a fixed time" };
+const TIMING_MORE = "Right away writes the insight as soon as the activity is complete, after a few quiet minutes in which a second copy of it can merge. The other two collect the day's insights in one run, which costs less.";
+
+function timingOf(data) {
+  const value = ((data.tasks || {}).insight || {}).timing;
+  return value in TIMING_NAMES ? value : "direct";
+}
+
+function timingTime(data) {
+  return ((data.tasks || {}).insight || {}).time || ((data.schedule || {}).evening || {}).time || "21:45";
+}
+
+function timingHtml(data, task) {
+  if (task !== "insight") return "";
+  const id = "coach-task-insight-timing";
+  const now = timingOf(data);
+  const option = (value) => `<option value="${value}"${now === value ? " selected" : ""}>${esc(t(TIMING_NAMES[value]))}</option>`;
+  return `<div class="task-timing" data-timing-slot data-autosave-skip>
+    <label for="${id}">${esc(t("When is the insight written"))}</label>
+    <select class="btn" id="${id}" data-timing-pick aria-describedby="${id}-more">${Object.keys(TIMING_NAMES).map(option).join("")}</select>
+    <p class="sub" id="${id}-more">${esc(t(TIMING_MORE))}</p>
+    <div data-timing-time-field${now === "fixed" ? "" : " hidden"}>
+      <label for="${id}-time">${esc(t("Time"))}</label>
+      <input class="btn" id="${id}-time" name="insight_timing_time" type="time" step="60" value="${esc(timingTime(data))}" data-timing-time>
+      <button class="btn" type="button" data-timing-save>${esc(t("Save"))}</button>
+    </div>
+  </div>`;
+}
+
 // A task's line in its summary: its model (display name) and thinking level, or that a model
 // is still to be chosen.
 function modelLine(data, task) {
@@ -470,6 +501,7 @@ function taskCardHtml(entry, data) {
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     ${task === "morning" ? adviceUpdatesHtml(data) : ""}
     ${handlerHtml(data, task)}
+    ${timingHtml(data, task)}
     ${pickerHtml(data, { task, id })}
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
@@ -1061,6 +1093,46 @@ function bindTasks(el, data, say, redraw) {
       const before = held;
       held = select.value;
       change(select.value, before);
+    });
+  }
+  for (const slot of el.querySelectorAll("[data-timing-slot]")) {
+    const select = slot.querySelector("[data-timing-pick]");
+    const field = slot.querySelector("[data-timing-time-field]");
+    const input = slot.querySelector("[data-timing-time]");
+    const change = async (changes, before) => {
+      try {
+        const next = await saveTasks({ insight: changes });
+        data.tasks = next.tasks;
+        el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
+        say(t("Saved."));
+        const now = timingOf(data);
+        select.value = now;
+        field.hidden = now !== "fixed";
+        input.value = timingTime(data);
+        if (before.timing !== now || before.time !== timingTime(data)) {
+          const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn small", textContent: t("Undo") });
+          undo.addEventListener("click", () => change({ timing: before.timing, time: before.time }, before));
+          el.querySelector("[data-runner-status]")?.append(" ", undo);
+        }
+      } catch (error) {
+        select.value = before.timing;
+        field.hidden = before.timing !== "fixed";
+        say(t(error.message));
+      }
+    };
+    const current = () => ({ timing: timingOf(data), time: timingTime(data) });
+    select.addEventListener("change", () => {
+      const before = current();
+      field.hidden = select.value !== "fixed";
+      change(select.value === "fixed" ? { timing: "fixed", time: input.value || before.time } : { timing: select.value }, before);
+    });
+    slot.querySelector("[data-timing-save]").addEventListener("click", () => {
+      if (!input.value) {
+        say(t("Give the time as hours and minutes, e.g. 21:45."));
+        input.focus();
+        return;
+      }
+      change({ timing: "fixed", time: input.value }, current());
     });
   }
   for (const slot of el.querySelectorAll("[data-model-slot]")) {

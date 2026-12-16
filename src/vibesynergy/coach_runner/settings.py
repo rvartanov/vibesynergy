@@ -90,6 +90,11 @@ EVENT_TASKS = (
 # (``coach_runner.handler``). Saved as ``tasks.<id>.handler``; none saved is the built-in coach.
 HANDLERS = ("builtin", "mcp", "both")
 STATE_DOC = "state"
+# When the insight of a new activity is written (``tasks.insight.timing``): at once (default),
+# with the next coach run of the day, or at a fixed time (``tasks.insight.time``; none saved:
+# the evening report's time). See ``coach_runner.batching``.
+INSIGHT_TIMINGS = ("direct", "next_run", "fixed")
+INSIGHT_DEFAULT_TIMING = "direct"
 
 DEFAULT_CAP_USD = 95.0
 # A scheduled run (#382 step 3c): no token total of its own (``max_output_tokens`` in
@@ -486,6 +491,12 @@ def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
             out[task]["on"] = mine.get("on") is not False
         if mine.get("handler") in HANDLERS:
             out[task]["handler"] = mine["handler"]  # who handles it (#643); absent: builtin
+        if task == "insight":
+            out[task]["timing"] = (
+                mine["timing"] if mine.get("timing") in INSIGHT_TIMINGS else INSIGHT_DEFAULT_TIMING
+            )
+            if isinstance(mine.get("time"), str) and _TIME.match(mine["time"]):
+                out[task]["time"] = mine["time"]
     return out
 
 
@@ -772,6 +783,21 @@ def _checked_handler(rt, task: str, mine: dict[str, Any], value: Any) -> dict[st
     return out
 
 
+def _checked_timing(mine: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    """When the insight of a new activity is written: the choice and, for a fixed time, the
+    time. A time kept from an earlier choice stays, so going back to "At a fixed time" shows
+    it again."""
+    timing = spec.get("timing", mine.get("timing", INSIGHT_DEFAULT_TIMING))
+    if timing not in INSIGHT_TIMINGS:
+        raise RunnerSettingsError("Choose when the insight is written.")
+    out = {**mine, "timing": timing}
+    if "time" in spec:
+        if not isinstance(spec["time"], str) or not _TIME.match(spec["time"]):
+            raise RunnerSettingsError("Give the time as hours and minutes, e.g. 21:45.")
+        out["time"] = spec["time"]
+    return out
+
+
 def _key_doc(provider: str) -> str:
     return KEY_DOC if provider == "anthropic" else f"{KEY_DOC}_{provider}"
 
@@ -860,6 +886,8 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
             allowed = {"provider", "model", "reasoning", "handler"} | (
                 {"on"} if task in EVENT_TASKS else set()
             )
+            if task == "insight":
+                allowed |= {"timing", "time"}
             if not isinstance(spec, dict) or set(spec) - allowed:
                 raise RunnerSettingsError("Unknown setting.")
             if "on" in spec and not isinstance(spec["on"], bool):
@@ -868,6 +896,8 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
             mine = current[task]
             if "handler" in spec:
                 mine = _checked_handler(rt, task, mine, spec["handler"])
+            if "timing" in spec or "time" in spec:
+                mine = _checked_timing(mine, spec)
             if own:
                 mine = {**mine, **_checked_choice(rt, mine, own)}
             current[task] = mine

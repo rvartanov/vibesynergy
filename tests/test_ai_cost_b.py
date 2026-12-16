@@ -150,6 +150,11 @@ def test_a_season_sized_check_still_fits_the_chat_limit() -> None:
 # --- the day's insights in one run with the evening report -----------------------------------
 
 
+def _fixed(rt) -> None:
+    """The insight timing "At a fixed time" (no time set: the evening report's)."""
+    runner_settings.save(rt, {"tasks": {"insight": {"timing": "fixed"}}})
+
+
 def _publish(rt, conn, event_id: str, group: str):
     return schedule.on_agent_event(
         rt,
@@ -175,6 +180,7 @@ def _insight_jobs(rt) -> list[dict]:
 
 
 def test_the_days_insights_wait_for_the_evening_and_go_in_one_run(rt, monkeypatch) -> None:
+    _fixed(rt)
     morning = _at(rt, 8)
     monkeypatch.setattr(schedule, "utc_now", lambda: morning)
     evening = batching.evening_at(rt, runner_settings.load(rt), morning)
@@ -198,6 +204,7 @@ def test_the_days_insights_wait_for_the_evening_and_go_in_one_run(rt, monkeypatc
 
 
 def test_a_full_bundle_starts_a_second_one(rt, monkeypatch) -> None:
+    _fixed(rt)
     monkeypatch.setattr(schedule, "utc_now", lambda: _at(rt, 9))
     for n in range(7):
         with rt.engine.begin() as conn:
@@ -207,6 +214,7 @@ def test_a_full_bundle_starts_a_second_one(rt, monkeypatch) -> None:
 
 
 def test_insights_go_at_once_with_the_bundle_switched_off(rt, monkeypatch) -> None:
+    _fixed(rt)
     rt.settings.coach_runner["insight_batch"] = False
     now = _at(rt, 8)
     monkeypatch.setattr(schedule, "utc_now", lambda: now)
