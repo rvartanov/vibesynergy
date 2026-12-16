@@ -327,6 +327,20 @@ ITEMS: tuple[Item, ...] = (
         "and HIIT; each lap names its step in extra.wktStepIndex.",
     ),
     Item(
+        "125-garmin-naps",
+        "you",
+        "Garmin's naps are now kept as measurements: the time you napped and the number of "
+        "naps per day, apart from the night's sleep. Garmin's running economy, cycling "
+        "ability and stamina curve are saved once a day for later use.",
+    ),
+    Item(
+        "125-ai-garmin-naps",
+        "ai",
+        "New Garmin metric ids in vibesynergy_catalog, vibesynergy_series and "
+        "vibesynergy_day: sleep.nap_duration (s) and sleep.nap_count. Naps are not part of "
+        "sleep.duration.",
+    ),
+    Item(
         "110-plan-conflict",
         "you",
         "When another app or device keeps overwriting your plan in intervals.icu, Garmin or "

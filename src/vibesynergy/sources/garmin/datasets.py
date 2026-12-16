@@ -25,6 +25,7 @@ REFETCH_DAYS = 7
 # Weekly totals and other range summaries move slowly. A plain 15-minute sync leaves them
 # until they are this old; an explicit sync or backfill still fetches them.
 TREND_REFRESH_MINUTES = 60
+DAY_MINUTES = 24 * 60
 # Authentication and rate-limit errors stop the dataset. Anything else stays inside the
 # item, so one endpoint cannot blank the rest of the sync.
 _FATAL_ERRORS = frozenset({"GarminConnectAuthenticationError", "GarminConnectTooManyRequestsError"})
@@ -36,7 +37,9 @@ class GarminDataset:
     call: Callable[..., Any] | None = None
 
 
-def _daily(name: str, description: str, call, *, enabled: bool = True) -> GarminDataset:
+def _daily(
+    name: str, description: str, call, *, enabled: bool = True, min_age_minutes: int = 0
+) -> GarminDataset:
     spec = DatasetSpec(
         name,
         DAILY,
@@ -44,6 +47,7 @@ def _daily(name: str, description: str, call, *, enabled: bool = True) -> Garmin
         initial_days=7,
         refetch_days=REFETCH_DAYS,
         default_enabled=enabled,
+        min_age_minutes=min_age_minutes,
     )
     return GarminDataset(spec, call)
 
@@ -71,10 +75,21 @@ def _range(
 
 
 def _snapshot(
-    name: str, description: str, call, *, keep_history: bool = False, enabled: bool = True
+    name: str,
+    description: str,
+    call,
+    *,
+    keep_history: bool = False,
+    enabled: bool = True,
+    min_age_minutes: int = 0,
 ) -> GarminDataset:
     spec = DatasetSpec(
-        name, SNAPSHOT, description, keep_history=keep_history, default_enabled=enabled
+        name,
+        SNAPSHOT,
+        description,
+        keep_history=keep_history,
+        default_enabled=enabled,
+        min_age_minutes=min_age_minutes,
     )
     return GarminDataset(spec, call)
 
@@ -236,6 +251,22 @@ def _wellness_zip(api, day: str) -> bytes:
     return api.download_health_snapshot(day)
 
 
+def _stamina(api) -> dict:
+    """The latest stamina curve for running and for cycling. A sport the account has no
+    curve for is recorded on that sport and does not drop the other."""
+    payload: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    for sport in ("running", "cycling"):
+        value, error = _call_or_error(lambda sport=sport: api.get_stamina_curve(None, sport))
+        if error:
+            errors[sport] = error
+        else:
+            payload[sport] = value
+    if errors:
+        payload["errors"] = errors
+    return payload
+
+
 def _critical_swim_speed(api) -> dict | None:
     from vibesynergy.sources.garmin import swim_speed
 
@@ -320,6 +351,13 @@ DATASETS: list[GarminDataset] = [
         lambda api, d: api.get_lifestyle_logging_data(d),
     ),
     _daily("hydration", "Hydration", lambda api, d: api.get_hydration_data(d)),
+    # A nap is rarely revised: a plain sync asks once an hour, not every run (rate limits).
+    _daily(
+        "naps",
+        "Naps recorded or entered for the day",
+        lambda api, d: api.get_naps(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     # Training.
     _daily(
         "training_readiness",
@@ -446,9 +484,31 @@ DATASETS: list[GarminDataset] = [
     _snapshot("workouts", "Workout library", lambda api: _pages(api.get_workouts)),
     _snapshot("training_plans", "Training plans", lambda api: api.get_training_plans()),
     _snapshot("activity_types", "Activity type catalogue", lambda api: api.get_activity_types()),
-    # Not collected yet. garminconnect 0.3.22 has methods for courses, heat and altitude
-    # acclimation, running economy, cycling ability, stamina, power curve, naps, readiness
-    # range, health snapshots and more; they follow as datasets in the later phases of #125.
+    # Fitness models Garmin only publishes as "latest as of today": archived as history of
+    # changes, once a day, and not mapped until the archive shows the reply shape (#125).
+    _snapshot(
+        "running_economy",
+        "Running economy (history of changes)",
+        lambda api: api.get_running_economy(),
+        keep_history=True,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    _snapshot(
+        "cycling_ability",
+        "Cycling ability (history of changes)",
+        lambda api: api.get_cycling_ability(),
+        keep_history=True,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    _snapshot(
+        "stamina",
+        "Stamina curve, running and cycling (history of changes)",
+        _stamina,
+        keep_history=True,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    # Not collected yet. garminconnect 0.3.22 has methods for courses, power curve, readiness
+    # range, health snapshots, ECG and more; they follow as datasets in later phases of #125.
     # Still without a method: energy balance, activity FIT messages, Garmin
     # Coach workouts, training-plan workouts, respiration trend, stats range, HRV trend,
     # VO2max trend, training-load trend. The endpoints that do exist are the datasets above
