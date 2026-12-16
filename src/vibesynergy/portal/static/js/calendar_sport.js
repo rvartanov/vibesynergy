@@ -47,6 +47,15 @@ const ICON_OF = {
   multisport: "repeat", walk: "footprints", hike: "footprints",
 };
 
+// A workout of the library has a sport of its own (run, ride, swim, strength, core, mobility,
+// pilates, yoga); the item it goes on has one of the item sports. Core is strength work, and
+// mobility, pilates and yoga are the item sport "Yoga or mobility".
+const TEMPLATE_AS = { core: "strength", mobility: "yoga", pilates: "yoga" };
+/** The item sport a library workout of `sport` goes on. */
+export const itemSportOf = (sport) => TEMPLATE_AS[sport] || sport;
+/** Whether a library workout of `sport` fits an item of `itemSport`. */
+export const templateFits = (sport, itemSport) => itemSportOf(sport) === itemSport;
+
 export const sportName = (sport) => t(SPORT_LABELS[sport] || SPORT_LABELS.other);
 
 /** The sport's icon before a title in the calendar, with its name for a screen reader; ""

@@ -15,7 +15,7 @@ import { coachTalkHtml } from "./coach_talk.js";
 import { dropForm, keepForms, markClean } from "./dirty_forms.js";
 import { bindDecisions, changeAuthor, changesCard, gradeLabel, proposalCard, statusLabel } from "./coach_knowledge.js";
 import { esc, userDateTime } from "./format.js";
-import { N, language, t } from "./i18n.js";
+import { N, t } from "./i18n.js";
 import { bindEditorial, lintCard } from "./kb_lint.js";
 import { gradeChip } from "./symbols.js";
 
@@ -30,7 +30,7 @@ const TITLES = {
 };
 const INTRO = {
   methods: N("How training is built: the methods behind your plan, and the AI coach's own."),
-  workouts: N("The workout library: sessions, exercises and the values they use."),
+  workouts: N("The method behind the workouts and the exercise library."),
   articles: N("What the research says, and how to use it."),
   rules: N("The rules your AI coach takes from the articles."),
   sources: N("The studies and guides the articles rest on."),
@@ -234,32 +234,13 @@ async function renderList(view, tab, { query, stale, meta }) {
     : `<p class="empty">${esc(archived ? t("No archived articles here.") : t("Nothing here yet."))}</p>`;
   const canWrite = !meta?.share && !archived;
   body.innerHTML = `${flashHtml()}${canWrite ? newArticleHtml(tab, meta) : ""}${filter}<section class="card" aria-label="${esc(t(TITLES[tab]))}">${archived ? `<p class="notice info" role="status">${esc(t("Archived articles are read-only. Your AI coach no longer uses them."))}</p>` : ""}${rows}</section>
-    ${tab === "workouts" && !archived ? `<section class="card" aria-labelledby="kb-ready" data-ready-workouts><h2 id="kb-ready">${esc(t("Ready workouts"))}</h2><p class="sub">${esc(t("The sessions your plan picks from."))}</p><div data-ready></div></section>` : ""}`;
+    ${tab === "workouts" && !archived ? `<section class="card" aria-labelledby="kb-ready" data-ready-workouts><h2 id="kb-ready">${esc(t("Workout library"))}</h2><p class="sub">${esc(t("The ready workouts and your own are in Training."))} <a href="#/workouts">${esc(t("Open the Workouts library"))}</a></p></section>` : ""}`;
   if (canWrite) bindNewArticle(body, tab);
   showFlash(body);
   bindUndo(body, () => renderList(view, tab, { query, stale, meta }));
   body.querySelector("[data-archived]")?.addEventListener("change", (event) => {
     location.hash = `#/kb/${tab}${event.currentTarget.checked ? "?archived=1" : ""}`;
   });
-  if (tab === "workouts" && !archived) await fillReady(body, stale);
-}
-
-async function fillReady(body, stale) {
-  const slot = body.querySelector("[data-ready]");
-  let templates = [];
-  try {
-    templates = (await get("workout-library", { lang: language() })).data.templates || [];
-  } catch {
-    // the articles above stay; this list is extra
-  }
-  if (stale() || !slot) return;
-  slot.innerHTML = templates.length
-    ? templates.map((item) => row("kb-ready", {
-      title: item.name,
-      summary: item.purpose,
-      body: `<p class="kb-body">${esc(item.purpose || "")}</p>`,
-    })).join("")
-    : `<p class="empty">${esc(t("Nothing here yet."))}</p>`;
 }
 
 // Rules and Sources ------------------------------------------------------------------------

@@ -1,0 +1,237 @@
+// Training → Workouts (#443, phase 1): the workout library. The workouts your plan and the item
+// sheet pick from, per sport: name, what it is for and how long, with a quiet mark on your
+// own. A workout opens as its steps and repeat blocks; behind it are "Use on a date" (the item
+// sheet with this workout attached) and "Copy" (a shipped workout becomes one of your own, a
+// private knowledge-base article, logged with Undo). The values (cadence, zones, minutes) are
+// the workout method's, never typed here; the sport profile of the method says which fields a
+// step of a sport can have, and one that does not fit is greyed with its reason.
+import { summarySpan } from "../accordion.js";
+import { get, post } from "../api.js";
+import { calIcon } from "../calendar_icons.js";
+import { openItemSheet } from "../calendar_item.js";
+import { itemSportOf, templateFits } from "../calendar_sport.js";
+import { distance, esc, hoursMinutes, clock, inputText, inputUnit, isNum, number } from "../format.js";
+import { N, language, t } from "../i18n.js";
+import { iconSvg } from "../ds_icons.js";
+
+const SPORTS = {
+  run: [N("Running"), "sport-shoe"],
+  ride: [N("Cycling"), "bike"],
+  swim: [N("Swimming"), "waves"],
+  strength: [N("Strength"), "dumbbell"],
+  core: [N("Core"), "dumbbell"],
+  mobility: [N("Mobility"), "person-standing"],
+  pilates: [N("Pilates"), "person-standing"],
+  yoga: [N("Yoga"), "person-standing"],
+};
+const sportLabel = (sport) => t(SPORTS[sport]?.[0] || N("Other sport"));
+const STEP_KIND = {
+  warmup: N("Warm-up"),
+  work: N("Work"),
+  recovery: N("Recovery"),
+  rest: N("Rest"),
+  cooldown: N("Cool-down"),
+};
+const FIELD = {
+  time: N("time"),
+  distance: N("distance"),
+  reps: N("reps"),
+  lap: N("until lap"),
+  pace: N("pace"),
+  heart_rate: N("heart rate"),
+  power: N("power"),
+  cadence: N("cadence"),
+  stroke: N("stroke"),
+  rest: N("rest"),
+  exercise: N("exercise"),
+  weight: N("weight"),
+};
+const field = (name) => t(FIELD[name] || name);
+
+// What the library last said (a copy, an undo), shown once with its Undo after a redraw.
+let flash = null;
+let opened = null; // the workout to open after a redraw
+
+const range = (low, high) => (low === high ? number(low) : `${number(low)}–${number(high)}`);
+
+function length(seconds) {
+  if (!isNum(seconds) || seconds <= 0) return "";
+  return hoursMinutes(seconds);
+}
+
+function stepTime(seconds) {
+  return seconds % 60 === 0 ? hoursMinutes(seconds) : clock(seconds);
+}
+
+function stepDistance(metres, sport) {
+  return sport === "swim" ? `${inputText("swimLeg", metres)} ${inputUnit("swimLeg")}` : distance(metres);
+}
+
+function targetText(target) {
+  const { type, low, high } = target;
+  if (type === "pct_ftp") return t("{range}% of FTP", { range: range(low, high) });
+  if (type === "pct_lthr") return t("{range}% of threshold heart rate", { range: range(low, high) });
+  if (type === "pct_pace") return t("{range}% of threshold pace", { range: range(low, high) });
+  if (type === "hr_zone") return t("heart rate zone {range}", { range: range(low, high) });
+  if (type === "pace_zone") return t("pace zone {range}", { range: range(low, high) });
+  return t("No target");
+}
+
+// One part of a step; a part whose field the sport's profile does not have is greyed, and
+// its reason is read out as well.
+function part(text, name, step, sport, cls = "") {
+  if (!text) return "";
+  const off = (step.off || []).includes(name);
+  const reason = off ? t("{field} is not used in {sport}", { field: field(name).charAt(0).toUpperCase() + field(name).slice(1), sport: sportLabel(sport).toLowerCase() }) : "";
+  return `<span class="wk-part${cls ? ` ${cls}` : ""}${off ? " is-off" : ""}"${off ? ` title="${esc(reason)}"` : ""}>${esc(text)}${off ? `<span class="visually-hidden"> (${esc(reason)})</span>` : ""}</span>`;
+}
+
+function stepHtml(step, sport) {
+  const amount = step.until_lap
+    ? part(t("Until lap"), "lap", step, sport)
+    : isNum(step.distance_m)
+      ? part(stepDistance(step.distance_m, sport), "distance", step, sport)
+      : part(stepTime(step.duration_s || 0), "time", step, sport);
+  const targetField = (step.fields || []).find((f) => ["pace", "heart_rate", "power"].includes(f));
+  const target = step.target?.type && step.target.type !== "none" ? targetText(step.target) : "";
+  const cadence = step.cadence ? t("{range} rpm", { range: range(step.cadence[0], step.cadence[1]) }) : "";
+  const kind = part(t(STEP_KIND[step.kind] || N("Work")), "rest", { ...step, off: step.kind === "rest" ? step.off : [] }, sport, "wk-kind");
+  return `<li class="wk-step" data-step="${esc(step.kind)}">${kind}${amount}${targetField ? part(target, targetField, step, sport) : ""}${part(cadence, "cadence", step, sport)}${step.cue ? `<span class="wk-cue">${esc(step.cue)}</span>` : ""}</li>`;
+}
+
+function stepsHtml(steps, sport) {
+  return steps
+    .map((step) => (step.kind === "repeat"
+      ? `<li class="wk-repeat"><span class="wk-times">${iconSvg("repeat", { size: 14 })}${esc(t("{n} times", { n: step.times }))}</span><ol class="wk-steps">${stepsHtml(step.steps, sport)}</ol></li>`
+      : stepHtml(step, sport)))
+    .join("");
+}
+
+function exerciseHtml(item) {
+  const amount = item.reps ? t("{sets} × {reps} reps", { sets: item.sets, reps: item.reps }) : item.seconds ? t("{sets} × {time}", { sets: item.sets, time: stepTime(item.seconds) }) : "";
+  const rest = item.rest_s ? t("rest {time}", { time: stepTime(item.rest_s) }) : "";
+  const text = item.kind === "warmup" || item.kind === "cooldown" ? t(STEP_KIND[item.kind]) : "";
+  return `<li class="wk-step"><span class="wk-part wk-kind">${esc(item.label || text)}</span>${amount ? `<span class="wk-part">${esc(amount)}</span>` : ""}${rest ? `<span class="wk-part">${esc(rest)}</span>` : ""}</li>`;
+}
+
+function profileHtml(found) {
+  if (!found.profile) return "";
+  const names = found.profile.map(field).join(", ");
+  return `<details class="wk-profile"><summary>${esc(t("What a step can have in {sport}", { sport: sportLabel(found.sport).toLowerCase() }))}</summary><p class="sub">${esc(names)}</p></details>`;
+}
+
+function detailHtml(found, { owner }) {
+  const sport = found.sport;
+  const off = (found.off || []).map(field).join(", ");
+  const structure = found.steps.length
+    ? `<ol class="wk-steps" aria-label="${esc(t("Steps"))}">${stepsHtml(found.steps, sport)}</ol>`
+    : "";
+  const exercises = found.exercises.length
+    ? `<ol class="wk-steps" aria-label="${esc(t("Exercises"))}">${found.exercises.map(exerciseHtml).join("")}</ol>`
+    : "";
+  return `${found.purpose ? `<p class="kb-body">${esc(found.purpose)}</p>` : ""}
+    ${found.intro ? `<p class="sub">${esc(found.intro)}</p>` : ""}
+    ${structure}${exercises}
+    ${off ? `<p class="sub wk-off-note">${esc(t("Greyed, not used in {sport}: {fields}.", { fields: off, sport: sportLabel(sport).toLowerCase() }))}</p>` : ""}
+    ${profileHtml(found)}
+    ${owner ? `<p class="wk-actions"><button class="btn primary" type="button" data-use="${esc(found.id)}">${esc(t("Use on a date"))}</button> <button class="btn" type="button" data-copy="${esc(found.id)}">${esc(t("Copy"))}</button></p>` : ""}
+    ${found.own && found.slug ? `<p class="sub"><a href="#/kb/article/${encodeURIComponent(found.slug)}">${esc(t("Read the article"))}</a></p>` : ""}`;
+}
+
+function rowHtml(item, open) {
+  const own = item.own ? calIcon("own", t("Your own workout"), { cls: "wk-own" }) : "";
+  const summary = [length(item.seconds), item.purpose].filter(Boolean).join(" · ");
+  return `<details class="collapsible kb-row wk-row" name="workouts" data-workout="${esc(item.id)}"${open ? " open" : ""}>
+    <summary><span class="kb-row-title">${esc(item.name)}</span>${own}${summary ? ` ${summarySpan(summary)}` : ""}</summary>
+    <div class="kb-row-body" data-body></div>
+  </details>`;
+}
+
+function groupHtml(sport, items, open) {
+  const [, icon] = SPORTS[sport] || [null, "activity"];
+  return `<section class="card wk-group" aria-labelledby="wk-${esc(sport)}"><h2 id="wk-${esc(sport)}">${iconSvg(icon, { size: 18 })} ${esc(sportLabel(sport))}</h2>${items.map((item) => rowHtml(item, item.id === open)).join("")}</section>`;
+}
+
+function flashHtml() {
+  if (!flash) return `<div class="notice" role="status" tabindex="-1" data-flash hidden></div>`;
+  const { text, change } = flash;
+  flash = null;
+  return `<div class="notice" role="status" tabindex="-1" data-flash>${esc(text)}${change ? ` <button class="btn small" type="button" data-undo="${esc(change)}">${esc(t("Undo"))}</button>` : ""}</div>`;
+}
+
+export async function render(view, ctx) {
+  const { stale, query } = ctx;
+  document.title = `${t("Workouts")} · ${t("Training")} · VibeSynergy`;
+  const owner = !ctx.meta?.data?.share;
+  const { data } = await get("workouts", { lang: language() });
+  if (stale()) return;
+  const wanted = query?.get?.("sport") || "";
+  const all = data.workouts.filter((item) => !wanted || templateFits(item.sport, wanted));
+  const order = [...Object.keys(SPORTS), ...new Set(all.map((w) => w.sport).filter((s) => !SPORTS[s]))];
+  const groups = order
+    .map((sport) => [sport, all.filter((w) => w.sport === sport)])
+    .filter(([, items]) => items.length)
+    .map(([sport, items]) => groupHtml(sport, items, opened))
+    .join("");
+  view.innerHTML = `<div class="wk-page"><div class="page-head"><div><h1>${esc(t("Workouts"))}</h1>
+      <p class="sub">${esc(t("The sessions your plan and calendar pick from. Open one to see its steps."))}</p>
+      ${wanted ? `<p class="sub"><a href="#/workouts">${esc(t("Show all sports"))}</a></p>` : ""}</div></div>
+    ${flashHtml()}
+    ${groups || `<p class="empty">${esc(t("Nothing here yet."))}</p>`}
+    <p class="sub">${esc(t("The method behind them and the exercises are in the Knowledge base."))} <a href="#/kb/workouts">${esc(t("Open the Workouts articles"))}</a></p></div>`;
+  const root = view.querySelector(".wk-page");
+  const flashBox = root.querySelector("[data-flash]");
+  if (!flashBox.hidden) flashBox.focus();
+  const again = () => render(view, ctx);
+  const profileOf = new Map(all.map((w) => [w.id, w]));
+  root.addEventListener("toggle", (event) => {
+    const row = event.target.closest?.("details[data-workout]");
+    if (row && row.open && !row.dataset.loaded) loadDetail(row, owner);
+  }, true);
+  for (const row of root.querySelectorAll("details[open][data-workout]")) loadDetail(row, owner);
+  root.querySelector("[data-undo]")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await post(`changes/kb_change/${button.dataset.undo}/revert`);
+      flash = { text: t("Undone.") };
+      opened = null;
+    } catch {
+      flash = { text: t("Couldn't undo. It changed again since.") };
+    }
+    await again();
+  });
+  root.addEventListener("click", async (event) => {
+    const use = event.target.closest("[data-use]");
+    const copy = event.target.closest("[data-copy]");
+    if (use) {
+      const item = profileOf.get(use.dataset.use);
+      await openItemSheet({ kind: "workout", useWorkout: { id: use.dataset.use, sport: itemSportOf(item?.sport) }, opener: use });
+    } else if (copy) {
+      copy.disabled = true;
+      try {
+        const { data: done } = await post("workouts/copy", { id: copy.dataset.copy, lang: language() });
+        flash = { text: t("Copied as “{name}”. It is yours now.", { name: done.workout.name }), change: done.change_id };
+        opened = done.workout.id;
+      } catch {
+        copy.disabled = false;
+        flash = { text: t("Couldn't copy. Check your connection and try again.") };
+      }
+      await again();
+      opened = null;
+    }
+  });
+}
+
+async function loadDetail(row, owner) {
+  row.dataset.loaded = "1";
+  const body = row.querySelector("[data-body]");
+  body.textContent = t("Loading…");
+  try {
+    const { data } = await get("workouts/one", { id: row.dataset.workout, lang: language() });
+    body.innerHTML = detailHtml(data, { owner });
+  } catch {
+    delete row.dataset.loaded;
+    body.textContent = t("Couldn't load this workout. Try again.");
+  }
+}

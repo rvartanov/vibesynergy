@@ -178,6 +178,8 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "write": ("/knowledge/proposal/approve", "/knowledge/proposal/reject"),
     },
     "gear": {"read": ("/gear",)},
+    # Training → Workouts (#443): the library and the athlete's own workouts, read-only.
+    "workouts": {"read": ("/workouts", "/workouts/one", "/workout-library")},
 }
 # "Everything": stored as this, so pages added later are shared too.
 ALL = "*"

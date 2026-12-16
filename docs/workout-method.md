@@ -92,6 +92,14 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   werkstap. Warming-up en cooling-down blijven elk één stap tot Lap. Een rustig stuk helemaal
   aan het eind van de kern blijft een werkstap (het horloge slaat een herstelstap vlak voor
   Lap over). Zonder deze tabel in het artikel geldt die van de meegeleverde basiswaarden.
+- `[profiles.<sport>]` (#443): per sport (`run`, `ride`, `swim`, `strength`, `pilates`, `yoga`,
+  `mobility`, `core`) welke velden een stap kan hebben, in `fields`: `time`, `distance`,
+  `reps`, `lap` (tot Lap), `pace`, `heart_rate`, `power`, `cadence`, `stroke`, `rest`,
+  `exercise`, `weight`. Hardlopen heeft tempo, hartslag en cadans; fietsen vermogen, hartslag
+  en cadans; zwemmen afstand, slag en rust; kracht, pilates, yoga en mobiliteit oefening,
+  herhalingen, gewicht of tijd. De bibliotheek controleert er de stappen van een eigen
+  training mee en zet een veld dat niet past grijs, met de reden; het blokkeert niets. Een
+  sport die hier ontbreekt of niet klopt, komt uit de meegeleverde basiswaarden.
 - `[fixed_kinds]` (#249): als welke categorie een soort vast moment uit de planbouwer telt.
   `mobility`: die week één mobiliteitssessie minder; `strength`: het vaste moment neemt de
   plaats in van de krachttraining van die dag; `core`: die week één coresessie minder (#250),
@@ -350,6 +358,33 @@ pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
 # wordt op het horloge een herstelstap, geen looptempo. Een woord telt als begin van een
 # woord in de tekst van de stap.
 easy_words = ["dl1", "dribbel", "jog", "wandel", "rust", "herstel", "uitdribbel", "walk", "easy"]
+
+[profiles.run]
+# Sportprofielen (#443): welke velden een stap van een training in deze sport kan hebben. De
+# bibliotheek leest ze om de stappen van een eigen training te controleren; een veld dat niet
+# past, staat grijs met de reden. De waarden zelf (tempo, cadans, zones) staan in de sjablonen.
+fields = ["time", "distance", "lap", "pace", "heart_rate", "cadence"]
+
+[profiles.ride]
+fields = ["time", "distance", "lap", "power", "heart_rate", "cadence"]
+
+[profiles.swim]
+fields = ["distance", "time", "lap", "pace", "stroke", "rest"]
+
+[profiles.strength]
+fields = ["exercise", "reps", "weight", "time", "lap", "rest"]
+
+[profiles.pilates]
+fields = ["exercise", "reps", "weight", "time", "lap", "rest"]
+
+[profiles.yoga]
+fields = ["exercise", "reps", "time", "lap", "rest"]
+
+[profiles.mobility]
+fields = ["exercise", "reps", "time", "lap", "rest"]
+
+[profiles.core]
+fields = ["exercise", "reps", "weight", "time", "lap", "rest"]
 
 [swim_drills]
 # De techniekzwemsessie (`swim_technique`): welke drills in welke volgorde per weekfocus, met welk

@@ -556,12 +556,15 @@ def register(kit: PortalKit) -> None:
         )
         if request.template_id:
             # A ready workout from the library (#424 phase b): its name and steps.
-            from vibesynergy.query import workout_library, workout_method
+            from vibesynergy.query import own_workouts, workout_library, workout_method
 
             try:
-                ready = workout_library.render(
-                    request.template_id, request.lang, workout_method.load(engine)
-                )
+                if own_workouts.is_own(request.template_id):
+                    ready = own_workouts.render(engine, request.template_id, request.lang)
+                else:
+                    ready = workout_library.render(
+                        request.template_id, request.lang, workout_method.load(engine)
+                    )
             except ValueError as exc:
                 return JSONResponse(status_code=400, content={"error": str(exc)})
             name, description, minutes = ready["name"], ready["text"], None
@@ -584,12 +587,14 @@ def register(kit: PortalKit) -> None:
     def workout_library_list(lang: str = "nl") -> dict[str, Any]:
         """The ready workouts to pick for a calendar item (#424 phase b): id, sport, name and
         purpose, from the KB's workout method."""
-        from vibesynergy.query import workout_library, workout_method
+        from vibesynergy.query import own_workouts, workout_library, workout_method
 
         lang = lang if lang in ("nl", "en") else "nl"
         found = workout_library.catalogue(lang, workout_method.load(engine))
         keys = ("id", "sport", "name", "purpose", "load")
-        return envelope({"templates": [{k: t.get(k) for k in keys} for t in found]})
+        # The athlete's own workouts come after the shipped ones (#443).
+        own = [{**{k: t.get(k) for k in keys}, "own": True} for t in own_workouts.listing(engine)]
+        return envelope({"templates": [{k: t.get(k) for k in keys} for t in found] + own})
 
     @router.post("/races/{race_id}/delete")
     def races_delete(race_id: str, scope: str | None = None) -> Any:

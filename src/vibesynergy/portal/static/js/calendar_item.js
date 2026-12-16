@@ -30,7 +30,7 @@ import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { addDays, clockOfMinutes, distance, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
-import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
+import { hasSport, legGoalsHtml, templateFits, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
 import { openPlanSheet } from "./plan_item.js";
@@ -116,10 +116,9 @@ function loadLists() {
   lists ||= get("races").then((r) => r.data, () => ({}));
   return lists;
 }
-let library = null;
+// Read each time the library is opened: a workout copied or written since is in it (#443).
 function loadLibrary() {
-  library ||= get("workout-library", { lang: language() }).then((r) => r.data.templates || [], () => []);
-  return library;
+  return get("workout-library", { lang: language() }).then((r) => r.data.templates || [], () => []);
 }
 
 // What the page says after a save or delete: one line with Undo and, for a kind the plan
@@ -197,7 +196,7 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
         <p class="item-eff item-pad" data-workout-sport></p>
         <div class="item-row"><label class="item-k" for="item-wmin">${esc(t("Minutes"))}</label><input class="item-chip" id="item-wmin" name="session_minutes" type="number" inputmode="numeric" min="5" max="1440" step="5" value="${esc(String(session?.duration_min ?? 60))}"></div>
         <div class="item-row" data-mode-only="build"><label class="item-k" for="item-what">${esc(t("What it is"))}</label><input id="item-what" name="workout_what" maxlength="200" autocomplete="off" placeholder="${esc(t("easy run with the group"))}"></div>
-        <div class="item-row" data-mode-only="library"><label class="item-k" for="item-template">${esc(t("Ready workout"))}</label><select class="item-select" id="item-template" name="template_id"><option value="">${esc(t("Loading…"))}</option></select></div>
+        <div class="item-row" data-mode-only="library"><label class="item-k" for="item-template">${esc(t("Ready workout"))}</label><select class="item-select" id="item-template" name="template_id"><option value="">${esc(t("Loading…"))}</option></select> <a class="item-link" href="#/workouts" data-open-library>${esc(t("Open the library"))}</a></div>
         <p class="item-eff item-pad" data-mode-only="coach">${esc(t("After saving, the chat opens with the request for your AI coach written out."))}</p>
         <label class="item-row item-check" data-repeat-workout hidden><input type="checkbox" name="repeat_workout" checked> ${esc(t("Repeat the workout too"))}</label>
       </div>
@@ -460,7 +459,7 @@ function read(form, item) {
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
+export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, useWorkout = null, opener = null, done = () => {}, restore = null } = {}) {
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -490,7 +489,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       await done();
       return;
     }
-  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : kind || "workout", fixedType };
+  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : kind || "workout", fixedType, ...(useWorkout?.sport ? { sport: useWorkout.sport } : {}) };
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };
@@ -696,8 +695,8 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   async function fillLibrary() {
     const select = form.elements.template_id;
     const sport = form.elements.sport?.value || "run";
-    const found = (await loadLibrary()).filter((w) => w.sport === sport);
-    select.innerHTML = options([["", found.length ? t("Choose…") : t("No ready workouts for {sport}", { sport: sportName(sport) })], ...found.map((w) => [w.id, w.name])], "");
+    const found = (await loadLibrary()).filter((w) => templateFits(w.sport, sport));
+    select.innerHTML = options([["", found.length ? t("Choose…") : t("No ready workouts for {sport}", { sport: sportName(sport) })], ...found.map((w) => [w.id, w.own ? `${w.name} (${t("own")})` : w.name])], "");
     workoutSportLine();
   }
 
@@ -967,6 +966,16 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     }
   }
 
+  // The same list as Training → Workouts (#443): the link leaves the sheet without dropping
+  // what was typed, which the calendar offers back (as after a reload).
+  dialog.addEventListener("click", (event) => {
+    if (!event.target.closest("a[data-open-library]")) return;
+    event.preventDefault();
+    const sport = form.elements.sport?.value || "";
+    dialog.close();
+    cleanup();
+    location.hash = `#/workouts?sport=${encodeURIComponent(sport)}`;
+  });
   dialog.addEventListener("click", async (event) => {
     if (event.target === dialog) return; // the backdrop: nothing, ✕ closes
     if (event.target.closest("[data-chips]") && toggleChip(event, (text) => fail(text))) {
@@ -1092,6 +1101,13 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     await chooseMode(restore.workoutMode);
     fillForm(form, restoredFields);
     sync(form);
+  }
+  // From the workout library (#443): "Use on a date" opens the sheet with this workout chosen.
+  if (useWorkout?.id && !restore) {
+    await chooseMode("library");
+    form.elements.template_id.value = useWorkout.id;
+    sync(form);
+    form.elements.date.focus();
   }
 }
 

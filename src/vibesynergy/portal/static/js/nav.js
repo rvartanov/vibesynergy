@@ -46,6 +46,8 @@ export const HOMES = [
       tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES]),
       tab("bests", N("Performance"), "zones/bests", ["zones"]),
       tab("zones", N("Zones & thresholds"), "zones"),
+      // The workout library (#443): shipped workouts and your own, per sport.
+      tab("workouts", N("Workouts"), "workouts"),
       tab("gear", N("Gear"), "gear"),
     ],
   },
@@ -207,6 +209,8 @@ export function locate(name, args = []) {
       return at("training", "zones");
     case "gear":
       return at("training", "gear");
+    case "workouts":
+      return at("training", "workouts");
     case "recovery":
     case "body":
     case "injuries":

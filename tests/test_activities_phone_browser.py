@@ -157,8 +157,8 @@ def test_training_and_coach_tab_rows_do_not_clip(runtime, language):
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport=PHONE)
         page = context.new_page()
-        # Training has five tabs, Coach four (its prompts are a row of Settings → AI coach).
-        for route, tabs in (("activities", 5), ("coach", 4)):
+        # Training has six tabs, Coach four (its prompts are a row of Settings → AI coach).
+        for route, tabs in (("activities", 6), ("coach", 4)):
             page.goto(f"{base}/#/{route}")
             page.wait_for_function(
                 "(tabs) => document.querySelectorAll('.home-tabs-row a').length >= tabs",

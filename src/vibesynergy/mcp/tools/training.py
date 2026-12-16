@@ -235,10 +235,21 @@ def register(kit: ToolKit) -> None:
         "sport core" on Garmin's strength type, load easy or moderate) when the workout
         method has them.
         Without template_id: the catalogue (id, sport, purpose, phases, load
-        easy/moderate/hard, params with defaults, the easier alternative). With template_id
+        easy/moderate/hard, params with defaults, the easier alternative), 'own' (the athlete's
+        own workouts, id ``own:<slug>``: private knowledge-base articles of topic
+        ``custom-workout``, listed with sport, name, purpose and seconds) and 'profiles' (per
+        sport the step fields it has: time, distance, reps, lap, pace, heart_rate, power,
+        cadence, stroke, rest, exercise, weight; a check for you, not a gate). With template_id
         (and params to change the defaults): the workout's name, intervals.icu type and
         text and planned seconds. Fill the horizon from here rather than typing steps: pass the
         same template_id and params to vibesynergy_plan_session_set.
+
+        An own workout is written with vibesynergy_kb_upsert (layer private, topic
+        custom-workout): a one-line purpose, then a fenced toml block with sport, purpose and
+        text (the steps in the intervals.icu text form; a [garmin] block for strength, core and
+        mobility). It is the athlete's: it shows in Training → Workouts with the "own" mark, is
+        never overwritten by an update, and its change has an undo. Pass its id (own:<slug>) as
+        template_id to read it.
 
         Every value (cadence band, cues, % FTP, zones, warm-up and cool-down minutes,
         exercises, names) comes from the knowledge-base article workout-method; method says
@@ -246,13 +257,25 @@ def register(kit: ToolKit) -> None:
         vibesynergy_kb_propose_change (target workout-method); the athlete approves it,
         and no code change is needed.
         """
-        from vibesynergy.query import workout_library, workout_method
+        from vibesynergy.query import (
+            own_workouts,
+            workout_library,
+            workout_method,
+            workout_profiles,
+        )
 
         method = workout_method.load(engine)
+        if own_workouts.is_own(template_id):
+            try:
+                return envelope(own_workouts.render(engine, str(template_id), lang))
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
         if template_id is None:
             return envelope(
                 {
                     "templates": workout_library.catalogue(lang, method),
+                    "own": own_workouts.listing(engine),
+                    "profiles": workout_profiles.profiles(method),
                     "method": {
                         "slug": workout_method.SLUG,
                         "version": method.version,
