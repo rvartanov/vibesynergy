@@ -128,6 +128,9 @@ class Runtime:
         from vibesynergy.query import strava_uploads
 
         handlers[strava_uploads.JOB] = lambda _job: strava_uploads.run(self)
+        from vibesynergy.query import intervals_uploads
+
+        handlers[intervals_uploads.JOB] = lambda _job: intervals_uploads.run(self)
         from vibesynergy.query import quote_sources
 
         handlers[quote_sources.JOB] = lambda _job: quote_sources.run(self)

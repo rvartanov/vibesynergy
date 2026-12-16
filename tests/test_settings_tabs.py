@@ -30,8 +30,10 @@ TABS = ("sources", "sync", "alerts", "sharing", "account", "system")
 # folded line per harness task, so it grows with the task list. Sources holds one card per
 # data source (Garmin, Strava, Withings, intervals.icu, RunSynergy, calendar, files), so it
 # grows with the sources. Sharing holds four cards (coach apps, personal tokens, share links
-# and the log), one row per app, token and link.
+# and the log), one row per app, token and link. Sync holds the publication card with one
+# "send missing activities" row per target (Garmin, Strava, intervals.icu).
 LONG_TABS = (
+    "sync",
     "system",
     "coach-settings",
     "coach-settings-limits",  # a row of the AI coach page, opened: six providers and the limits

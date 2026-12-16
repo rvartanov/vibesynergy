@@ -35,11 +35,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.fit.decode import fit_files_in
 from vibesynergy.query import activity_sync as common
 from vibesynergy.query.activity_sync import (
     FAILED,
@@ -54,7 +53,7 @@ from vibesynergy.query.activity_sync import (
     same_ride,
 )
 from vibesynergy.sources import oauth
-from vibesynergy.store.schema import garmin_upload_ledger, raw_item, sync_upload_ledger
+from vibesynergy.store.schema import sync_upload_ledger
 
 log = logging.getLogger(__name__)
 
@@ -128,35 +127,6 @@ def _icu_ready(rt) -> bool:
 # Choosing the activities ------------------------------------------------------------------
 
 
-def _garmin_files(engine: Engine, ids: list[str]) -> set[str]:
-    """The Garmin activity ids whose original file is in the raw archive."""
-    if not ids:
-        return set()
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(raw_item.c.item_key).where(
-                raw_item.c.source == "garmin",
-                raw_item.c.dataset == "activity_files",
-                raw_item.c.is_current,
-                raw_item.c.size > 0,
-                raw_item.c.item_key.in_(ids),
-            )
-        ).all()
-    return {row.item_key for row in rows}
-
-
-def _put_on_garmin_by_us(engine: Engine) -> set[str]:
-    """Garmin activities VibeSynergy itself uploaded (step 1): never sent on to Strava."""
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(garmin_upload_ledger.c.garmin_activity_id).where(
-                garmin_upload_ledger.c.state.in_((SENT, UNVERIFIED)),
-                garmin_upload_ledger.c.garmin_activity_id.is_not(None),
-            )
-        ).all()
-    return {str(row.garmin_activity_id) for row in rows}
-
-
 def uploaded_ids(engine: Engine) -> set[str]:
     """Strava activities VibeSynergy itself uploaded: never sent on to another service."""
     return {
@@ -171,9 +141,11 @@ def candidates(
 ) -> list[dict[str, Any]]:
     """New activities from every source VibeSynergy reads except Strava, oldest first."""
     rides = common.row_candidates(engine, since, ROW_SOURCES)
-    ours = _put_on_garmin_by_us(engine)
+    ours = common.put_on_garmin_by_us(engine)
     rides = [r for r in rides if not (r["source"] == "garmin" and r["source_id"] in ours)]
-    has_file = _garmin_files(engine, [r["source_id"] for r in rides if r["source"] == "garmin"])
+    has_file = common.garmin_files(
+        engine, [r["source_id"] for r in rides if r["source"] == "garmin"]
+    )
     for ride in rides:
         ride["no_file"] = ride["source"] == "garmin" and ride["source_id"] not in has_file
     if icu:
@@ -223,25 +195,9 @@ def _strava_match(client, ride: dict[str, Any]) -> str | None:
 def _file_for(engine: Engine, ride: dict[str, Any], icu, raw) -> bytes | None:
     """The original file: Garmin's from the raw archive, the imported file, or the file
     intervals.icu keeps."""
-    source = ride["source"]
-    if source == common.ICU:
+    if ride["source"] == common.ICU:
         return icu.activity_file(ride["id"]) if icu is not None else None
-    if source == "files" and raw is not None and ride.get("raw_item_id"):
-        return raw.load(ride["raw_item_id"]).payload
-    if source == "garmin" and raw is not None:
-        with engine.connect() as conn:
-            found = conn.execute(
-                select(raw_item.c.id).where(
-                    raw_item.c.source == "garmin",
-                    raw_item.c.dataset == "activity_files",
-                    raw_item.c.item_key == ride["source_id"],
-                    raw_item.c.is_current,
-                )
-            ).first()
-        if found is not None:
-            for _name, data in fit_files_in(raw.load(found.id).payload):
-                return data
-    return None
+    return common.stored_file(engine, ride, raw)
 
 
 def _duplicate(text: Any) -> bool:

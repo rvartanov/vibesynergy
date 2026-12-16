@@ -129,7 +129,7 @@ def _iso_time(value: Any, name: str) -> str:
     return value
 
 
-SYNC_TARGETS = ("garmin", "strava")
+SYNC_TARGETS = ("garmin", "strava", "intervals")
 
 
 def _sync_targets(value: Any) -> dict[str, Any]:

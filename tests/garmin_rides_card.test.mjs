@@ -105,3 +105,23 @@ test("Strava list: its own state words, Undo only for what was sent", () => {
   assert.match(html, /Strava already has it/);
   assert.doesNotMatch(html, /Remove from Garmin/);
 });
+
+// Step 3: intervals.icu as a target.
+const ICU = {
+  target: "intervals", on: false, since: null, ready: true, blocked: null, sent: 0, skipped: 0, failure: null, items: [],
+};
+
+test("intervals.icu is its own row, greyed with its reason, Undo deletes there", () => {
+  const html = sendMissingHtml([BASE, STRAVA, ICU]);
+  assert.match(html, /name="sync_target" value="intervals"/);
+  assert.match(html, /Send activities that are missing on intervals\.icu/);
+  assert.equal((html.match(/data-send-missing data-target=/g) || []).length, 3);
+  const none = sendMissingHtml([{ ...ICU, ready: false, blocked: "not_connected" }]);
+  assert.match(none, /disabled/);
+  assert.match(none, /Connect intervals\.icu first/);
+  const list = sendMissingHtml([{
+    ...ICU, on: true, since: "2026-12-09T08:00:00Z", sent: 1,
+    items: [{ id: "garmin:9001", name: "Example ride", source: "garmin", state: "sent", at: "2026-12-09T19:30:00Z", removable: true }],
+  }]);
+  assert.match(list, /data-ride-remove="garmin:9001" data-target="intervals">Remove from intervals\.icu</);
+});

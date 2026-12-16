@@ -12,7 +12,7 @@ from browser_helpers import axe_script, portal_server, require_browser, run_axe
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import garmin_rides, strava_uploads
+from vibesynergy.query import garmin_rides, intervals_uploads, strava_uploads
 from vibesynergy.store.schema import garmin_upload_ledger, sync_upload_ledger
 
 pytestmark = pytest.mark.integration
@@ -170,6 +170,73 @@ def test_the_strava_target_asks_for_permission_and_undo_points_to_strava(runtime
         link = part.get_by_role("link", name="Open it on Strava")
         assert link.get_attribute("href") == "https://www.strava.com/activities/555001"
         assert strava_uploads.LEDGER.one(runtime.engine, "garmin:9001")["state"] == "removed"
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert not errors, errors
+        browser.close()
+
+
+def test_the_intervals_target_is_greyed_then_undo_deletes_there(runtime, monkeypatch):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.sources.intervals_icu import client as icu_client
+
+    deleted: list[str] = []
+
+    class FakeIcu:
+        def delete_activity(self, ident):
+            deleted.append(ident)
+
+    monkeypatch.setattr(
+        icu_client.IntervalsIcuClient, "from_env", classmethod(lambda c, **k: FakeIcu())
+    )
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            sync_upload_ledger.insert().values(
+                target="intervals",
+                activity_key="garmin:9001",
+                state="sent",
+                remote_id="i555",
+                name="Example ride",
+                start_utc=WHEN,
+                elapsed_s=3600.0,
+                created_at=WHEN,
+                updated_at=WHEN,
+            )
+        )
+    intervals_uploads.set_enabled(runtime.settings.data_dir, True, WHEN)
+    monkeypatch.setattr(intervals_uploads, "connected", lambda rt: False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 320, "height": 900})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.on("dialog", lambda dialog: dialog.accept())
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/settings/sync")
+        part = page.locator("[data-send-missing][data-target=intervals]")
+        part.wait_for()
+        assert part.get_by_label("Send activities that are missing on intervals.icu").is_disabled()
+        assert "Connect intervals.icu first" in part.inner_text()
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+
+        monkeypatch.setattr(intervals_uploads, "connected", lambda rt: True)
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        part = page.locator("[data-send-missing][data-target=intervals]")
+        part.wait_for()
+        assert part.get_by_label("Send activities that are missing on intervals.icu").is_enabled()
+        if not part.locator("details").evaluate("e => e.open"):
+            part.locator("summary").click()
+        part.get_by_role("button", name="Remove from intervals.icu").click()
+        part.get_by_text("Removed from intervals.icu.").wait_for()
+        assert deleted == ["i555"]
+        assert intervals_uploads.LEDGER.one(runtime.engine, "garmin:9001")["state"] == "removed"
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
         assert not errors, errors

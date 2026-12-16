@@ -1,4 +1,4 @@
-"""Read-only intervals.icu API client.
+"""intervals.icu API client.
 
 Authentication is HTTP Basic with username ``API_KEY`` and the athlete's API key. The key
 and athlete id are entered in Settings → Sources and stored encrypted (``credentials``);
@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -170,6 +171,7 @@ class IntervalsIcuClient:
         self._clock = clock
         self._last = 0.0
         self._last_write = 0.0
+        self._last_status = 0
         token = base64.b64encode(f"API_KEY:{key}".encode()).decode()
         self._secrets = (key, token)
         _install_redaction(self._secrets)
@@ -323,6 +325,49 @@ class IntervalsIcuClient:
                 raise IntervalsIcuError("intervals.icu file could not be unpacked") from None
         return data
 
+    # Uploads (#559): the file types the activity upload takes.
+    UPLOAD_TYPES = ("fit", "tcx", "gpx")
+
+    def upload_activity(
+        self, data: bytes, data_type: str, *, external_id: str, name: str | None = None
+    ) -> dict[str, Any]:
+        """Upload an original FIT, TCX or GPX file as a new activity. The reply names the
+        activities of the file (``activities``). intervals.icu de-dupes on a hash of the file:
+        it answers 201 when it made at least one new activity and 200 when the file was there
+        already, and then names the existing activity. ``created`` is True only for 201."""
+        if data_type not in self.UPLOAD_TYPES:
+            raise IntervalsIcuError(f"only {', '.join(self.UPLOAD_TYPES)} files can be uploaded")
+        boundary = "vs" + uuid.uuid4().hex
+        body = (
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="file"; '
+                f'filename="{external_id}.{data_type}"\r\n'
+                "Content-Type: application/octet-stream\r\n\r\n"
+            ).encode()
+            + data
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        params = {"external_id": external_id}
+        if name:
+            params["name"] = name
+        payload = self._send(
+            "POST",
+            f"/athlete/{self._athlete_id}/activities",
+            None,
+            params=params,
+            write=True,
+            raw_body=body,
+            content_type=f"multipart/form-data; boundary={boundary}",
+        )
+        reply = dict(payload) if isinstance(payload, dict) else {}
+        reply["created"] = self._last_status == 201
+        return reply
+
+    def delete_activity(self, activity_id: str) -> None:
+        """Delete one activity by its intervals.icu id (only ever one VibeSynergy uploaded)."""
+        self._send("DELETE", f"/activity/{_event_path_id(activity_id)}", None, write=True)
+
     def _get_list(self, resource: str, params: Mapping[str, str]) -> list[dict[str, Any]]:
         payload = self._request(f"/athlete/{self._athlete_id}/{resource}", params)
         if not isinstance(payload, list):
@@ -341,6 +386,8 @@ class IntervalsIcuClient:
         params: Mapping[str, str] | None = None,
         write: bool,
         raw: bool = False,
+        raw_body: bytes | None = None,
+        content_type: str = "application/json",
     ) -> Any:
         _reject_bulk(path)
         if write:
@@ -353,9 +400,9 @@ class IntervalsIcuClient:
             "User-Agent": USER_AGENT,
             "Accept": "*/*" if raw else "application/json",
         }
-        payload = None if body is None else json.dumps(body).encode()
+        payload = raw_body if body is None else json.dumps(body).encode()
         if payload is not None:
-            headers["Content-Type"] = "application/json"
+            headers["Content-Type"] = content_type
         query = params or {}
         try:
             if self._exchange is not None:
@@ -372,6 +419,7 @@ class IntervalsIcuClient:
             raise
         except Exception as exc:
             raise IntervalsIcuError(self._safe(str(exc))) from None
+        self._last_status = status
         text = (raw_body[:2000] if raw else raw_body).decode("utf-8", errors="replace")
         if status == 429:
             raise IntervalsIcuRateLimited(_retry_at(response_headers))

@@ -20,9 +20,15 @@ from typing import Any
 from sqlalchemy import Column, Engine, Table, select
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.fit.decode import is_fit
+from vibesynergy.fit.decode import fit_files_in, is_fit
 from vibesynergy.sources.tracks import is_gpx, is_tcx
-from vibesynergy.store.schema import activity, audit_log, raw_item
+from vibesynergy.store.schema import (
+    activity,
+    audit_log,
+    garmin_upload_ledger,
+    raw_item,
+    sync_upload_ledger,
+)
 
 log = logging.getLogger(__name__)
 
@@ -190,6 +196,20 @@ def read_has(engine: Engine, ride: dict[str, Any], sources: tuple[str, ...]) -> 
 # Candidates -----------------------------------------------------------------------------
 
 
+def put_on_intervals_by_us(engine: Engine) -> set[str]:
+    """intervals.icu activities VibeSynergy itself uploaded (the intervals.icu target): never
+    sent on to another service."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(sync_upload_ledger.c.remote_id).where(
+                sync_upload_ledger.c.target == "intervals",
+                sync_upload_ledger.c.state.in_((SENT, UNVERIFIED)),
+                sync_upload_ledger.c.remote_id.is_not(None),
+            )
+        ).all()
+    return {str(row.remote_id) for row in rows}
+
+
 def icu_candidates(
     engine: Engine, raw, since_: datetime, now: datetime, skip_sources: tuple[str, ...]
 ) -> list[dict[str, Any]]:
@@ -204,6 +224,7 @@ def icu_candidates(
                 raw_item.c.item_key.in_(_months(since_, now)),
             )
         ).all()
+    ours = put_on_intervals_by_us(engine)
     out: list[dict[str, Any]] = []
     for row in rows:
         try:
@@ -212,7 +233,7 @@ def icu_candidates(
             log.warning("intervals.icu activities %s could not be read", row.item_key)
             continue
         for item in payload if isinstance(payload, list) else []:
-            if not isinstance(item, dict) or not item.get("id"):
+            if not isinstance(item, dict) or not item.get("id") or str(item["id"]) in ours:
                 continue
             start = parse_utc(item.get("start_date"))
             origin = str(item.get("source") or "").casefold()
@@ -284,6 +305,57 @@ def row_candidates(
         }
         for row in rows
     ]
+
+
+def garmin_files(engine: Engine, ids: list[str]) -> set[str]:
+    """The Garmin activity ids whose original file is in the raw archive."""
+    if not ids:
+        return set()
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(raw_item.c.item_key).where(
+                raw_item.c.source == "garmin",
+                raw_item.c.dataset == "activity_files",
+                raw_item.c.is_current,
+                raw_item.c.size > 0,
+                raw_item.c.item_key.in_(ids),
+            )
+        ).all()
+    return {row.item_key for row in rows}
+
+
+def put_on_garmin_by_us(engine: Engine) -> set[str]:
+    """Garmin activities VibeSynergy itself uploaded (the Garmin target): never sent on."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(garmin_upload_ledger.c.garmin_activity_id).where(
+                garmin_upload_ledger.c.state.in_((SENT, UNVERIFIED)),
+                garmin_upload_ledger.c.garmin_activity_id.is_not(None),
+            )
+        ).all()
+    return {str(row.garmin_activity_id) for row in rows}
+
+
+def stored_file(engine: Engine, ride: dict[str, Any], raw) -> bytes | None:
+    """The original file VibeSynergy keeps: an imported file, or Garmin's from the raw
+    archive (an activity row of those sources); None for any other source."""
+    source = ride["source"]
+    if source == "files" and raw is not None and ride.get("raw_item_id"):
+        return raw.load(ride["raw_item_id"]).payload
+    if source == "garmin" and raw is not None:
+        with engine.connect() as conn:
+            found = conn.execute(
+                select(raw_item.c.id).where(
+                    raw_item.c.source == "garmin",
+                    raw_item.c.dataset == "activity_files",
+                    raw_item.c.item_key == ride["source_id"],
+                    raw_item.c.is_current,
+                )
+            ).first()
+        if found is not None:
+            for _name, data in fit_files_in(raw.load(found.id).payload):
+                return data
+    return None
 
 
 def one_each(rides: list[dict[str, Any]], rank: dict[str, int]) -> list[dict[str, Any]]:
