@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window
+from vibesynergy.query import key_sessions
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified, daily_unified
 
@@ -50,11 +51,17 @@ def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
 
 
 def calendar(
-    engine: Any, start: date, end: date, today: date, horizon_end: date | None = None
+    engine: Any,
+    start: date,
+    end: date,
+    today: date,
+    horizon_end: date | None = None,
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     """The days from ``start`` to ``end``. Every planned session of the season shows (#229);
     one after ``horizon_end`` (the plan horizon's last day) is ``tentative``: planned, but
-    the AI coach can still change it before the horizon reaches it."""
+    the AI coach can still change it before the horizon reaches it. With ``data_dir``, a key
+    session carries ``key`` (#609)."""
     if end < start:
         raise ValueError("end before start")
     if (end - start).days + 1 > MAX_DAYS:
@@ -74,6 +81,7 @@ def calendar(
         for skipped in plan_model.skipped_sessions(engine, start, end, today):
             days[skipped["date"]]["skipped"].append(skipped)
     matched: set[str] = set()
+    keys = key_sessions.ids(engine, data_dir)
     for item in view["items"]:
         if item.get("kind") not in plan_q.TRAINING_KINDS:
             continue
@@ -85,6 +93,7 @@ def calendar(
         days[key]["planned"].append(
             {
                 "session_id": item.get("session_id"),
+                "key": str(item.get("session_id")) in keys,
                 "tentative": horizon_end is not None
                 and date.fromisoformat(key) > horizon_end
                 and item.get("status") == "upcoming",

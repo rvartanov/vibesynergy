@@ -368,13 +368,18 @@ def insert_plan(
     )
 
 
-def summary(engine: Engine, plan_id: str | None = None) -> dict[str, Any] | None:
-    """What the model holds for a plan (for checks and the shadow compare)."""
+def summary(
+    engine: Engine, plan_id: str | None = None, *, counts: bool = True
+) -> dict[str, Any] | None:
+    """What the model holds for a plan (for checks and the shadow compare). ``counts=False``
+    leaves out the number of weeks, targets and sessions, for a reader of the plan row alone."""
     plan_id = plan_id or current_plan_id(engine) or ""
     with engine.connect() as conn:
         row = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         if not row:
             return None
+        if not counts:
+            return {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in row.items()}
         count = lambda table: conn.execute(  # noqa: E731
             select(func.count()).select_from(table).where(table.c.plan_id == plan_id)
         ).scalar()

@@ -498,7 +498,7 @@ def register(kit: PortalKit) -> None:
 
         first, last = _date(start), _date(end)
         return envelope(
-            {"items": calendar_items.items(engine, first, last, today())},
+            {"items": calendar_items.items(engine, first, last, today(), settings.data_dir)},
             period={"start": str(first), "end": str(last)},
         )
 
@@ -509,7 +509,7 @@ def register(kit: PortalKit) -> None:
         answers with ``owner``: the id of the item to open instead."""
         from vibesynergy.query import calendar_items
 
-        found = calendar_items.item(engine, item_id, today())
+        found = calendar_items.item(engine, item_id, today(), settings.data_dir)
         if found is None:
             session_id = calendar_items.session_of(item_id)
             owner = calendar_items.owner_of(engine, session_id) if session_id else None

@@ -470,20 +470,21 @@ Details: [SOURCES.md](SOURCES.md).
   shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
   list. **The week view** (#424 phase c) is the same view as the "This week" tile on Today
   (there in compact form: the days before today fold into one line, with a link to the
-  calendar). In order: the week's text, one conclusion sentence, plan against done per sport
-  (fill: done; tick: where the plan says you should be now; behind is hatched, with a warning
+  calendar). In order: the week's text, which holds plan against done (#617: one conclusion
+  sentence, then per sport the bars; fill: done; tick: where the plan says you should be now; behind is hatched, with a warning
   icon and bold numbers; the "on schedule" threshold, about 15 minutes or 10% behind, comes
   from the KB article `week-on-track` and may differ per sport or method; a tap on a sport
-  shows only its sessions), the watch check and a group training you join from RunSynergy
+  shows only its sessions)), the watch check and a group training you join from RunSynergy
   (only when there is one; passing attendance to RunSynergy is not possible yet), then the
   days: in the grid today open (in another week the day in the address), the others closed
   (a wide screen shows seven open columns);
   in Week + Overview every day is an open block with its date on top and none folds, so the
-  week reads at a glance. On a phone the status is one
-  short line ("On schedule."), what needs you (the watch check, a waiting group training)
-  follows; plan against done, the figures behind the status and the icon key are one closed
-  row above the days (the week talk stays above it), on every width. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
-  RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
+  week reads at a glance. On every width, plan against done, its conclusion and the icon key
+  sit inside the week's text, one closed row above the days (the week talk and what needs you,
+  the watch check or a waiting group training, follow it). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  RunSynergy, AI coach) and status as icons with an accessible name; a key workout of the
+  plan (a key session of its method) also shows a key icon, in the calendar, on Today and in
+  the session sheet. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
   paragraph of the week note), the targets per sport and the full note. Month + Overview has
@@ -492,7 +493,7 @@ Details: [SOURCES.md](SOURCES.md).
   **Today** (#424 phase b).
   **Plan against done is shown the same way in every calendar view**, and only when you open
   it: the bars described above (total first, then one row per sport) are a closed row on top.
-  In the week view that is the shown week; in the month (grid and Overview) it is the running
+  In the week view that is the week's text with its summary the hours done against the plan; in the month (grid and Overview) it is the running
   week, shown only when the month holds it, in a compact size with the same fill, tick,
   hatching and status icons, its summary the hours done against the plan, with its key line
   and a link to Plan → Progress. In Month + Overview every day is a closed tile whose summary
