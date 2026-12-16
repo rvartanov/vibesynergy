@@ -8,12 +8,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
-from sqlalchemy import insert, select
+from sqlalchemy import delete, insert, select
 
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner import signin
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import coach_workouts
+from vibesynergy.query import coach_replies, coach_workouts
 from vibesynergy.store.schema import coach_reply, coach_run
 
 pytestmark = pytest.mark.integration
@@ -97,9 +98,9 @@ def test_coach_runner_keyboard_and_axe(runtime):
                 page.keyboard.press("Tab")
                 page.keyboard.press("Enter")
                 sent = (
-                    "Verstuurd. Je AI-coach leest het bij de volgende run."
+                    "Verstuurd. Je AI-coach leest het in de volgende update van het advies."
                     if language == "nl"
-                    else "Sent. Your AI coach reads it at the next run."
+                    else "Sent. Your AI coach reads it in the next update of the advice."
                 )
                 page.get_by_text(sent, exact=True).wait_for()
                 with runtime.engine.connect() as conn:
@@ -117,6 +118,22 @@ def test_coach_runner_keyboard_and_axe(runtime):
                 violations = run_axe(page)
                 assert not violations, json.dumps(violations, indent=2)
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+                # The AI coach's answer (#606) sits in the same thread, quiet and read-only; the
+                # reply it answers can no longer be changed.
+                coach_replies.add_answer(
+                    runtime.engine, entry["id"], "Prima, rustig aan.", read_at=utc_now()
+                )
+                page.goto(base + "/#/coach")
+                page.goto(base + f"/#/coach/report/{entry['id']}")
+                page.locator(".coach-reply-answer").wait_for()
+                assert page.locator("[data-reply-id]").count() == 0
+                assert page.locator(".coach-reply-answer .ai-mark").count() == 1
+                violations = run_axe(page)
+                assert not violations, json.dumps(violations, indent=2)
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                with runtime.engine.begin() as conn:  # the next language starts without it
+                    conn.execute(delete(coach_reply).where(coach_reply.c.author == "coach"))
 
                 # The feed shows the same reply box; an older entry sits in the collapsed
                 # archive, which opens by keyboard.

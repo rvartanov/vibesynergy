@@ -110,6 +110,7 @@ The short "What changed" the portal shows after an update is in
 - Today, the dashboard and the planning page load faster (#594): the planning page reads the plan, its method and the on-track thresholds once instead of once per week, Today no longer works out the same five baselines twice, and the duplicate check on the load no longer compares every pair of activities. The numbers are the same.
 - `vibesynergy webhooks unsubscribe withings` (and subscribe) now removes every Withings notification of this install, also those that still point at an earlier public address, not only the current one (#619).
 - Refresh and a new Compact button are small icon buttons on the left under the header (with a name and tooltip). Compact keeps one part of a screen open at a time (the default); All open lets you open several. The choice is remembered per screen on each device, and the button shows only on screens with collapsible parts. The More menu now shows its sections collapsed and opens on the section of the page you are on; tap a heading to open another (#618).
+- A reply to a coach report gets its own short answer from your AI coach in the same thread: one call without tools on the new task "Answer to your reply" (a model is chosen for it under Settings → AI coach → Tasks; without one a reply is read by the next advice update only, as before). The Tasks page no longer shows a placeholder for it (#606).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

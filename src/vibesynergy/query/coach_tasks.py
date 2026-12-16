@@ -144,7 +144,9 @@ def register(
                 "key_prefix": tracked.key_prefix if tracked else None,
                 "prompt": task.prompt or None,
                 "inputs": list(tracked.inputs) if tracked else [],
-                "context": list(registry.chain_for(task.id)) if task.runs == "model" else [],
+                "context": list(registry.chain_for(task.id))
+                if task.runs in ("model", "call")
+                else [],
                 "contract": {
                     "entry_type": task.contract.entry_type,
                     "required": list(task.contract.required),
