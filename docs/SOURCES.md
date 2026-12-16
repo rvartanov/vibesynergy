@@ -726,8 +726,11 @@ minutes and 2 percent duration) or sharing at least 80 percent of the longer one
 activities that start after the switch went on are sent. The ledger is `sync_upload_ledger`
 (target `intervals`; the key is `<source>:<id>`; the intervals.icu activity id is `remote_id`);
 every upload is an `intervals.activity_upload` line in the audit log, and a failure keeps its
-reason and is tried again after an hour for three days. An upload intervals.icu answers without
-naming the activity is `unverified`: never sent twice and not removable.
+reason and is tried again after an hour for three days. intervals.icu de-dupes uploads on a
+hash of the file: when it had the file already (it answers 200, not 201, and names the existing
+activity) the activity is `skipped` and its id is not kept. Only an upload intervals.icu answers
+with 201 and exactly one activity is `sent`; any other answer (no activity named, or several,
+as for a multisport file) is `unverified`: never sent twice and not removable.
 
 Undo (`DELETE /activity/{id}`) deletes exactly the activity named in the ledger, nothing else;
 an activity already gone counts as removed, and an undone activity is not sent again.
