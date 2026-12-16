@@ -21,6 +21,7 @@ const SHAPES = {
   own: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   runsynergy: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   coach: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
+  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
   done: '<path d="M20 6 9 17l-5-5"/>',
   waiting: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
   no_watch: '<circle cx="12" cy="12" r="6"/><path d="M12 10v2M12 14h.01M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/>',
@@ -32,6 +33,9 @@ const SHAPES = {
 export const ORIGIN_LABELS = { plan: N("From your plan"), own: N("Added by you"), runsynergy: N("From RunSynergy"), coach: N("From your AI coach") };
 /** An item's status as an icon. */
 export const STATUS_LABELS = { done: N("Done"), waiting: N("Waiting for you"), no_watch: N("Not on your watch"), behind: N("Behind schedule") };
+
+/** A key workout of the plan (#609): one quiet key, in every view that shows a planned session. */
+export const KEY_LABEL = N("Key workout");
 
 function svg(shape, size) {
   return `<svg class="ds-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${shape}</svg>`;
@@ -47,6 +51,8 @@ export function calIcon(name, label, { cls = "", size = 14, hidden = false } = {
 
 export const kindIcon = (kind) => calIcon(SHAPES[kind] ? kind : "other", kindLabel(kind), { cls: "cal-kind" });
 export const originIcon = (origin) => (ORIGIN_LABELS[origin] ? calIcon(origin, t(ORIGIN_LABELS[origin]), { cls: "cal-origin" }) : "");
+/** The key mark of a key session, else nothing; `size` for a tight line. */
+export const keyIcon = (isKey, size = 14) => (isKey ? calIcon("key", t(KEY_LABEL), { cls: "cal-key", size }) : "");
 export const statusIcon = (status) => (STATUS_LABELS[status] ? calIcon(status, t(STATUS_LABELS[status]), { cls: `cal-status is-${status}` }) : "");
 
 /** The legend behind the ⓘ next to the week's head: every icon with its name. */
@@ -54,7 +60,8 @@ export function iconLegendHtml() {
   const row = (icon, name) => `<li>${icon} ${esc(name)}</li>`;
   const kinds = ["workout", "coaching_session", "group_training", "race", "unavailable", "camp", "other"].map((k) => row(kindIcon(k), kindLabel(k)));
   const origins = Object.keys(ORIGIN_LABELS).map((o) => row(originIcon(o), t(ORIGIN_LABELS[o])));
+  const marks = [row(calIcon("key", t(KEY_LABEL), { cls: "cal-key" }), t(KEY_LABEL))];
   const states = Object.keys(STATUS_LABELS).map((s) => row(statusIcon(s), t(STATUS_LABELS[s])));
   return `<details class="wv-legend" name="wv-attn"><summary>${calIcon("info", "", { hidden: true })} <span class="sub">${esc(t("What the icons mean"))}</span></summary>
-    <ul class="plain wv-legend-list">${[...kinds, ...origins, ...states].join("")}</ul></details>`;
+    <ul class="plain wv-legend-list">${[...kinds, ...origins, ...marks, ...states].join("")}</ul></details>`;
 }

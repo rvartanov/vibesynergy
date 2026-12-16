@@ -63,6 +63,8 @@ TASKS = (
     "catch_up",
     # The check before a new version of the day's advice (``coach_runner.gate``).
     "advice_gate",
+    # The answer to a reply to a report (``coach_runner.reply_answer``).
+    "reply",
 )
 # Choices that follow the chat (no switch or schedule of their own).
 CHAT_TASKS = ("plan_chat", "chat_summary")
@@ -70,7 +72,7 @@ CHAT_TASKS = ("plan_chat", "chat_summary")
 LINE_TASKS = {**dict.fromkeys(CHAT_TASKS, "chat"), "advice_gate": "morning"}
 # Tasks added after settings were saved with a model for every task: they start without one,
 # so an upgrade never puts them on the old one model.
-NEW_TASKS = ("advice_gate",)
+NEW_TASKS = ("advice_gate", "reply")
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
 # reports keep theirs in the schedule. The chat (#382) is switched the same way.
 EVENT_TASKS = (
@@ -82,6 +84,7 @@ EVENT_TASKS = (
     "chat",
     "catch_up",
     "advice_gate",
+    "reply",
 )
 STATE_DOC = "state"
 
@@ -124,6 +127,7 @@ DEFAULT_REASONING = {
     "insight": "low",
     "chat_summary": "low",
     "advice_gate": "off",
+    "reply": "off",
 }
 REASONING_CHOICES = ("off", *EFFORTS)
 # Every task has its own provider, model and thinking level (#421: "a model per task"). The
@@ -171,6 +175,7 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "plan_chat": ("heavy", "high"),
     "chat_summary": ("light", "low"),
     "advice_gate": ("light", "off"),
+    "reply": ("light", "off"),
 }
 # Tasks that run as code, without a model (``registry``: ``runs="code"``): nothing to choose.
 CODE_TASKS = ("catch_up",)

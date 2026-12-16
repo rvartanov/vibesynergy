@@ -55,6 +55,7 @@ const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
   injury: N("Starts at once when you log pain or an injury for today, and makes a new version of today's advice. Counts toward the updates per day."),
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
+  reply: N("Starts when you reply to a report. It writes one short answer in the same thread, without a new version of the advice. Your reply also makes a new version of the advice, which carries out an approval or a change. Each answer counts toward the monthly limit."),
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
@@ -75,24 +76,19 @@ const PURPOSE = {
   plan_chat: N("Builds or reshapes your plan when you ask for it in the chat."),
   chat_summary: N("Keeps a long conversation short."),
   advice_gate: N("Checks whether new data changes today's advice before a new version is made."),
+  reply: N("Answers a reply you write under a report, in the same thread."),
   insight: N("Writes the line under a public activity."),
   kb: N("Keeps the knowledge base your AI coach reads up to date."),
   catch_up: N("Makes a report that did not run at all, once, late."),
 };
 // The Tasks page in groups, each task once; a task the server does not know is left out.
 const GROUPS = [
-  [N("Daily advice"), ["morning", "advice_gate", "evening", "injury", "checkin"]],
+  [N("Daily advice"), ["morning", "advice_gate", "evening", "injury", "checkin", "reply"]],
   [N("Plan"), ["replan", "test", "thresholds"]],
   [N("Reviews and reports"), ["weekly", "monthly", "block", "race"]],
   [N("Chat"), ["chat", "plan_chat", "chat_summary"]],
   [N("Other"), ["insight", "kb", "catch_up"]],
 ];
-
-// A task that is not built yet says what happens in its place now (#606): a reply you write
-// makes a new version of the daily advice, which reads it.
-const PLANNED_TEXT = {
-  reply: N("A reply you write makes a new version of the daily advice, which reads it."),
-};
 
 // Tasks that run as code, without a model: a switch and what they do.
 const CODE_TASK_TEXT = {
@@ -421,7 +417,7 @@ function taskCardHtml(entry, data) {
   const loadsLine = loads.length ? `<p class="sub">${esc(t("Reads first: {what}", { what: loads.join(", ") }))}</p>` : "";
   if (entry.status !== "live") {
     return `<section class="settings-field coach-task" aria-labelledby="${id}-title"><h4 id="${id}-title">${name}</h4>
-      <p class="sub">${esc(t(PLANNED_TEXT[task] || "Not built yet."))}</p>${loadsLine}</section>`;
+      <p class="sub">${esc(t("Not built yet."))}</p>${loadsLine}</section>`;
   }
   const spec = data.tasks[task] || {};
   if (entry.runs === "code") {

@@ -194,11 +194,11 @@ def test_limits_and_provider_save_with_the_save_button(settings_page):
     assert "$41" in head(page, "limits").inner_text()
 
 
-def test_the_planned_reply_task_says_what_happens_now(settings_page):
+def test_the_reply_task_is_a_card_of_its_own(settings_page):
     page = settings_page
     head(page, "tasks").click()
     text = row(page, "tasks").inner_text()
-    assert "A reply you write makes a new version of the daily advice" in text
+    assert "Answer to your reply" in text
     assert "Not built yet" not in text
 
 

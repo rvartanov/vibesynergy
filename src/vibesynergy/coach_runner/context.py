@@ -482,7 +482,12 @@ def _day_thread(rt, day, cache):
                 "changed_because": (v.get("changed_because") or {}).get("reason"),
                 "new_data_before_it": v["changes"],
                 "replies": [
-                    {"reply_id": r["reply_id"], "at": r["at"], "text": r["text"][:300]}
+                    {
+                        "reply_id": r["reply_id"],
+                        "at": r["at"],
+                        "text": r["text"][:300],
+                        "by": "AI coach" if r.get("by_coach") else "athlete",
+                    }
                     for r in v["replies"]
                 ],
             }

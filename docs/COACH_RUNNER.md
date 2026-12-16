@@ -105,7 +105,7 @@ activity's insight (`vibesynergy coach redo insight <activity_id>`, or
 | `weekly`, `monthly`, `block`, `race` | yes | yes | yes | yes |
 | `test`, `thresholds`, `kb` | yes | yes | yes | yes; proposals also by their own tools |
 | `insight` | yes | yes | yes (no health in it) | at the write: INS-2 guard and the public-line rules; no entry is allowed |
-| `reply` | planned task, no model call of its own: a reply makes a new version of the current advice (#90), which reads it | – | – | – |
+| `reply` | one call without tools: a short answer in the thread of the report (`coach_runner/reply_answer.py`); the reply also makes a new version of the current advice (#90) | yes (base, day thread, replies, plan horizon, recent words) | – | – |
 | `catch_up` | code, no model | – | – | – |
 | advice run (#89, #90) | the `morning` task at 07:00 and, for new data, `morning`, `injury`, `checkin` or `evening` | yes | yes | yes, with `safety` and the target day |
 | Daily review narrative (`query/daily_coach.py`) | no model: `narrative_enabled` is false and the text is fixed | – | – | – |
@@ -814,6 +814,23 @@ run (morning, evening or weekly) gets every unread reply in its start message an
 them read afterwards. An explicit "akkoord" or "ja" on a concrete proposal counts as
 The athlete's approval for that change (ICU-4): the coach carries out only that proposal and
 quotes the reply in its entry. When the reply is ambiguous it does nothing and asks.
+
+**Answer in the thread (#606).** A reply also gets its own short answer from the AI coach,
+in the same thread, on the task "Answer to your reply" (Settings → AI coach → Tasks, Daily
+advice; recommended: a light model). It is one model call without tools, a `coach_run` row
+of its own (job `reply`, run key `reply-<id>`) on the existing queue: queued when the reply is
+saved, and from the scheduler tick as a safety net. It reads the task's context (the base,
+the day thread, the replies, the plan horizon, the athlete's recent words), the report and the
+thread under it, and writes text only: a change or an approval still waits for the advice
+run the same reply starts, and the answer says so. The advice check does not hold that run
+back (a reply never is). The answer is stored as a reply of the author `coach`; it is not an
+"unread reply" and does not start a new version of the advice. A reply with an answer can
+no longer be changed. No model is chosen in code: without one for the task, with the task
+switched off or over the monthly limit, a reply is read by the next advice run only, as before.
+A run answers the reply its key names and stores the answer only while that reply has none, so
+a reply is answered once; a failed call, or a text the model did not finish, stores nothing.
+The reply, the report and the context reach the model as data in the message, never as
+instructions.
 
 ## Garmin multisport workouts (brick, duathlon, triathlon)
 

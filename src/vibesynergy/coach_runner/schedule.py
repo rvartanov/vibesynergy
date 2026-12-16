@@ -103,6 +103,9 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # injury, a workout, the plan, a reply. The injury and check-in tasks run from here.
     if (update := triggers.due(rt, cfg, now)) is not None:
         out.append(update)
+    # A reply the AI coach has not answered yet (#606): its own short answer in the thread.
+    if (answer := _reply_due(rt, cfg, now)) is not None:
+        out.append(answer)
     # A race, event, plan setting, large disruption or a comment on a revision changed
     # (#229): the replan task, after a quiet wait, one at a time ([coach_runner] replan;
     # off by default, then it only logs).
@@ -124,6 +127,16 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def _reply_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
+    from vibesynergy.coach_runner import reply_answer
+
+    try:
+        return reply_answer.due(rt, cfg, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("checking for a reply to answer failed")
+        return None
 
 
 def _replan_due(rt, cfg, now: datetime) -> dict[str, Any] | None:

@@ -117,9 +117,13 @@ def test_a_failed_migration_is_reported_and_keeps_the_backup(
         return run(args, timeout)
 
     monkeypatch.setattr(updater, "_run", run_and_note)
-    record = updater.run(runtime.settings, restart=True, say=lambda text: None, rev=NEW)
+    said: list[str] = []
+    record = updater.run(runtime.settings, restart=True, say=said.append, rev=NEW)
     assert record["result"] == "failed" and not record["migrated"]
     assert Path(record["backup"]).exists()
+    # One fixed line names the commit that runs again (the deploy workflow reports it).
+    assert record["rolled_back_to"] == OLD[:7]
+    assert f"Rolled back to {OLD[:7]}" in said
     # The version that ran before is installed again, and the service is left alone.
     assert record["rolled_back"] is True
     assert seen[0] == ["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{NEW}"]

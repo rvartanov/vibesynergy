@@ -162,22 +162,29 @@ def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One session stored twice (e.g. a Zwift ride from Garmin and from Strava that were not
     merged) counts once: two activities of the same family that overlap for more than half of
     the shorter one keep the better-measured record."""
+    # Same result as comparing every pair, without the quadratic cost: each kept record
+    # carries its start and end in seconds once, and a new one is compared only with the kept
+    # records of its own family, in the order they were kept.
     keep: list[dict[str, Any]] = []
+    spans: dict[str, list[tuple[float, float, float, int]]] = {}
     for item in sorted(items, key=lambda x: (x.get("start") is None, x.get("start") or 0)):
         start = item.get("start")
-        twin = None
-        if start is not None:
-            for other in keep:
-                if other["family"] != item["family"] or other.get("start") is None:
-                    continue
-                a0, a1 = other["start"].timestamp(), other["start"].timestamp() + other["seconds"]
-                b0, b1 = start.timestamp(), start.timestamp() + item["seconds"]
-                overlap = min(a1, b1) - max(a0, b0)
-                if overlap > 0.5 * min(other["seconds"], item["seconds"]):
-                    twin = other
-                    break
-        if twin is None:
+        if start is None:
             keep.append(item)
-        elif _QUALITY.get(item["method"], 0) > _QUALITY.get(twin["method"], 0):
-            keep[keep.index(twin)] = item
+            continue
+        b0 = start.timestamp()
+        seconds = item["seconds"]
+        b1 = b0 + seconds
+        family = spans.setdefault(item["family"], [])
+        twin = None
+        for index, (a0, a1, other_seconds, position) in enumerate(family):
+            if min(a1, b1) - max(a0, b0) > 0.5 * min(other_seconds, seconds):
+                twin = (index, position)
+                break
+        if twin is None:
+            family.append((b0, b1, seconds, len(keep)))
+            keep.append(item)
+        elif _QUALITY.get(item["method"], 0) > _QUALITY.get(keep[twin[1]]["method"], 0):
+            keep[twin[1]] = item
+            family[twin[0]] = (b0, b1, seconds, twin[1])
     return keep

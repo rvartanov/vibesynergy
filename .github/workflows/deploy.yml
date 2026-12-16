@@ -82,7 +82,7 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
           # The Actions log is public: the server's output is captured, never echoed. Only
-          # three fixed status lines are printed, built from allowlisted fields (the sha we
+          # a few fixed status lines are printed, built from allowlisted fields (the sha we
           # sent, "ok" and a three-digit login code); paths, addresses and host names in the
           # server's text never reach the log. The details stay in the server's own log.
           echo "::add-mask::$HOST"
@@ -101,6 +101,12 @@ jobs:
             echo "backup ok"
           fi
           if [ "$code" -ne 0 ]; then
+            # The updater puts the previous build and the pre-upgrade backup back when a
+            # migration fails and says "Rolled back to <short sha>"; only that hex is printed.
+            back="$(grep -oE 'Rolled back to [0-9a-f]{7}' "$out" | tail -n1 | grep -oE '[0-9a-f]{7}$' || true)"
+            if [ -n "$back" ]; then
+              echo "rolled back to $back"
+            fi
             echo "deploy failed (exit $code); details are in the server log"
             exit "$code"
           fi

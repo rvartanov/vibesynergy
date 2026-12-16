@@ -162,7 +162,7 @@ def test_month_grid_switches_between_time_and_distance(runtime):
         # A week without any distance greys the chip with its reason and counts time: the
         # running week's row of a later month's week view (the week of 14-12-2026).
         page.goto(f"{base}/#/schedule?view=week&date=2026-12-16")
-        week = "#view [data-wv-more]"
+        week = "#view details[data-week-text]"
         page.locator(f"{week} > summary").click()
         page.locator(f"{week} .wv-sport[data-sport=strength]").first.wait_for(timeout=20000)
         _in_time(page, week)
