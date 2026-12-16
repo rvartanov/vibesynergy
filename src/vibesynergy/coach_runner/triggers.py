@@ -220,7 +220,9 @@ def fingerprint(rt, target: date) -> dict[str, str]:
             else []
         )
         replies = conn.execute(
-            select(func.max(coach_reply.c.id), func.max(coach_reply.c.updated_at))
+            select(func.max(coach_reply.c.id), func.max(coach_reply.c.updated_at)).where(
+                coach_reply.c.author == "user"  # the AI coach's own answers change nothing
+            )
         ).one()
     sleep = [(m, _round(v, 0.1)) for m, v in metrics if m.startswith("sleep.")]
     sleep += [(s, _round(d, 60), _round(q, 1)) for s, d, q in nights]

@@ -772,6 +772,11 @@ def run(
     cfg = runner_settings.load(rt)
     if not cfg.enabled or not cfg.api_key_set:
         return RunResult(status="off")
+    if job == "reply":
+        # The answer to a reply (#606): one call without tools on its own small path.
+        from vibesynergy.coach_runner import reply_answer
+
+        return reply_answer.run(rt, cfg, run_key, for_date, trigger=trigger, client=client)
     if job not in registry.live():
         # No model call outside the registry (#88): a job without a task has no prompt
         # version, no context chain and no contract, so it does not run.

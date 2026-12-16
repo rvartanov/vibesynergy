@@ -1616,7 +1616,7 @@ def test_an_entry_that_fails_the_run_check_is_marked_invalid_and_not_mailed(rt, 
 def test_a_job_outside_the_registry_never_reaches_a_model(rt):
     enable(rt)
     model = FakeModel()
-    for name in ("advice", "reply", "catch_up"):  # unknown, planned, code-only
+    for name in ("advice", "catch_up"):  # unknown, code-only
         result = runner.run(rt, name, DAY.isoformat(), DAY, client=model)
         assert result.status == "failed" and "is not a harness task" in result.error
     assert model.requests == [] and run_row(rt, "advice") is None

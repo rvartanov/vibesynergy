@@ -183,6 +183,12 @@ Details: [SOURCES.md](SOURCES.md).
   Settings). On a laptop the homes sit in the header, with search and the gear next to More.
 - **Tabs** are one row under the header (sideways scrolling on a phone), and each home opens
   on the tab you were last on (on that device).
+- **Refresh and Compact** (#618): two small icon buttons (each with an accessible name and a
+  tooltip) on the left under the header. Refresh draws the page again. Compact, shown only on a
+  screen with collapsible parts, switches between Compact (one part open at a time, the default)
+  and All open; it is remembered per screen on each device (`localStorage`). The More menu
+  shows its sections collapsed, one open at a time; it opens on the section of the page you
+  are on.
 - **Coming back keeps your place** (#340): back from another app, the page keeps the
   sections you had open and where you scrolled, through the automatic refresh of a data
   page and also when the phone threw the page away and loads it anew (kept per tab in
@@ -490,20 +496,21 @@ Details: [SOURCES.md](SOURCES.md).
   shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
   list. **The week view** (#424 phase c) is the same view as the "This week" tile on Today
   (there in compact form: the days before today fold into one line, with a link to the
-  calendar). In order: the week's text, one conclusion sentence, plan against done per sport
-  (fill: done; tick: where the plan says you should be now; behind is hatched, with a warning
+  calendar). In order: the week's text, which holds plan against done (#617: one conclusion
+  sentence, then per sport the bars; fill: done; tick: where the plan says you should be now; behind is hatched, with a warning
   icon and bold numbers; the "on schedule" threshold, about 15 minutes or 10% behind, comes
   from the KB article `week-on-track` and may differ per sport or method; a tap on a sport
-  shows only its sessions), the watch check and a group training you join from RunSynergy
+  shows only its sessions)), the watch check and a group training you join from RunSynergy
   (only when there is one; passing attendance to RunSynergy is not possible yet), then the
   days: in the grid today open (in another week the day in the address), the others closed
   (a wide screen shows seven open columns);
   in Week + Overview every day is an open block with its date on top and none folds, so the
-  week reads at a glance. On a phone the status is one
-  short line ("On schedule."), what needs you (the watch check, a waiting group training)
-  follows; plan against done, the figures behind the status and the icon key are one closed
-  row above the days (the week talk stays above it), on every width. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
-  RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
+  week reads at a glance. On every width, plan against done, its conclusion and the icon key
+  sit inside the week's text, one closed row above the days (the week talk and what needs you,
+  the watch check or a waiting group training, follow it). Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  RunSynergy, AI coach) and status as icons with an accessible name; a key workout of the
+  plan (a key session of its method) also shows a key icon, in the calendar, on Today and in
+  the session sheet. The week's text is
   the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
   paragraph of the week note), the targets per sport and the full note. Month + Overview has
@@ -512,7 +519,7 @@ Details: [SOURCES.md](SOURCES.md).
   **Today** (#424 phase b).
   **Plan against done is shown the same way in every calendar view**, and only when you open
   it: the bars described above (total first, then one row per sport) are a closed row on top.
-  In the week view that is the shown week; in the month (grid and Overview) it is the running
+  In the week view that is the week's text with its summary the hours done against the plan; in the month (grid and Overview) it is the running
   week, shown only when the month holds it, in a compact size with the same fill, tick,
   hatching and status icons, its summary the hours done against the plan, with its key line
   and a link to Plan → Progress. In Month + Overview every day is a closed tile whose summary
@@ -1518,8 +1525,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   30 days with its number of runs. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
-  the days it was skipped. A task that is planned and not built yet says what happens in its
-  place; a reply you write makes a new version of the daily advice, which reads it. Settings →
+  the days it was skipped. Settings →
   AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
@@ -1623,6 +1629,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   shows its session the same way, as do the workouts under Coming up on the start page; on
   the plan page a done workout links to its activity. The stored advice is never changed:
   the links are made when it is read.
+- **A reply gets its own answer** (#606): when you reply to a report on the Coach page, your
+  AI coach writes one short answer under your reply, in the same thread, and the page shows it
+  when it is there. It is one call without tools on the model you choose for the task
+  "Answer to your reply" (Settings → AI coach → Tasks → Daily advice; a light model is
+  recommended; without a model, or with the task off, a reply is read by the next update of
+  the advice only). The answer never changes your plan: your reply also makes a new version of
+  the advice, which carries out an "akkoord" or a change, and the advice check never holds that
+  back. A reply that has an answer can no longer be changed. Each answer counts toward the
+  monthly limit.
 - **One ongoing conversation per day** (#115): every run of your AI coach (07:00, an
   update, the evening, a check-in, pain) starts from the day so far: the earlier versions
   of the advice and your replies. A new version says what changed and why ("Changed

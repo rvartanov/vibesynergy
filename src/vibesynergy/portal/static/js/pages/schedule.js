@@ -31,7 +31,7 @@ import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, carriersOn, loadWeek, planItemId, progressLinkHtml, weekBarHtml } from "../week_view.js";
 import { planBarsHtml } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
-import { kindIcon } from "../calendar_icons.js";
+import { keyIcon, kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { sportIconHtml } from "../calendar_sport.js";
 
@@ -111,7 +111,7 @@ function bars(day, races, events = []) {
     if (carriers.has(p.session_id) && !(p.done || []).length) continue;
     const state = p.status === "done" || p.status === "changed" ? "done" : p.status === "missed" ? "missed" : "planned";
     const did = (p.done || [])[0];
-    out.push({ state, tentative: Boolean(p.tentative), sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
+    out.push({ state, key: Boolean(p.key), tentative: Boolean(p.tentative), sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
   }
   for (const d of day.done) out.push({ state: "done", sport: sportKey(d.sport), title: d.name || sportLabel(d.sport), seconds: d.moving_s, distance: d.distance_m });
   return out;
@@ -131,7 +131,7 @@ function itemHtml(b) {
   const mark = b.tentative ? " data-tentative" : "";
   const kind = b.kind ? ` data-kind="${esc(b.kind)}"` : "";
   const icon = b.kind === "other" ? NOTE_ICON : sportIconHtml(b.icon);
-  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
+  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}${keyIcon(b.key, 12)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
 }
 
 function cellHtml(day, { today, month, selected, races, events }) {
@@ -147,7 +147,7 @@ function cellHtml(day, { today, month, selected, races, events }) {
     planned ? t("{n} planned", { n: planned }) : "",
     items.some((b) => b.tentative) ? t(TENTATIVE) : "",
     items.some((b) => b.state === "race") ? t("race") : "",
-    ...items.map((b) => b.title),
+    ...items.map((b) => (b.key ? `${b.title} (${t("Key workout")})` : b.title)),
   ].filter(Boolean).join(", ");
   const cls = ["sched-cell", day.date === today ? "is-today" : "", outside ? "is-outside" : ""].filter(Boolean).join(" ");
   return `<button type="button" class="${cls}" data-day="${day.date}" aria-pressed="${day.date === selected}" aria-label="${esc(label)}" tabindex="${day.date === selected ? 0 : -1}"${day.date === today ? ' aria-current="date"' : ""}>
@@ -232,8 +232,9 @@ function plannedCard(p, open = "") {
   const title = open
     ? `<button class="linkish item-open" type="button" data-item-open="${esc(open)}" aria-label="${esc(t("Open {name}", { name: p.title || "" }))}"><b>${esc(p.title || "")}</b></button>`
     : `<b>${esc(p.title || "")}</b>`;
+  const mark = keyIcon(p.key);
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
-    <div>${title}${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}</div></li>`;
+    <div>${title}${mark ? ` ${mark}` : ""}${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}</div></li>`;
 }
 
 // What a day holds: its races and events, what was done and what is planned (with Move and
