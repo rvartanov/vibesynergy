@@ -108,6 +108,7 @@ The short "What changed" the portal shows after an update is in
 - Plan → Calendar · Week: plan against done is now part of the week's note instead of a separate block. The note's summary says the hours done against the plan; opened, it shows the conclusion line, the bars per sport and the icon key, with a link to every week in Plan → Progress (#617).
 - The week bars, the "is behind" sentence, the targets list and the filter now show the plan's core and stability sessions as their own row, "Core" (nl "Core en stabiliteit"), with its own icon instead of a second "Strength" row (#637).
 - Today, the dashboard and the planning page load faster (#594): the planning page reads the plan, its method and the on-track thresholds once instead of once per week, Today no longer works out the same five baselines twice, and the duplicate check on the load no longer compares every pair of activities. The numbers are the same.
+- `vibesynergy webhooks unsubscribe withings` (and subscribe) now removes every Withings notification of this install, also those that still point at an earlier public address, not only the current one (#619).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
