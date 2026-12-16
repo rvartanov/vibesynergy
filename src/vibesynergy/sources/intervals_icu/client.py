@@ -171,6 +171,7 @@ class IntervalsIcuClient:
         self._clock = clock
         self._last = 0.0
         self._last_write = 0.0
+        self._last_status = 0
         token = base64.b64encode(f"API_KEY:{key}".encode()).decode()
         self._secrets = (key, token)
         _install_redaction(self._secrets)
@@ -330,8 +331,10 @@ class IntervalsIcuClient:
     def upload_activity(
         self, data: bytes, data_type: str, *, external_id: str, name: str | None = None
     ) -> dict[str, Any]:
-        """Upload an original FIT, TCX or GPX file as a new activity. The reply names what
-        intervals.icu made (``activities``); an empty list means it made none."""
+        """Upload an original FIT, TCX or GPX file as a new activity. The reply names the
+        activities of the file (``activities``). intervals.icu de-dupes on a hash of the file:
+        it answers 201 when it made at least one new activity and 200 when the file was there
+        already, and then names the existing activity. ``created`` is True only for 201."""
         if data_type not in self.UPLOAD_TYPES:
             raise IntervalsIcuError(f"only {', '.join(self.UPLOAD_TYPES)} files can be uploaded")
         boundary = "vs" + uuid.uuid4().hex
@@ -357,7 +360,9 @@ class IntervalsIcuClient:
             raw_body=body,
             content_type=f"multipart/form-data; boundary={boundary}",
         )
-        return payload if isinstance(payload, dict) else {}
+        reply = dict(payload) if isinstance(payload, dict) else {}
+        reply["created"] = self._last_status == 201
+        return reply
 
     def delete_activity(self, activity_id: str) -> None:
         """Delete one activity by its intervals.icu id (only ever one VibeSynergy uploaded)."""
@@ -414,6 +419,7 @@ class IntervalsIcuClient:
             raise
         except Exception as exc:
             raise IntervalsIcuError(self._safe(str(exc))) from None
+        self._last_status = status
         text = (raw_body[:2000] if raw else raw_body).decode("utf-8", errors="replace")
         if status == 429:
             raise IntervalsIcuRateLimited(_retry_at(response_headers))

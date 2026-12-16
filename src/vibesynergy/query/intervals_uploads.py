@@ -218,10 +218,24 @@ def send_ride(
         )
         return SKIPPED
     reply = client.upload_activity(data, kind, external_id=f"vs-{sha[:16]}", name=ride["name"])
-    made = [a for a in reply.get("activities") or [] if isinstance(a, dict) and a.get("id")]
-    # Only an id intervals.icu names in the reply is ours to delete again; an upload it
-    # answers without one is kept as "not yet seen" and never sent twice.
-    found = str(made[0]["id"]) if made else None
+    named = [
+        str(a["id"]) for a in reply.get("activities") or [] if isinstance(a, dict) and a.get("id")
+    ]
+    if reply.get("created") is False:
+        # intervals.icu had this very file already (it de-dupes on the file's hash) and names
+        # the athlete's existing activity: nothing was made, so nothing is ours to delete.
+        LEDGER.save(engine, ride, now, SKIPPED, error=None, file_sha256=sha)
+        _audit(
+            engine,
+            ride,
+            "skipped",
+            {"reason": "on_intervals", "intervals_activity_id": named[0] if named else None},
+        )
+        return SKIPPED
+    # Only the one activity intervals.icu says it made from this upload is ours to delete
+    # again. A reply without an id, with several (a multisport file) or without the word that
+    # it was new is kept as "not yet seen": never sent twice, and never deleted by Undo.
+    found = named[0] if reply.get("created") is True and len(named) == 1 else None
     state = SENT if found is not None else UNVERIFIED
     LEDGER.save(engine, ride, now, state, error=None, file_sha256=sha, remote_id=found)
     _audit(

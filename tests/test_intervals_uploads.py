@@ -29,9 +29,10 @@ _ON = {iu.common.PREF: {"intervals": {"on": True, "since": SINCE.isoformat()}}}
 class FakeIcu:
     """intervals.icu's upload, activity list and delete."""
 
-    def __init__(self, existing=None, nameless=False) -> None:
+    def __init__(self, existing=None, nameless=False, reply=None) -> None:
         self.listed = list(existing or [])
         self.nameless = nameless
+        self.reply = reply
         self.uploads: list[tuple[bytes, str, str]] = []
         self.deleted: list[str] = []
 
@@ -40,7 +41,9 @@ class FakeIcu:
 
     def upload_activity(self, data, kind, *, external_id, name=None):
         self.uploads.append((data, kind, external_id))
-        return {"activities": [] if self.nameless else [{"id": "i555"}]}
+        if self.reply is not None:
+            return dict(self.reply)
+        return {"activities": [] if self.nameless else [{"id": "i555"}], "created": True}
 
     def delete_activity(self, ident):
         self.deleted.append(ident)
@@ -125,15 +128,17 @@ def _icu_archive(runtime, items) -> None:
 
 def test_the_client_uploads_a_multipart_file_and_deletes_by_id() -> None:
     seen: list[tuple] = []
+    statuses = [201, 200, 200]
 
     def exchange(method, url, params, headers, body):
         seen.append((method, url, dict(params), dict(headers), body))
-        return 200, {}, b'{"activities": [{"id": "i1"}]}' if method == "POST" else b""
+        return statuses.pop(0), {}, b'{"activities": [{"id": "i1"}]}' if method == "POST" else b""
 
     client = icu_client.IntervalsIcuClient(
         "key", "i1", exchange=exchange, interval=0, write_interval=0
     )
-    assert client.upload_activity(FIT, "fit", external_id="vs-1", name="Ride")["activities"]
+    made = client.upload_activity(FIT, "fit", external_id="vs-1", name="Ride")
+    assert made["activities"] and made["created"] is True  # 201: intervals.icu made it
     method, url, params, headers, body = seen[0]
     assert (method, url.endswith("/athlete/i1/activities")) == ("POST", True)
     assert params == {"external_id": "vs-1", "name": "Ride"}
@@ -141,6 +146,8 @@ def test_the_client_uploads_a_multipart_file_and_deletes_by_id() -> None:
     assert FIT in body and b'filename="vs-1.fit"' in body
     client.delete_activity("i9")
     assert seen[1][0] == "DELETE" and seen[1][1].endswith("/activity/i9")
+    # 200: the file was there already (de-duped), the id named is not a new activity.
+    assert client.upload_activity(FIT, "fit", external_id="vs-1")["created"] is False
     with pytest.raises(icu_client.IntervalsIcuError):
         client.upload_activity(b"x", "exe", external_id="vs-2")
 
@@ -255,6 +262,41 @@ def test_an_answer_without_an_id_is_kept_and_cannot_be_undone(runtime, monkeypat
     _wire(runtime, monkeypatch, api)
     _garmin(runtime)
     assert iu.run(runtime)["unverified"] == 1
+    assert iu.run(runtime)["unverified"] == 0 and len(api.uploads) == 1
+    assert iu.remove(runtime.engine, "garmin:9001", lambda: api) is False
+    assert api.deleted == []
+
+
+def test_a_file_intervals_had_already_is_not_ours_to_delete(runtime, monkeypatch) -> None:
+    """intervals.icu de-dupes on the file's hash and then names the athlete's own activity
+    (HTTP 200, not 201): it is not recorded as uploaded and Undo never deletes it."""
+    api = FakeIcu(reply={"activities": [{"id": "i777"}], "created": False})
+    _wire(runtime, monkeypatch, api)
+    _garmin(runtime)
+    assert iu.run(runtime)["skipped"] == 1
+    row = _ledger(runtime)["garmin:9001"]
+    assert row["state"] == "skipped" and row["remote_id"] is None
+    assert iu.run(runtime)["skipped"] == 0 and len(api.uploads) == 1
+    assert iu.remove(runtime.engine, "garmin:9001", lambda: api) is False
+    assert api.deleted == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"activities": [{"id": "i1"}, {"id": "i2"}], "created": True},  # a multisport file
+        {"activities": [{"id": "i1"}]},  # a reply that does not say it was new
+        {"id": "i1", "created": True},  # another shape
+    ],
+)
+def test_an_unclear_answer_is_never_undoable_and_never_sent_twice(
+    runtime, monkeypatch, reply
+) -> None:
+    api = FakeIcu(reply=reply)
+    _wire(runtime, monkeypatch, api)
+    _garmin(runtime)
+    assert iu.run(runtime)["unverified"] == 1
+    assert _ledger(runtime)["garmin:9001"]["remote_id"] is None
     assert iu.run(runtime)["unverified"] == 0 and len(api.uploads) == 1
     assert iu.remove(runtime.engine, "garmin:9001", lambda: api) is False
     assert api.deleted == []
