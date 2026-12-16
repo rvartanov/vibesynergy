@@ -183,6 +183,12 @@ Details: [SOURCES.md](SOURCES.md).
   Settings). On a laptop the homes sit in the header, with search and the gear next to More.
 - **Tabs** are one row under the header (sideways scrolling on a phone), and each home opens
   on the tab you were last on (on that device).
+- **Refresh and Compact** (#618): two small icon buttons (each with an accessible name and a
+  tooltip) on the left under the header. Refresh draws the page again. Compact, shown only on a
+  screen with collapsible parts, switches between Compact (one part open at a time, the default)
+  and All open; it is remembered per screen on each device (`localStorage`). The More menu
+  shows its sections collapsed, one open at a time; it opens on the section of the page you
+  are on.
 - **Coming back keeps your place** (#340): back from another app, the page keeps the
   sections you had open and where you scrolled, through the automatic refresh of a data
   page and also when the phone threw the page away and loads it anew (kept per tab in

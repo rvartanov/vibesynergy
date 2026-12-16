@@ -5465,5 +5465,8 @@
  "e.g. Slept badly, legs heavy after the long run": "bijv. Slecht geslapen, zware benen na de lange duurloop",
  "Add a tag": "Een label toevoegen",
  "No notes or check-ins in this period yet.": "Nog geen notities of check-ins in deze periode.",
- "Today → Diary starts with one box: say what happened, and your AI coach fills in the tags on a card to check and save, with Undo for the tags. The page shows your notes and check-ins; the workouts are behind \"Show workouts\", and searching is under More → Search.": "Vandaag → Dagboek begint met één vak: zeg wat er gebeurd is en je AI-coach vult de labels in op een kaart die je controleert en bewaart, met Ongedaan maken voor de labels. De pagina toont je notities en check-ins; de trainingen staan achter ‘Toon trainingen’ en zoeken kan onder Meer → Zoeken."
+ "Today → Diary starts with one box: say what happened, and your AI coach fills in the tags on a card to check and save, with Undo for the tags. The page shows your notes and check-ins; the workouts are behind \"Show workouts\", and searching is under More → Search.": "Vandaag → Dagboek begint met één vak: zeg wat er gebeurd is en je AI-coach vult de labels in op een kaart die je controleert en bewaart, met Ongedaan maken voor de labels. De pagina toont je notities en check-ins; de trainingen staan achter ‘Toon trainingen’ en zoeken kan onder Meer → Zoeken.",
+ "Compact": "Compact",
+ "Compact: one part open. Show all parts open": "Compact: één onderdeel open. Alles open tonen",
+ "All parts open. Show compact": "Alle onderdelen open. Compact tonen"
 }

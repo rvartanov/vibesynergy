@@ -84,6 +84,9 @@ def _seed(rt) -> str:
 
 
 def _clean(page, width: int) -> None:
+    # The sticky header covers whatever is scrolled under it, such as the Refresh and Compact
+    # buttons (#618); axe measures a covered target by its visible part. Check from the top.
+    page.evaluate("window.scrollTo(0, 0)")
     violations = run_axe(page)
     assert not violations, json.dumps(violations, indent=2)
     wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")

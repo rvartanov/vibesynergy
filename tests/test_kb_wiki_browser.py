@@ -219,6 +219,7 @@ def test_more_menu_group(runtime) -> None:
         page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
         page.locator(".more-toggle").click()
         group = page.locator("#more-menu .more-group", has_text="Kennisbank")
+        group.locator("summary").click()
         assert group.locator("a").all_inner_texts() == [
             "Methodes",
             "Trainingen",
@@ -233,6 +234,9 @@ def test_more_menu_group(runtime) -> None:
         assert (
             page.locator("#more-menu a[data-more=kb-rules]").get_attribute("aria-current") == "page"
         )
+        # The menu opens on the section of the page you are on; the other one stays closed.
+        open_groups = page.locator("#more-menu details.more-group[open] > summary")
+        assert open_groups.all_inner_texts() == ["Kennisbank"]
         browser.close()
 
 

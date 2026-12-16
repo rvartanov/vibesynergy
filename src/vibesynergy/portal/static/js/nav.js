@@ -358,8 +358,8 @@ export function drawMore(list) {
   list.innerHTML = [
     allowed ? "" : link("search", t("Search"), ' data-more="search"'),
     ...groups.map(
-      (group) => `<li class="more-group"><span class="more-heading" id="more-${group.id}">${esc(group.label)}</span>
-          <ul aria-labelledby="more-${group.id}">${group.tabs.map((x) => link(x.href, x.label, ` data-more="${x.id}"`)).join("")}</ul></li>`,
+      (group) => `<li><details class="more-group" name="more-menu"><summary class="more-heading" id="more-${group.id}">${esc(group.label)}</summary>
+          <ul aria-labelledby="more-${group.id}">${group.tabs.map((x) => link(x.href, x.label, ` data-more="${x.id}"`)).join("")}</ul></details></li>`,
     ),
     allowed ? "" : link("settings", t("Settings"), ' data-more="settings"'),
   ].join("");
