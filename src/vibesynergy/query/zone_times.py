@@ -131,7 +131,7 @@ def for_window(
 
     if kind not in KINDS:
         raise ValueError("kind must be hr, power or pace")
-    timeline = training.ThresholdTimeline(engine, athlete)
+    timeline = training.threshold_timeline(engine, athlete)
     history = garmin_hr_history(engine) if kind == "hr" else None
     t = activity_unified
     with engine.connect() as conn:
