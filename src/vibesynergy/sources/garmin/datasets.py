@@ -37,7 +37,9 @@ class GarminDataset:
     call: Callable[..., Any] | None = None
 
 
-def _daily(name: str, description: str, call, *, enabled: bool = True) -> GarminDataset:
+def _daily(
+    name: str, description: str, call, *, enabled: bool = True, min_age_minutes: int = 0
+) -> GarminDataset:
     spec = DatasetSpec(
         name,
         DAILY,
@@ -45,6 +47,7 @@ def _daily(name: str, description: str, call, *, enabled: bool = True) -> Garmin
         initial_days=7,
         refetch_days=REFETCH_DAYS,
         default_enabled=enabled,
+        min_age_minutes=min_age_minutes,
     )
     return GarminDataset(spec, call)
 
@@ -348,7 +351,13 @@ DATASETS: list[GarminDataset] = [
         lambda api, d: api.get_lifestyle_logging_data(d),
     ),
     _daily("hydration", "Hydration", lambda api, d: api.get_hydration_data(d)),
-    _daily("naps", "Naps recorded or entered for the day", lambda api, d: api.get_naps(d)),
+    # A nap is rarely revised: a plain sync asks once an hour, not every run (rate limits).
+    _daily(
+        "naps",
+        "Naps recorded or entered for the day",
+        lambda api, d: api.get_naps(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     # Training.
     _daily(
         "training_readiness",

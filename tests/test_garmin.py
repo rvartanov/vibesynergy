@@ -827,6 +827,7 @@ def test_fitness_model_snapshots_are_archived_daily_without_mapping(garmin) -> N
         assert hasattr(Garmin, method)
         spec = BY_NAME[dataset].spec
         assert spec.default_enabled and spec.keep_history and spec.min_age_minutes == 24 * 60
+    assert BY_NAME["naps"].spec.min_age_minutes == 60  # a plain sync: once an hour
     assert not set(_FITNESS_SNAPSHOTS) & set(rt.registry.get("garmin").mappers())
     results = rt.sync.sync("garmin", list(_FITNESS_SNAPSHOTS), Window(DAY, DAY))
     assert {r.dataset: r.error for r in results if r.error} == {}
