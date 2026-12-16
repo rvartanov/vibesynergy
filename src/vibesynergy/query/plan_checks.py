@@ -47,6 +47,12 @@ NOT_FOR_STORED: dict[str, str] = {
     "revise.idempotent": "about applying a builder draft, not about a stored plan",
     "revise.local": "about applying a builder draft, not about a stored plan",
     "revise.revert_exact": "about applying a builder draft, not about a stored plan",
+    "revise.checks_run": "about applying a builder draft, not about a stored plan",
+    "replan.runs": "about applying a builder draft, not about a stored plan",
+    "replan.preview_dry": "about applying a builder draft, not about a stored plan",
+    "replan.from_day": "about applying a builder draft, not about a stored plan",
+    "replan.idempotent": "about applying a builder draft, not about a stored plan",
+    "replan.revert_exact": "about applying a builder draft, not about a stored plan",
     "block.sized": "a stored session does not keep that it belongs to a race block",
 }
 

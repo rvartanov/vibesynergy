@@ -53,6 +53,7 @@ from vibesynergy.portal.settings_api import build_settings_router
 from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
 from vibesynergy.portal.tiles import TileError
+from vibesynergy.query import request_memo
 from vibesynergy.runtime import Runtime
 
 log = logging.getLogger(__name__)
@@ -108,6 +109,70 @@ def content_security_policy(tile_origins: list[str]) -> str:
             "form-action 'self'",
         ]
     )
+
+
+class RequestMemo:
+    """Opens a per-request memo for every read (GET) request (#594): values that are asked
+    for many times while one page is built (the sick days, the threshold timeline) are
+    worked out once. A write never gets one, so nothing it changes is read stale."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "GET":
+            await self.app(scope, receive, send)
+            return
+        with request_memo.scope():
+            await self.app(scope, receive, send)
+
+
+# What the first visit after a start asks for. The first call of each pays for importing
+# modules and compiling statements (about 200 ms for the dashboard), so it is made here.
+WARM_UP_PATHS = ("/api/dashboard", "/api/today", "/api/day", "/api/planning")
+
+
+async def _get(app: ASGIApp, path: str) -> None:
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "headers": [(b"host", b"localhost")],
+        "server": ("localhost", 80),
+        "client": ("127.0.0.1", 0),
+        "root_path": "",
+    }
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(_message: Message) -> None:
+        return None
+
+    await app(scope, receive, send)
+
+
+def warm_up(app: ASGIApp) -> None:
+    """Ask the pages' first calls once, in process and without a login (the answer is
+    dropped), so the first real visit is as fast as the second. Never fails the start."""
+    import asyncio
+
+    async def run() -> None:
+        for path in WARM_UP_PATHS:
+            try:
+                await _get(app, path)
+            except Exception:
+                log.debug("warm-up of %s failed", path, exc_info=True)
+
+    try:
+        asyncio.run(run())
+    except Exception:
+        log.debug("warm-up failed", exc_info=True)
 
 
 class PortalGuard:
@@ -314,11 +379,15 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
             return HTMLResponse(html, headers={"cache-control": "no-cache"})
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
-    inner: ASGIApp = app
+    inner: ASGIApp = RequestMemo(app)
     if not share_mode:
         from vibesynergy.portal.auth_gate import AuthGate
 
-        inner = AuthGate(app, rt)
+        # The warm-up calls the app behind the login gate, in process only: bound here by
+        # value, because ``inner`` is the gate itself one line further.
+        behind_login = inner
+        rt.portal_warm_up = lambda: warm_up(behind_login)
+        inner = AuthGate(inner, rt)
     guarded = PortalGuard(
         inner,
         allowed_hosts(settings),

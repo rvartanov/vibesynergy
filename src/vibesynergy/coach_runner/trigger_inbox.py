@@ -212,11 +212,7 @@ def _chat(rt, cfg, now: datetime) -> list[dict[str, Any]]:
                         day,
                         due_at=now.isoformat(),
                         key=key,
-                        context={
-                            "session_id": message["session_id"],
-                            "message_id": message["id"],
-                            "seq": message["seq"],
-                        },
+                        context=chat_q.due_context(message),
                     )
                 )
     if (cfg.tasks.get(SUMMARY_TASK) or {}).get("on") is not False:

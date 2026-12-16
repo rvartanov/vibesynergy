@@ -22,7 +22,7 @@ from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.i18n import ENGLISH, Translator
-from vibesynergy.query import injury_method
+from vibesynergy.query import injury_method, request_memo
 from vibesynergy.store.schema import (
     activity,
     activity_link,
@@ -149,6 +149,7 @@ def add_note(
     source_ref: str | None = None,
 ) -> dict[str, Any]:
     """Add a note, or update it when ``source``/``source_ref`` already exists (imports)."""
+    request_memo.forget()  # the tagged days of this request are about to change
     text = _text(text)
     end = end or start
     if end < start:
@@ -189,6 +190,7 @@ def edit_note(
     start: date | None = None,
     end: date | None = None,
 ) -> dict[str, Any]:
+    request_memo.forget()
     current = get_note(engine, note_id)
     values: dict[str, Any] = {"updated_at": utc_now()}
     if text is not None:
@@ -206,6 +208,7 @@ def edit_note(
 
 
 def delete_note(engine: Engine, note_id: str) -> None:
+    request_memo.forget()
     get_note(engine, note_id)
     with engine.begin() as conn:
         conn.execute(delete(note).where(note.c.id == note_id))
@@ -334,16 +337,38 @@ def notes_for_activity(engine: Engine, activity_id: str) -> list[dict[str, Any]]
 def tagged_days(engine: Engine, window: Window, tags: list[str]) -> set[date]:
     """Every date in the window covered by a note with one of these tags (e.g. sick days,
     to leave out of baselines or to explain an anomaly)."""
-    wanted = {t.lower() for t in tags}
+    wanted = frozenset(t.lower() for t in tags)
+    if request_memo.active():
+        # One read of the tagged notes per request; each window is cut from those spans.
+        spans = request_memo.once(
+            ("journal.tag_spans", id(engine), wanted), lambda: _tag_spans(engine, wanted)
+        )
+    else:
+        spans = _tag_spans(engine, wanted, window)
     days: set[date] = set()
-    for n in notes(engine, window):
-        if wanted & set(n["tags"]):
-            d = max(date.fromisoformat(n["start_date"]), window.start)
-            last = min(date.fromisoformat(n["end_date"]), window.end)
-            while d <= last:
-                days.add(d)
-                d += timedelta(days=1)
+    for start, end in spans:
+        d = max(start, window.start)
+        last = min(end, window.end)
+        while d <= last:
+            days.add(d)
+            d += timedelta(days=1)
     return days
+
+
+def _tag_spans(
+    engine: Engine, wanted: frozenset[str], window: Window | None = None
+) -> list[tuple[date, date]]:
+    """First and last day of every note with one of the tags (those overlapping ``window``,
+    or all of them without one)."""
+    query = select(note.c.start_date, note.c.end_date, note.c.tags)
+    if window is not None:
+        query = query.where(note.c.start_date <= window.end, note.c.end_date >= window.start)
+    with engine.connect() as conn:
+        return [
+            (start, end)
+            for start, end, tags in conn.execute(query.order_by(note.c.start_date))
+            if wanted & set(tags or [])
+        ]
 
 
 # Check-in -------------------------------------------------------------------------------
@@ -1010,6 +1035,7 @@ def entry_undo(engine: Engine, injury_id: str, when: date) -> dict[str, Any]:
     """Take one log entry back (#461): the day's entry goes. A complaint that has no other
     entry and was started that day is taken back with it. Returns what is left:
     ``{"removed": "entry"|"complaint"}``."""
+    request_memo.forget()
     with engine.begin() as conn:
         row = conn.execute(select(injury).where(injury.c.id == injury_id)).mappings().first()
         if row is None:

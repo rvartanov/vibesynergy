@@ -88,10 +88,11 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Garmin Connect**: activities with streams and laps, the steps of a structured workout
   and the rounds of a HIIT class, daily health (sleep, HRV, resting heart rate, stress, Body
-  Battery, readiness with its morning factors, steps, intraday heart rate), Garmin's own
+  Battery, naps, readiness with its morning factors, steps, intraday heart rate), Garmin's own
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
-  and thresholds, the training calendar, gear. History from the API or from a Garmin
+  and thresholds, the training calendar, gear. Running economy, cycling ability and the
+  stamina curve are archived daily. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
@@ -393,6 +394,13 @@ Details: [SOURCES.md](SOURCES.md).
   original unless the app is told otherwise. Each connection may add 1 GB per day
   (configurable) and have 10 uploads open at once. Every step is in the
   audit log.
+- **Changing and hiding photos and videos from AI apps, and who may** (#624): an app with
+  `media.write` can change a caption or who sees an item and show a hidden one again; hiding
+  one is a separate permission, `media.delete`. Nothing is erased: hiding keeps the file and
+  its history, leaves Strava and Garmin alone and can be undone. Settings → Sharing → Photos
+  and videos shows, per app and token, three switches (Look, Add and edit, Hide), with
+  "Details" listing what that connection did with your photos and videos and when its rights
+  changed. Taking a right away works at once; giving one asks your password.
 - **RPE and Feel**: from Garmin, or your own entry, which is always possible and wins. They
   are chips you tap (1-10 and Strong to Weak), not selects. When neither you nor the watch gave
   a value, a chip is suggested from the time in each heart-rate zone, the length of the session
@@ -1589,7 +1597,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   your own agent, the chat accepts your messages even with the AI coach off, records each
   one as a `coach.due` for task `chat` (ids only) and says "Your own AI agent answers here."
   instead of asking you to set up the AI coach; your agent answers with
-  `vibesynergy_chat_reply`. Extra conversations and the plan-in-the-chat forms stay with the
+  `vibesynergy_chat_reply`; the small forms of the chat functions (today's advice, change a session, activity, week, threshold, diary, race) are stored with the message and read by the agent with `vibesynergy_chat_function`. Extra conversations and the plan-in-the-chat form stay with the
   AI coach in VibeSynergy. The plan revision (task `replan`) has the same choice: with your
   own agent the AI coach queues no revision and the changes wait as `coach.due` for the
   agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
@@ -1792,10 +1800,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 154 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 158 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`, `media.write`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`, `media.delete`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside

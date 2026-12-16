@@ -530,12 +530,20 @@ def start_turn(
 
 
 def start_message(
-    engine: Engine, session_id: int, text: Any, page: Any = None, *, author: str = "user"
+    engine: Engine,
+    session_id: int,
+    text: Any,
+    page: Any = None,
+    *,
+    author: str = "user",
+    form: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Store the athlete's message alone, for a conversation the athlete's own AI agent
     answers (#643: ``vibesynergy_chat_reply``): no answer is made ready, so the message reads
     as one that is not answered yet (``unanswered``). Refused with ``Busy`` while an answer in
-    this session still runs."""
+    this session still runs. ``form``: the function's checked preset choices (``{"function",
+    "answers", "words"}``) the message was sent with; the agent reads them with the message
+    (``vibesynergy_chat_function``)."""
     value = clean_text(text)
     where = clean_page(page)
     now = utc_now()
@@ -558,6 +566,7 @@ def start_message(
                 text=value,
                 status=DONE,
                 page=where,
+                form=form,
                 created_at=now,
                 updated_at=now,
             )
@@ -765,6 +774,21 @@ NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn; a restar
 def reply_key(message_id: int) -> str:
     """The idempotency key of the answer to the athlete's message ``message_id``."""
     return f"chat-{int(message_id)}"
+
+
+def due_context(message: Any) -> dict[str, Any]:
+    """The ids a ``coach.due`` for task ``chat`` carries (never the athlete's words): the
+    session, the message and, when it was sent with a function's form (#382), that function's
+    id, so the agent reads its brief with ``vibesynergy_chat_function``."""
+    out: dict[str, Any] = {
+        "session_id": message["session_id"],
+        "message_id": message["id"],
+        "seq": message["seq"],
+    }
+    form = message.get("form") if hasattr(message, "get") else message["form"]
+    if isinstance(form, dict) and form.get("function"):
+        out["function"] = str(form["function"])
+    return out
 
 
 def summary_key(session_id: int, through: int) -> str:

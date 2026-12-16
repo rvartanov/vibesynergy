@@ -1,6 +1,7 @@
-"""MCP tools: photos and videos of an activity, read-only (#624, media PR 1).
+"""MCP tools: photos and videos of an activity (#624).
 
-Behind the ``media.read`` scope, which no token has unless its owner added it. Bytes never
+Behind the ``media.read``, ``media.write`` and ``media.delete`` scopes, which no token has
+unless its owner added them (Settings, Sharing). Bytes never
 pass through MCP: ``vibesynergy_media_download_link`` returns a one-time address on the
 public host (``query.media_access``).
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from vibesynergy.mcp.identity import current_connection
-from vibesynergy.mcp.server import READ, WRITE, ToolKit
+from vibesynergy.mcp.server import DESTRUCTIVE, READ, WRITE, ToolKit
 from vibesynergy.query import media_access, media_upload
 
 
@@ -125,3 +126,39 @@ def register(kit: ToolKit) -> None:
                 author=conn.author,
             )
         )
+
+    @tool(WRITE, "media.write")
+    def vibesynergy_media_update(
+        media_id: str, caption: str | None = None, visibility: str | None = None
+    ) -> dict[str, Any]:
+        """Change the caption and/or visibility of one photo or video, then read it back.
+        caption: new text (an empty string clears it; omit to leave it). visibility: private
+        (only the athlete and apps with media.read), share (may appear on share links) or
+        public_candidate (may be offered for publishing later; nothing is published by this).
+        The old values are kept in the item's history, so the athlete can undo the change in
+        the portal. state is updated or unchanged. media_id: from vibesynergy_media_list."""
+        return envelope(
+            media_access.update(
+                engine,
+                media_id,
+                caption=caption,
+                visibility=visibility,
+                author=current_connection().author,
+            )
+        )
+
+    @tool(WRITE, "media.write")
+    def vibesynergy_media_restore(media_id: str) -> dict[str, Any]:
+        """Show a hidden photo or video again (one that vibesynergy_media_delete or the portal
+        hid). Needs its id from an earlier list or from the athlete. state is restored or
+        already_visible. A full activity (60 items) refuses."""
+        return envelope(media_access.restore(engine, media_id, author=current_connection().author))
+
+    @tool(DESTRUCTIVE, "media.delete")
+    def vibesynergy_media_delete(media_id: str) -> dict[str, Any]:
+        """Hide one photo or video in VibeSynergy. Nothing is erased: the file and its history
+        stay, the copy on Strava or Garmin is not touched, and the athlete (or an app with
+        media.write, via vibesynergy_media_restore) can show it again. Call it only for the
+        one item the athlete asked to remove; nothing else hides media as a side effect.
+        state is hidden or already_hidden."""
+        return envelope(media_access.hide(engine, media_id, author=current_connection().author))
