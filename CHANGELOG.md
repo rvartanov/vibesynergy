@@ -138,6 +138,7 @@ The short "What changed" the portal shows after an update is in
 - AI coach: the knowledge base, the insight prompt, the MCP tools and the docs no longer say a workout must be public on Strava for its AI insight; publishing from VibeSynergy and the evening routine write it, public or private. `vibesynergy_activity_insights` drops `strava_public` (#671).
 - Publishing: a workout without Garmin figures (a MyWhoosh ride uploaded to Garmin Connect, or another source) is published with Strava's figures, or else its own time, distance, heart rate and power, instead of "no Garmin figures to publish yet" (#672).
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
+- Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

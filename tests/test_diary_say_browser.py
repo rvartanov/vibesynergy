@@ -1,6 +1,6 @@
 # ruff: noqa: F811
 """Today → Diary (#463) at phone width (390 px): the say-it box first (the same component and
-card as Today), notes and check-ins only with the workouts behind a toggle, no search of its
+card as Today), the feed of each day (workouts, notes and check-ins), no search of its
 own (it is More → Search), AI-filled tags with Undo, and the plain fields with no AI coach, or
 when it fails. Axe clean, by keyboard. The fixed day makes it weekday-independent. Synthetic."""
 
@@ -120,19 +120,14 @@ def test_the_say_box_comes_first_and_the_old_form_and_search_are_gone(diary_page
     assert run_axe(page) == []
 
 
-def test_workouts_are_behind_a_toggle(diary_page):
+def test_the_days_are_a_feed_with_the_workouts(diary_page):
+    """Everything that happened on a day: workouts, notes and check-ins, no toggle."""
     page = diary_page
     days = page.locator(DAYS)
     assert "Synthetic older note." in days.inner_text()
     assert "Synthetic check-in" in days.inner_text()
-    assert "Synthetic easy run" not in days.inner_text()
-    toggle = page.get_by_role("button", name="Show workouts")
-    assert toggle.get_attribute("aria-pressed") == "false"
-    toggle.click()
-    assert toggle.get_attribute("aria-pressed") == "true"
     assert "Synthetic easy run" in days.inner_text()
-    toggle.click()
-    assert "Synthetic easy run" not in days.inner_text()
+    assert page.get_by_role("button", name="Show workouts").count() == 0
     layout_settled(page, 390)
     assert run_axe(page) == []
 
