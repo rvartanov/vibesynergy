@@ -2,11 +2,11 @@
 
 The built-in coach decides in several places that a task is due (``schedule.fixed_runs`` for
 the scheduled reports, ``triggers.check`` for new data, ``reply_answer`` for a reply,
-``schedule.tests_done`` for a test, the ``activity.published`` event for an insight, and for
-the chat ``query.chat.unanswered`` and ``summaries_due``, and ``replan.inbox_item`` for the
-replan). ``items``
-asks the same rules, but reads only the settings and the data, never the API key or the
-budget, so an AI agent over MCP that does not use the API coach gets the same triggers.
+``schedule.tests_done`` for a test, the ``activity.published`` (or ready) event for an
+insight, ``insight_rewrite`` for its rewrite after a text change, for the chat
+``query.chat.unanswered`` and ``summaries_due``, and ``replan.inbox_item`` for the replan).
+``items`` asks the same rules, but reads only the settings and the data, never the API key or
+the budget, so an AI agent over MCP that does not use the API coach gets the same triggers.
 ``query.agent_events.emit_due`` records them as ``coach.due`` events, once per idempotency
 key; the agent polls ``vibesynergy_events(types=["coach.due"])``.
 
@@ -39,6 +39,7 @@ REASON_REPLY = "reply"
 REASON_TEST = "test_done"
 REASON_PUBLISHED = "activity_published"
 REASON_READY = "activity_ready"  # the insight timing is "Right away"
+REASON_TEXT = "text_changed"  # the insight is written again after a change of the texts
 REASON_CHAT = "chat_unanswered"
 REASON_REPLAN = "plan_inputs_changed"
 REASON_SUMMARY = "chat_summary"
@@ -171,11 +172,55 @@ def items(rt, now: datetime | None = None) -> list[dict[str, Any]]:
         log.exception("coach inbox: the replan could not be read")
 
     try:
+        out.extend(_rewrites(rt, cfg, now))
+    except Exception:
+        log.exception("coach inbox: the insight rewrites could not be read")
+
+    try:
         out.extend(_chat(rt, cfg, now))
     except Exception:
         log.exception("coach inbox: the chat could not be read")
 
     return [i for i in out if not _entry_exists(rt, i["idempotency_key"])]
+
+
+def _rewrites(rt, cfg, now: datetime) -> list[dict[str, Any]]:
+    """The insight rewrite after a change of the workout's texts or the athlete's correction
+    (``insight_rewrite``): task ``insight``, reason ``text_changed``, once per text version
+    (the key is the redo key of the rewrite's run key, ``text-<group>-<version>``). The
+    athlete's own action, so the insight timing setting does not delay it (as for the
+    built-in path, ``schedule.due_runs``); the same rules hold: after the quiet minutes, not
+    while an insight for the workout is on its way, within the per-day limit."""
+    from vibesynergy.coach_runner import insight_rewrite
+
+    if (cfg.tasks.get("insight") or {}).get("on") is False or insight_rewrite.per_day(rt) <= 0:
+        return []
+    out: list[dict[str, Any]] = []
+    for found in insight_rewrite.check(rt, now):
+        if found["seen"] or found["busy"] or found["limit"] or found["ready_at"] > now:
+            continue
+        queued = insight_rewrite._item(rt, found)
+        if queued is None:
+            continue
+        group = found["group"]
+        out.append(
+            _item(
+                "insight",
+                REASON_TEXT,
+                found["run_key"],
+                queued["for_date"],
+                due_at=now.isoformat(),
+                key=runner.insight_key(group, found["run_key"], redo=True),
+                context={
+                    "activity_id": group,
+                    "redo": True,
+                    "replaces": found["replaces"],
+                    "changed": found["fields"],
+                    "trigger": found["trigger"],
+                },
+            )
+        )
+    return out
 
 
 def _chat_run_exists(rt, key: str) -> bool:
