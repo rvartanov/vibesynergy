@@ -163,6 +163,9 @@ def _uv() -> str | None:
     return None
 
 
+RESTORE_LOCK_TIMEOUT = 60  # seconds a restore waits for the write lock
+
+
 def backup_database(db_path: Path, folder: Path, prefix: str = "before-update") -> Path:
     """An online copy of the database (safe while the service writes), and only the newest
     few of these kept."""
@@ -197,15 +200,40 @@ def schema_fingerprint(db_path: Path) -> str:
     return hashlib.sha256(repr((rows, revision)).encode()).hexdigest()
 
 
-def restore_database(backup: Path, db_path: Path) -> None:
+def restore_database(backup: Path, db_path: Path, guard: Callable[[], None] | None = None) -> None:
     """Put a backup back in place of the database, safely while the service has it open:
-    SQLite's own backup replaces the content in one transaction."""
+    SQLite's own backup replaces the content in one transaction.
+
+    ``guard`` runs once the restore holds the database's write lock and before anything is
+    replaced; when it raises, nothing is put back. From that moment no other connection or
+    process can commit a write until the restore is done, so what the guard saw is what the
+    restore replaces. (The backup is copied a page at a time: after the first page SQLite
+    keeps the destination's write lock until the last page is in.) The guard must not open
+    the database file itself: closing such a handle drops this process's locks on the file.
+
+    Raises ``sqlite3.OperationalError`` when the lock cannot be had within
+    ``RESTORE_LOCK_TIMEOUT``."""
     source = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
     try:
-        dest = sqlite3.connect(db_path, timeout=60)
+        if guard is not None and source.execute("pragma page_count").fetchone()[0] < 2:
+            # One page is copied and committed in the same step: the guard would come too late.
+            raise sqlite3.OperationalError("the backup holds no tables")
+        dest = sqlite3.connect(db_path, timeout=RESTORE_LOCK_TIMEOUT)
         try:
+            checked = False
+
+            def progress(status: int, remaining: int, total: int) -> None:
+                nonlocal checked
+                if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    # The write lock was not had within the time-out; the backup call would
+                    # otherwise retry for ever.
+                    raise sqlite3.OperationalError("database is locked")
+                if guard is not None and not checked and status == sqlite3.SQLITE_OK:
+                    checked = True  # the first page is in: the lock is held, nothing committed
+                    guard()
+
             with dest:
-                source.backup(dest)
+                source.backup(dest, pages=1 if guard is not None else -1, progress=progress)
         finally:
             dest.close()
     finally:
@@ -213,16 +241,41 @@ def restore_database(backup: Path, db_path: Path) -> None:
 
 
 class RestoreRefused(RuntimeError):
-    """The database was written to after the backup: putting the backup back would lose that."""
+    """The database was written to after the backup, or that cannot be ruled out: putting the
+    backup back could lose a write."""
 
-    def __init__(self, tables: list[str]) -> None:
+    def __init__(self, tables: list[str], reason: str | None = None) -> None:
         self.tables = tables
-        super().__init__(
-            "The database changed after the backup was made (in: "
+        self.reason = reason or (
+            "the database changed after the backup was made (in: "
             + ", ".join(tables)
-            + "), so the backup is not put back: that would lose those changes. The migration"
-            " stopped halfway; restore the backup by hand once nothing writes any more."
+            + "), and putting it back would lose those changes"
         )
+        super().__init__(
+            f"The backup is not put back: {self.reason}. The migration stopped halfway;"
+            " restore the backup by hand once nothing writes any more."
+        )
+
+
+_READ_HEADER = "import sys; sys.stdout.buffer.write(open(sys.argv[1], 'rb').read(28))"
+
+
+def _change_counter(db_path: Path) -> bytes:
+    """The file change counter in the database header: every commit in a rollback journal
+    mode raises it, and it can be read while SQLite keeps readers out.
+
+    Read by another process, never by this one: closing a handle on the database file drops
+    every lock this process holds on it (the restore's own included), after which another
+    process could write in the middle of the restore."""
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", _READ_HEADER, str(db_path)],
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    if out.returncode != 0 or len(out.stdout) != 28:
+        raise OSError("the database header could not be read")
+    return out.stdout[24:28]
 
 
 def _quote(name: str) -> str:
@@ -242,29 +295,40 @@ def _tables(conn: sqlite3.Connection) -> dict[str, str]:
     }
 
 
-def _content(conn: sqlite3.Connection, table: str) -> str:
+def _columns(conn: sqlite3.Connection, table: str) -> list[str]:
+    return [row[1] for row in conn.execute(f"pragma table_info({_quote(table)})")]
+
+
+def _content(conn: sqlite3.Connection, table: str, columns: list[str]) -> str:
     digest = hashlib.sha256()
+    cols = ", ".join(_quote(c) for c in columns)
     try:
-        rows = conn.execute(f"select * from {_quote(table)} order by rowid")
+        rows = conn.execute(f"select {cols} from {_quote(table)} order by rowid")
     except sqlite3.OperationalError:  # WITHOUT ROWID: a scan goes in key order
-        rows = conn.execute(f"select * from {_quote(table)}")
+        rows = conn.execute(f"select {cols} from {_quote(table)}")
     for row in rows:
         digest.update(repr(row).encode())
     return digest.hexdigest()
 
 
 def changed_since_backup(backup: Path, live: sqlite3.Connection) -> list[str]:
-    """Tables with the same structure in the backup and the live database whose rows differ:
-    writes made after the backup. Tables the migration created, dropped or altered are not
-    compared (their difference is the migration's own)."""
+    """Tables of the backup whose rows differ in the live database: writes made after the
+    backup. A table the migration altered is compared on the columns the backup has (columns
+    the migration added are not a write). A table that is gone, or that lost or renamed a
+    column, cannot be compared, so it counts as changed: that errs towards refusing."""
     old = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
     try:
-        before, now = _tables(old), _tables(live)
-        return sorted(
-            name
-            for name, sql in before.items()
-            if now.get(name) == sql and _content(old, name) != _content(live, name)
-        )
+        now = _tables(live)
+        changed = []
+        for name in _tables(old):
+            columns = _columns(old, name)
+            if (
+                name not in now
+                or not set(columns) <= set(_columns(live, name))
+                or _content(old, name, columns) != _content(live, name, columns)
+            ):
+                changed.append(name)
+        return sorted(changed)
     finally:
         old.close()
 
@@ -274,27 +338,67 @@ def restore_after_failed_migration(backup: Path | None, db_path: Path) -> bool:
     it cannot run again. When the structure differs from the backup made just before, put
     that backup back. Returns whether it did.
 
-    The service may keep writing during an update (#305). When any table the migration did
-    not touch differs from the backup, the restore would drop those writes: it raises
-    ``RestoreRefused`` instead and leaves the database (and the backup) as they are."""
+    The service may keep writing during an update (#305). The restore takes the database's
+    write lock first, compares every table of the backup with the live one while holding it
+    (altered tables on the columns the backup has), and only then replaces the content, so no
+    write can land between the check and the restore. When any table differs, the lock
+    cannot be had, or the check itself fails, it raises ``RestoreRefused`` and leaves the
+    database (and the backup) as they are."""
     if backup is None or not backup.exists():
         return False
+    try:
+        return _restore_if_unchanged(backup, db_path)
+    except (sqlite3.Error, OSError, subprocess.SubprocessError) as exc:
+        # Not checked is not restored: whatever went wrong, the database stays as it is.
+        raise RestoreRefused([], f"the database could not be checked and locked ({exc})") from exc
+
+
+def _restore_if_unchanged(backup: Path, db_path: Path) -> bool:
     if schema_fingerprint(backup) == schema_fingerprint(db_path):
         return False
-    live = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, isolation_level=None)
-    try:
-        live.execute("begin")  # one snapshot for the whole comparison
-        version = live.execute("pragma data_version").fetchone()[0]
-        changed = changed_since_backup(backup, live)
-        live.execute("commit")
+
+    def compare() -> tuple[list[str], bytes | None]:
+        """The changed tables, and in a rollback journal mode the file's change counter of
+        the state that was compared (None in WAL mode, where the file does not show commits)."""
+        live = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, isolation_level=None)
+        try:
+            live.execute("begin")  # one snapshot for the whole comparison
+            changed = changed_since_backup(backup, live)
+            wal = live.execute("pragma journal_mode").fetchone()[0].lower() == "wal"
+            # Still inside the read transaction: in a rollback journal mode nobody can commit
+            # while it is open, so this is the counter of exactly what was compared.
+            counter = None if wal else _change_counter(db_path)
+            live.execute("commit")
+            return changed, counter
+        finally:
+            live.close()
+
+    # First an early look without the write lock: a refusal here changes nothing.
+    changed, counter = compare()
+    if changed:
+        raise RestoreRefused(changed)
+
+    def guard() -> None:
+        # The write lock is ours now: nothing can commit from here to the end of the restore.
+        if counter is None:
+            # WAL: readers go on, so compare again; this is what the restore replaces.
+            changed, now = compare()
+            if now is not None:
+                raise RestoreRefused([], "the journal mode changed during the check")
+        else:
+            # A rollback journal mode keeps readers out as well. Every commit raises the
+            # file's change counter, so an unchanged counter means nothing was committed
+            # since the comparison above.
+            changed = []
+            if _change_counter(db_path) != counter:
+                raise RestoreRefused([], "a write was made just before the restore")
         if changed:
             raise RestoreRefused(changed)
-        # A commit by anyone else while the tables were compared moves data_version.
-        if live.execute("pragma data_version").fetchone()[0] != version:
-            raise RestoreRefused(["a write made while the database was being checked"])
-    finally:
-        live.close()
-    restore_database(backup, db_path)
+
+    try:
+        restore_database(backup, db_path, guard)
+    except sqlite3.OperationalError as exc:
+        raise RestoreRefused([], f"the database stayed busy ({exc})") from exc
     return True
 
 
@@ -362,7 +466,7 @@ def run(
                 if restore_after_failed_migration(backup, settings.db_path):
                     note("The database is back as it was before the update")
             except RestoreRefused as exc:
-                record["restore_refused"] = exc.tables
+                record["restore_refused"] = exc.tables or [exc.reason]
                 note(str(exc))
             record["rolled_back"] = _reinstall(uv, info, note)
             raise RuntimeError(f"db upgrade failed (the backup is {backup}): {output}")
