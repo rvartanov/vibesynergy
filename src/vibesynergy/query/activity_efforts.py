@@ -7,6 +7,7 @@ bike or car mid-activity, are left out, as in the period curves of ``training``)
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -15,6 +16,8 @@ from vibesynergy.query import training
 from vibesynergy.query.views import resolve_activity
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified
+
+log = logging.getLogger(__name__)
 
 
 def power_curve(table, durations: tuple[int, ...] = training.CURVE_DURATIONS) -> list[dict]:
@@ -69,8 +72,14 @@ def for_activity(engine: Engine, parquet: ParquetStore, activity_id: str) -> dic
     out: dict[str, Any] = {"activity": group, "power_curve": [], "fastest_splits": []}
     if row is None or not row.stream_key or not parquet.stream_path(row.stream_key).exists():
         return out
-    table = parquet.read_stream(row.stream_key)
-    out["power_curve"] = power_curve(table)
-    if "run" in (row.sport or "").lower():
-        out["fastest_splits"] = fastest_splits(table)
+    try:
+        table = parquet.read_stream(row.stream_key)
+        curve = power_curve(table)
+        splits = fastest_splits(table) if "run" in (row.sport or "").lower() else []
+    except (ArithmeticError, IndexError, KeyError, OSError, TypeError, ValueError):
+        # An odd stream (times out of order, a broken file) costs the efforts, never the
+        # activity's other details.
+        log.warning("efforts of %s could not be computed", group, exc_info=True)
+        return out
+    out["power_curve"], out["fastest_splits"] = curve, splits
     return out

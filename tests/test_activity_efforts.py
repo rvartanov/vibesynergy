@@ -64,3 +64,13 @@ def test_no_stream_gives_empty(runtime) -> None:
     unify.rebuild(runtime.engine)
     out = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:x1")
     assert out["power_curve"] == [] and out["fastest_splits"] == []
+
+
+def test_an_odd_stream_costs_only_the_efforts(runtime) -> None:
+    # Times out of order: the 1 Hz resample cannot place them.
+    times = [T0 + timedelta(seconds=s) for s in (1, 500, 2)]
+    runtime.parquet.write_stream(Stream("odd-1", {"t": times, "power": [100.0, 200.0, 150.0]}))
+    _put(runtime, [Activity("odd-1", T0, DAY, "cycling", elapsed_s=3.0, fit_id="odd-1")], "odd-1")
+    unify.rebuild(runtime.engine)
+    out = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:odd-1")
+    assert out["power_curve"] == [] and out["fastest_splits"] == []
