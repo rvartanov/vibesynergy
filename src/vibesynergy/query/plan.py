@@ -49,9 +49,12 @@ _FAMILIES = (
     # Core and stability (#250): a planned core session (``plan_core_family``); before
     # mobility and strength, whose words a core activity's name may also carry.
     ("core", ("core", "kern", "stabili")),
+    # Pilates (#673) is a sport of its own, not mobility; reports group it under core and
+    # stability (``report_family``). Before mobility: a Pilates class may be typed Yoga.
+    ("pilates", ("pilates",)),
     # Mobility (#126): a planned mobility session (intervals.icu type Yoga) is done by a
-    # mobility, yoga or pilates activity. Before strength: "training" is in more names.
-    ("mobility", ("mobility", "mobiliteit", "yoga", "pilates", "stretch")),
+    # mobility or yoga activity. Before strength: "training" is in more names.
+    ("mobility", ("mobility", "mobiliteit", "yoga", "stretch")),
     ("strength", ("strength", "training", "fitness", "gym")),
     ("walk", ("walk", "hik")),
 )
@@ -94,6 +97,26 @@ _DATE_HEAD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 def family(sport: str | None) -> str | None:
     text = (sport or "").lower()
     return next((name for name, words in _FAMILIES if any(w in text for w in words)), None)
+
+
+# A planned Pilates class is typed Yoga on intervals.icu: its name or Garmin block says Pilates.
+_PILATES_WORD = re.compile(r"pilates", re.IGNORECASE)
+
+
+def item_family(item: dict[str, Any]) -> str | None:
+    """The sport family of a planned session; a Pilates class typed Yoga is ``pilates`` (#673)."""
+    found = family(item.get("sport"))
+    if found == "mobility" and _PILATES_WORD.search(
+        f"{item.get('title') or item.get('name') or ''} {item.get('description') or ''}"
+    ):
+        return "pilates"
+    return found
+
+
+def report_family(name: str | None) -> str | None:
+    """The family a week bar or report row groups under: Pilates sits with core and
+    stability, not mobility (#673)."""
+    return "core" if name == "pilates" else name
 
 
 def calendar_week_window(today: date) -> Window:
@@ -418,7 +441,7 @@ def plan(
     laps = _laps_of(engine, items, done, today)
 
     planned_counts = Counter(
-        (i["date"], family(i["sport"])) for i in items if i["kind"] in TRAINING_KINDS
+        (i["date"], item_family(i)) for i in items if i["kind"] in TRAINING_KINDS
     )
     candidates: dict[int, tuple[list[dict[str, Any]], str]] = {}
     for item in items:
@@ -432,7 +455,7 @@ def plan(
         if item["kind"] not in TRAINING_KINDS or day > today:
             item["status"] = "upcoming" if day >= today else "past"
             continue
-        sport_family = family(item["sport"])
+        sport_family = item_family(item)
         matches = candidates[id(item)][0]
         ambiguous = id(item) not in resolved and (
             len(matches) > 1 or (matches and planned_counts[(day, sport_family)] > 1)
@@ -1072,20 +1095,18 @@ def _candidates(
     planned_counts: Counter,
 ) -> tuple[list[dict[str, Any]], str]:
     """The activities of ``day`` that could have done a planned session, and how they match."""
-    sport_family = family(item["sport"])
+    sport_family = item_family(item)
     matches = by_day.get((day, sport_family), []) if sport_family else []
     if matches:
         return matches, _OWN
     if sport_family == "core":
         # A core session (#250) is done by a core activity, else a pilates class, else a
         # strength session that day.
-        classes = by_day.get((day, "mobility"), [])
-        pilates = [m for m in classes if "pilates" in (m["sport"] or "").lower()]
-        matches = pilates or by_day.get((day, "strength"), [])
+        matches = by_day.get((day, "pilates"), []) or by_day.get((day, "strength"), [])
     elif sport_family == "strength" and not planned_counts[(day, "mobility")]:
         # A strength session (a pilates or yoga class planned as strength) is done by a
         # pilates or yoga activity, as before mobility had its own family (#126).
-        matches = by_day.get((day, "mobility"), [])
+        matches = by_day.get((day, "pilates"), []) + by_day.get((day, "mobility"), [])
     if matches:
         return matches, _STAND_IN
     if sport_family and coaching.is_coached_title(item.get("title"), item.get("sport")):

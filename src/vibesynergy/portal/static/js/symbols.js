@@ -22,8 +22,9 @@ if (!ICONS[CORE_ICON]) ICONS[CORE_ICON] = '<circle cx="12" cy="12" r="10"/><circ
 const SPORTS = { ...DS_SPORTS, core: { icon: CORE_ICON, label: N("sport: Core") } };
 
 // Garmin, Strava, intervals.icu or week-plan sport ("lap_swimming", "ride") → a sport key.
+// Pilates is a sport of its own that sits with core and stability, not mobility (#673).
 export function sportKey(type) {
-  return String(type ?? "").toLowerCase() === "core" ? "core" : sportOf(type);
+  return /^(core|pilates)$/.test(String(type ?? "").toLowerCase()) ? "core" : sportOf(type);
 }
 
 // The short sport name ("Swim" / "Zwemmen") for a sport key or a source type.

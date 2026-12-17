@@ -212,7 +212,7 @@ def _activities(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
         ).mappings()
         out = [dict(row) for row in rows]
     for row in out:
-        row["family"] = plan_q.family(row["sport"])
+        row["family"] = plan_q.report_family(plan_q.family(row["sport"]))
         row["sources"] = row.get("sources") or []
     return out
 
@@ -310,7 +310,7 @@ def _planned_session(item, today, by_id, paired, icu, effort) -> dict[str, Any]:
     )
     session = {
         "date": item["date"],
-        "family": plan_q.family(item.get("sport")),
+        "family": plan_q.report_family(plan_q.item_family(item)),
         "sport": item.get("sport"),
         "title": item.get("title"),
         "in_plan": True,

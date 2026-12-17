@@ -30,6 +30,7 @@ from vibesynergy.query import (
     plan_model,
     plan_revision,
     sport_types,
+    week_progress,
     workout_library,
     workout_method,
 )
@@ -412,7 +413,11 @@ def test_the_block_checks_the_sport_line_and_timed_steps() -> None:
 def test_mobility_is_understood_as_yoga() -> None:
     assert sport_types.normalise("mobility") == "Yoga"
     assert sport_types.normalise("Mobiliteit") == "Yoga"
-    assert plan.family("Yoga") == plan.family("pilates") == plan.family("mobility") == "mobility"
+    assert plan.family("Yoga") == plan.family("mobility") == "mobility"
+    # Pilates is a sport of its own (#673), grouped under core and stability in reports.
+    assert plan.family("pilates") == "pilates"
+    assert plan.report_family("pilates") == "core"
+    assert plan.report_family("mobility") == "mobility"
     assert plan.family("strength_training") == "strength"
 
 
@@ -446,10 +451,8 @@ def _done(rt, day: date, sport: str, ident: str) -> None:
     unify.rebuild(rt.engine)
 
 
-@pytest.mark.parametrize("done_sport", ["mobility", "yoga", "pilates"])
-def test_a_mobility_yoga_or_pilates_activity_does_a_planned_mobility_session(
-    runtime, done_sport
-) -> None:
+@pytest.mark.parametrize("done_sport", ["mobility", "yoga"])
+def test_a_mobility_or_yoga_activity_does_a_planned_mobility_session(runtime, done_sport) -> None:
     _plan(runtime)
     day = TODAY + timedelta(days=1)
     built = workout_library.render("mobility_general", "nl", workout_method.load(runtime.engine))
@@ -479,6 +482,35 @@ def test_a_mobility_yoga_or_pilates_activity_does_a_planned_mobility_session(
     assert by_sport["mobility"]["status"] == "done"
     # The strength session that day is not done by it.
     assert by_sport["strength_training"]["status"] == "missed"
+
+
+def test_a_planned_pilates_class_typed_yoga_is_pilates_not_mobility(runtime) -> None:
+    """#673: a Pilates class (intervals.icu type Yoga) is done by a Pilates activity, reported
+    in the core and stability row; a mobility activity does not do it."""
+    _plan(runtime)
+    day = TODAY + timedelta(days=1)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=day,
+        name="Pilatesles",
+        sport="Yoga",
+        description='Les\n\n[garmin]\npilates "Pilatesles"\n\n- 60m',
+        reason="r",
+        author="athlete",
+    )
+    item = plan.item_family({"sport": "Yoga", "title": "Pilatesles"})
+    assert item == "pilates"
+    assert plan.item_family({"sport": "Yoga", "title": "Mobiliteit"}) == "mobility"
+    _done(runtime, day, "pilates", "pilates-1")
+    out = plan.plan(runtime.engine, Window(day, day), day + timedelta(days=1))
+    (planned,) = [i for i in out["items"] if i["kind"] in plan.TRAINING_KINDS]
+    assert planned["status"] in ("done", "changed")
+    week = week_progress.week_progress(
+        runtime.engine, day - timedelta(days=day.weekday()), day + timedelta(days=1)
+    )
+    rows = {s["family"] for s in week["sports"]}
+    assert "core" in rows and "pilates" not in rows and "mobility" not in rows
 
 
 def test_a_pilates_class_planned_as_strength_is_still_done_by_pilates(runtime) -> None:
