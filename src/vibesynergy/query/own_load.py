@@ -16,6 +16,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from vibesynergy.query.stream_spans import valid_spans
+
 
 def power_load(seconds: float, np_watts: float, ftp: float) -> float:
     intensity = np_watts / ftp
@@ -37,9 +39,6 @@ def hr_load(seconds: float, avg_hr: float, lthr: float, rest: float, top: float)
     return _trimp(seconds / 60, avg_hr, rest, top) / _trimp(60, lthr, rest, top) * 100
 
 
-# A gap longer than this between two samples is a pause, not effort.
-MAX_SAMPLE_GAP_S = 10.0
-
 
 def hr_stream_load(
     times: list[float], hrs: list[float | None], lthr: float, rest: float, top: float
@@ -52,12 +51,9 @@ def hr_stream_load(
     if top <= rest or len(times) < 2:
         return None
     total = 0.0
-    for i in range(1, len(times)):
-        hr = hrs[i]
-        dt = times[i] - times[i - 1]
-        if hr is None or hr <= rest or dt <= 0:
-            continue
-        total += _trimp(min(dt, MAX_SAMPLE_GAP_S) / 60, hr, rest, top)
+    for hr, seconds in valid_spans(times, hrs):
+        if hr > rest:
+            total += _trimp(seconds / 60, hr, rest, top)
     return total / _trimp(60, lthr, rest, top) * 100
 
 
