@@ -1618,7 +1618,9 @@ def _phases(
     position = 0
     for i in range(rest):
         phase = "base" if i < base else "build"
-        if i == 0 or i == base:
+        # The rhythm runs on across the base to build change (#679 P03): only the first
+        # week takes the athlete's own position.
+        if i == 0:
             position = offset if phase == going else 0
         kind = "recovery" if position >= cycle - 1 else "load"
         position = 0 if kind == "recovery" else position + 1
@@ -1685,13 +1687,17 @@ def _layout_phases(
     offset, going = (begin["position"], begin.get("phase")) if begin else (0, None)
     out: list[tuple[str, str, str | None]] = []
     has_taper = has_race = False
+    position = 0  # load weeks since the last recovery week; carried over the phases (#679 P03)
     for p in layout:
         pid, std = p["id"], p["maps_to"]
         if p in flex:
-            position = 0
             if going is not None and std == going:
                 position, going = offset, None
+            elif pid not in recovery_in:
+                position = 0  # a phase without the rhythm restarts it
             kinds = p.get("cycle") if rhythm == "block" else None
+            if kinds:
+                position = 0
             for i in range(counts.get(pid, 0)):
                 if isinstance(kinds, list) and kinds:
                     week_kind = str(kinds[i % len(kinds)])
