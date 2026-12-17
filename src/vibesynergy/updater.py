@@ -208,9 +208,16 @@ def restore_database(backup: Path, db_path: Path, guard: Callable[[], None] | No
     replaced; when it raises, nothing is put back. From that moment no other connection or
     process can commit a write until the restore is done, so what the guard saw is what the
     restore replaces. (The backup is copied a page at a time: after the first page SQLite
-    keeps the destination's write lock until the last page is in.)"""
+    keeps the destination's write lock until the last page is in.) The guard must not open
+    the database file itself: closing such a handle drops this process's locks on the file.
+
+    Raises ``sqlite3.OperationalError`` when the lock cannot be had within
+    ``RESTORE_LOCK_TIMEOUT``."""
     source = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
     try:
+        if guard is not None and source.execute("pragma page_count").fetchone()[0] < 2:
+            # One page is copied and committed in the same step: the guard would come too late.
+            raise sqlite3.OperationalError("the backup holds no tables")
         dest = sqlite3.connect(db_path, timeout=RESTORE_LOCK_TIMEOUT)
         try:
             checked = False
@@ -221,14 +228,12 @@ def restore_database(backup: Path, db_path: Path, guard: Callable[[], None] | No
                     # The write lock was not had within the time-out; the backup call would
                     # otherwise retry for ever.
                     raise sqlite3.OperationalError("database is locked")
-                if guard is not None and not checked:
-                    checked = True
+                if guard is not None and not checked and status == sqlite3.SQLITE_OK:
+                    checked = True  # the first page is in: the lock is held, nothing committed
                     guard()
 
             with dest:
                 source.backup(dest, pages=1 if guard is not None else -1, progress=progress)
-            if guard is not None and not checked:
-                guard()  # a backup without tables: nothing in it can be lost
         finally:
             dest.close()
     finally:
@@ -236,25 +241,41 @@ def restore_database(backup: Path, db_path: Path, guard: Callable[[], None] | No
 
 
 class RestoreRefused(RuntimeError):
-    """The database was written to after the backup: putting the backup back would lose that."""
+    """The database was written to after the backup, or that cannot be ruled out: putting the
+    backup back could lose a write."""
 
     def __init__(self, tables: list[str], reason: str | None = None) -> None:
         self.tables = tables
-        what = (
-            reason
-            or "the database changed after the backup was made (in: " + ", ".join(tables) + ")"
+        self.reason = reason or (
+            "the database changed after the backup was made (in: "
+            + ", ".join(tables)
+            + "), and putting it back would lose those changes"
         )
         super().__init__(
-            f"The backup is not put back: {what}, and that would lose those changes. The"
-            " migration stopped halfway; restore the backup by hand once nothing writes any more."
+            f"The backup is not put back: {self.reason}. The migration stopped halfway;"
+            " restore the backup by hand once nothing writes any more."
         )
+
+
+_READ_HEADER = "import sys; sys.stdout.buffer.write(open(sys.argv[1], 'rb').read(28))"
 
 
 def _change_counter(db_path: Path) -> bytes:
-    """The file change counter in the database header: every commit in the regular journal
-    mode raises it. Read from the file itself, so it works while SQLite holds the lock."""
-    with open(db_path, "rb") as handle:
-        return handle.read(28)[24:28]
+    """The file change counter in the database header: every commit in a rollback journal
+    mode raises it, and it can be read while SQLite keeps readers out.
+
+    Read by another process, never by this one: closing a handle on the database file drops
+    every lock this process holds on it (the restore's own included), after which another
+    process could write in the middle of the restore."""
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", _READ_HEADER, str(db_path)],
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    if out.returncode != 0 or len(out.stdout) != 28:
+        raise OSError("the database header could not be read")
+    return out.stdout[24:28]
 
 
 def _quote(name: str) -> str:
@@ -320,43 +341,57 @@ def restore_after_failed_migration(backup: Path | None, db_path: Path) -> bool:
     The service may keep writing during an update (#305). The restore takes the database's
     write lock first, compares every table of the backup with the live one while holding it
     (altered tables on the columns the backup has), and only then replaces the content, so no
-    write can land between the check and the restore. When any table differs, or the lock
-    cannot be had, it raises ``RestoreRefused`` and leaves the database (and the backup) as
-    they are."""
+    write can land between the check and the restore. When any table differs, the lock
+    cannot be had, or the check itself fails, it raises ``RestoreRefused`` and leaves the
+    database (and the backup) as they are."""
     if backup is None or not backup.exists():
         return False
+    try:
+        return _restore_if_unchanged(backup, db_path)
+    except (sqlite3.Error, OSError, subprocess.SubprocessError) as exc:
+        # Not checked is not restored: whatever went wrong, the database stays as it is.
+        raise RestoreRefused([], f"the database could not be checked and locked ({exc})") from exc
+
+
+def _restore_if_unchanged(backup: Path, db_path: Path) -> bool:
     if schema_fingerprint(backup) == schema_fingerprint(db_path):
         return False
 
-    def compare() -> list[str]:
+    def compare() -> tuple[list[str], bytes | None]:
+        """The changed tables, and in a rollback journal mode the file's change counter of
+        the state that was compared (None in WAL mode, where the file does not show commits)."""
         live = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, isolation_level=None)
         try:
             live.execute("begin")  # one snapshot for the whole comparison
             changed = changed_since_backup(backup, live)
+            wal = live.execute("pragma journal_mode").fetchone()[0].lower() == "wal"
+            # Still inside the read transaction: in a rollback journal mode nobody can commit
+            # while it is open, so this is the counter of exactly what was compared.
+            counter = None if wal else _change_counter(db_path)
             live.execute("commit")
-            return changed
+            return changed, counter
         finally:
             live.close()
 
-    # First an early look without any lock: a refusal here changes nothing.
-    counter = _change_counter(db_path)
-    changed = compare()
+    # First an early look without the write lock: a refusal here changes nothing.
+    changed, counter = compare()
     if changed:
         raise RestoreRefused(changed)
-    if _change_counter(db_path) != counter:
-        raise RestoreRefused([], "a write was made while the database was being checked")
 
     def guard() -> None:
         # The write lock is ours now: nothing can commit from here to the end of the restore.
-        try:
-            changed = compare()
-        except sqlite3.OperationalError:
-            # The regular journal mode also keeps readers out while the lock is held. Then the
-            # file's change counter, which every commit raises, shows whether anything was
-            # committed since the comparison above.
+        if counter is None:
+            # WAL: readers go on, so compare again; this is what the restore replaces.
+            changed, now = compare()
+            if now is not None:
+                raise RestoreRefused([], "the journal mode changed during the check")
+        else:
+            # A rollback journal mode keeps readers out as well. Every commit raises the
+            # file's change counter, so an unchanged counter means nothing was committed
+            # since the comparison above.
+            changed = []
             if _change_counter(db_path) != counter:
-                raise RestoreRefused([], "a write was made just before the restore") from None
-            return
+                raise RestoreRefused([], "a write was made just before the restore")
         if changed:
             raise RestoreRefused(changed)
 
@@ -431,7 +466,7 @@ def run(
                 if restore_after_failed_migration(backup, settings.db_path):
                     note("The database is back as it was before the update")
             except RestoreRefused as exc:
-                record["restore_refused"] = exc.tables
+                record["restore_refused"] = exc.tables or [exc.reason]
                 note(str(exc))
             record["rolled_back"] = _reinstall(uv, info, note)
             raise RuntimeError(f"db upgrade failed (the backup is {backup}): {output}")
