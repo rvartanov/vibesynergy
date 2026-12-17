@@ -16,7 +16,6 @@ thresholds change.
 from __future__ import annotations
 
 import hashlib
-import math
 from bisect import bisect_right
 from typing import Any
 
@@ -25,11 +24,11 @@ from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import thresholds
+from vibesynergy.query.stream_spans import MAX_GAP_S, valid_spans  # noqa: F401
 from vibesynergy.store.schema import activity_unified, activity_zone_own
 
 KINDS = ("hr", "power", "pace")
-MAX_GAP_S = 10.0
-VERSION = "v3"
+VERSION = "v4"
 
 
 def seconds_by_zone(
@@ -38,18 +37,10 @@ def seconds_by_zone(
     """Seconds per zone (1-based). ``floors`` are where each zone starts, low to high; a value
     below the first is in no zone."""
     out: dict[int, float] = {}
-    if len(times) != len(values):
-        return out
-    for i in range(len(times) - 1):
-        value = values[i]
-        if value is None or not math.isfinite(value) or value <= 0:
-            continue
-        dt = times[i + 1] - times[i]
-        if not math.isfinite(dt) or dt <= 0:
-            continue
+    for value, seconds in valid_spans(times, values):
         zone = bisect_right(floors, value)
         if zone:
-            out[zone] = out.get(zone, 0.0) + min(dt, MAX_GAP_S)
+            out[zone] = out.get(zone, 0.0) + seconds
     return out
 
 
@@ -58,10 +49,11 @@ def _from_uppers(uppers: list[float]) -> list[float]:
     return [0.0, *(u + 1e-6 for u in uppers)] if uppers else []
 
 
-def _hr_uppers(fam: str, lthr: float | None, max_hr: float | None) -> list[float]:
+def _hr_floors(fam: str, lthr: float | None, max_hr: float | None) -> list[float]:
+    """Heart-rate zone floors: zone 1 from 0, then the start of zones 2-4 and of Z5 (5a-5c)."""
     zones = thresholds.hr_zones("bike" if fam == "ride" else "run", lthr, max_hr)
-    highs = [z["high"] for z in zones[:4] if z["high"] is not None]  # Z1-Z4; above is Z5
-    return [float(h) for h in highs] if len(highs) == 4 else []
+    lows = [z["low"] for z in zones[1:5] if z["low"] is not None]
+    return [0.0, *(float(v) for v in lows)] if len(lows) == 4 else []
 
 
 def _power_uppers(ftp: float | None) -> list[float]:
@@ -111,7 +103,7 @@ def bounds(kind: str, fam: str, inputs: Any, *, history=None, day=None) -> list[
         if history and day is not None and (floors := _garmin_floors(history, fam, day)):
             return floors
         lthr = inputs.lthr.get(fam) or inputs.lthr.get("run")
-        return _from_uppers(_hr_uppers(fam, lthr, inputs.top(fam) or None))
+        return _hr_floors(fam, lthr, inputs.top(fam) or None)
     if kind == "power":
         return _from_uppers(_power_uppers(inputs.ftp)) if fam == "ride" else []
     if kind == "pace":

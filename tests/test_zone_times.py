@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from vibesynergy.query import own_load, zone_times
+from vibesynergy.query.stream_spans import valid_spans
 
 INPUTS = own_load.Inputs(
     ftp=250.0,
@@ -54,6 +55,39 @@ def test_power_only_for_rides_and_pace_only_for_runs() -> None:
     pace = zone_times.bounds("pace", "run", INPUTS)
     assert len(pace) == 7 and pace == sorted(pace)  # slow to fast
     assert zone_times.bounds("pace", "swim", INPUTS) == []
+
+
+def _stream_load(*args):
+    found = own_load.hr_stream_detail(*args)
+    return None if found is None else found[0]
+
+
+def test_zone_time_and_load_use_the_same_time_spans() -> None:
+    """A step 100 -> 160 bpm in 10 s: both count the 10 s at the value that was held (100)."""
+    times = [0.0, 10.0, 20.0]
+    hrs = [100.0, 160.0, 160.0]
+    assert zone_times.seconds_by_zone(times, hrs, [0, 121]) == {1: 10.0, 2: 10.0}
+    up = _stream_load(times, hrs, 160, 50, 185)
+    assert up == _stream_load([0.0, 10.0, 20.0], [100.0, 160.0, 160.0], 160, 50, 185)
+    spans = list(valid_spans(times, hrs))
+    assert spans == [(100.0, 10.0), (160.0, 10.0)]
+    # The reverse step is the mirror: 160 held first, then 100.
+    step_up = _stream_load([0.0, 10.0], [100.0, 160.0], 160, 50, 185)
+    step_down = _stream_load([0.0, 10.0], [160.0, 100.0], 160, 50, 185)
+    assert step_up is not None and step_down is not None and step_down > step_up
+
+
+def test_spans_skip_repeated_times_and_a_backward_clock_and_cap_long_gaps() -> None:
+    times = [0.0, 5.0, 5.0, 3.0, 4.0, 100.0]
+    values = [150.0, 150.0, 150.0, 150.0, 150.0, 150.0]
+    # 0->5 counts 5 s; 5->5 and 5->3 are skipped; 3->4 counts 1 s; 4->100 is capped at 10 s.
+    assert list(valid_spans(times, values)) == [(150.0, 5.0), (150.0, 1.0), (150.0, 10.0)]
+    assert list(valid_spans([0.0, 1.0, 2.0], [None, 0.0, 150.0])) == []
+    # Unequal intervals weigh by their length.
+    assert zone_times.seconds_by_zone([0.0, 2.0, 5.0, 6.0], [100, 130, 100, 100], [0, 121]) == {
+        1: 3.0,
+        2: 3.0,
+    }
 
 
 def test_nan_and_infinite_values_count_in_no_zone() -> None:
