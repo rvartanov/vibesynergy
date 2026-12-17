@@ -15,6 +15,7 @@ import { t } from "./i18n.js";
 import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
 import { workoutHtml } from "./workout_text.js";
+import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 
 /** The line under the title: where the item comes from, with the plan's week. */
 export function planOriginText(item) {
@@ -48,6 +49,7 @@ function sheetHtml(item, today) {
     <div class="item-block item-workout-main" data-workout-box>
       <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
       ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
+      ${w.session_id && w.description ? libraryBoxHtml(w.session_id) : ""}
     </div>
     <div class="item-row">${sessionTalkButtonHtml(item, today)}</div>
     <p class="notice warning" data-item-error role="alert" hidden></p>
@@ -75,6 +77,7 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
   dialog.innerHTML = sheetHtml(item, today);
   document.body.append(dialog);
   const form = dialog.querySelector("form");
+  bindLibraryBoxes(form);
   const sessionId = item.workout?.session_id;
   const dateField = form.elements.date;
   const dirty = () => Boolean(dateField && dateField.value !== item.date);

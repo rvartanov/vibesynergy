@@ -155,6 +155,9 @@ OWNER_ONLY = {
     ("POST", "/chat"),
     ("POST", "/plan/revisions"),
     ("POST", "/plan_chat_changes"),
+    # Keeping a workout in the library is the owner's (#443): a shared link allows no writes, and
+    # the item sheet's button is as owner-only as its Save.
+    ("POST", "/workouts/from-session"),
 }
 # Diary reads and writes count under the Diary page, also where another page shows them.
 DIARY = {

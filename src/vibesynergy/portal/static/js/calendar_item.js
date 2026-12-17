@@ -27,6 +27,7 @@
 // line under its title on where it comes from (the plan, you, RunSynergy or the AI coach).
 import { get, meta as loadMeta, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
+import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { addDays, clockOfMinutes, distance, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
@@ -186,6 +187,7 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
         <span class="item-v item-todo" data-workout-todo hidden>${esc(t("Workout still to add"))}</span>
         <button class="btn small" type="button" data-workout-add aria-describedby="item-workout-label" aria-expanded="false">${esc(session ? t("Change") : t("Add"))}</button></div>
       ${remove ? `<div class="item-row">${remove}</div>` : ""}
+      ${session?.session_id ? libraryBoxHtml(session.session_id) : ""}
       ${fromSource && session ? `<p class="item-eff item-pad">${esc(t("Delete the workout and it is not on your watch. You can have it made again later."))}</p>` : ""}
       <div class="item-choose" data-workout-choose role="group" aria-label="${esc(t("Add a workout to this item"))}" hidden>
         <button class="btn" type="button" data-workout-mode="build">${esc(t("Build it now"))}</button>
@@ -522,6 +524,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, suggested, talk });
   document.body.append(dialog);
   const form = dialog.querySelector("form");
+  bindLibraryBoxes(form);
   form.dataset.race = isRace ? "1" : "";
   if (item.session) form.dataset.hasSession = "1";
   const st = {
@@ -790,6 +793,8 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     delete form.dataset.workoutMode;
     form.querySelector("[data-workout-shown]").textContent = t("None");
     form.querySelector("[data-workout-remove]")?.closest(".item-row").remove();
+    const library = form.querySelector("[data-library-box]");
+    if (library) library.hidden = true;
     form.querySelector("[data-workout-more]").hidden = true;
   }
 
@@ -801,6 +806,8 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     form.elements.sport.value = b.sport;
     if (b.removed) form.dataset.workoutRemoved = b.removed;
     else delete form.dataset.workoutRemoved;
+    const library = form.querySelector("[data-library-box]");
+    if (library) library.hidden = Boolean(b.removed);
     if (b.mode) form.dataset.workoutMode = b.mode;
     else delete form.dataset.workoutMode;
     form.querySelector("[data-workout-shown]").textContent = b.shown;

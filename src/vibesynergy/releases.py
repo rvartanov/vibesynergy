@@ -1804,6 +1804,19 @@ ITEMS: tuple[Item, ...] = (
         "private knowledge-base articles of topic custom-workout) and the sport profiles of "
         "the workout method.",
     ),
+    Item(
+        "443-edit-workouts",
+        "you",
+        "You can change your own workouts: name, what it is for, sport, steps and repeat "
+        "blocks, with a preview of the result and an Undo. A workout on a date can be kept in "
+        'your library with "Save to library" on its sheet.',
+    ),
+    Item(
+        "443-own-workout-template",
+        "ai",
+        "vibesynergy_plan_session_set takes an own workout (template_id own:<slug>) as "
+        "template, like a ready workout.",
+    ),
 )
 
 VERSION = RELEASES[0].version

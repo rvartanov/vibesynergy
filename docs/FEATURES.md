@@ -1253,8 +1253,23 @@ Details: [SOURCES.md](SOURCES.md).
   power, heart rate and cadence; swim distance, stroke and rest; strength, pilates, yoga and
   mobility exercise, reps, weight or time) are read by the page: a field that does not fit
   the sport is greyed with its reason; nothing is blocked. The item sheet's "Pick from the
-  library" lists the same workouts, own ones included, and links here. Phase 1 is read-only;
-  editing, building from parts and asking the AI coach follow.
+  library" lists the same workouts, own ones included, and links here. **Edit** (own workouts
+  only; a ready workout is read-only, copy it first) opens a form for the name, what it is
+  for, the sport and the steps and repeat blocks: each step has a type (warm-up, work,
+  recovery, rest, cool-down), how it ends (time, distance, or until you press lap), a target
+  (a percentage of FTP, threshold heart rate or threshold pace, or a heart rate or pace zone),
+  a cadence and a short note; steps and blocks are added, moved and removed with buttons. A
+  preview of the structure follows the form when a field is left. A field the sport's profile
+  does not have is greyed with its reason and stays usable. Typed fields have an explicit
+  **Save**; what you typed is still there when you leave the page and come back. A save is a
+  new version of the article, applied at once, with a line in the knowledge base's change log,
+  an Undo and room for a comment; a workout that changed in the meantime is not overwritten.
+  The exercises of a strength, core or mobility workout stay in its article. **Save to
+  library** on the item sheet of a workout on a date (a plan workout, or an item with its own
+  workout) keeps that workout as one of your own, logged with an Undo; the date's workout is
+  unchanged. Your AI coach can put an own workout on a date with
+  `vibesynergy_plan_session_set` (`template_id` `own:<slug>`). Building from parts of other
+  workouts and asking the AI coach for a workout follow.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
