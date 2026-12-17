@@ -5588,5 +5588,10 @@
  "Open the Workouts library": "Open de trainingsbibliotheek",
  "The method behind the workouts and the exercise library.": "De methode achter de trainingen en de oefeningenbibliotheek.",
  "Training has a new tab, Workouts: every ready workout per sport with how long it takes, and your own with a small icon. Open one to see its steps and repeat blocks, copy it into your own, or use it on a date.": "Training heeft een nieuw tabblad, Workouts: elke kant-en-klare training per sport met hoe lang hij duurt, en je eigen trainingen met een klein icoon. Open er een om de stappen en herhaalblokken te zien, kopieer hem naar een eigen training of gebruik hem op een datum.",
- "vibesynergy_workout_library also lists the athlete's own workouts (own:<slug>, private knowledge-base articles of topic custom-workout) and the sport profiles of the workout method.": "vibesynergy_workout_library noemt nu ook de eigen trainingen van de atleet (own:<slug>, privé-artikelen in de kennisbank met topic custom-workout) en de sportprofielen van de trainingsmethode."
+ "vibesynergy_workout_library also lists the athlete's own workouts (own:<slug>, private knowledge-base articles of topic custom-workout) and the sport profiles of the workout method.": "vibesynergy_workout_library noemt nu ook de eigen trainingen van de atleet (own:<slug>, privé-artikelen in de kennisbank met topic custom-workout) en de sportprofielen van de trainingsmethode.",
+ "{title}: {message}": "{title}: {message}",
+ "Easy run": "Rustige duurloop",
+ "Tempo run {minutes} min": "Tempoloop {minutes} min",
+ "Intervals {reps} x 3 min": "Intervallen {reps} x 3 min",
+ "Endurance ride": "Duurrit"
 }
