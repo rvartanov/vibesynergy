@@ -16,6 +16,7 @@ thresholds change.
 from __future__ import annotations
 
 import hashlib
+import math
 from bisect import bisect_right
 from typing import Any
 
@@ -28,7 +29,7 @@ from vibesynergy.store.schema import activity_unified, activity_zone_own
 
 KINDS = ("hr", "power", "pace")
 MAX_GAP_S = 10.0
-VERSION = "v2"
+VERSION = "v3"
 
 
 def seconds_by_zone(
@@ -37,10 +38,14 @@ def seconds_by_zone(
     """Seconds per zone (1-based). ``floors`` are where each zone starts, low to high; a value
     below the first is in no zone."""
     out: dict[int, float] = {}
+    if len(times) != len(values):
+        return out
     for i in range(len(times) - 1):
         value = values[i]
+        if value is None or not math.isfinite(value) or value <= 0:
+            continue
         dt = times[i + 1] - times[i]
-        if value is None or value <= 0 or dt <= 0:
+        if not math.isfinite(dt) or dt <= 0:
             continue
         zone = bisect_right(floors, value)
         if zone:
