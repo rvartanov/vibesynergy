@@ -517,3 +517,16 @@ def test_the_choice_over_mcp(runtime, monkeypatch):
     assert data["sleep_check"]["state"] == "bad"
     refused = anyio.run(lambda: go(choice="maybe"))
     assert refused.is_error
+
+
+def test_the_cache_key_follows_the_exact_usual_bedtime_and_the_time_zone():
+    """660 and 661 minutes after noon give another verdict at the window edge (#682), so
+    another key; the time zone and the method version are part of it too."""
+    day = date(2026, 11, 4)
+    usual = {"bed": 660.0, "wake": 1200.0, "nights": 7}
+    key = sq._inputs(day, ["a"], {}, None, usual, "Europe/Amsterdam")
+    assert key == sq._inputs(day, ["a"], {}, None, dict(usual), "Europe/Amsterdam")
+    assert key != sq._inputs(day, ["a"], {}, None, {**usual, "bed": 661.0}, "Europe/Amsterdam")
+    assert key != sq._inputs(day, ["a"], {}, None, {**usual, "bed": 660.5}, "Europe/Amsterdam")
+    assert key != sq._inputs(day, ["a"], {}, None, usual, "America/New_York")
+    assert key != sq._inputs(day, ["a"], {}, None, None, "Europe/Amsterdam")

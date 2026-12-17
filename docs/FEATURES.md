@@ -257,7 +257,11 @@ Details: [SOURCES.md](SOURCES.md).
   against the measurement): a night that may be off, incomplete or badly recorded is shown
   with the reason, and you answer "Yes, incomplete" or "No, it's right" (undo possible; also
   over MCP). Sleep, HRV, readiness or resting heart rate of a badly recorded or incomplete
-  night do not count for the advice.
+  night do not count for the advice. A check is counted again when the exact usual bedtime
+  or wake time, the time zone or the method version changes, not only when they move by a
+  quarter of an hour.
+  Time in zones keeps nothing for a stream file that is missing: it is counted once the file
+  is back, and again when the file at the same place changes.
   A night Garmin updated after its first reading, and a readiness that is the reading after
   training instead of the morning one, are named in the advice; the morning reading counts.
   A finished session is judged on how hard it was, not only how long: longer at a low effort
@@ -471,6 +475,11 @@ Details: [SOURCES.md](SOURCES.md).
   AI coach. A change saves at once; Garmin and intervals.icu only change when you tick them
   or press "Set your plan in …". Garmin gets per sport LTHR, max HR and heart rate zones,
   FTP, CSS and, for running, the lactate threshold in your profile (heart rate and pace).
+  Heart rate zones follow Friel: zone 2 starts exactly at 85% (running) or 81% (cycling) of
+  LTHR, a fractional bpm rounds up for a start and down for a top, and when max heart rate is
+  below the top zones those zones are empty at max heart rate instead of running backwards.
+  Time in zones and the heart-rate load read a stream the same way: each sample holds until the
+  next one, at most 10 seconds.
   Right after a push VibeSynergy stores what Garmin then holds, so the comparison is
   current at once. Where a platform differs, one line on the sport tile says so ("Differs
   from your watch"); behind it each difference is named once with both values (the platform's
