@@ -248,3 +248,21 @@ def test_draft_weeks_stay_within_their_hours(runtime, sport, distance, low, high
 def test_each_sport_has_a_default_distance() -> None:
     for sport in plan_builder.SPORTS.values():
         assert sport["default"] in sport["distances"]
+
+
+def test_light_session_templates_depend_on_the_week_only() -> None:
+    """#679 P05: dropping a core or mobility session in one week leaves the templates of the
+    later weeks as they were."""
+    from datetime import date, timedelta
+
+    light = {"per_week": 2}
+    start = date(2027, 1, 4)  # a Monday
+    weeks = [start + timedelta(days=7 * i) for i in range(6)]
+    full = [[plan_builder._template_turn(m, light, k) for k in range(2)] for m in weeks]
+    # the third week holds only one session: later weeks keep their templates
+    short = [
+        [plan_builder._template_turn(m, light, k) for k in range(1 if i == 2 else 2)]
+        for i, m in enumerate(weeks)
+    ]
+    assert short[3:] == full[3:] and short[:2] == full[:2]
+    assert full[0][0] != full[0][1]  # two in one week differ when there are several templates

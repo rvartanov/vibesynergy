@@ -140,6 +140,7 @@ The short "What changed" the portal shows after an update is in
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 - Pilates is a sport of its own, grouped under core and stability instead of mobility: a Pilates activity or class shows in the core row of the week bars, does a planned Pilates class (not a planned mobility session), and "Pilates and mobility" is now just "Mobility" (#673). No data is changed; it is a classification only.
+- Plan builder: a small revision (an absence, a C race) no longer renames or rewrites the core and mobility sessions of other weeks; their template now follows from the week, not from the number of sessions before it (#679, P05).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
