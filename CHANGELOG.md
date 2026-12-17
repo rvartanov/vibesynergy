@@ -132,6 +132,7 @@ The short "What changed" the portal shows after an update is in
 - The AI insight for a new activity now comes right away, as soon as the activity is complete, instead of at the evening report. On the Insight card (Settings → AI coach → Tasks) you can choose "With the next coach run" or "At a fixed time" (you set the time) to have the day's insights written together in one run; an activity still gets one insight, within the monthly limit.
 - Fix (#659): top notices (the coach's skipped advice, an injury with no pain logged) show in the page's language even when the language follows the browser, with dates in your date format. A name you set for an activity (you, or the AI coach) now shows in every list, the calendar, the day view, the iCal feed, the MCP tools and mails, and keeps winning after a sync. The demo source names its sessions in Dutch with the Netherlands region.
 - Your own AI agent now also gets the insight rewrite after you change a workout's text: a `coach.due` for the insight task (reason `text_changed`), once per text version, after the quiet minutes and within the daily limit. The insight timing setting does not delay it.
+- AI apps can read the power curve and the fastest running splits (400 m to a half marathon) of one activity in `vibesynergy_activity` (`efforts`), computed from the stored stream without any Garmin call (#125).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -449,6 +449,8 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
+  AI apps also get the power curve and the fastest running splits of one activity, worked
+  out from its stored stream (`vibesynergy_activity`, `efforts`; #125).
 - **Plan → Progress** (`#/planning/progress`; the former `#/zones/plan`, Training → Form →
   Plan against done, #424, leads there): plan against done as a card per week, this week and
   the three before it, each with the calendar's bars against the plan, the conclusion sentence
