@@ -2523,4 +2523,8 @@ the athlete's own Strava text. intervals.icu reads activities from its own impor
 they are. An activity with only a Strava copy is
 published automatically 30 minutes after it ended when no Garmin copy came; the same block
 (same label) then carries what Strava has (Relative Effort, work in kJ, temperature, and
-RPE/feel from VibeSynergy or Garmin when there are any).
+RPE/feel from VibeSynergy or Garmin when there are any). A Garmin copy without Garmin figures (an
+indoor app such as MyWhoosh uploads the ride to Garmin Connect without a training effect)
+takes Strava's figures the same way, and with figures from neither the block holds the
+activity's own time, distance, average heart rate and power: missing figures are no reason
+not to publish.

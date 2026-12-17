@@ -124,7 +124,7 @@ def test_without_a_garmin_copy_left_publishing_ends_quietly(runtime, ride):
     garmin.alive.clear()
     result = publish(runtime)
     assert result["state"] == "verified" and "others" not in result
-    assert not publication_format.has_garmin(runtime, "garmin:1")
+    assert publication_format.copy_id(runtime, "garmin:1", "garmin") is None
     reads = len(garmin.reads)
     assert publication.publish_others(runtime, "garmin:1", "strava", language="nl") == {}
     assert len(garmin.reads) == reads
