@@ -153,16 +153,35 @@ def validate(sport: str, metric: str, value: float) -> None:
 
 
 def hr_zones(sport: str, lthr: float | None, max_hr: float | None) -> list[dict[str, Any]]:
-    """Friel HR zones (bpm) from LTHR; the top zone ends at max HR when known."""
+    """Friel HR zones (bpm) from LTHR; the top zone ends at max HR when known.
+
+    Friel's tables give zone 1 as "below" 85% (run) or 81% (bike) of LTHR, so zone 2 starts
+    at that percentage: a fractional bpm rounds up for the start. The other percentages are
+    the inclusive tops of zones 2 to 5b, a fractional bpm rounds down. The next zone starts
+    one bpm above. When ``max_hr`` is below the top zones, zones are capped at it: the zones
+    above it are empty (``empty`` true, low and high both max HR) and the series stays
+    ascending, so no zone can run from a higher to a lower number.
+    """
     pct = FRIEL_HR.get(sport)
     if not pct or not lthr:
         return []
-    uppers = [math.floor(p * lthr) for p in pct]
-    zones = []
+    zones: list[dict[str, Any]] = []
     low: int | None = None
+    cap = round(max_hr) if max_hr else None
     for i, label in enumerate(FRIEL_LABELS):
-        high = uppers[i] if i < len(uppers) else (round(max_hr) if max_hr else None)
-        zones.append({"zone": i + 1, "label": label, "low": low, "high": high})
+        if i == 0:
+            high: int | None = math.ceil(round(pct[0] * lthr, 6)) - 1  # zone 2 starts at pct
+        elif i < len(pct):
+            high = math.floor(round(pct[i] * lthr, 6))
+        else:
+            high = cap
+        zone: dict[str, Any] = {"zone": i + 1, "label": label, "low": low, "high": high}
+        if cap is not None and high is not None and low is not None and low > cap:
+            zone = {"zone": i + 1, "label": label, "low": cap, "high": cap, "empty": True}
+            high = cap
+        elif cap is not None and high is not None and high > cap:
+            zone["high"] = high = cap
+        zones.append(zone)
         low = (high + 1) if high is not None else None
     return zones
 

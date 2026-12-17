@@ -16,6 +16,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from vibesynergy.query.stream_spans import valid_spans
+
 
 def power_load(seconds: float, np_watts: float, ftp: float) -> float:
     intensity = np_watts / ftp
@@ -49,10 +51,6 @@ def hr_load(seconds: float, avg_hr: float, lthr: float, rest: float, top: float)
     return _trimp(seconds / 60, avg_hr, rest, top) / _trimp(60, lthr, rest, top) * 100
 
 
-# A gap longer than this between two samples is a pause, not effort.
-MAX_SAMPLE_GAP_S = 10.0
-
-
 def hr_stream_detail(
     times: list[float], hrs: list[float | None], lthr: float, rest: float, top: float
 ) -> tuple[float, float] | None:
@@ -60,23 +58,17 @@ def hr_stream_detail(
     cannot be used (bad thresholds, unequal lengths, or no valid heart-rate second at all).
 
     Valid seconds are the sample intervals with a finite heart rate above rest and a forward
-    time step (a pause counts at most ``MAX_SAMPLE_GAP_S``); NaN, missing or non-positive
+    time step (a pause counts at most ``stream_spans.MAX_GAP_S``); NaN, missing or non-positive
     values are rejected, never counted as effort.
     """
     if not valid_relation(lthr, rest, top) or len(times) < 2 or len(times) != len(hrs):
         return None
     total = 0.0
     valid = 0.0
-    for i in range(1, len(times)):
-        hr = hrs[i]
-        if not _finite(hr, times[i], times[i - 1]) or hr is None or hr <= rest:
-            continue
-        dt = times[i] - times[i - 1]
-        if dt <= 0:
-            continue
-        step = min(dt, MAX_SAMPLE_GAP_S)
-        valid += step
-        total += _trimp(step / 60, hr, rest, top)
+    for hr, seconds in valid_spans(times, hrs):
+        if hr > rest:
+            valid += seconds
+            total += _trimp(seconds / 60, hr, rest, top)
     if valid <= 0:
         return None
     return total / _trimp(60, lthr, rest, top) * 100, valid
@@ -197,7 +189,7 @@ def fingerprint(method: str | None, fam: str, row: dict[str, Any], inputs: Input
         str(row.get(k))
         for k in ("moving_s", "elapsed_s", "norm_power", "avg_power", "avg_hr", "avg_speed")
     )
-    text += f"|{row.get('stream_key')}|{method}|{fam}|{inputs.key(fam)}|v3"
+    text += f"|{row.get('stream_key')}|{method}|{fam}|{inputs.key(fam)}|v4"
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 

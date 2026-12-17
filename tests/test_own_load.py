@@ -1,6 +1,7 @@
 import pytest
 
 from vibesynergy.query import own_load
+from vibesynergy.query.stream_spans import MAX_GAP_S
 
 
 def hr_stream_load(*args):
@@ -114,7 +115,7 @@ KW = dict(np_watts=None, avg_power=None, speed=None)
         (None, "hr"),  # no heart-rate column: the average
         (([0.0, 3600.0], [None, None]), "hr"),  # empty column
         (([float(i) for i in range(3601)], [None] * 3601), "hr"),  # only missing
-        (([0.0, 5.0], [None, 160.0]), "hr"),  # one usable 5 s interval of an hour
+        (([0.0, 5.0], [160.0, None]), "hr"),  # one usable 5 s interval of an hour
         (([0.0, 600.0, 1200.0], [160.0, 160.0, 160.0]), "hr"),  # long pauses: ~20 s valid
     ],
 )
@@ -133,7 +134,7 @@ def test_full_series_uses_the_stream_and_keeps_unknown_apart_from_zero():
     )
     assert method == "hr_stream" and load == pytest.approx(100, rel=1e-3)
     # Missing average while a series exists: the stream is used whatever its coverage.
-    short = ([0.0, 5.0], [None, 160.0])
+    short = ([0.0, 5.0], [160.0, None])
     load, method = own_load.load_with_method(
         "hr_stream", "run", 3600.0, avg_hr=None, inputs=_inputs(), stream=short, **KW
     )
@@ -148,7 +149,7 @@ def test_full_series_uses_the_stream_and_keeps_unknown_apart_from_zero():
 
 def test_nan_and_invalid_relations_are_missing_not_maximum():
     nan = float("nan")
-    assert hr_stream_load([0.0, 5.0], [170.0, nan], 170, 50, 185) is None
+    assert hr_stream_load([0.0, 5.0], [nan, 170.0], 170, 50, 185) is None
     assert hr_stream_load([0.0, nan, 10.0], [170.0, 170.0, 170.0], 170, 50, 185) is None
     assert own_load.hr_load(3600, nan, 170, 50, 185) == 0
     for lthr, rest, top in [(50, 50, 185), (40, 50, 185), (190, 50, 185), (170, 170, 170)]:
@@ -184,4 +185,4 @@ def test_stream_load_is_finite_non_negative_and_bounded_by_valid_time(hrs, step,
         return
     load, valid = found
     assert math.isfinite(load) and load >= 0
-    assert 0 < valid <= max(0.0, len(hrs) - 1) * own_load.MAX_SAMPLE_GAP_S
+    assert 0 < valid <= max(0.0, len(hrs) - 1) * MAX_GAP_S

@@ -5,6 +5,7 @@ Garmin and intervals.icu are fakes here; nothing reaches the network.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from datetime import date, timedelta
@@ -1000,3 +1001,52 @@ def test_undoing_the_first_value_leaves_none(runtime) -> None:
     bike = next(s for s in undone["sports"] if s["sport"] == "bike")
     assert next(m for m in bike["metrics"] if m["metric"] == "ftp")["plan"] is None
     assert client.post(f"/api/thresholds/{row['id']}/undo", headers=WRITE).status_code == 400
+
+
+def test_zone_2_starts_exactly_at_friel_percentage_of_lthr() -> None:
+    # Run: 85% of 160 is exactly 136, so 135 is zone 1, 136 is the start of zone 2.
+    run = thresholds.hr_zones("run", 160, 190)
+    assert run[0]["high"] == 135
+    assert run[1]["low"] == 136
+    # Bike: 81% of 160 is 129.6, which rounds up: 129 in zone 1, 130 the start of zone 2.
+    bike = thresholds.hr_zones("bike", 160, 190)
+    assert (bike[0]["high"], bike[1]["low"]) == (129, 130)
+    # Exact percentages that float arithmetic might undershoot (0.99 * 100 and the like).
+    for lthr in range(80, 221):
+        for sport in ("run", "bike"):
+            zones = thresholds.hr_zones(sport, lthr, 300)
+            for lower, upper in itertools.pairwise(zones):
+                assert upper["low"] == lower["high"] + 1
+                assert lower["low"] is None or lower["low"] <= lower["high"]
+
+
+def test_every_zone_boundary_at_minus_one_exact_and_plus_one_bpm() -> None:
+    from vibesynergy.query import own_load, zone_times
+
+    inputs = own_load.Inputs(
+        ftp=None,
+        css=None,
+        threshold_pace=None,
+        lthr={"run": 160.0},
+        max_hr={"run": 190.0},
+        rest_hr=50.0,
+    )
+    floors = zone_times.bounds("hr", "run", inputs)
+    zones = thresholds.hr_zones("run", 160, 190)
+    assert floors == [0.0, 136.0, 143.0, 151.0, 159.0]  # starts of Z1, Z2, Z3, Z4, Z5
+    for start, zone in zip(floors[1:], (2, 3, 4, 5), strict=True):
+        assert zones[zone - 1]["low"] == start
+        for bpm, expected in ((start - 1, zone - 1), (start, zone), (start + 1, zone)):
+            assert zone_times.seconds_by_zone([0.0, 1.0], [bpm, bpm], floors) == {expected: 1.0}
+
+
+def test_zones_never_invert_when_max_hr_is_low() -> None:
+    zones = thresholds.hr_zones("run", 170, 175)
+    lows = [z["low"] for z in zones]
+    highs = [z["high"] for z in zones]
+    assert all(low <= high for low, high in zip(lows[1:], highs[1:], strict=True))
+    assert highs == sorted(highs) and lows[1:] == sorted(lows[1:])
+    assert zones[-1]["high"] == 175 and zones[-1].get("empty")
+    assert not zones[0].get("empty")
+    assert thresholds.hr_upper_bounds(zones) == highs
+    assert thresholds.garmin_hr_floors(zones) == lows[1:5]
