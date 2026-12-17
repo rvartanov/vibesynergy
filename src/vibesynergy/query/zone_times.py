@@ -28,7 +28,7 @@ from vibesynergy.query.stream_spans import MAX_GAP_S, valid_spans  # noqa: F401
 from vibesynergy.store.schema import activity_unified, activity_zone_own
 
 KINDS = ("hr", "power", "pace")
-VERSION = "v3"
+VERSION = "v4"
 
 
 def seconds_by_zone(

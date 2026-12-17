@@ -57,18 +57,23 @@ def test_power_only_for_rides_and_pace_only_for_runs() -> None:
     assert zone_times.bounds("pace", "swim", INPUTS) == []
 
 
+def _stream_load(*args):
+    found = own_load.hr_stream_detail(*args)
+    return None if found is None else found[0]
+
+
 def test_zone_time_and_load_use_the_same_time_spans() -> None:
     """A step 100 -> 160 bpm in 10 s: both count the 10 s at the value that was held (100)."""
     times = [0.0, 10.0, 20.0]
     hrs = [100.0, 160.0, 160.0]
     assert zone_times.seconds_by_zone(times, hrs, [0, 121]) == {1: 10.0, 2: 10.0}
-    up = own_load.hr_stream_load(times, hrs, 160, 50, 185)
-    assert up == own_load.hr_stream_load([0.0, 10.0, 20.0], [100.0, 160.0, 160.0], 160, 50, 185)
+    up = _stream_load(times, hrs, 160, 50, 185)
+    assert up == _stream_load([0.0, 10.0, 20.0], [100.0, 160.0, 160.0], 160, 50, 185)
     spans = list(valid_spans(times, hrs))
     assert spans == [(100.0, 10.0), (160.0, 10.0)]
     # The reverse step is the mirror: 160 held first, then 100.
-    step_up = own_load.hr_stream_load([0.0, 10.0], [100.0, 160.0], 160, 50, 185)
-    step_down = own_load.hr_stream_load([0.0, 10.0], [160.0, 100.0], 160, 50, 185)
+    step_up = _stream_load([0.0, 10.0], [100.0, 160.0], 160, 50, 185)
+    step_down = _stream_load([0.0, 10.0], [160.0, 100.0], 160, 50, 185)
     assert step_up is not None and step_down is not None and step_down > step_up
 
 
@@ -83,3 +88,31 @@ def test_spans_skip_repeated_times_and_a_backward_clock_and_cap_long_gaps() -> N
         1: 3.0,
         2: 3.0,
     }
+
+
+def test_nan_and_infinite_values_count_in_no_zone() -> None:
+    nan, inf = float("nan"), float("inf")
+    times = [0.0, 5.0, 10.0, 15.0, 20.0]
+    assert zone_times.seconds_by_zone(times, [nan, inf, -inf, None, 150.0], [0, 121, 161]) == {}
+    # A non-finite time or unequal lengths give no zone time either.
+    assert zone_times.seconds_by_zone([0.0, nan, 10.0], [150.0, 150.0, 150.0], [0, 121]) == {}
+    assert zone_times.seconds_by_zone([0.0, 5.0], [150.0], [0, 121]) == {}
+
+
+def test_zone_time_never_exceeds_valid_measured_time() -> None:
+    from hypothesis import given
+    from hypothesis import strategies as st
+
+    @given(
+        values=st.lists(
+            st.one_of(st.none(), st.floats(allow_nan=True, allow_infinity=True)), max_size=30
+        )
+    )
+    def check(values) -> None:
+        times = [float(i * 5) for i in range(len(values))]
+        zones = zone_times.seconds_by_zone(times, values, [0, 121, 161])
+        valid = sum(5.0 for v in values[:-1] if v is not None and v == v and 0 < v < float("inf"))
+        assert sum(zones.values()) <= valid
+        assert all(s >= 0 for s in zones.values())
+
+    check()

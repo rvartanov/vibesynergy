@@ -28,32 +28,55 @@ def pace_load(seconds: float, speed: float, threshold_speed: float, exponent: in
     return seconds * (speed / threshold_speed) ** exponent / 3600 * 100
 
 
+def _finite(*values: Any) -> bool:
+    """True when every value is a real, finite number (not None, NaN or infinite)."""
+    return all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values
+    )
+
+
+def valid_relation(lthr: float | None, rest: float, top: float) -> bool:
+    """Rest heart rate < threshold <= max heart rate, all finite; else no load is counted."""
+    return _finite(lthr, rest, top) and rest < (lthr or 0) <= top
+
+
 def _trimp(minutes: float, hr: float, rest: float, top: float) -> float:
     ratio = (hr - rest) / (top - rest)
     return minutes * ratio * 0.64 * math.exp(1.92 * ratio)
 
 
 def hr_load(seconds: float, avg_hr: float, lthr: float, rest: float, top: float) -> float:
-    if top <= rest or avg_hr <= rest:
+    if not _finite(seconds, avg_hr) or not valid_relation(lthr, rest, top) or avg_hr <= rest:
         return 0.0
     return _trimp(seconds / 60, avg_hr, rest, top) / _trimp(60, lthr, rest, top) * 100
 
 
-def hr_stream_load(
+def hr_stream_detail(
     times: list[float], hrs: list[float | None], lthr: float, rest: float, top: float
-) -> float | None:
-    """TRIMP integrated over the heart-rate stream, normalised so one hour at LTHR is 100.
+) -> tuple[float, float] | None:
+    """(load, valid seconds) integrated over the heart-rate stream, or None when the stream
+    cannot be used (bad thresholds, unequal lengths, or no valid heart-rate second at all).
 
-    Interval sessions differ most from the average-based ``hr_load``: the exponential
-    weighting makes a minute at 170 count far more than two minutes at 120.
+    Valid seconds are the sample intervals with a finite heart rate above rest and a forward
+    time step (a pause counts at most ``stream_spans.MAX_GAP_S``); NaN, missing or non-positive
+    values are rejected, never counted as effort.
     """
-    if top <= rest or len(times) < 2:
+    if not valid_relation(lthr, rest, top) or len(times) < 2 or len(times) != len(hrs):
         return None
     total = 0.0
+    valid = 0.0
     for hr, seconds in valid_spans(times, hrs):
         if hr > rest:
+            valid += seconds
             total += _trimp(seconds / 60, hr, rest, top)
-    return total / _trimp(60, lthr, rest, top) * 100
+    if valid <= 0:
+        return None
+    return total / _trimp(60, lthr, rest, top) * 100, valid
+
+
+# Below this share of the session with a valid heart rate, the stream under-counts the
+# session and the (whole-session) average stands in when there is one.
+MIN_STREAM_COVERAGE = 0.5
 
 
 # --- the load per activity, as VibeSynergy counts it ---------------------------------------
@@ -73,9 +96,21 @@ class Inputs:
     max_hr: dict[str, float]
     rest_hr: float
 
+    def effective_lthr(self, fam: str) -> tuple[float | None, str | None]:
+        """The LTHR used for a family and where it comes from: the family's own, else the run
+        one (strength, Pilates and the like). One place for method choice, load and cache key."""
+        own = self.lthr.get(fam)
+        if own:
+            return own, fam
+        run = self.lthr.get("run")
+        if run:
+            return run, "run"
+        return None, None
+
     def key(self, fam: str) -> str:
+        lthr, origin = self.effective_lthr(fam)
         return (
-            f"{self.ftp}|{self.css}|{self.threshold_pace}|{self.lthr.get(fam)}|"
+            f"{self.ftp}|{self.css}|{self.threshold_pace}|{lthr}@{origin}|"
             f"{self.top(fam)}|{self.rest_hr}"
         )
 
@@ -102,15 +137,15 @@ def method_for(
         return "power"
     if fam == "swim" and speed and inputs.css:
         return "pace"
-    lthr = inputs.lthr.get(fam) or inputs.lthr.get("run")
-    if avg_hr and lthr and inputs.top(fam) > inputs.rest_hr:
+    lthr = inputs.effective_lthr(fam)[0]
+    if _finite(avg_hr) and avg_hr and valid_relation(lthr, inputs.rest_hr, inputs.top(fam)):
         return "hr_stream" if has_stream else "hr"
     if fam == "run" and speed and inputs.threshold_pace:
         return "pace"
     return None
 
 
-def load_of(
+def load_with_method(
     method: str,
     fam: str,
     seconds: float,
@@ -121,20 +156,29 @@ def load_of(
     speed: float | None,
     inputs: Inputs,
     stream: tuple[list[float], list[float | None]] | None = None,
-) -> float:
-    lthr = inputs.lthr.get(fam) or inputs.lthr.get("run") or 0.0
+) -> tuple[float, str]:
+    """The load and the method actually used. A heart-rate stream without enough valid
+    seconds (none, or under ``MIN_STREAM_COVERAGE`` of the session) gives way to the average
+    when there is a valid one; without either the load is 0 with method ``hr``."""
+    lthr = inputs.effective_lthr(fam)[0] or 0.0
     top = inputs.top(fam)
     if method == "power":
-        return power_load(seconds, float(np_watts or avg_power or 0), float(inputs.ftp or 1))
+        return power_load(
+            seconds, float(np_watts or avg_power or 0), float(inputs.ftp or 1)
+        ), method
     if method == "pace" and fam == "swim":
-        return pace_load(seconds, float(speed or 0), 100 / float(inputs.css or 1), 3)
+        return pace_load(seconds, float(speed or 0), 100 / float(inputs.css or 1), 3), method
     if method == "pace":
-        return pace_load(seconds, float(speed or 0), 1000 / float(inputs.threshold_pace or 1), 2)
+        return (
+            pace_load(seconds, float(speed or 0), 1000 / float(inputs.threshold_pace or 1), 2),
+            method,
+        )
     if method == "hr_stream" and stream is not None:
-        found = hr_stream_load(stream[0], stream[1], lthr, inputs.rest_hr, top)
-        if found is not None:
-            return found
-    return hr_load(seconds, float(avg_hr or 0), lthr, inputs.rest_hr, top)
+        found = hr_stream_detail(stream[0], stream[1], lthr, inputs.rest_hr, top)
+        average_ok = _finite(avg_hr) and bool(avg_hr)
+        if found is not None and (found[1] >= MIN_STREAM_COVERAGE * seconds or not average_ok):
+            return found[0], method
+    return hr_load(seconds, float(avg_hr or 0), lthr, inputs.rest_hr, top), "hr"
 
 
 def fingerprint(method: str | None, fam: str, row: dict[str, Any], inputs: Inputs) -> str:
@@ -145,7 +189,7 @@ def fingerprint(method: str | None, fam: str, row: dict[str, Any], inputs: Input
         str(row.get(k))
         for k in ("moving_s", "elapsed_s", "norm_power", "avg_power", "avg_hr", "avg_speed")
     )
-    text += f"|{row.get('stream_key')}|{method}|{fam}|{inputs.key(fam)}|v2"
+    text += f"|{row.get('stream_key')}|{method}|{fam}|{inputs.key(fam)}|v4"
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
