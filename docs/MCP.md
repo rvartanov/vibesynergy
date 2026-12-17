@@ -1309,7 +1309,12 @@ One activity in depth.
   Garmin structured workout, what was done per step (Garmin's step fields: intensity,
   duration, distance, heart rate, power, speed; a nested list becomes `<name>_count`), and
   each lap names its step in `extra.wktStepIndex`. `rounds`: the rounds of a HIIT, boxing or
-  cardio class. Both are `[]` when Garmin has none.
+  cardio class. Both are `[]` when Garmin has none. `efforts` (#125): the activity's own
+  power curve (`power_curve`: best average watts for 5 s to 60 min, durations longer than
+  the activity left out) and, for a run, its `fastest_splits` (fastest time and s/km over
+  400 m, 1 km, mile, 5 km, 10 km and half marathon; stretches faster than running are
+  left out). Computed from the stored stream, no Garmin call; both `[]` without a stream
+  or channel. The period-wide curves are `vibesynergy_bests`.
 
 #### `vibesynergy_activity_streams`
 Per-second data, sized for context.
@@ -2150,7 +2155,11 @@ private knowledge-base article: write it with `vibesynergy_kb_upsert` (`layer` `
 `topic` `custom-workout`), a one-line purpose and a fenced `toml` block with `sport`,
 `purpose` and `text` (the steps in the intervals.icu text form; a `[garmin]` block for
 strength, core and mobility). It shows in Training → Workouts with the "own" mark, an update
-never overwrites it, and its change has an undo.
+never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` takes
+`template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
+workout, the session records the template id; `template_params` do not apply, and a method
+change does not rebuild it). The athlete edits an own workout in Training → Workouts, which
+writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
 steps, repeats, which parameter sets a length, rendering for intervals.icu, Zwift and

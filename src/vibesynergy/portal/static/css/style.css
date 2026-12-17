@@ -830,6 +830,29 @@ input.garmin-mark {
 .wk-cue { color: var(--ink-2); }
 .wk-times { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; }
 .wk-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Editing an own workout (#443, phase 2): one step is a group of labelled fields that wrap on a
+   phone; a field the sport has no use for is greyed and says why, and stays usable. */
+.wk-edit { display: grid; gap: var(--space-2); max-width: 100%; }
+.wk-edit-steps { margin: var(--space-2) 0; }
+.wk-edit-step > fieldset, .wk-edit-repeat > fieldset { margin: 0 0 var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-m); min-width: 0; }
+.wk-edit-repeat > fieldset { border-left: 4px solid var(--subtle); }
+.wk-edit-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin-bottom: var(--space-2); }
+.wk-edit-row label { display: grid; gap: var(--space-1); min-width: 0; max-width: 100%; }
+.wk-edit-row .wk-check { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; }
+.wk-edit-row .wk-wide { flex: 1 1 100%; }
+.wk-edit-row input[type=text], .wk-edit-row select { min-height: 44px; max-width: 100%; box-sizing: border-box; }
+.wk-edit-row select { width: 100%; text-overflow: ellipsis; }
+.wk-edit-row label:has(select) { flex: 1 1 10em; }
+.wk-edit-row .wk-num input { width: 5.5em; }
+.wk-edit-row .wk-wide input { width: 100%; }
+.wk-edit-row.is-off, .wk-check.is-off { color: var(--ink-2); font-style: italic; }
+.wk-edit-row.is-off input { border-style: dashed; }
+.wk-edit-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wk-edit-tools .btn.small { min-width: 44px; min-height: 44px; }
+.wk-edit .field input, .wk-edit .field select { max-width: 100%; min-height: 44px; }
+.wk-reason { margin: 0 0 var(--space-2); }
+[data-library-box][hidden] { display: none; }
+[data-library-said] a { text-decoration: underline; }
 .item-link { margin-left: var(--space-2); }
 .kb-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
 .kb-details dt { color: var(--ink-2); }

@@ -29,15 +29,60 @@ def _dutch() -> dict[str, str]:
         return {}
 
 
+class Text(str):
+    """A translated sentence that remembers where it came from (the English text and its
+    values), so a notice stored in one language can be written again in another when it is
+    shown (``message`` stores it, ``render`` writes it again). ``lower`` keeps that link."""
+
+    key: str
+    values: dict[str, Any]
+    lowered: bool
+
+    def __new__(cls, value: str, key: str = "", values: dict[str, Any] | None = None):
+        self = super().__new__(cls, value)
+        self.key = key
+        self.values = dict(values or {})
+        self.lowered = False
+        return self
+
+    def lower(self) -> Text:
+        out = Text(str.lower(self), self.key, self.values)
+        out.lowered = True
+        return out
+
+    def message(self) -> dict[str, Any]:
+        """The sentence as plain data (JSON-safe): its English text and values."""
+        values = {
+            name: value.message() if isinstance(value, Text) else _plain(value)
+            for name, value in self.values.items()
+        }
+        return {"key": self.key, "values": values, "lower": self.lowered}
+
+
+def _plain(value: Any) -> Any:
+    return value if isinstance(value, (int, float, bool)) or value is None else str(value)
+
+
+def render(message: dict[str, Any], tr: Translator) -> str:
+    """A stored ``Text.message()`` in the language of ``tr``."""
+    values = {
+        name: render(value, tr) if isinstance(value, dict) and "key" in value else value
+        for name, value in (message.get("values") or {}).items()
+    }
+    out = tr(str(message["key"]), **values)
+    return out.lower() if message.get("lower") else out
+
+
 class Translator:
     def __init__(self, lang: str = "en") -> None:
         self.lang = lang if lang in LANGUAGES else "en"
 
-    def __call__(self, text: str, **values: Any) -> str:
+    def __call__(self, text: str, **values: Any) -> Text:
         template = _dutch().get(text, text) if self.lang == "nl" else text
-        return _PLACEHOLDER.sub(
+        shown = _PLACEHOLDER.sub(
             lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(0), template
         )
+        return Text(shown, text, values)
 
 
 ENGLISH = Translator("en")

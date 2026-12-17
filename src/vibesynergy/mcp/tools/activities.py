@@ -68,12 +68,15 @@ def register(kit: ToolKit) -> None:
         structured workout; laps name their step in extra.wktStepIndex) and rounds (HIIT),
         time in HR/power zones, which stream channels exist, and effort: RPE 1-10 and Feel
         1-5 (1 = Strong, 5 = Weak, the intervals.icu scale) with their source (garmin,
-        intervals_icu or vibesynergy).
+        intervals_icu or vibesynergy), and efforts: the activity's own power curve (best
+        average watts for 5 s to 60 min) and, for a run, its fastest times over 400 m to a
+        half marathon, computed from its stored stream (empty without one).
         id: e.g. 'garmin:123' or 'strava:456'."""
-        from vibesynergy.query import activity_effort
+        from vibesynergy.query import activity_effort, activity_efforts
 
         detail = views.activity_detail(engine, rt.parquet, id)
         detail["effort"] = activity_effort.for_activity(engine, rt.raw, id)
+        detail["efforts"] = activity_efforts.for_activity(engine, rt.parquet, id)
         return envelope(detail)
 
     @tool(WRITE, "diary.write")

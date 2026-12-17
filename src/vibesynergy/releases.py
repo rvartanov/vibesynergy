@@ -341,6 +341,13 @@ ITEMS: tuple[Item, ...] = (
         "sleep.duration.",
     ),
     Item(
+        "125-ai-activity-efforts",
+        "ai",
+        "vibesynergy_activity now has efforts: the power curve of that activity and, for a "
+        "run, its fastest times over 400 m to a half marathon, computed from its stored "
+        "stream.",
+    ),
+    Item(
         "110-plan-conflict",
         "you",
         "When another app or device keeps overwriting your plan in intervals.icu, Garmin or "
@@ -1796,6 +1803,19 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_workout_library also lists the athlete's own workouts (own:<slug>, "
         "private knowledge-base articles of topic custom-workout) and the sport profiles of "
         "the workout method.",
+    ),
+    Item(
+        "443-edit-workouts",
+        "you",
+        "You can change your own workouts: name, what it is for, sport, steps and repeat "
+        "blocks, with a preview of the result and an Undo. A workout on a date can be kept in "
+        'your library with "Save to library" on its sheet.',
+    ),
+    Item(
+        "443-own-workout-template",
+        "ai",
+        "vibesynergy_plan_session_set takes an own workout (template_id own:<slug>) as "
+        "template, like a ready workout.",
     ),
 )
 

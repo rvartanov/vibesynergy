@@ -141,7 +141,7 @@ def _activity_fingerprint(conn) -> tuple[int, object]:
 
 
 def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list[dict], dict, dict]:
-    from vibesynergy.query import coaching, session_purpose
+    from vibesynergy.query import coaching, session_purpose, workout_texts
 
     def read(bound):
         name_rules: list[dict] = []  # kept in the return shape; coaching follows the purpose
@@ -165,6 +165,11 @@ def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list
     by_key = {_key(r["source"], r["source_id"]): r for r in rows}
     garmin_fit = {str(aid): fid for fid, aid in fits}
     link_rows, unified_rows = [], []
+    if conn is None:
+        with engine.connect() as names_conn:
+            stored_names = workout_texts.latest_names(names_conn)
+    else:
+        stored_names = workout_texts.latest_names(conn)
     for members in groups.values():
         members.sort(key=lambda k: (_rank(by_key[k]["source"]), k))
         primary = members[0]
@@ -180,6 +185,10 @@ def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list
                 }
             )
         unified = _unified(primary, [by_key[k] for k in members], garmin_fit, now)
+        # The name stored in VibeSynergy (set by you or the AI coach) wins over the sources'.
+        unified["name"] = (
+            workout_texts.stored_name(stored_names, [primary, *members]) or unified["name"]
+        )
         unified["purpose"] = session_purpose.effective(
             unified["sport"], unified["name"], unified["sources"], purpose_overrides
         )

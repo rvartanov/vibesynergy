@@ -47,6 +47,7 @@ import hashlib
 import json
 import logging
 import statistics
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import Any
@@ -840,7 +841,7 @@ def describe(mark: dict[str, Any] | None, tr: Translator = ENGLISH) -> dict[str,
     return out
 
 
-def join(items: list[str], tr: Translator) -> str:
+def join(items: Sequence[str], tr: Translator) -> str:
     if len(items) <= 1:
         return "".join(items)
     return tr("{a} and {b}", a=", ".join(items[:-1]), b=items[-1])
