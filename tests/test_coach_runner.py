@@ -1358,7 +1358,7 @@ def test_threshold_check_runs_once_per_signal(rt, monkeypatch):
 
     enable(rt)
     found = []
-    monkeypatch.setattr(thresholds, "signals", lambda engine, today: list(found))
+    monkeypatch.setattr(thresholds, "signals", lambda engine, today, parquet=None: list(found))
     monday = DAY + timedelta(days=1)
 
     def check_due():
@@ -1419,6 +1419,24 @@ def test_threshold_signals_from_measured_values(rt):
                     max_hr=peak,
                     primary_source="garmin",
                     sources=["garmin:9"],
+                    updated_at=local(11, 0),
+                    kind="training",
+                )
+            )
+            # A peak without a stream counts when another session backs it up (#695).
+            conn.execute(
+                activity_unified.insert().values(
+                    group_id="garmin:8",
+                    subject_id=1,
+                    start_utc=local(10, 0) - timedelta(days=3),
+                    local_date=DAY - timedelta(days=3),
+                    tz_offset_s=3600,
+                    sport="running",
+                    name="Groep",
+                    elapsed_s=3600,
+                    max_hr=peak - 4,
+                    primary_source="garmin",
+                    sources=["garmin:8"],
                     updated_at=local(11, 0),
                     kind="training",
                 )
