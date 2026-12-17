@@ -341,6 +341,13 @@ ITEMS: tuple[Item, ...] = (
         "sleep.duration.",
     ),
     Item(
+        "125-ai-activity-efforts",
+        "ai",
+        "vibesynergy_activity now has efforts: the power curve of that activity and, for a "
+        "run, its fastest times over 400 m to a half marathon, computed from its stored "
+        "stream.",
+    ),
+    Item(
         "110-plan-conflict",
         "you",
         "When another app or device keeps overwriting your plan in intervals.icu, Garmin or "

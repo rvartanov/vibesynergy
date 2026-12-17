@@ -107,6 +107,9 @@ class Alert:
     rich: dict | None = None  # a coach note's parts for the HTML mail
     entry_id: int | None = None  # the stored coach entry a coach note comes from (#115)
     excerpt: str = ""  # the part of that entry's text the alert shows
+    msg: dict | None = (
+        None  # the text as English key and values: shown again in the page's language
+    )
 
 
 def _plain_error(error: str) -> str:
@@ -393,6 +396,7 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
             item.get("link", ""),
             kind=kind,
             external=kind != "injury",
+            msg=item["message"].message() if isinstance(item["message"], i18n.Text) else None,
         )
         previous = chosen.get(key)
         if previous is None or _rank(level) > _rank(previous.level):
@@ -997,6 +1001,7 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
             "level": a.level,
             "link": a.link,
             "text": a.text,
+            **({"msg": a.msg} if a.msg else {}),
         }
     resolved: list[str] = []
     matched_state = set(matched.values())
@@ -1251,6 +1256,9 @@ def for_portal(
         synced = _last_successes(engine)
         recent = [e for e in recent if not _recovered(e, synced)]
     tr = i18n.translator(lang) if lang else i18n.for_settings(settings)
+    # A notice made from the dashboard is written in the page's language now, not the one
+    # it was stored in (the server cannot know the browser's language when it is made).
+    opened = [_in_language(a, tr) for a in opened]
     if rt is not None:
         recent = [advice_text(rt, e, tr) if e.get("kind") == "advice" else e for e in recent]
     recent = [
@@ -1289,6 +1297,16 @@ def for_portal(
             if record["status"] in ("attempting", "ambiguous")
         ],
     }
+
+
+def _in_language(alert: dict[str, Any], tr: Any) -> dict[str, Any]:
+    msg = alert.get("msg")
+    if not isinstance(msg, dict) or "key" not in msg:
+        return alert
+    try:
+        return {**alert, "text": i18n.render(msg, tr)}
+    except (KeyError, TypeError, ValueError):
+        return alert
 
 
 def portal_url(rt: Any, page: str = "#/dashboard") -> str:

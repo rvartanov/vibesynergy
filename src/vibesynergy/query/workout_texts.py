@@ -226,6 +226,26 @@ def _latest(conn, keys: list[str], fields: tuple[str, ...] = FIELDS) -> dict[str
     return latest
 
 
+def latest_names(conn) -> dict[str, tuple[int, str]]:
+    """The current stored name of every workout that has one: member key or group id ->
+    (version, name). The one source of the name every list shows: ``derive.unify`` writes
+    it into ``activity_unified.name`` and ``_write`` keeps that column in step."""
+    rows = conn.execute(
+        select(workout_text.c.group_id, workout_text.c.id, workout_text.c.text)
+        .where(workout_text.c.field == "name", workout_text.c.kind != OVERWRITTEN)
+        .order_by(workout_text.c.id)
+    )
+    # The last version per key decides; a name that was cleared since is no stored name.
+    latest = {group: (version, text) for group, version, text in rows}
+    return {group: found for group, found in latest.items() if found[1] and found[1].strip()}
+
+
+def stored_name(names: dict[str, tuple[int, str]], keys: list[str]) -> str | None:
+    """The newest stored name among the keys of one workout (None: it has none)."""
+    found = [names[k] for k in keys if k in names]
+    return max(found)[1] if found else None
+
+
 def name_lock(versions: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Whether the workout's name is locked against automatic names, from its history.
 
@@ -393,6 +413,15 @@ def _write(
                 )
             )
             changed.append(field)
+    if "name" in changed:
+        with engine.begin() as conn:
+            name = stored_name(latest_names(conn), keys)
+            if name:
+                conn.execute(
+                    activity_unified.update()
+                    .where(activity_unified.c.group_id == group)
+                    .values(name=name)
+                )
     if changed and source in ("vs", "ai"):
         # A published workout's name or public text changed in VibeSynergy: the two-way
         # sync passes it on after its short wait (a no-op while the sync is off).

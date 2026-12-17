@@ -68,7 +68,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   (`what_changed`) and in the MCP server information.
 - **Demo data** to look around without accounts: `vibesynergy init --demo`, then
   `vibesynergy sync demo`: three months of synthetic runs and rides with streams and a route,
-  sleep, HRV, resting heart rate, steps and weight.
+  sleep, HRV, resting heart rate, steps and weight. The sessions are named in Dutch with the
+  Netherlands region and in English with the other regions.
 - **Get started**: a card on the start page with the three setup steps (a source, your zones,
   your AI coach), what is done and a link each; it can be put away.
 - **Backups**: `vibesynergy db backup` (online, safe while running).
@@ -448,6 +449,8 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
+  AI apps also get the power curve and the fastest running splits of one activity, worked
+  out from its stored stream (`vibesynergy_activity`, `efforts`; #125).
 - **Plan → Progress** (`#/planning/progress`; the former `#/zones/plan`, Training → Form →
   Plan against done, #424, leads there): plan against done as a card per week, this week and
   the three before it, each with the calendar's bars against the plan, the conclusion sentence
@@ -1635,6 +1638,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   own agent the AI coach queues no revision and the changes wait as `coach.due` for the
   agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
   **Update advice** on the dashboard is a run you start yourself and still uses the AI coach.
+  The insight rewrite after you change a workout's text (or comment on the insight) is a `coach.due` for the insight
+  task too (reason `text_changed`, once per text version, after a few quiet minutes); the insight timing does not delay it.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model is a dropdown of the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with **Refresh model list** and the time of the last fetch, and fetched
@@ -1918,7 +1923,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is named as a Zwift ride). Without an insight the workout keeps its name from Garmin or
   Strava; VibeSynergy does not make names by a rule. The name is a version in the name's
   history (*AI coach · Named automatically*) and goes out with the text sync like a name you
-  type. A new insight (*Write the insight again*, a changed text, a correction) may rename it.
+  type. The stored name is the one name every list, the calendar, the day view, the iCal feed,
+  the MCP tools and the mails show. A new insight (*Write the insight again*, a changed text, a correction) may rename it.
   A name you change yourself (here, or on Strava or Garmin and pulled in by the sync), or a
   version you restore, locks it: the workout page shows *Locked*, and the AI coach never names
   that workout again. The name the workout came in with from Garmin or Strava does not lock

@@ -1305,7 +1305,12 @@ One activity in depth.
   Garmin structured workout, what was done per step (Garmin's step fields: intensity,
   duration, distance, heart rate, power, speed; a nested list becomes `<name>_count`), and
   each lap names its step in `extra.wktStepIndex`. `rounds`: the rounds of a HIIT, boxing or
-  cardio class. Both are `[]` when Garmin has none.
+  cardio class. Both are `[]` when Garmin has none. `efforts` (#125): the activity's own
+  power curve (`power_curve`: best average watts for 5 s to 60 min, durations longer than
+  the activity left out) and, for a run, its `fastest_splits` (fastest time and s/km over
+  400 m, 1 km, mile, 5 km, 10 km and half marathon; stretches faster than running are
+  left out). Computed from the stored stream, no Garmin call; both `[]` without a stream
+  or channel. The period-wide curves are `vibesynergy_bests`.
 
 #### `vibesynergy_activity_streams`
 Per-second data, sized for context.
