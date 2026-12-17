@@ -12,41 +12,9 @@ import { openItemSheet } from "../calendar_item.js";
 import { itemSportOf, templateFits } from "../calendar_sport.js";
 import { distance, esc, hoursMinutes, clock, inputText, inputUnit, isNum, number } from "../format.js";
 import { N, language, t } from "../i18n.js";
+import { SPORTS, STEP_KIND, field, offReason, sportLabel } from "../workout_labels.js";
 import { iconSvg } from "../ds_icons.js";
-
-const SPORTS = {
-  run: [N("Running"), "sport-shoe"],
-  ride: [N("Cycling"), "bike"],
-  swim: [N("Swimming"), "waves"],
-  strength: [N("Strength"), "dumbbell"],
-  core: [N("Core"), "dumbbell"],
-  mobility: [N("Mobility"), "person-standing"],
-  pilates: [N("Pilates"), "person-standing"],
-  yoga: [N("Yoga"), "person-standing"],
-};
-const sportLabel = (sport) => t(SPORTS[sport]?.[0] || N("Other sport"));
-const STEP_KIND = {
-  warmup: N("Warm-up"),
-  work: N("Work"),
-  recovery: N("Recovery"),
-  rest: N("Rest"),
-  cooldown: N("Cool-down"),
-};
-const FIELD = {
-  time: N("time"),
-  distance: N("distance"),
-  reps: N("reps"),
-  lap: N("until lap"),
-  pace: N("pace"),
-  heart_rate: N("heart rate"),
-  power: N("power"),
-  cadence: N("cadence"),
-  stroke: N("stroke"),
-  rest: N("rest"),
-  exercise: N("exercise"),
-  weight: N("weight"),
-};
-const field = (name) => t(FIELD[name] || name);
+import { mountEditor } from "../workout_editor.js";
 
 // What the library last said (a copy, an undo), shown once with its Undo after a redraw.
 let flash = null;
@@ -82,7 +50,7 @@ function targetText(target) {
 function part(text, name, step, sport, cls = "") {
   if (!text) return "";
   const off = (step.off || []).includes(name);
-  const reason = off ? t("{field} is not used in {sport}", { field: field(name).charAt(0).toUpperCase() + field(name).slice(1), sport: sportLabel(sport).toLowerCase() }) : "";
+  const reason = off ? offReason(name, sport) : "";
   return `<span class="wk-part${cls ? ` ${cls}` : ""}${off ? " is-off" : ""}"${off ? ` title="${esc(reason)}"` : ""}>${esc(text)}${off ? `<span class="visually-hidden"> (${esc(reason)})</span>` : ""}</span>`;
 }
 
@@ -134,7 +102,7 @@ function detailHtml(found, { owner }) {
     ${structure}${exercises}
     ${off ? `<p class="sub wk-off-note">${esc(t("Greyed, not used in {sport}: {fields}.", { fields: off, sport: sportLabel(sport).toLowerCase() }))}</p>` : ""}
     ${profileHtml(found)}
-    ${owner ? `<p class="wk-actions"><button class="btn primary" type="button" data-use="${esc(found.id)}">${esc(t("Use on a date"))}</button> <button class="btn" type="button" data-copy="${esc(found.id)}">${esc(t("Copy"))}</button></p>` : ""}
+    ${owner ? `<p class="wk-actions"><button class="btn primary" type="button" data-use="${esc(found.id)}">${esc(t("Use on a date"))}</button> <button class="btn" type="button" data-copy="${esc(found.id)}">${esc(t("Copy"))}</button>${found.own ? ` <button class="btn" type="button" data-edit="${esc(found.id)}">${esc(t("Edit"))}</button>` : ""}</p>` : ""}
     ${found.own && found.slug ? `<p class="sub"><a href="#/kb/article/${encodeURIComponent(found.slug)}">${esc(t("Read the article"))}</a></p>` : ""}`;
 }
 
@@ -186,9 +154,9 @@ export async function render(view, ctx) {
   const profileOf = new Map(all.map((w) => [w.id, w]));
   root.addEventListener("toggle", (event) => {
     const row = event.target.closest?.("details[data-workout]");
-    if (row && row.open && !row.dataset.loaded) loadDetail(row, owner);
+    if (row && row.open && !row.dataset.loaded) loadDetail(row, owner, data.profiles, again);
   }, true);
-  for (const row of root.querySelectorAll("details[open][data-workout]")) loadDetail(row, owner);
+  for (const row of root.querySelectorAll("details[open][data-workout]")) loadDetail(row, owner, data.profiles, again);
   root.querySelector("[data-undo]")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -204,7 +172,11 @@ export async function render(view, ctx) {
   root.addEventListener("click", async (event) => {
     const use = event.target.closest("[data-use]");
     const copy = event.target.closest("[data-copy]");
-    if (use) {
+    const edit = event.target.closest("[data-edit]");
+    if (edit) {
+      const row = edit.closest("details[data-workout]");
+      await loadDetail(row, owner, data.profiles, again, { editing: true });
+    } else if (use) {
       const item = profileOf.get(use.dataset.use);
       await openItemSheet({ kind: "workout", useWorkout: { id: use.dataset.use, sport: itemSportOf(item?.sport) }, opener: use });
     } else if (copy) {
@@ -223,13 +195,30 @@ export async function render(view, ctx) {
   });
 }
 
-async function loadDetail(row, owner) {
+async function loadDetail(row, owner, profiles, again, { editing = false } = {}) {
   row.dataset.loaded = "1";
   const body = row.querySelector("[data-body]");
   body.textContent = t("Loading…");
   try {
     const { data } = await get("workouts/one", { id: row.dataset.workout, lang: language() });
-    body.innerHTML = detailHtml(data, { owner });
+    if (!editing) {
+      body.innerHTML = detailHtml(data, { owner });
+      return;
+    }
+    mountEditor(body, data, {
+      profiles,
+      stepsHtml,
+      onCancel: () => loadDetail(row, owner, profiles, again),
+      onSaved: async (done) => {
+        flash = done.change_id
+          ? { text: t("Saved “{name}”.", { name: done.workout.name }), change: done.change_id }
+          : { text: t("Nothing changed.") };
+        opened = done.workout.id;
+        await again();
+        opened = null;
+      },
+    });
+    body.querySelector("input[name=name]")?.focus();
   } catch {
     delete row.dataset.loaded;
     body.textContent = t("Couldn't load this workout. Try again.");

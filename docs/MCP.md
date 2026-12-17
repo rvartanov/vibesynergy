@@ -2146,7 +2146,11 @@ private knowledge-base article: write it with `vibesynergy_kb_upsert` (`layer` `
 `topic` `custom-workout`), a one-line purpose and a fenced `toml` block with `sport`,
 `purpose` and `text` (the steps in the intervals.icu text form; a `[garmin]` block for
 strength, core and mobility). It shows in Training → Workouts with the "own" mark, an update
-never overwrites it, and its change has an undo.
+never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` takes
+`template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
+workout, the session records the template id; `template_params` do not apply, and a method
+change does not rebuild it). The athlete edits an own workout in Training → Workouts, which
+writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
 steps, repeats, which parameter sets a length, rendering for intervals.icu, Zwift and

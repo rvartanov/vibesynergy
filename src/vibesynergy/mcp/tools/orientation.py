@@ -748,12 +748,14 @@ def register(kit: ToolKit) -> None:
         """Create or change one session in VibeSynergy's plan (only when vibesynergy_plan_model says
         source vibesynergy). description is intervals.icu step text (cue first, then steps);
         unknown steps are refused. Or pass template_id (and template_params) from
-        vibesynergy_workout_library instead of description: VibeSynergy builds the text from
-        the workout method in the knowledge base and records the template and method
-        version, so vibesynergy_workout_rerender can rebuild it after a method change (name
-        and sport default to the template's). The change reaches intervals.icu (and from
-        there Zwift) and Garmin within minutes; changes made in intervals.icu itself are put
-        back. Keep the week note and week targets in step (COACH-5). slot names a new
+        vibesynergy_workout_library instead of description (an own workout of the athlete
+        is own:<slug>; it has no template_params): VibeSynergy builds the text from
+        the workout method in the knowledge base, or reads it from the own workout, and
+        records the template and method version, so vibesynergy_workout_rerender can rebuild
+        it after a method change (name and sport default to the template's). The change
+        reaches intervals.icu (and from there Zwift) and Garmin within minutes; changes
+        made in intervals.icu itself are put back. Keep the week note and week targets in
+        step (COACH-5). slot names a new
         session's id; slots ms1-swim, ms2-ride, ms3-run (ms<n>-<sport>, msb1-... for a second
         one that day) link that day's sessions into one multisport in that order: a
         triathlon, duathlon or brick, one Garmin multisport workout. approval_id: the
@@ -775,7 +777,12 @@ def register(kit: ToolKit) -> None:
         applied at once (status applied, change_id, undo) when he allowed this app to in
         Settings and the safety checks pass; else it is a proposal (status waiting,
         proposal_id, link) with held_because. Ask him first; never assume a yes."""
-        from vibesynergy.query import workout_library, workout_method, workout_rerender
+        from vibesynergy.query import (
+            own_workouts,
+            workout_library,
+            workout_method,
+            workout_rerender,
+        )
 
         template = None
         if template_id:
@@ -783,7 +790,12 @@ def register(kit: ToolKit) -> None:
                 raise ToolError("pass description or template_id, not both")
             method = workout_method.load(engine)
             try:
-                built = workout_library.render(template_id, "nl", method, **(template_params or {}))
+                if own_workouts.is_own(template_id):  # the athlete's own workout (#443)
+                    built = own_workouts.render(engine, template_id)
+                else:
+                    built = workout_library.render(
+                        template_id, "nl", method, **(template_params or {})
+                    )
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
             description = built["text"]
