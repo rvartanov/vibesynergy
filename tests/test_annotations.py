@@ -92,7 +92,8 @@ def test_preview_rebuilds_numeric_whitelist_instead_of_trusting_prose(runtime, m
     assert "PRIVATE" not in json.dumps(result["statistics"])
 
 
-def test_preview_without_garmin_numbers_is_blocked(runtime, monkeypatch):
-    monkeypatch.setattr(publication_format, "garmin_fields", lambda *_: {})
+def test_preview_without_any_numbers_is_blocked(runtime, monkeypatch):
+    for name in ("garmin_fields", "strava_fields", "activity_fields"):
+        monkeypatch.setattr(publication_format, name, lambda *_: {})
     result = annotations.preview(runtime, "synthetic")
     assert result["state"] == "blocked" and result["reason"] == "no_public_statistics"

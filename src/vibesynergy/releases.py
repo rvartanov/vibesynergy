@@ -1786,9 +1786,8 @@ ITEMS: tuple[Item, ...] = (
         "463-diary",
         "you",
         "Today → Diary starts with one box: say what happened, and your AI coach fills in the "
-        "tags on a card to check and save, with Undo for the tags. The page shows your notes "
-        'and check-ins; the workouts are behind "Show workouts", and searching is under '
-        "More → Search.",
+        "tags on a card to check and save, with Undo for the tags. Below it is the feed of "
+        "each day: your workouts, notes and check-ins. Searching is under More → Search.",
     ),
     Item(
         "443-workouts",

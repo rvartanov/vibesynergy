@@ -14,6 +14,7 @@ import { distance, esc, hoursMinutes, clock, inputText, inputUnit, isNum, number
 import { N, language, t } from "../i18n.js";
 import { SPORTS, STEP_KIND, field, offReason, sportLabel } from "../workout_labels.js";
 import { iconSvg } from "../ds_icons.js";
+import { bindExerciseInfo } from "../exercise_info.js";
 import { mountEditor } from "../workout_editor.js";
 
 // What the library last said (a copy, an undo), shown once with its Undo after a redraw.
@@ -75,11 +76,19 @@ function stepsHtml(steps, sport) {
     .join("");
 }
 
-function exerciseHtml(item) {
+// An exercise opens in place to its explanation and pictures from the exercise library, as
+// in a plan workout (exercise_info.js, #300); the warm-up and cool-down stay plain lines.
+function exerciseHtml(item, group) {
   const amount = item.reps ? t("{sets} × {reps} reps", { sets: item.sets, reps: item.reps }) : item.seconds ? t("{sets} × {time}", { sets: item.sets, time: stepTime(item.seconds) }) : "";
   const rest = item.rest_s ? t("rest {time}", { time: stepTime(item.rest_s) }) : "";
-  const text = item.kind === "warmup" || item.kind === "cooldown" ? t(STEP_KIND[item.kind]) : "";
-  return `<li class="wk-step"><span class="wk-part wk-kind">${esc(item.label || text)}</span>${amount ? `<span class="wk-part">${esc(amount)}</span>` : ""}${rest ? `<span class="wk-part">${esc(rest)}</span>` : ""}</li>`;
+  const dose = [amount, rest].filter(Boolean).join(" · ");
+  const plain = item.kind === "warmup" || item.kind === "cooldown" || item.kind === "rest";
+  const label = item.label || (plain ? t(STEP_KIND[item.kind]) : "");
+  if (plain) {
+    return `<li class="exercise-card is-plain"><p class="exercise-title"><span class="exercise-name">${esc(label)}</span></p>${dose ? `<p class="exercise-dose">${esc(dose)}</p>` : ""}</li>`;
+  }
+  const data = `data-exercise-code="${esc(item.code || "")}" data-exercise-label="${esc(label)}"`;
+  return `<li class="exercise-card"><details class="collapsible exercise-info" name="${esc(group)}" ${data}><summary><span class="exercise-title"><span class="exercise-name">${esc(label)}</span> <span class="exercise-marks" data-exercise-marks></span></span>${dose ? `<span class="exercise-dose">${esc(dose)}</span>` : ""}</summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
 }
 
 function profileHtml(found) {
@@ -95,7 +104,7 @@ function detailHtml(found, { owner }) {
     ? `<ol class="wk-steps" aria-label="${esc(t("Steps"))}">${stepsHtml(found.steps, sport)}</ol>`
     : "";
   const exercises = found.exercises.length
-    ? `<ol class="wk-steps" aria-label="${esc(t("Exercises"))}">${found.exercises.map(exerciseHtml).join("")}</ol>`
+    ? `<ol class="workout-exercises" aria-label="${esc(t("Exercises"))}">${found.exercises.map((item) => exerciseHtml(item, `wk-exercises-${found.id}`)).join("")}</ol>`
     : "";
   return `${found.purpose ? `<p class="kb-body">${esc(found.purpose)}</p>` : ""}
     ${found.intro ? `<p class="sub">${esc(found.intro)}</p>` : ""}
@@ -148,6 +157,7 @@ export async function render(view, ctx) {
     ${groups || `<p class="empty">${esc(t("Nothing here yet."))}</p>`}
     <p class="sub">${esc(t("The method behind them and the exercises are in the Knowledge base."))} <a href="#/kb/workouts">${esc(t("Open the Workouts articles"))}</a></p></div>`;
   const root = view.querySelector(".wk-page");
+  bindExerciseInfo(document); // an opened workout's exercises get their explanation and pictures
   const flashBox = root.querySelector("[data-flash]");
   if (!flashBox.hidden) flashBox.focus();
   const again = () => render(view, ctx);

@@ -17,7 +17,8 @@ feature first ran and within ``LOOKBACK`` count: switching it on never backfills
 ``activity.published`` follows when the athlete makes the Strava copy public (Strava's
 ``private`` flag turns false; the webhook update re-fetches the activity, so the change shows
 up after the next derive). That is the athlete saying the title, description and gear are
-final and the duplicates are gone, so it is the trigger for the coach's public insight. It is
+final and the duplicates are gone: one more moment for the coach's public insight, never a
+condition for it (publishing from VibeSynergy and the evening routine write it too). It is
 emitted once per activity, for watched activities first seen after the type existed
 (``published_since``); a deleted Strava copy has no flag left and never emits.
 

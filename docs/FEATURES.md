@@ -1246,7 +1246,9 @@ Details: [SOURCES.md](SOURCES.md).
   workout method and your own, per sport, each a closed row with its name, what it is for and
   how long it takes; your own carry a quiet icon with the name "Your own workout". Open one
   to see its steps and repeat blocks as an indented list (`4 times`: the work and the
-  recovery inside it), with the exercises of a strength, core or mobility session. **Use on a
+  recovery inside it), with the exercises of a strength, core or mobility session; each
+  exercise opens in place to its explanation and pictures from the exercise library, as in a
+  planned workout. **Use on a
   date** opens the item sheet with this workout chosen; **Copy** makes a ready workout (or
   one of your own) into a new workout of your own, logged with an Undo. An own workout is a
   private knowledge-base article (topic `custom-workout`; steps in the workout model's text
@@ -1344,9 +1346,10 @@ Details: [SOURCES.md](SOURCES.md).
   limits at once (named in the history, with undo); an advisory AI coach proposes, or applies
   what you agreed to in the chat when you let that app. A share link with write access to
   your complaints writes them too, named in the history. One limit is open at a time.
-- **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
-  day your notes and morning check-ins (stay in VibeSynergy); the workouts of each day are
-  behind "Show workouts"; optional private copy of notes to intervals.icu. The check-in is
+- **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and the
+  feed of each day: everything that happened, the workouts (with their own notes), your notes
+  and morning check-ins (stay in VibeSynergy); optional private copy of notes to
+  intervals.icu. The check-in is
   made on Today or with +. A note is said first (#463): the page opens on the say-it box of
   Today (the same component, `say_box.js`, `today_say.js`, and the same `POST /diary/draft`),
   and its "Check and save" card holds the plain fields: the text, a date, the tags (a tap on

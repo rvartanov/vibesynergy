@@ -392,11 +392,11 @@ def sport_level(floor: dict[str, Any], sport: str | None) -> str:
     """The level for a session of ``sport`` (any sport name; ``plan.family`` decides its
     family). A session whose family is unknown gets the strictest sport level of the day:
     it might load the region."""
-    from vibesynergy.query.plan import family
+    from vibesynergy.query.plan import family, report_family
 
     level = floor.get("level") or "ok"
     by_sport = floor.get("sports") or {}
-    fam = family(sport)
+    fam = report_family(family(sport))  # Pilates sits with core (#673)
     if fam is None:
         for entry in by_sport.values():
             level = stricter(level, entry["level"])

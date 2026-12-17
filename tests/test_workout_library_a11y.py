@@ -184,3 +184,42 @@ def test_the_item_sheet_lists_own_workouts_and_the_knowledge_base_links_to_the_l
         sheet.locator("a[data-open-library]").click()
         page.wait_for_function("() => location.hash.startsWith('#/workouts?sport=')")
         browser.close()
+
+
+def test_a_strength_workout_opens_its_exercises_to_their_explanation(runtime) -> None:
+    """The library shows a strength workout's exercises as in a plan workout: each opens in
+    place to its explanation from the exercise library, with its symbols; the warm-up stays a
+    plain line. Axe clean, nothing sideways at 375 px."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        _open(page, base, "#/workouts?sport=strength")
+        row = page.locator("#view section.wk-group details.wk-row").first
+        row.locator("summary").click()
+        exercise = row.locator("details.exercise-info").first
+        exercise.wait_for()
+        # Filled as soon as it is on the page: the symbol for an explanation, before opening.
+        row.locator("[data-exercise-marks] [data-mark=explain]").first.wait_for()
+        exercise.locator("summary").click()
+        body = exercise.locator("[data-exercise-body]")
+        body.locator(".exercise-cue").wait_for()
+        assert "Key point" in body.inner_text()
+        assert "How to do it" in body.inner_text()
+        # One open at a time within the workout.
+        others = row.locator("details.exercise-info")
+        if others.count() > 1:
+            others.nth(1).locator("summary").click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('details.exercise-info[open]').length === 1"
+            )
+        _clean(page, "375px strength open")
+        assert not errors, errors
+        browser.close()

@@ -1,5 +1,6 @@
-"""Read-only public annotation block from Garmin statistics (Strava's own figures when an
-activity has no Garmin copy: one block, under the same label, with whatever there is).
+"""Read-only public annotation block from Garmin statistics (Strava's own figures when the
+activity has no Garmin figures, the activity's own basics when it has neither: one block,
+under the same label, with whatever there is).
 
 The block is statistics only. Weather and a quote are added by the publication plugins.
 This module does not contact a provider, require a saved assessment, authorize publication,
@@ -51,10 +52,18 @@ def preview(rt, activity_id: str, *, language: str = "en") -> dict:
     scale = for_settings(rt.settings).temperature
     stats = publication_format.stats_lines(fields, language, temperature=scale)
     source = "garmin"
-    if not stats and not publication_format.has_garmin(rt, activity_id):
+    if not stats:
+        # No Garmin figures: no Garmin copy, or one an indoor app (MyWhoosh, Zwift) uploaded
+        # to Garmin Connect without them. Strava's own figures, then the activity's basics;
+        # a workout from another source is published all the same.
         fields = publication_format.strava_fields(rt, activity_id)
         stats = publication_format.strava_stats_lines(fields, language, temperature=scale)
         source = "strava"
+    if not stats:
+        fields = publication_format.activity_fields(rt, activity_id)
+        stats = publication_format.activity_stats_lines(fields, language)
+        fields = {k: v for k, v in fields.items() if k != "sport"}
+        source = "activity"
     if not stats:
         # The coach's public sentence still shows on the workout page, with the reason (#146).
         return {**result, "reason": "no_public_statistics", "insight": insight(rt, activity_id)}

@@ -83,8 +83,11 @@ old is backfilled. `public_insight_missing` is the state at emission time.
 
 ### `activity.published`
 
-The athlete made the Strava copy public (that is the trigger for the
-coach's public insight). Strava's webhook sends an update with `updates: {"private":
+The athlete made the Strava copy public. This is one more moment to write the coach's
+public insight, not a condition for it: a workout does not have to be public on Strava or
+Garmin to get its block and insight. Publishing from VibeSynergy (the Publish tick, or *new
+workouts: public*) has the first insight written, and the evening routine fills what is
+still missing. Strava's webhook sends an update with `updates: {"private":
 "false"}`; VibeSynergy fetches the activity again, and once its stored `private` flag is false
 the next run emits this event. Before going public the athlete has deleted any duplicate
 workouts (a delete webhook removes that copy, so it never emits) and finished the title,
@@ -121,8 +124,9 @@ the activity was still private; the insight line is added when it arrives.
   settled (the 5-minute debounce) count. It does not wait for a Garmin copy: myWhoosh and
   other Strava-only activities emit too. An activity that is public from the start emits
   once it is settled.
-- An activity never made public gets no event; the evening routine fills its insight from
-  `vibesynergy_activity_insights` (`missing` lists it, with `strava_public: false`).
+- An activity never made public on Strava gets no event; it still gets its insight (when
+  VibeSynergy publishes it, or from the evening routine through `missing` in
+  `vibesynergy_activity_insights`).
 
 The scheduler checks every few minutes (`agent_events` job); the debounce starts after every
 derive.
