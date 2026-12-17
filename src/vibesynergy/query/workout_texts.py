@@ -235,7 +235,9 @@ def latest_names(conn) -> dict[str, tuple[int, str]]:
         .where(workout_text.c.field == "name", workout_text.c.kind != OVERWRITTEN)
         .order_by(workout_text.c.id)
     )
-    return {group: (version, text) for group, version, text in rows if text and text.strip()}
+    # The last version per key decides; a name that was cleared since is no stored name.
+    latest = {group: (version, text) for group, version, text in rows}
+    return {group: found for group, found in latest.items() if found[1] and found[1].strip()}
 
 
 def stored_name(names: dict[str, tuple[int, str]], keys: list[str]) -> str | None:

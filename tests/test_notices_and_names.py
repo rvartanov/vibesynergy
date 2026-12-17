@@ -36,6 +36,16 @@ def test_a_stored_name_wins_in_every_list_and_survives_a_rebuild(runtime):
     assert _unified_name(runtime) == "Rustige duurloop"
 
 
+def test_a_cleared_stored_name_gives_the_sources_name_back(runtime):
+    put(runtime, "garmin", replace(activity(), name="Easy run"))
+    workout_texts.set_texts(runtime.engine, "garmin:1", name="Herstelloop", source="vs")
+    workout_texts.set_texts(runtime.engine, "garmin:1", name="", source="vs")
+    with runtime.engine.connect() as conn:
+        assert workout_texts.stored_name(workout_texts.latest_names(conn), ["garmin:1"]) is None
+    put(runtime, "garmin", replace(activity(), name="Morning run"))
+    assert _unified_name(runtime) == "Morning run"
+
+
 def test_the_stored_name_reaches_the_activity_list_and_the_day(runtime):
     from vibesynergy.core.timeutil import Window
     from vibesynergy.query import views
