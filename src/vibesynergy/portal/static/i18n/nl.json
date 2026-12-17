@@ -2170,6 +2170,8 @@
  "Rules: {count}": "Regels: {count}",
  "Sources: {count}": "Bronnen: {count}",
  "Used for": "Gebruikt voor",
+ "Only in Dutch": "alleen in het Nederlands",
+ "Only in English": "alleen in het Engels",
  "Changed {when}": "Gewijzigd {when}",
  "Title": "Titel",
  "Text": "Tekst",

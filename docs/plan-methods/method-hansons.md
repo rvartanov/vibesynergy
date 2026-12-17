@@ -125,20 +125,20 @@ race = [[0, "easy"], [2, "easy"], [4, "easy"]]
 mode = "allows"
 [addons.strength]
 mode = "allows"
-reason = { nl = "Niet in de methode; licht en kort op een SOS-dag als je het wilt." }
+reason = { nl = "Niet in de methode; licht en kort op een SOS-dag als je het wilt.", en = "Not in the method; light and short on an SOS day if you want it." }
 phases = { speed = ["strength_sm"], strength = ["strength_sm"] }
 per_week = { speed = 1, strength = 1 }
 [addons.core]
 mode = "allows"
 [addons.mobility]
 mode = "recommends"
-reason = { nl = "Bij 6 loopdagen helpt korte mobiliteit na een rustige loop." }
+reason = { nl = "Bij 6 loopdagen helpt korte mobiliteit na een rustige loop.", en = "With 6 running days, short mobility after an easy run helps." }
 [addons.tests]
 mode = "excludes"
-reason = { nl = "Hansons rekent met je doeltempo, niet met testen; een halve marathon onderweg mag als controle." }
+reason = { nl = "Hansons rekent met je doeltempo, niet met testen; een halve marathon onderweg mag als controle.", en = "Hansons works with your goal pace, not with tests; a half marathon along the way is fine as a check." }
 [addons.doubles]
 mode = "excludes"
-reason = { nl = "Het volume komt uit 6 enkele loopdagen." }
+reason = { nl = "Het volume komt uit 6 enkele loopdagen.", en = "The volume comes from 6 single running days." }
 
 [needs]
 gear = { required = [], optional = ["hr_strap"] }

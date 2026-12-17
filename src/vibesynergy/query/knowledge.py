@@ -33,7 +33,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import kb_fix, kb_lint, kb_seeds, neutral, text_diff
+from vibesynergy.query import kb_fix, kb_language, kb_lint, kb_seeds, neutral, text_diff
 from vibesynergy.store.schema import (
     kb_article,
     kb_article_revision,
@@ -233,8 +233,13 @@ def search(
         return [hit for row in rows if (hit := _hit(conn, row))]
 
 
-def get_article(engine: Engine, slug: str, *, include_notes: bool = True) -> dict[str, Any]:
-    """The current article, its rules and sources, and every stored version."""
+def get_article(
+    engine: Engine, slug: str, *, include_notes: bool = True, language: str | None = None
+) -> dict[str, Any]:
+    """The current article, its rules and sources, and every stored version. With
+    ``language`` (``nl`` or ``en``) ``body_md`` and ``title`` are the text in that language
+    by the reading rule of ``kb_language`` (``language``, ``languages`` and ``fallback`` say
+    what the reader got); without it the stored body, every language section included."""
     slug = _slug(slug)
     with engine.connect() as conn:
         article = _one(conn, kb_article, kb_article.c.slug == slug)
@@ -246,6 +251,9 @@ def get_article(engine: Engine, slug: str, *, include_notes: bool = True) -> dic
         view["in_use"] = in_use(article["status"])
         # What a shipped article is used for (#467); empty for the athlete's own.
         view["used_for"] = kb_seeds.used_for(slug) if is_product(article["layer"]) else ""
+        if language is not None:
+            shown = kb_language.view(article["body_md"], language, article["title"])
+            view.update(shown)
     # What changed here without approval, with Restore and comments: a push about a change
     # opens this page (#262).
     view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug, include_notes=False)

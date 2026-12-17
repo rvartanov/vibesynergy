@@ -6,9 +6,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from vibesynergy.i18n import request_language
 from vibesynergy.portal.api import PortalKit
 from vibesynergy.query import kb_notes, kb_wiki, knowledge
 
@@ -55,11 +57,13 @@ def register(kit: PortalKit) -> None:
     envelope = kit.envelope
 
     @router.get("/kb/list")
-    def kb_list(tab: str, archived: bool = False) -> Any:
+    def kb_list(tab: str, request: Request, archived: bool = False) -> Any:
         """The articles of one tab (methods, workouts, articles); archived ones only on
         request, read-only."""
         try:
-            return envelope(kb_wiki.listing(engine, tab, archived=archived))
+            return envelope(
+                kb_wiki.listing(engine, tab, archived=archived, language=request_language(request))
+            )
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
@@ -83,9 +87,9 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.get("/kb/article")
-    def kb_article(slug: str) -> Any:
+    def kb_article(slug: str, request: Request) -> Any:
         try:
-            return envelope(kb_wiki.article(engine, slug))
+            return envelope(kb_wiki.article(engine, slug, language=request_language(request)))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
         except ValueError as exc:

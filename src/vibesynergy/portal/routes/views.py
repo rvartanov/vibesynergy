@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.i18n import translator
+from vibesynergy.i18n import request_language, translator
 from vibesynergy.portal.api import (
     HYPNOGRAM_NIGHTS,
     MAX_SLEEP_NIGHTS,
@@ -270,13 +270,13 @@ def register(kit: PortalKit) -> None:
         return envelope(plan_builder.draft(engine, settings.data_dir, today()))
 
     @router.get("/plan/builder")
-    def plan_builder_settings() -> dict[str, Any]:
+    def plan_builder_settings(request: Request) -> dict[str, Any]:
         """The plan builder's settings, the current plan as defaults. The first read after
         the update turns the fixed moments into repeating events (#424, ``converted``)."""
         from vibesynergy.query import fixed_events, plan_builder
 
         converted = fixed_events.convert(engine, settings.data_dir, today())
-        found = plan_builder.settings(engine, settings.data_dir, today())
+        found = plan_builder.settings(engine, settings.data_dir, today(), request_language(request))
         return envelope({**found, "converted": converted})
 
     @router.get("/plan/booklet")

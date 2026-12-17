@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.engine import Connection, Engine
 
-from vibesynergy.query import kb_notes, kb_seeds, knowledge
+from vibesynergy.query import kb_language, kb_notes, kb_seeds, knowledge
 from vibesynergy.store.schema import kb_article, kb_note, kb_rule, kb_source
 
 METHODS = "methods"
@@ -105,10 +105,11 @@ def _item(
     notes: Mapping[str, int],
     rules: Mapping[str, int],
     sources: Mapping[str, int],
+    language: str | None = None,
 ) -> dict[str, Any]:
     return {
         "slug": row["slug"],
-        "title": row["title"],
+        "title": kb_language.title(row["body_md"], language, row["title"]),
         "topic": row["topic"],
         "section": section,
         "status": row["status"],
@@ -123,7 +124,9 @@ def _item(
     }
 
 
-def listing(engine: Engine, tab: str, *, archived: bool = False) -> dict[str, Any]:
+def listing(
+    engine: Engine, tab: str, *, archived: bool = False, language: str | None = None
+) -> dict[str, Any]:
     """The articles of one tab. Archived and draft articles stay out unless ``archived``
     (then only those are listed, read-only); ``archived_count`` is how many there are."""
     if tab not in TABS:
@@ -146,7 +149,7 @@ def listing(engine: Engine, tab: str, *, archived: bool = False) -> dict[str, An
         if _section(row, by_slug) != tab or row["topic"] == OWN_WORKOUT_TOPIC:
             continue
         if knowledge.in_use(row["status"]) != archived:
-            items.append(_item(row, tab, live_notes, rules, sources))
+            items.append(_item(row, tab, live_notes, rules, sources, language))
         elif not archived:
             away += 1
     if archived:
@@ -238,10 +241,10 @@ def search(engine: Engine, query: str) -> dict[str, Any]:
     return {"query": " ".join(query.split()), "hits": out}
 
 
-def article(engine: Engine, slug: str) -> dict[str, Any]:
+def article(engine: Engine, slug: str, language: str | None = None) -> dict[str, Any]:
     """One article for the portal: its text, rules, sources, notes and versions, with its
     section, whether it is the athlete's own (editable) and the rules its text cites."""
-    view = knowledge.get_article(engine, slug)
+    view = knowledge.get_article(engine, slug, language=language)
     with engine.connect() as conn:
         by_slug = _articles(conn)
         row = by_slug[view["slug"]]

@@ -205,7 +205,7 @@ mode = "allows"
 mode = "allows"
 [addons.race_pace_blocks]
 mode = "excludes"
-reason = { nl = "Zonder doelwedstrijd is er geen wedstrijdtempo om op te bouwen." }
+reason = { nl = "Zonder doelwedstrijd is er geen wedstrijdtempo om op te bouwen.", en = "Without a goal race there is no race pace to build towards." }
 
 [needs]
 gear = { required = [], optional = ["hr_strap", "power_meter"] }

@@ -37,6 +37,8 @@ from typing import Any, TypeGuard
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from vibesynergy.query import kb_language
+
 TOPIC = "plan-methods"
 PREFIX = "method-"
 HELP_SLUG = "plan-builder-help"
@@ -83,6 +85,9 @@ SETTING_ADDONS = ("strength", "tests", "doubles", "mobility", "core")
 TEST_WHEN = ("recovery", "phase_end", "fixed", "after_recovery")
 # The sections of the description card (#252), in order; the first five must be there.
 CARD = ("Kernprincipes", "Doel", "Voordelen", "Nadelen", "Voor wie", "Bronnen")
+# The same sections of the card in English (#273), in the same order.
+CARD_EN = ("Core principles", "Goal", "Advantages", "Disadvantages", "For whom", "Sources")
+CARD_NAMES = {"nl": CARD, "en": CARD_EN}
 
 
 # --- reading the articles ---------------------------------------------------------------------
@@ -164,6 +169,15 @@ class Definition:
     card: list[dict[str, Any]]
     missing: list[str] = field(default_factory=list)  # required parts that are not there
     problems: list[str] = field(default_factory=list)  # parts in the wrong form
+    # The card per language (#273); ``card`` is the Dutch one.
+    cards: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+
+    def card_for(self, lang: str) -> tuple[list[dict[str, Any]], str]:
+        """The card in the athlete's language and the language it is in: the Dutch card
+        stands in for a missing translation (the reading rule of ``kb_language``)."""
+        if self.cards.get(lang):
+            return self.cards[lang], lang
+        return self.card, kb_language.SOURCE
 
     @property
     def complete(self) -> bool:
@@ -327,19 +341,26 @@ def definition(row: dict[str, Any]) -> Definition:
     ident = row["slug"][len(PREFIX) :]
     # Reading an article (its TOML block and its card) is cached on its exact text: a page
     # asks for the methods several times per request. Each call gets its own copy.
-    data, cards, missing, problems = copy.deepcopy(_parsed(ident, row.get("body_md") or ""))
-    return Definition(ident, row.get("version"), data, cards, missing, problems)
+    data, cards, missing, problems, by_lang = copy.deepcopy(
+        _parsed(ident, row.get("body_md") or "")
+    )
+    return Definition(ident, row.get("version"), data, cards, missing, problems, by_lang)
 
 
 @functools.lru_cache(maxsize=64)
 def _parsed(
     ident: str, body_md: str
-) -> tuple[dict[str, Any], list[dict[str, Any]], list[str], list[str]]:
-    text, data, error = split(body_md)
+) -> tuple[
+    dict[str, Any], list[dict[str, Any]], list[str], list[str], dict[str, list[dict[str, Any]]]
+]:
+    sections = kb_language.split(body_md)
+    text, data, error = split(sections[kb_language.SOURCE])
     missing, problems = check(data, ident)
     if error:
         problems.append(error)
-    return data or {}, card(text), missing, problems
+    by_lang = {lang: card(body) for lang, body in sections.items() if lang != kb_language.SOURCE}
+    by_lang[kb_language.SOURCE] = card(text)
+    return data or {}, by_lang[kb_language.SOURCE], missing, problems, by_lang
 
 
 def definitions(engine: Engine | None) -> dict[str, Definition]:
@@ -361,17 +382,18 @@ def get(engine: Engine | None, ident: str | None) -> Definition | None:
     return definition(row) if row else None
 
 
-def help_texts(engine: Engine | None) -> dict[str, Any]:
+def help_texts(engine: Engine | None, lang: str = "nl") -> dict[str, Any]:
     """The builder's one-line explanations (#252) from ``plan-builder-help``: ``options``
-    (per choice) and ``modes`` (per add-on mode), Dutch, ``{}`` without the article."""
+    (per choice) and ``modes`` (per add-on mode) in the athlete's language, the Dutch text
+    for a choice with no translation; ``{}`` without the article."""
     row = next((r for r in _rows(engine) if r["slug"] == HELP_SLUG), None)
     if row is None:
         return {}
-    _text, data, _error = split(row.get("body_md"))
+    _text, data, _error = split(kb_language.split(row.get("body_md"))[kb_language.SOURCE])
     out: dict[str, Any] = {}
     for table in ("options", "modes"):
         out[table] = {
-            key: str(value.get("nl"))
+            key: str(value.get(lang) if isinstance(value.get(lang), str) else value.get("nl"))
             for key, value in _dict((data or {}).get(table)).items()
             if isinstance(value, dict) and isinstance(value.get("nl"), str)
         }
@@ -501,6 +523,7 @@ def offered(
     distance: str | None,
     workout: Any = None,
     defs: dict[str, Definition] | None = None,
+    lang: str = "nl",
 ) -> list[dict[str, Any]]:
     """Every method the knowledge base has (and Friel), with whether it is offered for this
     sport and distance and, when not, why: ``missing`` (parts the definition lacks) or
@@ -517,7 +540,7 @@ def offered(
         out.append(
             {
                 "id": ident,
-                "name": defn.name(),
+                "name": defn.name(lang),
                 "season": "season" in defn.kinds,
                 "fits": fits,
                 "missing": missing,
@@ -549,12 +572,14 @@ def offered(
     return out
 
 
-def card_info(defn: Definition, sport: str | None, distance: str | None) -> dict[str, Any]:
+def card_info(
+    defn: Definition, sport: str | None, distance: str | None, lang: str = "nl"
+) -> dict[str, Any]:
     """What the builder shows for a method (#252, #253): the card, the add-ons with their
     mode and reason, the needs, the defaults and the choices it allows."""
     data = resolved(defn, sport, distance)
-    sections = defn.card
-    complete = all(_section(sections, name) for name in CARD[:5])
+    sections, card_lang = defn.card_for(lang)
+    complete = all(_section(sections, name) for name in CARD_NAMES[card_lang][:5])
     addons = {}
     for name in ADDONS:
         addon = _dict(_dict(data.get("addons")).get(name))
@@ -565,14 +590,15 @@ def card_info(defn: Definition, sport: str | None, distance: str | None) -> dict
             continue
         addons[name] = {
             "mode": addon["mode"],
-            "reason": _dict(addon.get("reason")).get("nl"),
+            "reason": _dict(addon.get("reason")).get(lang) or _dict(addon.get("reason")).get("nl"),
         }
     rhythm = _dict(_dict(data.get("season")).get("rhythm"))
     taper = _dict(_dict(data.get("races")).get("A")).get("taper_weeks")
     return {
         "id": defn.id,
-        "name": defn.name(),
+        "name": defn.name(lang),
         "card": sections if sections else [],
+        "card_language": card_lang,
         "card_complete": complete,
         "addons": addons,
         "needs": _dict(data.get("needs")),

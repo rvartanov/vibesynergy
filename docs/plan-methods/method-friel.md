@@ -200,7 +200,7 @@ stop_days_before_A = 10
 # MS 85–95 % 3–4x3–6; SM 1–2x/wk. VS zet AA in de eerste basisweken (strength_aa), nu nog niet in de code.
 [addons.core]
 mode = "recommends"
-reason = { nl = "Friel rekent romp en stabiliteit tot de krachttraining." }
+reason = { nl = "Friel rekent romp en stabiliteit tot de krachttraining.", en = "Friel counts trunk and stability as part of strength training." }
 [addons.mobility]
 mode = "allows"
 [addons.tests]
