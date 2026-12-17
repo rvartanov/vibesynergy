@@ -333,8 +333,8 @@ def test_activity_list_shows_what_still_lacks_an_insight(runtime, fakes):
     listing = publication_insight.recent(runtime, days=2, today=DAY)
     assert listing["missing"] == ["garmin:1"]
     assert listing["activities"][0]["strava"] == "not_published"
-    # Still private on Strava (the evening fills it anyway) unless Strava said otherwise.
-    assert listing["activities"][0]["strava_public"] in (None, False)
+    # Whether it is public on Strava plays no part (#146 follow-up).
+    assert "strava_public" not in listing["activities"][0]
     write(runtime, "a", activity_id="garmin:1", public_insight=PUBLIC)
     listing = publication_insight.recent(runtime, days=2, today=DAY)
     assert listing["missing"] == [] and listing["activities"][0]["insight"] == "present"
