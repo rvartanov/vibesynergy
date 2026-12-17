@@ -593,8 +593,11 @@ def repo_articles() -> list[dict[str, Any]]:
                 "body_md": seed,
             }
         )
+    # The seeded body (with its language sections, #273) when the manifest is there.
+    seeds = product_seeds()
+    seeded = {x.file: x.body_md for x in seeds.load()} if seeds is not None else {}
     for path in sorted((docs / "plan-methods").glob("method-*.md")) if docs else []:
-        body = path.read_text(encoding="utf-8")
+        body = seeded.get(f"plan-methods/{path.name}") or path.read_text(encoding="utf-8")
         out.append(
             {
                 "slug": path.stem,

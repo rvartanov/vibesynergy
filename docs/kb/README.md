@@ -24,6 +24,34 @@ or structured one stays a private article with its link in `supplements`. Rule a
 history and pending proposals also keep their referenced articles. A converted article's slug
 stays reserved so a downgrade can restore it.
 
+## Language
+
+An article is one row: the Dutch text is the source, and an English text sits in the same body
+after a line `<!-- lang: en -->` (`query/kb_language.py`). In the repository the English text is
+its own file, `file_en` in `seeds.toml` (`docs/kb/en/<slug>.md`, starting with its `# ` title),
+and the seed loader appends it, so the sync compares and merges it like any other part. Structured
+values (the ```toml block of a method, rules, sources) stay in the Dutch source; texts inside a
+block carry `nl` and `en` keys (names, add-on reasons, the builder help). A reader of the English
+text gets the source's ```toml block after it, so the definition is never lost.
+
+Reading rule: the reader's language when the article has it, else the Dutch source text with
+`fallback: true` (the portal shows "(only in Dutch)"), else the first text there is. The
+language is the one in Settings → System (the portal's cookie or browser setting, and for the
+MCP tools and the AI coach the saved setting; `auto` reads as Dutch there). A custom article and
+a note are one text in the language of their author. A coach profile keeps its own
+`## Nederlands` / `## English` sections.
+
+Each seed has an English text (`file_en`), or says why not: `single_language = "<reason>"` for
+text written for the AI coach in one language (the routine prompts, the working method; the AI
+coach's output language comes from the setting), or `en_pending = true` while the translation is
+still to come. `tests/test_kb_language.py` fails on an article with none of them and lists
+which are pending. Rule and source wording stays Dutch for now.
+
+Still to translate (`en_pending`): the season, event and race-format articles, the workout
+method, the ultra, time-crunched, fuelling, mobility, strength-load and injury methods, the four
+exercise tables, the swim technique drills, the intervals.icu authoring guide and the 19
+evidence articles.
+
 ## The seeds
 
 [`seeds.toml`](seeds.toml) lists every product article: `slug`, `file` (relative to

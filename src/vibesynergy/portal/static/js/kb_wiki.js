@@ -574,7 +574,8 @@ async function renderArticle(view, tab, slug, { stale, share }) {
       <p class="sub">${gradeChip(article.evidence_grade, gradeLabel(article.evidence_grade))}</p>
       ${article.used_for ? `<p class="sub">${esc(t("Used for"))}: ${esc(article.used_for)}</p>` : ""}
       ${article.supplements_article ? `<p class="sub">${esc(t("Adds to:"))} <a href="${articleHref(article.supplements_article.slug)}">${esc(article.supplements_article.title)}</a></p>` : ""}
-      <div class="kb-body" data-article-text>${esc(article.body_md)}</div>
+      ${article.fallback ? `<p class="sub" data-language-fallback>(${esc(t(article.language === "en" ? "Only in English" : "Only in Dutch"))})</p>` : ""}
+      <div class="kb-body" data-article-text lang="${esc(article.language || "nl")}">${esc(article.body_md)}</div>
       ${!share && article.custom ? editorHtml(article, canWrite) : ""}
     </section>
     ${notesBlock(article, canWrite)}

@@ -171,11 +171,11 @@ mode = "allows"
 mode = "recommends"
 [addons.doubles]
 mode = "includes"
-reason = { nl = "De dubbele drempeldag is de kern van de methode." }
+reason = { nl = "De dubbele drempeldag is de kern van de methode.", en = "The double threshold day is the core of the method." }
 min_gap_h = 4                            # 8020endurance.com: ≥ 4 u tussen twee sessies
 [addons.lactate_testing]
 mode = "recommends"
-reason = { nl = "Lactaat meten (elke 1–3 herhalingen) houdt de drempelsessies in het goede bereik; zonder meter stuurt VS op hartslag, tempo en gevoel." }
+reason = { nl = "Lactaat meten (elke 1–3 herhalingen) houdt de drempelsessies in het goede bereik; zonder meter stuurt VS op hartslag, tempo en gevoel.", en = "Measuring lactate (every 1–3 repetitions) keeps the threshold sessions in the right range; without a meter VS steers by heart rate, pace and feel." }
 [addons.bricks]
 day = 5                                  # zaterdag, zoals de planbouwer nu
 mode = "allows"
