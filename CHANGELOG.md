@@ -130,7 +130,7 @@ The short "What changed" the portal shows after an update is in
 - Fix: a workout that arrives from Strava first and is merged with its Garmin copy while its AI-coach insight waits for the evening keeps that one waiting run. The workout page still says when the insight is written, publishing it from VibeSynergy no longer starts a second insight run, and the evening run reads the workout, its plan match and its key under the id it has by then.
 - Training has a new tab, Workouts (#443): the ready workouts per sport with how long they take, and your own with a small icon. Open one to see its steps and repeat blocks, copy it into your own (with Undo), or use it on a date; the item sheet's "Pick from the library" lists the same workouts and links there. Your own workouts are private knowledge-base articles (topic `custom-workout`), so your AI coach can write them and `vibesynergy_workout_library` lists them with the sport profiles of the workout method, which say which fields a step of each sport can have.
 - The AI insight for a new activity now comes right away, as soon as the activity is complete, instead of at the evening report. On the Insight card (Settings → AI coach → Tasks) you can choose "With the next coach run" or "At a fixed time" (you set the time) to have the day's insights written together in one run; an activity still gets one insight, within the monthly limit.
-- Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#PRNUM).
+- Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
