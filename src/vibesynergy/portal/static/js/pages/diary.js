@@ -1,5 +1,5 @@
-// Today → Diary (#247, #336, #463): your notes and check-ins day by day; the workouts of each
-// day are behind a toggle. A note is said first in Today's say-it box (the same component and
+// Today → Diary (#247, #336, #463): the feed of each day, everything that happened: the
+// workouts with their own notes, your notes and the check-ins, newest day first. A note is said first in Today's say-it box (the same component and
 // card: the AI coach fills the tags, the plain fields are always there, Undo takes the tags
 // back); a check-in is made on Today or with +, pain and complaints have their own home,
 // Health → Complaints, and the search is More → Search. Saving or deleting a note redraws
@@ -41,29 +41,21 @@ export async function render(view, ctx) {
   if (stale()) return;
   document.title = `${t("Diary")} · ${t("Today")} · VibeSynergy`;
   const { data } = reply;
-  let workouts = query.get("workouts") === "1"; // workouts repeat Training → Activities: off by default
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Diary"))}</h1>
-      <p class="sub">${esc(t("Your notes and check-ins, day by day."))}</p></div></div>
+      <p class="sub">${esc(t("Everything that happened, day by day: workouts, notes and check-ins."))}</p></div></div>
     <p class="sub">${esc(t("Check in on Today or with +."))} ${esc(t("Pain and complaints:"))} <a href="#/injuries">${esc(t("Health → Complaints"))}</a>
       · ${esc(t("Search:"))} <a href="#/search">${esc(t("More → Search"))}</a></p>
     ${write ? '<div class="card say-it" data-diary-say></div>' : ""}
-    <form class="filters">${period.html()}
-      <button class="btn" type="button" data-workouts aria-pressed="${workouts}">${esc(t("Show workouts"))}</button></form>
+    <form class="filters">${period.html()}</form>
     <div class="flash" role="status"></div>
     <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(t("Day by day"))}</h2>
-      <div data-diary-days>${historyHtml(data, write, meta.data, workouts)}</div></section>`;
+      <div data-diary-days>${historyHtml(data, write, meta.data)}</div></section>`;
 
   oneOpenPerGroup(view);
   period.bind(view);
   const days = view.querySelector("[data-diary-days]");
   let latest = data;
   bindDiaryTalk(days);
-  const toggle = view.querySelector("[data-workouts]");
-  toggle.addEventListener("click", () => {
-    workouts = !workouts;
-    toggle.setAttribute("aria-pressed", String(workouts));
-    days.innerHTML = historyHtml(latest, write, meta.data, workouts);
-  });
   if (!write) return;
 
   const flash = (message, tone = "success", undo = null) => {
@@ -85,7 +77,7 @@ export async function render(view, ctx) {
     const fresh = await get("diary", params);
     if (stale()) return;
     latest = fresh.data;
-    days.innerHTML = historyHtml(latest, write, meta.data, workouts);
+    days.innerHTML = historyHtml(latest, write, meta.data);
   };
   mountSay(view.querySelector("[data-diary-say]"), {
     choices: data.choices,
@@ -158,8 +150,8 @@ function dayNumbersHtml(date, nums, share) {
   return `<li class="diary-daynums"><span class="when">${esc(shortDate(date))}</span><div><span class="chip recovery">${esc(t("Day"))}</span> ${parts.join(" · ")}</div></li>`;
 }
 
-function historyHtml(data, write, talk, workouts) {
-  const events = workouts ? data.events || [] : [];
+function historyHtml(data, write, talk) {
+  const events = data.events || [];
   const byGroup = Object.fromEntries(events.map((e) => [e.group_id, e]));
   // A Garmin and a Strava note about the same merged activity (e.g. its feel and its
   // description) belong on that activity's line, not as separate look-alike entries.
@@ -178,7 +170,7 @@ function historyHtml(data, write, talk, workouts) {
     ...standaloneNotes.map((n) => ({ date: n.start_date, kind: "note", item: n })),
     ...data.checkins.map((c) => ({ date: c.date, kind: "checkin", item: c })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : KIND_ORDER[a.kind] - KIND_ORDER[b.kind]));
-  if (!entries.length) return `<div class="empty">${t("No notes or check-ins in this period yet.")}</div>`;
+  if (!entries.length) return `<div class="empty">${t("No workouts, notes or check-ins in this period yet.")}</div>`;
   const days = data.days || {};
   const share = talk?.share;
   let lastDate = null;
