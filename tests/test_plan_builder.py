@@ -248,3 +248,28 @@ def test_draft_weeks_stay_within_their_hours(runtime, sport, distance, low, high
 def test_each_sport_has_a_default_distance() -> None:
     for sport in plan_builder.SPORTS.values():
         assert sport["default"] in sport["distances"]
+
+
+@pytest.mark.parametrize("rhythm,cycle", [("3:1", 4), ("2:1", 3)])
+@pytest.mark.parametrize("weeks", [16, 20, 24])
+def test_recovery_rhythm_runs_on_over_the_base_to_build_change(rhythm, cycle, weeks) -> None:
+    """#679 P03: no more than ``cycle - 1`` load weeks in a row, also over the phase change."""
+    laid = plan_builder._phases(weeks, 2, rhythm)
+    run = 0
+    for phase, kind in laid:
+        if phase not in ("base", "build"):
+            break
+        run = 0 if kind == "recovery" else run + 1
+        assert run <= cycle - 1
+
+
+@pytest.mark.parametrize("position", [0, 1, 2, 3])
+def test_recovery_rhythm_start_position_carries_into_build(position) -> None:
+    begin = {"base_done": 4, "build_done": 0, "phase": "base", "position": position}
+    laid = plan_builder._phases(14, 2, "3:1", begin=begin)
+    run = position
+    for phase, kind in laid:
+        if phase not in ("base", "build"):
+            break
+        run = 0 if kind == "recovery" else run + 1
+        assert run <= 3 + 0

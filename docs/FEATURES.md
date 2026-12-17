@@ -1226,7 +1226,8 @@ Details: [SOURCES.md](SOURCES.md).
   build or revision starts from where the athlete is: the first new week from his average
   weekly hours done (per sport, over the last weeks) within his hours range, each next load
   week no more than the ramp above the one before; the rhythm goes on (after a recovery week
-  load week 1, in load week 2 of a 3:1 load week 3); the base and build weeks already done
+  load week 1, in load week 2 of a 3:1 load week 3, also over the change from base to
+  build); the base and build weeks already done
   count, so a revision does not restart base; after a recent A race its recovery weeks come
   first; an open injury holds the first block, low form holds the first week, a sport tested
   recently gets no new test yet, and a missed week (too little of its planned hours) counts
