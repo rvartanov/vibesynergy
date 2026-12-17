@@ -31,7 +31,8 @@ after a line `<!-- lang: en -->` (`query/kb_language.py`). In the repository the
 its own file, `file_en` in `seeds.toml` (`docs/kb/en/<slug>.md`, starting with its `# ` title),
 and the seed loader appends it, so the sync compares and merges it like any other part. Structured
 values (the ```toml block of a method, rules, sources) stay in the Dutch source; texts inside a
-block carry `nl` and `en` keys (names, add-on reasons, the builder help).
+block carry `nl` and `en` keys (names, add-on reasons, the builder help). A reader of the English
+text gets the source's ```toml block after it, so the definition is never lost.
 
 Reading rule: the reader's language when the article has it, else the Dutch source text with
 `fallback: true` (the portal shows "(only in Dutch)"), else the first text there is. The

@@ -27,6 +27,7 @@ from typing import Any
 LANGUAGES = ("nl", "en")
 SOURCE = "nl"
 _MARKER = re.compile(r"^[ \t]*<!--\s*lang:\s*([a-z]{2})\s*-->[ \t]*$", re.MULTILINE)
+_TOML = re.compile(r"^```toml[ \t]*\n.*?^```[ \t]*$", re.DOTALL | re.MULTILINE)
 _H1 = re.compile(r"^#[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 
 
@@ -90,9 +91,15 @@ def title(body: str | None, language: str | None, default: str) -> str:
 
 
 def view(body: str | None, language: str | None, default_title: str) -> dict[str, Any]:
-    """What a reader gets: the text and title in the language, which language that is,
-    which languages exist, and ``fallback`` (the reader's language is missing)."""
+    """What a reader gets: the text and title in the language (with the source text's
+    ```toml blocks after a translated text), which language that is, which languages exist,
+    and ``fallback`` (the reader's language is missing)."""
     text, used, fallback = pick(body, language)
+    if used != SOURCE:
+        # The structured block lives in the source text only and is language neutral: a
+        # reader in another language still gets it (a method's definition, the form zones).
+        blocks = [b for b in _TOML.findall(split(body)[SOURCE]) if b not in text]
+        text = "\n\n".join([text, *blocks])
     return {
         "body_md": text,
         "title": title(body, language, default_title),

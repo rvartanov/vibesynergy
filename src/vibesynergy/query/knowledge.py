@@ -253,6 +253,10 @@ def get_article(
         view["used_for"] = kb_seeds.used_for(slug) if is_product(article["layer"]) else ""
         if language is not None:
             shown = kb_language.view(article["body_md"], language, article["title"])
+            if not is_product(article["layer"]) and shown["languages"] == [kb_language.SOURCE]:
+                # The athlete's own article is one text in the language of its author: no
+                # "only in Dutch" for it.
+                shown["fallback"] = False
             view.update(shown)
     # What changed here without approval, with Restore and comments: a push about a change
     # opens this page (#262).

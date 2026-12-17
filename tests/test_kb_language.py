@@ -262,3 +262,44 @@ def test_a_portal_request_follows_cookie_then_saved_choice_then_browser(runtime)
     assert kb_language.for_request(request("en", "nl"), runtime.settings) == "en"
     prefs.save(runtime.settings.data_dir, {"language": "auto"})
     assert kb_language.for_request(request(None, "en-US"), runtime.settings) == "en"
+
+
+def test_the_english_view_keeps_the_structured_block(runtime) -> None:
+    drop_workout_method(runtime)
+    kb_seeds.sync(runtime.engine)
+    en = knowledge.get_article(runtime.engine, "method-maf", language="en")
+    nl = knowledge.get_article(runtime.engine, "method-maf", language="nl")
+    assert en["body_md"].startswith("# Method: MAF") and en["body_md"].count("```toml") == 1
+    assert 'id = "maf"' in en["body_md"] and "Kernprincipes" not in en["body_md"]
+    assert nl["body_md"].count("```toml") == 1 and "Core principles" not in nl["body_md"]
+
+
+def test_an_own_article_is_never_marked_only_in_dutch(runtime) -> None:
+    knowledge.upsert_article(
+        runtime.engine,
+        slug="my-own-notes",
+        author="user",
+        title="My own notes",
+        body_md="Written in English by its author.",
+        topic="custom-article",
+        evidence_grade="D",
+        layer=kb_seeds.PRIVATE,
+    )
+    shown = knowledge.get_article(runtime.engine, "my-own-notes", language="en")
+    assert shown["body_md"] == "Written in English by its author." and not shown["fallback"]
+
+
+def test_the_coach_gets_a_language_line_only_for_another_language(runtime) -> None:
+    from vibesynergy.coach_runner import context
+    from vibesynergy.portal import prefs
+
+    plain = (
+        "Advies eerst, gewone coachtaal, hoogstens één kanttekening, cijfers vertaald naar "
+        "betekenis, kort. Bronnen en herkomst alleen intern."
+    )
+    for choice in ("nl", "auto"):
+        prefs.save(runtime.settings.data_dir, {"language": choice})
+        assert context._communication(runtime, None, {}) == plain
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    told = context._communication(runtime, None, {})
+    assert told.startswith("Taal van alles wat je schrijft: English") and told.endswith(plain)

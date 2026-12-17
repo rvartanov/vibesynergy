@@ -123,13 +123,13 @@ def _communication(rt, day, cache):
     from vibesynergy.query import kb_language
 
     chosen = kb_language.chosen_language(rt.settings)
-    # The routine prompts are Dutch and say "Stijl: Nederlands"; the language the athlete
-    # chose decides the language of what the AI coach writes (#273).
+    # The routine prompts are Dutch and say "Stijl: Nederlands". Only another chosen language
+    # adds a line (#273); with Dutch or "auto" this text is what it always was.
     language = (
         f"Taal van alles wat je schrijft: {kb_language.NAMES[chosen]} (de taal die de atleet "
         "koos; gaat voor een 'Stijl: Nederlands' in de opdracht). "
-        if chosen
-        else "Taal van alles wat je schrijft: die van de atleet zelf, anders Nederlands. "
+        if chosen and chosen != kb_language.SOURCE
+        else ""
     )
     return (
         language + "Advies eerst, gewone coachtaal, hoogstens één kanttekening, cijfers "
