@@ -475,6 +475,11 @@ Details: [SOURCES.md](SOURCES.md).
   AI coach. A change saves at once; Garmin and intervals.icu only change when you tick them
   or press "Set your plan in …". Garmin gets per sport LTHR, max HR and heart rate zones,
   FTP, CSS and, for running, the lactate threshold in your profile (heart rate and pace).
+  Heart rate zones follow Friel: zone 2 starts exactly at 85% (running) or 81% (cycling) of
+  LTHR, a fractional bpm rounds up for a start and down for a top, and when max heart rate is
+  below the top zones those zones are empty at max heart rate instead of running backwards.
+  Time in zones and the heart-rate load read a stream the same way: each sample holds until the
+  next one, at most 10 seconds.
   Right after a push VibeSynergy stores what Garmin then holds, so the comparison is
   current at once. Where a platform differs, one line on the sport tile says so ("Differs
   from your watch"); behind it each difference is named once with both values (the platform's
