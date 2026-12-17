@@ -242,7 +242,10 @@ def test_core_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) -> N
         assert len(core) <= 2
         assert len({s["date"] for s in core}) == len(core)
     # The method's rotation for a triathlon, the swimmer's round included, in turn.
-    assert used[:4] == ["core_runner", "core_swimmer", "core_hip_stability", "core_anti_rotation"]
+    # (the start follows from the week, #679 P05: any template first, then the order of the rotation)
+    order = ["core_runner", "core_swimmer", "core_hip_stability", "core_anti_rotation"]
+    at = order.index(used[0])
+    assert used[:4] == [order[(at + k) % 4] for k in range(4)]
     # Core never counts against the week's hours, and never replaces a session.
     assert [w["hours"] for w in plain["weeks"]] == [w["hours"] for w in season["weeks"]]
     assert [len(w["sessions"]) for w in plain["weeks"]] == [

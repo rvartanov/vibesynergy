@@ -252,7 +252,10 @@ def test_mobility_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) 
         assert len(mobility) <= 2
         assert len({s["date"] for s in mobility}) == len(mobility)
     # The method's rotation for a triathlon, the swim one included, in turn.
-    assert used[:4] == ["mobility_hips", "mobility_thoracic", "mobility_ankle", "mobility_general"]
+    # (the start follows from the week, #679 P05: any template first, then the order of the rotation)
+    order = ["mobility_hips", "mobility_thoracic", "mobility_ankle", "mobility_general"]
+    at = order.index(used[0])
+    assert used[:4] == [order[(at + k) % 4] for k in range(4)]
     # Mobility never counts against the week's hours.
     plain = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
     assert [w["hours"] for w in plain["weeks"]] == [w["hours"] for w in season["weeks"]]
