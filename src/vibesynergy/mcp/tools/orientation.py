@@ -1753,9 +1753,9 @@ def register(kit: ToolKit) -> None:
     @tool(READ, "read")
     def vibesynergy_activity_insights(days: int = 2) -> dict[str, Any]:
         """Activities of the last days (default 2, max 14) with a Strava copy: whether each
-        has a public coach insight, its Strava publication state and strava_public (false
-        while still private). missing lists the ids still without one, public or not, for
-        vibesynergy_coach_write(activity_id=..., public_insight=...)."""
+        has a public coach insight and its Strava publication state. missing lists the ids
+        still without one, for vibesynergy_coach_write(activity_id=..., public_insight=...).
+        A workout does not have to be public on Strava or Garmin to get one."""
         from vibesynergy.query import publication_insight
 
         try:
@@ -1775,8 +1775,8 @@ def register(kit: ToolKit) -> None:
         that idempotency_key; recorded once per key, whether or not the API coach runs),
         coach.run_missed (a scheduled report that did not run), activity.ready (new
         merged activities with ids, date, sport and public_insight_missing) and
-        activity.published (the athlete made the Strava copy public: title, description and
-        gear are final, so write the public insight now). Events carry
+        activity.published (the athlete made the Strava copy public: one more moment to
+        write the public insight, never a condition for it). Events carry
         ids only; read details with vibesynergy_activity and write back with
         vibesynergy_coach_write(activity_id=..., public_insight=...)."""
         from vibesynergy.query import agent_events
