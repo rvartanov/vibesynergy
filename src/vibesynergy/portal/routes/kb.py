@@ -10,9 +10,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from vibesynergy.i18n import request_language
 from vibesynergy.portal.api import PortalKit
-from vibesynergy.query import kb_notes, kb_wiki, knowledge
+from vibesynergy.query import kb_language, kb_notes, kb_wiki, knowledge
 
 
 class NoteRequest(BaseModel):
@@ -62,7 +61,12 @@ def register(kit: PortalKit) -> None:
         request, read-only."""
         try:
             return envelope(
-                kb_wiki.listing(engine, tab, archived=archived, language=request_language(request))
+                kb_wiki.listing(
+                    engine,
+                    tab,
+                    archived=archived,
+                    language=kb_language.for_request(request, rt.settings),
+                )
             )
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
@@ -89,7 +93,11 @@ def register(kit: PortalKit) -> None:
     @router.get("/kb/article")
     def kb_article(slug: str, request: Request) -> Any:
         try:
-            return envelope(kb_wiki.article(engine, slug, language=request_language(request)))
+            return envelope(
+                kb_wiki.article(
+                    engine, slug, language=kb_language.for_request(request, rt.settings)
+                )
+            )
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
         except ValueError as exc:

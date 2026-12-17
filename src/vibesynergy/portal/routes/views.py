@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.i18n import request_language, translator
+from vibesynergy.i18n import translator
 from vibesynergy.portal.api import (
     HYPNOGRAM_NIGHTS,
     MAX_SLEEP_NIGHTS,
@@ -26,6 +26,7 @@ from vibesynergy.query import (
     chart_ranges,
     coach,
     dashboard,
+    kb_language,
     periods,
     planning,
     thresholds,
@@ -276,7 +277,9 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import fixed_events, plan_builder
 
         converted = fixed_events.convert(engine, settings.data_dir, today())
-        found = plan_builder.settings(engine, settings.data_dir, today(), request_language(request))
+        found = plan_builder.settings(
+            engine, settings.data_dir, today(), kb_language.for_request(request, settings)
+        )
         return envelope({**found, "converted": converted})
 
     @router.get("/plan/booklet")

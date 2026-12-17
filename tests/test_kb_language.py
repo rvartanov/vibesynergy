@@ -244,3 +244,21 @@ def _call(runtime, name: str, args: dict[str, Any]) -> dict[str, Any]:
     assert not result.is_error, result.content
     found = result.structured_content or json.loads(result.content[0].text)
     return found.get("data", found)
+
+
+def test_a_portal_request_follows_cookie_then_saved_choice_then_browser(runtime) -> None:
+    from types import SimpleNamespace
+
+    from vibesynergy.portal import prefs
+
+    def request(cookie: str | None, accept: str) -> Any:
+        return SimpleNamespace(
+            cookies={"vibesynergy-language": cookie} if cookie else {},
+            headers={"accept-language": accept},
+        )
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    assert kb_language.for_request(request(None, "en-US"), runtime.settings) == "nl"
+    assert kb_language.for_request(request("en", "nl"), runtime.settings) == "en"
+    prefs.save(runtime.settings.data_dir, {"language": "auto"})
+    assert kb_language.for_request(request(None, "en-US"), runtime.settings) == "en"

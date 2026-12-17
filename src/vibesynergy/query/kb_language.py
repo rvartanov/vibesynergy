@@ -118,3 +118,15 @@ def athlete_language(settings: Any) -> str:
     """The language the athlete chose in the portal (Settings → System), for a reader with
     no request (the MCP tools, the AI coach): ``nl`` or ``en``; Dutch for ``auto``."""
     return chosen_language(settings) or SOURCE
+
+
+def for_request(request: Any, settings: Any) -> str:
+    """The language of a portal request, in the order the portal itself uses: the language
+    cookie, then the language saved in Settings → System, then the browser's."""
+    from vibesynergy import i18n
+
+    cookies = getattr(request, "cookies", None)
+    cookie = cookies.get(i18n.COOKIE) if cookies is not None else None
+    if cookie in LANGUAGES:
+        return cookie
+    return chosen_language(settings) or i18n.request_language(request)
