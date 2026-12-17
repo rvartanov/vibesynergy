@@ -28,7 +28,7 @@ from vibesynergy.store.schema import activity_unified, activity_zone_own
 
 KINDS = ("hr", "power", "pace")
 MAX_GAP_S = 10.0
-VERSION = "v2"
+VERSION = "v3"
 
 
 def seconds_by_zone(
@@ -117,6 +117,31 @@ def bounds(kind: str, fam: str, inputs: Any, *, history=None, day=None) -> list[
 _COLUMN = {"hr": "hr", "power": "power", "pace": "speed"}
 
 
+def _source_stamp(parquet, stream_key: str) -> str | None:
+    """Which version of the stream file there is (modified time and size), or None when it is
+    not there (or there is no store). A new file at the same path gives a new stamp."""
+    if parquet is None:
+        return None
+    try:
+        info = parquet.stream_path(stream_key).stat()
+    except OSError:
+        return None
+    return f"{info.st_mtime_ns}:{info.st_size}"
+
+
+def _count(parquet, stream_key: str, kind: str, floors: list[float]):
+    """``(seconds per zone, final)``: not final when the file could not be read now."""
+    try:
+        table = parquet.read_stream(stream_key)
+    except Exception:  # unreadable or removed since the stamp: try again next time
+        return {}, False
+    column = _COLUMN[kind]
+    if column not in table.column_names:
+        return {}, True
+    times = [v.timestamp() for v in table.column("t").to_pylist()]
+    return seconds_by_zone(times, table.column(column).to_pylist(), floors), True
+
+
 def for_window(
     engine: Engine,
     parquet,
@@ -156,25 +181,25 @@ def for_window(
         floors = bounds(kind, fam, timeline.on(row.local_date), history=history, day=row.local_date)
         if not floors:
             continue
+        source = _source_stamp(parquet, row.stream_key)
         key = hashlib.sha256(
-            f"{row.stream_key}|{kind}|{fam}|{floors}|{VERSION}".encode()
+            f"{row.stream_key}|{source}|{kind}|{fam}|{floors}|{VERSION}".encode()
         ).hexdigest()[:24]
         hit = stored.get(row.group_id)
-        if hit is not None and hit.inputs == key:
+        if source is None:
+            # The stream file is missing (maybe only for now): keep what was counted from it
+            # before, and store nothing, so the zones are counted when the file is back.
+            zones = {int(z): float(s) for z, s in (hit.zones or {}).items()} if hit else {}
+        elif hit is not None and hit.inputs == key:
             zones = {int(z): float(s) for z, s in (hit.zones or {}).items()}
         else:
-            zones = {}
-            if parquet is not None and parquet.stream_path(row.stream_key).exists():
-                table = parquet.read_stream(row.stream_key)
-                column = _COLUMN[kind]
-                if column in table.column_names:
-                    times = [v.timestamp() for v in table.column("t").to_pylist()]
-                    zones = seconds_by_zone(times, table.column(column).to_pylist(), floors)
-            fresh.append(
-                {"group_id": row.group_id, "kind": kind, "inputs": key,
-                 "zones": {str(z): round(s, 1) for z, s in zones.items()},
-                 "computed_at": utc_now()}
-            )  # fmt: skip
+            zones, final = _count(parquet, row.stream_key, kind, floors)
+            if final:  # a column that is not there, or no time in a zone, is a result too
+                fresh.append(
+                    {"group_id": row.group_id, "kind": kind, "inputs": key,
+                     "zones": {str(z): round(s, 1) for z, s in zones.items()},
+                     "computed_at": utc_now()}
+                )  # fmt: skip
         if zones:
             out[row.group_id] = zones
     if fresh and parquet is not None:

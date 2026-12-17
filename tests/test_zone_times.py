@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from vibesynergy.query import own_load, zone_times
 
 INPUTS = own_load.Inputs(
@@ -54,3 +56,79 @@ def test_power_only_for_rides_and_pace_only_for_runs() -> None:
     pace = zone_times.bounds("pace", "run", INPUTS)
     assert len(pace) == 7 and pace == sorted(pace)  # slow to fast
     assert zone_times.bounds("pace", "swim", INPUTS) == []
+
+
+# --- the zone-time cache after a missing stream file (#682) -------------------------------
+
+
+def _row(rt, group_id: str = "g1") -> None:
+    from datetime import UTC, date, datetime
+
+    from vibesynergy.store.schema import activity_unified
+
+    with rt.engine.begin() as conn:
+        conn.execute(
+            activity_unified.insert().values(
+                group_id=group_id,
+                subject_id=1,
+                start_utc=datetime(2026, 11, 4, 8, 0, tzinfo=UTC),
+                local_date=date(2026, 11, 4),
+                sport="running",
+                stream_key="fit-1",
+                primary_source="garmin",
+                sources=["garmin:1"],
+                updated_at=datetime(2026, 11, 4, 9, 0, tzinfo=UTC),
+            )
+        )
+
+
+def _stream(parquet, hr: float) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from vibesynergy.model import Stream
+
+    start = datetime(2026, 11, 4, 8, 0, tzinfo=UTC)
+    parquet.write_stream(
+        Stream("fit-1", {"t": [start + timedelta(seconds=i) for i in range(6)], "hr": [hr] * 6})
+    )
+
+
+def test_a_missing_stream_is_not_cached_and_counts_when_the_file_is_back(
+    runtime, tmp_path, monkeypatch
+) -> None:
+    from datetime import date
+
+    from vibesynergy.core.timeutil import Window
+    from vibesynergy.query import training
+    from vibesynergy.store.parquet import ParquetStore
+    from vibesynergy.store.schema import activity_zone_own
+
+    class Timeline:
+        def on(self, day):
+            return INPUTS
+
+    monkeypatch.setattr(training, "threshold_timeline", lambda engine, athlete=None: Timeline())
+    _row(runtime)
+    parquet = ParquetStore(tmp_path / "parquet")
+    window = Window(date(2026, 11, 4), date(2026, 11, 4))
+
+    def stored() -> int:
+        with runtime.engine.connect() as conn:
+            return len(conn.execute(activity_zone_own.select()).all())
+
+    assert zone_times.for_window(runtime.engine, parquet, window, "hr") == {}
+    assert stored() == 0  # nothing final was written for a file that is not there
+    _stream(parquet, 150.0)
+    first = zone_times.for_window(runtime.engine, parquet, window, "hr")
+    assert first == {"g1": {3: 5.0}}  # run LTHR 160: 150 bpm is zone 3
+    assert stored() == 1
+    # A cache hit does not read the stream again.
+    with monkeypatch.context() as local:
+        local.setattr(parquet, "read_stream", lambda key: pytest.fail("read again"))
+        assert zone_times.for_window(runtime.engine, parquet, window, "hr") == first
+    # A new file at the same path is counted again.
+    _stream(parquet, 170.0)
+    assert zone_times.for_window(runtime.engine, parquet, window, "hr") == {"g1": {5: 5.0}}
+    # The file goes missing for a while: the earlier count stays, and nothing is overwritten.
+    parquet.stream_path("fit-1").unlink()
+    assert zone_times.for_window(runtime.engine, parquet, window, "hr") == {"g1": {5: 5.0}}

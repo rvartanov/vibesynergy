@@ -257,7 +257,11 @@ Details: [SOURCES.md](SOURCES.md).
   against the measurement): a night that may be off, incomplete or badly recorded is shown
   with the reason, and you answer "Yes, incomplete" or "No, it's right" (undo possible; also
   over MCP). Sleep, HRV, readiness or resting heart rate of a badly recorded or incomplete
-  night do not count for the advice.
+  night do not count for the advice. A check is counted again when the exact usual bedtime
+  or wake time, the time zone or the method version changes, not only when they move by a
+  quarter of an hour.
+  Time in zones keeps nothing for a stream file that is missing: it is counted once the file
+  is back, and again when the file at the same place changes.
   A night Garmin updated after its first reading, and a readiness that is the reading after
   training instead of the morning one, are named in the advice; the morning reading counts.
   A finished session is judged on how hard it was, not only how long: longer at a low effort

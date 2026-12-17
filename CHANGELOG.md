@@ -140,6 +140,7 @@ The short "What changed" the portal shows after an update is in
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 - Pilates is a sport of its own, grouped under core and stability instead of mobility: a Pilates activity or class shows in the core row of the week bars, does a planned Pilates class (not a planned mobility session), and "Pilates and mobility" is now just "Mobility" (#673). No data is changed; it is a classification only.
+- Two caches no longer serve a stale result (#682): the sleep check is counted again when the exact usual bedtime, the time zone or the method version changes (a minute at the window edge can change the verdict), and time in zones no longer keeps an empty result for a stream file that was only missing for a while, nor after the file at the same place changed. Sleep checks and zone times are counted again once.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
