@@ -1618,7 +1618,9 @@ def _phases(
     position = 0
     for i in range(rest):
         phase = "base" if i < base else "build"
-        if i == 0 or i == base:
+        # The rhythm runs on across the base to build change (#679 P03): only the first
+        # week takes the athlete's own position.
+        if i == 0:
             position = offset if phase == going else 0
         kind = "recovery" if position >= cycle - 1 else "load"
         position = 0 if kind == "recovery" else position + 1
@@ -1685,13 +1687,17 @@ def _layout_phases(
     offset, going = (begin["position"], begin.get("phase")) if begin else (0, None)
     out: list[tuple[str, str, str | None]] = []
     has_taper = has_race = False
+    position = 0  # load weeks since the last recovery week; carried over the phases (#679 P03)
     for p in layout:
         pid, std = p["id"], p["maps_to"]
         if p in flex:
-            position = 0
             if going is not None and std == going:
                 position, going = offset, None
+            elif pid not in recovery_in:
+                position = 0  # a phase without the rhythm restarts it
             kinds = p.get("cycle") if rhythm == "block" else None
+            if kinds:
+                position = 0
             for i in range(counts.get(pid, 0)):
                 if isinstance(kinds, list) and kinds:
                     week_kind = str(kinds[i % len(kinds)])
@@ -3919,6 +3925,14 @@ def _spread(days: list[date], n: int) -> list[date]:
     return [days[round(k * len(days) / n)] for k in range(n)] if n else []
 
 
+def _template_turn(monday: date, light: dict[str, Any], k: int) -> int:
+    """Which template the week's ``k``-th light session takes: counted from the week itself,
+    not from the sessions before it, so a change in one week (an absence, a race) leaves the
+    templates of every other week as they were (#679 P05)."""
+    per_week = int(light.get("per_week") or 1)
+    return (monday.toordinal() // 7) * per_week + k
+
+
 def _mobility_week(
     monday: date,
     sessions: list[dict[str, Any]],
@@ -3932,8 +3946,8 @@ def _mobility_week(
     from vibesynergy.query import workout_library
 
     out = []
-    for day in _mobility_days(monday, sessions, current, mob, blocked):
-        template = mob["templates"][turn % len(mob["templates"])]
+    for k, day in enumerate(_mobility_days(monday, sessions, current, mob, blocked)):
+        template = mob["templates"][_template_turn(monday, mob, k) % len(mob["templates"])]
         turn += 1
         done = workout_library.render(template, "nl", method, minutes=mob["minutes"])
         out.append(
@@ -4087,8 +4101,8 @@ def _core_week(
     from vibesynergy.query import workout_library
 
     out = []
-    for day in _core_days(monday, sessions, current, core, blocked):
-        template = core["templates"][turn % len(core["templates"])]
+    for k, day in enumerate(_core_days(monday, sessions, current, core, blocked)):
+        template = core["templates"][_template_turn(monday, core, k) % len(core["templates"])]
         turn += 1
         done = workout_library.render(template, "nl", method, minutes=core["minutes"])
         out.append(

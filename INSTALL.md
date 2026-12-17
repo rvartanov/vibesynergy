@@ -78,7 +78,11 @@ http://127.0.0.1:8447.
   an answer or a report, `update` waits for it (up to 15 minutes; `--no-wait` stops at
   once, `--force` updates anyway) and **Update now** asks you to try again later. A job still
   marked running by a worker on another machine (the database moved) blocks `update` until you
-  run `vibesynergy jobs release <id>`.
+  run `vibesynergy jobs release <id>`. When the database change fails halfway, the update puts the
+  pre-update backup back only if no table of the backup has changed since (an altered table is
+  compared on the columns the backup has) and it can hold the database's write lock until the
+  restore is done; otherwise it leaves the database as it is and says so, and the backup stays
+  in `backups/` to restore by hand once nothing writes.
 
 ## C. From source (developers)
 

@@ -67,7 +67,7 @@ log = logging.getLogger(__name__)
 SUBJECT = 1
 SOURCE = "garmin"
 # Bump when a rule or a threshold changes: every stored night is checked again.
-VERSION = 1
+VERSION = 2
 # A read checks again at most this many of the latest nights it asks for (a long period on
 # the sleep page shows the stored checks of older nights).
 FRESH_DAYS = 120
@@ -585,11 +585,14 @@ def _versions(engine: Engine, window: Window) -> dict[str, list[str]]:
     return out
 
 
-def _inputs(day: date, versions: list[str], current: dict, quality: Any, usual: Any) -> str:
+def _inputs(
+    day: date, versions: list[str], current: dict, quality: Any, usual: Any, timezone: str
+) -> str:
     key = day.isoformat()
     before = (day - timedelta(days=1)).isoformat()
+    # The verdict uses the exact usual times, so the key does too (to the millisecond).
     usual_key = (
-        [round(usual["bed"] / 15), round(usual["wake"] / 15), usual["nights"]] if usual else None
+        [round(usual["bed"], 3), round(usual["wake"], 3), usual["nights"]] if usual else None
     )
     found = {
         "v": VERSION,
@@ -599,6 +602,7 @@ def _inputs(day: date, versions: list[str], current: dict, quality: Any, usual: 
         "ready": current.get(("training_readiness", key)),
         "quality": quality,
         "usual": usual_key,
+        "zone": timezone,
     }
     text = json.dumps(found, sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -684,7 +688,7 @@ def nights(
                 continue
             quality = (choices.get(d) or {}).get("sleep_quality")
             usual = _usual(sessions, d, zone)
-            inputs = _inputs(d, versions[d.isoformat()], current, quality, usual)
+            inputs = _inputs(d, versions[d.isoformat()], current, quality, usual, timezone)
             row = stored.get(d)
             if row is not None and row.inputs == inputs:
                 continue

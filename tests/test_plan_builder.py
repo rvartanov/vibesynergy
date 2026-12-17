@@ -248,3 +248,46 @@ def test_draft_weeks_stay_within_their_hours(runtime, sport, distance, low, high
 def test_each_sport_has_a_default_distance() -> None:
     for sport in plan_builder.SPORTS.values():
         assert sport["default"] in sport["distances"]
+
+
+def test_light_session_templates_depend_on_the_week_only() -> None:
+    """#679 P05: dropping a core or mobility session in one week leaves the templates of the
+    later weeks as they were."""
+    from datetime import date, timedelta
+
+    light = {"per_week": 2}
+    start = date(2027, 1, 4)  # a Monday
+    weeks = [start + timedelta(days=7 * i) for i in range(6)]
+    full = [[plan_builder._template_turn(m, light, k) for k in range(2)] for m in weeks]
+    # the third week holds only one session: later weeks keep their templates
+    short = [
+        [plan_builder._template_turn(m, light, k) for k in range(1 if i == 2 else 2)]
+        for i, m in enumerate(weeks)
+    ]
+    assert short[3:] == full[3:] and short[:2] == full[:2]
+    assert full[0][0] != full[0][1]  # two in one week differ when there are several templates
+
+
+@pytest.mark.parametrize("rhythm,cycle", [("3:1", 4), ("2:1", 3)])
+@pytest.mark.parametrize("weeks", [16, 20, 24])
+def test_recovery_rhythm_runs_on_over_the_base_to_build_change(rhythm, cycle, weeks) -> None:
+    """#679 P03: no more than ``cycle - 1`` load weeks in a row, also over the phase change."""
+    laid = plan_builder._phases(weeks, 2, rhythm)
+    run = 0
+    for phase, kind in laid:
+        if phase not in ("base", "build"):
+            break
+        run = 0 if kind == "recovery" else run + 1
+        assert run <= cycle - 1
+
+
+@pytest.mark.parametrize("position", [0, 1, 2, 3])
+def test_recovery_rhythm_start_position_carries_into_build(position) -> None:
+    begin = {"base_done": 4, "build_done": 0, "phase": "base", "position": position}
+    laid = plan_builder._phases(14, 2, "3:1", begin=begin)
+    run = position
+    for phase, kind in laid:
+        if phase not in ("base", "build"):
+            break
+        run = 0 if kind == "recovery" else run + 1
+        assert run <= 3 + 0

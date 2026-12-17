@@ -798,11 +798,14 @@ checks. The values are defaults chosen from the following; a peak is never a rep
 a maximal test, only a lower bound, so the suggestion only ever raises the plan's value.
 
 - Robergs RA, Landwehr R. The surprising history of the "HRmax=220-age" equation. Journal of
-  Exercise Physiology online 2002;5(2):1-10. Maximum heart rate is individual and is found
-  from a maximal effort, not a formula.
+  Exercise Physiology online 2002;5(2):1-10. Age formulas carry an error of 7-11 bpm and
+  have no scientific merit for an individual, so the maximum is taken from the athlete's own
+  data, not from a formula.
 - Gillinov S, et al. Variable accuracy of wearable heart rate monitors during aerobic
-  exercise. Medicine & Science in Sports & Exercise 2017;49(8):1697-1703. Wrist optical
-  sensors misreport short stretches during exercise, so a single sample is not evidence.
+  exercise. Medicine & Science in Sports & Exercise 2017;49(8):1697-1703.
+  doi:10.1249/MSS.0000000000001284. The accuracy of optical wrist and forearm monitors varies
+  with the exercise and is below that of a chest strap, so one reading is not evidence of a
+  maximum.
 
 An ignored suggestion (the same value from the same activity) is stored as a row of the
 thresholds history with status `ignored`; undoing it sets `withdrawn`. No extra table.

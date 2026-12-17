@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -189,10 +190,10 @@ def _half_migrated(live: Path, table: str = "note") -> None:
         conn.execute("create table leftover (id integer)")
 
 
-def _live_with_backup(tmp_path: Path) -> tuple[Path, Path]:
+def _live_with_backup(tmp_path: Path, mode: str = "wal") -> tuple[Path, Path]:
     live = tmp_path / "live.sqlite"
     with sqlite3.connect(live) as conn:
-        conn.execute("pragma journal_mode=wal")
+        conn.execute(f"pragma journal_mode={mode}")
         conn.execute("create table alembic_version (version_num text)")
         conn.execute("insert into alembic_version values ('r1')")
         conn.execute("create table note (id integer primary key, text text)")
@@ -373,3 +374,227 @@ def test_the_release_command_is_the_only_one_that_cuts(monkeypatch) -> None:
     result = CliRunner().invoke(main.app, ["release", "--urgent"])
     assert result.exit_code == 0 and calls and calls[0]["urgent"] is True
     assert "1 → 2" in result.output and "An item." in result.output
+
+
+def _rows_after_restart(live: Path) -> list[str]:
+    """The rows as a new process sees them, as after a restart of the service."""
+    code = (
+        "import sqlite3, sys\n"
+        "c = sqlite3.connect(sys.argv[1])\n"
+        "print('|'.join(r[0] for r in c.execute('select text from note order by id')))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, str(live)], capture_output=True, text=True, timeout=30
+    )
+    return out.stdout.strip().split("|")
+
+
+def _rows(live: Path, table: str = "note") -> list[str]:
+    conn = sqlite3.connect(live)  # a new connection, as after a restart
+    try:
+        return [row[0] for row in conn.execute(f"select text from {table} order by id")]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_a_write_to_a_table_the_migration_altered_blocks_the_restore(tmp_path, mode) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)  # note gets an extra column: its definition differs from the backup
+    with sqlite3.connect(live) as conn:
+        conn.execute("insert into note (text) values ('accepted after the backup')")
+    with pytest.raises(updater.RestoreRefused) as refused:
+        updater.restore_after_failed_migration(backup, live)
+    assert refused.value.tables == ["note"]
+    assert _rows(live) == ["kept", "accepted after the backup"]
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_a_write_between_the_comparison_and_the_restore_is_not_lost(
+    tmp_path, monkeypatch, mode
+) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    real = updater.restore_database
+
+    def late_write(backup_path, db_path, guard=None):
+        with sqlite3.connect(db_path) as conn:  # accepted right after the early comparison
+            conn.execute("insert into note (text) values ('accepted late')")
+        real(backup_path, db_path, guard)
+
+    monkeypatch.setattr(updater, "restore_database", late_write)
+    with pytest.raises(updater.RestoreRefused):
+        updater.restore_after_failed_migration(backup, live)
+    assert _rows(live) == ["kept", "accepted late"]
+
+
+_WRITER = (
+    "import sqlite3, sys\n"
+    "try:\n"
+    "    c = sqlite3.connect(sys.argv[1], timeout=0.2)\n"
+    "    c.execute(\"insert into note (text) values ('from another process')\")\n"
+    "    c.commit()\n"
+    "except sqlite3.OperationalError as exc:\n"
+    "    print('blocked:', exc)\n"
+)
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_no_other_process_can_write_while_the_restore_checks_and_replaces(
+    tmp_path, monkeypatch, mode
+) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    real = updater.restore_database
+    seen: list[str] = []
+
+    def spying(backup_path, db_path, guard=None):
+        def watched() -> None:
+            out = subprocess.run(
+                [sys.executable, "-c", _WRITER, str(db_path)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            seen.append(out.stdout.strip())
+            assert guard is not None
+            guard()
+
+        real(backup_path, db_path, watched)
+
+    monkeypatch.setattr(updater, "restore_database", spying)
+    assert updater.restore_after_failed_migration(backup, live)
+    assert seen and seen[0].startswith("blocked:")  # the write was kept out, not let in
+    assert _rows(live) == ["kept"] and _rows_after_restart(live) == ["kept"]
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_a_restore_that_cannot_get_the_write_lock_is_refused(tmp_path, monkeypatch, mode) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    monkeypatch.setattr(updater, "RESTORE_LOCK_TIMEOUT", 0.2)
+    holder = sqlite3.connect(live, isolation_level=None)
+    holder.execute("begin immediate")  # a writer that does not let go
+    try:
+        with pytest.raises(updater.RestoreRefused) as refused:
+            updater.restore_after_failed_migration(backup, live)
+    finally:
+        holder.execute("rollback")
+        holder.close()
+    assert "busy" in str(refused.value)
+    assert "leftover" in {
+        r[0] for r in sqlite3.connect(live).execute("select name from sqlite_master")
+    }
+    assert _rows(live) == ["kept"]
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_a_restore_with_nothing_written_still_works_in_both_journal_modes(tmp_path, mode) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    assert updater.restore_after_failed_migration(backup, live)
+    assert _rows(live) == ["kept"]
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_the_restore_keeps_every_file_lock_until_it_is_done(tmp_path, monkeypatch, mode) -> None:
+    """The check must not open the database file outside SQLite: closing such a handle drops
+    every lock this process holds on the file, the restore's own and those of a connection
+    that was already open. Another process could then write, or clear the write-ahead log
+    away, in the middle of the restore."""
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    pooled = sqlite3.connect(live)  # a connection this process already had open
+    assert pooled.execute("select count(*) from note").fetchone() == (1,)
+    real = updater.restore_database
+    seen: list[str] = []
+
+    def spying(backup_path, db_path, guard=None):
+        def watched() -> None:
+            assert guard is not None
+            guard()
+            out = subprocess.run(  # after the check, while the content is replaced
+                [sys.executable, "-c", _WRITER, str(db_path)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            seen.append(out.stdout.strip())
+            if mode == "wal":  # a process that saw no lock would have removed the log
+                assert Path(f"{db_path}-wal").exists()
+
+        real(backup_path, db_path, watched)
+
+    monkeypatch.setattr(updater, "restore_database", spying)
+    try:
+        assert updater.restore_after_failed_migration(backup, live)
+        assert seen and seen[0].startswith("blocked:")
+        assert pooled.execute("select text from note").fetchall() == [("kept",)]
+    finally:
+        pooled.close()
+    assert _rows(live) == ["kept"] and _rows_after_restart(live) == ["kept"]
+    with sqlite3.connect(live) as conn:
+        assert conn.execute("pragma integrity_check").fetchone() == ("ok",)
+
+
+@pytest.mark.parametrize("mode", ["wal", "delete"])
+def test_a_check_that_fails_under_the_lock_refuses_and_changes_nothing(
+    tmp_path, monkeypatch, mode
+) -> None:
+    live, backup = _live_with_backup(tmp_path, mode)
+    _half_migrated(live)
+    calls: list[int] = []
+    if mode == "wal":  # the second comparison is the one made while the lock is held
+        real = updater.changed_since_backup
+
+        def failing(backup_path, conn):
+            calls.append(1)
+            if len(calls) > 1:
+                raise sqlite3.OperationalError("database is locked")
+            return real(backup_path, conn)
+
+        monkeypatch.setattr(updater, "changed_since_backup", failing)
+    else:  # the second look at the change counter is
+        real_counter = updater._change_counter
+
+        def unreadable(db_path):
+            calls.append(1)
+            if len(calls) > 1:
+                raise OSError("the database header could not be read")
+            return real_counter(db_path)
+
+        monkeypatch.setattr(updater, "_change_counter", unreadable)
+    with pytest.raises(updater.RestoreRefused) as refused:
+        updater.restore_after_failed_migration(backup, live)
+    assert len(calls) == 2 and refused.value.tables == []
+    with sqlite3.connect(live) as conn:  # the half-migrated state is still all there
+        assert "leftover" in {r[0] for r in conn.execute("select name from sqlite_master")}
+        assert conn.execute("pragma integrity_check").fetchone() == ("ok",)
+    assert _rows(live) == ["kept"] and backup.exists()
+
+
+def test_a_database_that_cannot_be_read_is_not_restored_over(tmp_path, monkeypatch) -> None:
+    live, backup = _live_with_backup(tmp_path)
+    _half_migrated(live)
+
+    def broken(backup_path, conn):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+
+    monkeypatch.setattr(updater, "changed_since_backup", broken)
+    with pytest.raises(updater.RestoreRefused) as refused:
+        updater.restore_after_failed_migration(backup, live)
+    assert "could not be checked" in str(refused.value)
+    assert _rows(live) == ["kept"]
+
+
+def test_a_guarded_restore_of_a_backup_without_tables_is_refused(tmp_path) -> None:
+    """One page is copied and committed in one step, so a guard could only run afterwards."""
+    live, _ = _live_with_backup(tmp_path)
+    empty = tmp_path / "empty.sqlite"
+    sqlite3.connect(empty).close()
+    with sqlite3.connect(empty) as conn:
+        conn.execute("pragma user_version = 1")  # a header page, no tables
+    ran: list[int] = []
+    with pytest.raises(sqlite3.OperationalError):
+        updater.restore_database(empty, live, lambda: ran.append(1))
+    assert not ran and _rows(live) == ["kept"]
