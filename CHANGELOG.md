@@ -140,6 +140,7 @@ The short "What changed" the portal shows after an update is in
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 - Pilates is a sport of its own, grouped under core and stability instead of mobility: a Pilates activity or class shows in the core row of the week bars, does a planned Pilates class (not a planned mobility session), and "Pilates and mobility" is now just "Mobility" (#673). No data is changed; it is a classification only.
+- A failed update never puts the pre-update backup back over a write made since: the restore now holds the database's write lock while it compares every table (also tables the migration altered) and replaces the content, so a write cannot slip in between, and it refuses when a table differs or the lock cannot be had (#675).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
