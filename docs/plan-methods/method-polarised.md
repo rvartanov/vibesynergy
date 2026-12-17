@@ -184,10 +184,10 @@ applies = ["triathlon"]
 phases = ["build", "peak"]
 [addons.strides]
 mode = "recommends"
-reason = { nl = "Versnellingen houden snelheid zonder een harde dag te worden (telt als rustig)." }
+reason = { nl = "Versnellingen houden snelheid zonder een harde dag te worden (telt als rustig).", en = "Strides keep speed without becoming a hard day (counts as easy)." }
 [addons.race_pace_blocks]
 mode = "excludes"
-reason = { nl = "Gepolariseerd vermijdt het middengebied; voor de lange afstand is er de lange variant." }
+reason = { nl = "Gepolariseerd vermijdt het middengebied; voor de lange afstand is er de lange variant.", en = "Polarised avoids the middle area; for the long distance there is the long variant." }
 
 [needs]
 gear = { required = ["hr_strap"], optional = ["power_meter"] }

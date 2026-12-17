@@ -163,10 +163,9 @@ favicon of the connector's site instead, is up to the app.
   guarded publish path (only the VibeSynergy block changes; a hand-edited block is left for
   review); audit rows `publication.insight` and `publication.update`.
   `vibesynergy_activity_insights(days=2)` (`read`, 1–14 days) lists recent activities with a
-  Strava copy, their Strava publication state, `strava_public` (`false` while the athlete
-  keeps it private, `null` when unknown) and `insight` (`present`/`missing`); `missing`
-  holds the ids still to fill, public or not, so the evening routine also covers activities
-  that were never made public. `vibesynergy_activity_publication_preview` returns the same
+  Strava copy, their Strava publication state and `insight` (`present`/`missing`);
+  `missing` holds the ids still to fill. Whether a workout is public on Strava or Garmin
+  does not matter: the block and the insight go on private workouts too. `vibesynergy_activity_publication_preview` returns the same
   `insight` state for one activity.
 - Events: `vibesynergy_events(since=None, types=None, limit=50)` (`read`) returns VibeSynergy's
   agent events oldest first (`{type, version, id, occurred_at, data}`; default the last 24
@@ -274,7 +273,11 @@ favicon of the connector's site instead, is up to the app.
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
-  articles, rules and sources. Only what is in use is searched and listed (#331): an
+  articles, rules and sources. `vibesynergy_kb_get` returns an article's `body_md` and `title` in
+  the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
+  `language`, `languages` and `fallback` say what came back, and `fallback: true` means the
+  article has no text in that language yet and the Dutch source is returned. Rules and sources
+  keep their wording. Only what is in use is searched and listed (#331): an
   article's status is `active`, `draft` or `archived` (`retired`, its old name, is still
   accepted and stored as `archived`). An archived or draft
   article, its rules and its sources are not in `vibesynergy_kb_search`, the handbook's
@@ -2151,7 +2154,11 @@ private knowledge-base article: write it with `vibesynergy_kb_upsert` (`layer` `
 `topic` `custom-workout`), a one-line purpose and a fenced `toml` block with `sport`,
 `purpose` and `text` (the steps in the intervals.icu text form; a `[garmin]` block for
 strength, core and mobility). It shows in Training → Workouts with the "own" mark, an update
-never overwrites it, and its change has an undo.
+never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` takes
+`template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
+workout, the session records the template id; `template_params` do not apply, and a method
+change does not rebuild it). The athlete edits an own workout in Training → Workouts, which
+writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
 steps, repeats, which parameter sets a length, rendering for intervals.icu, Zwift and

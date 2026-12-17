@@ -168,7 +168,7 @@ mode = "recommends"
 [addons.doubles]
 mode = "recommends"
 applies = ["triathlon"]
-reason = { nl = "80/20 Triathlon: fietsen en lopen op dezelfde dag apart (ochtend en avond), ≥ 4 u ertussen, de zwaarste eerst." }
+reason = { nl = "80/20 Triathlon: fietsen en lopen op dezelfde dag apart (ochtend en avond), ≥ 4 u ertussen, de zwaarste eerst.", en = "80/20 Triathlon: bike and run on the same day separately (morning and evening), ≥ 4 h apart, the hardest first." }
 [addons.bricks]
 day = 5                                  # zaterdag, zoals de planbouwer nu
 mode = "allows"                          # alleen waar het plan er een noemt

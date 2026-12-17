@@ -26,6 +26,7 @@ from vibesynergy.query import (
     chart_ranges,
     coach,
     dashboard,
+    kb_language,
     periods,
     planning,
     thresholds,
@@ -270,13 +271,15 @@ def register(kit: PortalKit) -> None:
         return envelope(plan_builder.draft(engine, settings.data_dir, today()))
 
     @router.get("/plan/builder")
-    def plan_builder_settings() -> dict[str, Any]:
+    def plan_builder_settings(request: Request) -> dict[str, Any]:
         """The plan builder's settings, the current plan as defaults. The first read after
         the update turns the fixed moments into repeating events (#424, ``converted``)."""
         from vibesynergy.query import fixed_events, plan_builder
 
         converted = fixed_events.convert(engine, settings.data_dir, today())
-        found = plan_builder.settings(engine, settings.data_dir, today())
+        found = plan_builder.settings(
+            engine, settings.data_dir, today(), kb_language.for_request(request, settings)
+        )
         return envelope({**found, "converted": converted})
 
     @router.get("/plan/booklet")

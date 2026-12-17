@@ -1,7 +1,8 @@
 # KB shape of a training method (#252, #253, #254, #268)
 
-One reader (`plan_methods`) for every method article. Keys are English, athlete
-text is Dutch (with `en` where the existing workout method also has it).
+One reader (`plan_methods`) for every method article. Keys are English; athlete
+text is Dutch with an `en` next to it in the block, and the card in English follows the Dutch
+card as a language section (`docs/kb/en/method-<id>.md`, see `docs/kb/README.md`).
 
 ## Where it lives
 
