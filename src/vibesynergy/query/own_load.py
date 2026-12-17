@@ -39,7 +39,6 @@ def hr_load(seconds: float, avg_hr: float, lthr: float, rest: float, top: float)
     return _trimp(seconds / 60, avg_hr, rest, top) / _trimp(60, lthr, rest, top) * 100
 
 
-
 def hr_stream_load(
     times: list[float], hrs: list[float | None], lthr: float, rest: float, top: float
 ) -> float | None:
