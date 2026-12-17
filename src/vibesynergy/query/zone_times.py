@@ -24,11 +24,11 @@ from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import thresholds
+from vibesynergy.query.stream_spans import MAX_GAP_S, valid_spans  # noqa: F401
 from vibesynergy.store.schema import activity_unified, activity_zone_own
 
 KINDS = ("hr", "power", "pace")
-MAX_GAP_S = 10.0
-VERSION = "v2"
+VERSION = "v5"
 
 
 def seconds_by_zone(
@@ -37,14 +37,10 @@ def seconds_by_zone(
     """Seconds per zone (1-based). ``floors`` are where each zone starts, low to high; a value
     below the first is in no zone."""
     out: dict[int, float] = {}
-    for i in range(len(times) - 1):
-        value = values[i]
-        dt = times[i + 1] - times[i]
-        if value is None or value <= 0 or dt <= 0:
-            continue
+    for value, seconds in valid_spans(times, values):
         zone = bisect_right(floors, value)
         if zone:
-            out[zone] = out.get(zone, 0.0) + min(dt, MAX_GAP_S)
+            out[zone] = out.get(zone, 0.0) + seconds
     return out
 
 
@@ -53,10 +49,11 @@ def _from_uppers(uppers: list[float]) -> list[float]:
     return [0.0, *(u + 1e-6 for u in uppers)] if uppers else []
 
 
-def _hr_uppers(fam: str, lthr: float | None, max_hr: float | None) -> list[float]:
+def _hr_floors(fam: str, lthr: float | None, max_hr: float | None) -> list[float]:
+    """Heart-rate zone floors: zone 1 from 0, then the start of zones 2-4 and of Z5 (5a-5c)."""
     zones = thresholds.hr_zones("bike" if fam == "ride" else "run", lthr, max_hr)
-    highs = [z["high"] for z in zones[:4] if z["high"] is not None]  # Z1-Z4; above is Z5
-    return [float(h) for h in highs] if len(highs) == 4 else []
+    lows = [z["low"] for z in zones[1:5] if z["low"] is not None]
+    return [0.0, *(float(v) for v in lows)] if len(lows) == 4 else []
 
 
 def _power_uppers(ftp: float | None) -> list[float]:
@@ -106,7 +103,7 @@ def bounds(kind: str, fam: str, inputs: Any, *, history=None, day=None) -> list[
         if history and day is not None and (floors := _garmin_floors(history, fam, day)):
             return floors
         lthr = inputs.lthr.get(fam) or inputs.lthr.get("run")
-        return _from_uppers(_hr_uppers(fam, lthr, inputs.top(fam) or None))
+        return _hr_floors(fam, lthr, inputs.top(fam) or None)
     if kind == "power":
         return _from_uppers(_power_uppers(inputs.ftp)) if fam == "ride" else []
     if kind == "pace":
@@ -115,6 +112,31 @@ def bounds(kind: str, fam: str, inputs: Any, *, history=None, day=None) -> list[
 
 
 _COLUMN = {"hr": "hr", "power": "power", "pace": "speed"}
+
+
+def _source_stamp(parquet, stream_key: str) -> str | None:
+    """Which version of the stream file there is (modified time and size), or None when it is
+    not there (or there is no store). A new file at the same path gives a new stamp."""
+    if parquet is None:
+        return None
+    try:
+        info = parquet.stream_path(stream_key).stat()
+    except OSError:
+        return None
+    return f"{info.st_mtime_ns}:{info.st_size}"
+
+
+def _count(parquet, stream_key: str, kind: str, floors: list[float]):
+    """``(seconds per zone, final)``: not final when the file could not be read now."""
+    try:
+        table = parquet.read_stream(stream_key)
+    except Exception:  # unreadable or removed since the stamp: try again next time
+        return {}, False
+    column = _COLUMN[kind]
+    if column not in table.column_names:
+        return {}, True
+    times = [v.timestamp() for v in table.column("t").to_pylist()]
+    return seconds_by_zone(times, table.column(column).to_pylist(), floors), True
 
 
 def for_window(
@@ -156,25 +178,25 @@ def for_window(
         floors = bounds(kind, fam, timeline.on(row.local_date), history=history, day=row.local_date)
         if not floors:
             continue
+        source = _source_stamp(parquet, row.stream_key)
         key = hashlib.sha256(
-            f"{row.stream_key}|{kind}|{fam}|{floors}|{VERSION}".encode()
+            f"{row.stream_key}|{source}|{kind}|{fam}|{floors}|{VERSION}".encode()
         ).hexdigest()[:24]
         hit = stored.get(row.group_id)
-        if hit is not None and hit.inputs == key:
+        if source is None:
+            # The stream file is missing (maybe only for now): keep what was counted from it
+            # before, and store nothing, so the zones are counted when the file is back.
+            zones = {int(z): float(s) for z, s in (hit.zones or {}).items()} if hit else {}
+        elif hit is not None and hit.inputs == key:
             zones = {int(z): float(s) for z, s in (hit.zones or {}).items()}
         else:
-            zones = {}
-            if parquet is not None and parquet.stream_path(row.stream_key).exists():
-                table = parquet.read_stream(row.stream_key)
-                column = _COLUMN[kind]
-                if column in table.column_names:
-                    times = [v.timestamp() for v in table.column("t").to_pylist()]
-                    zones = seconds_by_zone(times, table.column(column).to_pylist(), floors)
-            fresh.append(
-                {"group_id": row.group_id, "kind": kind, "inputs": key,
-                 "zones": {str(z): round(s, 1) for z, s in zones.items()},
-                 "computed_at": utc_now()}
-            )  # fmt: skip
+            zones, final = _count(parquet, row.stream_key, kind, floors)
+            if final:  # a column that is not there, or no time in a zone, is a result too
+                fresh.append(
+                    {"group_id": row.group_id, "kind": kind, "inputs": key,
+                     "zones": {str(z): round(s, 1) for z, s in zones.items()},
+                     "computed_at": utc_now()}
+                )  # fmt: skip
         if zones:
             out[row.group_id] = zones
     if fresh and parquet is not None:

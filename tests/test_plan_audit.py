@@ -297,7 +297,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long sessions short of the KB target",
     ),
     Known("pfitzinger", "prefs.honoured", 1, "cddd1bcbbd", "F12 day/time preference not kept"),
-    Known("pfitzinger", "revise.local", 1, "93b20c3600", "F15 an event changes other weeks"),
     Known(
         "pfitzinger", "season.phase_weeks", 12, "b5fe435487", "F7 phase weeks outside the method"
     ),
@@ -418,7 +417,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long sessions short of the KB target",
     ),
     Known("stayfit", "prefs.honoured", 3, "c44dbe5d27", "F12 day/time preference not kept"),
-    Known("stayfit", "revise.local", 1, "0cab55a4f9", "F15 an event changes other weeks"),
     Known("stayfit", "season.phase_weeks", 5, "f0eafd6114", "F7 phase weeks outside the method"),
     Known("stayfit", "season.ramp", 4, "dd55eeeb7b", "F8 ramp above [recent] max_ramp"),
     Known("stayfit", "week.hours", 32, "38d703438d", "F3 week hours off the target"),

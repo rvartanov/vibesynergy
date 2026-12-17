@@ -387,7 +387,7 @@ def _loads_with_kind(
                     stream = (times, table.column("hr").to_pylist())
                 else:
                     method = "hr"
-            load = own_load.load_of(
+            load, method = own_load.load_with_method(
                 method,
                 fam,
                 float(seconds),
