@@ -1620,6 +1620,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   own agent the AI coach queues no revision and the changes wait as `coach.due` for the
   agent's `vibesynergy_plan_replan_apply`; with Both the first replan for the key wins.
   **Update advice** on the dashboard is a run you start yourself and still uses the AI coach.
+  The insight rewrite after you change a workout's text (or comment on the insight) is a `coach.due` for the insight
+  task too (reason `text_changed`, once per text version, after a few quiet minutes); the insight timing does not delay it.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model is a dropdown of the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with **Refresh model list** and the time of the last fetch, and fetched

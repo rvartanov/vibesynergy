@@ -31,7 +31,7 @@ Events reach an AI coach in one of two ways:
 
 - `coach.due`: the trigger inbox (#643). A task the built-in coach would start:
   `data.task`, `reason` (`scheduled`, `new_data`, `reply`, `test_done`, `activity_published`,
-  `activity_ready`, `chat_unanswered`, `chat_summary`),
+  `activity_ready`, `text_changed`, `chat_unanswered`, `chat_summary`),
   `due_at`, `deadline` (or null), `idempotency_key` to write the entry with, `run_key`,
   `for_date` and `context` (hints such as activity ids). Recorded once per idempotency key,
   whether or not the API coach runs. An entry written with that key, of the type the task
