@@ -1240,7 +1240,9 @@ Details: [SOURCES.md](SOURCES.md).
   workout method and your own, per sport, each a closed row with its name, what it is for and
   how long it takes; your own carry a quiet icon with the name "Your own workout". Open one
   to see its steps and repeat blocks as an indented list (`4 times`: the work and the
-  recovery inside it), with the exercises of a strength, core or mobility session. **Use on a
+  recovery inside it), with the exercises of a strength, core or mobility session; each
+  exercise opens in place to its explanation and pictures from the exercise library, as in a
+  planned workout. **Use on a
   date** opens the item sheet with this workout chosen; **Copy** makes a ready workout (or
   one of your own) into a new workout of your own, logged with an Undo. An own workout is a
   private knowledge-base article (topic `custom-workout`; steps in the workout model's text
