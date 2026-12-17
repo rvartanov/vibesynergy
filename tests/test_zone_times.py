@@ -54,3 +54,31 @@ def test_power_only_for_rides_and_pace_only_for_runs() -> None:
     pace = zone_times.bounds("pace", "run", INPUTS)
     assert len(pace) == 7 and pace == sorted(pace)  # slow to fast
     assert zone_times.bounds("pace", "swim", INPUTS) == []
+
+
+def test_nan_and_infinite_values_count_in_no_zone() -> None:
+    nan, inf = float("nan"), float("inf")
+    times = [0.0, 5.0, 10.0, 15.0, 20.0]
+    assert zone_times.seconds_by_zone(times, [nan, inf, -inf, None, 150.0], [0, 121, 161]) == {}
+    # A non-finite time or unequal lengths give no zone time either.
+    assert zone_times.seconds_by_zone([0.0, nan, 10.0], [150.0, 150.0, 150.0], [0, 121]) == {}
+    assert zone_times.seconds_by_zone([0.0, 5.0], [150.0], [0, 121]) == {}
+
+
+def test_zone_time_never_exceeds_valid_measured_time() -> None:
+    from hypothesis import given
+    from hypothesis import strategies as st
+
+    @given(
+        values=st.lists(
+            st.one_of(st.none(), st.floats(allow_nan=True, allow_infinity=True)), max_size=30
+        )
+    )
+    def check(values) -> None:
+        times = [float(i * 5) for i in range(len(values))]
+        zones = zone_times.seconds_by_zone(times, values, [0, 121, 161])
+        valid = sum(5.0 for v in values[:-1] if v is not None and v == v and 0 < v < float("inf"))
+        assert sum(zones.values()) <= valid
+        assert all(s >= 0 for s in zones.values())
+
+    check()
