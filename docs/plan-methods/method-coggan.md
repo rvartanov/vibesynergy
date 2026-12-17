@@ -89,7 +89,7 @@ base  = { L1_L2 = 0.75, L3_SS = 0.20, L4_plus = 0.05 }
 build = { L1_L2 = 0.78, L3_SS = 0.10, L4_plus = 0.12 }
 peak  = { L1_L2 = 0.80, L3_SS = 0.08, L4_plus = 0.12 }
 tolerance = 0.05
-note = { nl = "In VS telt de KB-regel TID-1 (≥ 80 % onder LT1) als ondergrens voor wie > 8 u traint; bij weinig uren mag sweetspot een groter deel zijn." }
+note = { nl = "In VS telt de KB-regel TID-1 (≥ 80 % onder LT1) als ondergrens voor wie > 8 u traint; bij weinig uren mag sweetspot een groter deel zijn.", en = "In VS the KB rule TID-1 (≥ 80% below LT1) counts as the lower limit for anyone training > 8 h; with few hours sweet spot may be a larger share." }
 
 [hard_days]
 per_week = { base = 2, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }
@@ -138,7 +138,7 @@ race = [[1, "easy"]]
 
 [addons.strength]
 mode = "recommends"
-reason = { nl = "Zware kracht verbetert de fietseconomie en het vermogen laat in de rit (Rønnestad)." }
+reason = { nl = "Zware kracht verbetert de fietseconomie en het vermogen laat in de rit (Rønnestad).", en = "Heavy strength improves cycling economy and power late in the ride (Rønnestad)." }
 phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"], peak = ["strength_sm"] }
 per_week = { base = 2, build = 1, peak = 1 }
 stop_days_before_A = 10

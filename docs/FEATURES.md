@@ -1369,6 +1369,13 @@ Details: [SOURCES.md](SOURCES.md).
 
 A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; you browse it.
 
+- **Your language** (#273): a shipped article has its Dutch source text and, where translated,
+  an English text in the same article. The portal, `vibesynergy_kb_get` and the method cards in
+  the plan builder (card, add-on reasons, one-line help) show the language from Settings →
+  System; an article with no text in your language shows the Dutch text with "(only in Dutch)".
+  Your AI coach writes in that language too. Custom articles and notes stay as written.
+  `docs/kb/README.md` has the reading rule and lists what is still to translate.
+
 - **Tabs**: Methods, Workouts, Articles, Rules, Sources and Changes, one row (the Workouts tab
   keeps the workout method and the exercise library and links to Training → Workouts, where
   the ready workouts and your own are), with a search

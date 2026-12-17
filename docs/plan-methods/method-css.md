@@ -149,17 +149,17 @@ taper = [[0, "easy", 0.4], [3, "long", 0.6]]
 [addons.open_water]
 mode = "recommends"
 applies = ["triathlon"]
-reason = { nl = "Voor triatlon: oriënteren, kijken en starten in open water (SWIMTECH-3)." }
+reason = { nl = "Voor triatlon: oriënteren, kijken en starten in open water (SWIMTECH-3).", en = "For triathlon: sighting, looking and starting in open water (SWIMTECH-3)." }
 [addons.strength]
 mode = "allows"
 [addons.core]
 mode = "allows"
 [addons.mobility]
 mode = "recommends"
-reason = { nl = "Beweeglijke bovenrug en schouders helpen de zwemslag (mobility_thoracic)." }
+reason = { nl = "Beweeglijke bovenrug en schouders helpen de zwemslag (mobility_thoracic).", en = "A mobile upper back and shoulders help the swim stroke (mobility_thoracic)." }
 [addons.tests]
 mode = "includes"
-reason = { nl = "Elke 6–8 weken een CSS-test; de tempo's volgen je CSS." }
+reason = { nl = "Elke 6–8 weken een CSS-test; de tempo's volgen je CSS.", en = "A CSS test every 6–8 weeks; the paces follow your CSS." }
 [addons.doubles]
 mode = "allows"
 

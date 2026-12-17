@@ -274,7 +274,11 @@ favicon of the connector's site instead, is up to the app.
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
-  articles, rules and sources. Only what is in use is searched and listed (#331): an
+  articles, rules and sources. `vibesynergy_kb_get` returns an article's `body_md` and `title` in
+  the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
+  `language`, `languages` and `fallback` say what came back, and `fallback: true` means the
+  article has no text in that language yet and the Dutch source is returned. Rules and sources
+  keep their wording. Only what is in use is searched and listed (#331): an
   article's status is `active`, `draft` or `archived` (`retired`, its old name, is still
   accepted and stored as `archived`). An archived or draft
   article, its rules and its sources are not in `vibesynergy_kb_search`, the handbook's

@@ -10,6 +10,7 @@ version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
+- The knowledge base follows your language (#273). The 15 training methods with their cards, the plan builder's help lines and add-on reasons, and three reference articles (form zones, on-track threshold, swim data) now have English text next to the Dutch; the portal and `vibesynergy_kb_get` (also with a `language` argument) return the text in your language from Settings → System, and say "only in Dutch" when an article has no English text yet. Your AI coach writes in that language too. The articles still to translate are listed in `docs/kb/README.md`.
 
 ## Unreleased
 
