@@ -376,6 +376,20 @@ def test_the_release_command_is_the_only_one_that_cuts(monkeypatch) -> None:
     assert "1 → 2" in result.output and "An item." in result.output
 
 
+def _rows_after_restart(live: Path) -> list[str]:
+    """The rows as a new process sees them (SQLite's own handles of this process may still
+    describe the files from before the restore)."""
+    code = (
+        "import sqlite3, sys\n"
+        "c = sqlite3.connect(sys.argv[1])\n"
+        "print('|'.join(r[0] for r in c.execute('select text from note order by id')))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, str(live)], capture_output=True, text=True, timeout=30
+    )
+    return out.stdout.strip().split("|")
+
+
 def _rows(live: Path, table: str = "note") -> list[str]:
     conn = sqlite3.connect(live)  # a new connection, as after a restart
     try:
@@ -452,7 +466,7 @@ def test_no_other_process_can_write_while_the_restore_checks_and_replaces(
     monkeypatch.setattr(updater, "restore_database", spying)
     assert updater.restore_after_failed_migration(backup, live)
     assert seen and seen[0].startswith("blocked:")  # the write was kept out, not let in
-    assert _rows(live) == ["kept"]
+    assert _rows_after_restart(live) == ["kept"]
 
 
 @pytest.mark.parametrize("mode", ["wal", "delete"])
