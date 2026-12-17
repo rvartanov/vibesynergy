@@ -17,8 +17,10 @@ own workout is ``own:<article slug>``. A shipped workout (a template of the work
 keeps its template id.
 
 The AI coach writes one with ``vibesynergy_kb_upsert`` (private layer, this topic); the
-portal's phase 1 shows them and copies a shipped one. Whether the steps fit the sport is a
-check for the screen and the AI (``workout_profiles``), never a gate.
+portal shows them, copies a shipped one, edits an own one (phase 2: name, purpose, sport, steps
+and repeat blocks, each save a new version with a log entry and an undo) and keeps a workout
+of a calendar item in the library. Whether the steps fit the sport is a check for the screen
+and the AI (``workout_profiles``), never a gate.
 """
 
 from __future__ import annotations
@@ -42,11 +44,16 @@ from vibesynergy.query import (
     workout_model,
     workout_profiles,
 )
-from vibesynergy.store.schema import kb_article, kb_change
+from vibesynergy.store.schema import kb_article, kb_change, plan_session
 
 TOPIC = "custom-workout"
 ID_PREFIX = "own:"
 REASON_COPY = "Copied from the workout library."
+REASON_EDIT = "Edited in the workout library."
+REASON_SAVE = "Saved to the workout library from a planned workout."
+STEP_KINDS = ("warmup", "work", "recovery", "rest", "cooldown")
+TARGET_TYPES = ("pct_ftp", "pct_lthr", "pct_pace", "hr_zone", "pace_zone")
+TIMES_MAX = 99
 _BLOCK = re.compile(r"^```toml[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 
 
@@ -242,6 +249,7 @@ def detail(
         base = {
             **_summary(found[0], values),
             "slug": found[0]["slug"],
+            "version": int(found[0]["version"]),
             "copied_from": values["copied_from"],
         }
         return _detail(base, values["text"], method)
@@ -306,6 +314,35 @@ def copy(
 def _log_new(engine: Engine, slug: str, title: str, body: str, version: int, author: str) -> int:
     """The change-log row and the feed entry of a new own workout; undoing it archives the
     article (``knowledge.revert_change``)."""
+    return _log(
+        engine,
+        slug,
+        title,
+        before=None,
+        body=body,
+        base_version=0,
+        version=version,
+        author=author,
+        reason=REASON_COPY,
+        op="copy",
+    )
+
+
+def _log(
+    engine: Engine,
+    slug: str,
+    title: str,
+    *,
+    before: dict[str, str] | None,
+    body: str,
+    base_version: int,
+    version: int,
+    author: str,
+    reason: str,
+    op: str,
+) -> int:
+    """One change-log row (applied at once, with the undo of the knowledge base) and its
+    feed entry. ``before`` is the article's earlier title and text, None for a new one."""
     name = f"Workout: {title}"[:200]
     with engine.begin() as conn:
         change_id = conn.execute(
@@ -318,11 +355,11 @@ def _log_new(engine: Engine, slug: str, title: str, body: str, version: int, aut
                 article=slug,
                 created_at=utc_now(),
                 author=author,
-                reason=REASON_COPY,
-                grounds={"own_workout": {"op": "copy"}},
-                base_version=0,
+                reason=reason,
+                grounds={"own_workout": {"op": op}},
+                base_version=base_version,
                 version=version,
-                diff=knowledge._short_diff("article", None, {"title": title, "body_md": body}),
+                diff=knowledge._short_diff("article", before, {"title": title, "body_md": body}),
                 status="applied",
             )
             .returning(kb_change.c.id)
@@ -330,7 +367,7 @@ def _log_new(engine: Engine, slug: str, title: str, body: str, version: int, aut
         knowledge._feed_kb(
             conn,
             author=author,
-            text_value=f"Kennisbank aangepast: {name}\n{REASON_COPY}",
+            text_value=f"Kennisbank aangepast: {name}\n{reason}",
             meta={
                 "action": "kb.change",
                 "change": {"subject": "kb_change", "id": change_id},
@@ -338,3 +375,251 @@ def _log_new(engine: Engine, slug: str, title: str, body: str, version: int, aut
             },
         )
     return int(change_id)
+
+
+# --- editing (phase 2) ------------------------------------------------------------------------
+
+
+def _int(value: Any, what: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+        raise ValueError(f"{what} is a whole number")
+    if not low <= int(value) <= high:
+        raise ValueError(f"{what} is {low} to {high}")
+    return int(value)
+
+
+def _clean_step(raw: Any, *, inside: bool) -> dict[str, Any]:
+    """One step or repeat block of a posted tree as the workout model has it."""
+    if not isinstance(raw, dict):
+        raise ValueError("a step is an object")
+    kind = raw.get("kind")
+    if kind == "repeat":
+        if inside:
+            raise ValueError("a repeat block cannot hold another repeat block")
+        steps = [_clean_step(s, inside=True) for s in raw.get("steps") or []]
+        if not steps:
+            raise ValueError("a repeat block needs at least one step")
+        return {
+            "kind": "repeat",
+            "times": _int(raw.get("times"), "times", 1, TIMES_MAX),
+            "steps": steps,
+        }
+    if kind not in STEP_KINDS:
+        raise ValueError(f"a step is one of {', '.join(STEP_KINDS)}")
+    step: dict[str, Any] = {"kind": kind}
+    if raw.get("until_lap"):
+        step["until_lap"] = True
+    if raw.get("distance_m") not in (None, ""):
+        step["distance_m"] = float(_int(raw["distance_m"], "distance", 1, 1_000_000))
+    else:
+        step["duration_s"] = _int(raw.get("duration_s"), "duration", 1, 86_400)
+    target = raw.get("target")
+    if isinstance(target, dict) and target.get("type") not in (None, "", "none"):
+        ttype = target["type"]
+        if ttype not in TARGET_TYPES:
+            raise ValueError(f"a target is one of {', '.join(TARGET_TYPES)}")
+        top = 9 if ttype.endswith("zone") else 999
+        low = _int(target.get("low"), "target", 1 if top == 9 else 0, top)
+        high = _int(target.get("high", low), "target", low, top)
+        step["target"] = {"type": ttype, "low": low, "high": high}
+    elif isinstance(target, dict) and target.get("type") == "none":
+        step["target"] = {"type": "none"}
+    cadence = raw.get("cadence")
+    if isinstance(cadence, (list, tuple)) and len(cadence) == 2:
+        low = _int(cadence[0], "cadence", 1, 300)
+        step["cadence"] = [low, _int(cadence[1], "cadence", low, 300)]
+    cue = " ".join(str(raw.get("cue") or "").split())
+    if cue:
+        step["cue"] = cue
+    return step
+
+
+def _write_steps(steps: Any, base_text: str) -> str:
+    """The text form of a posted tree. The cue before the first step and a ``[garmin]``
+    block stay as they are. Raises ValueError when the steps cannot be written and read back
+    as the same steps (a cue that reads as an amount, for one)."""
+    if not isinstance(steps, list):
+        raise ValueError("steps is a list")
+    cleaned = [_clean_step(s, inside=False) for s in steps]
+    kept = workout_model.parse_intervals(base_text)
+    if not cleaned and not kept.garmin_block:
+        raise ValueError("a workout needs at least one step")
+    written = workout_model.render_text(
+        workout_model.Workout(steps=cleaned, intro=kept.intro, garmin_block=kept.garmin_block)
+    )
+    again = workout_model.parse_intervals(written)
+    if again.steps != cleaned or again.unparsed:
+        raise ValueError("these steps cannot be written down as they are; simplify a cue")
+    return written
+
+
+def _fields(name: str, purpose: str, sport: str) -> tuple[str, str, str]:
+    name = " ".join((name or "").split())
+    if not name or len(name) > kb_wiki.TITLE_MAX:
+        raise ValueError(f"a workout needs a name of at most {kb_wiki.TITLE_MAX} characters")
+    purpose = " ".join((purpose or "").split())
+    if len(purpose) > 300:
+        raise ValueError("the purpose is at most 300 characters")
+    sport = (sport or "").strip().lower()
+    if not re.fullmatch(r"[a-z_]{2,30}", sport):
+        raise ValueError("a workout needs a sport")
+    return name, purpose, sport
+
+
+def preview(
+    engine: Engine, workout_id: str, sport: str, steps: Any, method: workout_method.Method
+) -> dict[str, Any]:
+    """What an edit of an own workout would give, nothing written: the steps as the library
+    page shows them (with the fields the sport does not have), the planned seconds and the
+    text form. The workout's cue and ``[garmin]`` block are kept."""
+    written = _write_steps(steps, _text_of(engine, workout_id))
+    sport = (sport or "").strip().lower()
+    tree = workout_profiles.annotate(
+        workout_model.parse_intervals(written).steps, workout_profiles.profiles(method).get(sport)
+    )
+    return {
+        "steps": tree,
+        "off": workout_profiles.mismatches(tree),
+        "seconds": _seconds(sport, written),
+        "text": written,
+    }
+
+
+def _text_of(engine: Engine, workout_id: str) -> str:
+    found = _rows(engine, _slug_of(workout_id)) if is_own(workout_id) else []
+    values = _read(found[0]["body_md"]) if found else None
+    if values is None:
+        raise LookupError(f"no own workout {workout_id}")
+    return values["text"]
+
+
+def save(
+    engine: Engine,
+    workout_id: str,
+    lang: str,
+    method: workout_method.Method,
+    *,
+    name: str,
+    purpose: str,
+    sport: str,
+    steps: Any,
+    expected_version: int,
+    author: str,
+) -> dict[str, Any]:
+    """Save an edit of an own workout: a new version of its article, applied at once and
+    logged with an undo. A shipped workout is read-only. ``change_id`` is None when nothing
+    changed. Raises ``knowledge.KnowledgeError`` (``stale``, ``shipped_read_only``),
+    ``LookupError`` and ``ValueError``."""
+    if not is_own(workout_id):
+        raise knowledge.KnowledgeError(
+            "a shipped workout is read-only; copy it first", code="shipped_read_only"
+        )
+    found = _rows(engine, _slug_of(workout_id))
+    values = _read(found[0]["body_md"]) if found else None
+    if not found or values is None:
+        raise LookupError(f"no own workout {workout_id}")
+    row = found[0]
+    if int(row["version"]) != int(expected_version):
+        raise knowledge.KnowledgeError("the workout changed since you opened it", code="stale")
+    title, purpose_text, sport_name = _fields(name, purpose, sport)
+    written = _write_steps(steps, values["text"]) if steps is not None else values["text"]
+    body = body_for(
+        sport=sport_name, purpose=purpose_text, text=written, copied_from=values["copied_from"]
+    )
+    author = knowledge._author(author)
+    slug = row["slug"]
+    saved = knowledge.upsert_article(
+        engine,
+        slug=slug,
+        author=author,
+        title=title,
+        body_md=body,
+        status=knowledge.ACTIVE,
+    )
+    change_id = None
+    if int(saved["version"]) != int(row["version"]):
+        change_id = _log(
+            engine,
+            slug,
+            title,
+            before={"title": row["title"], "body_md": row["body_md"]},
+            body=body,
+            base_version=int(row["version"]),
+            version=int(saved["version"]),
+            author=author,
+            reason=REASON_EDIT,
+            op="edit",
+        )
+    return {"workout": detail(engine, workout_id, lang, method), "change_id": change_id}
+
+
+def _session_sport(plan_sport: str | None, text: str) -> str:
+    """The library sport of a planned session: its family, ``core`` or ``mobility`` when
+    its ``[garmin]`` block says so."""
+    from vibesynergy.query.plan import family
+
+    try:
+        block = garmin_strength.parse_block(text)
+    except garmin_strength.BlockError:
+        block = None
+    if block is not None and block.sport in ("core", "mobility"):
+        return block.sport
+    found = family(plan_sport)
+    return found or "other"
+
+
+def from_session(
+    engine: Engine,
+    session_id: str,
+    lang: str,
+    method: workout_method.Method,
+    *,
+    author: str,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Keep the workout of a planned session in the library as an own workout (a private
+    article, applied at once, logged with an undo). The session stays as it is."""
+    from vibesynergy.query import plan_model
+
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_session).where(plan_session.c.id == session_id))
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise LookupError(f"no planned workout {session_id}")
+    text = plan_model.session_text(dict(row))
+    parsed = workout_model.parse_intervals(text)
+    if not parsed.steps and not parsed.garmin_block:
+        raise ValueError("this workout has no steps to keep")
+    title = " ".join((name or row["name"] or "").split())[: kb_wiki.TITLE_MAX] or "Workout"
+    sport = _session_sport(row["sport"], text)
+    author = knowledge._author(author)
+    body = body_for(sport=sport, purpose="", text=text)
+    with engine.connect() as conn:
+        slug = kb_wiki._slug_for(conn, title)
+    saved = knowledge.upsert_article(
+        engine,
+        slug=slug,
+        author=author,
+        title=title,
+        body_md=body,
+        topic=TOPIC,
+        evidence_grade="D",
+        status=knowledge.ACTIVE,
+        layer=kb_seeds.PRIVATE,
+    )
+    change_id = _log(
+        engine,
+        slug,
+        title,
+        before=None,
+        body=body,
+        base_version=0,
+        version=int(saved["version"]),
+        author=author,
+        reason=REASON_SAVE,
+        op="from_session",
+    )
+    return {"workout": detail(engine, ID_PREFIX + slug, lang, method), "change_id": change_id}

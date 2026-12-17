@@ -27,6 +27,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.model import (
     Activity,
     ActivityLap,
@@ -44,6 +45,14 @@ SAMPLE_S = 10  # one stream sample per ten seconds keeps a raw item around 20 kB
 HOME = (52.7000, 5.7500)  # centre of the made-up loops
 HISTORY_DAYS = 90  # a first sync fills three months, enough for the fitness charts
 _EARTH_M = 111_320.0  # metres per degree of latitude
+
+
+def session_language(settings: Any) -> Translator:
+    """The language the demo names its sessions in: Dutch with the Netherlands region."""
+    from vibesynergy.core import localisation
+
+    region = localisation.for_settings(settings).region
+    return Translator("nl" if region == "nl" else "en")
 
 
 def _seed(text: str) -> int:
@@ -82,7 +91,7 @@ class DemoSource(Source):
         now = utc_now()
         if dataset.name == "activities":
             for day in window.days():
-                payload = activity_payload(day, zone)
+                payload = activity_payload(day, zone, session_language(self.ctx.settings))
                 # A session that has not ended yet is not there yet; the next sync has it.
                 if payload is None or datetime.fromisoformat(payload["end_utc"]) > now:
                     continue
@@ -247,36 +256,43 @@ def map_daily(raw: RawRecord) -> Iterable[Record]:
 _WEEK = {1: "intervals", 2: "easy", 3: "tempo", 5: "ride", 6: "long"}
 
 
-def _plan(kind: str, rng: random.Random) -> tuple[str, str, list[tuple[int, float, float]]]:
-    """Name, sport and the blocks of one session: (minutes, speed in m/s, heart rate)."""
+def _plan(
+    kind: str, rng: random.Random, tr: Translator = ENGLISH
+) -> tuple[str, str, list[tuple[int, float, float]]]:
+    """Name (in the language of ``tr``), sport and the blocks of one session: (minutes,
+    speed in m/s, heart rate)."""
     if kind == "easy":
         minutes = rng.choice((40, 45, 50, 55))
-        return "Easy run", "running", [(minutes, 2.85, 136)]
+        return tr("Easy run"), "running", [(minutes, 2.85, 136)]
     if kind == "intervals":
         reps = rng.choice((5, 6))
         blocks = [(15, 2.8, 134)]
         for _ in range(reps):
             blocks += [(3, 4.15, 172), (2, 2.4, 140)]
-        return f"Intervals {reps} x 3 min", "running", [*blocks, (10, 2.7, 132)]
+        return tr("Intervals {reps} x 3 min", reps=reps), "running", [*blocks, (10, 2.7, 132)]
     if kind == "tempo":
         minutes = rng.choice((20, 25, 30))
         blocks = [(15, 2.8, 134), (minutes, 3.6, 162), (10, 2.7, 132)]
-        return f"Tempo run {minutes} min", "running", blocks
+        return tr("Tempo run {minutes} min", minutes=minutes), "running", blocks
     if kind == "long":
         minutes = rng.choice((85, 95, 105, 115))
-        return "Long run", "running", [(minutes, 2.75, 139)]
+        return tr("Long run"), "running", [(minutes, 2.75, 139)]
     minutes = rng.choice((75, 90, 105, 120))
-    return "Endurance ride", "cycling", [(10, 6.6, 118), (minutes - 20, 7.6, 134), (10, 6.4, 120)]
+    return (
+        tr("Endurance ride"),
+        "cycling",
+        [(10, 6.6, 118), (minutes - 20, 7.6, 134), (10, 6.4, 120)],
+    )
 
 
-def activity_payload(day: date, zone: ZoneInfo) -> dict[str, Any] | None:
+def activity_payload(day: date, zone: ZoneInfo, tr: Translator = ENGLISH) -> dict[str, Any] | None:
     """The session of one day (None on a rest day), as the demo "service" reports it:
-    a summary and the samples."""
+    a summary and the samples. The session's name follows ``tr`` (the region's language)."""
     kind = _WEEK.get(day.weekday())
     rng = random.Random(_seed(f"activity:{day.isoformat()}"))
     if kind is None or rng.random() < (0.3 if kind == "ride" else 0.08):
         return None  # a rest day, an occasional skipped session, a Saturday without a ride
-    name, sport, blocks = _plan(kind, rng)
+    name, sport, blocks = _plan(kind, rng, tr)
     ride = sport == "cycling"
     start = datetime.combine(day, time(6, 45) if not ride else time(9, 0), zone) + timedelta(
         minutes=5 * rng.randrange(0, 18)

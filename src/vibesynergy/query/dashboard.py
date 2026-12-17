@@ -337,6 +337,14 @@ def _horizon_args(rt) -> tuple:
     return prefs.horizon_days(data_dir), sports, None, marks
 
 
+def _shown_day(day: Any) -> str:
+    """A day as the athlete's date format shows it."""
+    try:
+        return format_user_date(day if isinstance(day, date) else date.fromisoformat(str(day)))
+    except ValueError:
+        return str(day)
+
+
 def _coach_runs(rt, engine, timezone: str, tr) -> list:
     """A coach routine that did not run: the athlete hears it, the plan may be stale."""
     from vibesynergy.query import coach_tasks
@@ -354,7 +362,9 @@ def _coach_runs(rt, engine, timezone: str, tr) -> list:
             "level": "warn",
             "area": "coach",
             "message": tr(
-                "Your AI coach skipped the {task} ({day}).", task=tr(task["title"]).lower(), day=day
+                "Your AI coach skipped the {task} ({day}).",
+                task=tr(task["title"]).lower(),
+                day=_shown_day(day),
             ),
             "link": "#/coach",
         }
@@ -377,10 +387,12 @@ def _attention_block(
         # Why, in a few words (#232); the Planning page has the details and "Try again".
         why = horizon.cause_text(tr, item.get("cause"))
         message = tr(
-            "Not on your Garmin yet: {title} ({day}).", title=item["title"], day=item["date"]
+            "Not on your Garmin yet: {title} ({day}).",
+            title=item["title"],
+            day=_shown_day(item["date"]),
         )
         if item.get("cause") == "no_steps":  # the Planning page asks the AI coach (#445)
-            message = tr("{title} ({day}):", title=item["title"], day=item["date"])
+            message = tr("{title} ({day}):", title=item["title"], day=_shown_day(item["date"]))
         attention.append(
             {
                 "level": "warning",
@@ -395,7 +407,9 @@ def _attention_block(
                 "level": "info",
                 "area": "plan",
                 "message": tr(
-                    "Twice on your Garmin: {title} ({day}).", title=item["title"], day=item["date"]
+                    "Twice on your Garmin: {title} ({day}).",
+                    title=item["title"],
+                    day=_shown_day(item["date"]),
                 ),
                 "link": "#/schedule?view=week",
             }
@@ -408,7 +422,7 @@ def _attention_block(
                 "message": tr(
                     "Old version on your Garmin: {title} ({day}).",
                     title=item["title"],
-                    day=item["date"],
+                    day=_shown_day(item["date"]),
                 ),
                 "link": "#/schedule?view=week",
             }
@@ -427,8 +441,8 @@ def _attention_block(
                 "area": "plan",
                 "message": tr(
                     "Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.",
-                    day=through or guard["from"],
-                    end=guard["through"],
+                    day=_shown_day(through or guard["from"]),
+                    end=_shown_day(guard["through"]),
                 ),
                 "link": "#/schedule?view=week",
             }
@@ -1230,7 +1244,7 @@ def _attention(
             add(
                 "stop" if f["level"] == "stop" else "warn",
                 "injury",
-                f"{i['title']}: {f['message']}",
+                tr("{title}: {message}", title=i["title"], message=f["message"]),
                 "#/injuries",
             )
     status = views.sync_status(engine)

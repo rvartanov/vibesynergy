@@ -1,10 +1,11 @@
 """API coach runner (docs/COACH_RUNNER.md).
 
 Runs the AI coach on a model API from inside VibeSynergy instead of routines in an AI app:
-the morning, evening and weekly jobs on the scheduler, and the public insight when the
-athlete makes an activity public (``activity.published``). The model gets VibeSynergy's own MCP
-tools in-process, writes its coach entry with ``vibesynergy_coach_write``, and the entry is
-mailed as the report. Off by default; switched on in Coach → Settings once an API key is set.
+the morning, evening and weekly jobs on the scheduler, and the public insight of a workout
+(when VibeSynergy publishes it, after a text change, or ``activity.published``). The model
+gets VibeSynergy's own MCP tools in-process, writes its coach entry with
+``vibesynergy_coach_write``, and the entry is mailed as the report. Off by default; switched
+on in Coach → Settings once an API key is set.
 
 Modules: ``settings`` (switch, cap, key), ``pricing`` (cost from usage), ``model`` (the model
 client; tests use a fake), ``tools`` (the in-process tool box), ``prompts`` (docs/coach-prompts),

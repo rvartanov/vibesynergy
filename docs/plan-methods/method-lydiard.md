@@ -95,7 +95,7 @@ min_gap_h = 48
 across_sports = true
 strength_counts = false
 race_counts = true
-note = { nl = "In de heuvelfase is heuvelspringen 2–3x per week; elke sessie is kort genoeg om de dag erna rustig te kunnen lopen." }
+note = { nl = "In de heuvelfase is heuvelspringen 2–3x per week; elke sessie is kort genoeg om de dag erna rustig te kunnen lopen.", en = "In the hill phase hill bounding is done 2–3 times a week; every session is short enough to run easy the next day." }
 
 [zones.run]
 basis = ["hr", "rpe"]
@@ -137,12 +137,12 @@ race = [[2, "easy"]]
 
 [addons.hills]
 mode = "includes"
-reason = { nl = "De heuvelfase hoort bij de methode." }
+reason = { nl = "De heuvelfase hoort bij de methode.", en = "The hill phase is part of the method." }
 [addons.strides]
 mode = "recommends"
 [addons.strength]
 mode = "allows"
-reason = { nl = "Lydiard verving krachttraining door heuvelspringen; extra kracht mag, maar niet in de heuvelfase." }
+reason = { nl = "Lydiard verving krachttraining door heuvelspringen; extra kracht mag, maar niet in de heuvelfase.", en = "Lydiard replaced strength training with hill bounding; extra strength is allowed, but not in the hill phase." }
 phases = { aerobic = ["strength_mt_a", "strength_mt_b"], coordination = ["strength_sm"] }
 per_week = { aerobic = 2, coordination = 1 }
 [addons.core]

@@ -53,6 +53,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 
+from vibesynergy.query import kb_language
 from vibesynergy.store.schema import kb_article, kb_rule, kb_source
 
 MANIFEST = "kb/seeds.toml"
@@ -88,6 +89,12 @@ class Seed:
     used_for: str = ""
     read_by: tuple[str, ...] = ()  # the code files (relative to the package) that read it
     read_marker: str = ""  # the text those files hold; the slug when empty
+    # Language (#273): the English text lives in ``file_en`` and is appended to the body as a
+    # section (``query/kb_language``). ``single_language`` is the reason an article has no
+    # English text on purpose; ``en_pending`` marks one whose translation is still to come.
+    file_en: str = ""
+    single_language: str = ""
+    en_pending: bool = False
 
     def content(self) -> dict[str, Any]:
         """What the sync compares and merges (no verification dates: those are the
@@ -171,6 +178,21 @@ def _load(root: str) -> tuple[Seed, ...]:
         for source in sources:
             if not source.get("id") or not str(source.get("citation") or "").strip():
                 raise SeedError(f"{MANIFEST}: {slug}: a source needs id and citation")
+        file_en = str(item.get("file_en") or "")
+        single = str(item.get("single_language") or "").strip()
+        pending = bool(item.get("en_pending", False))
+        if file_en:
+            en_path = base / file_en
+            if not en_path.is_file():
+                raise SeedError(f"{MANIFEST}: {slug}: no file {file_en}")
+            english = _LEADING_COMMENT.sub("", en_path.read_text(encoding="utf-8"), count=1)
+            if not english.strip():
+                raise SeedError(f"{MANIFEST}: {slug}: {file_en} is empty")
+            body = kb_language.join(body, {"en": english})
+        if sum(bool(x) for x in (file_en, single, pending)) > 1:
+            raise SeedError(
+                f"{MANIFEST}: {slug}: file_en, single_language, en_pending exclude each other"
+            )
         seeds.append(
             Seed(
                 slug=slug,
@@ -185,6 +207,9 @@ def _load(root: str) -> tuple[Seed, ...]:
                 used_for=str(item.get("used_for") or "").strip(),
                 read_by=tuple(str(x) for x in item.get("read_by") or ()),
                 read_marker=str(item.get("read_marker") or ""),
+                file_en=file_en,
+                single_language=single,
+                en_pending=pending,
             )
         )
     return tuple(seeds)

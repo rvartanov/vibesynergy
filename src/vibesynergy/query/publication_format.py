@@ -1,9 +1,11 @@
 """The public activity-description format: Garmin stats, weather and a quote.
 
 Every Garmin line comes from the activity's own Garmin record; a line whose value is
-missing or not a finite number is left out, never estimated. An activity that never got a
-Garmin copy gets the same block filled from its own Strava record instead: Relative Effort,
-work and temperature, and RPE/feel when intervals.icu or VibeSynergy has them. Section names
+missing or not a finite number is left out, never estimated. An activity without Garmin
+figures (no Garmin copy, or one an indoor app such as MyWhoosh uploaded without them) gets the
+same block filled from its own Strava record instead: Relative Effort, work and temperature,
+and RPE/feel when intervals.icu or VibeSynergy has them. With no such figures anywhere, the
+block holds the activity's own basics: time, distance, average heart rate and power. Section names
 are Dutch by the athlete's decision (3 Oct 2026); English labels exist for an English portal.
 """
 
@@ -47,6 +49,10 @@ LABELS = {
         "rpe": "RPE",
         "relative_effort": "Relatieve inspanning",
         "work": "Arbeid",
+        "duration": "Tijd",
+        "distance": "Afstand",
+        "avg_hr": "Gem. hartslag",
+        "avg_power": "Gem. vermogen",
     },
     "en": {
         "insight": "Personal AI insight",
@@ -63,6 +69,10 @@ LABELS = {
         "rpe": "RPE",
         "relative_effort": "Relative Effort",
         "work": "Work",
+        "duration": "Time",
+        "distance": "Distance",
+        "avg_hr": "Avg heart rate",
+        "avg_power": "Avg power",
     },
 }
 EMOJI = {
@@ -76,6 +86,10 @@ EMOJI = {
     "rpe": "😄",
     "relative_effort": "❤️",
     "work": "⚙️",
+    "duration": "⏱️",
+    "distance": "📏",
+    "avg_hr": "💓",
+    "avg_power": "🚴",
 }
 # Garmin weatherTypeDTO.desc -> (emoji, nl, en). Unknown descriptions keep Garmin's own text.
 CONDITIONS = {
@@ -463,23 +477,6 @@ def garmin_fields(rt, activity_id: str) -> dict:
     return found if row else {}
 
 
-def has_garmin(rt, activity_id: str) -> bool:
-    """True when the unified activity has a live Garmin copy (its stats come from there), and
-    for an activity that cannot be found (nothing to take from Strava either)."""
-    try:
-        group = views.resolve_activity(rt.engine, activity_id)
-    except (LookupError, ValueError):
-        return True
-    with rt.engine.connect() as conn:
-        sources = source_removed.live(
-            conn,
-            conn.scalar(
-                select(activity_unified.c.sources).where(activity_unified.c.group_id == group)
-            ),
-        )
-    return any(str(ref).startswith(("garmin:", "garmin_export:")) for ref in sources or [])
-
-
 def strava_fields(rt, activity_id: str) -> dict:
     """The Strava numbers for an activity without a Garmin copy ({} without a Strava
     record; with several, the one ``_choose`` picks). RPE and feel are on the intervals.icu
@@ -520,6 +517,56 @@ def strava_stats_lines(
         add("feel", effort["feel"][round(v)])
     if (v := fields.get("icu_rpe")) is not None and round(v) in effort["rpe"]:
         add("rpe", f"{round(v)}/10 ({effort['rpe'][round(v)]})")
+    return lines
+
+
+def activity_fields(rt, activity_id: str) -> dict:
+    """The activity's own basics from the unified record ({} when it cannot be found): for a
+    workout with figures from neither Garmin nor Strava (#146 follow-up)."""
+    try:
+        group = views.resolve_activity(rt.engine, activity_id)
+    except (LookupError, ValueError):
+        return {}
+    with rt.engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(
+                    activity_unified.c.sport,
+                    activity_unified.c.elapsed_s,
+                    activity_unified.c.moving_s,
+                    activity_unified.c.distance_m,
+                    activity_unified.c.avg_hr,
+                    activity_unified.c.avg_power,
+                ).where(activity_unified.c.group_id == group)
+            )
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else {}
+
+
+def activity_stats_lines(fields: dict, language: str = "nl") -> list[str]:
+    """Time, distance, average heart rate and power, each only when it is a sane number."""
+    from vibesynergy.query import units
+
+    tr = LABELS[language]
+    lines = []
+    shown = units.presentation(fields.get("sport"), fields)
+
+    def add(key, text):
+        lines.append(f"{EMOJI[key]} {tr[key]}: {text}")
+
+    if (
+        shown.get("duration")
+        and (number(fields.get("moving_s") or fields.get("elapsed_s")) or 0) > 0
+    ):
+        add("duration", shown["duration"])
+    if shown.get("distance") and (number(fields.get("distance_m")) or 0) > 0:
+        add("distance", shown["distance"])
+    if (v := number(fields.get("avg_hr"))) is not None and 20 <= v <= 250:
+        add("avg_hr", f"{_deg(v)} bpm")
+    if (v := number(fields.get("avg_power"))) is not None and 0 < v <= 3000:
+        add("avg_power", f"{_deg(v)} W")
     return lines
 
 

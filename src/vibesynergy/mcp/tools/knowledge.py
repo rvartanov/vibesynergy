@@ -17,6 +17,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     coach_prompts,
+    kb_language,
     knowledge,
     plan_gate,
 )
@@ -40,7 +41,9 @@ def register(kit: ToolKit) -> None:
         return envelope({"hits": knowledge.search(engine, query, topic=topic)})
 
     @tool(READ, "read")
-    def vibesynergy_kb_get(slug: str | None = None, rule_id: str | None = None) -> dict[str, Any]:
+    def vibesynergy_kb_get(
+        slug: str | None = None, rule_id: str | None = None, language: str | None = None
+    ) -> dict[str, Any]:
         """One article by slug, or one rule by id (for example HRV-2), with every older version.
         A slug an article had before still works (the answer carries the slug it has now).
         Without either: the list of articles in use. Each version in a history carries
@@ -50,7 +53,13 @@ def register(kit: ToolKit) -> None:
         An archived article is still read by its slug, with its history, for an audit or to
         bring it back; ``in_use`` is then false and nothing else (search, the handbook, the
         list, any context) carries it. Do not follow or cite it. A rule says ``in_use``
-        the same way."""
+        the same way.
+
+        ``body_md`` and ``title`` come in the athlete's language (Settings → System), or in
+        ``language`` (nl or en) when given. ``language`` in the answer is the one returned,
+        ``languages`` the ones the article has, and ``fallback`` is true when the wanted one
+        is missing and the Dutch source text is returned instead. Rules and sources keep
+        their own wording."""
         try:
             if rule_id:
                 return envelope(knowledge.get_rule(engine, rule_id))
@@ -58,7 +67,12 @@ def register(kit: ToolKit) -> None:
                 job = (contract.current_run() or {}).get("task")
                 return envelope(
                     knowledge.get_article(
-                        engine, slug, include_notes=not coach_prompts.for_publication(job)
+                        engine,
+                        slug,
+                        include_notes=not coach_prompts.for_publication(job),
+                        language=language
+                        if language in kb_language.LANGUAGES
+                        else kb_language.athlete_language(kit.settings),
                     )
                 )
         except LookupError as exc:

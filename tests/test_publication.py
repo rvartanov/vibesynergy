@@ -200,7 +200,9 @@ def test_missing_garmin_fields_leave_their_lines_out(runtime):
     assert item["owned_block"] == owned_block("-Garmin stats:\n  🔥 Aerobe trainingseffect: 2.4")
 
 
-def test_no_garmin_fields_blocks_publication(runtime):
+def test_no_figures_at_all_blocks_publication(runtime, monkeypatch):
+    # Blocked only when there is nothing at all: no Garmin, no Strava figures, no basics.
+    monkeypatch.setattr(publication_format, "activity_fields", lambda *_: {})
     put(runtime, "garmin", activity())
     item = publication.preview(runtime, "garmin:1", "garmin", client=FakeProvider(""))
     assert item == {

@@ -23,7 +23,7 @@ from sqlalchemy import desc, select
 
 from vibesynergy.query import views
 from vibesynergy.query.coach_retract import not_retracted
-from vibesynergy.store.schema import activity, activity_unified, coach_decision_log
+from vibesynergy.store.schema import activity_unified, coach_decision_log
 
 ENTRY_TYPE = "activity_assessment"
 MAX_CHARS = 300
@@ -262,20 +262,6 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
                 )
             )
         }
-        strava_ids = [
-            str(ref).split(":", 1)[1]
-            for row in rows
-            for ref in row["sources"] or []
-            if str(ref).startswith("strava:")
-        ]
-        private = {
-            source_id: (extra or {}).get("private")
-            for source_id, extra in conn.execute(
-                select(activity.c.source_id, activity.c.extra).where(
-                    activity.c.source == "strava", activity.c.source_id.in_(strava_ids)
-                )
-            )
-        }
     out = []
     for row in rows:
         refs = [str(ref) for ref in row["sources"] or []]
@@ -290,10 +276,6 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
                 "sport": row["sport"],
                 "name": row["name"],
                 "strava": ledger.get(("strava", strava[0])) or "not_published",
-                # False while the athlete keeps it private; None when Strava did not say.
-                "strava_public": (
-                    None if private.get(strava[0]) is None else private[strava[0]] is False
-                ),
                 "insight": "present" if found else "missing",
                 "insight_entry_id": found["entry_id"] if found else None,
             }

@@ -1,6 +1,6 @@
 # AI-inzicht bij publicaties
 
-Elke gepubliceerde activiteit (Garmin → Strava, Garmin-kopie) krijgt één kort inzicht van de AI-coach. Het staat naast het statistiekblok (trainingseffect, load, weer, quote) en herhaalt die cijfers niet: het vertelt wat de training betekende. De AI-coach publiceert met toestemming van de atleet.
+Elke activiteit die VibeSynergy publiceert (naar Strava, Garmin of beide, openbaar of privé daar) krijgt één kort inzicht van de AI-coach. Het staat naast het statistiekblok (trainingseffect, load, weer, quote) en herhaalt die cijfers niet: het vertelt wat de training betekende. De AI-coach publiceert met toestemming van de atleet.
 
 ## Wat het vertelt (kies wat het meest zegt)
 - **Doel en uitvoering (micro):** wat was de sessie in het schema (Z2-duur, kracht op de fiets, drempel, brick, herstel, training geven) en hoe was de uitvoering: op doel, korter, zwaarder, rustiger; compliance met de geplande workout.
@@ -27,7 +27,9 @@ Alles wat al openbaar is (activiteitsgegevens op Strava/Garmin: hartslag, vermog
 - VibeSynergy zet het inzicht in het VibeSynergy-blok op Strava en de Garmin-kopie; al gepubliceerde activiteiten (auto-publish) worden binnen ~5 minuten bijgewerkt. De eigen tekst van de atleet blijft staan; handmatig aangepaste blokken worden niet overschreven (needs_review).
 
 ## Wanneer
-- **Stats-blok direct:** ±10 min na de training (zodra de Garmin-kopie er is; myWhoosh/Strava-only na 30 min) staat het blok op Strava, de Garmin-kopie en intervals.icu, ook terwijl de activiteit nog privé is.
-- **Inzicht bij openbaar:** zet de atleet de Strava-activiteit op openbaar, dan staan titel, eigen tekst en uitrusting vast en zijn dubbele workouts weg. VibeSynergy stuurt dan `activity.published` naar de routine "Coach na training"; die schrijft het inzicht. Neem de eigen titel/tekst van de atleet mee als context (niet herhalen). De inzichtregel komt binnen ~5 min bij in het blok op Strava, Garmin en intervals.icu (de eigen tekst van de atleet daar blijft staan).
-- **Vangnet:** niet openbaar gezet → de avondroutine schrijft het inzicht (`missing` in `vibesynergy_activity_insights`, met `strava_public: false`).
+- **Zichtbaarheid doet er niet toe:** een workout hoeft op Strava of Garmin níet openbaar te staan voor het blok of het inzicht. Ook een workout op "alleen ik" krijgt het blok en het inzicht; wie de beschrijving kan zien, bepaalt de atleet op Strava of Garmin zelf. Vraag de atleet dus nooit een workout openbaar te zetten.
+- **Publiceren gaat via VibeSynergy:** het vinkje Publiceren op de workoutpagina, of Instellingen → Publiceren en synchroniseren → Nieuwe workouts: *openbaar* (vanzelf gepubliceerd). Het blok komt dan in de beschrijving op de plekken onder *Publiceren naar* (Strava, Garmin of beide); zonder Garmin-cijfers (MyWhoosh, Zwift, een andere bron) met de cijfers die er wel zijn.
+- **Inzicht:** publiceren vanuit VibeSynergy laat het eerste inzicht schrijven als er nog geen is; daarna komt de inzichtregel binnen ~5 min in het blok (de eigen tekst van de atleet blijft staan). Neem de eigen titel/tekst van de atleet mee als context (niet herhalen).
+- **Vangnet:** wat nog geen inzicht heeft, schrijft de avondroutine (`missing` in `vibesynergy_activity_insights`), gepubliceerd of niet.
+- **Strava op openbaar zetten** (`activity.published`) is alleen nog een extra startmoment voor het inzicht, geen voorwaarde.
 - **Zonder RPE/feel** (Zwift, myWhoosh) is prima: ga uit van duur, intensiteit, hartslag/vermogen en plaats in de week; vul niets in wat er niet is.

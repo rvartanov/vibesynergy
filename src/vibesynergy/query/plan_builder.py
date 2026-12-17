@@ -1347,7 +1347,9 @@ def form_notes(
     return out
 
 
-def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[str, Any]:
+def method_choices(
+    engine: Any, current: dict[str, Any], workout: Any, lang: str = "nl"
+) -> dict[str, Any]:
     """The methods for the builder (#252, #253): the ids on offer for this sport and distance
     (and the chosen one, also when it is not), per method its card, add-ons, defaults and
     choices, the methods that are there but not on offer with why, and the one-line
@@ -1355,7 +1357,7 @@ def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[s
     from vibesynergy.query import plan_methods
 
     sport, distance = current.get("sport"), current.get("distance")
-    found = plan_methods.offered(engine, sport, distance, workout)
+    found = plan_methods.offered(engine, sport, distance, workout, lang=lang)
     defs = plan_methods.definitions(engine)
     ids = [m["id"] for m in found if m["offered"]]
     if current.get("method") and current["method"] not in ids:
@@ -1363,7 +1365,7 @@ def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[s
     info: dict[str, Any] = {}
     for row in found:
         defn = defs.get(row["id"])
-        base = plan_methods.card_info(defn, sport, distance) if defn else {"id": row["id"]}
+        base = plan_methods.card_info(defn, sport, distance, lang) if defn else {"id": row["id"]}
         info[row["id"]] = {**base, **row}
     for ident in ids:
         info.setdefault(
@@ -1377,7 +1379,7 @@ def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[s
             for m in found
             if not m["offered"] and m["season"]
         ],
-        "help": plan_methods.help_texts(engine),
+        "help": plan_methods.help_texts(engine, lang),
     }
 
 
@@ -1393,7 +1395,7 @@ def event_moments(engine: Any, today: date) -> list[dict[str, Any]]:
     return fixed_events.moments(engine, today, today + timedelta(days=MOMENT_DAYS), today)
 
 
-def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
+def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
     from vibesynergy.query import plan_preferences, training_plan, workout_method
 
@@ -1414,7 +1416,7 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         }
         for r in training_plan.overview(engine, today)["races"]
     ]
-    methods = method_choices(engine, current, method)
+    methods = method_choices(engine, current, method, lang)
     season = season_races(engine, current, today, method)
     return {
         "settings": current,
