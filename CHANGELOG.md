@@ -139,6 +139,7 @@ The short "What changed" the portal shows after an update is in
 - Publishing: a workout without Garmin figures (a MyWhoosh ride uploaded to Garmin Connect, or another source) is published with Strava's figures, or else its own time, distance, heart rate and power, instead of "no Garmin figures to publish yet" (#672).
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
+- Pilates is a sport of its own, grouped under core and stability instead of mobility: a Pilates activity or class shows in the core row of the week bars, does a planned Pilates class (not a planned mobility session), and "Pilates and mobility" is now just "Mobility" (#673). No data is changed; it is a classification only.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

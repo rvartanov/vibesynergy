@@ -8,7 +8,7 @@ test("VibeSynergy's sport names map onto the design system's sports", () => {
     lap_swimming: "swim", open_water_swimming: "swim", swim: "swim",
     cycling: "bike", indoor_cycling: "bike", virtual_ride: "bike", ride: "bike", bike: "bike",
     running: "run", trail_running: "run", treadmill_running: "run", run: "run",
-    strength_training: "strength", strength: "strength", pilates: "mobility", yoga: "mobility",
+    strength_training: "strength", strength: "strength", pilates: "core", yoga: "mobility",
     walking: "walk", hiking: "walk", rowing: "other", "": "other",
   };
   for (const [type, sport] of Object.entries(cases)) assert.equal(sportKey(type), sport, type);

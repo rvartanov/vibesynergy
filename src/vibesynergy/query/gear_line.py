@@ -65,7 +65,9 @@ def _family(sport: str | None) -> str:
         return "ride"
     if "run" in s or "loop" in s:
         return "run"
-    if any(word in s for word in ("mobil", "yoga", "pilates", "stretch")):
+    if "pilates" in s:
+        return "core"
+    if any(word in s for word in ("mobil", "yoga", "stretch")):
         return "mobility"
     return s
 

@@ -1106,8 +1106,9 @@ Details: [SOURCES.md](SOURCES.md).
   and a gear line (mat, band, foam roller); without them the builder makes none and says
   which rule is missing. They reach Garmin as its mobility workout (stretches as exercise
   steps, a timed step with the text where Garmin has no exercise), intervals.icu as Yoga, and
-  the calendar and iCal feed like every session. A mobility, yoga or pilates activity counts
-  as done for a planned mobility session. The AI coach adds, moves or skips mobility like any
+  the calendar and iCal feed like every session. A mobility or yoga activity counts
+  as done for a planned mobility session; Pilates is a sport of its own and sits with core and
+  stability (#673). The AI coach adds, moves or skips mobility like any
   session (harness rules v15). `vibesynergy plan mobility on|off` switches it.
   The knowledge base explains mobility for the AI coach (#292): an evidence article
   (`evidence-mobility`: range of motion, timing before hard work, and what mobility does not
@@ -1135,7 +1136,9 @@ Details: [SOURCES.md](SOURCES.md).
   strength workout with exercise steps (plank, dead bug, bird dog, hip raises and the like;
   a timed step where Garmin has no exercise) that flows without lap-button pauses,
   intervals.icu as WeightTraining, and the calendar and iCal feed as "Core & stability". A
-  core, pilates or strength activity counts as done for a planned core session. The AI coach
+  core, pilates or strength activity counts as done for a planned core session. Pilates is its
+  own sport (activities, planned classes and fixed moments); the week bars list it in the core
+  and stability row, not under mobility (#673). The AI coach
   sets it with `vibesynergy_plan_settings_set` and sees it in the preview (harness rules
   v17). `vibesynergy plan core on|off` switches it.
 - **Exercise library** (#300): every strength, core, mobility and activation exercise a
