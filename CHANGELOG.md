@@ -10,6 +10,7 @@ version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
+- The knowledge base follows your language (#273). The 15 training methods with their cards, the plan builder's help lines and add-on reasons, and three reference articles (form zones, on-track threshold, swim data) now have English text next to the Dutch; the portal and `vibesynergy_kb_get` (also with a `language` argument) return the text in your language from Settings → System, and say "only in Dutch" when an article has no English text yet. Your AI coach writes in that language too. The articles still to translate are listed in `docs/kb/README.md`.
 
 ## Unreleased
 
@@ -134,6 +135,9 @@ The short "What changed" the portal shows after an update is in
 - Your own AI agent now also gets the insight rewrite after you change a workout's text: a `coach.due` for the insight task (reason `text_changed`), once per text version, after the quiet minutes and within the daily limit. The insight timing setting does not delay it.
 - AI apps can read the power curve and the fastest running splits (400 m to a half marathon) of one activity in `vibesynergy_activity` (`efforts`), computed from the stored stream without any Garmin call (#125).
 - Workouts (#443, phase 2): you can change your own workouts in Training → Workouts: name, what it is for, sport, and the steps and repeat blocks (add, move and remove them), with a preview of the structure and an explicit Save; a field the sport does not have is greyed with its reason and never blocks. A save is logged with an Undo, and what you typed is still there when you come back. "Save to library" on the item sheet of a workout on a date keeps that workout as one of your own. `vibesynergy_plan_session_set` takes an own workout (`template_id` `own:<slug>`) as template.
+- AI coach: the knowledge base, the insight prompt, the MCP tools and the docs no longer say a workout must be public on Strava for its AI insight; publishing from VibeSynergy and the evening routine write it, public or private. `vibesynergy_activity_insights` drops `strava_public` (#671).
+- Publishing: a workout without Garmin figures (a MyWhoosh ride uploaded to Garmin Connect, or another source) is published with Strava's figures, or else its own time, distance, heart rate and power, instead of "no Garmin figures to publish yet" (#672).
+- Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

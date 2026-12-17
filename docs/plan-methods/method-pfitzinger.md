@@ -135,7 +135,7 @@ race = [[1, "easy"], [3, "easy"]]
 mode = "recommends"
 [addons.strength]
 mode = "recommends"
-reason = { nl = "Pfitzinger raadt aanvullende kracht en romp aan." }
+reason = { nl = "Pfitzinger raadt aanvullende kracht en romp aan.", en = "Pfitzinger recommends supplementary strength and trunk work." }
 phases = { endurance = ["strength_mt_a", "strength_mt_b"], lt_endurance = ["strength_sm"], race_prep = ["strength_sm"] }
 per_week = { endurance = 2, lt_endurance = 1, race_prep = 1 }
 stop_days_before_A = 10
@@ -145,10 +145,10 @@ mode = "recommends"
 mode = "allows"
 [addons.tests]
 mode = "allows"
-reason = { nl = "De oefenwedstrijden in blok 3 zijn de test." }
+reason = { nl = "De oefenwedstrijden in blok 3 zijn de test.", en = "The tune-up races in block 3 are the test." }
 [addons.doubles]
 mode = "allows"
-reason = { nl = "In de hoogste volumeklassen zijn er dubbele dagen (herstelloopjes)." }
+reason = { nl = "In de hoogste volumeklassen zijn er dubbele dagen (herstelloopjes).", en = "In the highest volume classes there are double days (recovery runs)." }
 [addons.race_pace_blocks]
 mode = "includes"
 phases = ["race_prep"]

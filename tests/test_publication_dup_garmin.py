@@ -101,7 +101,8 @@ def test_preview_has_the_statistics_and_the_insight(runtime, fakes):
 
 def test_blocked_preview_still_carries_the_insight(runtime, fakes, monkeypatch):
     entry = write(runtime, "a", activity_id="garmin:1", public_insight=PUBLIC)
-    monkeypatch.setattr(publication_format, "garmin_fields", lambda *_: {})
+    for name in ("garmin_fields", "strava_fields", "activity_fields"):
+        monkeypatch.setattr(publication_format, name, lambda *_: {})
     blocked = annotations.preview(runtime, "garmin:1", language="nl")
     assert blocked["state"] == "blocked" and blocked["reason"] == "no_public_statistics"
     assert blocked["insight"] == {"state": "present", "entry_id": entry["id"], "text": PUBLIC}

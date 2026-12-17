@@ -1,7 +1,7 @@
 // Today → Diary (#247, #336, #463): the feed of each day, everything that happened: the
-// workouts with their own notes, your notes and the check-ins, newest day first. A note is said first in Today's say-it box (the same component and
-// card: the AI coach fills the tags, the plain fields are always there, Undo takes the tags
-// back); a check-in is made on Today or with +, pain and complaints have their own home,
+// workouts with their own notes, your notes and the check-ins, newest day first. A note is
+// said first in Today's say-it box (the same component and card: the AI coach fills the
+// tags, the plain fields are always there, Undo takes the tags back); a check-in is made on Today or with +, pain and complaints have their own home,
 // Health → Complaints, and the search is More → Search. Saving or deleting a note redraws
 // only the days, and what you type survives a reload (dirty_forms.js).
 import { get, post } from "../api.js";

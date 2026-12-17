@@ -157,7 +157,8 @@ How to use it well:
   puts that one public sentence in the activity's Strava/Garmin block;
   vibesynergy_activity_insights lists recent activities still missing one; vibesynergy_events
   lists new activities (activity.ready) and activities the athlete made public on Strava
-  (activity.published, the moment to write the insight) for agents that poll.
+  (activity.published) for agents that poll. A workout need not be public anywhere to get
+  its insight.
 - Knowledge: vibesynergy_kb_search and vibesynergy_kb_get read articles, rules and sources.
   vibesynergy_coach_prompt gives a routine its current instructions (the athlete edits them).
   vibesynergy_kb_upsert writes a new version and keeps the old ones. vibesynergy_kb_propose_change

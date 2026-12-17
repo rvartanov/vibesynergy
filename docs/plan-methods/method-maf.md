@@ -159,10 +159,10 @@ race = [[1, "easy"]]
 
 [addons.low_hr_cap]
 mode = "includes"
-reason = { nl = "Het hartslagplafond is de methode." }
+reason = { nl = "Het hartslagplafond is de methode.", en = "The heart rate ceiling is the method." }
 [addons.strength]
 mode = "allows"
-reason = { nl = "Zware kracht is anaeroob werk; in de aerobe basis licht en kort, zwaarder pas in de opbouw." }
+reason = { nl = "Zware kracht is anaeroob werk; in de aerobe basis licht en kort, zwaarder pas in de opbouw.", en = "Heavy strength is anaerobic work; in the aerobic base light and short, heavier only in the build." }
 phases = { aerobic_base = ["strength_aa"], build = ["strength_sm"] }
 per_week = { aerobic_base = 2, build = 1 }
 [addons.core]
@@ -171,7 +171,7 @@ mode = "allows"
 mode = "allows"
 [addons.tests]
 mode = "includes"
-reason = { nl = "De maandelijkse MAF-test stuurt hoe lang de basis duurt." }
+reason = { nl = "De maandelijkse MAF-test stuurt hoe lang de basis duurt.", en = "The monthly MAF test decides how long the base lasts." }
 [addons.doubles]
 mode = "allows"
 [addons.bricks]
@@ -180,10 +180,10 @@ mode = "allows"
 applies = ["triathlon"]
 [addons.strides]
 mode = "excludes"
-reason = { nl = "In de aerobe basis gaat geen training boven het plafond." }
+reason = { nl = "In de aerobe basis gaat geen training boven het plafond.", en = "In the aerobic base no training goes above the ceiling." }
 [addons.hills]
 mode = "excludes"
-reason = { nl = "Bergop blijft onder het plafond (wandelen mag); heuvelherhalingen passen niet in de basis." }
+reason = { nl = "Bergop blijft onder het plafond (wandelen mag); heuvelherhalingen passen niet in de basis.", en = "Uphill stays below the ceiling (walking is fine); hill repeats do not fit the base." }
 
 [needs]
 gear = { required = ["hr_strap"], optional = [] }

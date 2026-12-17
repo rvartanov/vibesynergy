@@ -126,7 +126,7 @@ key1 = "ride_vo2"
 
 [addons.strength]
 mode = "recommends"
-reason = { nl = "Onderhoud: 1x per week; in de HIT-week geen zware kracht." }
+reason = { nl = "Onderhoud: 1x per week; in de HIT-week geen zware kracht.", en = "Maintenance: once a week; no heavy strength in the HIT week." }
 per_week = { base = 2, hit_week = 0, load = 1 }
 phases = { base = ["strength_mt_a", "strength_mt_b"], load = ["strength_sm"] }
 [addons.core]

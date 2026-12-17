@@ -154,7 +154,7 @@ max = { phase3 = 150, default = 100 }
 
 [addons.strides]
 mode = "includes"
-reason = { nl = "Versnellingen horen bij fase I en bij veel E-lopen." }
+reason = { nl = "Versnellingen horen bij fase I en bij veel E-lopen.", en = "Strides belong to phase I and to many E runs." }
 [addons.strength]
 mode = "recommends"                      # Daniels: aanvullende oefeningen in fase I
 phases = { phase1 = ["strength_aa"], phase2 = ["strength_mt_a"], phase3 = ["strength_sm"], phase4 = ["strength_sm"] }
@@ -166,7 +166,7 @@ mode = "recommends"
 mode = "allows"
 [addons.tests]
 mode = "recommends"
-reason = { nl = "Een tijdrit of wedstrijd geeft een nieuwe VDOT." }
+reason = { nl = "Een tijdrit of wedstrijd geeft een nieuwe VDOT.", en = "A time trial or race gives a new VDOT." }
 [addons.doubles]
 mode = "allows"
 [addons.hills]
