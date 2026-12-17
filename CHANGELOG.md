@@ -134,7 +134,7 @@ The short "What changed" the portal shows after an update is in
 - Your own AI agent now also gets the insight rewrite after you change a workout's text: a `coach.due` for the insight task (reason `text_changed`), once per text version, after the quiet minutes and within the daily limit. The insight timing setting does not delay it.
 - AI apps can read the power curve and the fastest running splits (400 m to a half marathon) of one activity in `vibesynergy_activity` (`efforts`), computed from the stored stream without any Garmin call (#125).
 - Workouts (#443, phase 2): you can change your own workouts in Training → Workouts: name, what it is for, sport, and the steps and repeat blocks (add, move and remove them), with a preview of the structure and an explicit Save; a field the sport does not have is greyed with its reason and never blocks. A save is logged with an Undo, and what you typed is still there when you come back. "Save to library" on the item sheet of a workout on a date keeps that workout as one of your own. `vibesynergy_plan_session_set` takes an own workout (`template_id` `own:<slug>`) as template.
-- Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#PRNUM).
+- Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
