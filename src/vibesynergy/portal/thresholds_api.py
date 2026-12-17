@@ -38,6 +38,14 @@ class SetValue(BaseModel):
     push: Push | None = None
 
 
+class IgnoreSuggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sport: str
+    activity_id: str
+    value: float
+
+
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -78,7 +86,7 @@ def build_thresholds_router(rt: Runtime) -> APIRouter:
         return threshold_push.push(rt, sport, targets) if targets else []
 
     def overview(results: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        data = thresholds.overview(engine, today=today())
+        data = thresholds.overview(engine, today=today(), parquet=rt.parquet)
         data["push_results"] = results or []
         return reply(data)
 
@@ -105,6 +113,23 @@ def build_thresholds_router(rt: Runtime) -> APIRouter:
         except ValueError as exc:
             return bad(exc)
         return overview(pushed(row["sport"], body.push))
+
+    @router.post("/thresholds/ignore")
+    def ignore(body: IgnoreSuggestion) -> Any:
+        try:
+            thresholds.ignore_suggestion(
+                engine,
+                sport=body.sport,
+                activity_id=body.activity_id,
+                value=body.value,
+                today=today(),
+                parquet=rt.parquet,
+            )
+        except LookupError as exc:
+            return bad(exc, 404)
+        except ValueError as exc:
+            return bad(exc)
+        return overview()
 
     @router.post("/thresholds/{row_id}/accept")
     def accept(row_id: int, body: Decision | None = None) -> Any:

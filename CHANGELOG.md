@@ -140,6 +140,7 @@ The short "What changed" the portal shows after an update is in
 - Training → Workouts: the exercises of a strength, core or mobility workout open to their explanation and pictures, as they do in a planned workout (#669).
 - Today → Diary is the feed of each day again: the workouts (with their own notes) show with the notes and check-ins, without the "Show workouts" toggle (#670).
 - Pilates is a sport of its own, grouped under core and stability instead of mobility: a Pilates activity or class shows in the core row of the week bars, does a planned Pilates class (not a planned mobility session), and "Pilates and mobility" is now just "Mobility" (#673). No data is changed; it is a classification only.
+- Training → Zones & thresholds: the maximum heart rate suggestion no longer comes from a one-sample sensor spike. It reads the heart-rate stream and offers the highest value held for about ten seconds, from that sport's own activities, names the activity it came from with a link, and has an Ignore button next to Use this: the ignored value from that activity is not offered again, it shows in the history and can be undone (#695).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

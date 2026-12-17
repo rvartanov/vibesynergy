@@ -476,10 +476,17 @@ Details: [SOURCES.md](SOURCES.md).
   from your watch"); behind it each difference is named once with both values (the platform's
   and your plan's) next to the values side by side; a push that a platform partly kept names
   the part it kept (#320). The data can offer a value, marked "from your data" with a "Use
-  this" tap: a maximum heart rate (the highest of the last 12 months, from at least three
-  sessions, only when it is above the plan's value) per sport, and the maximum and resting
-  heart rate under About you. Using one applies at once, shows in the history and has Undo,
-  which brings back the value it replaced; with too little data the tile says so. Thresholds
+  this" tap: a maximum heart rate (the highest value held for about ten seconds in the last
+  12 months, from at least three sessions, only when it is above the plan's value) per
+  sport, and the maximum and resting heart rate under About you. A sensor spike of a few
+  seconds never counts (the heart-rate stream is read, see [SOURCES.md](SOURCES.md#maximum-heart-rate-from-your-streams));
+  an activity without a stream counts only when another session of that sport has a maximum
+  within 10 bpm. The suggestion comes from that sport's own activities (a swim never from a
+  run, or the reverse) and names the activity it came from, with a link, so you can judge it.
+  "Ignore" next to "Use this" hides that value from that activity for good; it shows in the
+  history as ignored and has Undo, which offers it again (#695). Using one applies at once,
+  shows in the history and has Undo, which brings back the value it replaced; with too little
+  data the tile says so. Thresholds
   that need a test (FTP, LTHR, pace) are never derived this way; they come as proposals.
 - **Running power** (#327): a run test with running power also proposes a running power
   threshold, from the same part of the test as the threshold pace, with the share and the

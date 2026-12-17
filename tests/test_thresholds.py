@@ -948,6 +948,9 @@ def test_about_you_shows_what_the_data_shows_or_nothing(runtime) -> None:
     assert thresholds.about_you(runtime.engine, TODAY) == {"max_hr": None, "resting_hr": None}
     _hr_sessions(runtime, [185, 179, 190])
     _hr_sessions(runtime, [192], sport="cycling")
+    # A lone summary maximum that no other session of that sport backs up is not trusted (#695).
+    assert thresholds.about_you(runtime.engine, TODAY)["max_hr"]["value"] == 190
+    _hr_sessions(runtime, [192, 187], sport="trail_running")
     about = thresholds.about_you(runtime.engine, TODAY)
     assert about["max_hr"]["value"] == 192 and about["resting_hr"] is None
 

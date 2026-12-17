@@ -31,7 +31,7 @@ from typing import Any
 from sqlalchemy import Engine, and_, desc, func, select, update
 
 from vibesynergy.core.timeutil import Window, utc_now
-from vibesynergy.query import athlete_threshold
+from vibesynergy.query import athlete_threshold, hr_peak
 from vibesynergy.store.schema import activity as activity_table
 from vibesynergy.store.schema import (
     activity_unified,
@@ -654,15 +654,46 @@ def _mean_daily(engine: Engine, metric: str, today: date, days: int) -> dict[str
     return {"value": round(statistics.fmean(values), 1), "days": len(values)}
 
 
-def _highest_hr(engine: Engine, sport: str, today: date) -> dict[str, Any] | None:
+PEAK_CANDIDATES = 30  # activities looked at for a robust peak, highest summary maximum first
+SUMMARY_AGREE_BPM = 10  # a summary-only peak needs another session this close to it
+
+
+def _stream_peak(parquet: Any, stream_key: str | None) -> tuple[bool, float | None]:
+    """(has a heart-rate stream, its robust peak). Without a readable stream the summary
+    maximum is all there is."""
+    if parquet is None or not stream_key or not parquet.stream_path(stream_key).exists():
+        return False, None
+    try:
+        table = parquet.read_stream(stream_key)
+    except Exception:  # an unreadable file counts as no stream
+        log.info("stream %s not readable", stream_key)
+        return False, None
+    if "hr" not in table.column_names or "t" not in table.column_names:
+        return False, None
+    times = [v.timestamp() for v in table.column("t").to_pylist()]
+    return True, hr_peak.robust_peak(times, table.column("hr").to_pylist())
+
+
+def _highest_hr(
+    engine: Engine,
+    sport: str,
+    today: date,
+    parquet: Any = None,
+    ignored: frozenset[tuple[str, str, float]] = frozenset(),
+) -> dict[str, Any] | None:
+    """The highest heart rate of this sport's own activities in the last 12 months that is not
+    an artefact: the best sustained value of the stream (see ``hr_peak``), or, for an activity
+    without a stream, the summary maximum when another session of the year is within
+    ``SUMMARY_AGREE_BPM`` of it. A (sport, activity, value) the athlete ignored is skipped."""
     with engine.connect() as conn:
-        row = (
+        rows = (
             conn.execute(
                 select(
                     activity_unified.c.max_hr,
                     activity_unified.c.local_date,
                     activity_unified.c.group_id,
                     activity_unified.c.name,
+                    activity_unified.c.stream_key,
                 )
                 .where(
                     activity_unified.c.sport.in_(ACTIVITY_SPORTS[sport]),
@@ -671,19 +702,46 @@ def _highest_hr(engine: Engine, sport: str, today: date) -> dict[str, Any] | Non
                     activity_unified.c.max_hr <= 220,
                 )
                 .order_by(desc(activity_unified.c.max_hr))
-                .limit(1)
+                .limit(PEAK_CANDIDATES)
             )
             .mappings()
-            .first()
+            .all()
         )
-    if not row:
-        return None
-    return {
-        "value": row["max_hr"],
-        "date": row["local_date"].isoformat(),
-        "activity_id": row["group_id"],
-        "name": row["name"],
-    }
+    summaries = [float(r["max_hr"]) for r in rows]
+    best: dict[str, Any] | None = None
+    for index, row in enumerate(rows):
+        if best is not None and summaries[index] <= best["value"]:
+            break  # a stream peak never exceeds its summary maximum
+        has_stream, peak = _stream_peak(parquet, row["stream_key"])
+        if has_stream:
+            value = peak
+        else:
+            others = [v for j, v in enumerate(summaries) if j != index]
+            agrees = any(abs(v - summaries[index]) <= SUMMARY_AGREE_BPM for v in others)
+            value = summaries[index] if agrees else None
+        if value is None:
+            continue
+        if (sport, row["group_id"], round(value)) in ignored:
+            continue
+        if best is None or value > best["value"]:
+            best = {
+                "value": value,
+                "date": row["local_date"].isoformat(),
+                "activity_id": row["group_id"],
+                "name": row["name"],
+                "source": "stream" if has_stream else "summary",
+            }
+    return best
+
+
+def ignored_suggestions(ledger: list[dict[str, Any]]) -> frozenset[tuple[str, str, float]]:
+    """(sport, activity, value) of every max-HR suggestion the athlete ignored and did not
+    take back."""
+    return frozenset(
+        (r["sport"], str(r["activity_id"]), round(float(r["value"])))
+        for r in ledger
+        if r["status"] == "ignored" and r["metric"] == "max_hr" and r.get("activity_id")
+    )
 
 
 # Derived values you can take over with one tap (#463). Only what the data itself shows:
@@ -713,13 +771,18 @@ def _hr_sessions(engine: Engine, sports: tuple[str, ...], today: date) -> int:
 
 
 def derived_max_hr(
-    engine: Engine, sport: str, today: date, plan_value: float | None
+    engine: Engine,
+    sport: str,
+    today: date,
+    plan_value: float | None,
+    parquet: Any = None,
+    ignored: frozenset[tuple[str, str, float]] = frozenset(),
 ) -> dict[str, Any] | None:
     """The max heart rate the data shows for one sport, when it is worth offering: enough
     sessions, and higher than the plan's value (or the plan has none). ``value`` is None with
     ``sessions`` when there is too little data to say anything (the page says so)."""
     sessions = _hr_sessions(engine, ACTIVITY_SPORTS[sport], today)
-    peak = _highest_hr(engine, sport, today)
+    peak = _highest_hr(engine, sport, today, parquet, ignored)
     if plan_value is not None and not (peak and peak["value"] > float(plan_value) + MAX_HR_MARGIN):
         return None
     if sessions < MIN_SESSIONS or peak is None:
@@ -732,18 +795,25 @@ def derived_max_hr(
         "value": round(float(peak["value"])),
         "date": peak["date"],
         "activity_id": peak["activity_id"],
+        "name": peak["name"],
+        "source": peak["source"],
         "sessions": sessions,
     }
 
 
-def about_you(engine: Engine, today: date) -> dict[str, Any]:
+def about_you(
+    engine: Engine,
+    today: date,
+    parquet: Any = None,
+    ignored: frozenset[tuple[str, str, float]] = frozenset(),
+) -> dict[str, Any]:
     """What the data shows for the About you card: max heart rate (the highest of any sport
     in the last 12 months) and resting heart rate (the mean of the last 60 days); each None
     when there is too little to say."""
     peaks = [
         (p["value"], p["date"])
         for sport in SPORTS
-        if (p := _highest_hr(engine, sport, today)) is not None
+        if (p := _highest_hr(engine, sport, today, parquet, ignored)) is not None
     ]
     sessions = _hr_sessions(
         engine, tuple(n for names in ACTIVITY_SPORTS.values() for n in names), today
@@ -863,10 +933,12 @@ def overview(
     *,
     today: date,
     icu_settings: IcuSettings | None = None,
+    parquet: Any = None,
 ) -> dict[str, Any]:
     """Everything the Zones & thresholds page and the coach need, in one read."""
     ledger = _ledger(engine)
     current = current_values(engine)
+    ignored = ignored_suggestions(ledger)
     proposals = _proposals(engine, ledger)
     pushes = _pushes(engine)
     garmin = garmin_values(engine)
@@ -914,7 +986,7 @@ def overview(
                 "zones": zones,
                 "platforms": platforms,
                 "mismatches": mismatches(sport, plan, zones, platforms),
-                "highest_hr": _highest_hr(engine, sport, today),
+                "highest_hr": _highest_hr(engine, sport, today, parquet, ignored),
                 "derived": [
                     d
                     for d in [
@@ -923,6 +995,8 @@ def overview(
                             sport,
                             today,
                             float(plan["max_hr"]) if plan.get("max_hr") is not None else None,
+                            parquet,
+                            ignored,
                         )
                     ]
                     if d
@@ -960,16 +1034,18 @@ def overview(
         "sports": sports,
         "general": general,
         "measured": refs,
-        "about": about_you(engine, today),
+        "about": about_you(engine, today, parquet, ignored),
         "proposals": sorted(proposals.values(), key=lambda p: p["id"], reverse=True),
         "intervals": icu_state,
         "zwift": {"ftp": (current.get("bike") or {}).get("ftp", {}).get("value")},
     }
 
 
-def for_coach(engine: Engine, *, today: date, icu_settings: IcuSettings | None = None):
+def for_coach(
+    engine: Engine, *, today: date, icu_settings: IcuSettings | None = None, parquet: Any = None
+):
     """Compact view for MCP: confirmed values, zones, open proposals and mismatches."""
-    full = overview(engine, today=today, icu_settings=icu_settings)
+    full = overview(engine, today=today, icu_settings=icu_settings, parquet=parquet)
     sports = {}
     for item in full["sports"]:
         sports[item["sport"]] = {
@@ -1187,9 +1263,72 @@ def dismiss(engine: Engine, row_id: int) -> dict[str, Any]:
     return _row(confirmed_row(engine, row_id))
 
 
+def ignore_suggestion(
+    engine: Engine,
+    *,
+    sport: str,
+    activity_id: str,
+    value: float,
+    today: date | None = None,
+    parquet: Any = None,
+) -> dict[str, Any]:
+    """The athlete ignores the max-HR suggestion of one activity: the same value from the same
+    activity is not offered again. Logged in the history of the value (status ``ignored``) and
+    taken back with ``undo``. Only a suggestion that is on offer can be ignored."""
+    sport, metric = canonical(sport, "max_hr")
+    if sport not in ACTIVITY_SPORTS:
+        raise ValueError("sport must be bike, run or swim")
+    group = _resolve_activity(engine, activity_id)
+    if not group:
+        raise ValueError("an activity is needed")
+    day = today or utc_now().date()
+    plan = (current_values(engine).get(sport) or {}).get(metric)
+    offered = derived_max_hr(
+        engine,
+        sport,
+        day,
+        float(plan["value"]) if plan else None,
+        parquet,
+        ignored_suggestions(_ledger(engine)),
+    )
+    if not offered or offered.get("value") is None or offered["activity_id"] != group:
+        raise ValueError("that suggestion is not on offer")
+    if round(float(value)) != offered["value"]:
+        raise ValueError("that suggestion is not on offer")
+    now = utc_now()
+    with engine.begin() as conn:
+        result = conn.execute(
+            threshold_table.insert().values(
+                sport=sport,
+                metric=metric,
+                value=float(offered["value"]),
+                unit=unit_for(sport, metric),
+                method="field",
+                date_set=day,
+                status="ignored",
+                history=[
+                    {
+                        "at": now.isoformat(),
+                        "event": "ignored",
+                        "by": "athlete",
+                        "activity_id": group,
+                    }
+                ],
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        key = result.inserted_primary_key
+        if key is None:
+            raise RuntimeError("the ignored suggestion was not stored")
+        row_id = int(key[0])
+    return _row(confirmed_row(engine, row_id))
+
+
 def undo(engine: Engine, row_id: int) -> dict[str, Any]:
     """Take back a value that became current: it is marked ``dismissed`` (it stays in the
-    history) and the value it replaced is current again, or none when there was none."""
+    history) and the value it replaced is current again, or none when there was none. Taking
+    back an ignored suggestion offers it again."""
     now = utc_now()
     with engine.begin() as conn:
         row = (
@@ -1199,7 +1338,7 @@ def undo(engine: Engine, row_id: int) -> dict[str, Any]:
         )
         if not row:
             raise LookupError("threshold row not found")
-        if row["status"] != "current":
+        if row["status"] != "current" and row["status"] != "ignored":
             raise ValueError("only the value in use can be undone")
         before = (
             conn.execute(
@@ -1214,7 +1353,7 @@ def undo(engine: Engine, row_id: int) -> dict[str, Any]:
             update(threshold_table)
             .where(threshold_table.c.id == row_id)
             .values(
-                status="dismissed",
+                status="withdrawn" if row["status"] == "ignored" else "dismissed",
                 history=[*(row["history"] or []), {"at": now.isoformat(), "event": "undone"}],
                 updated_at=now,
             )
@@ -1241,14 +1380,15 @@ def undo(engine: Engine, row_id: int) -> dict[str, Any]:
 RESTING_MARGIN = 3  # bpm between the 60-day resting HR and its baseline
 
 
-def signals(engine: Engine, today: date) -> list[dict[str, Any]]:
+def signals(engine: Engine, today: date, parquet: Any = None) -> list[dict[str, Any]]:
     """Measured values that disagree with the current thresholds: a higher max HR in the last
     year, or a resting HR that moved from its baseline. Each says what and by how much."""
     current = current_values(engine)
+    ignored = ignored_suggestions(_ledger(engine))
     out: list[dict[str, Any]] = []
     for sport in ("run", "bike"):
         have = (current.get(sport) or {}).get("max_hr")
-        peak = _highest_hr(engine, sport, today)
+        peak = _highest_hr(engine, sport, today, parquet, ignored)
         if have and peak and peak["value"] > float(have["value"]) + MAX_HR_MARGIN:
             out.append(
                 {
