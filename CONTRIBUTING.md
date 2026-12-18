@@ -7,7 +7,7 @@ is reported privately, see [SECURITY.md](SECURITY.md).
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run basedpyright          # query/ and mcp/, against .basedpyright/baseline.json
+uv run basedpyright          # scope in pyproject.toml, against .basedpyright/baseline.json
 uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_whitelist.py
 uv run pytest -n 4
 ```
@@ -17,6 +17,14 @@ carries and `vibesynergy update` installs with (`uv export --frozen --no-dev --n
 --no-hashes --no-header --no-annotate > docs/constraints.txt`); `tests/test_dependency_set.py`
 fails when it is stale, and CI compares an install of the built wheel and the container image
 with it (`tools/lock_parity.py`).
+
+Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` lists what is checked
+(`query/`, `mcp/` and, module by module, the `coach_runner` provider boundaries). The baseline
+may only shrink: fixing a report and refreshing the baseline (`uv run basedpyright
+--writebaseline`) is welcome; a new report in a checked module fails CI. To widen the scope,
+add one module (or a few related ones) to `include` in its own pull request, write its existing
+reports into the baseline in that same change, and resolve reports per function afterwards.
+Order of the next steps: the rest of `coach_runner`, `sources`, `runtime.py`, `portal`, `cli`.
 
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
