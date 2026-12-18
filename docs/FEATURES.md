@@ -1929,7 +1929,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   would pass the text on to Strava and overwrite yours there (#160); intervals.icu reads
   your activities itself.
 - **Frame of the block** (#325, #697): VibeSynergy's block on Strava and Garmin always has the
-  same frame: an opening line `<*Vibesynergy*>`, the content, an empty line and one closing
+  same frame: an opening line `<*VibeSynergy*>`, the content, an empty line and one closing
   line `<* https://vibesynergy.nl - Your data, your health, your potential. *>` (link and
   slogan; the slogan is English whatever the language). It is on from installation and is not
   a setting: neither line can be switched off or edited. Nothing follows the closing line. A

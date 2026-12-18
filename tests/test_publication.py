@@ -188,7 +188,7 @@ def test_publishing_does_not_need_an_assessment(runtime):
     item = publication.preview(runtime, "garmin:1", "garmin", client=FakeProvider(""))
     assert item["state"] == "ready"
     assert "AI" not in item["owned_block"]
-    assert item["owned_block"].startswith("<*Vibesynergy*>\n")
+    assert item["owned_block"].startswith("<*VibeSynergy*>\n")
     assert item["owned_block"].endswith(
         "\n\n<* https://vibesynergy.nl - Your data, your health, your potential. *>"
     )
@@ -827,7 +827,7 @@ def test_block_published_with_the_old_frame_is_replaced_in_place_never_duplicate
     assert OLD_OPENER not in item["description"]
     publication.publish(runtime, "garmin:1", "garmin", item["preview_version"], client=fake)
     assert fake.text.count("Garmin stats") == 1 and fake.text.startswith(
-        "Mine\n\nTail\n\n<*Vibesynergy*>"
+        "Mine\n\nTail\n\n<*VibeSynergy*>"
     )
     # And the new frame is found again by the next run.
     again = publication.preview(runtime, "garmin:1", "garmin", client=fake)
@@ -1016,8 +1016,10 @@ def test_two_closers_after_one_opener_use_the_first_closer():
 
 
 def test_default_opener_and_closer_marker_rules():
+    assert publication_format._is_opener_line("<*VibeSynergy*>")
+    # A block opened with the earlier spelling is still found and replaced in place.
     assert publication_format._is_opener_line("<*Vibesynergy*>")
-    assert not publication_format._is_closer_line("<*Vibesynergy*>")
+    assert not publication_format._is_closer_line("<*VibeSynergy*>")
     assert publication_format._is_closer_line(DEFAULT_CLOSER)
     assert publication_format._is_closer_line("<* anything *>")
     assert not publication_format._is_opener_line(DEFAULT_CLOSER)
