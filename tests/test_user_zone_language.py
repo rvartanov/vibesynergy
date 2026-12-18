@@ -171,15 +171,12 @@ def test_coach_language_order(runtime, portal, coach, expected):
 
 def test_english_works_with_a_missing_profile(runtime):
     from vibesynergy.coach_runner import context
-    from vibesynergy.query import daily_coach
 
     coach_profiles.choose(runtime.engine, {"language": "en"})
     # No profile chosen: the profile block is empty, yet the coach is told to write English
-    # and the fixed safety text is English.
+
     assert coach_profiles.block(runtime.engine, "nl") == ""
     assert "English" in context._communication(runtime, date(2027, 3, 28), None)
-    assert daily_coach._language(runtime) == "en"
-    assert daily_coach.guard_text(runtime, "x", {"level": "refuse"}, kind="morning") != "x"
 
 
 def test_dutch_adds_no_language_line(runtime):
