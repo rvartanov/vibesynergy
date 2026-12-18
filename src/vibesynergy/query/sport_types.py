@@ -11,6 +11,8 @@ refused with the allowed list.
 
 from __future__ import annotations
 
+from vibesynergy.query import sport_family
+
 # intervals.icu's types that a planned session uses.
 TYPES: tuple[str, ...] = (
     "Run",
@@ -93,10 +95,15 @@ _LOOKUP: dict[str, str] = {**{_key(t): t for t in TYPES}, **ALIASES}
 
 
 def known(value: str | None) -> str | None:
-    """The type for ``value``, or None when it is not a known spelling."""
+    """The type for ``value``, or None when it is not a known spelling. A provider's own
+    key (``road_biking``, ``lap_swimming``) that is no listed spelling takes the type of its
+    sport family (``sport_family``), so the three views agree."""
     if value is None:
         return None
-    return _LOOKUP.get(_key(value))
+    found = _LOOKUP.get(_key(value))
+    if found is None and value.strip():
+        found = sport_family.TYPE_OF_FAMILY.get(sport_family.classify(value) or "")
+    return found
 
 
 def normalise(value: str | None) -> str | None:
