@@ -42,6 +42,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   same audit log (`auth.login.passkey`) and the same mail on a new login as the password;
   adding or removing a passkey is mailed too, with the address, device and browser it came from ("via your server's proxy (address unknown)" when only a proxy was seen). Behind more than one proxy, `[server] trusted_proxies` lists the proxy ranges whose `X-Forwarded-For` is believed. Starting passkey sign-ins is limited per visitor.
   A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
+  Passkeys are supported only in a top-level window on the portal's own address; an embedded or
+  cross-origin sign-in is refused (#677).
   Not behind share links; linked AI apps and their sign-in are unchanged.
 - **Settings → Account**: change the password and the second-step methods (each asks the password again),
   add passkeys (a full login and the password again; each with its own name, when it was

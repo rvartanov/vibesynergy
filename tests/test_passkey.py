@@ -572,3 +572,50 @@ def test_the_passkey_mail_names_the_source_not_the_proxy(runtime, account, mail)
     _register_with(visitor, SoftAuthenticator(ORIGIN), headers)  # no header: only the proxy
     body = [m for m in mail if m[1] == "New passkey for VibeSynergy"][-1][2]
     assert "Source: via your server's proxy (address unknown) (Windows · Firefox)" in body
+
+
+def test_only_a_top_level_same_origin_ceremony_is_accepted(runtime, portal, account):
+    """#677: embedded or cross-origin sign-in is not supported, whatever top origin it names."""
+    _login(portal)
+    device = SoftAuthenticator(ORIGIN)
+    _register(portal, device)  # a normal, top-level ceremony on the exact origin works
+    portal.post("/auth/logout", headers=WRITE)
+    assert _signin(portal, device).status_code == 200
+    portal.post("/auth/logout", headers=WRITE)
+
+    for top in (None, ORIGIN, "https://evil.example.test"):
+        embedded = SoftAuthenticator(
+            ORIGIN,
+            key=device.key,
+            credential_id=device.credential_id,
+            counter=device.counter,
+            cross_origin=True,
+            top_origin=top,
+        )
+        embedded.user_handle = device.user_handle
+        assert _signin(portal, embedded).status_code == 401, top
+    assert portal.get("/api/meta").status_code == 401
+    assert _signin(portal, device).status_code == 200  # the device itself still works
+
+
+def test_an_embedded_registration_is_refused(runtime, portal, account):
+    _login(portal)
+    embedded = SoftAuthenticator(ORIGIN, top_origin="https://evil.example.test")
+    options = portal.post("/auth/passkey/register/start", json={"current": GOOD}, headers=WRITE)
+    reply = portal.post(
+        "/auth/passkey/register",
+        json={"credential": embedded.create(options.json()), "name": "x"},
+        headers=WRITE,
+    )
+    assert reply.status_code == 400 and reply.json()["error"] == passkey.REFUSED
+
+
+def test_the_library_default_for_the_top_origin_is_an_error():
+    """The pyproject filter turns the library's warning into an error, so the server must
+    state its policy itself (the warning showed 162 times in a test run)."""
+    from fido2.server import Fido2Server
+    from fido2.webauthn import PublicKeyCredentialRpEntity
+
+    passkey._server("http://localhost", "localhost")  # states the policy: no warning
+    with pytest.raises(DeprecationWarning):
+        Fido2Server(PublicKeyCredentialRpEntity(id="localhost", name="x"))

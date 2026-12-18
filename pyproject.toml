@@ -115,6 +115,11 @@ ignore_decorators = [
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-q"
+# The fido2 library's note that its default accepts cross-origin responses is an error:
+# passkey.py rejects them explicitly (#677), so a library change shows up in CI.
+filterwarnings = [
+    "error:The default verify_top_origin accepts cross-origin responses:DeprecationWarning",
+]
 markers = [
     "integration: optional browser and external test server checks",
     "auth: runs with the portal login gate on (it is off for other tests)",

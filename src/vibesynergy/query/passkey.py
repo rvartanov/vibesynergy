@@ -16,6 +16,9 @@ device's PIN, next to the password.
   in the browsers.
 - Each challenge is random, used once, lives ``CHALLENGE_TTL`` and is bound to the browser by
   a cookie (stored only as a SHA-256 hash); to add a passkey also to the signed-in session.
+- Policy: sign-in and registration work only in a top-level browsing context on the portal's
+  own origin. An embedded or cross-origin ceremony (``crossOrigin`` or a ``topOrigin`` in the
+  client data) is refused, whatever origin it names; this matches the portal's frame ban.
 - The signature counter: when the authenticator keeps one, it must go up; a counter that
   does not is treated as a cloned passkey and refused. Passkeys that keep none (0) are fine.
 - Only the public key is stored. Nothing here logs a challenge, key or credential id; the
@@ -32,7 +35,7 @@ from datetime import timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from fido2.server import Fido2Server
+from fido2.server import Fido2Server, reject_cross_origin
 from fido2.utils import websafe_decode, websafe_encode
 from fido2.webauthn import (
     AttestationConveyancePreference,
@@ -132,6 +135,9 @@ def _server(origin: str, rp_id: str) -> Fido2Server:
         PublicKeyCredentialRpEntity(id=rp_id, name=RP_NAME),
         attestation=AttestationConveyancePreference.NONE,
         verify_origin=lambda found: found == origin,
+        # Top-level, same origin only (#677): an embedded (cross-origin) ceremony fails
+        # closed, whatever top origin it names.
+        verify_top_origin=reject_cross_origin,
     )
 
 
