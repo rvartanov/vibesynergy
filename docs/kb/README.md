@@ -49,7 +49,7 @@ which are pending. Rule and source wording stays Dutch for now.
 
 Still to translate (`en_pending`): the season, event and race-format articles, the workout
 method, the ultra, time-crunched, fuelling, mobility, strength-load and injury methods, the four
-exercise tables, the swim technique drills, the intervals.icu authoring guide and the 19
+exercise tables, the swim technique drills, the intervals.icu authoring guide and the 16
 evidence articles.
 
 ## The seeds

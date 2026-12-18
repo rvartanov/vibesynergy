@@ -64,6 +64,7 @@ skip_phase1_if_trained = true            # Daniels: wie al regelmatig loopt, mag
 [season.rhythm]
 options = ["3:1", "2:1", "none"]         # Daniels gebruikt geen vaste herstelweken; VS biedt ze aan (interpretatie)
 default = "3:1"
+# Recovery week = recovery_share × the planned hours of the load week right before it (base, build or peak).
 recovery_share = 0.75
 recovery_in = ["phase1", "phase2", "phase3", "phase4"]
 

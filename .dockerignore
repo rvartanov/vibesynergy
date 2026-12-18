@@ -16,6 +16,8 @@ docs
 !docs/kb
 !docs/coach-prompts
 !docs/plan-methods
+# The tested dependency versions the wheel carries (#677).
+!docs/constraints.txt
 tools
 node_modules
 *.sqlite

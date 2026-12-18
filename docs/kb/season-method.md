@@ -26,8 +26,9 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
 - `[events.<soort>]`: `train = false` voor een soort evenement zonder training op die dagen.
   "Niet beschikbaar" betekent dat al. Wat elke soort met de belasting doet (zwaarte, harde
   dag, de dag erna) staat in `event-kinds`.
-- `[builder]`: de verdeling van de uren. `recovery_share` (herstelweek als deel van de laatste
-  laadweek), `taper_shares` (per taperweek, als deel van de maximale uren), `race_share`
+- `[builder]`: de verdeling van de uren. `recovery_share` (herstelweek als deel van de geplande
+  uren van de laadweek er direct voor: basis, opbouw of piek; niet het doel of de werkelijke
+  uren), `taper_shares` (per taperweek, als deel van de maximale uren), `race_share`
   (raceweek), `peak_share` (piekweek), `peak_weeks`.
 - `[split.<sport>]` (#285): hoe de uren van de week over de sporten gaan bij een schema met
   meer sporten (`[split.triathlon]`: `swim`, `ride`, `run`, samen 1), met

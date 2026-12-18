@@ -27,6 +27,29 @@ from __future__ import annotations
 
 from typing import Any
 
+# The pain scale's register: the one place that says what a latest pain score means (#684).
+# Two readers use it with a deliberate difference. The diary's warning on the complaint
+# (``journal.injury_flags``, rule ``pain_above_3``) starts ABOVE ``JOURNAL_WARNING_ABOVE``, so
+# at 4/10. The day's assessment for the advice (``assess`` below, the safety floor) is more
+# sensitive: from ``DAY_FLAG_FROM`` (3/10) hard work stays off, and from ``DAY_HIGH_FROM``
+# (7/10) the day rests or, for a short movement-specific pattern, the loading sports rest. So
+# 3/10 has no diary warning but does keep today's work easy. Help text, tests and the coach
+# prompt read these numbers, not their own.
+JOURNAL_WARNING_ABOVE = 3
+DAY_FLAG_FROM = 3
+DAY_HIGH_FROM = 7
+
+
+def pain_meaning(score: int | None) -> dict[str, Any]:
+    """What one latest pain score means on each screen. ``None`` (unknown) means nothing:
+    never "no pain". ``day`` is ``ok`` (nothing for the day), ``flag`` (no hard work today) or
+    ``high`` (the day or the loading sports rest, by the pattern, see ``assess``)."""
+    if score is None:
+        return {"score": None, "diary_warning": False, "day": "ok"}
+    day = "high" if score >= DAY_HIGH_FROM else "flag" if score >= DAY_FLAG_FROM else "ok"
+    return {"score": score, "diary_warning": score > JOURNAL_WARNING_ABOVE, "day": day}
+
+
 # Why high pain rests the whole day, in the order the advice names them.
 WHY_ORDER = (
     "rest_high",

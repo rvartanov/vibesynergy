@@ -7,10 +7,32 @@ is reported privately, see [SECURITY.md](SECURITY.md).
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run basedpyright          # query/ and mcp/, against .basedpyright/baseline.json
+uv run basedpyright          # scope in pyproject.toml, against .basedpyright/baseline.json
 uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_whitelist.py
 uv run pytest -n 4
 ```
+
+A change to `uv.lock` also refreshes `docs/constraints.txt`, the pinned runtime set the wheel
+carries and `vibesynergy update` installs with (`uv export --frozen --no-dev --no-emit-project
+--no-hashes --no-header --no-annotate > docs/constraints.txt`); `tests/test_dependency_set.py`
+fails when it is stale, and CI compares an install of the built wheel and the container image
+with it (`tools/lock_parity.py`).
+
+Runtime content (the coach protocol, the workout method, `docs/kb`, `docs/coach-prompts`,
+`docs/plan-methods`; the list is `force-include` in `pyproject.toml`) is checked like code even
+when only Markdown changes: it starts CI, the container build and, for the plan builder's
+input, the plan audit. `tests/test_runtime_content.py` keeps the workflow path filters, the
+Dockerfile and `.dockerignore` equal to that list; CI compares the built wheel and the image
+with the repository (`tools/runtime_content.py`). A new runtime folder goes into
+`force-include`, the Dockerfile, `.dockerignore` and those path filters in one change.
+
+Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` lists what is checked
+(`query/`, `mcp/` and, module by module, the `coach_runner` provider boundaries). The baseline
+may only shrink: fixing a report and refreshing the baseline (`uv run basedpyright
+--writebaseline`) is welcome; a new report in a checked module fails CI. To widen the scope,
+add one module (or a few related ones) to `include` in its own pull request, write its existing
+reports into the baseline in that same change, and resolve reports per function afterwards.
+Order of the next steps: the rest of `coach_runner`, `sources`, `runtime.py`, `portal`, `cli`.
 
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
@@ -20,7 +42,7 @@ steps of `.github/workflows/ci.yml`, one command per step:
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_workout_media_edit_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_inbox_when_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py tests/test_unsaved_forms_a11y.py tests/test_builder_preferences_a11y.py tests/test_builder_choices_a11y.py tests/test_revision_progress_a11y.py tests/test_portal_nav_a11y.py tests/test_plan_home_a11y.py tests/test_calendar_item_sheet_browser.py tests/test_calendar_sport_browser.py tests/test_training_home_a11y.py tests/test_workout_library_a11y.py tests/test_workout_editor_a11y.py tests/test_health_home_a11y.py tests/test_limits_a11y.py tests/test_kb_wiki_browser.py tests/test_oauth_signin_browser.py tests/test_signin_device_browser.py tests/test_ai_providers_browser.py tests/test_runsynergy_mcp_a11y.py tests/test_coach_profile_browser.py tests/test_coach_settings_browser.py tests/test_send_missing_a11y.py tests/test_media_rights_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_language_appearance.py tests/test_portal_polish.py tests/test_date_format_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_chart_ranges_browser.py tests/test_first_load_browser.py tests/test_period_picker_browser.py tests/test_updated_time_and_push_tap_browser.py tests/test_accordion_phone.py tests/test_compact_toggle_browser.py tests/test_chat_overlay_browser.py tests/test_session_chat_browser.py tests/test_activity_chat_browser.py tests/test_diary_chat_browser.py tests/test_race_chat_browser.py tests/test_week_chat_browser.py tests/test_threshold_chat_browser.py tests/test_zones_use_this_browser.py tests/test_effort_chips_browser.py tests/test_plan_chat_browser.py tests/test_chat_intro_browser.py tests/test_exercise_info_browser.py tests/test_exercise_pictures_browser.py tests/test_strength_baseline_browser.py tests/test_chat_sessions_browser.py tests/test_chat_changes_browser.py tests/test_plan_form_browser.py tests/test_calendar_overview_browser.py tests/test_calendar_bars_browser.py tests/test_bars_distance_browser.py tests/test_localisation_browser.py tests/test_watch_steps_browser.py tests/test_week_view_browser.py tests/test_today_ahead_browser.py tests/test_calendar_phone_browser.py tests/test_activities_phone_browser.py tests/test_day_view_browser.py tests/test_skipped_revision_browser.py tests/test_diary_day_numbers_browser.py tests/test_activities_feed_browser.py tests/test_progress_tab_browser.py tests/test_calendar_picker_navigates_browser.py tests/test_header_notice_nav_browser.py -q
-VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py tests/test_today_say_browser.py tests/test_quick_add_browser.py tests/test_quick_add_say_browser.py tests/test_diary_say_browser.py tests/test_share_address_browser.py tests/test_passkey_browser.py tests/test_mfa_enable_browser.py tests/test_mfa_methods_browser.py -q
+VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py tests/test_today_say_browser.py tests/test_quick_add_browser.py tests/test_quick_add_say_browser.py tests/test_diary_say_browser.py tests/test_diary_delete_target_a11y.py tests/test_share_address_browser.py tests/test_passkey_browser.py tests/test_mfa_enable_browser.py tests/test_mfa_methods_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright --with radicale pytest tests/test_caldav_radicale_e2e.py -q
 ```
 

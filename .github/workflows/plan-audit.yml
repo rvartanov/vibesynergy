@@ -2,7 +2,8 @@ name: Plan audit
 
 # The plan builder audit (#290 phase C).
 # - A pull request or main push that changes a text the plan builder reads (the method
-#   articles, the season and workout method, the product KB seeds) runs the fast set here:
+#   articles, the season and workout method, the product KB seeds, the coach prompts) runs
+#   the fast set here:
 #   CI skips Markdown-only changes, and these Markdown files are the builder's input. Other
 #   Markdown-only changes stay cheap (docs.yml only).
 # - Weekly, and by hand: the full matrix (fast set plus the seeded sample), which fails on a
@@ -14,12 +15,14 @@ on:
       - "docs/plan-methods/**"
       - "docs/*method*.md"
       - "docs/kb/**"
+      - "docs/coach-prompts/**"
   push:
     branches: [main]
     paths:
       - "docs/plan-methods/**"
       - "docs/*method*.md"
       - "docs/kb/**"
+      - "docs/coach-prompts/**"
   schedule:
     - cron: "17 3 * * 1" # Monday 03:17 UTC
   workflow_dispatch:
