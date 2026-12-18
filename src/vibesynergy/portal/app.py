@@ -321,19 +321,15 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     @app.get("/vibesynergy/version", include_in_schema=False)
     def current_version() -> JSONResponse:
         from vibesynergy.query import about
-        from vibesynergy.store import db
 
         build = about.build()
-        try:  # a light read of the database, so the update can prove this instance uses it
-            schema = db.current_revision(rt.engine)
-        except Exception:
-            schema = None
         return JSONResponse(
             {
                 "build_id": version,
                 "version": build["version"],
                 "commit": build["commit_short"],
-                "schema": schema,
+                # a light read of the database, so the update can prove this instance uses it
+                "schema": about.schema_revision(rt.engine),
                 "started_at": about.STARTED_AT.isoformat(),
             },
             headers={"cache-control": "no-store"},

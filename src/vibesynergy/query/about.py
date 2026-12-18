@@ -40,6 +40,17 @@ def _git(*args: str) -> str | None:
     return out.stdout.strip() or None
 
 
+def schema_revision(engine: Any) -> str | None:
+    """The migration revision of the database this process reads; None when it cannot be
+    read. Only the revision id, never content."""
+    from vibesynergy.store import db
+
+    try:
+        return db.current_revision(engine)
+    except Exception:
+        return None
+
+
 @lru_cache(maxsize=1)
 def build() -> dict[str, Any]:
     """The version (``vibesynergy.releases``) and the commit this process runs. Cached: it

@@ -798,6 +798,43 @@ def test_a_truncated_file_in_the_folder_is_never_selected_or_counted(tmp_path) -
     assert len(updater.backups(folder)) == updater.KEEP_BACKUPS
 
 
+def test_an_empty_file_in_the_folder_is_never_selected_or_counted(tmp_path) -> None:
+    # SQLite opens a file of zero bytes as an empty database and its check says "ok".
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    folder = tmp_path / "b"
+    good = updater.backup_database(live, folder)
+    empty = folder / "before-update-99990101-000000-000000.sqlite"  # newest by name
+    empty.write_bytes(b"")
+    assert not updater.backup_is_usable(empty)
+    assert updater.backups(folder) == [good]
+    for _ in range(updater.KEEP_BACKUPS + 1):
+        updater.backup_database(live, folder)
+    assert len(updater.backups(folder)) == updater.KEEP_BACKUPS
+    assert empty not in updater.backups(folder)
+
+
+def test_checking_copies_of_a_wal_database_leaves_no_files_beside_them(tmp_path) -> None:
+    # The live database is in WAL mode, so every copy is too; a plain read-only open of such
+    # a copy would leave -wal and -shm files in the backup folder, also after rotation.
+    live = tmp_path / "live.sqlite"
+    with sqlite3.connect(live) as conn:
+        conn.execute("pragma journal_mode=wal")
+        conn.execute("create table t (x integer)")
+        conn.execute("insert into t values (1)")
+    conn.close()
+    folder = tmp_path / "b"
+    for _ in range(updater.KEEP_BACKUPS + 2):
+        newest = updater.backup_database(live, folder)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    assert updater.restore_drill(newest, scratch)["ok"]
+    assert sorted(path.name for path in folder.iterdir()) == sorted(
+        path.name for path in updater.backups(folder)
+    )
+    assert len(updater.backups(folder)) == updater.KEEP_BACKUPS
+
+
 def test_the_revision_of_the_copy_must_match_the_source(tmp_path, monkeypatch) -> None:
     live = tmp_path / "live.sqlite"
     with sqlite3.connect(live) as conn:

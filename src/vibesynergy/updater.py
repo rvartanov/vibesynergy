@@ -179,15 +179,37 @@ def _revisions(conn: sqlite3.Connection) -> list[tuple[Any, ...]]:
         return []
 
 
-def backup_is_usable(path: Path, revision: list[tuple[Any, ...]] | None = None) -> bool:
-    """Whether a backup file opens, passes SQLite's check and (when ``revision`` is given)
-    carries that migration revision."""
+def _backup_uri(path: Path) -> str:
+    """Read-only address of a finished backup file. The live database is in WAL mode and so
+    is every copy of it; a plain read-only open of such a copy leaves ``-wal`` and ``-shm``
+    files next to it. A backup is never written again, so it is opened as immutable, which
+    creates nothing. Only a copy that came with a filled ``-wal`` file is opened the plain
+    way, so that what is in there is read too."""
+    wal = path.with_name(path.name + "-wal")
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        filled = wal.stat().st_size > 0
+    except OSError:
+        filled = False
+    return f"file:{path}?mode=ro" if filled else f"file:{path}?mode=ro&immutable=1"
+
+
+def _remove_backup(path: Path) -> None:
+    for name in (path.name, path.name + "-wal", path.name + "-shm"):
+        path.with_name(name).unlink(missing_ok=True)
+
+
+def backup_is_usable(path: Path, revision: list[tuple[Any, ...]] | None = None) -> bool:
+    """Whether a backup file opens, passes SQLite's check, holds at least one table and (when
+    ``revision`` is given) carries that migration revision. A file of zero bytes opens as an
+    empty database and passes SQLite's check, so it is refused on having no tables."""
+    try:
+        conn = sqlite3.connect(_backup_uri(path), uri=True)
     except sqlite3.Error:
         return False
     try:
         if conn.execute("pragma quick_check").fetchall() != [("ok",)]:
+            return False
+        if not conn.execute("select 1 from sqlite_master where type = 'table' limit 1").fetchall():
             return False
         return revision is None or _revisions(conn) == revision
     except sqlite3.Error:
@@ -250,7 +272,7 @@ def backup_database(db_path: Path, folder: Path, prefix: str = "before-update") 
     finally:
         source.close()
     for old in backups(folder, prefix)[KEEP_BACKUPS:]:
-        old.unlink(missing_ok=True)
+        _remove_backup(old)
     return target
 
 
@@ -271,12 +293,19 @@ def restore_drill(backup: Path, scratch: Path) -> dict[str, Any]:
     ``ok`` says whether the copy can be relied on."""
     started = time.monotonic()
     target = scratch / "restored.sqlite"
-    restore_database(backup, target)
-    seconds = round(time.monotonic() - started, 3)
+    beside = [backup.with_name(backup.name + end) for end in ("-wal", "-shm")]
+    there = [path for path in beside if path.exists()]
     counts: dict[str, int] = {}
-    ok = backup_is_usable(target) and schema_fingerprint(target) == schema_fingerprint(backup)
+    try:
+        restore_database(backup, target)
+        seconds = round(time.monotonic() - started, 3)
+        ok = backup_is_usable(target) and schema_fingerprint(target) == schema_fingerprint(backup)
+    finally:
+        for path in beside:  # what reading the backup left next to it; the folder stays as it was
+            if path not in there:
+                path.unlink(missing_ok=True)
     if ok:
-        reference = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
+        reference = sqlite3.connect(_backup_uri(backup), uri=True)
         copy = sqlite3.connect(f"file:{target}?mode=ro", uri=True)
         try:
             for table in _tables(reference):
