@@ -112,6 +112,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
     Known("8020", "week.complete", 1, "3a3f879d52", "F3 pattern sessions dropped"),
     Known("8020", "week.hours", 31, "4b0aef6e96", "F3 week hours off the target"),
+    Known(
+        "8020",
+        "week.hours_fields",
+        6,
+        "8dd12dcc09",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
     Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
     Known("block", "intensity.split", 21, "81eb346eb1", "F11 top intensity outside the tolerance"),
@@ -122,6 +129,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known("block", "week.complete", 2, "f931a9dc2a", "F3 pattern sessions dropped"),
     Known("block", "week.hours", 23, "fed53303ba", "F3 week hours off the target"),
+    Known(
+        "block",
+        "week.hours_fields",
+        5,
+        "bbe412e3bc",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("block", "workout.progression", 5, "5178c52aad", "F13 no progression over the phase"),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
     Known("coggan", "intensity.split", 20, "eb3e3e3f47", "F11 top intensity outside the tolerance"),
@@ -137,6 +151,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
     Known("coggan", "week.complete", 2, "824bb1668f", "F3 pattern sessions dropped"),
     Known("coggan", "week.hours", 20, "107d693a22", "F3 week hours off the target"),
+    Known(
+        "coggan",
+        "week.hours_fields",
+        3,
+        "92b6cebd7a",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
     Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
     Known("css", "intensity.split", 21, "47712b13ec", "F11 top intensity outside the tolerance"),
@@ -146,7 +167,14 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "prefs.honoured", 1, "faa2498f23", "F12 day/time preference not kept"),
     Known("css", "season.phase_weeks", 3, "ff1717bc4f", "F7 phase weeks outside the method"),
     Known("css", "week.complete", 2, "0f1cf0e83a", "F3 pattern sessions dropped"),
-    Known("css", "week.hours", 23, "530a4b1353", "F3 week hours off the target"),
+    Known("css", "week.hours", 23, "13459417ce", "F3 week hours off the target"),
+    Known(
+        "css",
+        "week.hours_fields",
+        7,
+        "fa8446357d",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
     Known("css", "workout.variety", 18, "5cf3816c8f", "F13 identical key sessions"),
     Known(
@@ -162,7 +190,14 @@ KNOWN_FAILURES: list[Known] = [
     Known("daniels", "season.phase_weeks", 2, "634f9c0dec", "F7 phase weeks outside the method"),
     Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
     Known("daniels", "week.complete", 2, "3ac9a3cfaa", "F3 pattern sessions dropped"),
-    Known("daniels", "week.hours", 24, "dadb84f684", "F3 week hours off the target"),
+    Known("daniels", "week.hours", 24, "09015d13d5", "F3 week hours off the target"),
+    Known(
+        "daniels",
+        "week.hours_fields",
+        10,
+        "6b286c8b63",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known(
         "daniels", "workout.adds_up", 19, "ff2798f224", "F14 name states the effort, not the length"
     ),
@@ -182,6 +217,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("friel", "season.phase_weeks", 5, "5d8db3f61e", "F7 phase weeks outside the method"),
     Known("friel", "week.complete", 1, "44fe01a1ee", "F3 pattern sessions dropped"),
     Known("friel", "week.hours", 31, "e42d2ae540", "F3 week hours off the target"),
+    Known(
+        "friel",
+        "week.hours_fields",
+        5,
+        "154ddb274b",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("friel", "workout.variety", 28, "4854c890b9", "F13 identical key sessions"),
     Known(
         "hansons", "input.named", 3, "11f29075e2", "F2 hours/taper outside the method, not named"
@@ -197,7 +239,14 @@ KNOWN_FAILURES: list[Known] = [
     Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
     Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
     Known("hansons", "week.complete", 6, "54c4e41480", "F3 pattern sessions dropped"),
-    Known("hansons", "week.hours", 15, "39fe5b2e68", "F3 week hours off the target"),
+    Known("hansons", "week.hours", 13, "50431bf6ef", "F3 week hours off the target"),
+    Known(
+        "hansons",
+        "week.hours_fields",
+        2,
+        "c8a0b58419",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("hansons", "workout.variety", 2, "a80d9e5dd0", "F13 identical key sessions"),
     Known(
         "lydiard", "input.named", 3, "eb6a5e2ce9", "F2 hours/taper outside the method, not named"
@@ -217,6 +266,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("lydiard", "week.complete", 21, "d628d4b7cf", "F3 pattern sessions dropped"),
     Known("lydiard", "week.hours", 24, "730bc914ea", "F3 week hours off the target"),
     Known(
+        "lydiard",
+        "week.hours_fields",
+        11,
+        "ecf60ebf82",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
+    Known(
         "lydiard", "workout.adds_up", 21, "96bea21aa2", "F14 name states the effort, not the length"
     ),
     Known("lydiard", "workout.variety", 4, "a94d97ee86", "F13 identical key sessions"),
@@ -228,6 +284,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known("maf", "week.hours", 25, "549025106c", "F3 week hours off the target"),
+    Known(
+        "maf",
+        "week.hours_fields",
+        7,
+        "9b873a2b53",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("maf", "workout.variety", 5, "911d9c3966", "F13 identical key sessions"),
     Known(
         "norwegian", "input.named", 3, "ec44ea04e4", "F2 hours/taper outside the method, not named"
@@ -246,6 +309,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
     Known("norwegian", "week.complete", 14, "c546059c73", "F3 pattern sessions dropped"),
     Known("norwegian", "week.hours", 25, "7a9d6bfd01", "F3 week hours off the target"),
+    Known(
+        "norwegian",
+        "week.hours_fields",
+        3,
+        "39791e9d7b",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("norwegian", "workout.variety", 24, "16b5f66811", "F13 identical key sessions"),
     Known(
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
@@ -267,6 +337,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known("pfitzinger", "week.complete", 2, "c49746d0e5", "F3 pattern sessions dropped"),
     Known("pfitzinger", "week.hours", 15, "a8614cfd74", "F3 week hours off the target"),
+    Known(
+        "pfitzinger",
+        "week.hours_fields",
+        4,
+        "3286c29732",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known(
         "pfitzinger",
         "workout.adds_up",
@@ -296,6 +373,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
     Known("polarised", "week.complete", 3, "98d20a2029", "F3 pattern sessions dropped"),
     Known("polarised", "week.hours", 31, "b79863b4a5", "F3 week hours off the target"),
+    Known(
+        "polarised",
+        "week.hours_fields",
+        7,
+        "8a3e134bc6",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
     Known("polarised", "workout.variety", 28, "a270bdd589", "F13 identical key sessions"),
     Known(
@@ -315,6 +399,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
     Known("pyramidal", "week.complete", 1, "7516ca19dd", "F3 pattern sessions dropped"),
     Known("pyramidal", "week.hours", 32, "71dc52b69d", "F3 week hours off the target"),
+    Known(
+        "pyramidal",
+        "week.hours_fields",
+        8,
+        "d12db4dd85",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("pyramidal", "workout.progression", 1, "7516ca19dd", "F13 no progression over the phase"),
     Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
@@ -333,6 +424,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
     Known("reverse", "week.complete", 2, "22962f4b0a", "F3 pattern sessions dropped"),
     Known("reverse", "week.hours", 19, "052af8b3b9", "F3 week hours off the target"),
+    Known(
+        "reverse",
+        "week.hours_fields",
+        6,
+        "f946209715",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("reverse", "workout.variety", 15, "ef5c08c300", "F13 identical key sessions"),
     Known(
         "stayfit", "input.named", 3, "d429e35745", "F2 hours/taper outside the method, not named"
@@ -349,7 +447,14 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
     Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),
-    Known("stayfit", "week.hours", 32, "4afe917c36", "F3 week hours off the target"),
+    Known("stayfit", "week.hours", 32, "1be2255881", "F3 week hours off the target"),
+    Known(
+        "stayfit",
+        "week.hours_fields",
+        11,
+        "0a02f3d39d",
+        "P04 counted minutes off the target without a reason (#679)",
+    ),
     Known("stayfit", "workout.progression", 1, "46b6deb2f7", "F13 no progression over the phase"),
     Known("stayfit", "workout.variety", 23, "d11fffd26f", "F13 identical key sessions"),
 ]

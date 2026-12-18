@@ -20,6 +20,7 @@ from functools import partial
 from typing import Any
 
 from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy.query import plan_week_hours
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -804,6 +805,9 @@ def _moment_session(moment: dict[str, Any], day: str, method: Any) -> dict[str, 
         "load": moment["load"],
         "time": moment["time"],
         "fixed": True,
+        # Linked to its moment by a stable key, and whether it counts toward the hours (#679).
+        "moment": plan_week_hours.moment_key(moment),
+        "counts": bool(moment["counts_toward_hours"]),
     }
 
 
@@ -5021,6 +5025,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     max(0.0, built["hours"] - (built["sports"][sport] - left)), 2
                 )
                 built["sports"][sport] = round(left, 2)
+        # The target, what the sessions can hold, what counts and what does not (#679).
+        built["hours_detail"] = plan_week_hours.week_hours(
+            built["hours"], built["sessions"], limit, fixed_moments(current)
+        )
         if plan is not None:
             # The method's own phase and week kind, and the intensity split it aims for.
             built["method_phase"] = w["method_phase"]
@@ -5258,7 +5266,13 @@ def merge(
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             continue
         out["weeks"].append(
-            {"monday": monday, "phase": w["phase"], "kind": w["kind"], "hours": w["sports"]}
+            {
+                "monday": monday,
+                "phase": w["phase"],
+                "kind": w["kind"],
+                "hours": w["sports"],
+                "hours_detail": w.get("hours_detail"),
+            }
         )
         for sport, hours in w["sports"].items():
             out["targets"].append(
@@ -5309,7 +5323,12 @@ def merge(
             ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.
             # Its id is no template, so a re-render leaves it as it is.
-            stamp: dict[str, Any] | None = {"id": "fixed", "kind": s.get("kind")}
+            stamp: dict[str, Any] | None = {
+                "id": "fixed",
+                "kind": s.get("kind"),
+                "moment": s.get("moment"),
+                "counts": s.get("counts"),
+            }
             if not s.get("fixed"):
                 stamp = workout_rerender.stamp(
                     {"template": s["template"], "params": s.get("params") or {}}, method, "nl"
