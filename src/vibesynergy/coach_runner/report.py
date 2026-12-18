@@ -34,7 +34,6 @@ from typing import Any
 from vibesynergy import alerts, i18n
 from vibesynergy.core.text import clip, lead_line
 from vibesynergy.core.user_datetime import format_user_short_day
-from vibesynergy.portal import prefs
 
 log = logging.getLogger(__name__)
 
@@ -53,8 +52,12 @@ SHORT_LIMIT = 240  # a push or a notice: one or two lines
 
 
 def language(settings) -> str:
-    chosen = prefs.load(settings.data_dir).get("language")
-    return chosen if chosen in i18n.LANGUAGES else "nl"
+    """The language of a background run: the portal language (Settings → System), Dutch
+    for "auto" or no saved choice. One order with ``kb_language.athlete_language``; an
+    explicit coach language (the profile's) is applied on top by ``coach_profiles.block``."""
+    from vibesynergy.query import kb_language
+
+    return kb_language.athlete_language(settings)
 
 
 def subject(settings, job: str, day: date) -> str:

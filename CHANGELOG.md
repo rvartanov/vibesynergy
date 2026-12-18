@@ -148,6 +148,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: the recovery rhythm now runs on over the change from base to build (and between phases that both follow the rhythm), so a recovery week no longer comes a whole cycle late after the phase change (#679, P03).
 - Training → Zones & thresholds: the maximum heart rate suggestion no longer comes from a one-sample sensor spike. It reads the heart-rate stream and offers the highest value held for about ten seconds, from that sport's own activities, names the activity it came from with a link, and has an Ignore button next to Use this: the ignored value from that activity is not offered again, it shows in the history and can be undone (#695).
 - The block VibeSynergy writes into a Strava or Garmin description has a new frame: it opens with `<*Vibesynergy*>` and ends with an empty line and `<* https://vibesynergy.nl - Your data, your health, your potential. *>`. A block published with the previous frame is recognised and replaced in place at its next publication, never duplicated; the publication preview and the text restore, diary import and workout texts read both frames (#697).
+- `vibesynergy load show` ends on your calendar day (your time zone), not the server's, so a server in another zone just after midnight shows the right days. The usual bedtime and wake time in a sleep check follow your 12 or 24-hour clock choice, and background runs read the portal language through the same function as the AI coach (#686).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

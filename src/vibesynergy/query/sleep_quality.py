@@ -202,8 +202,9 @@ def _clock(moment: float, zone: ZoneInfo) -> str:
 
 
 def _clock_from_noon(minutes: float) -> str:
+    """A usual bed or wake time, in the user's clock notation like ``_clock``."""
     total = round(minutes + 12 * 60) % (24 * 60)
-    return f"{total // 60:02d}:{total % 60:02d}"
+    return format_user_time(datetime(2000, 1, 1, total // 60, total % 60))
 
 
 def worst(states) -> str:
