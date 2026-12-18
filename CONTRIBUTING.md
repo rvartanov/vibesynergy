@@ -12,6 +12,12 @@ uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_
 uv run pytest -n 4
 ```
 
+A change to `uv.lock` also refreshes `docs/constraints.txt`, the pinned runtime set the wheel
+carries and `vibesynergy update` installs with (`uv export --frozen --no-dev --no-emit-project
+--no-hashes --no-header --no-annotate > docs/constraints.txt`); `tests/test_dependency_set.py`
+fails when it is stale, and CI compares an install of the built wheel and the container image
+with it (`tools/lock_parity.py`).
+
 Runtime content (the coach protocol, the workout method, `docs/kb`, `docs/coach-prompts`,
 `docs/plan-methods`; the list is `force-include` in `pyproject.toml`) is checked like code even
 when only Markdown changes: it starts CI, the container build and, for the plan builder's
