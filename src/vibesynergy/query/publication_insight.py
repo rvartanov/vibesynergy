@@ -29,7 +29,7 @@ ENTRY_TYPE = "activity_assessment"
 MAX_CHARS = 300
 MARKER = re.compile(r"^\s*public_insight\b")
 # Brackets and comment tokens could look like the block's own markers.
-_FORBIDDEN = re.compile(r"[\[\]]|/\*|\*/")
+_FORBIDDEN = re.compile(r"[\[\]]|/\*|\*/|<\*|\*>")
 # Words that mean private health, diary or injury content in a public line (INS-2).
 PRIVATE = re.compile(
     r"\b(hrv|readiness|slaap|sleep|rusthartslag|resting heart|rustpols|gewicht|weight|"

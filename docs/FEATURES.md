@@ -1909,12 +1909,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page still shows your AI coach's insight and says why. Nothing is written to intervals.icu: it
   would pass the text on to Strava and overwrite yours there (#160); intervals.icu reads
   your activities itself.
-- **Closing line** (#325): VibeSynergy's block always ends with one fixed line, the link to
-  VibeSynergy and its slogan "Your data, your health, your potential." (in English whatever
-  the language). It is on from installation and is not a setting: it cannot be switched off
-  or edited, and neither can the opening line. Nothing follows it. A text published earlier
-  gets the line at its next publication; restoring your own text removes the whole block,
-  line included. The publication preview shows the text exactly as it will be published.
+- **Frame of the block** (#325, #697): VibeSynergy's block on Strava and Garmin always has the
+  same frame: an opening line `<*Vibesynergy*>`, the content, an empty line and one closing
+  line `<* https://vibesynergy.nl - Your data, your health, your potential. *>` (link and
+  slogan; the slogan is English whatever the language). It is on from installation and is not
+  a setting: neither line can be switched off or edited. Nothing follows the closing line. A
+  block published earlier with the previous frame (`[/*]` ... `*/]`, or the first
+  `[VibeSynergy]` ... `[/VibeSynergy]`) is recognised, replaced in place by the new frame at
+  its next publication and never duplicated; restoring your own text removes the whole
+  block, lines included. The publication preview shows the text exactly as it will be
+  published.
 - **Workout texts** (#114): every workout has its own name, public text and private text in
   VibeSynergy, with every change kept (when, from VibeSynergy, Strava, Garmin or the AI
   coach) and older versions restorable. They start from your notes and your own Strava and

@@ -23,14 +23,17 @@ from vibesynergy.store.schema import activity, activity_unified
 
 PRODUCT_URL = "https://vibesynergy.nl"
 SLOGAN = "Your data, your health, your potential."  # English whatever the language
-DEFAULT_OPENER = "[/*]"
-# The one closing line of every published block: URL, then slogan. Fixed, not a setting.
-# Texts published with an earlier closer still match `_CLOSER_TOKEN` and are replaced.
-DEFAULT_CLOSER = f"[ {PRODUCT_URL} - {SLOGAN} */]"
+# The frame of every published block: an opening line, the content, an empty line, then the
+# closing line (URL, then slogan). Fixed, not a setting.
+DEFAULT_OPENER = "<*Vibesynergy*>"
+DEFAULT_CLOSER = f"<* {PRODUCT_URL} - {SLOGAN} *>"
+# Blocks published with an earlier frame (``[/*]`` ... ``[ url - slogan */]``, and the first
+# ``[VibeSynergy]`` ... ``[/VibeSynergy]``) still match and are replaced in place by the new
+# frame, never duplicated.
 LEGACY_OPENER = "[VibeSynergy]"
 LEGACY_CLOSER = "[/VibeSynergy]"
-_OPENER_TOKEN = re.compile(r"^\[/\*.*\]$")
-_CLOSER_TOKEN = re.compile(r"^\[.*\*/\]$")
+_OPENER_TOKEN = re.compile(r"^(\[/\*.*\]|<\*vibesynergy\*>)$", re.IGNORECASE)
+_CLOSER_TOKEN = re.compile(r"^(\[.*\*/\]|<\*\s.*\*>)$")
 _LABEL_FORBIDDEN = re.compile(r"[\[\]:]|\n")
 
 LABELS = {
@@ -190,7 +193,7 @@ POINTS = (
 
 
 def wrap_owned(body: str) -> str:
-    return f"{DEFAULT_OPENER}\n{body}\n{DEFAULT_CLOSER}"
+    return f"{DEFAULT_OPENER}\n{body}\n\n{DEFAULT_CLOSER}"
 
 
 def section_labels(publication: dict, language: str) -> dict[str, str]:
