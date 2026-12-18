@@ -156,6 +156,7 @@ The short "What changed" the portal shows after an update is in
 - A plan session's sport family no longer depends on the first word that happens to match: `trail_walking` and `trail_cycling` are walking and cycling, not running; only a plain `trail` is running (#686).
 - Plan workout titles are read as quantities: "1 uur 30 min" and "2 hours 15 minutes" count as 90 and 135 minutes, and a repeat such as "6 x 3 min" or "4 x 1 km" gives its core (18 minutes, 4 km) but no total, because warm-up and cool-down are unknown. Planned length and distance now carry a source and a confidence (#686).
 - `vibesynergy load show` ends on your calendar day (your time zone), not the server's, so a server in another zone just after midnight shows the right days. The usual bedtime and wake time in a sleep check follow your 12 or 24-hour clock choice, and background runs read the portal language through the same function as the AI coach (#686).
+- The plan builder's regression check now counts every case that has an error-level failure, also when a warning of the same kind comes first, so a change to a plan method or the season method can no longer pass while it makes plans worse. The fast audit's known-failure list now also records whether a case fails as an error or a warning, so a warning that turns into an error is caught (#678).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
