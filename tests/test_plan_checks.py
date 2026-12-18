@@ -25,6 +25,7 @@ from vibesynergy.query import (
     plan_invariants,
     plan_model,
     plan_revision,
+    plan_week_hours,
 )
 
 
@@ -625,3 +626,31 @@ def test_a_proposed_race_priority_and_stale_notes() -> None:
         {"kind": "limits", "weeks": ["2026-12-07"]},
         {"kind": "method", "text": "made-up"},
     ]
+
+
+# --- a week's hours as separate fields (#679 P04) ------------------------------------------------
+
+
+def test_weeks_carry_their_hours_fields_in_the_draft_the_view_and_the_diff(kb) -> None:
+    case = CASES["triathlon"]
+    with applied(kb, case) as (rt, season):
+        keys = set(plan_week_hours.KEYS)
+        assert all(set(w["hours_detail"]) == keys for w in season["weeks"])
+        # The draft's fields are what the sessions give (the audit's own check).
+        for w in season["weeks"]:
+            counted = sum(s["minutes"] for s in w["sessions"] if plan_week_hours.counts(s))
+            assert w["hours_detail"]["counted_min"] == counted
+        # The view derives the same fields from the stored plan.
+        first = date.fromisoformat(season["weeks"][0]["start"])
+        last = date.fromisoformat(season["weeks"][-1]["start"])
+        found = plan_model.view(rt.engine, first, last, data_dir=rt.settings.data_dir)
+        assert found["weeks"] and all(
+            set(w["hours_detail"]) == keys for w in found["weeks"] if w["hours_detail"]
+        )
+        assert any(w["hours_detail"] for w in found["weeks"])
+        assert plan_model.view(rt.engine, first, last)["weeks"][0]["hours_detail"] is None
+        # The revision's diff carries them, before and after.
+        revision = plan_revision.latest(rt.engine)[0]
+        shown = [w for w in revision["weeks"] if w["hours_detail"]]
+        assert shown and set(shown[0]["hours_detail"]["after"]) == keys
+        assert shown[0]["hours_detail"]["before"] is None
