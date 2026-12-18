@@ -64,6 +64,7 @@ week_kinds = { hit_week = { hard_sessions = 5, hours_share = 0.9 }, after_hit = 
 [season.rhythm]
 options = ["block"]                       # eigen ritme: HIT-week + 3 weken met 1 HIT
 default = "block"
+# Recovery week = recovery_share × the planned hours of the load week right before it (base, build or peak).
 recovery_share = 0.65
 recovery_in = ["base"]
 

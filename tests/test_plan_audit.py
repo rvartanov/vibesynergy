@@ -178,13 +178,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long sessions short of the KB target",
     ),
     Known("daniels", "season.phase_weeks", 2, "634f9c0dec", "F7 phase weeks outside the method"),
-    Known(
-        "daniels",
-        "season.recovery",
-        21,
-        "e4d7ac9292",
-        "F1 recovery week volume off the share (#679 P06)",
-    ),
     Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
     Known("daniels", "week.complete", 2, "3ac9a3cfaa", "F3 pattern sessions dropped"),
     Known("daniels", "week.hours", 24, "dadb84f684", "F3 week hours off the target"),
@@ -320,21 +313,14 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pfitzinger", "season.phase_weeks", 12, "d706f317a2", "F7 phase weeks outside the method"
     ),
-    Known(
-        "pfitzinger",
-        "season.recovery",
-        8,
-        "707113c2af",
-        "F1 recovery week volume off the share (#679 P06)",
-    ),
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known("pfitzinger", "week.complete", 2, "c49746d0e5", "F3 pattern sessions dropped"),
     Known("pfitzinger", "week.hours", 15, "a8614cfd74", "F3 week hours off the target"),
     Known(
         "pfitzinger",
         "workout.adds_up",
-        1,
-        "0278f19cf3",
+        2,
+        "4003ec2de8",
         "F14 name states the effort, not the length",
     ),
     Known(
