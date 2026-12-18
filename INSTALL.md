@@ -129,6 +129,11 @@ another device. See [deploy/README.md](deploy/README.md).
 
 ### Passkeys and the address
 
+Passkey sign-in and registration are supported only in a top-level browser window on the
+portal's own address; embedded (iframe) or cross-origin use is refused. Platform
+authenticators (Face ID, fingerprint, a device PIN) and roaming ones (a security key) work
+when they verify the user; the browser tests use a synthetic virtual authenticator.
+
 A passkey (Settings → Account) belongs to the address you added it on: the host name in the
 browser's address bar. VibeSynergy takes that name only when it is one of the names in the
 config (localhost, the own address, the tailnet name, `[portal] hosts`, `[server] aliases`),

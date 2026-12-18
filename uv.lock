@@ -1829,7 +1829,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "fastapi", specifier = ">=0.141" },
-    { name = "fido2", specifier = ">=2.2,<3" },
+    { name = "fido2", specifier = ">=2.3,<3" },
     { name = "fitdecode", specifier = ">=0.11" },
     { name = "garminconnect", specifier = "==0.3.22" },
     { name = "icalendar", specifier = ">=6.3" },
