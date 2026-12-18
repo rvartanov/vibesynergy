@@ -57,7 +57,7 @@ def test_the_untranslated_list_only_shrinks() -> None:
     translated = {s.slug for s in SEEDS if s.file_en}
     assert {"plan-builder-help", "form-zones", "week-on-track", "swim-data-quality"} <= translated
     assert {s.slug for s in SEEDS if s.slug.startswith("method-")} <= translated
-    assert len(PENDING) <= 35
+    assert len(PENDING) <= 20
 
 
 def test_only_the_routine_prompts_and_working_texts_are_single_language() -> None:
@@ -75,13 +75,7 @@ def test_an_english_text_is_prose_with_a_title_and_no_second_block(seed: kb_seed
     english = kb_language.split(seed.body_md)["en"]
     assert english.startswith("# "), f"{seed.slug}: the English text starts with its title"
     # The structured values stay in the Dutch source's one block (one reader, one block).
-    assert "```" not in english or "```toml" not in english
-    assert "```toml" in kb_language.split(seed.body_md)["nl"] or seed.slug in {
-        "swim-data-quality",
-        "evidence-training-load-injury",
-        "evidence-red-s",
-        "evidence-tapering",
-    }
+    assert "```toml" not in english, f"{seed.slug}: the block stays in the Dutch source"
     # The Dutch source text is untouched by the section.
     assert kb_language.marker("en") not in kb_language.split(seed.body_md)["nl"]
 
@@ -210,7 +204,17 @@ def test_get_article_and_the_wiki_return_the_chosen_language(runtime) -> None:
     # The stored body keeps both languages (history, sync and editing see the whole).
     assert "<!-- lang: en -->" in knowledge.get_article(engine, "form-zones")["body_md"]
     # An article with no English text yet: the Dutch source with the fallback flag.
-    pending = knowledge.get_article(engine, "evidence-sleep", language="en")
+    knowledge.upsert_article(
+        engine,
+        slug="only-dutch-yet",
+        author="seed",
+        title="Alleen Nederlands",
+        body_md="# Alleen Nederlands\n\nTekst.",
+        topic="custom-article",
+        evidence_grade="D",
+        layer=kb_seeds.PRODUCT,
+    )
+    pending = knowledge.get_article(engine, "only-dutch-yet", language="en")
     assert pending["fallback"] and pending["language"] == "nl"
     assert pending["languages"] == ["nl"]
     # The portal's article and list follow it too.
