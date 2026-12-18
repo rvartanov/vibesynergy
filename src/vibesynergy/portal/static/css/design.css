@@ -179,6 +179,9 @@ html { scroll-padding-top: 8rem; }
 /* Diary delete sits in 12px secondary text. --s1 is a chart series, and at this size
    it is 4.41:1 on white and 4.11:1 on the dark surface. Use the action role instead. */
 .linkish { color: var(--action); text-decoration: underline; text-underline-offset: 3px; }
+/* Delete and "Discuss" in the diary (WCAG 2.5.8): a real 32px-high target with room on both sides, also as the
+   "Really delete?" question, which may wrap on a narrow screen. */
+[data-delete-note], .sub [data-note-talk] { display: inline-flex; align-items: center; min-height: 32px; min-width: 32px; padding-inline: var(--space-1); text-align: start; }
 .table-wrap:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .card, .fill-source { border-color: var(--line); }
 /* Row headers share the row's divider, so a row reads as one line (and the last row has none). */

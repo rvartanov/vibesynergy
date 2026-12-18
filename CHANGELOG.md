@@ -152,6 +152,7 @@ The short "What changed" the portal shows after an update is in
 - The knowledge-base articles on energy availability (REDs) and tapering now have Dutch and English text and say what the sources support: no single energy-availability cut-off or diagnosis from one number, and the taper advice separates the research (up to 21 days, volume −41–60%, intensity and frequency kept) from method choices and individual adjustment (#683).
 - Pain score 3 and 4 no longer look like a contradiction: the diary's warning on a complaint starts above 3/10, while today's advice already keeps hard work easy from 3/10, and the advice says so. The two numbers live in one place in the code, the `injury-method` article explains them, and the training-load article now separates the running-distance rule (the study is about distance) from the duration rules of thumb, and says when the ACWR flag only explains, when the coach weighs it and what it limits (#684).
 - A recovery week now takes its hours from the planned hours of the load week right before it (a peak week included), not from the last base or build week, so the plan builder and the plan audit use the same reference; each method card says so (#679).
+- The diary's Delete button (and the "Discuss with your AI coach" button next to it) is now a real 32 px target with room around it, also as the "Really delete?" question and at 200% text size, so it meets WCAG 2.2 target size at 320, 390 and 1280 px; a browser test guards it in Dutch and English (#685).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
