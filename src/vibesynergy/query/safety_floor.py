@@ -27,8 +27,8 @@ THRESHOLDS = {
     "readiness_low": 25,
     "readiness_z": -1.0,  # ease when the score itself is not already low
     "soreness": 4,
-    "pain_flag": 3,
-    "pain_refuse": 7,
+    "pain_flag": injury_assessment.DAY_FLAG_FROM,  # from 3/10; the diary warns above 3
+    "pain_refuse": injury_assessment.DAY_HIGH_FROM,
     "acwr_high": 1.5,
     "ramp_pct": 50,
 }
@@ -249,11 +249,25 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                 if "pain_scoped" not in entry["rules"]:
                     entry["rules"].append("pain_scoped")
         if found["outcome"] == "warning":
-            hit(
-                "injury_warning",
-                "flag",
-                "An open complaint means keeping hard work easy.",
-            )
+            pain_now = found.get("pain")
+            if (
+                pain_now is not None
+                and not injury_assessment.pain_meaning(pain_now)["diary_warning"]
+            ):
+                # From 3/10 the day's advice is stricter than the diary's warning (above 3).
+                hit(
+                    "injury_warning",
+                    "flag",
+                    "Pain {n}/10 counts for today's advice from {flag}/10, a step before the "
+                    "diary's warning: keep hard work easy.",
+                    values={"n": pain_now, "flag": injury_assessment.DAY_FLAG_FROM},
+                )
+            else:
+                hit(
+                    "injury_warning",
+                    "flag",
+                    "An open complaint means keeping hard work easy.",
+                )
         if found.get("worse") or "worse" in (found.get("why") or []) or ("worsening" in flag_names):
             hit(
                 "pain_worsening",
