@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy.engine import Engine
 
-from vibesynergy.query import coach, knowledge
+from vibesynergy.query import coach, kb_language, knowledge
 
 TOPIC = "coach-profile"
 OWN_PREFIX = "own-"
@@ -195,6 +195,12 @@ def choose(engine: Engine, changes: dict[str, Any], *, actor: str = "portal") ->
     return coach.activate(engine, "policy", expected_version=draft["version"], actor=actor)
 
 
+def coach_language(engine: Engine, settings: Any) -> str:
+    """The language the AI coach writes in: the coach language chosen in the policy, else the
+    portal language, else Dutch for a background task (``kb_language.pick_language``)."""
+    return kb_language.resolve_language(settings, policy_values(engine).get("language"))
+
+
 def block(engine: Engine, language: str) -> str:
     """The text the AI coach reads in every run: the chosen profile and the athlete's two
     choices, or "" when none is chosen. ``language`` is the advice language when the policy
@@ -203,8 +209,7 @@ def block(engine: Engine, language: str) -> str:
     slug = policy.get("profile") or ""
     if not slug:
         return ""
-    lang = policy.get("language")
-    lang = lang if lang in LANGUAGES else (language if language in LANGUAGES else "nl")
+    lang = kb_language.pick_language(policy.get("language"), language)
     try:
         article = _one(engine, slug)
     except LookupError:

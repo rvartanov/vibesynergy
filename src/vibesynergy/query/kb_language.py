@@ -121,10 +121,24 @@ def chosen_language(settings: Any) -> str | None:
     return chosen if chosen in LANGUAGES else None
 
 
+def pick_language(*choices: Any) -> str:
+    """The one order of languages (#686 U04, #273): the first of ``choices`` that is ``nl``
+    or ``en``, else the fallback of a background task (Dutch, the source language). Callers
+    list their choices most specific first: an explicit coach language, then the portal
+    language (``resolve_language``)."""
+    return next((c for c in choices if c in LANGUAGES), SOURCE)
+
+
+def resolve_language(settings: Any, explicit: Any = None) -> str:
+    """``explicit`` (a coach, publication or request language), else the language chosen in
+    the portal (Settings → System), else the fallback for a background task: ``nl`` or ``en``."""
+    return pick_language(explicit, chosen_language(settings))
+
+
 def athlete_language(settings: Any) -> str:
     """The language the athlete chose in the portal (Settings → System), for a reader with
     no request (the MCP tools, the AI coach): ``nl`` or ``en``; Dutch for ``auto``."""
-    return chosen_language(settings) or SOURCE
+    return resolve_language(settings)
 
 
 def for_request(request: Any, settings: Any) -> str:

@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core.timeutil import user_today
 from vibesynergy.store.schema import athlete_threshold
 
 
@@ -290,7 +291,7 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
 
 def count(engine: Engine, today: date | None = None) -> int:
     """The number next to the bell: decisions only, cheap enough for every page."""
-    groups = _group_trainings(engine, today or date.today())
+    groups = _group_trainings(engine, today or user_today())
     return len(_plan_proposals(engine)) + len(groups) + len(_kb(engine)) + len(_thresholds(engine))
 
 

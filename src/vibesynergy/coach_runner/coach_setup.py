@@ -28,7 +28,7 @@ def propose(rt, text: Any, client: ModelClient | None = None) -> dict[str, Any]:
     words = chat_q.clean_text(text)[:MAX_TEXT]
     if not words:
         return {"state": one_call.FAILED, **empty}
-    lang = report.language(rt.settings)
+    lang = report.language(rt.settings, rt.engine)
     state, result = one_call.ask(
         rt,
         TASK,
