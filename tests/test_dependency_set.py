@@ -119,7 +119,9 @@ def test_an_update_installs_the_version_with_the_tested_set_as_constraints(
     _tool_with_set(monkeypatch, tmp_path, shipped=True)
     record, calls, _ = _update(runtime, monkeypatch)
     installs = [c for c in calls if c[1:3] == ["tool", "install"]]
-    assert record["result"] == "ok"
+    # installed and migrated; without a restart the update is "partial" by design (#676)
+    assert record["states"]["installed"] and record["states"]["migrated"]
+    assert record["result"] == "partial" and "not restarted" in record["problem"]
     assert len(installs) == 2 and "-c" not in installs[0] and "-c" in installs[1]
     assert installs[1][-1] == f"git+https://github.com/o/r@{NEW}"
 
@@ -129,7 +131,9 @@ def test_a_version_without_a_tested_set_is_installed_as_before(
 ) -> None:
     _tool_with_set(monkeypatch, tmp_path, shipped=False)
     record, calls, said = _update(runtime, monkeypatch)
-    assert record["result"] == "ok"
+    # installed and migrated; without a restart the update is "partial" by design (#676)
+    assert record["states"]["installed"] and record["states"]["migrated"]
+    assert record["result"] == "partial" and "not restarted" in record["problem"]
     assert len([c for c in calls if c[1:3] == ["tool", "install"]]) == 1
     assert any("no tested dependency set" in line for line in said)
 

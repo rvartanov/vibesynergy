@@ -29,6 +29,7 @@ import tempfile
 import time
 import urllib.request
 from collections.abc import Callable
+from datetime import datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,10 @@ DEFAULT_URL = "https://github.com/rvartanov/vibesynergy"
 SERVICE = "vibesynergy.service"
 UNIT = "vibesynergy-update"  # the transient unit "Update now" runs in (survives the restart)
 KEEP_BACKUPS = 3
+# An update goes through these steps; the record says how far it got. "ok" means all four.
+STATES = ("installed", "migrated", "started", "verified")
+VERIFY_TRIES = 12  # after a restart: how often the new instance is asked who it is
+VERIFY_WAIT = 5  # seconds between those questions
 
 
 def _run(args: list[str], timeout: float = 30) -> subprocess.CompletedProcess[str] | None:
@@ -167,22 +172,154 @@ def _uv() -> str | None:
 RESTORE_LOCK_TIMEOUT = 60  # seconds a restore waits for the write lock
 
 
+def _revisions(conn: sqlite3.Connection) -> list[tuple[Any, ...]]:
+    try:
+        return conn.execute("select version_num from alembic_version").fetchall()
+    except sqlite3.Error:  # no such table: a database that was never migrated
+        return []
+
+
+def _backup_uri(path: Path) -> str:
+    """Read-only address of a finished backup file. The live database is in WAL mode and so
+    is every copy of it; a plain read-only open of such a copy leaves ``-wal`` and ``-shm``
+    files next to it. A backup is never written again, so it is opened as immutable, which
+    creates nothing. Only a copy that came with a filled ``-wal`` file is opened the plain
+    way, so that what is in there is read too."""
+    wal = path.with_name(path.name + "-wal")
+    try:
+        filled = wal.stat().st_size > 0
+    except OSError:
+        filled = False
+    return f"file:{path}?mode=ro" if filled else f"file:{path}?mode=ro&immutable=1"
+
+
+def _remove_backup(path: Path) -> None:
+    for name in (path.name, path.name + "-wal", path.name + "-shm"):
+        path.with_name(name).unlink(missing_ok=True)
+
+
+def backup_is_usable(path: Path, revision: list[tuple[Any, ...]] | None = None) -> bool:
+    """Whether a backup file opens, passes SQLite's check, holds at least one table and (when
+    ``revision`` is given) carries that migration revision. A file of zero bytes opens as an
+    empty database and passes SQLite's check, so it is refused on having no tables."""
+    try:
+        conn = sqlite3.connect(_backup_uri(path), uri=True)
+    except sqlite3.Error:
+        return False
+    try:
+        if conn.execute("pragma quick_check").fetchall() != [("ok",)]:
+            return False
+        if not conn.execute("select 1 from sqlite_master where type = 'table' limit 1").fetchall():
+            return False
+        return revision is None or _revisions(conn) == revision
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
+def _fsync_folder(folder: Path) -> None:
+    """Make a rename in ``folder`` durable (not possible on every platform: then a no-op)."""
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def backups(folder: Path, prefix: str = "before-update") -> list[Path]:
+    """Backups in ``folder``, newest first, that are complete and readable. A copy that was
+    cut short is never in this list, so it can never be the one restored."""
+    found = sorted(folder.glob(f"{prefix}-*.sqlite"), reverse=True)
+    return [path for path in found if backup_is_usable(path)]
+
+
 def backup_database(db_path: Path, folder: Path, prefix: str = "before-update") -> Path:
-    """An online copy of the database (safe while the service writes), and only the newest
-    few of these kept."""
+    """An online copy of the database (safe while the service writes). It is written under a
+    temporary name in the same folder, checked (SQLite's integrity check and the migration
+    revision of the source), flushed to disk and only then renamed to its final name, so an
+    interrupted or failed copy never looks like a backup. Only after that are the oldest
+    usable copies beyond the newest few removed; the copies kept are never replaced by a
+    broken one."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{prefix}-{utc_now().strftime('%Y%m%d-%H%M%S-%f')}.sqlite"
+    temp = folder / f".{target.name}.{os.getpid()}.tmp"
+    _remove_stale_temp(folder)
     source = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        dest = sqlite3.connect(target)
-        with dest:
-            source.backup(dest)
-        dest.close()
+        try:
+            dest = sqlite3.connect(temp)
+            try:
+                source.backup(dest)
+                dest.commit()
+            finally:
+                dest.close()  # also when the copy failed or ran out of space
+            if not backup_is_usable(temp, _revisions(source)):
+                raise sqlite3.DatabaseError("the copy failed its integrity or revision check")
+            with temp.open("rb") as handle:
+                os.fsync(handle.fileno())
+            os.replace(temp, target)
+            _fsync_folder(folder)
+        except BaseException:
+            for leftover in (temp, temp.with_name(temp.name + "-journal")):
+                leftover.unlink(missing_ok=True)
+            raise
     finally:
         source.close()
-    for old in sorted(folder.glob(f"{prefix}-*.sqlite"))[:-KEEP_BACKUPS]:
-        old.unlink(missing_ok=True)
+    for old in backups(folder, prefix)[KEEP_BACKUPS:]:
+        _remove_backup(old)
     return target
+
+
+def _remove_stale_temp(folder: Path, older_than: float = 3600) -> None:
+    """Temporary copies a killed process left behind (an hour old, so never a running one)."""
+    for path in folder.glob(".*.tmp*"):
+        try:
+            if time.time() - path.stat().st_mtime > older_than:
+                path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
+def restore_drill(backup: Path, scratch: Path) -> dict[str, Any]:
+    """Restore ``backup`` into the empty folder ``scratch`` and check the result: integrity,
+    structure, migration revision and row counts against the backup itself. Returns numbers
+    only (how long the restore took, how old the backup is, rows per table), never content;
+    ``ok`` says whether the copy can be relied on."""
+    started = time.monotonic()
+    target = scratch / "restored.sqlite"
+    beside = [backup.with_name(backup.name + end) for end in ("-wal", "-shm")]
+    there = [path for path in beside if path.exists()]
+    counts: dict[str, int] = {}
+    try:
+        restore_database(backup, target)
+        seconds = round(time.monotonic() - started, 3)
+        ok = backup_is_usable(target) and schema_fingerprint(target) == schema_fingerprint(backup)
+    finally:
+        for path in beside:  # what reading the backup left next to it; the folder stays as it was
+            if path not in there:
+                path.unlink(missing_ok=True)
+    if ok:
+        reference = sqlite3.connect(_backup_uri(backup), uri=True)
+        copy = sqlite3.connect(f"file:{target}?mode=ro", uri=True)
+        try:
+            for table in _tables(reference):
+                counts[table] = copy.execute(f"select count(*) from {_quote(table)}").fetchone()[0]
+                ok = (
+                    ok
+                    and counts[table]
+                    == (reference.execute(f"select count(*) from {_quote(table)}").fetchone()[0])
+                )
+        finally:
+            reference.close()
+            copy.close()
+    age = max(0.0, time.time() - backup.stat().st_mtime)
+    return {"ok": ok, "restore_seconds": seconds, "backup_age_seconds": round(age), "rows": counts}
 
 
 def schema_fingerprint(db_path: Path) -> str:
@@ -408,6 +545,95 @@ def _service_active() -> bool:
     return bool(out and out.stdout.strip() in ("active", "activating", "reloading"))
 
 
+def _head_revision(db_path: Path) -> str | None:
+    """The migration revision the database is at now."""
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return None
+    try:
+        rows = _revisions(conn)
+    finally:
+        conn.close()
+    return str(rows[0][0]) if len(rows) == 1 else None
+
+
+def running_instance(settings: Any) -> dict[str, Any] | None:
+    """Ask the portal on this machine which build it runs (``/version``): commit, database
+    revision and start time. None when it does not answer or the portal is switched off."""
+    from vibesynergy.portal.app import portal_enabled, portal_port
+
+    if not portal_enabled(settings):
+        return None
+    url = f"http://127.0.0.1:{portal_port(settings)}/version"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as reply:  # fixed local URL
+            data = json.loads(reply.read() or b"{}")
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _is_new_instance(
+    seen: dict[str, Any] | None, commit: str | None, revision: str | None, since: datetime
+) -> str | None:
+    """None when ``seen`` is the instance that was just started on the new commit and
+    revision; otherwise what is wrong, in a few words."""
+    if seen is None:
+        return "the service does not answer yet"
+    if not commit or not revision:
+        return "the expected commit or database revision is unknown"
+    if str(seen.get("commit") or "")[:7] != commit[:7]:
+        return "the service still runs another version"
+    if seen.get("schema") != revision:
+        return "the service reads another database revision"
+    try:
+        started = datetime.fromisoformat(str(seen.get("started_at")))
+    except ValueError:
+        return "the service does not say when it started"
+    if started < since:
+        return "the service was not restarted"
+    return None
+
+
+def _restart_and_verify(
+    settings: Any, record: dict[str, Any], restart: bool, note: Callable[[str], None]
+) -> str | None:
+    """Restart the service and wait until the new instance proves itself: the commit and
+    database revision this update installed, and a start after the restart was asked for (an
+    old instance that is still running is "active" too). Returns what is missing, or None
+    when verified. ``record["states"]`` gets ``started`` and ``verified``."""
+    states = record["states"]
+    if not restart:
+        note("Restart the service to run the new version: systemctl --user restart " + SERVICE)
+        return "the service was not restarted (not asked for)"
+    if not _service_active():
+        note("No running user service found: restart VibeSynergy yourself.")
+        return "no running user service to restart"
+    note("Restarting the service")
+    asked = utc_now()
+    out = _run(["systemctl", "--user", "restart", SERVICE], timeout=120)
+    if out is None or out.returncode != 0:
+        return "the restart was refused (the old version may still run)"
+    problem = "the service did not come back after the restart"
+    commit, revision = record.get("commit"), _head_revision(settings.db_path)
+    for _ in range(VERIFY_TRIES):
+        time.sleep(VERIFY_WAIT)
+        if not _service_active():
+            problem = "the service did not come back after the restart"
+            continue
+        states["started"] = True
+        seen = running_instance(settings)
+        if not settings.portal.get("enabled", True):
+            return "the portal is switched off, so the new version could not be asked for"
+        problem = _is_new_instance(seen, commit, revision, asked) or ""
+        if not problem:
+            states["verified"] = True
+            note(f"The new version ({str(commit)[:7]}) runs")
+            return None
+    return problem
+
+
 def run(
     settings: Any,
     *,
@@ -434,7 +660,12 @@ def run(
         lines.append(f"{utc_now().isoformat(timespec='seconds')} {text}")
         say(text)
 
-    record: dict[str, Any] = {"at": utc_now().isoformat(), "result": "failed", "migrated": False}
+    record: dict[str, Any] = {
+        "at": utc_now().isoformat(),
+        "result": "failed",
+        "migrated": False,
+        "states": dict.fromkeys(STATES, False),
+    }
     try:
         record["rev"] = target
         # ``uv tool upgrade`` would put back the revision pinned in the uv receipt, so the
@@ -501,23 +732,22 @@ def run(
             record["rolled_back"] = _reinstall(uv, info, note)
             raise RuntimeError(f"db upgrade failed (the backup is {backup}): {output}")
         record["migrated"] = True
+        record["states"]["installed"] = record["states"]["migrated"] = True
         note("Database up to date")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
         if after is not None:
             note(after.stdout.strip() or "new version installed")
-        if restart and _service_active():
-            note("Restarting the service")
-            _run(["systemctl", "--user", "restart", SERVICE], timeout=120)
-            time.sleep(5)
-            if not _service_active():
-                raise RuntimeError("the service did not come back after the restart")
-            note("The service runs again")
-        elif restart:
-            note("No running user service found: restart VibeSynergy yourself.")
+        problem = _restart_and_verify(settings, record, restart, note)
+        if problem:
+            record["problem"] = problem
+            record["result"] = "partial"
+            note(
+                f"Update incomplete: {problem}. The new version is installed and the database "
+                "is migrated; it is not shown to run yet."
+            )
         else:
-            note("Restart the service to run the new version: systemctl --user restart " + SERVICE)
-        record["result"] = "ok"
+            record["result"] = "ok"
     except (RuntimeError, OSError, sqlite3.Error) as exc:
         note(f"Update failed: {exc}")
         if record.get("rolled_back") and info.get("commit"):

@@ -328,6 +328,8 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
                 "build_id": version,
                 "version": build["version"],
                 "commit": build["commit_short"],
+                # a light read of the database, so the update can prove this instance uses it
+                "schema": about.schema_revision(rt.engine),
                 "started_at": about.STARTED_AT.isoformat(),
             },
             headers={"cache-control": "no-store"},
