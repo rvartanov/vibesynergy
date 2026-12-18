@@ -202,6 +202,22 @@ def _prepare_sessions(
     return out
 
 
+def _recorded_details(conn: Any, plan_id: str) -> dict[str, dict[str, Any]]:
+    """Per week (Monday) the hours fields the newest applied revision recorded for it."""
+    out: dict[str, dict[str, Any]] = {}
+    rows = conn.execute(
+        select(plan_revision.c.changes)
+        .where(plan_revision.c.plan_id == plan_id, plan_revision.c.status == APPLIED)
+        .order_by(plan_revision.c.id.desc())
+    ).scalars()
+    for changes in rows:
+        for item in (changes or {}).get("weeks") or []:
+            recorded = (item.get("hours_detail") or {}).get("after")
+            if recorded:
+                out.setdefault(item["monday"], recorded)
+    return out
+
+
 def _diff(
     engine: Engine,
     plan_id: str,
@@ -219,8 +235,14 @@ def _diff(
     with engine.connect() as conn:
         known = _weeks(conn, plan_id)
         week_changes: dict[date, dict[str, Any]] = {}
+        detail: dict[date, dict[str, Any]] = {}
+        recorded = (
+            _recorded_details(conn, plan_id) if any(i.get("hours_detail") for i in weeks) else {}
+        )
         for item in weeks:
             monday = _monday(item["monday"])
+            if item.get("hours_detail"):
+                detail[monday] = item["hours_detail"]
             fields = plan_model.week_fields(
                 **{k: item[k] for k in ("phase", "kind", "hours", "note") if k in item}
             )
@@ -234,9 +256,15 @@ def _diff(
             if after == before:
                 continue
             n = _week_number(conn, plan_id, monday, known, start)
-            out["weeks"].append(
-                {"week": n, "monday": monday.isoformat(), "before": before, "after": after}
-            )
+            found_week = {"week": n, "monday": monday.isoformat(), "before": before, "after": after}
+            if detail.get(monday):
+                # The week's hours as separate fields (#679 P04): as the builder derived
+                # them now, and as the last revision that recorded them left them.
+                found_week["hours_detail"] = {
+                    "before": recorded.get(monday.isoformat()),
+                    "after": detail[monday],
+                }
+            out["weeks"].append(found_week)
         target_rows = {
             (r["week"], r["sport"]): r
             for r in conn.execute(
@@ -403,6 +431,7 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
             {
                 "monday": monday,
                 "week": None,
+                "hours_detail": None,
                 "before": None,
                 "after": None,
                 "targets": [],
@@ -417,6 +446,7 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
         found = week(item["monday"])
         found["week"] = item["week"]
         pick = ("phase", "kind", "hours", "hours_label")
+        found["hours_detail"] = item.get("hours_detail")
         found["before"] = item["before"] and {k: item["before"].get(k) for k in pick}
         found["after"] = item["after"] and {k: item["after"].get(k) for k in pick}
     for item in changes["targets"]:

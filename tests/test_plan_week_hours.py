@@ -1,0 +1,71 @@
+"""#679 P04: a week's hours as separate fields (synthetic data only)."""
+
+from __future__ import annotations
+
+from vibesynergy.query import plan_week_hours as pwh
+
+
+def _limit(table):
+    def call(sport, role):
+        return table.get((sport, role))
+
+    return call
+
+
+def _s(sport, minutes, role="easy", **extra):
+    return {"sport": sport, "minutes": minutes, "role": role, **extra}
+
+
+def test_fields_are_separate_and_in_range():
+    sessions = [
+        _s("run", 60),
+        _s("run", 90, "long"),
+        _s("core", 20, None),
+        _s("mobility", 15, None),
+    ]
+    got = pwh.week_hours(
+        2.5, sessions, _limit({("run", "easy"): (30, 75), ("run", "long"): (60, 120)})
+    )
+    assert got == {
+        "target_min": 150.0,
+        "feasible_min": 90.0,
+        "feasible_max": 195.0,
+        "counted_min": 150.0,
+        "non_counting_min": 35.0,
+        "reason": None,
+    }
+
+
+def test_minima_above_target_is_named():
+    sessions = [_s("run", 60), _s("run", 60), _s("run", 90, "long")]
+    got = pwh.week_hours(
+        2.0, sessions, _limit({("run", "easy"): (60, 90), ("run", "long"): (90, 150)})
+    )
+    assert got["reason"] == pwh.MINIMA_ABOVE_TARGET
+    assert got["counted_min"] == 210 and got["target_min"] == 120
+
+
+def test_maxima_below_target_is_named():
+    sessions = [_s("run", 45), _s("run", 45)]
+    got = pwh.week_hours(3.0, sessions, _limit({("run", "easy"): (30, 45)}))
+    assert got["reason"] == pwh.MAXIMA_BELOW_TARGET and got["feasible_max"] == 90
+
+
+def test_no_maximum_means_no_upper_bound():
+    got = pwh.week_hours(5.0, [_s("run", 60)], None)
+    assert got["feasible_max"] is None and got["reason"] is None
+
+
+def test_fixed_counts_only_when_chosen_and_same_names_stay_apart():
+    a = {"kind": "run", "day": 1, "name": "Club", "counts_toward_hours": True}
+    b = {"kind": "run", "day": 3, "name": "Club", "counts_toward_hours": False}
+    on = _s("run", 60, None, fixed=True, moment=pwh.moment_key(a), name="Club")
+    off = _s("run", 60, None, fixed=True, moment=pwh.moment_key(b), name="Club")
+    assert pwh.counts(on, [a, b]) and not pwh.counts(off, [a, b])
+    assert pwh.counts({**off, "counts": True}, [b])
+    got = pwh.week_hours(1.0, [on, off], None, [a, b])
+    assert got["counted_min"] == 60 and got["non_counting_min"] == 60
+
+
+def test_event_moment_key():
+    assert pwh.moment_key({"event_id": "e1", "name": "x"}) == "event:e1"
