@@ -28,6 +28,9 @@ from vibesynergy.store.schema import publication_ledger
 DEFAULT_OPENER = publication_format.DEFAULT_OPENER
 DEFAULT_CLOSER = publication_format.DEFAULT_CLOSER
 LEGACY_OPENER = publication_format.LEGACY_OPENER
+# The frame used before #697: kept here so blocks already published stay recognised.
+OLD_OPENER = "[/*]"
+OLD_CLOSER = "[ https://vibesynergy.nl - Your data, your health, your potential. */]"
 LEGACY_CLOSER = publication_format.LEGACY_CLOSER
 
 
@@ -185,8 +188,9 @@ def test_publishing_does_not_need_an_assessment(runtime):
     item = publication.preview(runtime, "garmin:1", "garmin", client=FakeProvider(""))
     assert item["state"] == "ready"
     assert "AI" not in item["owned_block"]
+    assert item["owned_block"].startswith("<*Vibesynergy*>\n")
     assert item["owned_block"].endswith(
-        "[ https://vibesynergy.nl - Your data, your health, your potential. */]"
+        "\n\n<* https://vibesynergy.nl - Your data, your health, your potential. *>"
     )
     assert item["description"].endswith(item["owned_block"])
 
@@ -773,7 +777,11 @@ def test_earlier_closer_is_replaced_by_the_fixed_closing_line(runtime):
     publication.publish(runtime, "garmin:1", "garmin", item["preview_version"], client=fake)
     assert item["owned_block"].startswith(DEFAULT_OPENER)
     assert item["owned_block"].endswith(DEFAULT_CLOSER)
-    old_owned = item["owned_block"].replace(DEFAULT_CLOSER, "[ http://example.test/ */]")
+    old_owned = (
+        item["owned_block"]
+        .replace(DEFAULT_OPENER, OLD_OPENER)
+        .replace("\n\n" + DEFAULT_CLOSER, "\n[ http://example.test/ */]")
+    )
     fake.text = f"Human note\n\n{old_owned}"
     with runtime.engine.begin() as conn:
         conn.execute(
@@ -786,12 +794,44 @@ def test_earlier_closer_is_replaced_by_the_fixed_closing_line(runtime):
         )
     again = publication.preview(runtime, "garmin:1", "garmin", client=fake)
     assert again["owned_block"] == item["owned_block"]
-    assert again["description"].count("[/*") == 1
-    assert again["description"].count("*/]") == 1
+    assert again["description"].count(DEFAULT_OPENER) == 1
+    assert again["description"].count("<* ") == 1
+    assert "[/*" not in again["description"] and "*/]" not in again["description"]
     publication.publish(runtime, "garmin:1", "garmin", again["preview_version"], client=fake)
     final = publication.preview(runtime, "garmin:1", "garmin", client=fake)
     publication.unpublish(runtime, "garmin:1", "garmin", final["preview_version"], client=fake)
     assert fake.text == "Human note"
+
+
+def test_block_published_with_the_old_frame_is_replaced_in_place_never_duplicated(runtime):
+    ready(runtime)
+    only_stats(runtime)
+    fake = FakeProvider("Mine")
+    first = publication.preview(runtime, "garmin:1", "garmin", client=fake)
+    publication.publish(runtime, "garmin:1", "garmin", first["preview_version"], client=fake)
+    body = first["owned_block"].split("\n", 1)[1].rsplit("\n\n", 1)[0]
+    old_owned = f"{OLD_OPENER}\n{body}\n{OLD_CLOSER}"
+    fake.text = f"Mine\n\n{old_owned}\n\nTail"
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            publication_ledger.update()
+            .where(
+                publication_ledger.c.source == "garmin",
+                publication_ledger.c.source_id == "1",
+            )
+            .values(owned_block=old_owned)
+        )
+    item = publication.preview(runtime, "garmin:1", "garmin", client=fake)
+    assert item["owned_block"] == first["owned_block"]
+    assert item["description"].count(DEFAULT_OPENER) == 1
+    assert OLD_OPENER not in item["description"]
+    publication.publish(runtime, "garmin:1", "garmin", item["preview_version"], client=fake)
+    assert fake.text.count("Garmin stats") == 1 and fake.text.startswith(
+        "Mine\n\nTail\n\n<*Vibesynergy*>"
+    )
+    # And the new frame is found again by the next run.
+    again = publication.preview(runtime, "garmin:1", "garmin", client=fake)
+    assert again["description"] == fake.text
 
 
 def test_untracked_legacy_block_without_ledger_is_refused(runtime):
@@ -976,6 +1016,15 @@ def test_two_closers_after_one_opener_use_the_first_closer():
 
 
 def test_default_opener_and_closer_marker_rules():
+    assert publication_format._is_opener_line("<*Vibesynergy*>")
+    assert not publication_format._is_closer_line("<*Vibesynergy*>")
+    assert publication_format._is_closer_line(DEFAULT_CLOSER)
+    assert publication_format._is_closer_line("<* anything *>")
+    assert not publication_format._is_opener_line(DEFAULT_CLOSER)
+    old = publication_format.find_blocks(f"a\n{OLD_OPENER}\nx\n{OLD_CLOSER}\nb")
+    assert len(old) == 1
+    mixed = f"{OLD_OPENER}\nx\n{DEFAULT_CLOSER}\n\n{DEFAULT_OPENER}\ny\n\n{OLD_CLOSER}"
+    assert len(publication_format.find_blocks(mixed)) == 2
     assert publication_format._is_opener_line("[/*]")
     assert not publication_format._is_closer_line("[/*]")
     assert not publication_format._is_opener_line(DEFAULT_CLOSER)

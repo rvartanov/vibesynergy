@@ -2508,8 +2508,10 @@ Quote and weather are off in this preview.
 
 `vibesynergy_activity_publication_preview(id, destination, language="en")` reads the selected
 provider description and returns the exact composed text with `preview_version`. The
-section always ends with the fixed closing line (link to VibeSynergy and its slogan); it is
-not a setting and the preview shows it.
+section has a fixed frame: it opens with `<*Vibesynergy*>` and ends with an empty line and the
+closing line `<* https://vibesynergy.nl - Your data, your health, your potential. *>`; the frame is
+not a setting and the preview shows it. A section published with the previous frame (`[/*]` ...
+`*/]`) is recognised and replaced in place, never duplicated.
 `vibesynergy_activity_publish(id, destination, preview_version, language="en")` writes once on
 explicit request and returns `verified` only after provider read-back. Destinations are
 `garmin` and `strava`. A changed preview, unknown marker or uncertain previous write blocks
