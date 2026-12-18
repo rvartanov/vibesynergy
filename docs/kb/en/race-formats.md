@@ -1,0 +1,15 @@
+# Race formats: distances per sport and the legs of a multisport race
+
+## What this is
+In a race, the sport decides which distances you can choose. The standard distances, the formats of a multisport race and their legs are kept here, not in the code, so they can change without a new version of VibeSynergy. The calendar item (the sheet of a race) reads this article: the distance chips per sport, the formats (Triathlon, Duathlon, Aquathlon, Swimrun, Other) and, per format, the standard distances with their legs. Changes go through `vibesynergy_kb_propose_change`.
+
+A multisport race is made of legs: swimming, cycling, running, rowing, a transition or something else. A transition has no distance. A standard distance fills in the legs; the athlete can adjust them afterwards ("Own distance"). A format without standard distances (Swimrun, Other) starts with the legs below and the athlete fills in the distances.
+
+## Shape
+- `[sports.<sport>]`: a race in one sport. `presets_m` are the distance chips in metres, in the order of the sheet; "Other" is always next to them. `elevation = true`: there is a field for the metres climbed (`elevation_optional = true`: that field is optional). `water = true`: the choice between pool and open water.
+- `[formats.<format>]`: `legs` are the legs in their order (`swim`, `ride`, `run`, `rowing`, `transition`, `other`).
+- `[formats.<format>.standards.<name>]`: a standard distance. `distances_m` gives the distance per leg in metres, in the order of `legs` (a transition: 0).
+- `[legs] add`: the legs that "Add leg" offers.
+
+## Values
+Distances from World Triathlon (triathlon, duathlon, aquathlon) and the usual road distances; not coaching values.
