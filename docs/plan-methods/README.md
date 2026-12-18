@@ -236,7 +236,12 @@ min_weeks = 8                              # below this the builder warns (too s
 [season.rhythm]                            # R for kind season
 options = ["3:1", "2:1"]                   # only these are offered
 default = "3:1"
-recovery_share = 0.65                      # recovery week as share of the last load week
+# Recovery week volume = recovery_share × the PLANNED hours of the load week right before it:
+#   base:  the last base load week.
+#   build: the last build load week.
+#   peak:  the peak week (peak_share × max hours) when a recovery week follows it.
+# Not the target, the actual hours or the last base/build week; the plan audit counts the same week.
+recovery_share = 0.65
 recovery_in = ["base", "build"]            # phase ids with recovery weeks
 
 [races.A]                                  # overrides season-method's [races.A]
