@@ -18,6 +18,12 @@ carries and `vibesynergy update` installs with (`uv export --frozen --no-dev --n
 fails when it is stale, and CI compares an install of the built wheel and the container image
 with it (`tools/lock_parity.py`).
 
+`tests/test_privacy_leaks.py` pushes synthetic marker values through the access log, the update
+report and `deploy.json`, and checks backup file permissions and cleanup of an aborted backup.
+New code that writes a log line, report or recovery file adds its case there. The privacy
+workflow says in its run summary when it was skipped (no pattern secret), so a green job is not
+read as a passed check.
+
 Runtime content (the coach protocol, the workout method, `docs/kb`, `docs/coach-prompts`,
 `docs/plan-methods`; the list is `force-include` in `pyproject.toml`) is checked like code even
 when only Markdown changes: it starts CI, the container build and, for the plan builder's

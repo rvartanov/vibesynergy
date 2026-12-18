@@ -338,7 +338,10 @@ folder, checked (integrity and migration revision) and flushed to disk, then ren
 interrupted or full-disk copy never looks like a backup and the older good copies stay; a
 failed copy does not rotate anything out. They contain neither the key nor the encrypted
 documents. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
-prints how long the restore took and how old the copy is. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
+prints how long the restore took and how old the copy is. The `backups/` and `reports/` folders
+and the files in them (and `deploy.json`) are readable by their owner only (0700 and 0600), and
+the folders are set back to that at every backup or update: a job that copies them elsewhere
+runs as the service's user or as root, not as another user through group rights. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
 Exclude both `keys/` and the credential source from that backup.
 
 **Running the CLI by hand.** Only the service units get the credential. A plain
