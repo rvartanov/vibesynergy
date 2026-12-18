@@ -1,8 +1,9 @@
 """#290 phase C: which changes run the plan builder audit in GitHub Actions.
 
-CI (``ci.yml``) skips Markdown-only changes, but the method articles, the workout and season
-method and the product KB seeds are Markdown that the plan builder reads. The plan audit
-workflow (``plan-audit.yml``) runs the fast set for those, and the full matrix weekly. The
+CI (``ci.yml``) skips Markdown-only changes except the runtime content (#687: the method
+articles, the workout and season method, the product KB seeds and the coach prompts are carried
+by the wheel and the image, so they run CI too). The plan audit workflow (``plan-audit.yml``)
+runs its fast set for the plan builder's input, and the full matrix weekly. The
 path filters are read here and matched the way GitHub does (``*`` within a folder, ``**``
 across folders, ``!`` excludes, a later pattern wins)."""
 
@@ -63,11 +64,11 @@ def runs(patterns: list[str], changed: list[str]) -> bool:
 @pytest.mark.parametrize(
     ("changed", "ci", "audit"),
     [
-        (["docs/plan-methods/method-friel.md"], False, True),
-        (["docs/plan-methods/workout-method-additions.md"], False, True),
-        (["docs/plan-methods/README.md"], False, True),
+        (["docs/plan-methods/method-friel.md"], True, True),
+        (["docs/plan-methods/workout-method-additions.md"], True, True),
+        (["docs/plan-methods/README.md"], True, True),
         (["docs/workout-method.md"], True, True),
-        (["docs/kb/season-method.md"], False, True),
+        (["docs/kb/season-method.md"], True, True),
         (["docs/kb/seeds.toml"], True, True),
         (["docs/MCP.md"], False, False),
         (["docs/FEATURES.md", "CHANGELOG.md"], False, False),

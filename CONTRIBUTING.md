@@ -7,10 +7,26 @@ is reported privately, see [SECURITY.md](SECURITY.md).
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run basedpyright          # query/ and mcp/, against .basedpyright/baseline.json
+uv run basedpyright          # scope in pyproject.toml, against .basedpyright/baseline.json
 uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_whitelist.py
 uv run pytest -n 4
 ```
+
+Runtime content (the coach protocol, the workout method, `docs/kb`, `docs/coach-prompts`,
+`docs/plan-methods`; the list is `force-include` in `pyproject.toml`) is checked like code even
+when only Markdown changes: it starts CI, the container build and, for the plan builder's
+input, the plan audit. `tests/test_runtime_content.py` keeps the workflow path filters, the
+Dockerfile and `.dockerignore` equal to that list; CI compares the built wheel and the image
+with the repository (`tools/runtime_content.py`). A new runtime folder goes into
+`force-include`, the Dockerfile, `.dockerignore` and those path filters in one change.
+
+Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` lists what is checked
+(`query/`, `mcp/` and, module by module, the `coach_runner` provider boundaries). The baseline
+may only shrink: fixing a report and refreshing the baseline (`uv run basedpyright
+--writebaseline`) is welcome; a new report in a checked module fails CI. To widen the scope,
+add one module (or a few related ones) to `include` in its own pull request, write its existing
+reports into the baseline in that same change, and resolve reports per function afterwards.
+Order of the next steps: the rest of `coach_runner`, `sources`, `runtime.py`, `portal`, `cli`.
 
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
