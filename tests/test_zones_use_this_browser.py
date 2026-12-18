@@ -95,7 +95,7 @@ def test_use_this_applies_with_undo_and_the_watch_values_sit_behind_one_line(run
     prefs.save(runtime.settings.data_dir, {"language": "en"})
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
-        for width in (1280, 390):
+        for width in (1280, 390, 320):
             context = browser.new_context(viewport={"width": width, "height": 900})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -145,6 +145,30 @@ def test_use_this_applies_with_undo_and_the_watch_values_sit_behind_one_line(run
             assert _plan_max_hr(page) == 180
             assert page.locator("[data-sport-card=run] .zones-derived li").count() == 1
             assert page.evaluate("() => document.activeElement?.hasAttribute('data-zones-applied')")
+
+            # The suggestion names the activity it came from, with a link to it (#695).
+            source = card.locator(".zones-derived-source")
+            assert "Running" in source.inner_text()
+            assert source.locator("a").inner_text() == "Synthetic run 0"
+            assert "#/activity/" in source.locator("a").get_attribute("href")
+            # Ignore: hidden at once, logged with Undo (focused); Undo offers it again.
+            card.locator("[data-ignore-derived]").click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-zones-applied]')"
+                "?.textContent.includes('Ignored')"
+            )
+            assert _plan_max_hr(page) == 180
+            assert page.locator("[data-sport-card=run] .zones-derived").count() == 0
+            assert page.evaluate(
+                "() => document.activeElement?.hasAttribute('data-undo-threshold')"
+            )
+            _clean(page, width)
+            page.keyboard.press("Enter")
+            page.wait_for_function(
+                "() => document.querySelector('[data-zones-applied]')"
+                "?.textContent.includes('is back')"
+            )
+            assert page.locator("[data-sport-card=run] .zones-derived li").count() == 1
 
             # About you: the resting heart rate from the data, a value to confirm.
             about = page.locator("#about-you")

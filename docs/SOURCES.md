@@ -775,6 +775,41 @@ private note field (the description follows the activity's privacy), so notes st
 VibeSynergy there. While `comments` is not in `private_wellness_keys`, nothing is copied: add
 Comments to the private wellness fields in intervals.icu first.
 
+## Maximum heart rate from your streams
+
+The max-heart-rate suggestion on Training → Zones & thresholds (and the maximum under About you and
+the drift signal the coach reads) is not the activity summary's maximum: an optical or strap
+sensor now and then reports a few samples far above anything the heart did, and the summary
+keeps that one sample. VibeSynergy reads the per-second heart-rate stream of one sport's own
+activities of the last 12 months, highest summary maximum first, and takes:
+
+1. samples between 30 and 230 bpm only;
+2. minus every sample more than 12 bpm above the median of the samples within 15 seconds on
+   either side (a real maximum is reached by a climb, so its neighbours rise with it; a spike
+   has calm neighbours);
+3. the best mean over any 10 seconds of what is left, with samples over at least 70% of the
+   window.
+
+An activity without a stream falls back to its summary maximum, but only when another
+session of the same sport that year is within 10 bpm of it; a lone high value is not trusted.
+The rule lives in `src/vibesynergy/query/hr_peak.py`; the knowledge base holds no value for it
+(these are checks on data, not coaching values). Cadence and speed are not used as extra
+checks. The values are defaults chosen from the following; a peak is never a replacement for
+a maximal test, only a lower bound, so the suggestion only ever raises the plan's value.
+
+- Robergs RA, Landwehr R. The surprising history of the "HRmax=220-age" equation. Journal of
+  Exercise Physiology online 2002;5(2):1-10. Age formulas carry an error of 7-11 bpm and
+  have no scientific merit for an individual, so the maximum is taken from the athlete's own
+  data, not from a formula.
+- Gillinov S, et al. Variable accuracy of wearable heart rate monitors during aerobic
+  exercise. Medicine & Science in Sports & Exercise 2017;49(8):1697-1703.
+  doi:10.1249/MSS.0000000000001284. The accuracy of optical wrist and forearm monitors varies
+  with the exercise and is below that of a chest strap, so one reading is not evidence of a
+  maximum.
+
+An ignored suggestion (the same value from the same activity) is stored as a row of the
+thresholds history with status `ignored`; undoing it sets `withdrawn`. No extra table.
+
 ## Strava request budget
 
 Strava's known request-budget deadline is checkpointed locally beside its source credentials

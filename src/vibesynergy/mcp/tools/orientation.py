@@ -1897,7 +1897,7 @@ def register(kit: ToolKit) -> None:
         power_source it was measured with; running power from another source does not fit
         its zones. Proposed values are not in sports.*.values until the athlete takes them
         over."""
-        return envelope(thresholds.for_coach(engine, today=today()))
+        return envelope(thresholds.for_coach(engine, today=today(), parquet=rt.parquet))
 
     @tool(WRITE, "coach.write")
     def vibesynergy_coach_log(text: str, kind: str = "note") -> dict[str, Any]:

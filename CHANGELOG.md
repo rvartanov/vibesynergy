@@ -146,6 +146,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: a small revision (an absence, a C race) no longer renames or rewrites the core and mobility sessions of other weeks; their template now follows from the week, not from the number of sessions before it (#679, P05).
 - A failed update never puts the pre-update backup back over a write made since: the restore now holds the database's write lock while it compares every table (also tables the migration altered) and replaces the content, so a write cannot slip in between, and it refuses when a table differs, the lock cannot be had or the check itself fails (#675).
 - Plan builder: the recovery rhythm now runs on over the change from base to build (and between phases that both follow the rhythm), so a recovery week no longer comes a whole cycle late after the phase change (#679, P03).
+- Training → Zones & thresholds: the maximum heart rate suggestion no longer comes from a one-sample sensor spike. It reads the heart-rate stream and offers the highest value held for about ten seconds, from that sport's own activities, names the activity it came from with a link, and has an Ignore button next to Use this: the ignored value from that activity is not offered again, it shows in the history and can be undone (#695).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
