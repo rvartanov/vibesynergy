@@ -326,7 +326,7 @@ text = "Herhaal het statistiekblok niet en gebruik geen emoji's; bij twijfel gee
 [[article]]
 slug = "intervals-icu-workout-authoring"
 file = "kb/intervals-icu-workout-authoring.md"
-en_pending = true
+file_en = "kb/en/intervals-icu-workout-authoring.md"
 title = "intervals.icu: workouts bouwen voor Garmin en trainingsapps"
 topic = "intervals-icu"
 used_for = "Leesstof voor de AI-coach als hij workouts voor intervals.icu en Garmin bouwt; de code verwijst ernaar in de uitleg bij sterkte-workouts (query/garmin_strength.py)."
@@ -568,7 +568,7 @@ grade = "C"
 [[article]]
 slug = "season-method"
 file = "kb/season-method.md"
-en_pending = true
+file_en = "kb/en/season-method.md"
 title = "Seizoensmethode: regels van de seizoenslaag"
 topic = "season-method"
 used_for = "Gebruikt door de seizoenslaag, de planbouwer en de plancontrole (query/season_method.py, query/plan_gate.py): bepaalt onder meer hoeveel uur per sport een week mag hebben en wanneer een schema moet worden herzien."
@@ -578,7 +578,7 @@ grade = "C"
 [[article]]
 slug = "event-kinds"
 file = "kb/event-kinds.md"
-en_pending = true
+file_en = "kb/en/event-kinds.md"
 title = "Soorten evenementen: wat elk evenement met je schema doet"
 topic = "season-method"
 used_for = "Gebruikt door de planbouwer en de belastingberekening (query/event_kinds.py): bepaalt wat een soort evenement, zoals een kampioenschap of trainingskamp, met de belasting van je schema doet, en hoe een herhalend evenement zijn schatting bijstelt aan de gemeten belasting van de laatste keren (query/event_outcome.py)."
@@ -588,7 +588,7 @@ grade = "C"
 [[article]]
 slug = "race-formats"
 file = "kb/race-formats.md"
-en_pending = true
+file_en = "kb/en/race-formats.md"
 title = "Wedstrijdformaten: afstanden per sport en onderdelen van een multisportwedstrijd"
 topic = "season-method"
 used_for = "Gebruikt door het toevoegen van wedstrijden (query/race_formats.py): de standaardafstanden per sport en de onderdelen van een multisportwedstrijd."
@@ -608,7 +608,7 @@ grade = "C"
 [[article]]
 slug = "ultra-method"
 file = "kb/ultra-method.md"
-en_pending = true
+file_en = "kb/en/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"
 topic = "ultra-running"
 used_for = "Leesstof voor de AI-coach bij het plannen voor trail en ultralopen: richtlijnen met hun reden, geen regels die de code afdwingt."
@@ -625,7 +625,7 @@ citation = "House S, Johnston S, Jornet K. Training for the Uphill Athlete: A Ma
 [[article]]
 slug = "time-crunched-method"
 file = "kb/time-crunched-method.md"
-en_pending = true
+file_en = "kb/en/time-crunched-method.md"
 title = "Lange afstand met weinig tijd: methode met een vast urenbudget"
 topic = "time-efficient-training"
 used_for = "Leesstof voor de AI-coach bij atleten met weinig uren die een lange afstand willen doen: de methode met een vast urenbudget."
@@ -646,7 +646,7 @@ citation = "Carmichael C, Rutberg J. The Time-Crunched Triathlete. VeloPress, 20
 [[article]]
 slug = "fuelling-method"
 file = "kb/fuelling-method.md"
-en_pending = true
+file_en = "kb/en/fuelling-method.md"
 title = "Voedingsmethode: lange sessies en wedstrijden"
 topic = "fuelling"
 used_for = "Leesstof voor de AI-coach bij lange sessies en het wedstrijdplan: wat en hoeveel eten en drinken."
@@ -667,7 +667,7 @@ grade = "C"
 [[article]]
 slug = "swim-technique-drills"
 file = "kb/swim-technique-drills.md"
-en_pending = true
+file_en = "kb/en/swim-technique-drills.md"
 title = "Zwemtechniek: drills per weekfocus, met eigen materiaal"
 topic = "swim"
 used_for = "Leesstof voor de AI-coach bij de wekelijkse techniekzwemsessie: waarom en welke drills per weekfocus, met welk materiaal. De waarden zelf staan in workout-method ([swim_drills])."
@@ -708,7 +708,7 @@ citation = "Friel, J. (2016). The Triathlete's Training Bible (4th ed.). VeloPre
 [[article]]
 slug = "mobility-method"
 file = "kb/mobility-method.md"
-en_pending = true
+file_en = "kb/en/mobility-method.md"
 title = "Mobiliteitsmethode: wat, hoeveel, wanneer en hoe verder"
 topic = "mobility"
 used_for = "Leesstof voor de AI-coach bij het plannen van mobiliteit: wat, hoeveel en wanneer. De sessies zelf staan in de workoutmethode."
@@ -719,7 +719,7 @@ grade = "C"
 [[article]]
 slug = "strength-load-method"
 file = "kb/strength-load-method.md"
-en_pending = true
+file_en = "kb/en/strength-load-method.md"
 title = "Krachtbelasting: hoe de coach een gewicht kiest"
 topic = "concurrent-strength"
 used_for = "Gebruikt door de krachtbelasting (query/strength_load.py): de volgorde waarin de coach een gewicht kiest, nooit een gok."
@@ -770,7 +770,7 @@ citation = "Haff GG, Triplett NT (eds). Essentials of Strength Training and Cond
 [[article]]
 slug = "exercises-strength"
 file = "kb/exercises-strength.md"
-en_pending = true
+file_en = "kb/en/exercises-strength.md"
 title = "Oefeningenbibliotheek: kracht"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij krachtoefeningen in een workout."
@@ -780,7 +780,7 @@ grade = "C"
 [[article]]
 slug = "exercises-core"
 file = "kb/exercises-core.md"
-en_pending = true
+file_en = "kb/en/exercises-core.md"
 title = "Oefeningenbibliotheek: romp en heupstabiliteit"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rom- en heupstabiliteitsoefeningen in een workout."
@@ -790,7 +790,7 @@ grade = "C"
 [[article]]
 slug = "exercises-mobility"
 file = "kb/exercises-mobility.md"
-en_pending = true
+file_en = "kb/en/exercises-mobility.md"
 title = "Oefeningenbibliotheek: mobiliteit"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rek- en mobiliteitsoefeningen in een workout."
@@ -800,7 +800,7 @@ grade = "C"
 [[article]]
 slug = "exercises-activation"
 file = "kb/exercises-activation.md"
-en_pending = true
+file_en = "kb/en/exercises-activation.md"
 title = "Oefeningenbibliotheek: activatie en dynamische warming-up"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij activatie en dynamische warming-up in een workout."
@@ -822,7 +822,7 @@ grade = "B"
 [[article]]
 slug = "injury-method"
 file = "kb/injury-method.md"
-en_pending = true
+file_en = "kb/en/injury-method.md"
 title = "Blessuremethode: welke sporten een lichaamsdeel belasten"
 topic = "injury-method"
 used_for = "Gebruikt door de veiligheidsregels bij een klacht (query/injury_method.py): welke sporten een lichaamsdeel belasten; en door de AI-coach als kennis bij nachtpijn, een beoordeling door een professional, sessies die het gebied ontzien en terugblikken."
@@ -873,7 +873,7 @@ text = "Zwemwaarden behandelen als mogelijk artefact als een herhaling ≥10 s/1
 [[article]]
 slug = "evidence-adult-onset-swimming"
 file = "kb/evidence-adult-onset-swimming.md"
-en_pending = true
+file_en = "kb/en/evidence-adult-onset-swimming.md"
 title = "Adult-onset swimmers in triathlon"
 topic = "adult-onset-swimming"
 used_for = "Reading material for the AI coach on swim technique for adults who learned to swim late; backs the swim parts of the methods."
@@ -948,7 +948,7 @@ url = "https://doi.org/10.1055/s-2004-821227"
 [[article]]
 slug = "evidence-alternative-swim-strokes"
 file = "kb/evidence-alternative-swim-strokes.md"
-en_pending = true
+file_en = "kb/en/evidence-alternative-swim-strokes.md"
 title = "Alternatieve zwemslagen voor langeafstandstriatlon"
 topic = "swim"
 used_for = "Leesstof voor de AI-coach bij zwemsessies met andere slagen dan borstcrawl; vult method-css en swim-technique-drills aan."
@@ -957,7 +957,7 @@ grade = "C"
 [[article]]
 slug = "evidence-brick-training"
 file = "kb/evidence-brick-training.md"
-en_pending = true
+file_en = "kb/en/evidence-brick-training.md"
 title = "Brick training"
 topic = "brick-training"
 used_for = "Reading material for the AI coach on bike-to-run (brick) sessions in triathlon plans."
@@ -1010,7 +1010,7 @@ url = "https://doi.org/10.1139/apnm-2016-0453"
 [[article]]
 slug = "evidence-concurrent-strength"
 file = "kb/evidence-concurrent-strength.md"
-en_pending = true
+file_en = "kb/en/evidence-concurrent-strength.md"
 title = "Concurrent strength training for endurance"
 topic = "concurrent-strength"
 used_for = "Reading material for the AI coach on combining strength and endurance training; the base for strength-load-method."
@@ -1099,7 +1099,7 @@ url = "https://doi.org/10.1136/bjsports-2013-092538"
 [[article]]
 slug = "evidence-heat"
 file = "kb/evidence-heat.md"
-en_pending = true
+file_en = "kb/en/evidence-heat.md"
 title = "Heat"
 topic = "heat"
 used_for = "Reading material for the AI coach on heat acclimation and training in warm weather."
@@ -1166,7 +1166,7 @@ url = "https://doi.org/10.1152/physrev.00038.2020"
 [[article]]
 slug = "evidence-hrv-guided-training"
 file = "kb/evidence-hrv-guided-training.md"
-en_pending = true
+file_en = "kb/en/evidence-hrv-guided-training.md"
 title = "HRV-guided training"
 topic = "hrv-guided-training"
 used_for = "Reading material for the AI coach on adjusting training to HRV, used when it weighs recovery data."
@@ -1261,7 +1261,7 @@ url = "https://doi.org/10.1136/bjsports-2016-096581"
 [[article]]
 slug = "evidence-intensity-distribution"
 file = "kb/evidence-intensity-distribution.md"
-en_pending = true
+file_en = "kb/en/evidence-intensity-distribution.md"
 title = "Training intensity distribution (polarised vs pyramidal)"
 topic = "intensity-distribution"
 used_for = "Reading material for the AI coach and the base for the plan methods on how much easy and hard training a plan should hold."
@@ -1352,7 +1352,7 @@ url = "https://doi.org/10.3390/ijerph181910299"
 [[article]]
 slug = "evidence-long-course-fuelling-pacing"
 file = "kb/evidence-long-course-fuelling-pacing.md"
-en_pending = true
+file_en = "kb/en/evidence-long-course-fuelling-pacing.md"
 title = "Long-course triathlon fuelling and pacing"
 topic = "long-course-fuelling-pacing"
 used_for = "Leesstof voor de AI-coach (English text) over eten, drinken en tempo bij lange triatlons; de onderbouwing van fuelling-method."
@@ -1478,7 +1478,7 @@ verified_at = "2026-11-06"
 [[article]]
 slug = "evidence-masters-athletes"
 file = "kb/evidence-masters-athletes.md"
-en_pending = true
+file_en = "kb/en/evidence-masters-athletes.md"
 title = "Masters athletes (40+): recovery and strength"
 topic = "masters-athletes"
 used_for = "Reading material for the AI coach on recovery and strength for athletes over 40."
@@ -1588,7 +1588,7 @@ url = "https://doi.org/10.1136/bjsports-2021-103994"
 [[article]]
 slug = "evidence-mobility"
 file = "kb/evidence-mobility.md"
-en_pending = true
+file_en = "kb/en/evidence-mobility.md"
 title = "Mobiliteit: wat het onderzoek laat zien"
 topic = "mobility"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van mobility-method."
@@ -1771,7 +1771,7 @@ url = "https://doi.org/10.3389/fphys.2021.677581"
 [[article]]
 slug = "evidence-stay-fit"
 file = "kb/evidence-stay-fit.md"
-en_pending = true
+file_en = "kb/en/evidence-stay-fit.md"
 title = "Fit blijven zonder wedstrijd: wat het onderzoek laat zien"
 topic = "stay-fit"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van method-stayfit voor atleten zonder doelwedstrijd."
@@ -2011,7 +2011,7 @@ url = "https://doi.org/10.1080/02640414.2011.585473"
 [[article]]
 slug = "evidence-sleep"
 file = "kb/evidence-sleep.md"
-en_pending = true
+file_en = "kb/en/evidence-sleep.md"
 title = "Sleep"
 topic = "sleep"
 used_for = "Reading material for the AI coach on sleep and recovery, used when it weighs sleep data."
@@ -2129,7 +2129,7 @@ url = "https://doi.org/10.1123/japa.2015-0021"
 [[article]]
 slug = "evidence-time-efficient-training"
 file = "kb/evidence-time-efficient-training.md"
-en_pending = true
+file_en = "kb/en/evidence-time-efficient-training.md"
 title = "Tijdzuinig trainen voor duursport: wat het onderzoek laat zien"
 topic = "time-efficient-training"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van time-crunched-method."
@@ -2283,7 +2283,7 @@ citation = "Allen H, Coggan AR, McGregor S. Training and Racing with a Power Met
 [[article]]
 slug = "evidence-ultra-recovery"
 file = "kb/evidence-ultra-recovery.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-recovery.md"
 title = "Recovery after ultras and marathons"
 topic = "ultra-recovery"
 used_for = "Reading material for the AI coach on recovery after ultras and marathons."
@@ -2342,7 +2342,7 @@ url = "https://doi.org/10.1371/journal.pone.0065596"
 [[article]]
 slug = "evidence-ultra-fuelling"
 file = "kb/evidence-ultra-fuelling.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-fuelling.md"
 title = "Voeding en drinken bij ultra's en lange sessies: wat het onderzoek laat zien"
 topic = "fuelling"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van fuelling-method voor ultra's en lange sessies."
@@ -2447,7 +2447,7 @@ url = "https://doi.org/10.1136/emermed-2016-206353"
 [[article]]
 slug = "evidence-ultra-trail"
 file = "kb/evidence-ultra-trail.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-trail.md"
 title = "Ultra- en traillopen: wat het onderzoek laat zien"
 topic = "ultra-running"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van ultra-method."
