@@ -318,7 +318,7 @@ function draw(view, data, results, stale, slots, applied = null) {
 // (#463). After an undo it says what is in use again.
 function appliedHtml(applied) {
   const undo = applied.id
-    ? ` <button class="btn small" type="button" data-undo-threshold="${esc(String(applied.id))}" data-sport="${esc(applied.sport)}" data-metric="${esc(applied.metric)}">${esc(t("Undo"))}</button>`
+    ? ` <button class="btn small" type="button" data-undo-threshold="${esc(String(applied.id))}" data-sport="${esc(applied.sport)}" data-metric="${esc(applied.metric)}"${applied.ignored ? " data-undo-ignored" : ""}>${esc(t("Undo"))}</button>`
     : "";
   return `<p class="notice success zones-applied" data-zones-applied tabindex="-1" role="status" aria-live="polite">${esc(applied.text)}${undo}</p>`;
 }
@@ -404,8 +404,10 @@ function platformCell(sport, m, platform) {
 }
 
 // A value the data itself shows, with one tap to use it (#463): the highest heart rate of the
-// last 12 months. It is marked as coming from your data, not typed; using it applies at once,
-// is logged in the history and can be undone from the line that confirms it.
+// last 12 months that was held for a while, not a one-sample spike (#695). It is marked as
+// coming from your data, not typed, and names the activity it came from, with a link. Using it
+// applies at once; Ignore hides that value from that activity. Both are logged in the history
+// and can be undone from the line that confirms them.
 function derivedHtml(sport) {
   const items = (sport.derived || []).map((d) => {
     const name = t(METRIC_NAMES[d.metric] || d.metric);
@@ -414,8 +416,11 @@ function derivedHtml(sport) {
     }
     return `<li><span class="zones-derived-text"><span class="zones-derived-mark" aria-hidden="true">✦</span><span class="visually-hidden">${esc(t("from your data"))}: </span>
       <strong>${esc(name)}: ${esc(valueText(d.metric, d.value))}</strong>
-      <span class="sub">${esc(t("from your data: the highest in the last 12 months, {date}", { date: userDate(d.date) }))}</span></span>
-      <button class="btn small" type="button" data-use-derived data-sport="${esc(sport.sport)}" data-metric="${esc(d.metric)}" data-value="${esc(String(d.value))}" data-activity="${esc(d.activity_id || "")}" aria-label="${esc(t("Use this: {metric} {value}", { metric: name, value: valueText(d.metric, d.value) }))}">${esc(t("Use this"))}</button></li>`;
+      <span class="sub">${esc(t("from your data: the highest you held in the last 12 months"))}</span>
+      <span class="sub zones-derived-source">${esc(t("{sport}, {date}:", { sport: sportLabel(sport.sport), date: userDate(d.date) }))}${activityLink(d.activity_id, d.name || undefined)}</span></span>
+      <span class="zones-derived-actions">
+      <button class="btn small" type="button" data-use-derived data-sport="${esc(sport.sport)}" data-metric="${esc(d.metric)}" data-value="${esc(String(d.value))}" data-activity="${esc(d.activity_id || "")}" aria-label="${esc(t("Use this: {metric} {value}", { metric: name, value: valueText(d.metric, d.value) }))}">${esc(t("Use this"))}</button>
+      ${d.activity_id ? `<button class="btn small" type="button" data-ignore-derived data-sport="${esc(sport.sport)}" data-metric="${esc(d.metric)}" data-value="${esc(String(d.value))}" data-activity="${esc(d.activity_id)}" aria-label="${esc(t("Ignore: {metric} {value}", { metric: name, value: valueText(d.metric, d.value) }))}">${esc(t("Ignore"))}</button>` : ""}</span></li>`;
   });
   return items.length ? `<ul class="zones-derived">${items.join("")}</ul>` : "";
 }
@@ -549,7 +554,7 @@ function sportLabel(sport) {
 }
 
 function statusName(status) {
-  return { current: t("in use"), proposed: t("suggested"), dismissed: t("ignored"), superseded: "" }[status] ?? "";
+  return { current: t("in use"), proposed: t("suggested"), dismissed: t("ignored"), ignored: t("ignored"), withdrawn: t("ignore taken back"), superseded: "" }[status] ?? "";
 }
 
 function rangeText(low, high, unit) {
@@ -711,6 +716,26 @@ function bind(view, data, stale, slots) {
       }
     });
   }
+  for (const button of view.querySelectorAll("[data-ignore-derived]")) {
+    button.addEventListener("click", async () => {
+      const { sport, metric } = button.dataset;
+      button.disabled = true;
+      try {
+        const reply = await post("thresholds/ignore", {
+          sport, activity_id: button.dataset.activity, value: Number(button.dataset.value),
+        });
+        const row = (reply.data.sports.find((x) => x.sport === sport)?.metrics.find((m) => m.metric === metric)?.history || [])
+          .find((h) => h.status === "ignored" && h.activity_id === button.dataset.activity);
+        redraw(reply, row && {
+          id: row.id, sport, metric, ignored: true,
+          text: t("Ignored: {metric} {value}. It is not offered again.", { metric: t(METRIC_NAMES[metric] || metric), value: valueText(metric, row.value) }),
+        });
+      } catch (error) {
+        button.disabled = false;
+        fail(error);
+      }
+    });
+  }
   for (const button of view.querySelectorAll("[data-undo-threshold]")) {
     button.addEventListener("click", async () => {
       const { sport, metric } = button.dataset;
@@ -719,6 +744,10 @@ function bind(view, data, stale, slots) {
         const reply = await post(`thresholds/${button.dataset.undoThreshold}/undo`);
         const row = planRow(reply, sport, metric);
         const name = t(METRIC_NAMES[metric] || metric);
+        if (button.hasAttribute("data-undo-ignored")) {
+          redraw(reply, { sport, metric, text: t("The suggestion for {metric} is back.", { metric: name }) });
+          return;
+        }
         redraw(reply, {
           sport, metric,
           text: row ? t("Back to {value} for {metric}.", { value: valueText(metric, row.value), metric: name }) : t("{metric} is no longer set.", { metric: name }),

@@ -770,7 +770,7 @@ def signal_key(rt, day: date) -> str | None:
     from vibesynergy.query import thresholds
 
     try:
-        found = thresholds.signals(rt.engine, day)
+        found = thresholds.signals(rt.engine, day, rt.parquet)
     except Exception:
         log.exception("reading the threshold signals failed")
         return None

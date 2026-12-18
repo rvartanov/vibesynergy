@@ -600,7 +600,7 @@ def _threshold_signals(rt, day, cache):
     from vibesynergy.query import thresholds
 
     return {
-        "signals": thresholds.signals(rt.engine, day),
+        "signals": thresholds.signals(rt.engine, day, rt.parquet),
         "current": thresholds.current_values(rt.engine),
     }
 
@@ -625,7 +625,7 @@ def _thresholds(rt, day, cache):
                 "date_set": since,
                 "age_days": age,
             }
-    return {"current": current, "signals": thresholds.signals(rt.engine, day)}
+    return {"current": current, "signals": thresholds.signals(rt.engine, day, rt.parquet)}
 
 
 KB_PER_MONTH = 5
