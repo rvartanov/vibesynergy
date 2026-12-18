@@ -460,6 +460,7 @@ def stored(
     numbers: dict[str, int] = {}
     without_hours: list[int] = []
     without_kind: list[int] = []
+    rules = plan_builder.method_kb(kb, season_plan) if season_plan is not None else kb
     for monday in mondays:
         sunday = monday + timedelta(days=6)
         row = rows.get(monday) or {"n": _week_n(week_rows, head["start"], monday)}
@@ -518,6 +519,13 @@ def stored(
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
         if not sports:
             without_hours.append(row["n"])
+        # The hours before a B or C race of the week cut them: what the share rules refer to.
+        cut = 1.0
+        for r in week["races"]:
+            share = season_method.number(rules, "races", r["priority"], "week_hours_share")
+            cut *= share if share else 1.0
+        if cut != 1.0:
+            week["planned_hours"] = round(week["hours"] / cut * 4) / 4
         numbers[week["start"]] = row["n"]
         weeks.append(week)
     notes = _current(_notes(engine, plan_id), weeks)
