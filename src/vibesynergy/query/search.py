@@ -162,11 +162,10 @@ def search(rt: Any, query: str) -> dict[str, Any]:
         }
     )
     try:
-        from datetime import date
-
+        from vibesynergy.core.timeutil import user_today
         from vibesynergy.query import workouts
 
-        gear = workouts.gear(engine, rt.raw, date.today())["gear"]
+        gear = workouts.gear(engine, rt.raw, user_today(rt.settings.timezone))["gear"]
     except Exception:
         gear = []
     needle = q.casefold()

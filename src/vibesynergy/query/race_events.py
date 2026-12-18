@@ -25,7 +25,7 @@ from typing import Any
 
 from sqlalchemy import Engine, insert, select, update
 
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.query import item_sports, race_series, races
 from vibesynergy.store.schema import (
     audit_log,
@@ -734,7 +734,7 @@ def listing(
     ``next`` is the first of them. Every event carries ``effect`` and its workout's state."""
     from vibesynergy.query import event_kinds, season_method
 
-    today = today or since or date.today()
+    today = today or since or user_today()
     with engine.connect() as conn:
         found = [
             dict(r)

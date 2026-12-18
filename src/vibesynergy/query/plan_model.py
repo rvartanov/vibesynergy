@@ -2006,9 +2006,29 @@ def mirror(
     return result
 
 
-def view(engine: Engine, start: date, end: date, plan_id: str | None = None) -> dict[str, Any]:
-    """Who leads, the version, and the sessions in the window with their step text."""
+def _hours_details(engine: Engine, data_dir: Any, plan_id: str) -> dict[str, dict[str, Any]]:
+    """Per week (Monday) the week's hours as separate fields (#679 P04), derived from the
+    stored plan and the knowledge base; empty when the plan cannot be read that way."""
+    from vibesynergy.query import plan_checks
+
+    try:
+        found = plan_checks.stored(engine, data_dir, plan_id=plan_id)
+    except (LookupError, ValueError):
+        return {}
+    return {w["start"]: w["hours_detail"] for w in found.season["weeks"] if "hours_detail" in w}
+
+
+def view(
+    engine: Engine,
+    start: date,
+    end: date,
+    plan_id: str | None = None,
+    data_dir: Any = None,
+) -> dict[str, Any]:
+    """Who leads, the version, and the sessions in the window with their step text.
+    ``data_dir``: given, each week also carries ``hours_detail`` (``plan_week_hours``)."""
     plan_id = plan_id or current_plan_id(engine) or ""
+    details = _hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
     with engine.connect() as conn:
         row = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         sessions = [
@@ -2051,6 +2071,8 @@ def view(engine: Engine, start: date, end: date, plan_id: str | None = None) -> 
                 "hours": w["hours_label"],
                 # Planned hours per sport, the season layer (#229).
                 "hours_by_sport": w["hours"],
+                # Target, feasible range, counted and non-counting minutes, reason (#679).
+                "hours_detail": details.get(w["monday"].isoformat()),
                 "note": w["note"],
                 "targets": [
                     {k: t[k] for k in ("sport", "time_s", "distance_m", "load")}

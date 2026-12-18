@@ -79,6 +79,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "Load weeks rise no faster than the KB's ramp rule ([recent] max_ramp)."),
         _inv("week.hours", ERROR, "week",
              "A week's sessions add up to its hours (above never; below only when named)."),
+        _inv("week.hours_fields", ERROR, "week",
+             "A week keeps target, feasible range, counted and non-counting minutes apart, "
+             "and says why when the counted minutes miss the target."),
         _inv("week.hours_cap", ERROR, "week",
              "No week has more hours than the athlete's maximum."),
         _inv("week.complete", ERROR, "week",
@@ -191,6 +194,9 @@ class Failure:
     case: str
     where: str
     seen: str
+    # How far off, as a share of the target the method gives (0.25: a quarter too much or
+    # too little); None for an invariant without a number (#678 P02).
+    deviation: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -199,6 +205,7 @@ class Failure:
             "case": self.case,
             "where": self.where,
             "seen": self.seen,
+            "deviation": self.deviation,
         }
 
 
@@ -209,12 +216,13 @@ def _fail(
     seen: str,
     named: bool = False,
     severity: str | None = None,
+    deviation: float | None = None,
 ) -> Failure:
     severity = severity or INVARIANTS[ident].severity
     if named and severity == ERROR:
         severity = WARNING
         seen = f"{seen} (named)"
-    return Failure(ident, severity, getattr(case, "id", str(case)), where, seen)
+    return Failure(ident, severity, getattr(case, "id", str(case)), where, seen, deviation)
 
 
 # --- the context: the KB the season was built with ----------------------------------------------
@@ -537,6 +545,7 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     b["start"],
                     f"{a['hours']} h to {b['hours']} h, KB ramp {ramp:.0%}",
+                    deviation=b["hours"] / a["hours"] - 1 - ramp,
                 )
             ]
     return []
@@ -546,9 +555,9 @@ def _counted(case: Any, s: dict[str, Any]) -> bool:
     """Whether a session counts toward the week's hours."""
     if s["sport"] in ("mobility", "core"):
         return False
-    if s.get("fixed"):
-        return any(m.get("counts_toward_hours") and m["name"] in s["name"] for m in case.fixed)
-    return True
+    from vibesynergy.query import plan_week_hours
+
+    return plan_week_hours.counts(s, case.fixed)
 
 
 def _hours(ctx, case, season, plan, kb) -> list[Failure]:
@@ -556,7 +565,15 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
     for w in season["weeks"]:
         if w["hours"] > case.hours[1] + ROUND_HOURS:
             out.append(
-                _fail("week.hours_cap", case, w["start"], f"{w['hours']} h > {case.hours[1]} h")
+                _fail(
+                    "week.hours_cap",
+                    case,
+                    w["start"],
+                    f"{w['hours']} h > {case.hours[1]} h",
+                    deviation=(w["hours"] - case.hours[1]) / case.hours[1]
+                    if case.hours[1]
+                    else None,
+                )
             )
         if w["races"] or w["kind"] == "race":
             continue  # the race is part of that week
@@ -570,6 +587,7 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     w["start"],
                     f"{planned} min planned for {target:.0f} min",
+                    deviation=(planned - target) / target if target else None,
                 )
             )
         elif planned < target - slack:
@@ -580,6 +598,54 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     w["start"],
                     f"{planned} min planned for {target:.0f} min",
+                    named,
+                    deviation=(planned - target) / target if target else None,
+                )
+            )
+    return out
+
+
+def _hours_fields(ctx, case, season, plan, kb) -> list[Failure]:
+    """The week's hours as separate fields (#679 P04): the recorded fields equal what the
+    sessions give, and a week whose counted minutes are off its target says why (the target
+    lies outside what its sessions can hold) or the plan names it."""
+    from vibesynergy.query import plan_week_hours
+
+    out = []
+    for w in season["weeks"]:
+        if w["races"] or w["kind"] == "race":
+            continue
+        got = plan_week_hours.for_week(w, kb, plan, case.distance, case.fixed)
+        recorded = w.get("hours_detail")
+        if recorded is not None and recorded != got:
+            out.append(
+                _fail(
+                    "week.hours_fields",
+                    case,
+                    w["start"],
+                    f"recorded {recorded} but the sessions give {got}",
+                )
+            )
+            continue
+        target, counted = got["target_min"], got["counted_min"]
+        if target is None:
+            continue
+        slack = ROUND_MIN * max(len(w["sessions"]), 1)
+        if counted > target + slack:
+            explained = got["reason"] == plan_week_hours.MINIMA_ABOVE_TARGET
+        elif counted < target - slack:
+            explained = got["reason"] == plan_week_hours.MAXIMA_BELOW_TARGET
+        else:
+            explained = True
+        if not explained:
+            named = _named(season, "limits", "incomplete", "setting", week=w["start"])
+            out.append(
+                _fail(
+                    "week.hours_fields",
+                    case,
+                    w["start"],
+                    f"{counted:.0f} min counted for {target:.0f} min, no reason: "
+                    f"can hold {got['feasible_min']:.0f} to {got['feasible_max']}",
                     named,
                 )
             )
@@ -1242,6 +1308,7 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     phase,
                     f"{top} {got:.0%} of {count}, method {want:.0%} ± {tolerance:.0%}",
+                    deviation=abs(got - want),
                 )
             )
     return out
@@ -1554,6 +1621,7 @@ SEASON_CHECKS = (
     _taper,
     _ramp,
     _hours,
+    _hours_fields,
     _complete,
     _limits,
     _long_reaches,

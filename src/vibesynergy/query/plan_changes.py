@@ -46,7 +46,7 @@ from typing import Any
 
 from sqlalchemy import Engine, delete, insert, select, update
 
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.store.schema import plan_draft
 
 SETTINGS = "settings"
@@ -771,7 +771,7 @@ def save_settings(
     checked = plan_builder.validate(settings, removals=True)
     stored = plan_builder.chosen_settings(data_dir)
     if engine is not None:
-        when = today or date.today()
+        when = today or user_today()
         plain = {k: v for k, v in checked.items() if v is not None}
         plan_builder.check_choices(
             engine,
