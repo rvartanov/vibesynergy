@@ -657,7 +657,7 @@ grade = "B"
 [[article]]
 slug = "workout-method"
 file = "workout-method.md"
-en_pending = true
+file_en = "kb/en/workout-method.md"
 title = "Trainingsmethode: waarden van de workoutbibliotheek"
 topic = "workout-method"
 used_for = "Gebruikt door de workoutbibliotheek en de planbouwer (query/workout_method.py): de waarden van de trainingen, zoals cadans, aanwijzingen en intensiteit, en de drillrotatie van de techniekzwemsessie."
