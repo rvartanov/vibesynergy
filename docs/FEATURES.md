@@ -287,6 +287,11 @@ Details: [SOURCES.md](SOURCES.md).
   advice. On its own, the AI coach can never make illness, a red-flag complaint, pain of 7
   or more, an injury that changes how you move, or a complaint getting worse milder than
   the rules.
+- **Pain 3 and 4 (#684)**: the diary's warning on a complaint starts above 3/10 (4 and up),
+  while the day's advice is more sensitive: from 3/10 hard work stays easy, from 7/10 the day
+  (or the loading sports) rests. At 3/10 the advice says that the pain already counts for
+  today, a step before the diary's warning. The numbers are defined once
+  (`query/injury_assessment.py`) and explained in the `injury-method` article.
 - **Pain per complaint and per sport** (#328): each open complaint is judged on its own.
   High pain that is short, comes and goes and only with some movements, while rest is
   quieter and nights are free of it, rests only the sports that load that spot (from the knowledge-base article

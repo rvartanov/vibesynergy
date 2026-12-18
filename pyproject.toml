@@ -77,6 +77,9 @@ packages = ["src/vibesynergy"]
 "docs/kb" = "vibesynergy/_docs/kb"
 "docs/coach-prompts" = "vibesynergy/_docs/coach-prompts"
 "docs/plan-methods" = "vibesynergy/_docs/plan-methods"
+# The dependency versions the release was tested with (an export of uv.lock, #677): `vibesynergy
+# update` installs the tool with them as constraints. tests/test_dependency_set.py keeps it equal.
+"docs/constraints.txt" = "vibesynergy/_docs/constraints.txt"
 
 [tool.ruff]
 line-length = 100
@@ -119,10 +122,17 @@ markers = [
 ]
 
 # Type checking: basedpyright with a baseline, so CI fails only on new errors.
-# query/ and mcp/ first; widen `include` as modules get clean. Refresh the baseline after
-# fixing old errors with `uv run basedpyright --writebaseline`.
+# query/ and mcp/ first, then single modules (the coach_runner provider boundaries). Widen
+# `include` one module at a time; a new module enters with its existing reports in the
+# baseline, never with new ones. Refresh the baseline after fixing old errors with
+# `uv run basedpyright --writebaseline` (CONTRIBUTING.md, "Checks before a pull request").
 [tool.basedpyright]
-include = ["src/vibesynergy/query", "src/vibesynergy/mcp"]
+include = [
+    "src/vibesynergy/query",
+    "src/vibesynergy/mcp",
+    "src/vibesynergy/coach_runner/catalog.py",
+    "src/vibesynergy/coach_runner/model.py",
+]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false

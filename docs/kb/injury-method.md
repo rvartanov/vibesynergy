@@ -17,6 +17,25 @@ de code daarvoor leest. Zonder dit artikel, zonder
 `[scoped] max_pain` of zonder een tabel voor het lichaamsdeel blijft het rust voor de hele
 dag, en het advies noemt de ontbrekende regel. Dit is geen diagnose.
 
+## Wat een pijnscore betekent: 3 en 4 zijn twee grenzen
+Dezelfde laatste pijnscore heeft op twee plekken een andere, bedoelde drempel. De waarden
+staan op één plek in de code (`injury_assessment`) en deze tekst, de hulpteksten en de tests
+lezen ze daar.
+
+| Pijn | Waarschuwing bij de klacht (dagboek) | Advies van de dag |
+|---|---|---|
+| onbekend | geen (onbekend is nooit "geen pijn") | niets uit de score |
+| 0–2 | geen | geen beperking uit de score |
+| 3 | geen | zwaar werk blijft rustig (vlag) |
+| 4–6 | ja, "boven 3" | zwaar werk blijft rustig (vlag) |
+| 7–10 | ja | rust, of alleen de belaste sporten rusten bij een kort, wisselend, bewegingsgebonden patroon |
+
+De waarschuwing in het dagboek meldt een klacht die opvalt (boven 3, drie dagen erger, geen
+score meer). De dagbeoordeling is bewust gevoeliger, omdat zij bepaalt wat vandaag verstandig
+is. Het advies legt dit uit: bij 3/10 staat er dat de pijn al meetelt voor vandaag, een stap
+eerder dan de waarschuwing. De dagmaximumscore en het bewegingspatroon blijven gelden zoals
+hierboven. Elke wijziging van deze grenzen is een bewuste keuze van de maintainer.
+
 ## Hoe de AI-coach dit weegt
 Alles hieronder is kennis die de AI-coach samen met de atleet en de context weegt. Het zijn
 geen regels die blokkeren: de code geeft signalen (het pijnpatroon, de soort nachtpijn, een

@@ -25,6 +25,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from collections.abc import Callable
@@ -647,6 +648,35 @@ def run(
                 f"uv tool install failed: {(install.stderr if install else '')[-500:]}"
             )
         note((install.stderr or install.stdout or "installed").strip().splitlines()[-1])
+        # Tested dependency set (#677 S01): the install above resolves freely, the release was
+        # tested with the versions in uv.lock. The new version carries that set; install it
+        # again with the set as constraints so the running versions are the tested ones.
+        pinned = _tested_set()
+        if pinned is None:
+            note("This version carries no tested dependency set; the dependencies are as resolved.")
+        else:
+            note("Installing the tested dependency versions")
+            with tempfile.TemporaryDirectory() as folder:
+                copy = Path(folder) / "constraints.txt"
+                copy.write_bytes(pinned.read_bytes())
+                pin = _run(
+                    [
+                        uv,
+                        "tool",
+                        "install",
+                        "--force",
+                        "-c",
+                        str(copy),
+                        f"git+{info['url']}@{target}",
+                    ],
+                    900,
+                )
+            if pin is None or pin.returncode != 0:
+                record["rolled_back"] = _reinstall(uv, info, note)
+                raise RuntimeError(
+                    f"installing the tested dependency versions failed: "
+                    f"{(pin.stderr if pin else '')[-500:]}"
+                )
         # The backup right before the migration, not before the (minutes long) upgrade: the
         # service keeps writing meanwhile, and every write after the backup is one a restore
         # would have to give up (#305).
@@ -699,6 +729,16 @@ def run(
     finally:
         _write(settings, record, lines)
     return record
+
+
+def _tested_set() -> Path | None:
+    """The dependency set the installed version was tested with (``constraints.txt``, the
+    export of ``uv.lock`` that the wheel carries), or None for a version that has none. Read
+    fresh: this process still runs the old code, the files are the new version's."""
+    found = sorted(
+        Path(sys.prefix).glob("lib/python*/site-packages/vibesynergy/_docs/constraints.txt")
+    )
+    return found[0] if found else None
 
 
 def check_rev(rev: str) -> str:

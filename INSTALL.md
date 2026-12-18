@@ -72,6 +72,9 @@ http://127.0.0.1:8447.
 
 - Settings: `~/.config/vibesynergy/config.toml`. Data: `~/.local/share/vibesynergy`.
 - Keep it running in the background (Linux, systemd): [deploy/README.md](deploy/README.md).
+- **Dependency versions**: the container and every `vibesynergy update` run the dependency versions the
+  release was tested with (`uv.lock`). The first `uv tool install` resolves them freely, so run
+  `vibesynergy update` once after it to pin them.
 - **Updating**: `vibesynergy update` (install the newest `main`, backup, database changes, restart;
   `vibesynergy update --rev <commit|tag>` installs that revision; it never pushes or releases), or
   **Update now** in Settings → System → About this version. While your AI coach is writing
