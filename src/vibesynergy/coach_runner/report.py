@@ -51,18 +51,20 @@ SUBJECTS = {
 SHORT_LIMIT = 240  # a push or a notice: one or two lines
 
 
-def language(settings) -> str:
-    """The language of a background run: the portal language (Settings → System), Dutch
-    for "auto" or no saved choice. One order with ``kb_language.athlete_language``; an
-    explicit coach language (the profile's) is applied on top by ``coach_profiles.block``."""
-    from vibesynergy.query import kb_language
+def language(settings, engine=None) -> str:
+    """The language of a background run, in the one order of ``kb_language.pick_language``:
+    the coach language of the policy (when ``engine`` is given), then the portal language
+    (Settings → System), then Dutch for "auto" or no saved choice."""
+    from vibesynergy.query import coach_profiles, kb_language
 
-    return kb_language.athlete_language(settings)
+    if engine is None:
+        return kb_language.athlete_language(settings)
+    return coach_profiles.coach_language(engine, settings)
 
 
-def subject(settings, job: str, day: date) -> str:
+def subject(settings, job: str, day: date, engine=None) -> str:
     """The subject of a report that is no daily advice: its task and the day of its run."""
-    lang = language(settings)
+    lang = language(settings, engine)
     tr = i18n.translator(lang)
     return tr(SUBJECTS[job], day=format_user_short_day(day, lang))
 
@@ -133,7 +135,7 @@ def test_line(rt, entry: dict[str, Any], tr) -> str:
 
 
 def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = "") -> str:
-    tr = i18n.translator(language(rt.settings))
+    tr = i18n.translator(language(rt.settings, rt.engine))
     text = (entry.get("text") or "").strip()
     if extra:
         text = f"{text}\n\n{extra}"
@@ -177,7 +179,7 @@ def html(
             "verdict": verdict,
         },
     }
-    tr = i18n.translator(language(rt.settings))
+    tr = i18n.translator(language(rt.settings, rt.engine))
     if job == "weekly":
         # The week review (#13-12): the sessions it lists are the coming week's, and the
         # week it looks back on gets the week view's bars (plan against done per sport).
@@ -288,11 +290,11 @@ def send(
             )
             log.info("coach report %s waits for the contact window", entry["id"])
             return []
-    tr = i18n.translator(language(rt.settings))
+    tr = i18n.translator(language(rt.settings, rt.engine))
     # A daily advice is named after the day it is for (#138), in its one view (#147);
     # another report after its run.
     view = advice_view(rt, entry, target, tr) if advice_job else None
-    title = view["heading"] if view else subject(rt.settings, job, day)
+    title = view["heading"] if view else subject(rt.settings, job, day, rt.engine)
     if advice_job and not by_mail:
         # A daily advice goes where Settings → Alerts sends the kind "advice": by default
         # a push and a notice in the portal, no mail (the maintainer, 18-11-2026).
