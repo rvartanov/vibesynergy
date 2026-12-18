@@ -25,7 +25,7 @@ PRODUCT_URL = "https://vibesynergy.nl"
 SLOGAN = "Your data, your health, your potential."  # English whatever the language
 # The frame of every published block: an opening line, the content, an empty line, then the
 # closing line (URL, then slogan). Fixed, not a setting.
-DEFAULT_OPENER = "<*Vibesynergy*>"
+DEFAULT_OPENER = "<*VibeSynergy*>"
 DEFAULT_CLOSER = f"<* {PRODUCT_URL} - {SLOGAN} *>"
 # Blocks published with an earlier frame (``[/*]`` ... ``[ url - slogan */]``, and the first
 # ``[VibeSynergy]`` ... ``[/VibeSynergy]``) still match and are replaced in place by the new

@@ -203,7 +203,7 @@ def test_ticking_publishes_and_unticking_removes_the_section(runtime, monkeypatc
     ).json()["data"]  # fmt: skip
     assert on["result"]["state"] == "verified"
     assert on["publish"]["state"] == "published" and on["publish"]["checked"] is True
-    assert fake.text.startswith("Strava words\n\n") and "<*Vibesynergy*>" in fake.text
+    assert fake.text.startswith("Strava words\n\n") and "<*VibeSynergy*>" in fake.text
     # Ticking again changes nothing.
     again = client.post("/api/activity-publish", json={"id": group, "publish": True},
                         headers=WRITE).json()["data"]  # fmt: skip
