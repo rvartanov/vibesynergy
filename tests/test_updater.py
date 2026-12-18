@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,19 @@ import pytest
 from vibesynergy import updater
 
 OLD, NEW = "a" * 40, "b" * 40
+
+
+REVISION = "0099"
+
+
+def _instance(**changes) -> dict:
+    """What the portal's /version says about a freshly started new instance."""
+    seen = {
+        "commit": NEW[:7],
+        "schema": REVISION,
+        "started_at": (updater.utc_now() + timedelta(seconds=30)).isoformat(),
+    }
+    return {**seen, **changes}
 
 
 def _tool(monkeypatch, tmp_path: Path, commit: str = OLD) -> None:
@@ -73,6 +88,8 @@ def test_an_update_run_backs_up_upgrades_migrates_and_restarts(
     monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
     monkeypatch.setattr(updater, "_new_commit", lambda: NEW)
     monkeypatch.setattr(updater.time, "sleep", lambda s: None)
+    monkeypatch.setattr(updater, "_head_revision", lambda db: REVISION)
+    monkeypatch.setattr(updater, "running_instance", lambda settings: _instance())
     calls = []
 
     def run(args, timeout=30):
@@ -85,6 +102,7 @@ def test_an_update_run_backs_up_upgrades_migrates_and_restarts(
     for _ in range(4):  # older backups: only the newest three stay
         record = updater.run(runtime.settings, restart=True, say=lambda text: None, rev=NEW)
     assert record["result"] == "ok" and record["migrated"] and record["commit"] == NEW
+    assert record["states"] == dict.fromkeys(updater.STATES, True)
     assert (
         ["tool", "install"] in calls
         and ["tool", "upgrade"] not in calls
@@ -307,7 +325,14 @@ def test_update_installs_the_given_revision_and_never_releases(
     seen = _fake_server(monkeypatch, tmp_path, runtime)
     said: list[str] = []
     record = updater.run(runtime.settings, restart=False, say=said.append, rev="v1.2.3")
-    assert record["result"] == "ok" and record["rev"] == "v1.2.3"
+    # Not restarted by the updater: installed and migrated, but not proven to run.
+    assert record["result"] == "partial" and record["rev"] == "v1.2.3"
+    assert record["states"] == {
+        "installed": True,
+        "migrated": True,
+        "started": False,
+        "verified": False,
+    }
     assert ["/bin/uv", "tool", "install", "--force", "git+https://github.com/o/r@v1.2.3"] in seen
     flat = [" ".join(args) for args in seen]
     assert not any("upgrade" in a and "tool" in a for a in flat)
@@ -318,7 +343,7 @@ def test_update_installs_the_given_revision_and_never_releases(
 def test_update_without_a_revision_installs_the_newest_main(runtime, monkeypatch, tmp_path) -> None:
     seen = _fake_server(monkeypatch, tmp_path, runtime)
     monkeypatch.setattr(updater, "latest", lambda url: NEW)
-    assert updater.run(runtime.settings, restart=False, say=lambda t: None)["result"] == "ok"
+    assert updater.run(runtime.settings, restart=False, say=lambda t: None)["migrated"]
     assert ["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{NEW}"] in seen
 
 
@@ -598,3 +623,200 @@ def test_a_guarded_restore_of_a_backup_without_tables_is_refused(tmp_path) -> No
     with pytest.raises(sqlite3.OperationalError):
         updater.restore_database(empty, live, lambda: ran.append(1))
     assert not ran and _rows(live) == ["kept"]
+
+
+def _restart_fixture(runtime, monkeypatch, tmp_path, *, restart_code=0, active=True):
+    _tool(monkeypatch, tmp_path)
+    _db(runtime.settings.db_path)
+    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
+    monkeypatch.setattr(updater, "_new_commit", lambda: NEW)
+    monkeypatch.setattr(updater, "_head_revision", lambda db: REVISION)
+    monkeypatch.setattr(updater.time, "sleep", lambda s: None)
+    monkeypatch.setattr(updater, "VERIFY_TRIES", 3)
+
+    def run(args, timeout=30):
+        if args[:3] == ["systemctl", "--user", "is-active"]:
+            return subprocess.CompletedProcess(args, 0, "active\n" if active else "inactive\n", "")
+        if args[:3] == ["systemctl", "--user", "restart"]:
+            return subprocess.CompletedProcess(args, restart_code, "", "refused")
+        return subprocess.CompletedProcess(args, 0, "ok\n", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+
+
+def _update(runtime) -> dict:
+    return updater.run(runtime.settings, restart=True, say=lambda t: None, rev=NEW)
+
+
+def _never_ok(record: dict, why: str) -> None:
+    assert record["result"] == "partial", record
+    assert why in record["problem"]
+    assert record["states"]["installed"] and record["states"]["migrated"]
+    assert not record["states"]["verified"]
+
+
+def test_a_refused_restart_while_the_old_instance_runs_is_not_success(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path, restart_code=1)
+    # the old instance still answers, with the old commit and a start before the restart
+    monkeypatch.setattr(
+        updater,
+        "running_instance",
+        lambda s: _instance(commit=OLD[:7], started_at="2020-01-01T00:00:00+00:00"),
+    )
+    record = _update(runtime)
+    _never_ok(record, "refused")
+    assert not record["states"]["started"]
+
+
+def test_a_slow_start_gives_up_after_a_bounded_number_of_tries(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path)
+    asked: list[int] = []
+    monkeypatch.setattr(updater, "running_instance", lambda s: asked.append(1))  # no answer
+    record = _update(runtime)
+    _never_ok(record, "does not answer")
+    assert len(asked) == 3 and record["states"]["started"]
+
+
+def test_a_slow_start_that_answers_in_time_is_verified(runtime, monkeypatch, tmp_path) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path)
+    answers = iter([None, None, _instance()])
+    monkeypatch.setattr(updater, "running_instance", lambda s: next(answers))
+    record = _update(runtime)
+    assert record["result"] == "ok" and record["states"]["verified"]
+
+
+@pytest.mark.parametrize(
+    ("seen", "why"),
+    [
+        ({"commit": OLD[:7]}, "another version"),
+        ({"schema": "0098"}, "another database revision"),
+        ({"started_at": "2020-01-01T00:00:00+00:00"}, "not restarted"),
+    ],
+)
+def test_the_wrong_commit_revision_or_an_old_start_is_not_success(
+    runtime, monkeypatch, tmp_path, seen, why
+) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path)
+    monkeypatch.setattr(updater, "running_instance", lambda s: _instance(**seen))
+    _never_ok(_update(runtime), why)
+
+
+def test_a_manual_start_is_not_success(runtime, monkeypatch, tmp_path) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path, active=False)
+    monkeypatch.setattr(updater, "running_instance", lambda s: _instance())
+    _never_ok(_update(runtime), "no running user service")
+
+
+def test_an_unknown_expected_commit_cannot_be_proven(runtime, monkeypatch, tmp_path) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path)
+    monkeypatch.setattr(updater, "_new_commit", lambda: None)
+    monkeypatch.setattr(updater, "running_instance", lambda s: _instance())
+    _never_ok(_update(runtime), "unknown")
+
+
+def test_deploy_json_carries_the_states(runtime, monkeypatch, tmp_path) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path, restart_code=1)
+    _update(runtime)
+    deploy = json.loads((runtime.settings.data_dir / "deploy.json").read_text())
+    assert deploy["result"] == "partial" and deploy["states"]["migrated"] is True
+    from vibesynergy.query import about
+
+    assert about.last_deploy(runtime.settings.data_dir)["states"] == deploy["states"]
+
+
+# --- atomic backups (D02) -------------------------------------------------------------------
+
+
+def _backups(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_a_backup_is_published_atomically_with_nothing_left_behind(tmp_path) -> None:
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    saved = updater.backup_database(live, tmp_path / "b")
+    assert _backups(tmp_path / "b") == [saved.name]  # no temporary file
+    assert updater.backups(tmp_path / "b") == [saved]
+
+
+def test_an_aborted_copy_leaves_no_candidate_and_the_last_good_copy_stays(
+    tmp_path, monkeypatch
+) -> None:
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    folder = tmp_path / "b"
+    good = updater.backup_database(live, folder)
+    real = sqlite3.Connection
+
+    class Full(sqlite3.OperationalError):
+        pass
+
+    def aborted(source, dest, *args, **kwargs):
+        raise Full("database or disk is full")
+
+    class Source(real):
+        def backup(self, target, *args, **kwargs):
+            with target:  # a partial file reaches the disk first
+                target.execute("create table half (x)")
+            aborted(self, target)
+
+    monkeypatch.setattr(updater.sqlite3, "connect", lambda *a, **k: Source(*a, **k))
+    with pytest.raises(sqlite3.OperationalError, match="full"):
+        updater.backup_database(live, folder)
+    monkeypatch.undo()
+    assert _backups(folder) == [good.name]
+    assert updater.backups(folder)[0] == good
+
+
+def test_a_failed_copy_never_rotates_out_a_good_one(tmp_path, monkeypatch) -> None:
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    folder = tmp_path / "b"
+    made = [updater.backup_database(live, folder) for _ in range(updater.KEEP_BACKUPS)]
+    monkeypatch.setattr(updater, "backup_is_usable", lambda *a, **k: False)  # the copy is bad
+    with pytest.raises(sqlite3.DatabaseError):
+        updater.backup_database(live, folder)
+    monkeypatch.undo()
+    assert sorted(p.name for p in made) == _backups(folder)
+
+
+def test_a_truncated_file_in_the_folder_is_never_selected_or_counted(tmp_path) -> None:
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    folder = tmp_path / "b"
+    good = updater.backup_database(live, folder)
+    broken = folder / "before-update-99990101-000000-000000.sqlite"  # newest by name
+    broken.write_bytes(good.read_bytes()[:100])
+    assert updater.backups(folder) == [good]
+    for _ in range(updater.KEEP_BACKUPS + 1):
+        updater.backup_database(live, folder)
+    assert broken.exists()  # not ours to delete; it is only never chosen
+    assert len(updater.backups(folder)) == updater.KEEP_BACKUPS
+
+
+def test_the_revision_of_the_copy_must_match_the_source(tmp_path, monkeypatch) -> None:
+    live = tmp_path / "live.sqlite"
+    with sqlite3.connect(live) as conn:
+        conn.execute("create table alembic_version (version_num text)")
+        conn.execute("insert into alembic_version values ('0007')")
+    saved = updater.backup_database(live, tmp_path / "b")
+    assert updater.backup_is_usable(saved, [("0007",)])
+    assert not updater.backup_is_usable(saved, [("0008",)])
+
+
+def test_stale_temporary_copies_are_cleaned_but_a_fresh_one_is_left(tmp_path) -> None:
+    live = tmp_path / "live.sqlite"
+    _db(live)
+    folder = tmp_path / "b"
+    folder.mkdir()
+    old, fresh = folder / ".x.1.tmp", folder / ".y.2.tmp"
+    old.write_bytes(b"x")
+    fresh.write_bytes(b"x")
+    long_ago = updater.time.time() - 7200
+    os.utime(old, (long_ago, long_ago))
+    updater.backup_database(live, folder)
+    assert not old.exists() and fresh.exists()

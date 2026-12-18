@@ -1517,6 +1517,31 @@ def db_backup(config: ConfigOpt = None) -> None:
     console.print(f"Database backed up to {saved}")
 
 
+@db_app.command("restore-drill")
+def db_restore_drill(config: ConfigOpt = None) -> None:
+    """Restore the newest usable backup into a scratch folder and check it. Prints how long
+    the restore took and how old the backup is, never any content; exit 1 when it fails."""
+    import tempfile
+
+    from vibesynergy import updater
+
+    rt = _runtime(config, require_schema=False)
+    folder = rt.settings.data_dir / "backups"
+    usable = [*updater.backups(folder, "backup"), *updater.backups(folder)]
+    if not usable:
+        console.print("[red]No usable backup found.[/] Make one with `vibesynergy db backup`.")
+        raise typer.Exit(1)
+    newest = max(usable, key=lambda path: path.stat().st_mtime)
+    with tempfile.TemporaryDirectory(prefix="vibesynergy-drill-") as scratch:
+        result = updater.restore_drill(newest, Path(scratch))
+    console.print(
+        f"Restore drill {'passed' if result['ok'] else '[red]failed[/]'}: "
+        f"restored in {result['restore_seconds']} s, backup is "
+        f"{result['backup_age_seconds'] // 60} min old, {len(result['rows'])} tables."
+    )
+    raise typer.Exit(0 if result["ok"] else 1)
+
+
 @db_app.command("revision")
 def db_revision(
     message: Annotated[str, typer.Option("--message", "-m")], config: ConfigOpt = None

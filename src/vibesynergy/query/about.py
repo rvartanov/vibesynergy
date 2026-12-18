@@ -124,7 +124,7 @@ def last_deploy(data_dir: Path) -> dict[str, Any] | None:
         return None
     if not isinstance(record, dict):
         return None
-    keep = ("at", "commit", "result", "migrated", "backup", "health")
+    keep = ("at", "commit", "result", "migrated", "backup", "health", "states", "problem")
     return {key: record.get(key) for key in keep if key in record}
 
 
