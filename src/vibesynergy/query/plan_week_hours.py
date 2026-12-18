@@ -1,0 +1,126 @@
+"""A plan week's hours as separate fields (#679 P04).
+
+A week's hours target and what its sessions can hold are different things, and so are the
+minutes that count toward the target and the minutes that do not (core, mobility and a fixed
+moment the athlete did not choose to count). Nothing here is stored: every field is derived
+from the week's target and its sessions, so the builder, the stored plan, the MCP tools, the
+revision diffs and the plan audit read the same numbers.
+
+``week_hours`` gives, in minutes:
+
+- ``target_min``: the week's hours target (None without one);
+- ``feasible_min`` / ``feasible_max``: the least and the most the week's counting sessions
+  can hold within the knowledge base's limits per session (``feasible_max`` None: a session
+  has no maximum, so the week has no upper bound);
+- ``counted_min``: the minutes of the sessions that count toward the target;
+- ``non_counting_min``: the minutes of the sessions that do not;
+- ``reason``: None while the target lies within the feasible range, else
+  ``minima_above_target`` (the sessions cannot be shorter than their minimum, together that
+  is more than the target) or ``maxima_below_target`` (they cannot be longer than their
+  maximum, together that is less than the target).
+
+The code only reports: the AI coach and the athlete decide what to do with a week whose
+target and feasible range differ.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+ROUND_MIN = 5
+# The shortest an endurance session without a KB minimum is built (as the builder does).
+SHARED_FLOOR = 20
+NON_COUNTING_SPORTS = ("mobility", "core")
+# Sessions that share what the week has left; every other session keeps its own length.
+SHARED_ROLES = ("easy", "recovery", "steady", "long")
+ENDURANCE = ("run", "ride", "swim")
+MINIMA_ABOVE_TARGET = "minima_above_target"
+MAXIMA_BELOW_TARGET = "maxima_below_target"
+REASONS = (MINIMA_ABOVE_TARGET, MAXIMA_BELOW_TARGET)
+KEYS = ("target_min", "feasible_min", "feasible_max", "counted_min", "non_counting_min", "reason")
+
+
+def moment_key(moment: dict[str, Any]) -> str:
+    """A fixed moment's stable key: its event's id when it comes from an event, else its kind,
+    weekday and name. A session made from it carries the key (``moment``), so it is linked
+    to its moment without comparing names."""
+    if moment.get("event_id") is not None:
+        return f"event:{moment['event_id']}"
+    return f"{moment.get('kind')}:{moment.get('day')}:{moment.get('name')}"
+
+
+def counts(session: dict[str, Any], moments: Any = ()) -> bool:
+    """Whether a session counts toward the week's hours. Core and mobility never do; a fixed
+    moment only when it was chosen to (the session's own ``counts``, else the moment its
+    key names, else the moment its name is part of, for a plan stored before the key)."""
+    if session["sport"] in NON_COUNTING_SPORTS:
+        return False
+    if not session.get("fixed"):
+        return True
+    if session.get("counts") is not None:
+        return bool(session["counts"])
+    found = next((m for m in moments if moment_key(m) == session.get("moment")), None)
+    if found is None:
+        found = next((m for m in moments if m["name"] in (session.get("name") or "")), None)
+    return bool(found and found.get("counts_toward_hours"))
+
+
+def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
+    """(least, most) minutes this session can have within the KB's limits."""
+    minutes = float(session["minutes"])
+    sport, role = session["sport"], session.get("role")
+    if session.get("fixed") or sport not in ENDURANCE or role not in SHARED_ROLES:
+        return minutes, minutes  # a fixed length: it neither shrinks nor grows
+    bound = limit(sport, role) if limit is not None else None
+    if bound is None:
+        top = getattr(limit, "top", None)
+        top = top(sport) if top is not None else None
+        bound = (None, top)
+    low, high = bound
+    least = min(float(low) if low is not None else float(SHARED_FLOOR), minutes)
+    most = None if high is None else max(float(high), minutes)
+    return least, most
+
+
+def week_hours(
+    target_hours: float | None, sessions: list[dict[str, Any]], limit: Any = None, moments: Any = ()
+) -> dict[str, Any]:
+    """The week's hours as separate fields (see the module text). ``sessions``: dicts with
+    ``sport``, ``minutes`` and, where known, ``role``, ``fixed``, ``counts`` and ``moment``.
+    ``limit``: ``plan_builder.WeekLimits`` of the week, or None (no KB limits)."""
+    counting = [s for s in sessions if counts(s, moments)]
+    spread = [_bounds(s, limit) for s in counting]
+    least = sum(b[0] for b in spread)
+    most = None if any(b[1] is None for b in spread) else sum(b[1] or 0 for b in spread)
+    counted = sum(s["minutes"] for s in counting)
+    other = sum(s["minutes"] for s in sessions) - counted
+    target = None if target_hours is None else round(float(target_hours) * 60, 1)
+    reason = None
+    if target is not None:
+        slack = ROUND_MIN * max(len(counting), 1)
+        if least > target + slack:
+            reason = MINIMA_ABOVE_TARGET
+        elif most is not None and most < target - slack:
+            reason = MAXIMA_BELOW_TARGET
+    return {
+        "target_min": target,
+        "feasible_min": round(least, 1),
+        "feasible_max": None if most is None else round(most, 1),
+        "counted_min": round(counted, 1),
+        "non_counting_min": round(other, 1),
+        "reason": reason,
+    }
+
+
+def for_week(week: dict[str, Any], kb: Any, plan: Any, distance: str | None, moments: Any = ()):
+    """``week_hours`` of a season week (the builder's shape, or a stored plan's): its target
+    is the week's ``hours``, its limits are the KB's for the week's keys."""
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan) if kb is not None else None
+    limit = (
+        plan_builder.WeekLimits(table, plan_builder.week_keys(week, plan), distance)
+        if table is not None
+        else None
+    )
+    return week_hours(week.get("hours"), week["sessions"], limit, moments)
