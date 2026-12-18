@@ -573,6 +573,18 @@ def session(engine: Engine, token: str | None, *, touch: bool = True) -> Session
     return Session(row["id"], row["account_id"], bool(row["mfa_ok"]))
 
 
+def session_revoked(engine: Engine, token: str | None) -> bool:
+    """A cookie whose session is gone: logged out or revoked (an expired session keeps its
+    row, so it is not "revoked": the same athlete signing in again keeps their drafts)."""
+    if not token:
+        return False
+    with engine.connect() as conn:
+        return (
+            conn.execute(select(auth_session.c.id).where(auth_session.c.id == _hash(token))).first()
+            is None
+        )
+
+
 def complete_mfa(engine: Engine, token: str, *, client: str = "", agent: str = "") -> str:
     """The second factor passed: the waiting session is replaced by a full one."""
     current = session(engine, token, touch=False)

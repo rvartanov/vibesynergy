@@ -39,7 +39,7 @@ def _tick(page) -> None:
 
 
 def _kept(page, key: str):
-    return page.evaluate("k => sessionStorage.getItem('vibesynergy-unsaved:' + k)", key)
+    return page.evaluate("k => sessionStorage.getItem('vs:draft:local:' + k)", key)
 
 
 def test_unsaved_input_survives_refresh_and_reload(runtime):

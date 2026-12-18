@@ -1,6 +1,7 @@
 // Calls to the portal's JSON API. Every response is {data, meta}; errors carry {error}.
 
 import { language } from "./i18n.js";
+import { clearSessionBound, setAthlete } from "./session_state.js";
 
 export class ApiError extends Error {
   constructor(message, code, values) {
@@ -57,6 +58,9 @@ async function parse(response) {
   } catch {
     // not JSON: fall through to the status message
   }
+  // The server says when this session was revoked (logged out elsewhere): its drafts go too.
+  // A session that only expired keeps them for the same athlete's next sign-in.
+  if (response.status === 401 && body?.code === "session_revoked") clearSessionBound();
   if (!response.ok) {
     const message = body?.error || (typeof body?.detail === "string" ? body.detail : null);
     throw new ApiError(message || `${response.status} ${response.statusText}`, body?.code, body?.values);
@@ -174,7 +178,12 @@ export function prefs() {
 export function meta() {
   if (!metaPromise || Date.now() - metaAt > metaMaxAgeMs) {
     metaAt = Date.now();
-    metaPromise = get("meta").catch((error) => {
+    metaPromise = get("meta")
+      .then((reply) => {
+        setAthlete(reply?.data?.athlete);
+        return reply;
+      })
+      .catch((error) => {
       metaPromise = null;
       throw error;
     });

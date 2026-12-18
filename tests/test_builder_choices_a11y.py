@@ -32,7 +32,7 @@ try {
 SAT = "[data-fn-field='days'] [data-chip-value='5']"
 TESTS = "[data-plan-detail='tests'] [name='tests']"
 TEXT = "[data-fn-text]"
-KEY = "vibesynergy-unsaved:plan-form"
+KEY = "vs:draft:local:plan-form"
 
 
 def test_the_main_race_sets_the_sport_and_no_race_asks_for_sports(runtime):

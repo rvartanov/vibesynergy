@@ -92,6 +92,8 @@ def register(kit: PortalKit) -> None:
         status = views.sync_status(engine)
         link = request.scope.get("vibesynergy_share")
         loc = localisation.for_settings(settings)
+        signed_in = request.scope.get("state", {}).get("auth_session")
+        athlete_key = None if link else (str(signed_in.account_id) if signed_in else "local")
         return envelope(
             {
                 "version": __version__,
@@ -105,6 +107,8 @@ def register(kit: PortalKit) -> None:
                 "tiles": tile_url(settings),
                 "coach_chat": not link and chat.configured(runner_settings.load(rt)),
                 "share": link.public() if link else None,
+                # Whose browser drafts these are (#677): an opaque id, never shown.
+                "athlete": athlete_key,
             }
         )
 

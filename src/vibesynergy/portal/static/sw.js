@@ -6,6 +6,7 @@
 const CACHE = "vibesynergy-offline-v1";
 const OFFLINE = "/static/offline.html";
 // Where a tapped notification's page waits for a page that is not listening yet (#262).
+// session_state.js (PENDING_CACHE) deletes this cache on logout and when a session is revoked (#677).
 const PENDING = "vibesynergy-pending-open";
 const PENDING_URL = "/__pending-open";
 

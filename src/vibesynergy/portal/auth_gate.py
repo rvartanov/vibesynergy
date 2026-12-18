@@ -58,7 +58,10 @@ class AuthGate:
             await self.app(scope, receive, send)
             return
         if path.startswith("/api/"):
-            response = JSONResponse({"error": "Log in first."}, status_code=401)
+            body: dict[str, Any] = {"error": "Log in first."}
+            if auth.session_revoked(self.rt.engine, cookie_value(scope)):
+                body["code"] = "session_revoked"  # the browser then drops this session's drafts
+            response = JSONResponse(body, status_code=401)
         else:
             response = RedirectResponse(f"/login?next={quote(path, safe='/')}", status_code=303)
         await response(scope, receive, send)

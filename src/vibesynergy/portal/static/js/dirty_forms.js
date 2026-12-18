@@ -10,6 +10,7 @@
 // cancel.
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
+import { draftKey } from "./session_state.js";
 
 const dirty = new Set();
 
@@ -65,12 +66,10 @@ export function watchEdits(root) {
   root.addEventListener("change", note, true);
 }
 
-const PREFIX = "vibesynergy-unsaved:";
-
-/** Keep unsaved input for `key` in this tab (survives a reload, not closing the tab). */
+/** Keep unsaved input for `key` in this tab, under the signed-in athlete (survives a reload, not closing the tab; gone on logout). */
 export function keepUnsaved(key, value, storage = globalThis.sessionStorage) {
   try {
-    storage.setItem(PREFIX + key, JSON.stringify({ at: Date.now(), value }));
+    storage.setItem(draftKey(key), JSON.stringify({ at: Date.now(), value }));
   } catch {
     // private mode or full: the page still works, only without restore
   }
@@ -78,7 +77,7 @@ export function keepUnsaved(key, value, storage = globalThis.sessionStorage) {
 
 export function storedUnsaved(key, storage = globalThis.sessionStorage) {
   try {
-    const raw = storage.getItem(PREFIX + key);
+    const raw = storage.getItem(draftKey(key));
     return raw ? JSON.parse(raw).value ?? null : null;
   } catch {
     return null;
@@ -87,7 +86,7 @@ export function storedUnsaved(key, storage = globalThis.sessionStorage) {
 
 export function dropUnsaved(key, storage = globalThis.sessionStorage) {
   try {
-    storage.removeItem(PREFIX + key);
+    storage.removeItem(draftKey(key));
   } catch {
     // nothing kept
   }

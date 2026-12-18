@@ -215,7 +215,7 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         assert run_axe(page) == []
         block.locator("[data-fn-text]").fill(WISH)
         # What he chose and typed is kept for after a reload (#340) until the plan is made.
-        kept = "sessionStorage.getItem('vibesynergy-unsaved:plan-form')"
+        kept = "sessionStorage.getItem('vs:draft:local:plan-form')"
         assert WISH in page.evaluate(f"JSON.parse({kept}).value.answers.request")
         send.click()
         assert page.evaluate(kept) is None
