@@ -60,6 +60,7 @@ max_weeks = 18
 [season.rhythm]
 options = ["2:1", "none"]                # samenvattingen: om de week een lichte terugstap (interpretatie)
 default = "none"
+# Recovery week = recovery_share × the planned hours of the load week right before it (base, build or peak).
 recovery_share = 0.9
 recovery_in = ["speed", "strength"]
 
