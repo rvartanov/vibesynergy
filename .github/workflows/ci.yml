@@ -68,14 +68,15 @@ jobs:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      UV_TOOL_DIR: ${{ runner.temp }}/tools
-      UV_TOOL_BIN_DIR: ${{ runner.temp }}/bin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+      # (the runner context is not available in a job-level env)
+      - run: |
+          echo "UV_TOOL_DIR=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          echo "UV_TOOL_BIN_DIR=$RUNNER_TEMP/bin" >> "$GITHUB_ENV"
       - run: uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
       - run: uv tool install --python 3.12 "$RUNNER_TEMP"/wheel/*.whl
       - run: |
