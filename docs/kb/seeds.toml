@@ -568,7 +568,7 @@ grade = "C"
 [[article]]
 slug = "season-method"
 file = "kb/season-method.md"
-en_pending = true
+file_en = "kb/en/season-method.md"
 title = "Seizoensmethode: regels van de seizoenslaag"
 topic = "season-method"
 used_for = "Gebruikt door de seizoenslaag, de planbouwer en de plancontrole (query/season_method.py, query/plan_gate.py): bepaalt onder meer hoeveel uur per sport een week mag hebben en wanneer een schema moet worden herzien."
@@ -770,7 +770,7 @@ citation = "Haff GG, Triplett NT (eds). Essentials of Strength Training and Cond
 [[article]]
 slug = "exercises-strength"
 file = "kb/exercises-strength.md"
-en_pending = true
+file_en = "kb/en/exercises-strength.md"
 title = "Oefeningenbibliotheek: kracht"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij krachtoefeningen in een workout."
@@ -780,7 +780,7 @@ grade = "C"
 [[article]]
 slug = "exercises-core"
 file = "kb/exercises-core.md"
-en_pending = true
+file_en = "kb/en/exercises-core.md"
 title = "Oefeningenbibliotheek: romp en heupstabiliteit"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rom- en heupstabiliteitsoefeningen in een workout."
@@ -790,7 +790,7 @@ grade = "C"
 [[article]]
 slug = "exercises-mobility"
 file = "kb/exercises-mobility.md"
-en_pending = true
+file_en = "kb/en/exercises-mobility.md"
 title = "Oefeningenbibliotheek: mobiliteit"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rek- en mobiliteitsoefeningen in een workout."
@@ -800,7 +800,7 @@ grade = "C"
 [[article]]
 slug = "exercises-activation"
 file = "kb/exercises-activation.md"
-en_pending = true
+file_en = "kb/en/exercises-activation.md"
 title = "Oefeningenbibliotheek: activatie en dynamische warming-up"
 topic = "exercises"
 used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij activatie en dynamische warming-up in een workout."
