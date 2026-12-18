@@ -17,6 +17,7 @@ COPY docs/workout-method.md ./docs/workout-method.md
 COPY docs/kb ./docs/kb
 COPY docs/coach-prompts ./docs/coach-prompts
 COPY docs/plan-methods ./docs/plan-methods
+COPY docs/constraints.txt ./docs/constraints.txt
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.13-slim

@@ -12,6 +12,12 @@ uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_
 uv run pytest -n 4
 ```
 
+A change to `uv.lock` also refreshes `docs/constraints.txt`, the pinned runtime set the wheel
+carries and `vibesynergy update` installs with (`uv export --frozen --no-dev --no-emit-project
+--no-hashes --no-header --no-annotate > docs/constraints.txt`); `tests/test_dependency_set.py`
+fails when it is stale, and CI compares an install of the built wheel and the container image
+with it (`tools/lock_parity.py`).
+
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
 steps of `.github/workflows/ci.yml`, one command per step:
