@@ -49,7 +49,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
 from vibesynergy.core import localisation
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import exercise_library
 
@@ -914,7 +914,7 @@ def baselines(engine: Engine, lang: str = "en", on: date | None = None) -> dict[
     the athlete (an estimate, or nothing yet). Rows that wait come first."""
     method = load(engine)
     library = exercise_library.load(engine)
-    day = on or date.today()
+    day = on or user_today()
     known = history(engine, day + timedelta(days=1), library, method)
     wanted = scope(engine, method, library, known, day)
     rows = [_row(method, library, known, key, reps, lang) for key, reps in wanted.items()]

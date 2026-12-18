@@ -96,14 +96,11 @@ def since(rt) -> datetime | None:
 
 
 def language(rt) -> str:
-    """The text's language: [publication] language, else the portal language, else Dutch."""
-    chosen = _settings(rt).get("language")
-    if chosen in ("en", "nl"):
-        return chosen
-    from vibesynergy.portal import prefs
+    """The text's language: [publication] language, else the portal language, else Dutch
+    (``kb_language.resolve_language``)."""
+    from vibesynergy.query import kb_language
 
-    portal = prefs.load(rt.settings.data_dir).get("language")
-    return portal if portal in ("en", "nl") else "nl"
+    return kb_language.resolve_language(rt.settings, _settings(rt).get("language"))
 
 
 def _store(rt) -> SecretStore:

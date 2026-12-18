@@ -43,12 +43,13 @@ texts keep syncing.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 
 from vibesynergy.core.secrets import SecretStore
+from vibesynergy.core.timeutil import user_today
 from vibesynergy.query import gear_map, text_sync, workout_gear
 from vibesynergy.store.schema import activity, activity_link
 
@@ -236,7 +237,9 @@ def sync(
     vs_refs = workout_gear.refs_of(state)
     base = mine.get("base")
     stored = _stored(rt, found, managed)
-    items = {i["ref"]: i for i in gear_map.catalog(engine, rt.raw, date.today())}
+    items = {
+        i["ref"]: i for i in gear_map.catalog(engine, rt.raw, user_today(rt.settings.timezone))
+    }
     family = workout_gear._family(workout_gear._rows(engine).get(group, {}).get("sport"))
     result: dict[str, Any] = {}
 
