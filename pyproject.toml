@@ -119,10 +119,17 @@ markers = [
 ]
 
 # Type checking: basedpyright with a baseline, so CI fails only on new errors.
-# query/ and mcp/ first; widen `include` as modules get clean. Refresh the baseline after
-# fixing old errors with `uv run basedpyright --writebaseline`.
+# query/ and mcp/ first, then single modules (the coach_runner provider boundaries). Widen
+# `include` one module at a time; a new module enters with its existing reports in the
+# baseline, never with new ones. Refresh the baseline after fixing old errors with
+# `uv run basedpyright --writebaseline` (CONTRIBUTING.md, "Checks before a pull request").
 [tool.basedpyright]
-include = ["src/vibesynergy/query", "src/vibesynergy/mcp"]
+include = [
+    "src/vibesynergy/query",
+    "src/vibesynergy/mcp",
+    "src/vibesynergy/coach_runner/catalog.py",
+    "src/vibesynergy/coach_runner/model.py",
+]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false
