@@ -29,6 +29,8 @@ on:
       - "docs/kb/**"
       - "docs/coach-prompts/**"
       - "docs/plan-methods/**"
+      - "docs/constraints.txt"
+      - "tools/lock_parity.py"
       - "tools/runtime_content.py"
       - ".github/workflows/container.yml"
 
