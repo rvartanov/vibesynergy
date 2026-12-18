@@ -22,7 +22,7 @@ from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.i18n import ENGLISH, Translator
-from vibesynergy.query import injury_method, request_memo
+from vibesynergy.query import injury_assessment, injury_method, request_memo
 from vibesynergy.store.schema import (
     activity,
     activity_link,
@@ -123,7 +123,7 @@ PATTERN_FIELDS = (
 MAX_PROVOKING = 10
 
 # Warning rules (see injury_flags).
-PAIN_FLAG_ABOVE = 3
+PAIN_FLAG_ABOVE = injury_assessment.JOURNAL_WARNING_ABOVE  # the register: injury_assessment
 WORSENING_DAYS = 3
 STALE_DAYS = 7
 RECURRENCE_DAYS = 365

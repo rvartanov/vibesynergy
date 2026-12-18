@@ -60,6 +60,7 @@ max_weeks = 18                           # langer: eerst een basis van een ander
 [season.rhythm]
 options = ["3:1", "none"]                # plannen hebben terugstapweken (interpretatie: elke 3–4 weken)
 default = "3:1"
+# Recovery week = recovery_share × the planned hours of the load week right before it (base, build or peak).
 recovery_share = 0.8
 recovery_in = ["endurance", "lt_endurance", "race_prep"]
 
