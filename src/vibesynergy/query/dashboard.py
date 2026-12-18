@@ -766,6 +766,14 @@ def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
     }
 
 
+def coach_load(engine: Engine, today: date, rt) -> dict[str, Any]:
+    """The dashboard's load numbers for the daily coach's inputs (#684): ACWR, form and the
+    knowledge base's form bands, from the one function the dashboard itself uses, so the
+    safety floor reads the same load in the advice as on the dashboard."""
+    block = _load(engine, today, rt)
+    return {key: block.get(key) for key in ("acwr", "tsb", "form", "form_bands")}
+
+
 def _week_load_by_sport(engine: Engine, today: date, rt) -> list[dict[str, Any]]:
     """This week's own load per sport family, highest first (the Form tile's details)."""
     monday = today - timedelta(days=today.weekday())
