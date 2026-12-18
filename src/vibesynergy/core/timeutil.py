@@ -17,6 +17,21 @@ def today_in(timezone: str) -> date:
     return datetime.now(ZoneInfo(timezone)).date()
 
 
+def user_today(timezone: str | None = None, *, now: datetime | None = None) -> date:
+    """The user's calendar day (#686 U04). ``timezone`` is the user's zone; without it the
+    active install's zone (``localisation.activate``), else UTC. Never the server's own
+    clock zone: a UTC host just after local midnight is still on the other date. ``now`` is
+    an instant (tests freeze it); it is read as UTC when naive."""
+    if timezone is None:
+        from vibesynergy.core import localisation
+
+        timezone = localisation.active_timezone()
+    moment = now or utc_now()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(ZoneInfo(timezone or "UTC")).date()
+
+
 def local_now(timezone: str) -> datetime:
     """The wall clock in the user's zone, without tzinfo: compares with local ``HH:MM``."""
     return datetime.now(ZoneInfo(timezone)).replace(tzinfo=None)
