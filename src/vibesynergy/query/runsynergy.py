@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.sources.runsynergy import MESSAGE_DAYS
 from vibesynergy.store.schema import planned_item, runsynergy_item, source_setting
 
@@ -152,7 +152,7 @@ def messages(
 ) -> list[dict[str, Any]]:
     """Group messages and his talks with the group coach, newest first. Private. A message
     is kept for :data:`MESSAGE_DAYS` days from its own date, also when no sync replaced it."""
-    oldest = (today or date.today()) - timedelta(days=MESSAGE_DAYS)
+    oldest = (today or user_today()) - timedelta(days=MESSAGE_DAYS)
     out = []
     for r in _items(engine, "message", max(start, oldest), end):
         extra = r["extra"] or {}

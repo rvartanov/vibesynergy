@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy import i18n
+from vibesynergy.core.timeutil import user_today
 
 LIKELY = "likely a problem"
 WORTH = "worth a look"
@@ -426,7 +427,7 @@ def stored(
         by_monday.setdefault(monday, []).append(row)
     rows = {r["monday"]: r for r in week_rows}
     mondays = sorted(set(rows) | set(by_monday))
-    start = min(mondays) if mondays else head["start"] or date.today()
+    start = min(mondays) if mondays else head["start"] or user_today()
     last = max(mondays) + timedelta(days=6) if mondays else head["end"] or start
     kb = ctx.kb
     races, goal_day = _season_races(engine, chosen, start, max(last, head["end"] or last), kb)

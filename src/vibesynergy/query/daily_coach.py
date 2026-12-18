@@ -287,7 +287,7 @@ def guard_text(rt, text: str, safety_state: dict, *, kind: str = "morning") -> s
         if measured_only(rules):
             return tr(RECOVERY_FLAG[kind])
         return tr(FLAG[kind])
-    language = "nl" if _language(rt) == "nl" else "en"
+    language = _language(rt)
     key = f"evening_{level}" if kind == "evening" else level
     return SAFE_ADVICE[language][key]
 
@@ -336,10 +336,12 @@ def current_safety(rt, day: date, *, conn=None, cache=None) -> dict:
         return _capture(rt, conn, day, "morning", safety_only=True)["inputs"]["safety"]
 
 
-def _language(rt) -> str | None:
-    from vibesynergy.portal import prefs
+def _language(rt) -> str:
+    """The language of a fixed safety text: the coach's, in the one order of
+    ``kb_language.pick_language`` (coach language, portal language, Dutch)."""
+    from vibesynergy.query import coach_profiles
 
-    return prefs.load(rt.settings.data_dir).get("language")
+    return coach_profiles.coach_language(rt.engine, rt.settings)
 
 
 def _day_activities(rt, conn, day: date) -> list[dict]:
