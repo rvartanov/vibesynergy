@@ -165,9 +165,11 @@ class Case:
             "weeks": self.weeks,
             "hours": list(self.hours),
         }
-        for name, level in self.levels:
-            if level != DEFAULTS.get(name):
-                out[name] = level
+        # The option labels ("weeks": "year", "hours": "low") stay apart from the concrete
+        # numbers above, which they would overwrite (#678 P02).
+        options = {n: level for n, level in self.levels if level != DEFAULTS.get(n)}
+        if options:
+            out["options"] = options
         if self.expect:
             out["outside_method"] = list(self.expect)
         return out
@@ -875,39 +877,112 @@ def kb_findings(rt: Any) -> list[Any]:
 
 # --- the report -------------------------------------------------------------------------------
 
+ERROR = "error"
+WARNING = "warning"
+
+
+def _day(where: Any) -> date | None:
+    """The date a failure points at (``where`` is a date for week and session failures, a
+    phase or a sport otherwise)."""
+    try:
+        return date.fromisoformat(str(where)[:10])
+    except ValueError:
+        return None
+
+
+def _case_rows(outcome: Outcome) -> dict[str, dict[str, Any]]:
+    """Per invariant of one case: its highest severity, the first date it shows, the largest
+    deviation, the number of affected weeks and how often it was seen (#678 P02)."""
+    rows: dict[str, dict[str, Any]] = {}
+    days: dict[str, set[date]] = {}
+    for f in outcome.failures:
+        row = rows.setdefault(
+            f.invariant,
+            {"severity": f.severity, "first_date": None, "deviation": None, "weeks": 0, "seen": 0},
+        )
+        if f.severity == ERROR:
+            row["severity"] = ERROR
+        row["seen"] += 1
+        day = _day(f.where)
+        if day is not None:
+            days.setdefault(f.invariant, set()).add(day - timedelta(days=day.weekday()))
+            if row["first_date"] is None or day.isoformat() < row["first_date"]:
+                row["first_date"] = day.isoformat()
+        deviation = getattr(f, "deviation", None)
+        if deviation is not None and (
+            row["deviation"] is None or abs(deviation) > row["deviation"]
+        ):
+            row["deviation"] = round(abs(deviation), 4)
+    for invariant, weeks in days.items():
+        rows[invariant]["weeks"] = len(weeks)
+    return rows
+
 
 def summary(outcomes: list[Outcome], kb: list[Any] | None = None) -> dict[str, Any]:
-    """Per method: cases, pass, warn and fail; per invariant its failures with the smallest
-    reproducing case; and the KB's own findings."""
+    """Per method: cases, pass, warn and fail; per invariant its cases (``by_case``: the
+    highest severity, first date, largest deviation and affected weeks of each), the cases
+    that fail as an error and as a warning, and the smallest reproducing case of each
+    severity, apart (a warning is never shown as the example of an error); and the KB's own
+    findings."""
     from vibesynergy.query import plan_invariants
 
     methods: dict[str, dict[str, Any]] = {}
     for o in outcomes:
         m = methods.setdefault(
-            o.case.method, {"cases": 0, "pass": 0, "warn": 0, "fail": 0, "invariants": {}}
+            o.case.method,
+            {"cases": 0, "pass": 0, "warn": 0, "fail": 0, "case_ids": [], "invariants": {}},
         )
         m["cases"] += 1
         m[o.status] += 1
-        for f in o.failures:
+        m["case_ids"].append(o.case.id)
+        for invariant, row in _case_rows(o).items():
             entry = m["invariants"].setdefault(
-                f.invariant, {"severity": f.severity, "cases": 0, "seen": 0, "smallest": None}
+                invariant,
+                {
+                    "severity": WARNING,
+                    "cases": 0,
+                    "errors": 0,
+                    "warnings": 0,
+                    "seen": 0,
+                    "first_date": None,
+                    "max_deviation": None,
+                    "weeks": 0,
+                    "examples": {ERROR: None, WARNING: None},
+                    "by_case": {},
+                },
             )
-            if f.severity == "error":
-                entry["severity"] = "error"
-            entry["seen"] += 1
-            if f is next(x for x in o.failures if x.invariant == f.invariant):
-                entry["cases"] += 1
-            smallest = entry["smallest"]
-            if smallest is None or o.case.size < smallest["size"]:
-                entry["smallest"] = {
-                    "case": o.case.id,
-                    "size": o.case.size,
-                    "input": o.case.described(),
-                    "seen": f.seen,
-                    "where": f.where,
-                }
+            entry["cases"] += 1
+            entry["seen"] += row["seen"]
+            entry["weeks"] += row["weeks"]
+            entry["by_case"][o.case.id] = {
+                k: row[k] for k in ("severity", "first_date", "deviation", "weeks")
+            }
+            if row["severity"] == ERROR:
+                entry["severity"] = ERROR
+                entry["errors"] += 1
+            else:
+                entry["warnings"] += 1
+            if row["first_date"] and (
+                entry["first_date"] is None or row["first_date"] < entry["first_date"]
+            ):
+                entry["first_date"] = row["first_date"]
+            if row["deviation"] is not None and (
+                entry["max_deviation"] is None or row["deviation"] > entry["max_deviation"]
+            ):
+                entry["max_deviation"] = row["deviation"]
+            for f in o.failures:
+                if f.invariant != invariant:
+                    continue
+                shown = entry["examples"][f.severity]
+                if shown is None or o.case.size < shown["size"]:
+                    entry["examples"][f.severity] = {
+                        "case": o.case.id,
+                        "size": o.case.size,
+                        "input": o.case.described(),
+                        "seen": f.seen,
+                        "where": f.where,
+                    }
     for m in methods.values():
-        # A failure counts once per case in "cases" above; keep the order stable.
         m["invariants"] = dict(sorted(m["invariants"].items()))
     return {
         "today": TODAY.isoformat(),
@@ -922,13 +997,92 @@ def summary(outcomes: list[Outcome], kb: list[Any] | None = None) -> dict[str, A
     }
 
 
-def report_json(outcomes: list[Outcome], kb: list[Any] | None = None) -> str:
-    return json.dumps(summary(outcomes, kb), indent=2, ensure_ascii=False, default=str)
+def report_json(
+    outcomes: list[Outcome], kb: list[Any] | None = None, before: dict[str, Any] | None = None
+) -> str:
+    found = summary(outcomes, kb)
+    if before is not None:
+        found["overview"] = overview(before, found)
+    return json.dumps(found, indent=2, ensure_ascii=False, default=str)
 
 
-def report_text(outcomes: list[Outcome], kb: list[Any] | None = None) -> str:
+def _failing(report: dict[str, Any]) -> dict[tuple[str, str, str], str]:
+    """``(method, invariant, case)`` to the highest severity of a report."""
+    return {
+        (method, invariant, case): row["severity"]
+        for method, m in report["methods"].items()
+        for invariant, entry in m["invariants"].items()
+        for case, row in entry["by_case"].items()
+    }
+
+
+def overview(before: dict[str, Any], after: dict[str, Any]) -> dict[str, list[str]]:
+    """What a change did to the audit, from two reports (``summary``), for a pull request
+    (#678 P02). Identity and severity, not counts: a case that stopped failing is
+    ``resolved`` and another that started is ``new`` even when the totals are equal; a
+    warning that became an error is ``worse``, the other way round ``better``. A case that
+    only the later report ran (a new combination) is listed apart as ``new_cases``, with the
+    failures it brings in ``new_in_new_cases``, so it never reads as a regression."""
+    was, now = _failing(before), _failing(after)
+    ran_before = {c for m in before["methods"].values() for c in m["case_ids"]}
+    ran_after = {c for m in after["methods"].values() for c in m["case_ids"]}
+    fresh = ran_after - ran_before
+    gone = ran_before - ran_after
+
+    def line(key: tuple[str, str, str], severity: str) -> str:
+        return f"{key[0]} {key[1]} {key[2]} ({severity})"
+
+    out: dict[str, list[str]] = {
+        "resolved": [],
+        "new": [],
+        "worse": [],
+        "better": [],
+        "new_in_new_cases": [],
+        "new_cases": sorted(fresh),
+        "dropped_cases": sorted(gone),
+    }
+    for key in sorted(set(was) | set(now)):
+        a, b = was.get(key), now.get(key)
+        case = key[2]
+        if a and not b:
+            if case not in gone:
+                out["resolved"].append(line(key, a))
+        elif b and not a:
+            out["new_in_new_cases" if case in fresh else "new"].append(line(key, b))
+        elif a and b and a != b:
+            out["worse" if b == ERROR else "better"].append(
+                f"{key[0]} {key[1]} {key[2]} ({a} -> {b})"
+            )
+    return out
+
+
+def overview_text(found: dict[str, list[str]]) -> str:
+    """The overview as readable lines: resolved first, then what got worse or is new."""
+    titles = (
+        ("resolved", "Resolved"),
+        ("better", "Error became a warning"),
+        ("worse", "Warning became an error"),
+        ("new", "New failures"),
+        ("new_in_new_cases", "Failures in new combinations"),
+        ("new_cases", "New combinations"),
+        ("dropped_cases", "Combinations no longer run"),
+    )
+    lines = []
+    for key, title in titles:
+        items = found.get(key) or []
+        lines.append(f"{title}: {len(items)}")
+        lines += [f"  {item}" for item in items[:50]]
+        if len(items) > 50:
+            lines.append(f"  ... {len(items) - 50} more")
+    return "\n".join(lines)
+
+
+def report_text(
+    outcomes: list[Outcome], kb: list[Any] | None = None, before: dict[str, Any] | None = None
+) -> str:
     """The readable report: per method pass, warnings and failures; per failing invariant
-    the smallest reproducing input and what was seen."""
+    its worst severity, first date, largest deviation and the smallest reproducing input of
+    each severity, with what was seen."""
     found = summary(outcomes, kb)
     lines = [
         f"Plan builder audit: {found['cases']} cases, {found['seconds']} s "
@@ -941,16 +1095,31 @@ def report_text(outcomes: list[Outcome], kb: list[Any] | None = None) -> str:
             f"{m['fail']} failing"
         )
         for ident, entry in m["invariants"].items():
-            s = entry["smallest"]
-            lines.append(
-                f"  [{entry['severity']}] {ident}: {entry['cases']} cases, {entry['seen']} times"
-            )
-            lines.append(f"      input: {json.dumps(s['input'], ensure_ascii=False)}")
-            where = f" ({s['where']})" if s["where"] else ""
-            lines.append(f"      seen{where}: {s['seen']}")
+            facts = [
+                f"{entry['cases']} cases ({entry['errors']} error, {entry['warnings']} warning)"
+            ]
+            facts.append(f"{entry['seen']} times")
+            if entry["first_date"]:
+                facts.append(f"from {entry['first_date']}")
+            if entry["max_deviation"] is not None:
+                facts.append(f"up to {entry['max_deviation']:.0%} off")
+            if entry["weeks"]:
+                facts.append(f"{entry['weeks']} weeks")
+            lines.append(f"  [{entry['severity']}] {ident}: " + ", ".join(facts))
+            for severity in (ERROR, WARNING):
+                s = entry["examples"][severity]
+                if s is None:
+                    continue
+                lines.append(
+                    f"      {severity} input: {json.dumps(s['input'], ensure_ascii=False)}"
+                )
+                where = f" ({s['where']})" if s["where"] else ""
+                lines.append(f"      {severity} seen{where}: {s['seen']}")
         lines.append("")
     if found["kb"]:
         lines.append("Knowledge base:")
         for f in found["kb"]:
             lines.append(f"  [{f['severity']}] {f['invariant']} {f['where']}: {f['seen']}")
+    if before is not None:
+        lines += ["", "Compared with the earlier report:", overview_text(overview(before, found))]
     return "\n".join(lines).rstrip() + "\n"
