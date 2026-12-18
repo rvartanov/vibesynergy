@@ -14,7 +14,7 @@ footer and MCP connector use the mark below.
   - round badge: white mark in a cyan-to-violet ring on a dark tile.
 - **Wordmark:** "Vibe" in white (on dark) or navy (on light), "Synergy" in a cyan-to-violet gradient. A geometric sans, medium weight.
 - **Tagline:** *Your data. Your health. Your potential.* NL: *Jouw data. Jouw gezondheid. Jouw potentieel.*
-- **Feature icons:** thin line icons with a cyan-to-violet gradient: Health Insights (pulse), Fitness Tracking (dumbbell), Run Synergy (runner), AI Coach (brain), Progress (bars), Sleep (moon), Wellbeing (heart). These map to VibeSynergy's sections: Gezondheid/Herstel, Training, Activiteiten, Coach, Planning & voortgang, Slaap, Gezondheid.
+- **Feature icons:** thin line icons with a cyan-to-violet gradient: Health Insights (pulse), Fitness Tracking (dumbbell), RunSynergy (runner), AI Coach (brain), Progress (bars), Sleep (moon), Wellbeing (heart). These map to VibeSynergy's sections: Gezondheid/Herstel, Training, Activiteiten, Coach, Planning & voortgang, Slaap, Gezondheid.
 - **Mood:** dark first. A deep navy background with soft cyan and violet light waves.
 
 ### Colours
