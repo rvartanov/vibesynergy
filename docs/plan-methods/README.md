@@ -241,6 +241,12 @@ default = "3:1"
 #   build: the last build load week.
 #   peak:  the peak week (peak_share × max hours) when a recovery week follows it.
 # Not the target, the actual hours or the last base/build week; the plan audit counts the same week.
+# Reference per phase for the other hours rules (the planned hours, before a B or C race of that
+# week cuts them by week_hours_share):
+#   base, build: a load week is at most [recent] max_ramp above the load week before it (the
+#                rising line, before a week kind's hours_share such as a hit week).
+#   peak:        peak_share × the max hours; the ramp does not apply, the share is the method's own.
+#   taper:       taper_shares[i] × the max hours; race week: race_share × the max hours.
 recovery_share = 0.65
 recovery_in = ["base", "build"]            # phase ids with recovery weeks
 

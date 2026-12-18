@@ -444,6 +444,18 @@ def _phase_weeks(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _planned(week: dict[str, Any]) -> float:
+    """The hours the method plans for a week, before a B or C race of that week cuts them
+    (``week_hours_share``): what the share rules of recovery, taper and ramp refer to."""
+    return week.get("planned_hours", week["hours"])
+
+
+def _line(week: dict[str, Any]) -> float:
+    """The load week's hours on the rising line of the season, before its week kind's share
+    (a hit week) and a race of that week: what the ramp rule refers to."""
+    return week.get("line_hours", _planned(week))
+
+
 def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
     from vibesynergy.query import plan_methods
 
@@ -460,11 +472,11 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
     last_load: float | None = None
     for w in season["weeks"]:
         if w.get("method_phase") not in within:
-            run, last_load = 0, w["hours"] if w["kind"] == "load" else last_load
+            run, last_load = 0, _planned(w) if w["kind"] == "load" else last_load
             continue
         if w["kind"] == "load":
             run += 1
-            last_load = w["hours"]
+            last_load = _planned(w)
             if run > cycle - 1:
                 out.append(_fail("season.recovery", case, w["start"], f"{run} load weeks in a row"))
                 run = 0
@@ -472,13 +484,13 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
             run = 0
             if isinstance(share, (int, float)) and last_load:
                 want = last_load * share
-                if abs(w["hours"] - want) > ROUND_HOURS + 0.01:
+                if abs(_planned(w) - want) > ROUND_HOURS + 0.01:
                     out.append(
                         _fail(
                             "season.recovery",
                             case,
                             w["start"],
-                            f"recovery week {w['hours']} h, method share gives {want:.2f} h",
+                            f"recovery week {_planned(w)} h, method share gives {want:.2f} h",
                         )
                     )
     return out
@@ -510,13 +522,13 @@ def _taper(ctx, case, season, plan, kb) -> list[Failure]:
     if isinstance(shares, list) and shares:
         for i, w in enumerate(tapers):
             want = case.hours[1] * float(shares[min(i, len(shares) - 1)])
-            if abs(w["hours"] - want) > ROUND_HOURS + 0.01:
+            if abs(_planned(w) - want) > ROUND_HOURS + 0.01:
                 out.append(
                     _fail(
                         "season.taper",
                         case,
                         w["start"],
-                        f"taper week {w['hours']} h, method share gives {want:.2f} h",
+                        f"taper week {_planned(w)} h, method share gives {want:.2f} h",
                     )
                 )
     return out
@@ -528,15 +540,17 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
     ramp = season_method.number(kb, "recent", "max_ramp")
     if ramp is None:
         return []
-    loads = [w for w in season["weeks"] if w["kind"] == "load"]
+    # Base and build load weeks only: the peak week is the method's own share of the maximum.
+    loads = [w for w in season["weeks"] if w["kind"] == "load" and w["phase"] in ("base", "build")]
     for a, b in pairwise(loads):
-        if a["hours"] and b["hours"] > a["hours"] * (1 + ramp) + ROUND_HOURS:
+        ha, hb = _line(a), _line(b)
+        if ha and hb > ha * (1 + ramp) + ROUND_HOURS:
             return [
                 _fail(
                     "season.ramp",
                     case,
                     b["start"],
-                    f"{a['hours']} h to {b['hours']} h, KB ramp {ramp:.0%}",
+                    f"{ha} h to {hb} h, KB ramp {ramp:.0%}",
                 )
             ]
     return []
