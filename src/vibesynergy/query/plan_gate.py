@@ -217,14 +217,14 @@ def _counts(
     with plan_audit.scratch(articles, where) as rt:
         for outcome in plan_audit.run(rt, cases, revisions=False, progress=tick):
             totals[outcome.case.method] += 1
+            errors: dict[str, Any] = {}
             for f in outcome.failures:
-                if f.severity != "error":
-                    continue
-                key = (outcome.case.method, f.invariant)
-                if key not in seen:
-                    seen[key] = str(f.seen)[:200]
-                if f is next(x for x in outcome.failures if x.invariant == f.invariant):
-                    failing[key] += 1
+                if f.severity == "error":
+                    errors.setdefault(f.invariant, f)
+            for invariant, f in errors.items():
+                key = (outcome.case.method, invariant)
+                seen.setdefault(key, str(f.seen)[:200])
+                failing[key] += 1
     return dict(failing), dict(totals), seen
 
 

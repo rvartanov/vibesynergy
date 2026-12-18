@@ -314,11 +314,13 @@ def load_show(
     """VibeSynergy's load per activity and how it was counted (power, pace or heart rate)."""
     import datetime as _dt
 
-    from vibesynergy.core.timeutil import Window
+    from vibesynergy.core.timeutil import Window, today_in
     from vibesynergy.query import training
 
     rt = _runtime(config)
-    end = _dt.date.today()
+    # The user's calendar day, not the server's: a UTC host just after local midnight is
+    # still on the other date (#686 U04).
+    end = today_in(rt.settings.timezone)
     window = Window(end - _dt.timedelta(days=days - 1), end)
     items = training.activity_loads(rt.engine, window, rt.settings.athlete, parquet=rt.parquet)
     for item in sorted(items, key=lambda x: (x["date"], x["id"])):

@@ -76,339 +76,359 @@ class Known:
 
 
 def _digest(ids: list[str]) -> str:
+    """Hash of case ids; an entry may be ``id:severity`` so a warning that becomes an error
+    (or the other way round) changes the digest although the same cases fail."""
     return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()[:10]
+
+
+def _worst(failures: list[Any]) -> dict[str, str]:
+    """Per invariant the highest severity among one case's failures."""
+    worst: dict[str, str] = {}
+    for f in failures:
+        if worst.get(f.invariant) != "error":
+            worst[f.invariant] = f.severity
+    return worst
+
+
+def _found(outcomes: list[Any]) -> dict[str, list[str]]:
+    """Per invariant the failing cases as ``case id:severity``."""
+    found: dict[str, list[str]] = defaultdict(list)
+    for o in outcomes:
+        for inv, severity in sorted(_worst(o.failures).items()):
+            found[inv].append(f"{o.case.id}:{severity}")
+    return found
 
 
 # KNOWN_FAILURES: the failures of phase A, to be fixed in phase B (#290). One line per method
 # and invariant; the note starts with the cause (F1, F2, ...) as the phase A findings group
 # them. Remove or update a line when a fix lands.
 KNOWN_FAILURES: list[Known] = [
-    Known("8020", "input.named", 3, "d497edac05", "F2 hours/taper outside the method, not named"),
-    Known("8020", "intensity.split", 29, "2cef913e7b", "F11 top intensity outside the tolerance"),
+    Known("8020", "input.named", 3, "47793848eb", "F2 hours/taper outside the method, not named"),
+    Known("8020", "intensity.split", 29, "1ffd4404f4", "F11 top intensity outside the tolerance"),
     Known(
-        "8020", "long.reaches_distance", 3, "a263735f48", "F6 long sessions short of the KB target"
+        "8020", "long.reaches_distance", 3, "746272f83a", "F6 long sessions short of the KB target"
     ),
-    Known("8020", "prefs.honoured", 2, "6909b8361c", "F12 day/time preference not kept"),
-    Known("8020", "season.phase_weeks", 3, "3e1c6d291f", "F7 phase weeks outside the method"),
-    Known("8020", "season.ramp", 3, "f872ee33f6", "F8 ramp above [recent] max_ramp"),
+    Known("8020", "prefs.honoured", 2, "89b2e6f5b0", "F12 day/time preference not kept"),
+    Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
+    Known("8020", "season.ramp", 3, "8e83cd9817", "F8 ramp above [recent] max_ramp"),
     Known(
         "8020",
         "season.recovery",
         1,
-        "740fb95a8d",
+        "3a3f879d52",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("8020", "week.complete", 1, "740fb95a8d", "F3 pattern sessions dropped"),
-    Known("8020", "week.hours", 31, "c53493a3af", "F3 week hours off the target"),
-    Known("8020", "workout.variety", 28, "bfefc92ae8", "F13 identical key sessions"),
-    Known("block", "input.named", 3, "d3dc041bb9", "F2 hours/taper outside the method, not named"),
-    Known("block", "intensity.split", 21, "092d1000f7", "F11 top intensity outside the tolerance"),
+    Known("8020", "week.complete", 1, "3a3f879d52", "F3 pattern sessions dropped"),
+    Known("8020", "week.hours", 31, "4b0aef6e96", "F3 week hours off the target"),
+    Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
+    Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
+    Known("block", "intensity.split", 21, "81eb346eb1", "F11 top intensity outside the tolerance"),
     Known(
-        "block", "long.reaches_distance", 1, "4cab51ed27", "F6 long sessions short of the KB target"
+        "block", "long.reaches_distance", 1, "67e41a7eb1", "F6 long sessions short of the KB target"
     ),
-    Known("block", "prefs.honoured", 3, "3f11145e32", "F12 day/time preference not kept"),
-    Known("block", "season.phase_weeks", 5, "e0827de231", "F7 phase weeks outside the method"),
-    Known("block", "season.ramp", 21, "a199b0e4a4", "F8 ramp above [recent] max_ramp"),
-    Known("block", "week.complete", 2, "7639d34b37", "F3 pattern sessions dropped"),
-    Known("block", "week.hours", 23, "a3c1e78ed5", "F3 week hours off the target"),
-    Known("block", "workout.progression", 5, "a9d6364070", "F13 no progression over the phase"),
-    Known("coggan", "input.named", 3, "e341fb5595", "F2 hours/taper outside the method, not named"),
-    Known("coggan", "intensity.split", 20, "4ba1ddb2e8", "F11 top intensity outside the tolerance"),
+    Known("block", "prefs.honoured", 3, "aa892759c8", "F12 day/time preference not kept"),
+    Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
+    Known("block", "season.ramp", 21, "3010db98e3", "F8 ramp above [recent] max_ramp"),
+    Known("block", "week.complete", 2, "f931a9dc2a", "F3 pattern sessions dropped"),
+    Known("block", "week.hours", 23, "fed53303ba", "F3 week hours off the target"),
+    Known("block", "workout.progression", 5, "5178c52aad", "F13 no progression over the phase"),
+    Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
+    Known("coggan", "intensity.split", 20, "eb3e3e3f47", "F11 top intensity outside the tolerance"),
     Known(
         "coggan",
         "long.reaches_distance",
         2,
-        "fb14c27ffd",
+        "25a0b21e71",
         "F6 long sessions short of the KB target",
     ),
-    Known("coggan", "prefs.honoured", 2, "960e88ff19", "F12 day/time preference not kept"),
-    Known("coggan", "season.phase_weeks", 4, "2c7f33ece8", "F7 phase weeks outside the method"),
-    Known("coggan", "season.ramp", 3, "51336f4f84", "F8 ramp above [recent] max_ramp"),
+    Known("coggan", "prefs.honoured", 2, "5c012ce051", "F12 day/time preference not kept"),
+    Known("coggan", "season.phase_weeks", 4, "969208cdee", "F7 phase weeks outside the method"),
+    Known("coggan", "season.ramp", 3, "537d3553e9", "F8 ramp above [recent] max_ramp"),
     Known(
         "coggan",
         "season.recovery",
         1,
-        "46994f9139",
+        "d643bc705e",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("coggan", "session.limits", 1, "6452642ac8", "F12 day preference not kept"),
-    Known("coggan", "week.complete", 2, "cb9808983b", "F3 pattern sessions dropped"),
-    Known("coggan", "week.hours", 20, "fd24619b73", "F3 week hours off the target"),
-    Known("coggan", "workout.variety", 18, "ddc27e8d4e", "F13 identical key sessions"),
-    Known("css", "input.named", 3, "d349c4e315", "F2 hours/taper outside the method, not named"),
-    Known("css", "intensity.split", 21, "13429b3346", "F11 top intensity outside the tolerance"),
+    Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
+    Known("coggan", "week.complete", 2, "824bb1668f", "F3 pattern sessions dropped"),
+    Known("coggan", "week.hours", 20, "107d693a22", "F3 week hours off the target"),
+    Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
+    Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
+    Known("css", "intensity.split", 21, "47712b13ec", "F11 top intensity outside the tolerance"),
     Known(
-        "css", "long.reaches_distance", 3, "ea5b3e96c6", "F6 long sessions short of the KB target"
+        "css", "long.reaches_distance", 3, "7e388689a5", "F6 long sessions short of the KB target"
     ),
-    Known("css", "prefs.honoured", 1, "bac037f01c", "F12 day/time preference not kept"),
-    Known("css", "season.phase_weeks", 3, "74d5787685", "F7 phase weeks outside the method"),
-    Known("css", "season.ramp", 3, "12820838f8", "F8 ramp above [recent] max_ramp"),
-    Known("css", "week.complete", 2, "62305f716a", "F3 pattern sessions dropped"),
-    Known("css", "week.hours", 23, "5f77c3c5f8", "F3 week hours off the target"),
-    Known("css", "workout.progression", 1, "941caeabac", "F13 no progression over the phase"),
-    Known("css", "workout.variety", 18, "b06df3716f", "F13 identical key sessions"),
+    Known("css", "prefs.honoured", 1, "faa2498f23", "F12 day/time preference not kept"),
+    Known("css", "season.phase_weeks", 3, "ff1717bc4f", "F7 phase weeks outside the method"),
+    Known("css", "season.ramp", 3, "6bf7e5265e", "F8 ramp above [recent] max_ramp"),
+    Known("css", "week.complete", 2, "0f1cf0e83a", "F3 pattern sessions dropped"),
+    Known("css", "week.hours", 23, "530a4b1353", "F3 week hours off the target"),
+    Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
+    Known("css", "workout.variety", 18, "5cf3816c8f", "F13 identical key sessions"),
     Known(
-        "daniels", "input.named", 3, "7fba7a44ba", "F2 hours/taper outside the method, not named"
+        "daniels", "input.named", 3, "6e6df1035f", "F2 hours/taper outside the method, not named"
     ),
     Known(
         "daniels",
         "long.reaches_distance",
         3,
-        "7771de2063",
+        "5b4772377a",
         "F6 long sessions short of the KB target",
     ),
-    Known("daniels", "season.phase_weeks", 2, "28a6798e81", "F7 phase weeks outside the method"),
-    Known("daniels", "session.limits", 1, "5842be38fa", "F12 day preference not kept"),
-    Known("daniels", "week.complete", 2, "5c53c69ed4", "F3 pattern sessions dropped"),
-    Known("daniels", "week.hours", 24, "03b7652027", "F3 week hours off the target"),
+    Known("daniels", "season.phase_weeks", 2, "634f9c0dec", "F7 phase weeks outside the method"),
+    Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
+    Known("daniels", "week.complete", 2, "3ac9a3cfaa", "F3 pattern sessions dropped"),
+    Known("daniels", "week.hours", 24, "dadb84f684", "F3 week hours off the target"),
     Known(
-        "daniels", "workout.adds_up", 19, "774e56adb5", "F14 name states the effort, not the length"
+        "daniels", "workout.adds_up", 19, "ff2798f224", "F14 name states the effort, not the length"
     ),
-    Known("daniels", "workout.variety", 1, "3c746dbdbd", "F13 identical key sessions"),
-    Known("friel", "input.named", 3, "3eafd1bbf4", "F2 hours/taper outside the method, not named"),
-    Known("friel", "intensity.split", 9, "1d5a74856b", "F11 top intensity outside the tolerance"),
+    Known("daniels", "workout.variety", 1, "03416bf8d5", "F13 identical key sessions"),
+    Known("friel", "input.named", 3, "4f3b736d4b", "F2 hours/taper outside the method, not named"),
+    Known("friel", "intensity.split", 9, "27f93d8ecc", "F11 top intensity outside the tolerance"),
     Known(
-        "friel", "long.reaches_distance", 2, "d236cd38d9", "F6 long sessions short of the KB target"
+        "friel", "long.reaches_distance", 2, "a830dea405", "F6 long sessions short of the KB target"
     ),
     Known(
         "friel",
         "race.week_load",
         1,
-        "e0a92b2dcd",
+        "7d99fb72d2",
         "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known("friel", "season.phase_weeks", 5, "12fc6cbdea", "F7 phase weeks outside the method"),
-    Known("friel", "season.ramp", 2, "8bd725bea4", "F8 ramp above [recent] max_ramp"),
-    Known("friel", "week.complete", 1, "e66ececab3", "F3 pattern sessions dropped"),
-    Known("friel", "week.hours", 31, "129073a7d9", "F3 week hours off the target"),
-    Known("friel", "workout.variety", 28, "c5de5ed5c8", "F13 identical key sessions"),
+    Known("friel", "season.phase_weeks", 5, "5d8db3f61e", "F7 phase weeks outside the method"),
+    Known("friel", "season.ramp", 2, "5deaaf3f4c", "F8 ramp above [recent] max_ramp"),
+    Known("friel", "week.complete", 1, "44fe01a1ee", "F3 pattern sessions dropped"),
+    Known("friel", "week.hours", 31, "e42d2ae540", "F3 week hours off the target"),
+    Known("friel", "workout.variety", 28, "4854c890b9", "F13 identical key sessions"),
     Known(
-        "hansons", "input.named", 3, "a67822abd8", "F2 hours/taper outside the method, not named"
+        "hansons", "input.named", 3, "11f29075e2", "F2 hours/taper outside the method, not named"
     ),
     Known(
         "hansons",
         "long.reaches_distance",
         5,
-        "0e1f774df0",
+        "8f444fe82a",
         "F6 long sessions short of the KB target",
     ),
-    Known("hansons", "prefs.honoured", 1, "3444dec9d4", "F12 day/time preference not kept"),
-    Known("hansons", "season.phase_weeks", 5, "5786ac6637", "F7 phase weeks outside the method"),
+    Known("hansons", "prefs.honoured", 1, "4f127b0691", "F12 day/time preference not kept"),
+    Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
     Known(
         "hansons",
         "season.recovery",
         3,
-        "0d43884e4a",
+        "bbec55da1b",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("hansons", "session.limits", 2, "6139b7dab3", "F12 day preference not kept"),
-    Known("hansons", "week.complete", 6, "d188f259cb", "F3 pattern sessions dropped"),
-    Known("hansons", "week.hours", 15, "ea2efa746c", "F3 week hours off the target"),
-    Known("hansons", "workout.variety", 2, "a18aaf2b5d", "F13 identical key sessions"),
+    Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
+    Known("hansons", "week.complete", 6, "54c4e41480", "F3 pattern sessions dropped"),
+    Known("hansons", "week.hours", 15, "39fe5b2e68", "F3 week hours off the target"),
+    Known("hansons", "workout.variety", 2, "a80d9e5dd0", "F13 identical key sessions"),
     Known(
-        "lydiard", "input.named", 3, "65e17c2186", "F2 hours/taper outside the method, not named"
+        "lydiard", "input.named", 3, "eb6a5e2ce9", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "lydiard", "intensity.split", 14, "b6ba1b47a1", "F11 top intensity outside the tolerance"
+        "lydiard", "intensity.split", 14, "726840fb71", "F11 top intensity outside the tolerance"
     ),
     Known(
         "lydiard",
         "long.reaches_distance",
         3,
-        "94faea5b80",
+        "064f6662f6",
         "F6 long sessions short of the KB target",
     ),
-    Known("lydiard", "prefs.honoured", 3, "e80afd7a0a", "F12 day/time preference not kept"),
-    Known("lydiard", "season.phase_weeks", 23, "24b599d3b6", "F7 phase weeks outside the method"),
+    Known("lydiard", "prefs.honoured", 3, "2e531b4a96", "F12 day/time preference not kept"),
+    Known("lydiard", "season.phase_weeks", 23, "384dea2b24", "F7 phase weeks outside the method"),
     Known(
         "lydiard",
         "season.recovery",
         3,
-        "b62249dc95",
+        "9c1ab5e844",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("lydiard", "week.complete", 21, "de1f275c59", "F3 pattern sessions dropped"),
-    Known("lydiard", "week.hours", 24, "d14212cccc", "F3 week hours off the target"),
+    Known("lydiard", "week.complete", 21, "d628d4b7cf", "F3 pattern sessions dropped"),
+    Known("lydiard", "week.hours", 24, "730bc914ea", "F3 week hours off the target"),
     Known(
-        "lydiard", "workout.adds_up", 21, "023a37125c", "F14 name states the effort, not the length"
+        "lydiard", "workout.adds_up", 21, "96bea21aa2", "F14 name states the effort, not the length"
     ),
-    Known("lydiard", "workout.variety", 4, "022088fe4c", "F13 identical key sessions"),
-    Known("maf", "input.named", 3, "94ee62e350", "F2 hours/taper outside the method, not named"),
+    Known("lydiard", "workout.variety", 4, "a94d97ee86", "F13 identical key sessions"),
+    Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
     Known(
-        "maf", "long.reaches_distance", 6, "605d8a7b67", "F6 long sessions short of the KB target"
+        "maf", "long.reaches_distance", 6, "78166c640f", "F6 long sessions short of the KB target"
     ),
-    Known("maf", "prefs.honoured", 1, "1d15d13c07", "F12 day/time preference not kept"),
-    Known("maf", "season.phase_weeks", 5, "eb948986e6", "F7 phase weeks outside the method"),
-    Known("maf", "season.ramp", 5, "c89c93d5b6", "F8 ramp above [recent] max_ramp"),
+    Known("maf", "prefs.honoured", 1, "0ae054e60a", "F12 day/time preference not kept"),
+    Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
+    Known("maf", "season.ramp", 5, "167c5835f5", "F8 ramp above [recent] max_ramp"),
     Known(
         "maf",
         "season.recovery",
         2,
-        "86ff5e67b8",
+        "2cce5df088",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("maf", "session.limits", 1, "aa94d0e8f7", "F12 day preference not kept"),
-    Known("maf", "week.hours", 25, "1967a9f273", "F3 week hours off the target"),
-    Known("maf", "workout.variety", 5, "dbb0e0b17e", "F13 identical key sessions"),
+    Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
+    Known("maf", "week.hours", 25, "549025106c", "F3 week hours off the target"),
+    Known("maf", "workout.variety", 5, "911d9c3966", "F13 identical key sessions"),
     Known(
-        "norwegian", "input.named", 3, "521e8fe174", "F2 hours/taper outside the method, not named"
+        "norwegian", "input.named", 3, "ec44ea04e4", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "norwegian", "intensity.split", 25, "3a358894bc", "F11 top intensity outside the tolerance"
+        "norwegian", "intensity.split", 25, "270ffbf889", "F11 top intensity outside the tolerance"
     ),
     Known(
         "norwegian",
         "long.reaches_distance",
         3,
-        "78ae62c952",
+        "c0de05bdcf",
         "F6 long sessions short of the KB target",
     ),
-    Known("norwegian", "prefs.honoured", 2, "b6362ee9cf", "F12 day/time preference not kept"),
-    Known("norwegian", "season.phase_weeks", 4, "de895c818a", "F7 phase weeks outside the method"),
-    Known("norwegian", "season.ramp", 3, "721280c326", "F8 ramp above [recent] max_ramp"),
+    Known("norwegian", "prefs.honoured", 2, "654e55a48b", "F12 day/time preference not kept"),
+    Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
+    Known("norwegian", "season.ramp", 3, "945c443251", "F8 ramp above [recent] max_ramp"),
     Known(
         "norwegian",
         "season.recovery",
         1,
-        "b461fc7b3e",
+        "fbbc73d438",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("norwegian", "week.complete", 14, "864fec9a26", "F3 pattern sessions dropped"),
-    Known("norwegian", "week.hours", 25, "3a358894bc", "F3 week hours off the target"),
-    Known("norwegian", "workout.variety", 24, "7c08a2cdc5", "F13 identical key sessions"),
+    Known("norwegian", "week.complete", 14, "c546059c73", "F3 pattern sessions dropped"),
+    Known("norwegian", "week.hours", 25, "7a9d6bfd01", "F3 week hours off the target"),
+    Known("norwegian", "workout.variety", 24, "16b5f66811", "F13 identical key sessions"),
     Known(
-        "pfitzinger", "input.named", 3, "2e8201cc2d", "F2 hours/taper outside the method, not named"
+        "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pfitzinger", "intensity.split", 13, "d469fb65cc", "F11 top intensity outside the tolerance"
+        "pfitzinger", "intensity.split", 13, "468953c819", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pfitzinger",
         "long.reaches_distance",
         2,
-        "13caff143f",
+        "9aaa5f925e",
         "F6 long sessions short of the KB target",
     ),
-    Known("pfitzinger", "prefs.honoured", 1, "cddd1bcbbd", "F12 day/time preference not kept"),
+    Known("pfitzinger", "prefs.honoured", 1, "e7f7e3986d", "F12 day/time preference not kept"),
     Known(
-        "pfitzinger", "season.phase_weeks", 12, "b5fe435487", "F7 phase weeks outside the method"
+        "pfitzinger", "season.phase_weeks", 12, "d706f317a2", "F7 phase weeks outside the method"
     ),
-    Known("pfitzinger", "session.limits", 1, "4caeaa6a6f", "F12 day preference not kept"),
-    Known("pfitzinger", "week.complete", 2, "8d0c2836ea", "F3 pattern sessions dropped"),
-    Known("pfitzinger", "week.hours", 15, "d352cd0afb", "F3 week hours off the target"),
+    Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
+    Known("pfitzinger", "week.complete", 2, "c49746d0e5", "F3 pattern sessions dropped"),
+    Known("pfitzinger", "week.hours", 15, "a8614cfd74", "F3 week hours off the target"),
     Known(
         "pfitzinger",
         "workout.adds_up",
         2,
-        "713b72f9c1",
+        "4003ec2de8",
         "F14 name states the effort, not the length",
     ),
     Known(
-        "pfitzinger", "workout.progression", 1, "4caeaa6a6f", "F13 no progression over the phase"
+        "pfitzinger", "workout.progression", 1, "9bc3aa1946", "F13 no progression over the phase"
     ),
-    Known("pfitzinger", "workout.variety", 3, "00742f6ba6", "F13 identical key sessions"),
+    Known("pfitzinger", "workout.variety", 3, "d90bb641fa", "F13 identical key sessions"),
     Known(
-        "polarised", "input.named", 3, "4286233efc", "F2 hours/taper outside the method, not named"
+        "polarised", "input.named", 3, "6427e06dea", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "polarised", "intensity.split", 30, "9f4a3556bf", "F11 top intensity outside the tolerance"
+        "polarised", "intensity.split", 30, "55061d4d7f", "F11 top intensity outside the tolerance"
     ),
     Known(
         "polarised",
         "long.reaches_distance",
         4,
-        "eee6808009",
+        "97da189abd",
         "F6 long sessions short of the KB target",
     ),
-    Known("polarised", "prefs.honoured", 4, "b7b576d2c7", "F12 day/time preference not kept"),
-    Known("polarised", "season.phase_weeks", 5, "ed3c0a715f", "F7 phase weeks outside the method"),
-    Known("polarised", "season.ramp", 4, "0f47875563", "F8 ramp above [recent] max_ramp"),
+    Known("polarised", "prefs.honoured", 4, "eab828551f", "F12 day/time preference not kept"),
+    Known("polarised", "season.phase_weeks", 5, "1609f702d6", "F7 phase weeks outside the method"),
+    Known("polarised", "season.ramp", 4, "372b918d02", "F8 ramp above [recent] max_ramp"),
     Known(
         "polarised",
         "season.recovery",
         1,
-        "a81a3d40bc",
+        "993e3eb2ec",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("polarised", "season.taper", 1, "cfad068e2b", "taper weeks differ from the method"),
-    Known("polarised", "session.limits", 1, "7e8d3c4c78", "F12 day preference not kept"),
-    Known("polarised", "week.complete", 3, "9c99a144e6", "F3 pattern sessions dropped"),
-    Known("polarised", "week.hours", 31, "fed28bff1d", "F3 week hours off the target"),
-    Known("polarised", "workout.progression", 4, "05708d3995", "F13 no progression over the phase"),
-    Known("polarised", "workout.variety", 28, "92a87fdb09", "F13 identical key sessions"),
+    Known("polarised", "season.taper", 1, "b248f7363a", "taper weeks differ from the method"),
+    Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
+    Known("polarised", "week.complete", 3, "98d20a2029", "F3 pattern sessions dropped"),
+    Known("polarised", "week.hours", 31, "b79863b4a5", "F3 week hours off the target"),
+    Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
+    Known("polarised", "workout.variety", 28, "a270bdd589", "F13 identical key sessions"),
     Known(
-        "pyramidal", "input.named", 3, "a3e7905ffb", "F2 hours/taper outside the method, not named"
+        "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pyramidal", "intensity.split", 30, "b805ec3f56", "F11 top intensity outside the tolerance"
+        "pyramidal", "intensity.split", 30, "58f161daf0", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pyramidal",
         "long.reaches_distance",
         3,
-        "20c7825b69",
+        "055f9b4d65",
         "F6 long sessions short of the KB target",
     ),
-    Known("pyramidal", "prefs.honoured", 1, "e0b923e851", "F12 day/time preference not kept"),
-    Known("pyramidal", "season.phase_weeks", 5, "b8b0ec8511", "F7 phase weeks outside the method"),
-    Known("pyramidal", "season.ramp", 4, "8e444661f2", "F8 ramp above [recent] max_ramp"),
+    Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
+    Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
+    Known("pyramidal", "season.ramp", 4, "df3499bbb9", "F8 ramp above [recent] max_ramp"),
     Known(
         "pyramidal",
         "season.recovery",
         2,
-        "820a1735d3",
+        "19b31de825",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("pyramidal", "season.taper", 1, "e36b692b46", "taper weeks differ from the method"),
-    Known("pyramidal", "week.complete", 1, "e0b923e851", "F3 pattern sessions dropped"),
-    Known("pyramidal", "week.hours", 32, "f8a8fe096a", "F3 week hours off the target"),
-    Known("pyramidal", "workout.progression", 1, "e0b923e851", "F13 no progression over the phase"),
-    Known("pyramidal", "workout.variety", 28, "81f5686233", "F13 identical key sessions"),
+    Known("pyramidal", "season.taper", 1, "7edf3e3b8f", "taper weeks differ from the method"),
+    Known("pyramidal", "week.complete", 1, "7516ca19dd", "F3 pattern sessions dropped"),
+    Known("pyramidal", "week.hours", 32, "71dc52b69d", "F3 week hours off the target"),
+    Known("pyramidal", "workout.progression", 1, "7516ca19dd", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
-        "reverse", "input.named", 3, "c1cec6f43e", "F2 hours/taper outside the method, not named"
+        "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
     ),
-    Known("reverse", "intensity.split", 6, "4546c69228", "F11 top intensity outside the tolerance"),
+    Known("reverse", "intensity.split", 6, "6b5de0feeb", "F11 top intensity outside the tolerance"),
     Known(
         "reverse",
         "long.reaches_distance",
         6,
-        "f2e759ece5",
+        "a33b4d8210",
         "F6 long sessions short of the KB target",
     ),
-    Known("reverse", "prefs.honoured", 1, "67a7ce2da1", "F12 day/time preference not kept"),
-    Known("reverse", "season.phase_weeks", 4, "12f1660549", "F7 phase weeks outside the method"),
-    Known("reverse", "season.ramp", 3, "1c2107ecbd", "F8 ramp above [recent] max_ramp"),
+    Known("reverse", "prefs.honoured", 1, "8dc7137a72", "F12 day/time preference not kept"),
+    Known("reverse", "season.phase_weeks", 4, "46ec287c29", "F7 phase weeks outside the method"),
+    Known("reverse", "season.ramp", 3, "873d56be10", "F8 ramp above [recent] max_ramp"),
     Known(
         "reverse",
         "season.recovery",
         1,
-        "08dbaaa783",
+        "31639d00ed",
         "F1 recovery week volume off the share (#679 P06)",
     ),
-    Known("reverse", "session.limits", 1, "67a7ce2da1", "F12 day preference not kept"),
-    Known("reverse", "week.complete", 2, "c7790a2d63", "F3 pattern sessions dropped"),
-    Known("reverse", "week.hours", 19, "3f92066d38", "F3 week hours off the target"),
-    Known("reverse", "workout.variety", 15, "c7c20a0479", "F13 identical key sessions"),
+    Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
+    Known("reverse", "week.complete", 2, "22962f4b0a", "F3 pattern sessions dropped"),
+    Known("reverse", "week.hours", 19, "052af8b3b9", "F3 week hours off the target"),
+    Known("reverse", "workout.variety", 15, "ef5c08c300", "F13 identical key sessions"),
     Known(
-        "stayfit", "input.named", 3, "75f86c6085", "F2 hours/taper outside the method, not named"
+        "stayfit", "input.named", 3, "d429e35745", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "stayfit", "intensity.split", 12, "72c408d699", "F11 top intensity outside the tolerance"
+        "stayfit", "intensity.split", 12, "c699da6cd1", "F11 top intensity outside the tolerance"
     ),
     Known(
         "stayfit",
         "long.reaches_distance",
         5,
-        "2f2b736c15",
+        "b58f33ce96",
         "F6 long sessions short of the KB target",
     ),
-    Known("stayfit", "prefs.honoured", 3, "c44dbe5d27", "F12 day/time preference not kept"),
-    Known("stayfit", "season.phase_weeks", 5, "f0eafd6114", "F7 phase weeks outside the method"),
-    Known("stayfit", "season.ramp", 4, "dd55eeeb7b", "F8 ramp above [recent] max_ramp"),
-    Known("stayfit", "week.hours", 32, "38d703438d", "F3 week hours off the target"),
-    Known("stayfit", "workout.progression", 1, "da717e93b3", "F13 no progression over the phase"),
-    Known("stayfit", "workout.variety", 23, "05f26386de", "F13 identical key sessions"),
-    Known("daniels", "season.ramp", 2, "a93bd10569", "F1 follow-up: new after the rhythm fix"),
+    Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
+    Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),
+    Known("stayfit", "season.ramp", 4, "e65542b50f", "F8 ramp above [recent] max_ramp"),
+    Known("stayfit", "week.hours", 32, "4afe917c36", "F3 week hours off the target"),
+    Known("stayfit", "workout.progression", 1, "46b6deb2f7", "F13 no progression over the phase"),
+    Known("stayfit", "workout.variety", 23, "d11fffd26f", "F13 identical key sessions"),
+    Known("daniels", "season.ramp", 2, "c8edc1ad73", "F1 follow-up: new after the rhythm fix"),
 ]
 
 # The knowledge base's own findings on the seed texts: (invariant, where). Evidence grades
@@ -458,21 +478,22 @@ def test_fast_matrix_matches_the_known_failures(audit, method: str) -> None:
     cases = [c for c in FAST if c.method == method]
     assert cases, f"no fast cases for {method}"
     outcomes = plan_audit.run(audit, cases)
-    found: dict[str, list[str]] = defaultdict(list)
-    for o in outcomes:
-        for inv in sorted({f.invariant for f in o.failures}):
-            found[inv].append(o.case.id)
+    found = _found(outcomes)
     known = {k.invariant: k for k in KNOWN_FAILURES if k.method == method}
     problems = []
     for inv in sorted(set(found) | set(known)):
         ids = found.get(inv, [])
         k = known.get(inv)
+        errors = sum(i.endswith(":error") for i in ids)
         if k is None:
             problems.append(f"new failure {inv} in {len(ids)} cases, e.g. {ids[0]}")
         elif not ids:
             problems.append(f"{inv} passes now: remove its line")
         elif (len(ids), _digest(ids)) != (k.cases, k.digest):
-            problems.append(f"{inv}: {len(ids)} cases now, {k.cases} known")
+            problems.append(
+                f"{inv}: {len(ids)} cases now ({errors} as error), {k.cases} known; "
+                "the failing cases or their severity changed"
+            )
     assert not problems, "\n".join(problems) + "\nKnown lines now:\n" + _paste(method, found)
 
 
