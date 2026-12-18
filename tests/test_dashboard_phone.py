@@ -76,6 +76,22 @@ def _seed(rt: Runtime) -> None:
             primary=True,
         ),
     ]
+    # A steady month of runs: the load is not rising, so the day is not flagged (#684 gives
+    # the advice the same load flag as the dashboard) and the advice tile keeps its size.
+    for age in range(2, 29, 2):
+        day = today - timedelta(days=age)
+        records.append(
+            Activity(
+                f"phone-history-{age}",
+                datetime(day.year, day.month, day.day, 7, tzinfo=UTC),
+                day,
+                "running",
+                moving_s=3000,
+                distance_m=8000,
+                avg_hr=140,
+                name="Earlier run",
+            )
+        )
     for age in range(14):
         morning = today - timedelta(days=age)
         records.append(DailyMetric(morning, "sleep.duration", 8 * 3600, "s"))
