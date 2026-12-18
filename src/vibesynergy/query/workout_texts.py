@@ -69,7 +69,7 @@ _PARAGRAPH = re.compile(r"\n\s*\n")
 
 def own_text(description: Any) -> str | None:
     """What the athlete wrote in a provider description: every VibeSynergy block
-    (``<*Vibesynergy*>`` … ``<* … *>``, or the earlier ``[/*]`` … ``*/]``, found as
+    (``<*VibeSynergy*>`` … ``<* … *>``, or the earlier ``[/*]`` … ``*/]``, found as
     publication finds it) taken out, and the generated parts and app texts the diary import
     leaves out (``journal.personal_text``) too."""
     from vibesynergy.query import journal, publication_format

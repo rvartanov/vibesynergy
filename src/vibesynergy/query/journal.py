@@ -817,7 +817,7 @@ def context(engine: Engine, when: date) -> dict[str, Any] | None:
 # keeps only what was written before them.
 GENERATED_MARKERS = re.compile(
     r"^\s*-\s*(persoonlijke ai inzicht|ai insight|garmin stats|quote)\s*:"
-    # VibeSynergy's own published block: "<*Vibesynergy*>" … "<* url - slogan *>", and the
+    # VibeSynergy's own published block: "<*VibeSynergy*>" … "<* url - slogan *>", and the
     # earlier "[/*]" … "*/]".
     r"|^\s*\[/\*.*\]\s*$|^\s*\[VibeSynergy\]\s*$|^\s*<\*vibesynergy\*>\s*$",
     re.I | re.M,
