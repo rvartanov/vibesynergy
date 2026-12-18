@@ -128,6 +128,25 @@ def test_recovery_week_after_a_ramp_limited_load_week() -> None:
     assert hours[2] == 2.25
 
 
+def test_load_weeks_rise_at_most_the_kb_ramp_without_a_recent_start() -> None:
+    """Base and build load weeks are at most max_ramp above the load week before; the peak
+    week is peak_share x the maximum and is not limited by it (#679 P06)."""
+    values = {
+        "recovery_share": 0.5,
+        "taper_shares": [0.7],
+        "race_share": 0.4,
+        "peak_share": 0.9,
+        "max_ramp": 0.1,
+    }
+    weeks = [("base", "load"), ("build", "load"), ("base", "recovery"), ("build", "load")]
+    weeks += [("peak", "load")]
+    hours = plan_builder._hours(weeks, 6.0, 12.0, values)
+    assert hours[:2] == [6.0, 6.5]  # 6.0 x 1.1 = 6.6, rounded to the quarter
+    assert hours[2] == 3.25  # half of the planned 6.5
+    assert hours[3] == 7.25  # the ramp is counted from the load week before the recovery
+    assert hours[4] == 10.75  # peak: 90 % of the maximum, not ramp-limited
+
+
 def test_draft_for_a_new_race(runtime) -> None:
     from datetime import date
 

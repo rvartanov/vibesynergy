@@ -41,8 +41,10 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
 - `[recent]`: verder bouwen op de recente training (#251, het vinkje "Bouw verder op je
   recente training"). Een recente A-race geeft eerst zijn `races.A.recovery_weeks`.
   `lookback_weeks` (hele weken vóór deze week waarover het gemiddelde van de gedane uren per
-  week loopt), `max_ramp` (hoeveel een laadweek hoogstens boven de vorige laadweek uitkomt,
-  als deel; de eerste nieuwe laadweek boven dat gemiddelde), `missed_share` (een week met
+  week loopt), `max_ramp` (hoeveel een basis- of opbouw-laadweek hoogstens boven de vorige
+  laadweek uitkomt, als deel, gerekend op de stijgende lijn van de geplande uren; de piekweek is
+  `peak_share` van de maximale uren en valt buiten deze grens; de eerste nieuwe laadweek
+  boven dat gemiddelde), `missed_share` (een week met
   minder dan dit deel van zijn geplande uren is een gemiste week; zonder geplande uren een
   week zonder training), `missed_in_average` (telt een gemiste week mee in het gemiddelde; een
   gedeeltelijke week telt altijd mee met de uren die gedaan zijn), `missed_is_recovery` (telt

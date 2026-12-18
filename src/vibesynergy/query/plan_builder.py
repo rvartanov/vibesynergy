@@ -1743,8 +1743,10 @@ def _hours(
 ) -> list[float]:
     """Hours per week: rising from ``low`` to ``high`` over the load weeks, then the shares
     of recovery, peak, taper and race week (``_kb_values``; the code's own without one).
-    ``begin`` (#251): the load weeks rise from its ``first_hours`` instead, each at most
-    ``ramp`` above the load week before (``block_ramp`` until the first recovery week)."""
+    A load week is at most ``max_ramp`` (KB ``[recent]``) above the load week before it, with
+    or without ``begin`` (#679 P06). ``begin`` (#251): the load weeks rise from its
+    ``first_hours`` instead, each at most ``ramp`` above the load week before
+    (``block_ramp`` until the first recovery week)."""
     values = values or {
         "recovery_share": RECOVERY_SHARE,
         "taper_shares": TAPER_SHARES,
@@ -1757,7 +1759,7 @@ def _hours(
     planned = _round_quarter(low)
     taper_i = 0
     shares = values["taper_shares"]
-    ramp = None
+    ramp = values.get("max_ramp")
     if begin is not None:
         low = last = begin["first_hours"]
         planned = _round_quarter(low)
@@ -2638,6 +2640,9 @@ def _kb_values(kb: dict[str, Any]) -> dict[str, Any]:
         "peak_weeks": PEAK_WEEKS,
         "pattern": PATTERN,
     }
+    ramp = season_method.number(kb, "recent", "max_ramp")
+    if ramp is not None:
+        out["max_ramp"] = float(ramp)
     for key in ("recovery_share", "race_share", "peak_share", "peak_weeks"):
         found = season_method.number(kb, "builder", key)
         if found is not None:
@@ -2825,6 +2830,7 @@ def _segments(
                 "phase": phase,
                 "kind": kind,
                 "hours": total,
+                "line_hours": total,
                 "race": (priority, name, day) if i == n - 1 else None,
             }
             if plan is not None:
@@ -4998,6 +5004,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "phase": w["phase"],
             "kind": w["kind"],
             "hours": total,
+            "planned_hours": w["hours"],
+            "line_hours": w.get("line_hours", w["hours"]),
             "sports": {
                 sport: round(m / 60, 2) for sport, m in {**minutes, **block_minutes}.items()
             },
