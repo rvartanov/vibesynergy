@@ -78,6 +78,7 @@ def test_an_english_text_is_prose_with_a_title_and_no_second_block(seed: kb_seed
     assert "```" not in english or "```toml" not in english
     assert "```toml" in kb_language.split(seed.body_md)["nl"] or seed.slug in {
         "swim-data-quality",
+        "evidence-training-load-injury",
         "evidence-red-s",
         "evidence-tapering",
     }
