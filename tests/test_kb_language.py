@@ -204,7 +204,17 @@ def test_get_article_and_the_wiki_return_the_chosen_language(runtime) -> None:
     # The stored body keeps both languages (history, sync and editing see the whole).
     assert "<!-- lang: en -->" in knowledge.get_article(engine, "form-zones")["body_md"]
     # An article with no English text yet: the Dutch source with the fallback flag.
-    pending = knowledge.get_article(engine, "evidence-sleep", language="en")
+    knowledge.upsert_article(
+        engine,
+        slug="only-dutch-yet",
+        author="seed",
+        title="Alleen Nederlands",
+        body_md="# Alleen Nederlands\n\nTekst.",
+        topic="custom-article",
+        evidence_grade="D",
+        layer=kb_seeds.PRODUCT,
+    )
+    pending = knowledge.get_article(engine, "only-dutch-yet", language="en")
     assert pending["fallback"] and pending["language"] == "nl"
     assert pending["languages"] == ["nl"]
     # The portal's article and list follow it too.
