@@ -1073,6 +1073,14 @@ Details: [SOURCES.md](SOURCES.md).
   severity rather than by count. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+- **A week's hours as separate fields** (#679): every plan week keeps its hours target, the
+  feasible range (what its sessions can hold within the knowledge base's limits), the counted
+  minutes, the non-counting minutes (core, mobility, fixed moments not chosen to count) and,
+  when the target and the feasible range differ, a reason (`minima_above_target`,
+  `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
+  the plan revision diffs show them, and the plan audit checks that a week whose counted
+  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  moment by a stable key, not by name.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

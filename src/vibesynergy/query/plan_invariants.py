@@ -79,6 +79,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "Load weeks rise no faster than the KB's ramp rule ([recent] max_ramp)."),
         _inv("week.hours", ERROR, "week",
              "A week's sessions add up to its hours (above never; below only when named)."),
+        _inv("week.hours_fields", ERROR, "week",
+             "A week keeps target, feasible range, counted and non-counting minutes apart, "
+             "and says why when the counted minutes miss the target."),
         _inv("week.hours_cap", ERROR, "week",
              "No week has more hours than the athlete's maximum."),
         _inv("week.complete", ERROR, "week",
@@ -552,9 +555,9 @@ def _counted(case: Any, s: dict[str, Any]) -> bool:
     """Whether a session counts toward the week's hours."""
     if s["sport"] in ("mobility", "core"):
         return False
-    if s.get("fixed"):
-        return any(m.get("counts_toward_hours") and m["name"] in s["name"] for m in case.fixed)
-    return True
+    from vibesynergy.query import plan_week_hours
+
+    return plan_week_hours.counts(s, case.fixed)
 
 
 def _hours(ctx, case, season, plan, kb) -> list[Failure]:
@@ -597,6 +600,53 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     f"{planned} min planned for {target:.0f} min",
                     named,
                     deviation=(planned - target) / target if target else None,
+                )
+            )
+    return out
+
+
+def _hours_fields(ctx, case, season, plan, kb) -> list[Failure]:
+    """The week's hours as separate fields (#679 P04): the recorded fields equal what the
+    sessions give, and a week whose counted minutes are off its target says why (the target
+    lies outside what its sessions can hold) or the plan names it."""
+    from vibesynergy.query import plan_week_hours
+
+    out = []
+    for w in season["weeks"]:
+        if w["races"] or w["kind"] == "race":
+            continue
+        got = plan_week_hours.for_week(w, kb, plan, case.distance, case.fixed)
+        recorded = w.get("hours_detail")
+        if recorded is not None and recorded != got:
+            out.append(
+                _fail(
+                    "week.hours_fields",
+                    case,
+                    w["start"],
+                    f"recorded {recorded} but the sessions give {got}",
+                )
+            )
+            continue
+        target, counted = got["target_min"], got["counted_min"]
+        if target is None:
+            continue
+        slack = ROUND_MIN * max(len(w["sessions"]), 1)
+        if counted > target + slack:
+            explained = got["reason"] == plan_week_hours.MINIMA_ABOVE_TARGET
+        elif counted < target - slack:
+            explained = got["reason"] == plan_week_hours.MAXIMA_BELOW_TARGET
+        else:
+            explained = True
+        if not explained:
+            named = _named(season, "limits", "incomplete", "setting", week=w["start"])
+            out.append(
+                _fail(
+                    "week.hours_fields",
+                    case,
+                    w["start"],
+                    f"{counted:.0f} min counted for {target:.0f} min, no reason: "
+                    f"can hold {got['feasible_min']:.0f} to {got['feasible_max']}",
+                    named,
                 )
             )
     return out
@@ -1571,6 +1621,7 @@ SEASON_CHECKS = (
     _taper,
     _ramp,
     _hours,
+    _hours_fields,
     _complete,
     _limits,
     _long_reaches,

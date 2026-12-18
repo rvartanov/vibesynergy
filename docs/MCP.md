@@ -1590,7 +1590,15 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
-  per `sport` with `time_s`, `distance_m`, `load`).
+  per `sport` with `time_s`, `distance_m`, `load`, and `hours_detail`). `hours_detail`
+  keeps the week's hours apart, in minutes: `target_min` (the hours target),
+  `feasible_min` and `feasible_max` (what the week's counting sessions can hold within the
+  knowledge base's limits per session; `feasible_max` null when a session has no maximum),
+  `counted_min` (sessions that count toward the target), `non_counting_min` (core,
+  mobility and fixed moments not chosen to count) and `reason`: null while the target lies
+  within the feasible range, else `minima_above_target` or `maxima_below_target`. The fields
+  are derived, not stored. The plan revision diffs (`weeks` of a revision) carry the builder's
+  fields as `hours_detail.before` (the last revision that recorded them) and `.after`.
 - Write with the five tools below. intervals.icu is no plan source (there is no
   `vibesynergy plan source` switch). `vibesynergy plan import` copies a plan that lives in
   intervals.icu into VibeSynergy once (it then leads); it never runs by itself.
