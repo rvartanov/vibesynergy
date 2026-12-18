@@ -68,6 +68,7 @@ default = "block"
 recovery_share = 0.65
 recovery_in = ["base"]
 
+# Taper week = taper_shares × the max hours; race week = race_share × the max hours; a B or C race week = week_hours_share × the planned hours of that week. A load week of base or build is at most [recent] max_ramp above the load week before it (the line before a hit week's share); the peak week is peak_share × the max hours.
 [races.A]
 taper_weeks = { min = 1, max = 2, default = 1 }
 taper_shares = [0.6, 0.5]
