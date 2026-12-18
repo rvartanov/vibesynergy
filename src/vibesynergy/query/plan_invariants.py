@@ -194,6 +194,9 @@ class Failure:
     case: str
     where: str
     seen: str
+    # How far off, as a share of the target the method gives (0.25: a quarter too much or
+    # too little); None for an invariant without a number (#678 P02).
+    deviation: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -202,6 +205,7 @@ class Failure:
             "case": self.case,
             "where": self.where,
             "seen": self.seen,
+            "deviation": self.deviation,
         }
 
 
@@ -212,12 +216,13 @@ def _fail(
     seen: str,
     named: bool = False,
     severity: str | None = None,
+    deviation: float | None = None,
 ) -> Failure:
     severity = severity or INVARIANTS[ident].severity
     if named and severity == ERROR:
         severity = WARNING
         seen = f"{seen} (named)"
-    return Failure(ident, severity, getattr(case, "id", str(case)), where, seen)
+    return Failure(ident, severity, getattr(case, "id", str(case)), where, seen, deviation)
 
 
 # --- the context: the KB the season was built with ----------------------------------------------
@@ -554,6 +559,7 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     b["start"],
                     f"{ha} h to {hb} h, KB ramp {ramp:.0%}",
+                    deviation=hb / ha - 1 - ramp,
                 )
             ]
     return []
@@ -573,7 +579,15 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
     for w in season["weeks"]:
         if w["hours"] > case.hours[1] + ROUND_HOURS:
             out.append(
-                _fail("week.hours_cap", case, w["start"], f"{w['hours']} h > {case.hours[1]} h")
+                _fail(
+                    "week.hours_cap",
+                    case,
+                    w["start"],
+                    f"{w['hours']} h > {case.hours[1]} h",
+                    deviation=(w["hours"] - case.hours[1]) / case.hours[1]
+                    if case.hours[1]
+                    else None,
+                )
             )
         if w["races"] or w["kind"] == "race":
             continue  # the race is part of that week
@@ -587,6 +601,7 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     w["start"],
                     f"{planned} min planned for {target:.0f} min",
+                    deviation=(planned - target) / target if target else None,
                 )
             )
         elif planned < target - slack:
@@ -598,6 +613,7 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     w["start"],
                     f"{planned} min planned for {target:.0f} min",
                     named,
+                    deviation=(planned - target) / target if target else None,
                 )
             )
     return out
@@ -1306,6 +1322,7 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
                     case,
                     phase,
                     f"{top} {got:.0%} of {count}, method {want:.0%} ± {tolerance:.0%}",
+                    deviation=abs(got - want),
                 )
             )
     return out

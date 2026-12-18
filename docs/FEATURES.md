@@ -1066,8 +1066,11 @@ Details: [SOURCES.md](SOURCES.md).
   race days, preferences, intensity, every workout's steps, targets, texts and watch
   payload, and revisions (apply, re-apply, a small change, undo). Every threshold comes from
   the knowledge base. The report lists per method what passes, warns or fails, with the
-  smallest input that shows each failure. `--full` adds a seeded sample, `--method` one
-  method, `--json` a machine-readable report. It reads the installed database read-only and
+  smallest input that shows each failure, an error and a warning apart, and per case the
+  worst severity, first date, largest deviation and number of affected weeks (in `--json`).
+  `--full` adds a seeded sample, `--method` one method, `--json` a machine-readable report,
+  `--against earlier.json` what a change resolved, made worse or newly broke, by case and
+  severity rather than by count. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
 - **A week's hours as separate fields** (#679): every plan week keeps its hours target, the

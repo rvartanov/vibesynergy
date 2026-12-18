@@ -29,167 +29,186 @@ class KnownFull(NamedTuple):
     method: str
     invariant: str
     cases: int
+    errors: int  # how many of those cases fail it as an error, the rest as a warning
 
 
-# KNOWN_FULL: the failures of the full set (fast set and the seeded sample) on the seed KB.
-# Lower or remove a line when a fix lands; the weekly run reports which ones went down.
+# KNOWN_FULL: the failures of the full set (fast set and the seeded sample) on the seed KB:
+# per method and invariant the failing cases and how many of them fail as an error (#678 P02).
+# Lower or remove a line when a fix lands; the weekly run reports which ones went down. A
+# warning that turns into an error raises ``errors`` and fails the run, also when the number
+# of cases is the same.
 KNOWN_FULL: list[KnownFull] = [
-    KnownFull("8020", "input.named", 3),
-    KnownFull("8020", "intensity.split", 56),
-    KnownFull("8020", "long.reaches_distance", 3),
-    KnownFull("8020", "prefs.honoured", 10),
-    KnownFull("8020", "race.week_load", 2),
-    KnownFull("8020", "season.phase_weeks", 21),
-    KnownFull("8020", "week.complete", 5),
-    KnownFull("8020", "week.hours", 58),
-    KnownFull("8020", "workout.progression", 3),
-    KnownFull("8020", "workout.variety", 45),
-    KnownFull("block", "input.named", 3),
-    KnownFull("block", "intensity.split", 48),
-    KnownFull("block", "long.reaches_distance", 1),
-    KnownFull("block", "prefs.honoured", 9),
-    KnownFull("block", "season.phase_weeks", 25),
-    KnownFull("block", "week.complete", 5),
-    KnownFull("block", "week.hours", 50),
-    KnownFull("block", "workout.progression", 7),
-    KnownFull("coggan", "input.named", 3),
-    KnownFull("coggan", "intensity.split", 46),
-    KnownFull("coggan", "long.reaches_distance", 2),
-    KnownFull("coggan", "prefs.honoured", 14),
-    KnownFull("coggan", "race.week_load", 2),
-    KnownFull("coggan", "season.phase_weeks", 26),
-    KnownFull("coggan", "session.limits", 4),
-    KnownFull("coggan", "week.complete", 14),
-    KnownFull("coggan", "week.hours", 44),
-    KnownFull("coggan", "workout.progression", 1),
-    KnownFull("coggan", "workout.variety", 37),
-    KnownFull("css", "input.named", 3),
-    KnownFull("css", "intensity.split", 47),
-    KnownFull("css", "long.reaches_distance", 3),
-    KnownFull("css", "prefs.honoured", 7),
-    KnownFull("css", "race.week_load", 3),
-    KnownFull("css", "season.phase_weeks", 21),
-    KnownFull("css", "week.complete", 11),
-    KnownFull("css", "week.hours", 50),
-    KnownFull("css", "workout.progression", 2),
-    KnownFull("css", "workout.variety", 31),
-    KnownFull("daniels", "input.named", 3),
-    KnownFull("daniels", "long.reaches_distance", 3),
-    KnownFull("daniels", "prefs.honoured", 1),
-    KnownFull("daniels", "season.phase_weeks", 22),
-    KnownFull("daniels", "session.limits", 8),
-    KnownFull("daniels", "week.complete", 14),
-    KnownFull("daniels", "week.hours", 50),
-    KnownFull("daniels", "workout.adds_up", 30),
-    KnownFull("daniels", "workout.progression", 3),
-    KnownFull("daniels", "workout.variety", 13),
-    KnownFull("friel", "input.named", 3),
-    KnownFull("friel", "intensity.split", 23),
-    KnownFull("friel", "long.reaches_distance", 7),
-    KnownFull("friel", "prefs.honoured", 11),
-    KnownFull("friel", "race.week_load", 2),
-    KnownFull("friel", "season.phase_weeks", 25),
-    KnownFull("friel", "session.limits", 1),
-    KnownFull("friel", "week.complete", 3),
-    KnownFull("friel", "week.hours", 57),
-    KnownFull("friel", "workout.progression", 5),
-    KnownFull("friel", "workout.variety", 47),
-    KnownFull("hansons", "input.named", 3),
-    KnownFull("hansons", "long.reaches_distance", 15),
-    KnownFull("hansons", "prefs.honoured", 6),
-    KnownFull("hansons", "season.phase_weeks", 30),
-    KnownFull("hansons", "session.limits", 4),
-    KnownFull("hansons", "week.complete", 25),
-    KnownFull("hansons", "week.hours", 33),
-    KnownFull("hansons", "workout.progression", 1),
-    KnownFull("hansons", "workout.variety", 8),
-    KnownFull("lydiard", "input.named", 3),
-    KnownFull("lydiard", "intensity.split", 24),
-    KnownFull("lydiard", "long.reaches_distance", 3),
-    KnownFull("lydiard", "prefs.honoured", 16),
-    KnownFull("lydiard", "season.phase_weeks", 50),
-    KnownFull("lydiard", "session.limits", 7),
-    KnownFull("lydiard", "week.complete", 36),
-    KnownFull("lydiard", "week.hours", 50),
-    KnownFull("lydiard", "workout.adds_up", 48),
-    KnownFull("lydiard", "workout.variety", 18),
-    KnownFull("maf", "input.named", 3),
-    KnownFull("maf", "long.reaches_distance", 15),
-    KnownFull("maf", "prefs.honoured", 7),
-    KnownFull("maf", "race.week_load", 1),
-    KnownFull("maf", "season.phase_weeks", 26),
-    KnownFull("maf", "session.limits", 3),
-    KnownFull("maf", "test.not_with_long", 1),
-    KnownFull("maf", "week.complete", 5),
-    KnownFull("maf", "week.hours", 52),
-    KnownFull("maf", "workout.variety", 17),
-    KnownFull("norwegian", "input.named", 3),
-    KnownFull("norwegian", "intensity.split", 52),
-    KnownFull("norwegian", "long.reaches_distance", 10),
-    KnownFull("norwegian", "prefs.honoured", 11),
-    KnownFull("norwegian", "race.week_load", 2),
-    KnownFull("norwegian", "season.phase_weeks", 23),
-    KnownFull("norwegian", "session.limits", 2),
-    KnownFull("norwegian", "week.complete", 28),
-    KnownFull("norwegian", "week.hours", 52),
-    KnownFull("norwegian", "workout.variety", 45),
-    KnownFull("pfitzinger", "input.named", 3),
-    KnownFull("pfitzinger", "intensity.split", 38),
-    KnownFull("pfitzinger", "long.reaches_distance", 5),
-    KnownFull("pfitzinger", "prefs.honoured", 9),
-    KnownFull("pfitzinger", "season.phase_weeks", 30),
-    KnownFull("pfitzinger", "session.limits", 8),
-    KnownFull("pfitzinger", "week.complete", 7),
-    KnownFull("pfitzinger", "week.hours", 42),
-    KnownFull("pfitzinger", "workout.adds_up", 2),
-    KnownFull("pfitzinger", "workout.progression", 7),
-    KnownFull("pfitzinger", "workout.variety", 9),
-    KnownFull("polarised", "input.named", 3),
-    KnownFull("polarised", "intensity.split", 57),
-    KnownFull("polarised", "long.reaches_distance", 4),
-    KnownFull("polarised", "prefs.honoured", 14),
-    KnownFull("polarised", "race.week_load", 2),
-    KnownFull("polarised", "season.phase_weeks", 24),
-    KnownFull("polarised", "session.limits", 1),
-    KnownFull("polarised", "week.complete", 4),
-    KnownFull("polarised", "week.hours", 58),
-    KnownFull("polarised", "workout.progression", 8),
-    KnownFull("polarised", "workout.variety", 43),
-    KnownFull("pyramidal", "input.named", 3),
-    KnownFull("pyramidal", "intensity.split", 54),
-    KnownFull("pyramidal", "long.reaches_distance", 10),
-    KnownFull("pyramidal", "prefs.honoured", 17),
-    KnownFull("pyramidal", "season.phase_weeks", 19),
-    KnownFull("pyramidal", "session.limits", 3),
-    KnownFull("pyramidal", "week.complete", 6),
-    KnownFull("pyramidal", "week.hours", 59),
-    KnownFull("pyramidal", "workout.progression", 4),
-    KnownFull("pyramidal", "workout.variety", 45),
-    KnownFull("reverse", "input.named", 3),
-    KnownFull("reverse", "intensity.split", 21),
-    KnownFull("reverse", "long.reaches_distance", 15),
-    KnownFull("reverse", "prefs.honoured", 5),
-    KnownFull("reverse", "season.phase_weeks", 25),
-    KnownFull("reverse", "session.limits", 7),
-    KnownFull("reverse", "week.complete", 9),
-    KnownFull("reverse", "week.hours", 46),
-    KnownFull("reverse", "workout.variety", 34),
-    KnownFull("stayfit", "input.named", 3),
-    KnownFull("stayfit", "intensity.split", 24),
-    KnownFull("stayfit", "long.reaches_distance", 12),
-    KnownFull("stayfit", "prefs.honoured", 18),
-    KnownFull("stayfit", "race.week_load", 4),
-    KnownFull("stayfit", "season.phase_weeks", 25),
-    KnownFull("stayfit", "session.limits", 3),
-    KnownFull("stayfit", "week.complete", 6),
-    KnownFull("stayfit", "week.hours", 59),
-    KnownFull("stayfit", "workout.progression", 3),
-    KnownFull("stayfit", "workout.variety", 37),
+    KnownFull("8020", "input.named", 3, 3),
+    KnownFull("8020", "intensity.split", 56, 0),
+    KnownFull("8020", "long.reaches_distance", 3, 0),
+    KnownFull("8020", "prefs.honoured", 11, 0),
+    KnownFull("8020", "race.week_load", 2, 2),
+    KnownFull("8020", "season.phase_weeks", 21, 0),
+    KnownFull("8020", "week.complete", 5, 3),
+    KnownFull("8020", "week.hours", 58, 24),
+    KnownFull("8020", "workout.progression", 3, 0),
+    KnownFull("8020", "workout.variety", 45, 0),
+    KnownFull("block", "input.named", 3, 3),
+    KnownFull("block", "intensity.split", 48, 0),
+    KnownFull("block", "long.reaches_distance", 1, 0),
+    KnownFull("block", "prefs.honoured", 9, 0),
+    KnownFull("block", "season.phase_weeks", 25, 0),
+    KnownFull("block", "week.complete", 5, 5),
+    KnownFull("block", "week.hours", 50, 13),
+    KnownFull("block", "workout.progression", 7, 0),
+    KnownFull("coggan", "input.named", 3, 3),
+    KnownFull("coggan", "intensity.split", 46, 0),
+    KnownFull("coggan", "long.reaches_distance", 2, 0),
+    KnownFull("coggan", "prefs.honoured", 14, 0),
+    KnownFull("coggan", "race.week_load", 2, 2),
+    KnownFull("coggan", "season.phase_weeks", 26, 0),
+    KnownFull("coggan", "session.limits", 4, 0),
+    KnownFull("coggan", "week.complete", 14, 8),
+    KnownFull("coggan", "week.hours", 46, 25),
+    KnownFull("coggan", "workout.progression", 1, 0),
+    KnownFull("coggan", "workout.variety", 37, 0),
+    KnownFull("css", "input.named", 3, 3),
+    KnownFull("css", "intensity.split", 47, 0),
+    KnownFull("css", "long.reaches_distance", 3, 1),
+    KnownFull("css", "prefs.honoured", 7, 0),
+    KnownFull("css", "race.week_load", 3, 3),
+    KnownFull("css", "season.phase_weeks", 21, 0),
+    KnownFull("css", "week.complete", 11, 8),
+    KnownFull("css", "week.hours", 50, 34),
+    KnownFull("css", "workout.progression", 2, 0),
+    KnownFull("css", "workout.variety", 31, 0),
+    KnownFull("daniels", "input.named", 3, 3),
+    KnownFull("daniels", "long.reaches_distance", 3, 1),
+    KnownFull("daniels", "prefs.honoured", 1, 0),
+    KnownFull("daniels", "season.phase_weeks", 22, 0),
+    KnownFull("daniels", "session.limits", 8, 0),
+    KnownFull("daniels", "week.complete", 14, 5),
+    KnownFull("daniels", "week.hours", 50, 15),
+    KnownFull("daniels", "workout.adds_up", 30, 0),
+    KnownFull("daniels", "workout.progression", 3, 0),
+    KnownFull("daniels", "workout.variety", 13, 0),
+    KnownFull("friel", "input.named", 3, 3),
+    KnownFull("friel", "intensity.split", 23, 0),
+    KnownFull("friel", "long.reaches_distance", 7, 0),
+    KnownFull("friel", "prefs.honoured", 11, 0),
+    KnownFull("friel", "race.week_load", 2, 2),
+    KnownFull("friel", "season.phase_weeks", 25, 0),
+    KnownFull("friel", "session.limits", 1, 0),
+    KnownFull("friel", "week.complete", 3, 1),
+    KnownFull("friel", "week.hours", 57, 22),
+    KnownFull("friel", "workout.progression", 5, 0),
+    KnownFull("friel", "workout.variety", 47, 0),
+    KnownFull("hansons", "input.named", 3, 3),
+    KnownFull("hansons", "long.reaches_distance", 15, 0),
+    KnownFull("hansons", "prefs.honoured", 6, 0),
+    KnownFull("hansons", "season.phase_weeks", 30, 0),
+    KnownFull("hansons", "session.limits", 4, 0),
+    KnownFull("hansons", "week.complete", 25, 12),
+    KnownFull("hansons", "week.hours", 37, 11),
+    KnownFull("hansons", "workout.progression", 1, 0),
+    KnownFull("hansons", "workout.variety", 8, 0),
+    KnownFull("lydiard", "input.named", 3, 3),
+    KnownFull("lydiard", "intensity.split", 24, 0),
+    KnownFull("lydiard", "long.reaches_distance", 3, 1),
+    KnownFull("lydiard", "prefs.honoured", 16, 0),
+    KnownFull("lydiard", "season.phase_weeks", 50, 0),
+    KnownFull("lydiard", "session.limits", 7, 0),
+    KnownFull("lydiard", "week.complete", 36, 7),
+    KnownFull("lydiard", "week.hours", 50, 15),
+    KnownFull("lydiard", "workout.adds_up", 48, 0),
+    KnownFull("lydiard", "workout.variety", 18, 0),
+    KnownFull("maf", "input.named", 3, 3),
+    KnownFull("maf", "long.reaches_distance", 15, 0),
+    KnownFull("maf", "prefs.honoured", 7, 0),
+    KnownFull("maf", "race.week_load", 1, 1),
+    KnownFull("maf", "season.phase_weeks", 26, 0),
+    KnownFull("maf", "session.limits", 3, 0),
+    KnownFull("maf", "test.not_with_long", 1, 0),
+    KnownFull("maf", "week.complete", 5, 2),
+    KnownFull("maf", "week.hours", 52, 9),
+    KnownFull("maf", "workout.variety", 17, 0),
+    KnownFull("norwegian", "input.named", 3, 3),
+    KnownFull("norwegian", "intensity.split", 52, 0),
+    KnownFull("norwegian", "long.reaches_distance", 10, 0),
+    KnownFull("norwegian", "prefs.honoured", 11, 0),
+    KnownFull("norwegian", "race.week_load", 2, 2),
+    KnownFull("norwegian", "season.phase_weeks", 23, 0),
+    KnownFull("norwegian", "session.limits", 2, 0),
+    KnownFull("norwegian", "week.complete", 28, 5),
+    KnownFull("norwegian", "week.hours", 52, 5),
+    KnownFull("norwegian", "workout.variety", 45, 0),
+    KnownFull("pfitzinger", "input.named", 3, 3),
+    KnownFull("pfitzinger", "intensity.split", 38, 0),
+    KnownFull("pfitzinger", "long.reaches_distance", 5, 0),
+    KnownFull("pfitzinger", "prefs.honoured", 9, 0),
+    KnownFull("pfitzinger", "season.phase_weeks", 30, 0),
+    KnownFull("pfitzinger", "session.limits", 8, 0),
+    KnownFull("pfitzinger", "week.complete", 7, 5),
+    KnownFull("pfitzinger", "week.hours", 42, 2),
+    KnownFull("pfitzinger", "workout.adds_up", 2, 0),
+    KnownFull("pfitzinger", "workout.progression", 7, 0),
+    KnownFull("pfitzinger", "workout.variety", 9, 0),
+    KnownFull("polarised", "input.named", 3, 3),
+    KnownFull("polarised", "intensity.split", 57, 0),
+    KnownFull("polarised", "long.reaches_distance", 4, 0),
+    KnownFull("polarised", "prefs.honoured", 14, 0),
+    KnownFull("polarised", "race.week_load", 2, 2),
+    KnownFull("polarised", "season.phase_weeks", 24, 0),
+    KnownFull("polarised", "session.limits", 1, 0),
+    KnownFull("polarised", "week.complete", 4, 1),
+    KnownFull("polarised", "week.hours", 58, 16),
+    KnownFull("polarised", "workout.progression", 8, 0),
+    KnownFull("polarised", "workout.variety", 43, 0),
+    KnownFull("pyramidal", "input.named", 3, 3),
+    KnownFull("pyramidal", "intensity.split", 54, 0),
+    KnownFull("pyramidal", "long.reaches_distance", 10, 0),
+    KnownFull("pyramidal", "prefs.honoured", 17, 0),
+    KnownFull("pyramidal", "season.phase_weeks", 19, 0),
+    KnownFull("pyramidal", "session.limits", 3, 0),
+    KnownFull("pyramidal", "week.complete", 6, 2),
+    KnownFull("pyramidal", "week.hours", 59, 21),
+    KnownFull("pyramidal", "workout.progression", 4, 0),
+    KnownFull("pyramidal", "workout.variety", 45, 0),
+    KnownFull("reverse", "input.named", 3, 3),
+    KnownFull("reverse", "intensity.split", 21, 0),
+    KnownFull("reverse", "long.reaches_distance", 15, 0),
+    KnownFull("reverse", "prefs.honoured", 5, 0),
+    KnownFull("reverse", "season.phase_weeks", 25, 0),
+    KnownFull("reverse", "session.limits", 7, 0),
+    KnownFull("reverse", "week.complete", 9, 6),
+    KnownFull("reverse", "week.hours", 46, 15),
+    KnownFull("reverse", "workout.variety", 34, 0),
+    KnownFull("stayfit", "input.named", 3, 3),
+    KnownFull("stayfit", "intensity.split", 24, 0),
+    KnownFull("stayfit", "long.reaches_distance", 12, 0),
+    KnownFull("stayfit", "prefs.honoured", 18, 0),
+    KnownFull("stayfit", "race.week_load", 4, 4),
+    KnownFull("stayfit", "season.phase_weeks", 25, 0),
+    KnownFull("stayfit", "session.limits", 4, 0),
+    KnownFull("stayfit", "week.complete", 6, 1),
+    KnownFull("stayfit", "week.hours", 59, 19),
+    KnownFull("stayfit", "workout.progression", 3, 0),
+    KnownFull("stayfit", "workout.variety", 37, 0),
 ]
 
 
-def _known() -> dict[tuple[str, str], int]:
-    return {(k.method, k.invariant): k.cases for k in KNOWN_FULL}
+def counts(outcomes: list[plan_audit.Outcome]) -> dict[str, tuple[int, int]]:
+    """Per invariant the failing cases and how many fail it as an error (a case counts once,
+    with its highest severity)."""
+    found: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for o in outcomes:
+        worst = {}
+        for f in o.failures:
+            if worst.get(f.invariant) != "error":
+                worst[f.invariant] = f.severity
+        for inv, severity in worst.items():
+            found[inv][0] += 1
+            found[inv][1] += severity == "error"
+    return {inv: (n, e) for inv, (n, e) in found.items()}
+
+
+def _known() -> dict[tuple[str, str], tuple[int, int]]:
+    return {(k.method, k.invariant): (k.cases, k.errors) for k in KNOWN_FULL}
 
 
 @pytest.fixture(scope="module")
@@ -199,19 +218,27 @@ def audit(tmp_path_factory):
 
 
 def compare(
-    method: str, found: dict[str, int], known: dict[tuple[str, str], int]
+    method: str,
+    found: dict[str, tuple[int, int]],
+    known: dict[tuple[str, str], tuple[int, int]],
 ) -> tuple[list[str], list[str]]:
-    """(new failures, known ones that went down) of one method's run."""
+    """(new failures, known ones that went down) of one method's run. ``found`` and
+    ``known`` give per invariant ``(failing cases, of them as an error)``."""
     new, better = [], []
-    mine = {inv: n for (m, inv), n in known.items() if m == method}
+    mine = {inv: counts for (m, inv), counts in known.items() if m == method}
     for inv in sorted(set(found) | set(mine)):
-        now, was = found.get(inv, 0), mine.get(inv)
+        now, was = found.get(inv, (0, 0)), mine.get(inv)
         if was is None:
-            new.append(f"new failure {inv} in {now} cases")
-        elif now > was:
-            new.append(f"{inv}: {now} cases now, {was} known")
+            new.append(f"new failure {inv} in {now[0]} cases ({now[1]} as error)")
+        elif now[0] > was[0]:
+            new.append(f"{inv}: {now[0]} cases now, {was[0]} known")
+        elif now[1] > was[1]:
+            new.append(f"{inv}: {now[1]} cases fail as an error now, {was[1]} known")
         elif now < was:
-            better.append(f"{inv}: {now} cases now, {was} known (lower its line)")
+            better.append(
+                f"{inv}: {now[0]} cases ({now[1]} as error) now, {was[0]} ({was[1]}) known "
+                "(lower its line)"
+            )
     return new, better
 
 
@@ -225,30 +252,73 @@ def test_full_matrix_has_no_new_failures(audit, method: str) -> None:
     if out:
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / f"{method}.json").write_text(plan_audit.report_json(outcomes))
-    found: dict[str, int] = defaultdict(int)
-    for o in outcomes:
-        for inv in {f.invariant for f in o.failures}:
-            found[inv] += 1
+    found = counts(outcomes)
     new, better = compare(method, found, _known())
     for line in better:
         print(f"{method}: {line}")
     lines = "\n".join(
-        f'    KnownFull("{method}", "{inv}", {n}),' for inv, n in sorted(found.items())
+        f'    KnownFull("{method}", "{inv}", {n}, {e}),' for inv, (n, e) in sorted(found.items())
     )
     assert not new, "\n".join(new) + "\nKnown lines now:\n" + lines
 
 
 def test_the_full_known_list_is_well_formed() -> None:
-    """One line per method and invariant, of a season method, with failing cases."""
+    """One line per method and invariant, of a season method, with failing cases, of which
+    none or some fail as an error."""
     pairs = [(k.method, k.invariant) for k in KNOWN_FULL]
     assert len(pairs) == len(set(pairs))
     assert all(k.method in METHODS and k.cases > 0 for k in KNOWN_FULL)
+    assert all(0 <= k.errors <= k.cases for k in KNOWN_FULL)
     assert pairs == sorted(pairs)
 
 
 def test_only_a_new_or_larger_failure_fails_the_full_run() -> None:
-    known = {("polarised", "week.hours"): 30, ("polarised", "intensity.split"): 5}
-    new, better = compare("polarised", {"week.hours": 30, "intensity.split": 3}, known)
-    assert new == [] and better == ["intensity.split: 3 cases now, 5 known (lower its line)"]
-    new, _ = compare("polarised", {"week.hours": 31, "day.load": 2}, known)
-    assert new == ["new failure day.load in 2 cases", "week.hours: 31 cases now, 30 known"]
+    known = {("polarised", "week.hours"): (30, 20), ("polarised", "intensity.split"): (5, 5)}
+    new, better = compare("polarised", {"week.hours": (30, 20), "intensity.split": (3, 3)}, known)
+    assert new == []
+    assert better == ["intensity.split: 3 cases (3 as error) now, 5 (5) known (lower its line)"]
+    new, _ = compare("polarised", {"week.hours": (31, 20), "day.load": (2, 1)}, known)
+    assert new == [
+        "new failure day.load in 2 cases (1 as error)",
+        "week.hours: 31 cases now, 30 known",
+    ]
+
+
+def test_a_warning_that_becomes_an_error_fails_the_run_at_the_same_case_count() -> None:
+    known = {("polarised", "week.hours"): (30, 20)}
+    new, better = compare("polarised", {"week.hours": (30, 21)}, known)
+    assert new == ["week.hours: 21 cases fail as an error now, 20 known"] and better == []
+    # An error that becomes a warning is only reported.
+    new, better = compare("polarised", {"week.hours": (30, 19)}, known)
+    assert new == [] and len(better) == 1
+
+
+def test_counts_use_the_highest_severity_once_per_case() -> None:
+    from test_plan_audit_report import BIG, SMALL, _fail, _outcome
+
+    found = counts(
+        [
+            _outcome(
+                SMALL, _fail(SMALL, "week.hours", "warning"), _fail(SMALL, "week.hours", "error")
+            ),
+            _outcome(
+                SMALL, _fail(SMALL, "week.hours", "error"), _fail(SMALL, "week.hours", "error")
+            ),
+            _outcome(
+                BIG, _fail(BIG, "week.hours", "warning"), _fail(BIG, "season.ramp", "warning")
+            ),
+        ]
+    )
+    assert found == {"week.hours": (3, 2), "season.ramp": (1, 0)}
+
+
+def test_two_cases_that_swap_outcome_are_one_known_failure_and_one_overview_line() -> None:
+    """The count stays 1 when A is fixed and B breaks; the identity is the fast set's digest
+    and the report's overview (``tests/test_plan_audit_report.py``)."""
+    from test_plan_audit_report import BIG, SMALL, _fail, _outcome
+
+    first = [_outcome(SMALL, _fail(SMALL, "week.hours", "error")), _outcome(BIG)]
+    second = [_outcome(SMALL), _outcome(BIG, _fail(BIG, "week.hours", "error"))]
+    assert counts(first) == counts(second) == {"week.hours": (1, 1)}
+    found = plan_audit.overview(plan_audit.summary(first), plan_audit.summary(second))
+    assert len(found["resolved"]) == len(found["new"]) == 1
