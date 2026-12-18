@@ -5,14 +5,14 @@ name: Container
 # a tag v* pushes that version too.
 #
 # A pull request builds it only when the image can differ: the files the Dockerfile copies
-# (.dockerignore keeps the rest out) and this workflow. Main pushes keep the wider filter, so
+# (.dockerignore keeps the rest out, the runtime content included, #687) and this workflow. Main pushes keep the wider filter, so
 # :sha-… exists for every commit that is not docs-only; tags ignore path filters.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: ["**", "!**.md", "README.md", "THIRD_PARTY.md", "docs/COACH_PROTOCOL.md", "docs/workout-method.md"]
+    paths: ["**", "!**.md", "README.md", "THIRD_PARTY.md", "docs/COACH_PROTOCOL.md", "docs/workout-method.md", "docs/kb/**", "docs/coach-prompts/**", "docs/plan-methods/**"]
   pull_request:
     paths:
       - "src/**"
@@ -26,6 +26,10 @@ on:
       - "deploy/container/**"
       - "docs/COACH_PROTOCOL.md"
       - "docs/workout-method.md"
+      - "docs/kb/**"
+      - "docs/coach-prompts/**"
+      - "docs/plan-methods/**"
+      - "tools/runtime_content.py"
       - ".github/workflows/container.yml"
 
 concurrency:
@@ -72,6 +76,12 @@ jobs:
           docker cp tools/lock_parity.py check:/tmp/lock_parity.py
           docker cp docs/constraints.txt check:/tmp/constraints.txt
           docker exec check python /tmp/lock_parity.py /tmp/constraints.txt
+          # Runtime content (#687): the image carries every file of the force-include list,
+          # byte for byte.
+          python3 tools/runtime_content.py repo > "$RUNNER_TEMP/repo.sha"
+          docker cp tools/runtime_content.py check:/tmp/runtime_content.py
+          docker exec check python /tmp/runtime_content.py installed > "$RUNNER_TEMP/image.sha"
+          diff "$RUNNER_TEMP/repo.sha" "$RUNNER_TEMP/image.sha"
           docker rm -f check
 
   publish:
