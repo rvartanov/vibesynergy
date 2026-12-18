@@ -23,7 +23,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${PATTERNS}" ]; then
-            echo "::warning::Secret PRIVACY_PATTERNS is not available (not set yet, or a Dependabot/fork PR); check skipped."; exit 0
+            echo "::warning::Secret PRIVACY_PATTERNS is not available (not set yet, or a Dependabot/fork PR); check skipped."
+            # A green job must not read as a passed check: the run summary says it was skipped.
+            echo "### Privacy check SKIPPED: the pattern secret is not available, nothing was checked." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           p="${RUNNER_TEMP}/patterns"; printf '%s\n' "${PATTERNS}" | sed '/^$/d' > "$p"
           bad=0

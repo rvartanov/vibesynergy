@@ -12,6 +12,12 @@ uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_
 uv run pytest -n 4
 ```
 
+`tests/test_privacy_leaks.py` pushes synthetic marker values through the access log, the update
+report and `deploy.json`, and checks backup file permissions and cleanup of an aborted backup.
+New code that writes a log line, report or recovery file adds its case there. The privacy
+workflow says in its run summary when it was skipped (no pattern secret), so a green job is not
+read as a passed check.
+
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
 steps of `.github/workflows/ci.yml`, one command per step:

@@ -48,6 +48,32 @@ def _run(args: list[str], timeout: float = 30) -> subprocess.CompletedProcess[st
         return None
 
 
+_URL_USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_TOKEN = re.compile(r"(?<![\w/.-])[A-Za-z0-9_-]{24,}(?![\w/.-])")
+_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+_HOME = re.compile(r"/(?:home|Users)/[^/\s]+")
+
+
+def safe_tail(text: str | None, limit: int = 300) -> str:
+    """The end of a command's output as it may go into an update report or ``deploy.json``
+    (#677 S04): no credentials in a URL, e-mail address, long key-like value, address or home
+    folder name. What is left is the kind of error, not what was being installed or where."""
+    value = (text or "").strip()[-limit * 2 :]
+    value = _URL_USERINFO.sub("", value)
+    value = _EMAIL.sub("[email]", value)
+    # (a full commit id is public and stays)
+    value = _TOKEN.sub(
+        lambda m: m.group(0) if re.fullmatch(r"[0-9a-f]{40}", m.group(0)) else "[redacted]", value
+    )
+    value = _IPV4.sub("[address]", value)
+    value = _HOME.sub("~", value)
+    home = str(Path.home())
+    if len(home) > 1:
+        value = value.replace(home, "~")
+    return value[-limit:]
+
+
 def _direct_url() -> dict[str, Any]:
     try:
         text = metadata.distribution("vibesynergy").read_text("direct_url.json")
@@ -166,17 +192,33 @@ def _uv() -> str | None:
 RESTORE_LOCK_TIMEOUT = 60  # seconds a restore waits for the write lock
 
 
+def _private_folder(folder: Path) -> None:
+    """Create ``folder`` (and parents) and keep it to its owner."""
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+
+
 def backup_database(db_path: Path, folder: Path, prefix: str = "before-update") -> Path:
     """An online copy of the database (safe while the service writes), and only the newest
     few of these kept."""
-    folder.mkdir(parents=True, exist_ok=True)
+    _private_folder(folder)
     target = folder / f"{prefix}-{utc_now().strftime('%Y%m%d-%H%M%S-%f')}.sqlite"
     source = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        dest = sqlite3.connect(target)
-        with dest:
-            source.backup(dest)
-        dest.close()
+        # A backup holds everything the database does: only its owner reads it (#677 S04).
+        os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        try:
+            dest = sqlite3.connect(target)
+            try:
+                with dest:
+                    source.backup(dest)
+            finally:
+                dest.close()
+        except BaseException:
+            # An aborted backup leaves no half file behind.
+            for end in ("", "-journal", "-wal", "-shm"):
+                target.with_name(target.name + end).unlink(missing_ok=True)
+            raise
     finally:
         source.close()
     for old in sorted(folder.glob(f"{prefix}-*.sqlite"))[:-KEEP_BACKUPS]:
@@ -442,9 +484,9 @@ def run(
         install = _run([uv, "tool", "install", "--force", f"git+{info['url']}@{target}"], 900)
         if install is None or install.returncode != 0:
             raise RuntimeError(
-                f"uv tool install failed: {(install.stderr if install else '')[-500:]}"
+                f"uv tool install failed: {safe_tail(install.stderr if install else '', 500)}"
             )
-        note((install.stderr or install.stdout or "installed").strip().splitlines()[-1])
+        note((safe_tail(install.stderr or install.stdout, 200).splitlines() or ["installed"])[-1])
         # The backup right before the migration, not before the (minutes long) upgrade: the
         # service keeps writing meanwhile, and every write after the backup is one a restore
         # would have to give up (#305).
@@ -458,7 +500,7 @@ def run(
         command = Path(sys.prefix) / "bin" / "vibesynergy"
         migrate = _run([str(command), "db", "upgrade"], timeout=900)
         if migrate is None or migrate.returncode != 0:
-            output = (migrate.stdout if migrate else "")[-500:]
+            output = safe_tail(migrate.stdout if migrate else "", 500)
             # Back to where it was: the database as it was before, and the version that ran.
             # The service was not restarted, so it keeps working on what it had. A restore
             # that would drop writes made since the backup is refused and left to the owner.
@@ -475,7 +517,7 @@ def run(
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
         if after is not None:
-            note(after.stdout.strip() or "new version installed")
+            note(safe_tail(after.stdout, 200) or "new version installed")
         if restart and _service_active():
             note("Restarting the service")
             _run(["systemctl", "--user", "restart", SERVICE], timeout=120)
@@ -516,7 +558,9 @@ def _reinstall(uv: str, info: dict[str, Any], note: Callable[[str], None]) -> bo
         return False
     out = _run([uv, "tool", "install", "--force", f"git+{url}@{commit}"], timeout=900)
     if out is None or out.returncode != 0:
-        note(f"Putting the previous version back failed: {(out.stderr if out else '')[-300:]}")
+        note(
+            f"Putting the previous version back failed: {safe_tail(out.stderr if out else '', 300)}"
+        )
         return False
     note(f"The previous version ({commit[:7]}) is installed again")
     return True
@@ -538,12 +582,17 @@ def _new_commit() -> str | None:
 
 def _write(settings: Any, record: dict[str, Any], lines: list[str]) -> None:
     reports = settings.data_dir / "reports"
-    reports.mkdir(parents=True, exist_ok=True)
+    _private_folder(reports)
     stamp = utc_now().strftime("%Y%m%d-%H%M%S")
-    (reports / f"update-{stamp}.log").write_text("\n".join(lines) + "\n")
+    log = reports / f"update-{stamp}.log"
+    fd = os.open(log, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write("\n".join(lines) + "\n")
     target = settings.data_dir / "deploy.json"
     tmp = target.with_suffix(".tmp")
-    tmp.write_text(json.dumps(record, indent=2))
+    fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(json.dumps(record, indent=2))
     os.replace(tmp, target)
 
 
@@ -578,5 +627,5 @@ def start() -> None:
         timeout=20,
     )
     if out is None or out.returncode != 0:
-        detail = (out.stderr if out else "systemd-run is not available").strip()
-        raise ValueError(f"The update could not be started: {detail[-200:]}")
+        detail = safe_tail(out.stderr if out else "systemd-run is not available", 200)
+        raise ValueError(f"The update could not be started: {detail}")
