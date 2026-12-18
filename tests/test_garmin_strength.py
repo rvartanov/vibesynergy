@@ -51,7 +51,7 @@ def test_block_becomes_garmin_steps_with_timed_holds_and_both_sides() -> None:
     assert steps[0]["endConditionValue"] == 300
     # Herstel until the lap button after the warm-up and between stations.
     lap = steps[1]
-    assert lap["stepType"]["stepTypeKey"] == "recovery"
+    assert lap["stepType"]["stepTypeKey"] == "rest"
     assert lap["endCondition"]["conditionTypeKey"] == "lap.button" and "description" not in lap
     kinds = [
         s["type"] if s["type"] == "RepeatGroupDTO" else s["stepType"]["stepTypeKey"] for s in steps
@@ -59,7 +59,7 @@ def test_block_becomes_garmin_steps_with_timed_holds_and_both_sides() -> None:
     # Each exercise is one repeat; before a new station Garmin skips its last rest, and one
     # Herstel until lap names the minimum (#57).
     assert kinds == [
-        "warmup", "recovery", "RepeatGroupDTO", "recovery", "RepeatGroupDTO", "recovery",
+        "warmup", "rest", "RepeatGroupDTO", "rest", "RepeatGroupDTO", "rest",
         "RepeatGroupDTO",
     ]  # fmt: skip
     squat = steps[2]
@@ -84,6 +84,40 @@ def test_block_becomes_garmin_steps_with_timed_holds_and_both_sides() -> None:
     assert orders == [1, 3, 4, 5]
 
 
+def test_sets_rest_with_garmins_rest_step_and_name_every_set_exercise() -> None:
+    """#715: the watch showed "Go" as the next step when a set's rest was a "recovery" step.
+    Garmin Connect (and python-garminconnect's strength builder) uses the "rest" step type."""
+    text = """Kracht.
+
+[garmin]
+DEADLIFT/ROMANIAN_DEADLIFT sets=2 reps=8 rest=120s weight=60kg
+SQUAT/GOBLET_SQUAT sets=2 reps=10 rest=60s
+"""
+    block = gs.parse_block(text)
+    assert block is not None
+    steps = gs.build_workout("Kracht", text, block)["workoutSegments"][0]["workoutSteps"]
+
+    def walk(items):
+        for item in items:
+            yield item
+            yield from walk(item.get("workoutSteps", []))
+
+    kinds = {s["stepType"]["stepTypeKey"] for s in walk(steps)}
+    assert "recovery" not in kinds and "rest" in kinds
+    for item in walk(steps):
+        if item["stepType"]["stepTypeKey"] == "interval":
+            assert item["category"] and item["exerciseName"]
+    assert steps[0]["workoutSteps"][1]["stepType"] == {"stepTypeId": 5, "stepTypeKey": "rest"}
+
+
+def test_mobility_keeps_recovery_steps() -> None:
+    text = 'Mob.\n\n[garmin]\nsport mobility\ntimed time=30s rest=10s "Heupen"\n'
+    block = gs.parse_block(text)
+    assert block is not None
+    steps = gs.build_workout("Mob", text, block)["workoutSegments"][0]["workoutSteps"]
+    assert [s["stepType"]["stepTypeKey"] for s in steps] == ["interval", "recovery"]
+
+
 def test_one_station_keeps_its_rests_and_a_station_change_has_one_pause() -> None:
     text = """Kracht.
 
@@ -100,7 +134,7 @@ ROW/INVERTED_ROW sets=1 reps=8 "Inverted row"
     ]
     # Warm-up set and its rest (same station), the work sets with their last rest skipped,
     # one pause until lap, and the last exercise without rest.
-    assert kinds == ["interval", "recovery", "RepeatGroupDTO", "recovery", "interval"]
+    assert kinds == ["interval", "rest", "RepeatGroupDTO", "rest", "interval"]
     assert steps[1]["endConditionValue"] == 90
     assert steps[2]["numberOfIterations"] == 3 and steps[2]["skipLastRestStep"] is True
     assert steps[3]["description"] == "Herstel minstens 3 min, dan Lap"
@@ -460,7 +494,7 @@ def test_a_block_without_weight_keeps_its_fingerprint() -> None:
                 }
                 for step in block.steps
             ],
-            "transitions": 4,  # bumped on purpose: Garmin skipLastRestStep (#57)
+            "transitions": 5,  # bumped on purpose: Garmin "rest" step type (#715)
         }
     )
     assert gs.fingerprint("Kracht", date(2026, 11, 5), block, BLOCK) == old
