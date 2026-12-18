@@ -2210,7 +2210,7 @@ url = "https://doi.org/10.1519/JSC.0000000000003964"
 [[article]]
 slug = "evidence-training-load-injury"
 file = "kb/evidence-training-load-injury.md"
-en_pending = true
+file_en = "kb/en/evidence-training-load-injury.md"
 title = "Training load, ACWR and injury"
 topic = "training-load-injury"
 used_for = "Reading material for the AI coach on load spikes and injury risk; the base for the load and safety checks."
@@ -2219,12 +2219,12 @@ grade = "C"
 [[article.rules]]
 id = "LOAD-1"
 grade = "B"
-text = "ACWR en CTL-opbouw alleen als beschrijvend signaal, nooit als harde grens voor het plan. De vaste veiligheidschecks in VibeSynergy (o.a. de ACWR-vlag) blijven gelden: een vlag betekent kijken naar herstel, pijn en sessiepieken (LOAD-2), niet automatisch minder."
+text = "ACWR en CTL-opbouw alleen als beschrijvend signaal, nooit als harde grens voor het plan. De vaste veiligheidschecks in VibeSynergy (o.a. de ACWR-vlag) blijven gelden: een vlag betekent kijken naar herstel, pijn en sessiepieken (LOAD-2), niet automatisch minder. Alleen de vlag houdt een zware sessie tegen die de AI-coach zelf toevoegt; het plan van de atleet verandert er niet door."
 
 [[article.rules]]
 id = "LOAD-2"
 grade = "B"
-text = "Lopen: een loop is hooguit ~10 % langer (afstand, of duur bij trail/hoogtemeters) dan de langste loop van de laatste 30 dagen. Wedstrijden uit het plan zijn uitgezonderd, maar tellen niet als basis voor de volgende training. Fietsen en zwemmen: lange sessie per keer hooguit ~15–20 % langer (vuistregel, geen bewijs)."
+text = "Lopen: een loop is hooguit ~10 % langer in afstand (bewijs: Frandsen 2025, alleen hardlopen; bij trail/hoogtemeters telt de duur, een praktische uitbreiding) dan de langste loop van de laatste 30 dagen. Wedstrijden uit het plan zijn uitgezonderd, maar tellen niet als basis voor de volgende training. Fietsen en zwemmen: lange sessie per keer hooguit ~15–20 % langer in duur (vuistregel, geen bewijs)."
 
 [[article.rules]]
 id = "LOAD-3"
@@ -2268,7 +2268,7 @@ verified_at = "2026-10-26"
 
 [[article.sources]]
 id = "kbsrc_01M5W4CSCTSD92P0EHKHR06X56"
-citation = "Frandsen JSB et al. Br J Sports Med 2025. doi:10.1136/bjsports-2024-109380"
+citation = "Frandsen JSB et al. Br J Sports Med 2025;59:1203–1210. doi:10.1136/bjsports-2024-109380"
 doi = "10.1136/bjsports-2024-109380"
 verified_at = "2026-10-26"
 
