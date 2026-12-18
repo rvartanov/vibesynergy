@@ -18,6 +18,7 @@ from vibesynergy.i18n import translator
 from vibesynergy.query import (
     assessments,
     coach,
+    dashboard,
     evidence,
     fitness_model,
     journal,
@@ -33,7 +34,7 @@ from vibesynergy.store.schema import activity_unified, coach_decision_log, daily
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 PROMPT_VERSION = 2
 # Keep bounded invalidation: wording changes should not force every stored review stale.
 INPUT_PROMPT_VERSION = 1
@@ -491,6 +492,9 @@ def _capture(
             "form": fitness_model.deep_signal(
                 load["rows"], fitness_model.bands_from_payload(load.get("form_bands"))
             ),
+            # The dashboard's own load numbers (#684): the safety floor reads ACWR and form
+            # here as it does on the dashboard (a rule signals; it never blocks).
+            "load": dashboard.coach_load(rt.engine, day, rt),
             "plan_today": _plan_items(calendar["items"], day),
             "plan_tomorrow": _plan_items(calendar["items"], day + timedelta(days=1)),
             "done_today": [] if safety_only else _day_activities(rt, conn, day),

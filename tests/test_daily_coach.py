@@ -377,3 +377,55 @@ def test_measurements_alone_say_recovery_not_physiotherapist(runtime):
     assert "physiotherapist" in sick
     # Load alone keeps its own text.
     assert "load" in q.fixed_safety_summary(runtime, "morning", "flag", ["load_spike"])
+
+
+# #684: the daily advice reads the dashboard's own load numbers, so the same ACWR flag
+# (no hard work, never a refusal) shows in the morning and evening advice.
+_LOAD = {"tsb": -5.0, "form": -8.0, "form_bands": None}
+
+
+def test_acwr_alone_flags_above_the_boundary_and_never_refuses():
+    over = q.safety(inputs(load={**_LOAD, "acwr": 1.51}))
+    assert over == {"level": "flag", "rules": ["acwr_high"]}
+    # The boundary itself (1.5) is not above it.
+    assert q.safety(inputs(load={**_LOAD, "acwr": 1.5})) == {"level": "ok", "rules": []}
+
+
+def test_acwr_with_complaints_keeps_the_stricter_level():
+    high = {**_LOAD, "acwr": 1.8}
+    sore = q.safety(inputs(load=high, checkin={"soreness": 4}))
+    assert sore["level"] == "flag" and {"acwr_high", "sore"} <= set(sore["rules"])
+    sick = q.safety(inputs(load=high, tags=["sick"]))
+    assert sick["level"] == "refuse" and {"acwr_high", "sick"} <= set(sick["rules"])
+
+
+def test_no_load_history_stays_ok():
+    assert q.safety(inputs(load={"acwr": None, "tsb": None, "form": None, "form_bands": None})) == {
+        "level": "ok",
+        "rules": [],
+    }
+    assert q.safety(inputs()) == {"level": "ok", "rules": []}  # an older capture, no load block
+
+
+def test_a_capture_carries_the_dashboard_load_and_its_flag(runtime, monkeypatch):
+    from vibesynergy.query import dashboard
+
+    block = {"acwr": 1.62, "tsb": -3.0, "form": -4.0, "form_bands": None}
+    monkeypatch.setattr(dashboard, "_load", lambda engine, day, rt: {**block, "ctl": 40})
+    for kind in q.KINDS:
+        captured = q.capture(runtime, DAY, kind)
+        assert captured["inputs"]["load"] == block
+        assert captured["inputs"]["schema_version"] == q.SCHEMA_VERSION == 2
+        assert captured["inputs"]["safety"] == {"level": "flag", "rules": ["acwr_high"]}
+    # The load is part of the input digest.
+    flagged = q.capture(runtime, DAY, "morning")["input_version"]
+    monkeypatch.setattr(dashboard, "_load", lambda engine, day, rt: {**block, "acwr": 1.2})
+    again = q.capture(runtime, DAY, "morning")
+    assert again["input_version"] != flagged
+    assert again["inputs"]["safety"] == {"level": "ok", "rules": []}
+
+
+def test_a_capture_without_history_has_an_empty_load_and_stays_ok(runtime):
+    captured = q.capture(runtime, DAY, "morning")
+    assert captured["inputs"]["load"]["acwr"] is None
+    assert captured["inputs"]["safety"]["level"] == "ok"
