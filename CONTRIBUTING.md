@@ -12,6 +12,14 @@ uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_
 uv run pytest -n 4
 ```
 
+Runtime content (the coach protocol, the workout method, `docs/kb`, `docs/coach-prompts`,
+`docs/plan-methods`; the list is `force-include` in `pyproject.toml`) is checked like code even
+when only Markdown changes: it starts CI, the container build and, for the plan builder's
+input, the plan audit. `tests/test_runtime_content.py` keeps the workflow path filters, the
+Dockerfile and `.dockerignore` equal to that list; CI compares the built wheel and the image
+with the repository (`tools/runtime_content.py`). A new runtime folder goes into
+`force-include`, the Dockerfile, `.dockerignore` and those path filters in one change.
+
 Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` lists what is checked
 (`query/`, `mcp/` and, module by module, the `coach_runner` provider boundaries). The baseline
 may only shrink: fixing a report and refreshing the baseline (`uv run basedpyright

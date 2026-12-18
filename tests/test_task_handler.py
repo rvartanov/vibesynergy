@@ -10,10 +10,11 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from test_coach_runner import DAY, enable, local
+from test_coach_runner import DAY, FakeModel, enable, local
 
 from vibesynergy.coach_runner import handler, runner, schedule
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner.model import ModelError
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import agent_events
@@ -24,6 +25,12 @@ from vibesynergy.store.schema import agent_event, mcp_pat, oauth_client
 
 TAILNET = "server.example.ts.net"
 WRITE = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}
+
+
+def refusing_model() -> FakeModel:
+    """A model that refuses the key, so a run that goes on never leaves the test (no network,
+    no credentials)."""
+    return FakeModel(ModelError("the API key was refused (401)", retry=False))
 
 
 def connect(rt, scopes=("read", "coach.write"), *, name="agent", revoked=False) -> None:
@@ -127,7 +134,12 @@ def test_the_dashboards_update_advice_is_the_athletes_own_run(runtime):
     connect(runtime)
     set_handler(runtime, "morning", "mcp")
     # "Update advice" (trigger manual) goes on to the run itself; a signal's run does not.
-    assert runner.run(runtime, "morning", "refresh-1", DAY, trigger="manual").status != "skipped"
+    assert (
+        runner.run(
+            runtime, "morning", "refresh-1", DAY, trigger="manual", client=refusing_model()
+        ).status
+        != "skipped"
+    )
     assert runner.run(runtime, "morning", "signal-1", DAY, trigger="signal").status == "skipped"
 
 
@@ -179,8 +191,8 @@ def test_a_run_the_athlete_asks_for_is_not_skipped(runtime):
     enable(runtime)
     connect(runtime)
     set_handler(runtime, "morning", "mcp")
-    # Test now goes on to the run itself (the fake key is refused), not "skipped by handler"
-    result = runner.run(runtime, "morning", "t1", DAY, trigger="test")
+    # Test now goes on to the run itself (the scripted model refuses), not "skipped by handler"
+    result = runner.run(runtime, "morning", "t1", DAY, trigger="test", client=refusing_model())
     assert result.status != "skipped"
 
 
