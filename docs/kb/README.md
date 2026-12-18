@@ -47,11 +47,10 @@ coach's output language comes from the setting), or `en_pending = true` while th
 still to come. `tests/test_kb_language.py` fails on an article with none of them and lists
 which are pending. Rule and source wording stays Dutch for now.
 
-Still to translate (`en_pending`): the season method, the workout method, the ultra and
-time-crunched methods, the four exercise tables and the evidence articles on mobility, staying
-fit, ultra fuelling and ultra trail running. Some evidence articles were written in English; their
-English text is a copy of the article (`docs/kb/en/<slug>.md`) until the Dutch source text is
-written.
+Every shipped article now has English text or a stated reason. Some evidence articles were
+written in English; their English text is a copy of the article (`docs/kb/en/<slug>.md`) until
+the Dutch source text is written. A new product article gets its English text in the same pull
+request; `en_pending` is for a translation that follows right after.
 
 ## The seeds
 

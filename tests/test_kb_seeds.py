@@ -25,6 +25,7 @@ from test_plan_methods import METHODS, _draft, _offered_for, _settings
 from vibesynergy.query import (
     coach_prompts,
     fitness_model,
+    kb_language,
     kb_seeds,
     knowledge,
     plan_methods,
@@ -86,7 +87,9 @@ def test_every_product_seed_reads_and_names_its_parts() -> None:
 
 def test_the_seeds_are_what_the_code_reads() -> None:
     by_slug = {s.slug: s for s in kb_seeds.load()}
-    assert by_slug["workout-method"].body_md == workout_method.seed_body()
+    # The seed's body is the Dutch source text plus its English section (#273).
+    dutch = kb_language.split(by_slug["workout-method"].body_md)["nl"]
+    assert dutch == workout_method.seed_body()
     for job in coach_prompts.JOBS:
         assert by_slug[coach_prompts.slug_for(job)].body_md == coach_prompts.seed_text(job)
     # The form zones migration 0077 seeded are the seed's zones (the seed has grown since:
