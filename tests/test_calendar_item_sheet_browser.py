@@ -366,7 +366,7 @@ def test_new_item_defaults_clock_kept_input_and_week_bars(runtime):
         (made,) = [r for r in _rows(runtime).values() if r["name"] == "Duurloop"]
         assert made["kind"] == "workout"
         assert made["start_time"] == "19:30" and made["duration_min"] == 60
-        assert not page.evaluate("sessionStorage.getItem('vibesynergy-unsaved:item-sheet')")
+        assert not page.evaluate("sessionStorage.getItem('vs:draft:local:item-sheet')")
 
         # The month's Overview: a closed bar at the start of every week, one open at a time.
         page.goto(f"{base}/#/schedule?view=month&list=1&date={day.isoformat()}")

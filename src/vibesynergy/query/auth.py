@@ -42,6 +42,7 @@ SETUP_TTL = timedelta(hours=24)  # the first login link from the installer
 SESSION_IDLE = timedelta(days=14)
 SESSION_MAX = timedelta(days=60)
 PENDING_TTL = timedelta(minutes=10)  # a session waiting for its second factor
+SESSION_KEPT = timedelta(days=30)  # how long clean() keeps the row of an expired session
 
 # Brute-force brake: failures in WINDOW before LOCK applies to a client address. For the
 # email, past MAX_FAILURES_EMAIL each attempt waits EMAIL_DELAY, doubling per failure, up to
@@ -573,6 +574,18 @@ def session(engine: Engine, token: str | None, *, touch: bool = True) -> Session
     return Session(row["id"], row["account_id"], bool(row["mfa_ok"]))
 
 
+def session_revoked(engine: Engine, token: str | None) -> bool:
+    """A cookie whose session is gone: logged out or revoked (an expired session keeps its
+    row, so it is not "revoked": the same athlete signing in again keeps their drafts)."""
+    if not token:
+        return False
+    with engine.connect() as conn:
+        return (
+            conn.execute(select(auth_session.c.id).where(auth_session.c.id == _hash(token))).first()
+            is None
+        )
+
+
 def complete_mfa(engine: Engine, token: str, *, client: str = "", agent: str = "") -> str:
     """The second factor passed: the waiting session is replaced by a full one."""
     current = session(engine, token, touch=False)
@@ -820,11 +833,13 @@ def confirm_method(engine: Engine, login_on: bool) -> str:
 
 
 def clean(engine: Engine, now: datetime | None = None) -> None:
-    """Spent and expired tokens and sessions out (called now and then)."""
+    """Spent and expired tokens and sessions out (called now and then). An expired session
+    keeps its row for ``SESSION_KEPT``: a missing row means "revoked" to the browser
+    (``session_revoked``), which drops its drafts; one that only expired must not (#677)."""
     now = now or utc_now()
     with engine.begin() as conn:
         conn.execute(delete(auth_token).where(auth_token.c.expires_at < now - timedelta(days=1)))
-        conn.execute(delete(auth_session).where(auth_session.c.expires_at < now))
+        conn.execute(delete(auth_session).where(auth_session.c.expires_at < now - SESSION_KEPT))
 
 
 def audit(

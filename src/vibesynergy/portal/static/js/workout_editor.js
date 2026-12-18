@@ -5,6 +5,7 @@
 // sport's profile does not have is greyed with its reason and stays usable: the profile
 // informs, it never blocks. A save is applied at once, logged in the knowledge base with an
 // Undo (the page shows it); the values (cadence, zones) are the method's, typed here only by you.
+import { draftKey } from "./session_state.js";
 import { post } from "./api.js";
 import { esc, fromInput, inputText, inputUnit } from "./format.js";
 import { language, N, t } from "./i18n.js";
@@ -203,7 +204,7 @@ const find = (list, id) => {
  * `onCancel()` hand the page back. Returns nothing; the form is its own state.
  */
 export function mountEditor(body, found, { profiles, stepsHtml, onSaved, onCancel }) {
-  const key = `${DRAFT_KEY}${found.id}`;
+  const key = draftKey(`${DRAFT_KEY}${found.id}`);
   let draft = null;
   try {
     draft = JSON.parse(sessionStorage.getItem(key) || "null");

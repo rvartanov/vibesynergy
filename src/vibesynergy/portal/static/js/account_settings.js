@@ -2,6 +2,7 @@
 // authenticator app with backup codes and a code by mail, each on by itself; an authenticator
 // setup that is not finished waits on the server and resumes here, #548), passkeys (#405), the devices you are
 // logged in on, and log out here or everywhere. The account's own API lives under /auth.
+import { clearSessionBound } from "./session_state.js";
 import { auth as call } from "./api.js";
 import { deviceName, esc, userDate, userDateTime } from "./format.js";
 import { t } from "./i18n.js";
@@ -246,9 +247,11 @@ function bindButtons(host) {
         redraw();
       } else if (button.dataset.logout !== undefined) {
         await call("POST", "/auth/logout");
+        await clearSessionBound();
         location.assign("/login");
       } else if (button.dataset.logoutAll !== undefined) {
         await call("POST", "/auth/logout-all");
+        await clearSessionBound();
         location.assign("/login");
       }
     } catch (error) {
