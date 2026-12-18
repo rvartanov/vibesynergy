@@ -166,7 +166,9 @@ def test_everything_link_follows_new_pages_and_edits_save_in_place(public) -> No
         f"/api/share_links/{row['id']}", json={"pages": ["*"]}, headers={"x-vibesynergy": "portal"}
     )
     assert edit.status_code == 200 and edit.json()["data"]["link"]["pages"] == ["*"]
-    meta = client.get(f"{base}/api/meta").json()["data"]["share"]
+    shared = client.get(f"{base}/api/meta").json()["data"]
+    assert shared["athlete"] is None  # a visitor is not told whose drafts the browser keeps
+    meta = shared["share"]
     assert meta["all"] and {"coach", "zones", "gear", "dashboard"} <= set(meta["pages"])
     for allowed in ("/api/gear", "/api/thresholds", "/api/coach/feed", "/api/daily-coaching"):
         assert client.get(f"{base}{allowed}").status_code != 403, allowed

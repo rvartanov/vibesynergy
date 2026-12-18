@@ -42,6 +42,7 @@ SETUP_TTL = timedelta(hours=24)  # the first login link from the installer
 SESSION_IDLE = timedelta(days=14)
 SESSION_MAX = timedelta(days=60)
 PENDING_TTL = timedelta(minutes=10)  # a session waiting for its second factor
+SESSION_KEPT = timedelta(days=30)  # how long clean() keeps the row of an expired session
 
 # Brute-force brake: failures in WINDOW before LOCK applies to a client address. For the
 # email, past MAX_FAILURES_EMAIL each attempt waits EMAIL_DELAY, doubling per failure, up to
@@ -832,11 +833,13 @@ def confirm_method(engine: Engine, login_on: bool) -> str:
 
 
 def clean(engine: Engine, now: datetime | None = None) -> None:
-    """Spent and expired tokens and sessions out (called now and then)."""
+    """Spent and expired tokens and sessions out (called now and then). An expired session
+    keeps its row for ``SESSION_KEPT``: a missing row means "revoked" to the browser
+    (``session_revoked``), which drops its drafts; one that only expired must not (#677)."""
     now = now or utc_now()
     with engine.begin() as conn:
         conn.execute(delete(auth_token).where(auth_token.c.expires_at < now - timedelta(days=1)))
-        conn.execute(delete(auth_session).where(auth_session.c.expires_at < now))
+        conn.execute(delete(auth_session).where(auth_session.c.expires_at < now - SESSION_KEPT))
 
 
 def audit(

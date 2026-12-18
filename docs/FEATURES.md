@@ -47,7 +47,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   stays in this tab under the athlete's id (`vs:draft:<athlete>:…`, `session_state.js`). A
   reload, or signing in again after the session expired, keeps it; a different athlete on the
   same tab never sees it. **Log out**, **Log out everywhere** and a session revoked elsewhere
-  clear the drafts and the pending notification target (`clearSessionBound()`).
+  clear the drafts, the chat text not sent yet and the pending notification target
+  (`clearSessionBound()`).
 - **Settings → Account**: change the password and the second-step methods (each asks the password again),
   add passkeys (a full login and the password again; each with its own name, when it was
   added and last used) and remove them with one confirmation (the password keeps working),

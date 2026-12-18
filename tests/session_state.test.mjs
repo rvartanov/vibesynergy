@@ -65,3 +65,26 @@ test("no athlete (no login, or a missing value) is 'local'", () => {
   setAthlete(undefined, memory());
   assert.equal(draftKey("x"), "vs:draft:local:x");
 });
+
+test("drafts from before the athlete prefix are carried over once", () => {
+  const store = memory();
+  store.setItem("vibesynergy-unsaved:plan-form", JSON.stringify({ at: 1, value: { a: 1 } }));
+  store.setItem("vs-workout-draft:run_easy", "{}");
+  setAthlete("7", store);
+  assert.deepEqual(storedUnsaved("plan-form", store), { a: 1 });
+  assert.equal(store.getItem(draftKey("vs-workout-draft:run_easy")), "{}");
+  assert.equal(store.getItem("vibesynergy-unsaved:plan-form"), null);
+  assert.equal(store.getItem("vs-workout-draft:run_easy"), null);
+});
+
+test("clearSessionBound also removes the unsent chat text on the device", async () => {
+  const store = memory();
+  const local = memory();
+  local.setItem("vibesynergy-chat-draft", "half typed");
+  local.setItem("vibesynergy-chat-draft-12", "another");
+  local.setItem("vibesynergy-theme", "dark");
+  await clearSessionBound({ storage: store, local, caches: null });
+  assert.equal(local.getItem("vibesynergy-chat-draft"), null);
+  assert.equal(local.getItem("vibesynergy-chat-draft-12"), null);
+  assert.equal(local.getItem("vibesynergy-theme"), "dark");
+});
