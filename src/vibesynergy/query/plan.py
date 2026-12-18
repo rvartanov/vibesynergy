@@ -23,7 +23,6 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
-from functools import lru_cache
 from itertools import permutations
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -31,7 +30,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, or_, select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import coaching, multisport, plan_match, plan_title
+from vibesynergy.query import coaching, multisport, plan_match, plan_title, sport_family
 from vibesynergy.query.safety_floor import title_band
 from vibesynergy.query.views import sync_status
 from vibesynergy.store.schema import activity_unified, planned_item, training_plan
@@ -41,26 +40,6 @@ VIBESYNERGY = "vibesynergy"
 # ``source`` of a calendar row that is a plan workout: VibeSynergy's own plan only (#111).
 PLAN_SOURCES = (VIBESYNERGY,)
 
-# Sport families, to match a planned session with the activity that did it.
-_FAMILIES = (
-    ("run", ("run", "treadmill")),
-    ("ride", ("cycl", "bik", "ride")),
-    ("swim", ("swim",)),
-    # Core and stability (#250): a planned core session (``plan_core_family``); before
-    # mobility and strength, whose words a core activity's name may also carry.
-    ("core", ("core", "kern", "stabili")),
-    # Pilates (#673) is a sport of its own, not mobility; reports group it under core and
-    # stability (``report_family``). Before mobility: a Pilates class may be typed Yoga.
-    ("pilates", ("pilates",)),
-    # Mobility (#126): a planned mobility session (intervals.icu type Yoga) is done by a
-    # mobility or yoga activity. Before strength: "training" is in more names.
-    ("mobility", ("mobility", "mobiliteit", "yoga", "stretch")),
-    ("strength", ("strength", "training", "fitness", "gym")),
-    ("walk", ("walk", "hik")),
-)
-# Words that only name a family when no other family's word is in the name (#686 U03):
-# ``trail_walking`` and ``trail_cycling`` are not running, plain ``trail`` is.
-_WEAK_FAMILIES = (("run", ("trail",)),)
 TRAINING_KINDS = {"workout", "plan_workout"}
 ENDED = {"completed", "cancelled", "canceled", "ended", "abandoned"}
 # The phase toward the primary race (``plan_phase``, #229): read from the plan's weeks, never
@@ -93,13 +72,11 @@ def plan_core_family(slot: str | None) -> bool:
 _DATE_HEAD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-@lru_cache(maxsize=128)
 def family(sport: str | None) -> str | None:
-    text = (sport or "").lower()
-    found = next((name for name, words in _FAMILIES if any(w in text for w in words)), None)
-    return found or next(
-        (name for name, words in _WEAK_FAMILIES if any(w in text for w in words)), None
-    )
+    """The family a planned session or an activity is matched on: the shared mapping
+    (``sport_family``) limited to the families the plan knows."""
+    found = sport_family.classify(sport)
+    return found if found in sport_family.PLAN_FAMILIES else None
 
 
 # A planned Pilates class is typed Yoga on intervals.icu: its name or Garmin block says Pilates.

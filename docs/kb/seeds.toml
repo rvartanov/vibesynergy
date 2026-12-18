@@ -667,7 +667,7 @@ grade = "C"
 [[article]]
 slug = "swim-technique-drills"
 file = "kb/swim-technique-drills.md"
-en_pending = true
+file_en = "kb/en/swim-technique-drills.md"
 title = "Zwemtechniek: drills per weekfocus, met eigen materiaal"
 topic = "swim"
 used_for = "Leesstof voor de AI-coach bij de wekelijkse techniekzwemsessie: waarom en welke drills per weekfocus, met welk materiaal. De waarden zelf staan in workout-method ([swim_drills])."
@@ -873,7 +873,7 @@ text = "Zwemwaarden behandelen als mogelijk artefact als een herhaling ≥10 s/1
 [[article]]
 slug = "evidence-adult-onset-swimming"
 file = "kb/evidence-adult-onset-swimming.md"
-en_pending = true
+file_en = "kb/en/evidence-adult-onset-swimming.md"
 title = "Adult-onset swimmers in triathlon"
 topic = "adult-onset-swimming"
 used_for = "Reading material for the AI coach on swim technique for adults who learned to swim late; backs the swim parts of the methods."
@@ -948,7 +948,7 @@ url = "https://doi.org/10.1055/s-2004-821227"
 [[article]]
 slug = "evidence-alternative-swim-strokes"
 file = "kb/evidence-alternative-swim-strokes.md"
-en_pending = true
+file_en = "kb/en/evidence-alternative-swim-strokes.md"
 title = "Alternatieve zwemslagen voor langeafstandstriatlon"
 topic = "swim"
 used_for = "Leesstof voor de AI-coach bij zwemsessies met andere slagen dan borstcrawl; vult method-css en swim-technique-drills aan."
@@ -957,7 +957,7 @@ grade = "C"
 [[article]]
 slug = "evidence-brick-training"
 file = "kb/evidence-brick-training.md"
-en_pending = true
+file_en = "kb/en/evidence-brick-training.md"
 title = "Brick training"
 topic = "brick-training"
 used_for = "Reading material for the AI coach on bike-to-run (brick) sessions in triathlon plans."
@@ -1010,7 +1010,7 @@ url = "https://doi.org/10.1139/apnm-2016-0453"
 [[article]]
 slug = "evidence-concurrent-strength"
 file = "kb/evidence-concurrent-strength.md"
-en_pending = true
+file_en = "kb/en/evidence-concurrent-strength.md"
 title = "Concurrent strength training for endurance"
 topic = "concurrent-strength"
 used_for = "Reading material for the AI coach on combining strength and endurance training; the base for strength-load-method."
@@ -1099,7 +1099,7 @@ url = "https://doi.org/10.1136/bjsports-2013-092538"
 [[article]]
 slug = "evidence-heat"
 file = "kb/evidence-heat.md"
-en_pending = true
+file_en = "kb/en/evidence-heat.md"
 title = "Heat"
 topic = "heat"
 used_for = "Reading material for the AI coach on heat acclimation and training in warm weather."
@@ -1166,7 +1166,7 @@ url = "https://doi.org/10.1152/physrev.00038.2020"
 [[article]]
 slug = "evidence-hrv-guided-training"
 file = "kb/evidence-hrv-guided-training.md"
-en_pending = true
+file_en = "kb/en/evidence-hrv-guided-training.md"
 title = "HRV-guided training"
 topic = "hrv-guided-training"
 used_for = "Reading material for the AI coach on adjusting training to HRV, used when it weighs recovery data."
@@ -1261,7 +1261,7 @@ url = "https://doi.org/10.1136/bjsports-2016-096581"
 [[article]]
 slug = "evidence-intensity-distribution"
 file = "kb/evidence-intensity-distribution.md"
-en_pending = true
+file_en = "kb/en/evidence-intensity-distribution.md"
 title = "Training intensity distribution (polarised vs pyramidal)"
 topic = "intensity-distribution"
 used_for = "Reading material for the AI coach and the base for the plan methods on how much easy and hard training a plan should hold."
@@ -1352,7 +1352,7 @@ url = "https://doi.org/10.3390/ijerph181910299"
 [[article]]
 slug = "evidence-long-course-fuelling-pacing"
 file = "kb/evidence-long-course-fuelling-pacing.md"
-en_pending = true
+file_en = "kb/en/evidence-long-course-fuelling-pacing.md"
 title = "Long-course triathlon fuelling and pacing"
 topic = "long-course-fuelling-pacing"
 used_for = "Leesstof voor de AI-coach (English text) over eten, drinken en tempo bij lange triatlons; de onderbouwing van fuelling-method."
@@ -1478,7 +1478,7 @@ verified_at = "2026-11-06"
 [[article]]
 slug = "evidence-masters-athletes"
 file = "kb/evidence-masters-athletes.md"
-en_pending = true
+file_en = "kb/en/evidence-masters-athletes.md"
 title = "Masters athletes (40+): recovery and strength"
 topic = "masters-athletes"
 used_for = "Reading material for the AI coach on recovery and strength for athletes over 40."
@@ -2011,7 +2011,7 @@ url = "https://doi.org/10.1080/02640414.2011.585473"
 [[article]]
 slug = "evidence-sleep"
 file = "kb/evidence-sleep.md"
-en_pending = true
+file_en = "kb/en/evidence-sleep.md"
 title = "Sleep"
 topic = "sleep"
 used_for = "Reading material for the AI coach on sleep and recovery, used when it weighs sleep data."
@@ -2283,7 +2283,7 @@ citation = "Allen H, Coggan AR, McGregor S. Training and Racing with a Power Met
 [[article]]
 slug = "evidence-ultra-recovery"
 file = "kb/evidence-ultra-recovery.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-recovery.md"
 title = "Recovery after ultras and marathons"
 topic = "ultra-recovery"
 used_for = "Reading material for the AI coach on recovery after ultras and marathons."

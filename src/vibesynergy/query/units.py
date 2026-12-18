@@ -5,33 +5,21 @@ from __future__ import annotations
 import math
 
 from vibesynergy.core import localisation
+from vibesynergy.query import sport_family
 
 
 def family(sport: str | None) -> str:
     key = (sport or "").lower()
-    if "swim" in key:
+    kind = sport_family.classify(key)
+    if kind == "swim":
         return "pool_swim" if "pool" in key or "lap" in key else "open_water_swim"
-    if any(word in key for word in ("run", "walk", "hik")):
+    if kind in ("run", "walk"):
         return "run"
-    if any(word in key for word in ("cycl", "bik", "ride")):
+    if kind == "ride":
         return "cycle"
-    if "row" in key:
+    if kind == "row":
         return "row"
-    if any(
-        word in key
-        for word in (
-            "strength",
-            "yoga",
-            "pilates",
-            "breath",
-            "fitness",
-            "training",
-            "meditat",
-            "cardio",
-            "hiit",
-            "elliptical",
-        )
-    ):
+    if kind in sport_family.TIME_FAMILIES:
         return "time"
     return "other"
 
