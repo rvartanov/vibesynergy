@@ -72,6 +72,9 @@ http://127.0.0.1:8447.
 
 - Settings: `~/.config/vibesynergy/config.toml`. Data: `~/.local/share/vibesynergy`.
 - Keep it running in the background (Linux, systemd): [deploy/README.md](deploy/README.md).
+- **Dependency versions**: the container and every `vibesynergy update` run the dependency versions the
+  release was tested with (`uv.lock`). The first `uv tool install` resolves them freely, so run
+  `vibesynergy update` once after it to pin them.
 - **Updating**: `vibesynergy update` (install the newest `main`, backup, database changes, restart;
   `vibesynergy update --rev <commit|tag>` installs that revision; it never pushes or releases), or
   **Update now** in Settings → System → About this version. While your AI coach is writing
@@ -83,6 +86,15 @@ http://127.0.0.1:8447.
   compared on the columns the backup has) and it can hold the database's write lock until the
   restore is done; otherwise it leaves the database as it is and says so, and the backup stays
   in `backups/` to restore by hand once nothing writes.
+  An update goes through four states: **installed** (new code), **migrated** (database at the
+  new revision), **started** (the service was restarted and runs) and **verified** (the service
+  itself reports the new commit and revision, and a start after the restart; it is asked up to
+  12 times, 5 seconds apart). Only all four is success. If one is missing, for example the
+  restart is refused, the service does not answer, an old instance still runs, `--no-restart` was
+  used or there is no user service, the update ends as **partial** with exit status 1 and says
+  what is missing; the new version stays installed, so restart the service by hand and check
+  `/version` (it shows the commit and the database revision). The record is in `deploy.json`
+  and `reports/update-*.log`.
 
 ## C. From source (developers)
 
@@ -321,8 +333,15 @@ copy in a password or secret store, remove the old file with `rm -- "$old"`. If 
 credential is missing, an existing key file still works and the process logs a warning.
 
 **Backups and restore.** The built-in database backups (`vibesynergy db backup` and the
-update backup) use the SQLite backup API. They contain neither the key nor the encrypted
-documents. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
+update backup) use the SQLite backup API. A copy is written to a temporary name in the same
+folder, checked (integrity and migration revision) and flushed to disk, then renamed, so an
+interrupted or full-disk copy never looks like a backup and the older good copies stay; a
+failed copy does not rotate anything out. They contain neither the key nor the encrypted
+documents. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
+prints how long the restore took and how old the copy is. The `backups/` and `reports/` folders
+and the files in them (and `deploy.json`) are readable by their owner only (0700 and 0600), and
+the folders are set back to that at every backup or update: a job that copies them elsewhere
+runs as the service's user or as root, not as another user through group rights. Include `secrets/` in a file-level backup and keep every key copy elsewhere.
 Exclude both `keys/` and the credential source from that backup.
 
 **Running the CLI by hand.** Only the service units get the credential. A plain

@@ -29,6 +29,8 @@ on:
       - "docs/kb/**"
       - "docs/coach-prompts/**"
       - "docs/plan-methods/**"
+      - "docs/constraints.txt"
+      - "tools/lock_parity.py"
       - "tools/runtime_content.py"
       - ".github/workflows/container.yml"
 
@@ -72,6 +74,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18447/api/meta)" = 401
           docker exec check python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8448/vibesynergy/health', timeout=5)"
           docker exec check vibesynergy version
+          # Tested dependency versions (#677): the image has exactly the set in uv.lock.
+          docker cp tools/lock_parity.py check:/tmp/lock_parity.py
+          docker cp docs/constraints.txt check:/tmp/constraints.txt
+          docker exec check python /tmp/lock_parity.py /tmp/constraints.txt
           # Runtime content (#687): the image carries every file of the force-include list,
           # byte for byte.
           python3 tools/runtime_content.py repo > "$RUNNER_TEMP/repo.sha"

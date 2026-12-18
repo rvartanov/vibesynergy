@@ -116,6 +116,21 @@ def test_safe_tail_turns_values_into_kinds_and_keeps_the_error() -> None:
     assert updater.safe_tail(None) == ""
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"error: https://example.test/{TOKEN}",
+        f"error: https://example.test/hook/{TOKEN}/events",
+        f"error: token={TOKEN}.",
+        f"error: key:{TOKEN}, retrying",
+    ],
+)
+def test_safe_tail_removes_a_token_in_a_url_path_or_before_punctuation(line) -> None:
+    out = updater.safe_tail(line)
+    assert TOKEN not in out and out.startswith("error:")
+    assert NEW in updater.safe_tail(f"error: no such revision git+https://example.test/o/r@{NEW}.")
+
+
 # --- recovery files --------------------------------------------------------------------------
 
 
@@ -130,6 +145,7 @@ def test_backups_and_reports_are_private_to_the_owner(runtime, tmp_path) -> None
     _db(live)
     saved = updater.backup_database(live, tmp_path / "backups")
     assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+    assert [path.name for path in saved.parent.iterdir()] == [saved.name]  # no temporary copy
     assert stat.S_IMODE(saved.parent.stat().st_mode) == 0o700
     updater._write(runtime.settings, {"result": "ok"}, ["a line"])
     data = runtime.settings.data_dir

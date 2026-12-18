@@ -62,6 +62,7 @@ min_weeks = 8
 [season.rhythm]
 options = ["3:1", "2:1"]
 default = "3:1"
+# Recovery week = recovery_share × the planned hours of the load week right before it (base, build or peak).
 recovery_share = 0.65
 recovery_in = ["base", "build"]
 

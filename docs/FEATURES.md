@@ -53,7 +53,10 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   (#422; `--no-wait`, `--force`); one cut off anyway keeps what it made and a plan goes on by
   itself after the restart. Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
-  since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
+  since (#305), otherwise it leaves the database as it is and says so. An update reports
+  "ok" only after the restarted service has shown the new commit and database revision (and a
+  start after the restart); otherwise the record says which of installed, migrated, started and
+  verified are done, as a partial update. A container updates by pulling the new image.
 - **Versions and "What changed"** (#140): the version (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …;
   at most one a day, #205: the first release run of a day that brings new changes adds one to the
   last number, later ones that day wait for the next; `--urgent` makes one anyway) is at the bottom of every
@@ -72,7 +75,11 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   Netherlands region and in English with the other regions.
 - **Get started**: a card on the start page with the three setup steps (a source, your zones,
   your AI coach), what is done and a link each; it can be put away.
-- **Backups**: `vibesynergy db backup` (online, safe while running).
+- **Backups**: `vibesynergy db backup` (online, safe while running). A copy is written under a
+  temporary name, checked (integrity and migration revision) and flushed to disk, then renamed;
+  only complete copies count and only older complete ones are rotated out.
+  `vibesynergy db restore-drill` restores the newest one into scratch space and prints the
+  restore time and the copy's age, no content.
 - **Reaching it from other devices**: behind HTTPS (a reverse proxy or Tailscale), with the
   name in `[portal] hosts`. The portal itself only listens on the computer it runs on.
 - **One own address** (#117): the canonical address (`[server] canonical_url`, else the first
@@ -280,6 +287,11 @@ Details: [SOURCES.md](SOURCES.md).
   advice. On its own, the AI coach can never make illness, a red-flag complaint, pain of 7
   or more, an injury that changes how you move, or a complaint getting worse milder than
   the rules.
+- **Pain 3 and 4 (#684)**: the diary's warning on a complaint starts above 3/10 (4 and up),
+  while the day's advice is more sensitive: from 3/10 hard work stays easy, from 7/10 the day
+  (or the loading sports) rests. At 3/10 the advice says that the pain already counts for
+  today, a step before the diary's warning. The numbers are defined once
+  (`query/injury_assessment.py`) and explained in the `injury-method` article.
 - **Pain per complaint and per sport** (#328): each open complaint is judged on its own.
   High pain that is short, comes and goes and only with some movements, while rest is
   quieter and nights are free of it, rests only the sports that load that spot (from the knowledge-base article

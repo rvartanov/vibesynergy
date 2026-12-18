@@ -72,6 +72,29 @@ jobs:
         env:
           VIBESYNERGY_FULL_MATRIX: ${{ github.event_name == 'push' && '1' || '' }}
 
+  # Delivery uses the tested dependency versions (#677 S01): install the built wheel the way
+  # `vibesynergy update` does (a free install, then again with the wheel's tested set as
+  # constraints) and compare every installed version with uv.lock's export.
+  delivery:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      # (the runner context is not available in a job-level env)
+      - run: |
+          echo "UV_TOOL_DIR=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          echo "UV_TOOL_BIN_DIR=$RUNNER_TEMP/bin" >> "$GITHUB_ENV"
+      - run: uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
+      - run: uv tool install --python 3.12 "$RUNNER_TEMP"/wheel/*.whl
+      - run: |
+          set=$(echo "$UV_TOOL_DIR"/vibesynergy/lib/python3.12/site-packages/vibesynergy/_docs/constraints.txt)
+          uv tool install --force --python 3.12 -c "$set" "$RUNNER_TEMP"/wheel/*.whl
+      - run: '"$UV_TOOL_DIR/vibesynergy/bin/python" tools/lock_parity.py docs/constraints.txt'
+
   # The browser tests (playwright) run beside `test`, so neither job nears its limit.
   browser:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.

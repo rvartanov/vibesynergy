@@ -83,6 +83,51 @@ def test_draft_phases_and_hours() -> None:
     assert hours[-1] == 4.0  # race week: 40 % of the maximum
 
 
+def test_recovery_week_follows_the_planned_hours_before_it() -> None:
+    """Recovery = recovery_share x the planned (rounded) hours of the load week right before it,
+    the peak week included (#679 P06)."""
+    values = {
+        "recovery_share": 0.5,
+        "taper_shares": [0.7],
+        "race_share": 0.4,
+        "peak_share": 0.9,
+    }
+    weeks = [
+        ("base", "load"),
+        ("base", "load"),
+        ("base", "recovery"),
+        ("build", "load"),
+        ("peak", "load"),
+        ("peak", "recovery"),
+        ("taper", "taper"),
+        ("race", "race"),
+    ]
+    hours = plan_builder._hours(weeks, 6.0, 10.0, values)
+    assert hours[:2] == [6.0, 8.0]
+    assert hours[2] == 4.0  # half of the last base week
+    assert hours[3] == 10.0
+    assert hours[4] == 9.0  # peak week: 90 % of the maximum
+    assert hours[5] == 4.5  # half of the peak week, not of the last build week (10 h)
+
+
+def test_recovery_week_uses_the_rounded_planned_hours() -> None:
+    values = {"recovery_share": 0.75, "taper_shares": [0.7], "race_share": 0.4, "peak_share": 1.0}
+    weeks = [("base", "load"), ("base", "load"), ("base", "load"), ("base", "recovery")]
+    hours = plan_builder._hours(weeks, 6.1, 9.1, values)
+    assert hours[2] == 9.0
+    assert hours[3] == 6.75  # 0.75 x 9.0 planned, not 0.75 x 9.1
+
+
+def test_recovery_week_after_a_ramp_limited_load_week() -> None:
+    """With a ramp limit the recovery week follows the hours actually planned."""
+    values = {"recovery_share": 0.5, "taper_shares": [0.7], "race_share": 0.4, "peak_share": 1.0}
+    begin = {"first_hours": 4.0, "ramp": 0.1, "block_ramp": None}
+    weeks = [("base", "load"), ("base", "load"), ("base", "recovery")]
+    hours = plan_builder._hours(weeks, 4.0, 12.0, values, begin)
+    assert hours[1] == 4.5  # 4.0 x 1.1 = 4.4, rounded to the quarter
+    assert hours[2] == 2.25
+
+
 def test_draft_for_a_new_race(runtime) -> None:
     from datetime import date
 

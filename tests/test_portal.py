@@ -97,6 +97,7 @@ def test_pages_and_modules_are_served(portal) -> None:
     build_id = version.json()["build_id"]
     assert re.fullmatch(r"[0-9a-f]{16}", build_id)
     assert client.get("/vibesynergy/version").json() == version.json()
+    assert "schema" in version.json()  # the update proves the new instance by it
     assert version.headers["cache-control"] == "no-store"
     assert f'data-build-id="{build_id}"' in page.text
     assert f'src="static/v/{build_id}/js/app.js"' in page.text
