@@ -32,7 +32,7 @@ from typing import Any
 from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy.core import localisation
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import item_sports
 from vibesynergy.store.schema import calendar_item, icu_event, plan_link
@@ -152,7 +152,7 @@ def mirror(
     from vibesynergy.query import icu_plan, plan_conflict, race_series
     from vibesynergy.query.icu_plan import version_token, versions_match
 
-    today = today or date.today()
+    today = today or user_today()
     run = run or utc_now().isoformat(timespec="microseconds")
     out: dict[str, Any] = {
         "created": [],

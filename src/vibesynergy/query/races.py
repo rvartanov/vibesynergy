@@ -25,7 +25,7 @@ from typing import Any
 
 from sqlalchemy import Engine, insert, select
 
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.query import item_sports
 from vibesynergy.store.schema import calendar_item, icu_event, planned_item, race_priority
 
@@ -233,14 +233,14 @@ def event_rows(
     from vibesynergy.query import event_kinds, race_events, race_series, runsynergy, season_method
 
     # A repeating event is one row per date (#424), at most a year ahead without ``until``.
-    expanded = race_series.expand(found, since, until, today or since or date.today())
+    expanded = race_series.expand(found, since, until, today or since or user_today())
     states = race_events.session_states(engine, expanded) if expanded else {}
     method = season_method.load(engine) if expanded else {}
     kinds = event_kinds.load(engine) if expanded else {}
     from vibesynergy.query import event_outcome
 
     effects = {str(r["id"]): race_events.effect(r, method, kinds) for r in expanded}
-    event_outcome.annotate(engine, found, expanded, effects, kinds, today or date.today())
+    event_outcome.annotate(engine, found, expanded, effects, kinds, today or user_today())
     out = []
     for r in expanded:
         last = r.get("end_date") or r["date"]
