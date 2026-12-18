@@ -1750,11 +1750,13 @@ def _hours(
     loading = sum(1 for p, k in weeks if p in ("base", "build") and k == "load")
     out: list[float] = []
     seen, last = 0, low
+    planned = _round_quarter(low)
     taper_i = 0
     shares = values["taper_shares"]
     ramp = None
     if begin is not None:
         low = last = begin["first_hours"]
+        planned = _round_quarter(low)
         ramp = begin["block_ramp"] if begin.get("block_ramp") is not None else begin["ramp"]
     previous: float | None = None
     for phase, kind in weeks:
@@ -1765,12 +1767,14 @@ def _hours(
             previous = last
             seen += 1
             out.append(_round_quarter(last))
+            planned = out[-1]
         elif kind == "recovery":
-            out.append(_round_quarter(last * values["recovery_share"]))
+            out.append(_round_quarter(planned * values["recovery_share"]))
             if begin is not None:
                 ramp = begin["ramp"]
         elif phase == "peak":
             out.append(_round_quarter(high * values["peak_share"]))
+            planned = out[-1]
         elif kind == "taper":
             out.append(_round_quarter(high * shares[min(taper_i, len(shares) - 1)]))
             taper_i += 1
