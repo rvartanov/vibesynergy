@@ -38,12 +38,22 @@ class SoftAuthenticator:
     )
     credential_id: bytes = field(default_factory=lambda: secrets.token_bytes(32))
     user_handle: bytes | None = None
+    # An embedded ceremony (an iframe): the browser marks the client data cross-origin and
+    # may name the top-level page. None: a top-level ceremony, as every normal sign-in is.
+    cross_origin: bool = False
+    top_origin: str | None = None
 
     def _client_data(self, kind: str, challenge: str, origin: str | None) -> bytes:
-        return json.dumps(
-            {"type": kind, "challenge": challenge, "origin": origin or self.origin},
-            separators=(",", ":"),
-        ).encode()
+        data: dict[str, Any] = {
+            "type": kind,
+            "challenge": challenge,
+            "origin": origin or self.origin,
+        }
+        if self.cross_origin or self.top_origin is not None:
+            data["crossOrigin"] = True
+        if self.top_origin is not None:
+            data["topOrigin"] = self.top_origin
+        return json.dumps(data, separators=(",", ":")).encode()
 
     def _flags(self, *extra: FLAG) -> FLAG:
         flags = FLAG.UP if self.user_present else FLAG(0)
