@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, or_, select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import coaching, multisport, plan_match
+from vibesynergy.query import coaching, multisport, plan_match, plan_title
 from vibesynergy.query.safety_floor import title_band
 from vibesynergy.query.views import sync_status
 from vibesynergy.store.schema import activity_unified, planned_item, training_plan
@@ -70,9 +70,6 @@ TAPERING = frozenset({"taper", "race_week"})
 # or when both sides name an intensity and those names differ.
 _CHANGE = 0.25
 _INTENSITY = {"easy", "moderate", "hard", "race"}
-_KM = re.compile(r"(\d+(?:[.,]\d+)?)\s*km\b", re.IGNORECASE)
-_MINUTES = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minuten|min)\b", re.IGNORECASE)
-_HOURS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:hours|hour|uur)\b", re.IGNORECASE)
 # The sport key a plan workout gets, so it reads like a Garmin one.
 _SPORT = {
     "run": "running",
@@ -131,43 +128,63 @@ def calendar_week_window(today: date) -> Window:
     return Window(monday, monday + timedelta(days=6))
 
 
-def _amount(text: str) -> float:
-    return float(text.replace(",", "."))
-
-
-def planned_distance_m(item: dict[str, Any]) -> float | None:
-    """Metres on the plan. A title such as ``Tempoloop 13.5 km`` counts when no field is set."""
-    extra = item.get("extra") or {}
-    for key in ("distance_m", "distanceInMeters"):
+def _field(extra: dict[str, Any], keys: tuple[str, ...]) -> float | None:
+    for key in keys:
         value = extra.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
             return float(value)
+    return None
+
+
+def planned_distance_detail(item: dict[str, Any]) -> dict[str, Any]:
+    """Metres on the plan with where they come from: ``{"value", "source", "confidence"}``.
+    Structured fields win over the title. A title such as ``Tempoloop 13.5 km`` counts when no
+    field is set; ``4 x 1 km`` gives no total (the core, 4 km, is ``core_m``)."""
+    extra = item.get("extra") or {}
+    value = _field(extra, ("distance_m", "distanceInMeters"))
+    if value is not None:
+        return {"value": value, "source": "field", "confidence": "high"}
     distance = extra.get("distance")
     # Garmin's calendar stores metres. A small number is ambiguous, so the title is used.
     if isinstance(distance, (int, float)) and not isinstance(distance, bool) and distance >= 100:
-        return float(distance)
-    match = _KM.search(item.get("title") or "")
-    if match:
-        return _amount(match.group(1)) * 1000
-    return None
+        return {"value": float(distance), "source": "field", "confidence": "high"}
+    found = plan_title.parse_title(item.get("title"))
+    return {
+        "value": found.distance.value,
+        "source": found.distance.source,
+        "confidence": found.distance.confidence,
+        "core_m": found.core_distance.value,
+    }
+
+
+def planned_duration_detail(item: dict[str, Any]) -> dict[str, Any]:
+    """Seconds on the plan with where they come from: ``{"value", "source", "confidence"}``.
+    ``duration`` is seconds when it is at least five minutes. In a title ``1 uur 30 min`` is
+    90 minutes, and ``6 x 3 min`` gives no total (the core, 18 minutes, is ``core_s``)."""
+    extra = item.get("extra") or {}
+    value = _field(extra, ("duration_s", "estimatedDurationInSecs", "durationInSecs"))
+    if value is not None:
+        return {"value": value, "source": "field", "confidence": "high"}
+    duration = extra.get("duration")
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 300:
+        return {"value": float(duration), "source": "field", "confidence": "high"}
+    found = plan_title.parse_title(item.get("title"))
+    return {
+        "value": found.duration.value,
+        "source": found.duration.source,
+        "confidence": found.duration.confidence,
+        "core_s": found.core_duration.value,
+    }
+
+
+def planned_distance_m(item: dict[str, Any]) -> float | None:
+    """Metres on the plan (see ``planned_distance_detail``)."""
+    return planned_distance_detail(item)["value"]
 
 
 def planned_duration_s(item: dict[str, Any]) -> float | None:
-    """Seconds on the plan. ``duration`` is seconds when it is at least five minutes."""
-    extra = item.get("extra") or {}
-    for key in ("duration_s", "estimatedDurationInSecs", "durationInSecs"):
-        value = extra.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
-            return float(value)
-    duration = extra.get("duration")
-    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 300:
-        return float(duration)
-    title = item.get("title") or ""
-    if match := _MINUTES.search(title):
-        return _amount(match.group(1)) * 60
-    if match := _HOURS.search(title):
-        return _amount(match.group(1)) * 3600
-    return None
+    """Seconds on the plan (see ``planned_duration_detail``)."""
+    return planned_duration_detail(item)["value"]
 
 
 def planned_intensity(item: dict[str, Any]) -> str | None:

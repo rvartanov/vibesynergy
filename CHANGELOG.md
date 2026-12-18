@@ -154,6 +154,7 @@ The short "What changed" the portal shows after an update is in
 - A recovery week now takes its hours from the planned hours of the load week right before it (a peak week included), not from the last base or build week, so the plan builder and the plan audit use the same reference; each method card says so (#679).
 - The diary's Delete button (and the "Discuss with your AI coach" button next to it) is now a real 32 px target with room around it, also as the "Really delete?" question and at 200% text size, so it meets WCAG 2.2 target size at 320, 390 and 1280 px; a browser test guards it in Dutch and English (#685).
 - A plan session's sport family no longer depends on the first word that happens to match: `trail_walking` and `trail_cycling` are walking and cycling, not running; only a plain `trail` is running (#686).
+- Plan workout titles are read as quantities: "1 uur 30 min" and "2 hours 15 minutes" count as 90 and 135 minutes, and a repeat such as "6 x 3 min" or "4 x 1 km" gives its core (18 minutes, 4 km) but no total, because warm-up and cool-down are unknown. Planned length and distance now carry a source and a confidence (#686).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
