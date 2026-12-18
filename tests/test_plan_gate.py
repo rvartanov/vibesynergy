@@ -211,3 +211,64 @@ def test_a_proposal_outside_the_values_keeps_its_old_path(install) -> None:
     )
     assert proposal["status"] == "applied", (proposal["grounds"], proposal["editorial"])
     assert proposal["editorial"]["plan_audit"]["reason"] == "no_builder_values"
+
+
+class _Failure:
+    def __init__(self, invariant: str, severity: str, seen: str = "") -> None:
+        self.invariant, self.severity, self.seen = invariant, severity, seen
+
+
+class _Case:
+    method = "reverse"
+
+
+class _Outcome:
+    case = _Case()
+
+    def __init__(self, *failures: _Failure) -> None:
+        self.failures = list(failures)
+
+
+@pytest.mark.parametrize(
+    ("failures", "expected"),
+    [
+        ([("week.hours", "warning"), ("week.hours", "error")], 1),
+        ([("week.hours", "error"), ("week.hours", "warning")], 1),
+        ([("week.hours", "error"), ("week.hours", "error")], 1),
+        ([("week.hours", "warning"), ("week.hours", "warning")], 0),
+    ],
+)
+def test_a_case_counts_once_when_it_has_an_error(monkeypatch, failures, expected) -> None:
+    """An error after a warning counts; two errors of one invariant count once."""
+    outcome = _Outcome(*(_Failure(i, s) for i, s in failures))
+    _count(monkeypatch, [outcome])
+    got, _, _ = _count(monkeypatch, [outcome])
+    assert got.get(("reverse", "week.hours"), 0) == expected
+
+
+def test_two_cases_with_the_same_error_count_as_two(monkeypatch) -> None:
+    got, totals, seen = _count(
+        monkeypatch,
+        [
+            _Outcome(_Failure("week.hours", "warning"), _Failure("week.hours", "error", "74/405")),
+            _Outcome(_Failure("week.hours", "error")),
+        ],
+    )
+    assert got == {("reverse", "week.hours"): 2} and totals == {"reverse": 2}
+    assert seen[("reverse", "week.hours")] == "74/405"
+
+
+def test_an_error_of_another_invariant_after_a_warning_counts(monkeypatch) -> None:
+    got, _, _ = _count(
+        monkeypatch,
+        [_Outcome(_Failure("season.recovery", "warning"), _Failure("week.hours", "error"))],
+    )
+    assert got == {("reverse", "week.hours"): 1}
+
+
+def _count(monkeypatch, outcomes):
+    import contextlib
+
+    monkeypatch.setattr(plan_audit, "scratch", lambda *_a, **_k: contextlib.nullcontext())
+    monkeypatch.setattr(plan_audit, "run", lambda *_a, **_k: outcomes)
+    return plan_gate._counts([], [], 1e18, None)  # pyright: ignore[reportPrivateUsage]
