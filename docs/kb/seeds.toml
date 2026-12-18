@@ -608,7 +608,7 @@ grade = "C"
 [[article]]
 slug = "ultra-method"
 file = "kb/ultra-method.md"
-en_pending = true
+file_en = "kb/en/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"
 topic = "ultra-running"
 used_for = "Leesstof voor de AI-coach bij het plannen voor trail en ultralopen: richtlijnen met hun reden, geen regels die de code afdwingt."
@@ -625,7 +625,7 @@ citation = "House S, Johnston S, Jornet K. Training for the Uphill Athlete: A Ma
 [[article]]
 slug = "time-crunched-method"
 file = "kb/time-crunched-method.md"
-en_pending = true
+file_en = "kb/en/time-crunched-method.md"
 title = "Lange afstand met weinig tijd: methode met een vast urenbudget"
 topic = "time-efficient-training"
 used_for = "Leesstof voor de AI-coach bij atleten met weinig uren die een lange afstand willen doen: de methode met een vast urenbudget."
@@ -1588,7 +1588,7 @@ url = "https://doi.org/10.1136/bjsports-2021-103994"
 [[article]]
 slug = "evidence-mobility"
 file = "kb/evidence-mobility.md"
-en_pending = true
+file_en = "kb/en/evidence-mobility.md"
 title = "Mobiliteit: wat het onderzoek laat zien"
 topic = "mobility"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van mobility-method."
@@ -1771,7 +1771,7 @@ url = "https://doi.org/10.3389/fphys.2021.677581"
 [[article]]
 slug = "evidence-stay-fit"
 file = "kb/evidence-stay-fit.md"
-en_pending = true
+file_en = "kb/en/evidence-stay-fit.md"
 title = "Fit blijven zonder wedstrijd: wat het onderzoek laat zien"
 topic = "stay-fit"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van method-stayfit voor atleten zonder doelwedstrijd."
@@ -2342,7 +2342,7 @@ url = "https://doi.org/10.1371/journal.pone.0065596"
 [[article]]
 slug = "evidence-ultra-fuelling"
 file = "kb/evidence-ultra-fuelling.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-fuelling.md"
 title = "Voeding en drinken bij ultra's en lange sessies: wat het onderzoek laat zien"
 topic = "fuelling"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van fuelling-method voor ultra's en lange sessies."
@@ -2447,7 +2447,7 @@ url = "https://doi.org/10.1136/emermed-2016-206353"
 [[article]]
 slug = "evidence-ultra-trail"
 file = "kb/evidence-ultra-trail.md"
-en_pending = true
+file_en = "kb/en/evidence-ultra-trail.md"
 title = "Ultra- en traillopen: wat het onderzoek laat zien"
 topic = "ultra-running"
 used_for = "Leesstof voor de AI-coach: de onderbouwing van ultra-method."

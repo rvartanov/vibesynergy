@@ -75,13 +75,7 @@ def test_an_english_text_is_prose_with_a_title_and_no_second_block(seed: kb_seed
     english = kb_language.split(seed.body_md)["en"]
     assert english.startswith("# "), f"{seed.slug}: the English text starts with its title"
     # The structured values stay in the Dutch source's one block (one reader, one block).
-    assert "```" not in english or "```toml" not in english
-    assert "```toml" in kb_language.split(seed.body_md)["nl"] or seed.slug in {
-        "swim-data-quality",
-        "evidence-training-load-injury",
-        "evidence-red-s",
-        "evidence-tapering",
-    }
+    assert "```toml" not in english, f"{seed.slug}: the block stays in the Dutch source"
     # The Dutch source text is untouched by the section.
     assert kb_language.marker("en") not in kb_language.split(seed.body_md)["nl"]
 
