@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select
 
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.mcp.identity import current_author, current_connection
 from vibesynergy.model import IcuEvent
 from vibesynergy.normalize.normaliser import write_records
@@ -281,7 +281,7 @@ def revert(
             event_id=event_id,
             raw_id=raw_id,
             author=who,
-            day=_day((after or {}).get("start_date_local"), date.today()),
+            day=_day((after or {}).get("start_date_local"), user_today()),
             remove=True,
             extra={"reverts": audit_id},
         )
@@ -300,7 +300,7 @@ def revert(
             event_id=str(stored["id"]),
             raw_id=raw_id,
             author=who,
-            day=_day(stored.get("start_date_local"), date.today()),
+            day=_day(stored.get("start_date_local"), user_today()),
             extra={"reverts": audit_id},
         )
     if not isinstance(before, dict) or not isinstance(after, dict):
@@ -318,7 +318,7 @@ def revert(
         event_id=str(stored["id"]),
         raw_id=raw_id,
         author=who,
-        day=_day(stored.get("start_date_local"), date.today()),
+        day=_day(stored.get("start_date_local"), user_today()),
         extra={"reverts": audit_id},
     )
 
@@ -673,12 +673,12 @@ def _day(value: Any, fallback: date) -> date:
 
 def _shift(value: Any, delta: timedelta, fallback: date | None) -> str:
     if not isinstance(value, str) or not value:
-        day = fallback or date.today()
+        day = fallback or user_today()
         return f"{day.isoformat()}T00:00:00"
     try:
         day = date.fromisoformat(value[:10]) + delta
     except ValueError:
-        day = fallback or date.today()
+        day = fallback or user_today()
         return f"{day.isoformat()}T00:00:00"
     if "T" in value:
         return day.isoformat() + value[10:]

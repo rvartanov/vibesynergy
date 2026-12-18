@@ -193,7 +193,7 @@ def check_budget(rt, cfg, now: datetime | None = None) -> int | None:
         spent,
         cfg.monthly_cap_usd,
     )
-    tr = i18n.translator(report.language(rt.settings))
+    tr = i18n.translator(report.language(rt.settings, rt.engine))
     if level >= 100:
         subject = tr("Coach via API stopped: monthly limit reached")
         text = tr(
@@ -932,7 +932,7 @@ def notify_failure(rt, job: str, for_date: date, error: str) -> list[str]:
         return []  # the insight line has no report to miss
     from vibesynergy.core.user_datetime import format_user_short_day
 
-    lang = report.language(rt.settings)
+    lang = report.language(rt.settings, rt.engine)
     tr = i18n.translator(lang)
     day = format_user_short_day(for_date, lang)
     name = tr(JOB_NAMES[job])

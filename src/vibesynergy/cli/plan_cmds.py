@@ -455,6 +455,13 @@ def plan_audit_cmd(
     revisions: Annotated[
         bool, typer.Option("--revisions/--no-revisions", help="also the revision checks")
     ] = True,
+    against: Annotated[
+        Path | None,
+        typer.Option(
+            "--against",
+            help="an earlier --json report: add what it resolved, made worse or newly failed",
+        ),
+    ] = None,
     config: ConfigOpt = None,
 ) -> None:
     """Audit the plan builder (#290): build seasons for an option matrix of made-up athletes
@@ -472,6 +479,15 @@ def plan_audit_cmd(
         raise typer.BadParameter(str(exc)) from exc
     if not settings.db_path.exists():
         _fail(f"No database at {settings.db_path}.")
+    earlier = None
+    if against is not None:
+        import json
+
+        try:
+            earlier = json.loads(against.read_text(encoding="utf-8"))
+            earlier["methods"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise typer.BadParameter(f"{against} is not a plan audit --json report") from exc
     articles = plan_audit.installed_articles(settings.db_path)
     with plan_audit.scratch(articles) as rt:
         defs = plan_methods.definitions(rt.engine)
@@ -491,7 +507,9 @@ def plan_audit_cmd(
     if not as_json:
         sys.stderr.write("\n")
     console.print(
-        plan_audit.report_json(outcomes, kb) if as_json else plan_audit.report_text(outcomes, kb),
+        plan_audit.report_json(outcomes, kb, earlier)
+        if as_json
+        else plan_audit.report_text(outcomes, kb, earlier),
         markup=False,
         highlight=False,
         soft_wrap=True,

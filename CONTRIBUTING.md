@@ -79,7 +79,13 @@ fails today, strictly: a new failure fails the test, and so does a known one tha
 vibesynergy plan audit                 # fast set, installed KB (read-only), readable report
 vibesynergy plan audit --full --json   # the seeded larger sample, as JSON
 vibesynergy plan audit --method polarised --no-revisions
+vibesynergy plan audit --json > /tmp/before.json   # on main
+vibesynergy plan audit --against /tmp/before.json  # on your branch: resolved, worse, new
 ```
+
+Put the `--against` overview (resolved cases first) in the pull request description. The
+weekly full run (`tests/test_plan_audit_full.py`) keeps per method and invariant the number
+of failing cases and how many of them fail as an error; it fails when either grows.
 
 Small pull requests, one theme each; say in the description which checks you ran.
 

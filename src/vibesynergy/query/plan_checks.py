@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy import i18n
+from vibesynergy.core.timeutil import user_today
 
 LIKELY = "likely a problem"
 WORTH = "worth a look"
@@ -53,6 +54,7 @@ NOT_FOR_STORED: dict[str, str] = {
     "replan.from_day": "about applying a builder draft, not about a stored plan",
     "replan.idempotent": "about applying a builder draft, not about a stored plan",
     "replan.revert_exact": "about applying a builder draft, not about a stored plan",
+    "week.hours_fields": "the plan tools give a stored week's hours fields (hours_detail)",
     "block.sized": "a stored session does not keep that it belongs to a race block",
 }
 
@@ -376,6 +378,7 @@ def stored(
         plan_builder,
         plan_invariants,
         plan_model,
+        plan_week_hours,
         season_method,
         workout_method,
         workout_rerender,
@@ -426,7 +429,7 @@ def stored(
         by_monday.setdefault(monday, []).append(row)
     rows = {r["monday"]: r for r in week_rows}
     mondays = sorted(set(rows) | set(by_monday))
-    start = min(mondays) if mondays else head["start"] or date.today()
+    start = min(mondays) if mondays else head["start"] or user_today()
     last = max(mondays) + timedelta(days=6) if mondays else head["end"] or start
     kb = ctx.kb
     races, goal_day = _season_races(engine, chosen, start, max(last, head["end"] or last), kb)
@@ -516,6 +519,13 @@ def stored(
                 )
         planned = sum(x["minutes"] for x in week["sessions"])
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
+        week["hours_detail"] = plan_week_hours.for_week(
+            week,
+            ctx.season_kb(season_plan) if season_plan is not None else ctx.kb,
+            season_plan,
+            case.distance,
+            case.fixed,
+        )
         if not sports:
             without_hours.append(row["n"])
         numbers[week["start"]] = row["n"]
@@ -588,13 +598,23 @@ def _session(
         "minutes": minutes,
     }
     if stamp and stamp["id"] == "fixed":
-        moment = next((m for m in case.fixed if m["name"] in (row.get("name") or "")), None)
+        from vibesynergy.query import plan_week_hours
+
+        # Linked by the stable key the builder stamped; a plan from before it by name.
+        moment = next(
+            (m for m in case.fixed if plan_week_hours.moment_key(m) == stamp.get("moment")), None
+        ) or next((m for m in case.fixed if m["name"] in (row.get("name") or "")), None)
+        counts = stamp.get("counts")
+        if counts is None and moment is not None:
+            counts = moment.get("counts_toward_hours")
         return {
             **out,
             "sport": row.get("sport") or "",
             "template": "fixed",
             "kind": stamp.get("kind"),
             "fixed": True,
+            "moment": stamp.get("moment"),
+            "counts": None if counts is None else bool(counts),
             "load": moment.get("load") if moment else None,
         }
     out["sport"] = sport_family or (row.get("sport") or "").lower()

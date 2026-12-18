@@ -1071,10 +1071,21 @@ Details: [SOURCES.md](SOURCES.md).
   race days, preferences, intensity, every workout's steps, targets, texts and watch
   payload, and revisions (apply, re-apply, a small change, undo). Every threshold comes from
   the knowledge base. The report lists per method what passes, warns or fails, with the
-  smallest input that shows each failure. `--full` adds a seeded sample, `--method` one
-  method, `--json` a machine-readable report. It reads the installed database read-only and
+  smallest input that shows each failure, an error and a warning apart, and per case the
+  worst severity, first date, largest deviation and number of affected weeks (in `--json`).
+  `--full` adds a seeded sample, `--method` one method, `--json` a machine-readable report,
+  `--against earlier.json` what a change resolved, made worse or newly broke, by case and
+  severity rather than by count. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+- **A week's hours as separate fields** (#679): every plan week keeps its hours target, the
+  feasible range (what its sessions can hold within the knowledge base's limits), the counted
+  minutes, the non-counting minutes (core, mobility, fixed moments not chosen to count) and,
+  when the target and the feasible range differ, a reason (`minima_above_target`,
+  `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
+  the plan revision diffs show them, and the plan audit checks that a week whose counted
+  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  moment by a stable key, not by name.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
@@ -1413,7 +1424,10 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
   an English text in the same article. The portal, `vibesynergy_kb_get` and the method cards in
   the plan builder (card, add-on reasons, one-line help) show the language from Settings →
   System; an article with no text in your language shows the Dutch text with "(only in Dutch)".
-  Your AI coach writes in that language too. Custom articles and notes stay as written.
+  Your AI coach writes in that language too, in one order everywhere (reports, prompts,
+  published text): the coach language from the coach settings, else the language from
+  Settings → System, else Dutch for a background task. This also holds without a chosen coach
+  profile. Custom articles and notes stay as written.
   `docs/kb/README.md` has the reading rule and lists what is still to translate.
 
 - **Tabs**: Methods, Workouts, Articles, Rules, Sources and Changes, one row (the Workouts tab

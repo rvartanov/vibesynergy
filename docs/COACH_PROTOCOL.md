@@ -370,7 +370,8 @@ Read the error, fix exactly that, write again:
   [1-5 short sentences], "override_reason": "…"}`. The colour follows the level (ok green,
   ease and flag amber, refuse red). `reasons` say what you weighed and why this level; only
   repeating the rule names is not a reason. Start from the rules' level (`safety.floor.level`
-  in the context). Stricter is always allowed. Milder needs `override_reason`: the judgement
+  in the context; it includes the dashboard's load, so an ACWR above 1.5 is a `flag`: no hard
+  training, never a refusal). Stricter is always allowed. Milder needs `override_reason`: the judgement
   you made, in one sentence.
 
 This check is about form and validity, not approval. What needs the athlete's approval
