@@ -1014,6 +1014,15 @@ Details: [SOURCES.md](SOURCES.md).
   run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with
   its week and shows it as outdated when the total hours it states, or the priority it gives a
   race, differ from the week's.
+- **A session leaves the plan when its event is gone** (#751): a planned session tied to a
+  calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
+  is taken out of the plan from tomorrow on when the event is deleted, its series ended or
+  that one date was cancelled, whether in VibeSynergy or in the source calendar. It is one
+  visible plan revision (cause "event", with undo and room for a comment): the week's hours
+  and sport targets go down with it, its week note is marked stale, and the copies on Garmin
+  and intervals.icu are removed as for any skipped session. Past sessions stay as history; an
+  event that comes back is added again by the next sync; a removal you undid stays undone.
+  The plan check `fixed.event_exists` flags a session tied to an event that does not exist.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long

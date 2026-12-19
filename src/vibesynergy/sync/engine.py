@@ -144,7 +144,9 @@ class SyncEngine:
                 from vibesynergy.core.timeutil import today_in
                 from vibesynergy.query import runsynergy_events
 
-                runsynergy_events.reconcile(self._engine, today_in(self._settings.timezone))
+                runsynergy_events.reconcile(
+                    self._engine, today_in(self._settings.timezone), self._settings
+                )
             except Exception:
                 log.exception("RunSynergy events not brought in line")
         if self.on_score is not None:
