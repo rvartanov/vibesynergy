@@ -113,3 +113,19 @@ def test_diary_route_search(runtime):
     assert ok["query"] == "OLD sin" and ok["events"] == []
     bad = client.get("/api/diary", params={"period": "all", "q": "x", "kind": "zzz"})
     assert bad.status_code >= 400
+
+
+def test_checkins_projection_is_shared(runtime) -> None:
+    from vibesynergy.query import journal
+    from vibesynergy.query.periods import Window
+
+    first, second = date(2026, 3, 2), date(2026, 3, 3)
+    journal.set_checkin(runtime.engine, first, note="one")
+    journal.set_checkin(runtime.engine, second, note="two")
+    span = Window(first, second)
+    full = journal.checkins(runtime.engine, span)
+    assert [c["date"] for c in full] == ["2026-03-02", "2026-03-03"]
+    assert all("subject_id" not in c and "updated_at" in c for c in full)
+    portal = journal.checkins(runtime.engine, span, newest_first=True, with_updated_at=False)
+    assert [c["date"] for c in portal] == ["2026-03-03", "2026-03-02"]
+    assert all("updated_at" not in c and "subject_id" not in c for c in portal)

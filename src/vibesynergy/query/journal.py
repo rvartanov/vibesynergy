@@ -426,14 +426,19 @@ def set_sleep_incomplete(engine: Engine, when: date, incomplete: bool | None) ->
     return checkins(engine, Window(when, when))[0]
 
 
-def checkins(engine: Engine, window: Window) -> list[dict[str, Any]]:
+def checkins(
+    engine: Engine, window: Window, *, newest_first: bool = False, with_updated_at: bool = True
+) -> list[dict[str, Any]]:
+    """The morning check-ins of ``window``, one projection for the portal and MCP: dates as
+    text, the subject left out (and ``updated_at`` too when ``with_updated_at`` is False)."""
     rows = _rows(
         engine,
         select(checkin)
         .where(checkin.c.date.between(window.start, window.end))
-        .order_by(checkin.c.date),
+        .order_by(checkin.c.date.desc() if newest_first else checkin.c.date),
     )
-    return [{k: v for k, v in r.items() if k not in ("subject_id",)} for r in rows]
+    hidden = ("subject_id",) if with_updated_at else ("subject_id", "updated_at")
+    return [{k: v for k, v in r.items() if k not in hidden} for r in rows]
 
 
 # Injuries -------------------------------------------------------------------------------

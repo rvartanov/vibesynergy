@@ -70,10 +70,6 @@ def canonical_url(settings) -> str | None:
     return tailnet_address(settings)
 
 
-# The older name: links to the portal and the canonical address are the same thing.
-portal_address = canonical_url
-
-
 def aliases(settings) -> list[str]:
     """The other addresses the portal is reached on, for "also reachable at" on Settings →
     System: the tailnet address, the other ``[portal] hosts`` and ``[server] aliases``, in
