@@ -1709,7 +1709,9 @@ distance}}` or, #339, `{"none": true}` for no main race), `training_days` (#339:
 converted), `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
 on which days come from the method's `[mobility]`/`[core]`; a fixed core or pilates moment,
 and when the method's `[core] strength_counts` says so a strength session, counts as one of
-the week's core sessions), `strength`, `hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and
+the week's core sessions), `strength`, `hours_min`, `hours_max`, `hours_covers` (`all` training, the default, or
+`endurance`: the hours cover swim, ride and run only, and strength, core, mobility and group
+classes are counted apart), `rhythm` (`3:1`, `2:1`, and
 `none` or `block` where the method has them), `taper_weeks`, `tests`, `method` (#253: the id
 of a KB article `method-<id>`, topic `plan-methods`), `sport_methods`
 (`{"run"|"ride"|"swim": id}`: the method that fills that sport's sessions), `block_sports`

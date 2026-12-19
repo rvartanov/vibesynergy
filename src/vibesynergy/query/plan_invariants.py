@@ -83,7 +83,10 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A week keeps target, feasible range, counted and non-counting minutes apart, "
              "and says why when the counted minutes miss the target."),
         _inv("week.hours_cap", ERROR, "week",
-             "No week has more hours than the athlete's maximum."),
+             "No week has more hours than the athlete's maximum (all training, or the "
+             "endurance sports only, as set); one above it is named by a flag or it fails."),
+        _inv("week.hours_agree", ERROR, "week",
+             "A week's title hours and its per-sport targets agree (or the plan names why)."),
         _inv("week.complete", ERROR, "week",
              "Every week has each session of its pattern (a missing one is named)."),
         _inv("week.no_double", ERROR, "week",
@@ -571,26 +574,65 @@ def _counted(case: Any, s: dict[str, Any]) -> bool:
         return False
     from vibesynergy.query import plan_week_hours
 
-    return plan_week_hours.counts(s, case.fixed)
+    return plan_week_hours.counts(s, case.fixed, _covers(case))
+
+
+def _covers(case: Any) -> str:
+    """What the case's hours cover (``plan_week_hours.COVERS``); ``all`` when not chosen."""
+    from vibesynergy.query import plan_week_hours
+
+    own = getattr(case, "hours_covers", None)
+    if own is None:
+        own = (getattr(case, "chosen", None) or {}).get("hours_covers")
+    return own if own in plan_week_hours.COVERS else plan_week_hours.COVERS_ALL
 
 
 def _hours(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     for w in season["weeks"]:
-        if w["hours"] > case.hours[1] + ROUND_HOURS:
+        cap = case.hours[1]
+        # A week above the maximum is named (a flag of the revision) or it fails (#731). What
+        # counts follows the setting: all training, or the endurance sports only.
+        flagged = _named(season, "hours_cap", week=w["start"])
+        if w["hours"] > cap + ROUND_HOURS:
             out.append(
                 _fail(
                     "week.hours_cap",
                     case,
                     w["start"],
-                    f"{w['hours']} h > {case.hours[1]} h",
-                    deviation=(w["hours"] - case.hours[1]) / case.hours[1]
-                    if case.hours[1]
-                    else None,
+                    f"{w['hours']} h > {cap} h",
+                    flagged,
+                    deviation=(w["hours"] - cap) / cap if cap else None,
                 )
             )
+        elif not (w["races"] or w["kind"] == "race"):
+            sessions = sum(s["minutes"] for s in w["sessions"] if _counted(case, s)) / 60
+            slack = ROUND_MIN * max(len(w["sessions"]), 1) / 60
+            if sessions > cap + slack:
+                out.append(
+                    _fail(
+                        "week.hours_cap",
+                        case,
+                        w["start"],
+                        f"sessions {sessions:.2f} h > {cap} h",
+                        flagged,
+                        deviation=(sessions - cap) / cap if cap else None,
+                    )
+                )
         if w["races"] or w["kind"] == "race":
             continue  # the race is part of that week
+        targets = sum((w.get("sports") or {}).values())
+        if w.get("sports") and abs(targets - w["hours"]) > ROUND_HOURS:
+            out.append(
+                _fail(
+                    "week.hours_agree",
+                    case,
+                    w["start"],
+                    f"title {w['hours']} h, targets {targets:.2f} h",
+                    _named(season, "limits", "incomplete", "setting", week=w["start"]),
+                    deviation=(targets - w["hours"]) / w["hours"] if w["hours"] else None,
+                )
+            )
         planned = sum(s["minutes"] for s in w["sessions"] if _counted(case, s))
         target = w["hours"] * 60
         slack = ROUND_MIN * max(len(w["sessions"]), 1)
@@ -629,7 +671,7 @@ def _hours_fields(ctx, case, season, plan, kb) -> list[Failure]:
     for w in season["weeks"]:
         if w["races"] or w["kind"] == "race":
             continue
-        got = plan_week_hours.for_week(w, kb, plan, case.distance, case.fixed)
+        got = plan_week_hours.for_week(w, kb, plan, case.distance, case.fixed, _covers(case))
         recorded = w.get("hours_detail")
         if recorded is not None and recorded != got:
             out.append(

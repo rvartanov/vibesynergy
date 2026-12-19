@@ -14,6 +14,9 @@ revision diffs and the plan audit read the same numbers.
   has no maximum, so the week has no upper bound);
 - ``counted_min``: the minutes of the sessions that count toward the target;
 - ``non_counting_min``: the minutes of the sessions that do not;
+- ``covers``: what ``hours_max`` and the target cover (see ``COVERS``): ``all`` (all training
+  except core and mobility) or ``endurance`` (swim, ride and run only; strength, core,
+  mobility and other classes are counted apart, in ``non_counting_min``);
 - ``reason``: None while the target lies within the feasible range, else
   ``minima_above_target`` (the sessions cannot be shorter than their minimum, together that
   is more than the target) or ``maxima_below_target`` (they cannot be longer than their
@@ -34,10 +37,29 @@ NON_COUNTING_SPORTS = ("mobility", "core")
 # Sessions that share what the week has left; every other session keeps its own length.
 SHARED_ROLES = ("easy", "recovery", "steady", "long")
 ENDURANCE = ("run", "ride", "swim")
+# What the athlete's hours (``hours_max``, the week's target) cover (plan setting
+# ``hours_covers``): all training (the default), or the endurance sports only.
+COVERS_ALL = "all"
+COVERS_ENDURANCE = "endurance"
+COVERS = (COVERS_ALL, COVERS_ENDURANCE)
 MINIMA_ABOVE_TARGET = "minima_above_target"
 MAXIMA_BELOW_TARGET = "maxima_below_target"
 REASONS = (MINIMA_ABOVE_TARGET, MAXIMA_BELOW_TARGET)
-KEYS = ("target_min", "feasible_min", "feasible_max", "counted_min", "non_counting_min", "reason")
+KEYS = (
+    "target_min",
+    "feasible_min",
+    "feasible_max",
+    "counted_min",
+    "non_counting_min",
+    "covers",
+    "reason",
+)
+
+
+def covers_of(settings: Any) -> str:
+    """What the hours cover in these plan settings (``all`` when not chosen)."""
+    found = settings.get("hours_covers") if isinstance(settings, dict) else None
+    return found if found in COVERS else COVERS_ALL
 
 
 def moment_key(moment: dict[str, Any]) -> str:
@@ -49,11 +71,14 @@ def moment_key(moment: dict[str, Any]) -> str:
     return f"{moment.get('kind')}:{moment.get('day')}:{moment.get('name')}"
 
 
-def counts(session: dict[str, Any], moments: Any = ()) -> bool:
-    """Whether a session counts toward the week's hours. Core and mobility never do; a fixed
-    moment only when it was chosen to (the session's own ``counts``, else the moment its
+def counts(session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL) -> bool:
+    """Whether a session counts toward the week's hours. Core and mobility never do, and with
+    ``covers`` = ``endurance`` no session of another sport (strength, a class) does either; a
+    fixed moment only when it was chosen to (the session's own ``counts``, else the moment its
     key names, else the moment its name is part of, for a plan stored before the key)."""
     if session["sport"] in NON_COUNTING_SPORTS:
+        return False
+    if covers == COVERS_ENDURANCE and session["sport"] not in ENDURANCE:
         return False
     if not session.get("fixed"):
         return True
@@ -83,12 +108,17 @@ def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
 
 
 def week_hours(
-    target_hours: float | None, sessions: list[dict[str, Any]], limit: Any = None, moments: Any = ()
+    target_hours: float | None,
+    sessions: list[dict[str, Any]],
+    limit: Any = None,
+    moments: Any = (),
+    covers: str = COVERS_ALL,
 ) -> dict[str, Any]:
     """The week's hours as separate fields (see the module text). ``sessions``: dicts with
     ``sport``, ``minutes`` and, where known, ``role``, ``fixed``, ``counts`` and ``moment``.
-    ``limit``: ``plan_builder.WeekLimits`` of the week, or None (no KB limits)."""
-    counting = [s for s in sessions if counts(s, moments)]
+    ``limit``: ``plan_builder.WeekLimits`` of the week, or None (no KB limits). ``covers``:
+    what the hours cover (``COVERS``)."""
+    counting = [s for s in sessions if counts(s, moments, covers)]
     spread = [_bounds(s, limit) for s in counting]
     least = sum(b[0] for b in spread)
     most = None if any(b[1] is None for b in spread) else sum(b[1] or 0 for b in spread)
@@ -108,11 +138,19 @@ def week_hours(
         "feasible_max": None if most is None else round(most, 1),
         "counted_min": round(counted, 1),
         "non_counting_min": round(other, 1),
+        "covers": covers,
         "reason": reason,
     }
 
 
-def for_week(week: dict[str, Any], kb: Any, plan: Any, distance: str | None, moments: Any = ()):
+def for_week(
+    week: dict[str, Any],
+    kb: Any,
+    plan: Any,
+    distance: str | None,
+    moments: Any = (),
+    covers: str = COVERS_ALL,
+):
     """``week_hours`` of a season week (the builder's shape, or a stored plan's): its target
     is the week's ``hours``, its limits are the KB's for the week's keys."""
     from vibesynergy.query import plan_builder
@@ -123,4 +161,4 @@ def for_week(week: dict[str, Any], kb: Any, plan: Any, distance: str | None, mom
         if table is not None
         else None
     )
-    return week_hours(week.get("hours"), week["sessions"], limit, moments)
+    return week_hours(week.get("hours"), week["sessions"], limit, moments, covers)

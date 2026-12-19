@@ -445,7 +445,8 @@ function sectionSummaries(s, data) {
   return {
     goal: `${goal} · ${label(s.sport)}, ${lower(label(s.distance))}`,
     method: [s.method ? methodName(c, s.method) : t("No method"), ...ticks].join(" · "),
-    hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }), rhythm,
+    hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }),
+      ...(s.hours_covers === "endurance" ? [t("endurance only")] : []), rhythm,
       train.length === 7 ? t("every day") : t("training days: {days}", { days: train.map((d) => lower(shortWeekday(d))).join(", ") })].join(" · "),
     prefs: prefsSummary(s),
     races: races ? t("{n} races", { n: races }) : t("No other races"),
@@ -463,6 +464,14 @@ function sectionHtml(key, title, summary, body, open, hidden = false) {
 // "Build on your recent training" (#251).
 function recentHtml(s) {
   return `<label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>`;
+}
+
+// What the hours cover (#731): all training, or the endurance sports only.
+function hoursCoversHtml(s) {
+  const now = s.hours_covers === "endurance" ? "endurance" : "all";
+  const choices = [["all", t("All training")], ["endurance", t("Endurance only (swim, ride, run)")]];
+  return `<div><label>${esc(t("The hours cover"))} <select class="btn" name="hours_covers" aria-describedby="help-hours-covers">${choices.map(([v, l]) => `<option value="${v}"${v === now ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <p class="sub" id="help-hours-covers">${esc(t("With endurance only, strength, core, mobility and group classes come on top of your hours and are counted separately."))}</p></div>`;
 }
 
 // The rhythm and the taper, as the method allows them.
@@ -522,6 +531,7 @@ function formHtml(data) {
     hours: `<div class="settings-grid">
       <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
       <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
+      ${hoursCoversHtml(s)}
       ${rhythmTaperHtml(s, c)}
     </div>
     ${chipsHtml("training_days", trainingDays(s), { legend: t("On which days do you train?"), none: null, min: c.min_training_days || 2, hint: t("The days you do not pick are rest days. Your method places the sessions, two on one day only when it allows that and no other day has room. You can change this at any time, also while the plan runs.") })}`,
@@ -580,6 +590,7 @@ function collect(form, sports, current) {
     method: f("method").disabled ? "" : f("method").value,
     hours_min: Number(f("hours_min").value),
     hours_max: Number(f("hours_max").value),
+    hours_covers: f("hours_covers").value === "endurance" ? "endurance" : "all",
     rhythm: f("rhythm").value,
     taper_weeks: Number(f("taper_weeks").value),
     strength: f("strength").checked && !f("strength").disabled,
