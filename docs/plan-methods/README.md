@@ -531,6 +531,12 @@ Next to the shape above:
 - `hard_days.per_week` is enforced: a hard session on a day beyond the limit, or closer than
   `min_gap_h` to a kept one, becomes its `easier` template (or goes). Tests, strength (unless
   `strength_counts`), mobility, core and fixed moments do not count.
+- A day holds one hard day's session: a key or test session or a hard one (not strength,
+  mobility, core or a fixed moment). Where two of any sport share a day, the test stays, then
+  the hard one before a moderate one, then the key sessions in order; the other goes to
+  another day that fits, else it becomes its `easier` template (or goes), named in the entry.
+  With `across_sports = false` this holds per sport. The KB has no key for a hard double (a
+  key brick), so none is allowed.
 - Read but not acted on by the builder (the method is still offered): `season.extend`,
   `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
   rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI

@@ -10,6 +10,7 @@ the replan run read the same definition."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -123,6 +124,16 @@ def _shape(season: dict[str, Any]) -> list[Any]:
     ]
 
 
+def _stacked_hard(week: dict[str, Any]) -> bool:
+    """Whether a week has a day with two hard day's sessions (#761)."""
+    days = Counter(
+        s["date"]
+        for s in week["sessions"]
+        if plan_builder._day_hard(s)  # pyright: ignore[reportPrivateUsage]
+    )
+    return any(n > 1 for n in days.values())
+
+
 def _without_strength_days(season: dict[str, Any]) -> list[Any]:
     out = []
     for week in _shape(season):
@@ -215,7 +226,13 @@ def test_friel_with_todays_values_builds_the_same_season_as_before(
     # days: the legacy week calls ride_force a key session (strength after it), Friel's base
     # week has no key session of its own, so STR-2 puts strength after the easy sessions
     # (#737). That is by design, so strength is compared without its day.
-    assert _without_strength_days(after) == _without_strength_days(before)
+    # Not the weeks where the builder of before stacks two hard sessions on one day: the
+    # method's hard days hold one a day (#761), so Friel's week moves one of them.
+    stacked = {w["start"] for w in before["weeks"] if _stacked_hard(w)}
+    assert not [w for w in after["weeks"] if _stacked_hard(w)]
+    assert [r for r in _without_strength_days(after) if r[0] not in stacked] == [
+        r for r in _without_strength_days(before) if r[0] not in stacked
+    ]
     assert not [n for n in after["notes"] if n.get("kind") == "method"]
 
 

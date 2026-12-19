@@ -185,6 +185,7 @@ The short "What changed" the portal shows after an update is in
 - Maintenance: the old calendar page file and three unused names are gone, the portal's recovery check-ins and the MCP diary now share one projection, and the duplicate-activity search only compares with sessions still running at that start.
 - The vendored front-end bundles (echarts, maplibre, icons) now have their SHA-256 hashes recorded in `vendor/SHA256SUMS`, and a test fails when a bundle changes without its sum (part of #677).
 - Plan checks name three more things: two hard sessions on one day, an easy and a hard session of one sport planned at overlapping targets, and a build season whose long sessions never practise race pace and fuelling when the method has such a session (information only). A triathlon's distance now follows its kilometres before words like "half" or "xxl" in its title.
+- The plan builder no longer puts two hard sessions of different sports on one day: a hard swim, ride or run next to another hard or key session moves to another free day, or becomes its easier template, so a triathlon week keeps the method's hard days one session each (#761).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
