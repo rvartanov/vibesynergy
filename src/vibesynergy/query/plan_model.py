@@ -990,6 +990,30 @@ def put_back_check(
     return skip, None
 
 
+# Authors that write plan changes on their own: a sync, a builder or a mirror, never the
+# athlete and never an AI coach on his word. A session one of them took out (#767) is a plan
+# change like a revision's removal: it is no "skipped" session in the views.
+SYSTEM_AUTHORS = frozenset({"runsynergy", "event_sync", "plan_builder", "VibeSynergy"})
+
+
+def skipped_by_hand(skip: dict[str, Any] | None, session_id: str) -> bool:
+    """Whether ``skip`` (the plan version that last wrote a skipped session) is a skip by the
+    athlete or by an AI coach on his word (#767). A revision's removal (an event gone #752,
+    a rebuild, a settings change), a sync's removal and a later write over the skip are not;
+    they stay in the revision log and the plan history only. Decided from the version's own
+    summary and author, so it holds for rows stored before this rule too."""
+    summary = (skip or {}).get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    return summary.get("skip") == session_id and (skip or {}).get("author") not in SYSTEM_AUTHORS
+
+
+def _superseded(conn: Any, plan_id: str, row: dict[str, Any]) -> bool:
+    """A skipped session that is no skip by hand: a revision, a sync or a later change took
+    it out or wrote over the skip (#739, #767)."""
+    skip, why = put_back_check(conn, plan_id, row, date.min)
+    return why is not None or not skipped_by_hand(skip, row["id"])
+
+
 def put_back_session(
     engine: Engine,
     *,
@@ -1053,14 +1077,12 @@ def skipped_sessions(
     """The skipped sessions between ``start`` and ``end`` of the plan VibeSynergy leads,
     for the portal's day and week views (#330): what was planned, who skipped it and
     whether it can be put back (``put_back``: ``available`` and, when not, ``why``, a
-    ``PUT_BACK_WHY`` code). Revision removals also carry ``revision`` with its id and
-    undo availability, using the revision log's rules."""
+    ``PUT_BACK_WHY`` code). Only skips by the athlete or by an AI coach on his word count
+    (#767): what a plan change took out (a revision, a gone event, a sync) is not listed;
+    the revision log shows it."""
     plan_id = plan_id or leading_plan(engine)
     if not plan_id:
         return []
-    from vibesynergy.query import plan_revision as revisions
-    from vibesynergy.store.schema import plan_revision
-
     out = []
     with engine.connect() as conn:
         rows = conn.execute(
@@ -1075,26 +1097,9 @@ def skipped_sessions(
         for found in rows:
             row = dict(found)
             skip, why = put_back_check(conn, plan_id, row, today)
+            if not skipped_by_hand(skip, row["id"]):
+                continue
             put_back: dict[str, Any] = {"available": why is None, "why": why}
-            summary = (skip or {}).get("summary")
-            summary = summary if isinstance(summary, dict) else {}
-            revision_id = summary.get("revision") or summary.get("revert")
-            if isinstance(revision_id, int):
-                revision = (
-                    conn.execute(
-                        select(plan_revision).where(
-                            plan_revision.c.id == revision_id,
-                            plan_revision.c.plan_id == plan_id,
-                        )
-                    )
-                    .mappings()
-                    .first()
-                )
-                if revision is not None:
-                    put_back["revision"] = {
-                        "id": revision_id,
-                        "undo": revisions.undo_check(conn, revision, today),
-                    }
             seconds, metres = row["duration_s"], row["distance_m"]
             if seconds is None and metres is None:
                 seconds, metres = workout_model.planned_totals(
@@ -2043,8 +2048,9 @@ def view(
     """Who leads, the version, and the sessions in the window with their step text.
     ``data_dir``: given, each week also carries ``hours_detail`` (``plan_week_hours``).
     A skipped session that a revision or a later change superseded is left out (#739), as
-    is every one a revision took out; one the athlete or the AI coach skipped by hand stays,
-    marked ``skipped``. ``include_superseded`` lists them all, marked ``superseded``."""
+    is every one a revision, a sync or a gone event took out (#767); one the athlete or the
+    AI coach skipped by hand stays, marked ``skipped``. ``include_superseded`` lists them
+    all, marked ``superseded``."""
     plan_id = plan_id or current_plan_id(engine) or ""
     details = _hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
     with engine.connect() as conn:
@@ -2058,9 +2064,7 @@ def view(
             ).mappings()
         ]
         superseded = {
-            s["id"]
-            for s in sessions
-            if s["status"] == SKIPPED and put_back_check(conn, plan_id, s, date.min)[1] is not None
+            s["id"] for s in sessions if s["status"] == SKIPPED and _superseded(conn, plan_id, s)
         }
         if not include_superseded:
             sessions = [s for s in sessions if s["id"] not in superseded]

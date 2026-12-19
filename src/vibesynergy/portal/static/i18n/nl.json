@@ -5302,8 +5302,6 @@
  "Send a code by mail instead": "Stuur in plaats daarvan een code per mail",
  "The authenticator app is already on.": "De authenticator-app staat al aan.",
  "Too many mails. Try again in a little while.": "Te veel mails. Probeer het over een poosje opnieuw.",
- "A plan change took this session out.": "Een schemawijziging heeft deze training weggehaald.",
- "See that change": "Bekijk die wijziging",
  "Cannot undo: these sessions are in the past or have changed since.": "Herstellen kan niet: deze trainingen zijn voorbij of daarna gewijzigd.",
  "{change} over the period": "{change} over de periode",
  "{distance} of {life}": "{distance} van {life}",
