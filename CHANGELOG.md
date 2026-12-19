@@ -187,6 +187,7 @@ The short "What changed" the portal shows after an update is in
 - Plan checks name three more things: two hard sessions on one day, an easy and a hard session of one sport planned at overlapping targets, and a build season whose long sessions never practise race pace and fuelling when the method has such a session (information only). A triathlon's distance now follows its kilometres before words like "half" or "xxl" in its title.
 - The plan builder no longer puts two hard sessions of different sports on one day: a hard swim, ride or run next to another hard or key session moves to another free day, or becomes its easier template, so a triathlon week keeps the method's hard days one session each (#761).
 - The coached session of a fixed coaching moment keeps its link to the moment when a RunSynergy group training writes its workout, and a replan gives the link back to such a session that lost it (#763). Before, that session counted as your own edit, stayed shorter than the moment's set length and kept `fixed.honoured` open; its own content stays, its length is the moment's.
+- The plan builder's warnings (a setting that did not fit, mobility and core defaults from the method, sessions moved to another day, sessions that could not be placed, hours the sessions cannot hold) now follow your language from Settings → System, in the replan and plan previews and in the replan result; Dutch is unchanged. The rest of the plan builder's texts is still Dutch (part of #273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

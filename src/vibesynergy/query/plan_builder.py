@@ -4234,6 +4234,7 @@ def completeness_notes(
                 "problem": kind,
                 "sport": sport,
                 "role": role,
+                "why": why,
                 "weeks": starts,
                 "text": text,
             }
@@ -5808,6 +5809,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "kind": "setting",
                 "setting": "mobility.per_week",
                 "from_method": mobility["per_week"],
+                "placement": mobility.get("placement"),
+                "days": mobility.get("days"),
                 "used": min(short),
                 "weeks": len(short),
                 "text": (
@@ -5824,6 +5827,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "kind": "setting",
                 "setting": "core.per_week",
                 "from_method": core["per_week"],
+                "placement": core.get("placement"),
+                "days": core.get("days"),
                 "used": min(core_short),
                 "weeks": len(core_short),
                 "text": (
