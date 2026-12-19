@@ -1146,6 +1146,11 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
+  The checks include one hard session a day (`day.one_hard`), pacing that does not overlap
+  between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
+  own seasons, a race-pace long session before a race the method has one for
+  (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from
+  words in its title.
 - **Concept plans** (#382): an AI coach builds or reshapes a stretch of the plan as a
   concept first. It keeps your request and choices, starts from the plan as it is or from an
   empty range, and is written, checked with the plan checks and shown as a preview (per week

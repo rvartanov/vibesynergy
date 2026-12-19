@@ -12,6 +12,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -654,3 +655,93 @@ def test_weeks_carry_their_hours_fields_in_the_draft_the_view_and_the_diff(kb) -
         shown = [w for w in revision["weeks"] if w["hours_detail"]]
         assert shown and set(shown[0]["hours_detail"]["after"]) == keys
         assert shown[0]["hours_detail"]["before"] is None
+
+
+# --- #740: two hard sessions a day, contradicting pacing, race practice, race distance --------
+
+
+def _session(day: int, sport: str, load: str, role: str, steps: str = "") -> dict[str, Any]:
+    return {
+        "id": f"s{day}{sport}{load}",
+        "date": date(2027, 3, 1 + day).isoformat(),
+        "sport": sport,
+        "load": load,
+        "role": role,
+        "name": f"{sport} {load}",
+        "description": steps,
+        "minutes": 60,
+    }
+
+
+def test_two_hard_sessions_on_one_day_are_found_whatever_their_sport() -> None:
+    week = {
+        "start": "2027-03-01",
+        "kind": "load",
+        "phase": "build",
+        "races": [],
+        "sessions": [
+            _session(1, "swim", "hard", "key1"),
+            _session(1, "run", "hard", "key2"),
+            _session(2, "run", "hard", "key1"),
+            _session(2, "strength", "hard", "strength"),
+            _session(3, "ride", "easy", "easy"),
+        ],
+    }
+    found = plan_invariants._one_hard(
+        None, SimpleNamespace(id="made-up"), {"weeks": [week]}, None, None
+    )
+    assert [(f.invariant, f.where, f.seen) for f in found] == [
+        ("day.one_hard", "2027-03-02", "2 hard sessions")
+    ]
+
+
+def test_an_easy_and_a_hard_session_at_one_target_range_are_found() -> None:
+    def run(day: int, load: str, low: int, high: int) -> dict[str, Any]:
+        s = _session(day, "run", load, "easy" if load == "easy" else "key1")
+        s["description"] = f"- 30m {low}-{high}% LTHR"
+        return s
+
+    case = SimpleNamespace(id="made-up")
+    steps = {
+        "easy": {"kind": "work", "target": {"type": "pct_lthr", "low": 85, "high": 97}},
+        "hard": {"kind": "work", "target": {"type": "pct_lthr", "low": 95, "high": 100}},
+    }
+    week = {"sessions": [run(0, "easy", 85, 97), run(2, "hard", 95, 100)]}
+    original = plan_invariants._steps
+    try:
+        plan_invariants._steps = lambda s: SimpleNamespace(steps=[steps[s["load"]]])
+        found = plan_invariants._pacing_consistent(None, case, {"weeks": [week]}, None, None)
+        assert [f.invariant for f in found] == ["pacing.consistent"]
+        steps["hard"]["target"].update(low=98, high=104)
+        assert not plan_invariants._pacing_consistent(None, case, {"weeks": [week]}, None, None)
+    finally:
+        plan_invariants._steps = original
+
+
+def test_a_long_run_season_without_the_race_pace_long_run_is_named() -> None:
+    template = {
+        "structure": "two_part",
+        "steps": {"part_b": {"race_pace": ["marathon"]}},
+        "phases": ["build", "peak"],
+    }
+    ctx = SimpleNamespace(workout=SimpleNamespace(templates={"run_mp": template}))
+    case = SimpleNamespace(id="made-up", sport="run", distance="marathon")
+
+    def week(template_id: str) -> dict[str, Any]:
+        long = _session(5, "run", "moderate", "long")
+        long["template"] = template_id
+        return {"kind": "load", "phase": "build", "sessions": [long]}
+
+    found = plan_invariants._race_practice(ctx, case, {"weeks": [week("run_long")]}, None, None)
+    assert [(f.invariant, f.where) for f in found] == [("long.race_practice", "run long")]
+    assert not plan_invariants._race_practice(ctx, case, {"weeks": [week("run_mp")]}, None, None)
+    short = SimpleNamespace(id="made-up", sport="run", distance="10k")
+    assert not plan_invariants._race_practice(ctx, short, {"weeks": [week("run_long")]}, None, None)
+
+
+def test_the_race_distance_follows_the_kilometres_before_title_words() -> None:
+    assert plan_builder.race_distance("triathlon", 226.0, "Half or nothing XXL") == "full"
+    assert plan_builder.race_distance("triathlon", 113.0, "Ironman 70.3 Test") == "middle"
+    assert plan_builder.race_distance("triathlon", None, "Half Test") == "middle"
+    assert plan_builder.race_distance("triathlon", None, "Test Ironman") == "full"
+    assert plan_builder.race_distance("triathlon", 51.5, "Test Olympic") == "olympic"

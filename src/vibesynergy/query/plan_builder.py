@@ -141,9 +141,14 @@ def race_distance(sport: str | None, km: float | None, title: str = "") -> str |
     """The builder distance of a race of this builder sport, from its distance in km and its
     name (#339, #417). None: the race does not say (no usable distance)."""
     if sport == "triathlon":
-        if _FULL.search(title) or (km is not None and km >= 180):
+        # From 100 km on the kilometres decide, not the title (#740: a "half" or "xxl" in the
+        # name of a 180 km race does not make it a middle distance); below that, or without
+        # kilometres, the title can still say it.
+        if km is not None and km >= 100:
+            return "full" if km >= 180 else "middle"
+        if _FULL.search(title):
             return "full"
-        if _MIDDLE.search(title) or (km is not None and km >= 100):
+        if _MIDDLE.search(title):
             return "middle"
         if km is None:
             return None

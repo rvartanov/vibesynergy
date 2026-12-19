@@ -167,6 +167,15 @@ INVARIANTS: dict[str, Invariant] = dict(
              "sport and no hard strength in the heavy_strength_days before the race."),
         _inv("day.endurance_once", ERROR, "week",
              "No day has two endurance sessions (easy, long) of one sport."),
+        _inv("day.one_hard", ERROR, "week",
+             "No day has two hard sessions (key, hard or test), whatever their sport (#740)."),
+        _inv("pacing.consistent", ERROR, "week",
+             "In a week one sport's easy or recovery work is not planned at the same targets as "
+             "that sport's hard work (target ranges of one kind do not overlap, #740)."),
+        _inv("long.race_practice", WARNING, "season",
+             "A season with long sessions in build or peak, before a race at a distance the "
+             "method names a race-pace long session for, holds at least one (race-pace block "
+             "and fuelling as in the race, #740)."),
         _inv("intensity.split", WARNING, "season",
              "Time per intensity class per phase is within the method's split and tolerance."),
         _inv("days.rest", ERROR, "week", "No training on the athlete's rest days."),
@@ -1976,6 +1985,132 @@ def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _hard_day_sessions(w: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sessions of a week that make a day a hard one: key, hard or test, not the athlete's
+    own fixed moments and not light ones (strength, mobility, core)."""
+    return [
+        s
+        for s in w["sessions"]
+        if s["sport"] not in LIGHT
+        and not s.get("fixed")
+        and not s.get("eased_for")
+        and (s.get("role") in (*KEY_ROLES, "test") or s.get("load") == "hard")
+    ]
+
+
+def _one_hard(ctx, case, season, plan, kb) -> list[Failure]:
+    """One hard session a day, whatever the sport (#740): the method counts hard days, so two
+    hard sessions on one day (a brick of two hard parts, a hard swim next to a hard run) are
+    two days' load on one."""
+    out = []
+    for w in season["weeks"]:
+        per_day = Counter(s["date"] for s in _hard_day_sessions(w))
+        for day, n in sorted(per_day.items()):
+            if n > 1:
+                out.append(_fail("day.one_hard", case, day, f"{n} hard sessions"))
+    return out
+
+
+def _main_targets(s: dict[str, Any]) -> list[tuple[str, float, float]]:
+    """The targets of a session's own work (not warm-up, cool-down or recovery steps) as
+    (type, low, high); steps without a range are left out."""
+    out = []
+    for step, _times in _leaves(_steps(s).steps):
+        target = step.get("target") or {}
+        low, high = target.get("low"), target.get("high")
+        if (
+            step.get("kind") == "work"
+            and target.get("type")
+            and low is not None
+            and high is not None
+        ):
+            out.append((str(target["type"]), float(low), float(high)))
+    return out
+
+
+def _pacing_consistent(ctx, case, season, plan, kb) -> list[Failure]:
+    """Pacing across the sessions of one week (#740): an easy or recovery session's work and
+    a hard session's work of the same sport, in the same kind of target (heart-rate zone,
+    % of threshold, pace zone), do not share a range; the easy one would be the hard one."""
+    out = []
+    for w in season["weeks"]:
+        by_sport: dict[str, dict[str, list[tuple[dict[str, Any], tuple[str, float, float]]]]] = {}
+        for s in w["sessions"]:
+            if s["sport"] not in ENDURANCE or s.get("fixed") or s.get("role") == "test":
+                continue
+            if s.get("load") not in ("easy", "hard") or s.get("eased_for"):
+                continue
+            side = by_sport.setdefault(_family(s), {"easy": [], "hard": []})[s["load"]]
+            side += [(s, t) for t in _main_targets(s)]
+        for sport, sides in sorted(by_sport.items()):
+            clash = next(
+                (
+                    (e, h)
+                    for e, (et, el, eh) in sides["easy"]
+                    for h, (ht, hl, hh) in sides["hard"]
+                    if et == ht and el < hh and hl < eh
+                ),
+                None,
+            )
+            if clash:
+                easy, hard = clash
+                out.append(
+                    _fail(
+                        "pacing.consistent",
+                        case,
+                        easy["date"],
+                        f"{sport}: {easy['name']} and {hard['name']} share a target range",
+                    )
+                )
+    return out
+
+
+def _race_practice(ctx, case, season, plan, kb) -> list[Failure]:
+    """A season with long sessions in its build or peak load weeks has a race-pace long
+    session among them when the workout method has one for the race distance (#740): a
+    two-part template of the sport with a ``race_pace`` step named after the distance (its
+    cue asks for the race's fuelling too). The knowledge base has no table of fuelling sessions, so
+    the check reads that marker only."""
+    race = getattr(case, "distance", None)
+    out = []
+    for tid, values in sorted(ctx.workout.templates.items()):
+        steps = values.get("steps")
+        # A long session with a race-pace block: two parts, not a hard interval session.
+        if not isinstance(steps, dict) or values.get("structure") != "two_part":
+            continue
+        if values.get("load") == "hard":
+            continue
+        if not any(
+            isinstance(st, dict) and race in (st.get("race_pace") or []) for st in steps.values()
+        ):
+            continue
+        if not {"build", "peak"} & set(values.get("phases") or ["build", "peak"]):
+            continue
+        from vibesynergy.query import workout_method
+
+        sport = workout_method.template_sport(tid, values)
+        if sport not in _sports(case):
+            continue
+        longs = [
+            s
+            for w in season["weeks"]
+            if w["kind"] == "load" and w["phase"] in ("build", "peak")
+            for s in w["sessions"]
+            if s["sport"] == sport and s.get("role") == "long" and not s.get("fixed")
+        ]
+        if longs and not any(s.get("template") == tid for s in longs):
+            out.append(
+                _fail(
+                    "long.race_practice",
+                    case,
+                    f"{sport} long",
+                    f"no {tid} among {len(longs)} long {sport} sessions in build or peak",
+                    severity=WARNING,
+                )
+            )
+    return out
+
+
 # The top intensity class per model (kb-shape: "Intensity keys per model").
 _TOP = {"3zone": "z3", "coggan_ftp": "L4_plus", "8020_7zone": "moderate_high", "css": "css"}
 
@@ -2386,6 +2521,9 @@ SEASON_CHECKS = (
     _after_b_race,
     _b_race_shape,
     _endurance_once,
+    _one_hard,
+    _pacing_consistent,
+    _race_practice,
     _intensity_split,
     _rest_days,
     _race_days,

@@ -184,6 +184,7 @@ The short "What changed" the portal shows after an update is in
 - After a rebuild (#755): a week the sessions cannot hold (every one at the knowledge base's maximum) gets the hours its sessions hold and the entry names it; a fixed coaching moment counts its slot length, not the steps of the group workout; and the replan queues the AI coach's rewrite of week notes that went stale.
 - Maintenance: the old calendar page file and three unused names are gone, the portal's recovery check-ins and the MCP diary now share one projection, and the duplicate-activity search only compares with sessions still running at that start.
 - The vendored front-end bundles (echarts, maplibre, icons) now have their SHA-256 hashes recorded in `vendor/SHA256SUMS`, and a test fails when a bundle changes without its sum (part of #677).
+- Plan checks name three more things: two hard sessions on one day, an easy and a hard session of one sport planned at overlapping targets, and a build season whose long sessions never practise race pace and fuelling when the method has such a session (information only). A triathlon's distance now follows its kilometres before words like "half" or "xxl" in its title.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

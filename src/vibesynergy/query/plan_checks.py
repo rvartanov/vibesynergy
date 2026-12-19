@@ -39,6 +39,7 @@ ENDURANCE = ("run", "ride", "swim")
 NOT_FOR_STORED: dict[str, str] = {
     "swim.css_set": "about the season the builder made, not about a stored plan",
     "swim.continuous": "about the season the builder made, not about a stored plan",
+    "long.race_practice": "about the season the builder made, not about a stored plan",
     "kb.pattern_covers_sports": "about the knowledge base itself, not about a plan",
     "kb.evidence_grade": "about the knowledge base itself, not about a plan",
     "kb.unread_keys": "about the knowledge base itself, not about a plan",
@@ -104,6 +105,8 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "rhythm.after_b_race": (),
     "week.b_race_shape": (),
     "day.endurance_once": (),
+    "day.one_hard": (),
+    "pacing.consistent": (),
     "intensity.split": ("method", "method_phase"),
     "days.rest": ("settings",),
     "race.day_free": (),
@@ -152,6 +155,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "rhythm.after_b_race",
         "week.b_race_shape",
         "day.endurance_once",
+        "day.one_hard",
         "prefs.honoured",
         "prefs.key_day",
         "workout.progression",
@@ -166,6 +170,8 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "race.recovery",
         "week.b_race_shape",
         "day.endurance_once",
+        "day.one_hard",
+        "pacing.consistent",
         "intensity.split",
         "workout.structure",
         "workout.intensity",
@@ -1089,6 +1095,26 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "one a day.",
         )
     ],
+    "day.one_hard": [
+        (
+            r"^(?P<n>\d+) hard sessions$",
+            "{day} holds {n} hard sessions; the method counts one hard session a day.",
+        )
+    ],
+    "pacing.consistent": [
+        (
+            r"^(?P<sport>\w+): (?P<a>.+) and (?P<b>.+) share a target range$",
+            "In {week} an easy {sport_label} session ({a}) and a hard one ({b}) are planned at "
+            "overlapping targets; the easy one stays below the hard one.",
+        )
+    ],
+    "long.race_practice": [
+        (
+            r"^no (?P<t>\w+) among (?P<n>\d+) long (?P<sport>\w+) sessions in build or peak$",
+            "None of the {n} long {sport_label} sessions in build and peak practises the race "
+            "pace and fuelling of the race distance; the method has a long session for it.",
+        )
+    ],
     "intensity.split": [
         (
             r"^(?P<top>\S+) (?P<got>\d+)% of (?P<count>\w+), method (?P<want>\d+)% ± "
@@ -1453,6 +1479,8 @@ DAY_LEVEL = frozenset(
         "rhythm.after_b_race",
         "week.b_race_shape",
         "day.endurance_once",
+        "day.one_hard",
+        "pacing.consistent",
         "days.rest",
         "race.day_free",
         "prefs.honoured",
