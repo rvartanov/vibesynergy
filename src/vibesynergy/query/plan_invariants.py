@@ -96,6 +96,14 @@ INVARIANTS: dict[str, Invariant] = dict(
              "No key, long, brick or test session appears more often than its pattern has it."),
         _inv("session.limits", ERROR, "week",
              "Every session is within the KB's [limits] for its sport, role and week."),
+        _inv("strength.dose", ERROR, "week",
+             "A load week has the strength sessions the method gives its phase (STR-1: two in "
+             "base, one in build and peak), none in the days before an A race."),
+        _inv("strength.stop", ERROR, "week",
+             "No strength within the method's stop_days_before_A of an A race (STR-1)."),
+        _inv("strength.after_key", ERROR, "week",
+             "With the placement hard_day (STR-2) strength is on the day of a key session, "
+             "when the week has one, unless the athlete chose the days."),
         _inv("limit.reaches_sessions", ERROR, "week",
              "A limit with an empty reading puts its text as a cue on every strength, core and "
              "swim session it is in force for."),
@@ -877,6 +885,106 @@ def _top(node: dict[str, Any], keys: list[str]) -> float | None:
         if k in keys and isinstance(v, (int, float)) and not isinstance(v, bool)
     ]
     return max(found) if found else None
+
+
+def _strength_weeks(case, season, plan):
+    """(week, its strength sessions, the method's templates) for each load week of a method
+    that has strength (not excluded) with the case's strength on."""
+    if (
+        plan is None
+        or not getattr(case, "strength", True)
+        or plan.addon_mode("strength") == "excludes"
+    ):
+        return
+    for w in season["weeks"]:
+        if w["kind"] != "load":
+            continue
+        templates, _ = plan.strength(w["method_phase"], w["phase"])
+        mine = [s for s in w["sessions"] if s["sport"] == "strength" and not s.get("fixed")]
+        yield w, mine, templates
+
+
+def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
+    """A load week outside the stop window has as many strength sessions as the method gives
+    its phase (STR-1: two heavy ones in base, one in build and peak, #737)."""
+    stop = (plan.data.get("addons", {}).get("strength", {}) if plan is not None else {}).get(
+        "stop_days_before_A"
+    )
+    aces = [d for d, p in _races(season, case) if p == "A"]
+    out = []
+    for w, mine, templates in _strength_weeks(case, season, plan):
+        monday = date.fromisoformat(w["start"])
+        week = [monday + timedelta(days=i) for i in range(7)]
+        if isinstance(stop, int) and any(0 <= (a - d).days <= stop for a in aces for d in week):
+            continue
+        if len(mine) != len(templates):
+            out.append(
+                _fail(
+                    "strength.dose",
+                    case,
+                    w["start"],
+                    f"{len(mine)} strength sessions in {w['phase']}, the method gives "
+                    f"{len(templates)}",
+                    named=_named(season, "hours", "strength", week=w["start"]),
+                )
+            )
+    return out
+
+
+def _strength_stop(ctx, case, season, plan, kb) -> list[Failure]:
+    stop = (plan.data.get("addons", {}).get("strength", {}) if plan is not None else {}).get(
+        "stop_days_before_A"
+    )
+    if not isinstance(stop, int):
+        return []
+    aces = [d for d, p in _races(season, case) if p == "A"]
+    return [
+        _fail(
+            "strength.stop",
+            case,
+            s["date"],
+            f"strength {(a - _day(s)).days} days before the A race",
+        )
+        for _, s in _sessions(season)
+        if s["sport"] == "strength" and not s.get("fixed")
+        for a in aces
+        if 0 <= (a - _day(s)).days <= stop
+    ]
+
+
+def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
+    """With the method's placement ``hard_day``, as many strength sessions of a week as
+    can be two days apart are on a key session's day (STR-2, #737)."""
+    if plan is None or plan.strength_placement()[:1] != ["hard_day"]:
+        return []
+    stop = plan.data.get("addons", {}).get("strength", {}).get("stop_days_before_A")
+    aces = [d for d, p in _races(season, case) if p == "A"]
+    out = []
+    for w, mine, _templates in _strength_weeks(case, season, plan):
+        monday = date.fromisoformat(w["start"])
+        if isinstance(stop, int) and any(
+            0 <= (a - (monday + timedelta(days=i))).days <= stop for a in aces for i in range(7)
+        ):
+            continue  # the stop window takes some of the days: not a clean week for the rule
+        keys = sorted(
+            {_day(s) for s in w["sessions"] if s.get("role") in KEY_ROLES and not s.get("fixed")}
+        )
+        spaced: list[date] = []
+        for day in keys:
+            if not spaced or (day - spaced[-1]).days >= 2:
+                spaced.append(day)
+        on_key = [s for s in mine if _day(s) in keys]
+        if len(on_key) < min(len(mine), len(spaced)):
+            out.append(
+                _fail(
+                    "strength.after_key",
+                    case,
+                    w["start"],
+                    f"{len(on_key)} of {len(mine)} strength sessions on a key session's day, "
+                    f"{len(spaced)} possible",
+                )
+            )
+    return out
 
 
 def _limit_reaches(ctx, case, season, plan, kb) -> list[Failure]:
@@ -2129,6 +2237,9 @@ SEASON_CHECKS = (
     _hours_fields,
     _complete,
     _limits,
+    _strength_dose,
+    _strength_stop,
+    _strength_after_key,
     _limit_reaches,
     _long_reaches,
     _long_reaches_max,

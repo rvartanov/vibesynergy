@@ -131,6 +131,7 @@ mode = "recommends"
 reason = { nl = "Onderhoud: 1x per week; in de HIT-week geen zware kracht.", en = "Maintenance: once a week; no heavy strength in the HIT week." }
 per_week = { base = 2, hit_week = 0, load = 1 }
 phases = { base = ["strength_mt_a", "strength_mt_b"], load = ["strength_sm"] }
+stop_days_before_A = 10                   # STR-1: geen kracht in de laatste 10 dagen voor een A-wedstrijd
 [addons.core]
 mode = "allows"
 [addons.mobility]

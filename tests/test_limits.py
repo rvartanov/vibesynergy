@@ -17,6 +17,7 @@ from alembic import command
 from fastapi.testclient import TestClient
 from mcp import Client
 from sqlalchemy import create_engine, inspect, select, text
+from strength_kb import seed_strength
 
 from vibesynergy.i18n import Translator
 from vibesynergy.mcp import roles
@@ -444,6 +445,7 @@ def test_a_workout_with_no_exercise_left_is_dropped_never_empty(runtime) -> None
 
 
 def _settings(rt) -> None:
+    seed_strength(rt)
     prefs.save(
         rt.settings.data_dir,
         {

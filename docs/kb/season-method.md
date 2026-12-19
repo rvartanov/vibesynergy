@@ -238,6 +238,15 @@ train = true
 # Op de dag van een tocht staat geen andere training: de tocht is de training (event-kinds).
 train = false
 
+# Kracht (STR-1, STR-2, #737): wat een week kracht bevat als geen trainingsmethode het zegt.
+# Basis: twee zware sessies; opbouw en piek: één onderhoudssessie; geen kracht in de laatste
+# 10 dagen voor een A-wedstrijd. De sessie staat op de dag van een sleutelsessie, erna.
+[strength]
+phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
+per_week = { base = 2, build = 1, peak = 1 }
+place = ["hard_day"]
+stop_days_before_A = 10
+
 [builder]
 recovery_share = 0.65
 taper_shares = [0.7, 0.5, 0.5, 0.5]

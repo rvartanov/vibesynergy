@@ -167,6 +167,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known(
         "block",
+        "strength.dose",
+        1,
+        "38d5343e7e",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "block",
         "session.limits",
         1,
         "6d8ca0e6c9",
@@ -222,6 +229,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("coggan", "prefs.honoured", 2, "5c012ce051", "F12 day/time preference not kept"),
     Known("coggan", "season.phase_weeks", 4, "969208cdee", "F7 phase weeks outside the method"),
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
+    Known(
+        "coggan",
+        "strength.dose",
+        9,
+        "8f01a2b4e8",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
     Known(
         "coggan",
         "test.retest_due",
@@ -306,6 +320,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
     Known(
         "daniels",
+        "strength.dose",
+        1,
+        "63f4505af5",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "daniels",
         "test.retest_due",
         2,
         "01c4d3294d",
@@ -353,6 +374,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("friel", "season.phase_weeks", 5, "5d8db3f61e", "F7 phase weeks outside the method"),
     Known(
         "friel",
+        "strength.dose",
+        1,
+        "a34a05805d",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "friel",
         "test.retest_due",
         2,
         "c1aa31132c",
@@ -388,6 +416,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("hansons", "prefs.honoured", 1, "4f127b0691", "F12 day/time preference not kept"),
     Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
     Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
+    Known(
+        "hansons",
+        "strength.dose",
+        1,
+        "09e9a04548",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
     Known("hansons", "week.complete", 6, "54c4e41480", "F3 pattern sessions dropped"),
     Known("hansons", "week.hours", 13, "50431bf6ef", "F3 week hours off the target"),
     Known(
@@ -427,6 +462,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("lydiard", "prefs.honoured", 3, "2e531b4a96", "F12 day/time preference not kept"),
     Known("lydiard", "season.phase_weeks", 23, "384dea2b24", "F7 phase weeks outside the method"),
+    Known(
+        "lydiard",
+        "strength.dose",
+        2,
+        "3ec49ba902",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
     Known(
         "lydiard",
         "test.retest_due",
@@ -577,6 +619,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known(
         "pfitzinger",
+        "strength.dose",
+        1,
+        "bc0789e14b",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "pfitzinger",
         "test.retest_due",
         2,
         "fb210db747",
@@ -641,6 +690,20 @@ KNOWN_FAILURES: list[Known] = [
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
     Known(
         "polarised",
+        "strength.dose",
+        3,
+        "6da51deea2",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "polarised",
+        "strength.after_key",
+        1,
+        "44fb3da115",
+        "F38 strength not on a key day in a custom-race week (#737)",
+    ),
+    Known(
+        "polarised",
         "test.retest_due",
         1,
         "97b5923287",
@@ -655,7 +718,7 @@ KNOWN_FAILURES: list[Known] = [
         "549553e9e4",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("polarised", "workout.progression", 5, "f062742118", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
     Known("polarised", "workout.variety", 28, "a270bdd589", "F13 identical key sessions"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
@@ -688,6 +751,20 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
     Known(
         "pyramidal",
+        "strength.dose",
+        1,
+        "1cee7c7534",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
+    Known(
+        "pyramidal",
+        "strength.after_key",
+        2,
+        "6c30573f03",
+        "F38 strength not on a key day in a custom-race week (#737)",
+    ),
+    Known(
+        "pyramidal",
         "test.retest_due",
         1,
         "c1a328fcf1",
@@ -709,7 +786,7 @@ KNOWN_FAILURES: list[Known] = [
         "0262701dbd",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("pyramidal", "workout.progression", 2, "64f4dc8359", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.progression", 3, "22b8347e1c", "F13 no progression over the phase"),
     Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
         "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
@@ -732,6 +809,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("reverse", "prefs.honoured", 1, "8dc7137a72", "F12 day/time preference not kept"),
     Known("reverse", "season.phase_weeks", 4, "46ec287c29", "F7 phase weeks outside the method"),
     Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
+    Known(
+        "reverse",
+        "strength.dose",
+        4,
+        "17d4dd4672",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
     Known(
         "reverse",
         "test.retest_due",
@@ -778,6 +862,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
     Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),
+    Known(
+        "stayfit",
+        "strength.dose",
+        10,
+        "bf38131516",
+        "F37 strength dropped in a week (short hours), not named (#737)",
+    ),
     Known(
         "stayfit",
         "test.retest_due",

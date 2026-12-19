@@ -145,7 +145,10 @@ def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -
         assert not [s for s in w["sessions"] if _weekday(s) == 1 and s["sport"] == "run"]
         ride_keys = [s for s in w["sessions"] if s["sport"] == "ride" and s.get("role") == "key1"]
         assert [s["template"] for s in ride_keys] == ["ride_sweetspot"]
-        assert any(s["template"] == "strength_ms" and _weekday(s) == 0 for s in w["sessions"])
+        # Strength follows the key session's day (STR-2): one maintenance session in build.
+        (strength,) = [s for s in w["sessions"] if s["sport"] == "strength"]
+        assert strength["template"] == "strength_sm"
+        assert strength["date"] in {s["date"] for s in w["sessions"] if s.get("role") == "key1"}
         hard = _hard_days(w)
         assert len(hard) <= 2
         assert all((b - a).days >= 2 for a, b in pairwise(hard)), hard

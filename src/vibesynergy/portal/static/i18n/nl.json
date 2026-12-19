@@ -4459,6 +4459,7 @@
  "the plan tools give a stored week's hours fields (hours_detail)": "de schematools geven de urenvelden van een opgeslagen week (hours_detail)",
  "about the plan builder's input, not about a stored plan": "over de invoer van de schemabouwer, niet over een opgeslagen schema",
  "about applying a builder draft, not about a stored plan": "over het doorvoeren van een concept van de schemabouwer, niet over een opgeslagen schema",
+ "a stored plan does not keep the method's strength rule": "een opgeslagen schema houdt de krachtregel van de methode niet bij",
  "a stored session does not keep that it belongs to a race block": "een opgeslagen sessie houdt niet bij dat ze bij een wedstrijdblok hoort",
  "a stored plan does not keep the recent average it was built from": "een opgeslagen schema houdt het recente gemiddelde waarmee het is gebouwd niet bij",
  "a limit is not part of a stored plan; the builder's draft shows it": "een beperking is geen onderdeel van een opgeslagen schema; het concept van de planbouwer laat haar zien",

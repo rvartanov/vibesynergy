@@ -124,6 +124,8 @@ long = "ride_endurance"
 mode = "recommends"
 phases = { intensity = ["strength_ms"], volume = ["strength_sm"] }   # Clemente-Suárez 2019: sprongkracht verbeterde meer bij omgekeerd
 per_week = { intensity = 2, volume = 1 }
+# Blijft strength_ms in de intensiteitsfase, bewust (afwijking van STR-1): de methode draait de
+# volgorde om (zwaar na de basis wordt zwaar eerst), zie de bron hierboven; de volumefase is SM.
 stop_days_before_A = 10
 [addons.core]
 mode = "allows"

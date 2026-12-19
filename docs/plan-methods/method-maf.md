@@ -167,6 +167,7 @@ mode = "allows"
 reason = { nl = "Zware kracht is anaeroob werk; in de aerobe basis licht en kort, zwaarder pas in de opbouw.", en = "Heavy strength is anaerobic work; in the aerobic base light and short, heavier only in the build." }
 phases = { aerobic_base = ["strength_aa"], build = ["strength_sm"] }
 per_week = { aerobic_base = 2, build = 1 }
+stop_days_before_A = 10                   # STR-1: geen kracht in de laatste 10 dagen voor een A-wedstrijd
 [addons.core]
 mode = "allows"
 [addons.mobility]
