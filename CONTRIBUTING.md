@@ -32,13 +32,11 @@ Dockerfile and `.dockerignore` equal to that list; CI compares the built wheel a
 with the repository (`tools/runtime_content.py`). A new runtime folder goes into
 `force-include`, the Dockerfile, `.dockerignore` and those path filters in one change.
 
-Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` lists what is checked
-(`query/`, `mcp/` and, module by module, the `coach_runner` provider boundaries). The baseline
-may only shrink: fixing a report and refreshing the baseline (`uv run basedpyright
---writebaseline`) is welcome; a new report in a checked module fails CI. To widen the scope,
-add one module (or a few related ones) to `include` in its own pull request, write its existing
-reports into the baseline in that same change, and resolve reports per function afterwards.
-Order of the next steps: the rest of `coach_runner`, `sources`, `runtime.py`, `portal`, `cli`.
+Type-check scope: `[tool.basedpyright] include` in `pyproject.toml` is the whole package
+`src/vibesynergy`. The baseline may only shrink: fixing a report and refreshing the baseline (`uv run
+basedpyright --writebaseline`) is welcome; a new report in a checked module fails CI. Resolve
+reports per function, starting with the provider boundaries in `coach_runner/` and the error
+paths in `sources/`.
 
 Portal changes also run the browser tests (they skip without Playwright or Chrome; set
 `VIBESYNERGY_A11Y_REQUIRED=1` to make that a failure, as CI does). These are the browser
