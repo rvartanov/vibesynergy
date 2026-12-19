@@ -60,6 +60,7 @@ NOT_FOR_STORED: dict[str, str] = {
     "strength.dose": "a stored plan does not keep the method's strength rule",
     "strength.stop": "a stored plan does not keep the method's strength rule",
     "strength.after_key": "a stored plan does not keep the method's strength rule",
+    "limit.reaches_sessions": "a limit is not part of a stored plan; the builder's draft shows it",
     "block.sized": "a stored session does not keep that it belongs to a race block",
     "sport.recent_floor": "a stored plan does not keep the recent average it was built from",
 }

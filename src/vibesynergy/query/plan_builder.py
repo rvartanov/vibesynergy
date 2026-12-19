@@ -5593,7 +5593,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             for ident, n in counted_limits.items():
                 mine = limit_counts.setdefault(ident, {"dropped": 0, "changed": 0})
                 for key, value in n.items():
-                    mine[key] += value
+                    mine[key] = mine.get(key, 0) + value
         built = {
             "start": monday.isoformat(),
             "phase": w["phase"],
