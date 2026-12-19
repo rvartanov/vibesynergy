@@ -19,7 +19,10 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   `long_share` (de lange trainingen in de raceweek van een B- of C-race houden dit deel van
   hun minuten; 0 laat ze vallen) en `recovery_days` (rijen `{ up_to_minutes, days }`: zoveel
   dagen na een B- of C-race van die lengte geen test, sleutel- of zware training; de laatste
-  rij zonder `up_to_minutes` geldt voor langere races).
+  rij zonder `up_to_minutes` geldt voor langere races), `race_load_share` en
+  `race_load_max_share` (#734: de eigen geschatte tijd van de race telt, met dit deel, mee in
+  de uren van haar week, zodat de andere trainingen de rest krijgen; hooguit
+  `race_load_max_share` van de uren van de week).
   Alleen voor `[races.B]` (#730): `recovery_week_over_minutes` (een B-race die langer duurt maakt
   de week erna een herstelweek in het ritme; de uren zijn `recovery_share` van de laadweek ervoor),
   `recovery_week_long_share` (de lange training van die herstelweek houdt dit deel van de langste
@@ -120,6 +123,12 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   Zwemmen (#285): de grenzen zijn minuten bij het rekentempo van het schema (2:30 per
   100 m): 3800 m is ongeveer 95 minuten. Een zwemtraining met een deel in het weekpatroon
   krijgt haar lengte uit de zwemminuten, via de `scale` van haar sjabloon (`workout-method`).
+- `[tests]` (#735): wanneer een test mag. `race_buffer_days` (geen test binnen zoveel dagen
+  voor of na een wedstrijd; de test wacht op een latere week), `per_recovery_week` (hooguit
+  zoveel testen in een herstelweek, de sport die het langst wachtte eerst), `retest_weeks` (een
+  sport waarvan de sleutelsessies in % van haar drempel staan, krijgt na zoveel weken zonder test
+  een hertest, in een laad- of herstelweek van de fasen van haar test) en `retest_late_weeks`
+  (zoveel weken uitstel accepteert de controle `test.retest_due`).
 - `[race_sim]` (#290): wat volgt op een wedstrijdsimulatie, een multisporttraining die de
   atleet of de AI-coach inplant. De lange trainingen tot `within_days` dagen erna houden
   `long_share` van hun minuten. Zonder deze regel blijven ze zoals ze zijn en noemt het
@@ -174,13 +183,18 @@ week_hours_share = 0.8
 easy_days_before = 2
 easy_days_after = 1
 # #290 F30/F32. Interpretatie: de lange trainingen van een B-raceweek op de helft, en
-# herstel naar de lengte van de race (tot 75 min 2 dagen, tot 150 min 3, langer 5).
+# herstel naar de lengte van de race (tot 75 min 2 dagen, tot 150 min 3, tot 240 min 5, tot 360 min 7, langer 10).
 long_share = 0.5
 recovery_days = [
   { up_to_minutes = 75, days = 2 },
   { up_to_minutes = 150, days = 3 },
-  { days = 5 },
+  { up_to_minutes = 240, days = 5 },
+  { up_to_minutes = 360, days = 7 },
+  { days = 10 },
 ]
+# #734. Interpretatie: de week van een B-race verliest al volume (`week_hours_share`, 0.8, en de
+# rustige dagen eromheen); de eigen racetijd komt daar niet nog eens bovenop.
+race_load_share = 0
 # #730. Interpretatie: na een B-race van meer dan 150 min (de grens van de lange hersteldagen)
 # is de week erna een herstelweek met de lange training op de helft van de langste tot dan toe;
 # de raceweek heeft hooguit 1 scherpe sessie per sport en 6 dagen voor de race geen zware kracht.
@@ -194,13 +208,22 @@ taper_weeks = 0
 week_hours_share = 1.0
 easy_days_before = 1
 easy_days_after = 0
-# Interpretatie: een C-race kost de lange training niets; herstel 1, 2 of 3 dagen.
+# Interpretatie: een C-race kost de lange training niets; herstel 1 tot 10 dagen naar de lengte.
 long_share = 1.0
+# Herstel groeit met de lengte (ULTRA-1, ULTRA-2): vanaf ongeveer 40 km 7 dagen zonder
+# intensiteit, daarboven ongeveer 1 dag per 10 km.
 recovery_days = [
   { up_to_minutes = 75, days = 1 },
   { up_to_minutes = 150, days = 2 },
-  { days = 3 },
+  { up_to_minutes = 240, days = 3 },
+  { up_to_minutes = 360, days = 7 },
+  { days = 10 },
 ]
+# #734. Interpretatie: de eigen tijd van een C-race telt mee in de uren van haar week
+# (`race_load_share` van de geschatte racetijd gaat van de uren van de week af), hooguit
+# `race_load_max_share` van die uren.
+race_load_share = 1.0
+race_load_max_share = 0.8
 
 [race_length]
 # #290 F31/F32: hoe lang een race zonder doeltijd duurt, in minuten per km per sport.
@@ -277,6 +300,16 @@ test_fresh_weeks = 6
 # van VS, te controleren.
 sport_floor = 0.8
 sport_floor_weeks = 4
+
+[tests]
+# #735. Interpretatie van VS, te controleren:
+# geen test binnen 7 dagen voor of na een wedstrijd; een herstelweek heeft hooguit 1 test;
+# een sport waarvan de sleutelsessies in % van haar drempel staan, wordt na 12 weken opnieuw
+# getest (de controle geeft 2 weken uitstel voor wedstrijden en weken zonder ruimte).
+race_buffer_days = 7
+per_recovery_week = 1
+retest_weeks = 12
+retest_late_weeks = 2
 
 [blocks]
 max_borrow_share = 0.3

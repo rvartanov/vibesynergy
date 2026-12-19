@@ -1585,7 +1585,10 @@ Planned vs completed training.
 
 #### `vibesynergy_plan_model`
 The training plan as VibeSynergy's own model, the only plan. Read this before a plan write.
-- Params: `start`, `end` (dates; default today to +13 days).
+- Params: `start`, `end` (dates; default today to +13 days), `include_superseded` (default
+  false: a skipped session that a revision or a later change took out stays out of
+  `sessions`; true lists it too, marked `superseded`; a session skipped by hand always
+  stays, with status `skipped`).
 - Returns: `plan_id`, `source` (always `vibesynergy`), `version` (the plan's current
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
