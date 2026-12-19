@@ -48,6 +48,8 @@ NOT_FOR_STORED: dict[str, str] = {
     "revise.idempotent": "about applying a builder draft, not about a stored plan",
     "revise.local": "about applying a builder draft, not about a stored plan",
     "revise.revert_exact": "about applying a builder draft, not about a stored plan",
+    "revise.local_setting": "about applying a builder draft, not about a stored plan",
+    "revise.day_pattern": "about applying a builder draft, not about a stored plan",
     "revise.checks_run": "about applying a builder draft, not about a stored plan",
     "replan.runs": "about applying a builder draft, not about a stored plan",
     "replan.preview_dry": "about applying a builder draft, not about a stored plan",
@@ -90,6 +92,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "test.retest_due": ("method", "method_phase"),
     "race.easy_days": (),
     "race.week_load": (),
+    "week.race_load": (),
     "race.long_session": (),
     "race.recovery": (),
     "rhythm.after_b_race": (),
@@ -500,7 +503,11 @@ def stored(
             "sports": sports,
             "checks": [],
             "races": [
-                {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
+                {
+                    "title": r["title"],
+                    "date": r["date"].isoformat(),
+                    "priority": r["priority"],
+                }
                 for r in races
                 if monday <= r["date"] <= sunday and r["priority"] != "A"
             ],
@@ -554,8 +561,16 @@ def stored(
         for r in week["races"]:
             share = season_method.number(rules, "races", r["priority"], "week_hours_share")
             cut *= share if share else 1.0
-        if cut != 1.0:
-            week["planned_hours"] = round(week["hours"] / cut * 4) / 4
+        # The races' own time counts in their week (#734): the hours the sessions hold plus it.
+        week_races = [r for r in races if monday <= r["date"] <= sunday]
+        target, own = plan_builder.week_target(week["hours"], week_races, rules)
+        week["race_hours"] = round(own, 2)
+        week["race_load"] = [
+            {"priority": r["priority"], "minutes": plan_builder.race_minutes(r, kb)}
+            for r in week_races
+        ]
+        if cut != 1.0 or own:
+            week["planned_hours"] = round(target / cut * 4) / 4
         numbers[week["start"]] = row["n"]
         weeks.append(week)
     notes = _current(_notes(engine, plan_id), weeks)
@@ -1010,6 +1025,13 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "of this phase holds at most {a} min and {b} key session(s).",
         ),
     ],
+    "week.race_load": [
+        (
+            rf"^(?P<h>{_N}) h for the sessions and (?P<r>{_N}) h of race in (?P<t>{_N}) h$",
+            "{week} plans {h} h of sessions and has a race of about {r} h in a week of {t} h; "
+            "the knowledge base counts the race's own time in the week's hours.",
+        )
+    ],
     "race.long_session": [
         (
             r"^(?P<name>.+) in the week of a (?P<m>\d+)-min (?P<sport>\w+) race$",
@@ -1229,6 +1251,7 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "test.retest_due": ("season", ("tests", "retest_weeks")),
     "race.easy_days": ("season", ("races",)),
     "race.week_load": ("season", ("races", "B")),
+    "week.race_load": ("season", ("races", "C")),
     "race.long_session": ("season", ("race_length",)),
     "race.recovery": ("season", ("races",)),
     "rhythm.after_b_race": ("season", ("races", "B")),
@@ -1534,6 +1557,7 @@ RACE_CHECKS = (
     "race.recovery",
     "race.week_load",
     "test.near_race",
+    "week.race_load",
     "rhythm.after_b_race",
     "week.b_race_shape",
 )

@@ -756,7 +756,10 @@ Details: [SOURCES.md](SOURCES.md).
   (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
   can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
-  edits (a session not from a template). Season sessions beyond the plan horizon are not
+  edits (a session not from a template). A settings change that is only about mobility or
+  core concerns only those sessions: the revision changes them and nothing else, so no week
+  and no other day of the season moves. The plan model leaves out sessions a revision took
+  out unless asked (`include_superseded`). Season sessions beyond the plan horizon are not
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
   `POST …/{id}/comments`; Build a plan shows them below its form with
@@ -1163,7 +1166,12 @@ Details: [SOURCES.md](SOURCES.md).
   least as long as the week's long session of its sport is that week's long session (its
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
   race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
-  no key or hard session. What the KB does not say is named in the plan notes.
+  no key or hard session; the rows grow with the race length, from a day for a short race to
+  a week or more for an ultra. What the KB does not say is named in the plan notes.
+- **A race's own time counts in its week** (#734): the estimated time of a B or C race
+  (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
+  hours) comes off the hours of its week, so the other sessions get the rest. A group session
+  on a race day is not counted twice. The plan audit checks it as `week.race_load`.
 - **B races steer the rhythm** (#730): the week after a B race that takes longer than the
   season method's `[races.B] recovery_week_over_minutes` is a recovery week in the 3:1
   rhythm (the rhythm counts again from it), and its long session keeps at most

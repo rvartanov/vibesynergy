@@ -884,6 +884,7 @@ def _place(
     out = list(sessions)
     effect: dict[str, Any] = {
         "extra": {},
+        "extra_days": {},
         "mobility": 0,
         "mobility_days": set(),
         "core": 0,
@@ -943,6 +944,8 @@ def _place(
         if moment["counts_toward_hours"] and family:
             gone = replaced["minutes"] if replaced else 0
             effect["extra"][family] = effect["extra"].get(family, 0) + placed["minutes"] - gone
+            on_day = effect["extra_days"].setdefault(day, {})
+            on_day[family] = on_day.get(family, 0) + placed["minutes"] - gone
         if category in ("mobility", "core"):
             # One fewer session of that kind this week, and none on the moment's day.
             effect[category] += 1
@@ -3958,6 +3961,9 @@ RACE_RULE_TEXT = {
     "ze zijn.",
     "heavy_strength_days": "De kennisbank zegt niet hoeveel dagen voor een {p}-wedstrijd geen "
     "zware kracht komt ([races.{p}] heavy_strength_days): de krachttraining blijft zoals ze is.",
+    "race_load_share": "De kennisbank zegt niet hoeveel van de eigen tijd van een {p}-wedstrijd "
+    "meetelt in de uren van haar week ([races.{p}] race_load_share): die uren blijven zoals ze "
+    "zijn.",
 }
 
 
@@ -4681,6 +4687,62 @@ def race_minutes(race: dict[str, Any], kb: dict[str, Any]) -> float | None:
     return km * float(pace)
 
 
+def race_own_hours(
+    races: list[dict[str, Any]], kb: dict[str, Any], target: float, lacking: set[str]
+) -> tuple[float, float]:
+    """(hours, minutes) of the races of one week that count in that week's hours (#734): each
+    B or C race's estimated time (``race_minutes``) at the season method's ``[races.<P>]
+    race_load_share``, together at most ``race_load_max_share`` of ``target`` (the week's hours
+    before the race). Nothing without the rule (then it is named in ``lacking``) or without a
+    race length (named too)."""
+    from vibesynergy.query import season_method
+
+    hours = 0.0
+    raw = 0.0
+    cap = 1.0
+    for r in races:
+        priority = r.get("priority") or ""
+        if priority not in ("B", "C"):
+            continue
+        share = season_method.number(kb, "races", priority, "race_load_share")
+        if share is None:
+            lacking.add(f"races.{priority}.race_load_share")
+            continue
+        minutes = race_minutes(r, kb)
+        if minutes is None:
+            lacking.add("race_length.minutes_per_km")
+            continue
+        raw += minutes
+        hours += minutes / 60 * share
+        limit = season_method.number(kb, "races", priority, "race_load_max_share")
+        cap = min(cap, limit) if limit is not None else cap
+    return min(hours, max(target, 0.0) * cap), raw
+
+
+def week_target(
+    hours: float, races: list[dict[str, Any]], kb: dict[str, Any]
+) -> tuple[float, float]:
+    """(the week's hours before its races' own time, that time in hours) for a week whose
+    sessions hold ``hours`` (#734): the inverse of ``race_own_hours`` for a stored week."""
+    lacking: set[str] = set()
+    own, _ = race_own_hours(races, kb, float("inf"), lacking)
+    if own <= 0:
+        return hours, 0.0
+    from vibesynergy.query import season_method
+
+    caps = [
+        season_method.number(kb, "races", r.get("priority") or "", "race_load_max_share")
+        for r in races
+        if r.get("priority") in ("B", "C")
+    ]
+    cap = min([c for c in caps if c is not None] or [1.0])
+    target = hours + own
+    if own > target * cap and cap < 1.0:
+        target = hours / (1 - cap)
+        own = target * cap
+    return target, own
+
+
 def recovery_days(race: dict[str, Any], kb: dict[str, Any], lacking: set[str]) -> int | None:
     """The days after a B or C race without a test or a key or hard session (#290 F32):
     the season method's ``[races.<P>] recovery_days``, a list of rows ``{up_to_minutes,
@@ -5132,6 +5194,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         sunday = monday + timedelta(days=6)
         in_week = [r for r in side if monday <= r["date"] <= sunday]
         week_races = {d for d in race_days if monday <= d <= sunday}
+        race_iso = {d.isoformat() for d in week_races}
         room, lacks_room = test_room(plan, w, len({r["date"] for r in in_week}))
         retest_after = test_kb["retest_weeks"]
         retest = frozenset(
@@ -5158,6 +5221,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
             if share is not None:
                 total = _round_quarter(total * share)
+        # The races' own time counts in their week (#734): the other sessions get the rest.
+        own_hours, _own_minutes = race_own_hours(in_week, kb, total, race_lacking)
+        total = max(_round_quarter(total - own_hours), 0.0)
         items = blocks["weeks"][frame.index(w)]
         block, block_minutes, ratios = _block_week(
             monday,
@@ -5260,10 +5326,18 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         sessions, effect = _build_week(*args, *lay, None, arrange, grow, avoid)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
+        # A group session on a race day is not counted: the race is that day's session and its
+        # own time already counts in the week (#734).
+        on_race = {
+            sport: sum(
+                m.get(sport, 0) for day, m in effect["extra_days"].items() if day in race_iso
+            )
+            for sport in effect["extra"]
+        }
         counted = {
-            sport: extra
+            sport: extra - on_race[sport]
             for sport, extra in effect["extra"].items()
-            if sport in minutes and extra > 0
+            if sport in minutes and extra - on_race[sport] > 0
         }
         if counted:
             sessions, effect = _build_week(*args, *lay, counted, arrange, grow, avoid)
@@ -5426,10 +5500,20 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "sessions": kept,
             "checks": checks,
             "races": [
-                {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
+                {
+                    "title": r["title"],
+                    "date": r["date"].isoformat(),
+                    "priority": r["priority"],
+                }
                 for r in upcoming
                 if monday <= r["date"] <= sunday
             ],
+            "race_load": [
+                {"priority": r["priority"], "minutes": race_minutes(r, kb)}
+                for r in upcoming
+                if monday <= r["date"] <= sunday
+            ],
+            "race_hours": round(own_hours, 2),
         }
         if w.get("after_b_race"):
             built["after_b_race"] = True
@@ -5657,6 +5741,38 @@ def _row_family(sport: str | None, slot: str | None) -> str | None:
     return "core" if plan_core_family(slot) else _sport_family(sport)
 
 
+# Settings that only concern some sessions (#739): the slots (the head of a session's slot)
+# whose sessions a change of that setting may touch. A change of these alone leaves the other
+# sessions, the weeks' hours and the day pattern of the season as they are, so the revision
+# holds only what it concerns. The no-longer-used choices concern no session. Any other
+# setting (hours, days, rest days, preferences, race, sport, method, rhythm, taper, tests,
+# strength, fixed moments, ...) can reshape the season and rebuilds it all.
+LOCAL_SETTINGS: dict[str, frozenset[str]] = {
+    "mobility": frozenset({"mobility"}),
+    "core": frozenset({"core"}),
+    "doubles": frozenset(),
+    "strength_place": frozenset(),
+}
+
+
+def slot_head(slot: str | None) -> str:
+    """The kind of a session's slot (``mobility-2`` is ``mobility``)."""
+    return str(slot or "").split("-")[0]
+
+
+def local_slots(cause: dict[str, Any] | None) -> frozenset[str] | None:
+    """The slot kinds a revision may touch when its cause is a change of local settings
+    only (``LOCAL_SETTINGS``); None when it is anything else (a race, an injury, an hours or
+    days setting, a setting this does not know): then the season is rebuilt as a whole."""
+    items = (cause or {}).get("items") or []
+    if not items or any(i.get("kind") != "settings" for i in items):
+        return None
+    keys = {str(k) for i in items for k in i.get("settings") or []}
+    if not keys or not keys <= set(LOCAL_SETTINGS):
+        return None
+    return frozenset().union(*(LOCAL_SETTINGS[k] for k in keys))
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -5664,11 +5780,13 @@ def merge(
     *,
     first: date,
     today: date,
+    only: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes) and hand edits (a session without a template, or one
     the athlete changed). Returns the revision's weeks, targets and sessions, and what was
-    kept."""
+    kept. ``only`` (#739, ``local_slots``): the slot kinds a local settings change concerns;
+    the weeks, their targets and every other session stay exactly as they are stored."""
     from sqlalchemy import select
 
     from vibesynergy.query import sport_types, workout_method, workout_rerender
@@ -5704,6 +5822,8 @@ def merge(
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
+        if only is not None:
+            continue  # a local change leaves the week's phase, kind and hours as they are
         if row is not None and row["version"] in agreed:
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
@@ -5753,6 +5873,8 @@ def merge(
             day = date.fromisoformat(s["date"])
             if day < first:
                 continue
+            if only is not None and slot_head(s["sport"]) not in only:
+                continue  # not what the change concerns: the stored session stays
             if sims and s.get("role") == "long" and not s.get("fixed"):
                 s = _after_simulation(s, day, sims, rule, method, eased, w["start"])
             sport = sport_types.normalise(_SPORT_TYPE.get(s["sport"], s["sport"]))
@@ -5794,6 +5916,8 @@ def merge(
                 }
             )
     for ident, row in replaceable.items():
+        if only is not None and slot_head(row.get("slot")) not in only:
+            continue
         if ident not in ids and row["date"] >= first:
             out["sessions"].append({"id": ident, "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
@@ -5972,7 +6096,7 @@ def apply(
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     season = _season(engine, data_dir, today)
     first = from_day or date.fromisoformat(season["start"])
-    found = merge(engine, plan_id, season, first=first, today=today)
+    found = merge(engine, plan_id, season, first=first, today=today, only=local_slots(cause))
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
     if into_revision is not None and not dry_run:

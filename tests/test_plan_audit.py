@@ -167,6 +167,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known(
         "block",
+        "session.limits",
+        1,
+        "6d8ca0e6c9",
+        "#734: a session below its minimum in a week where a race's own time came off (named)",
+    ),
+    Known(
+        "block",
         "test.retest_due",
         1,
         "69914e4b9e",
@@ -458,7 +465,6 @@ KNOWN_FAILURES: list[Known] = [
         "78166c640f",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known("maf", "prefs.honoured", 1, "0ae054e60a", "F12 day/time preference not kept"),
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known(

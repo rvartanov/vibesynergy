@@ -135,6 +135,9 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("race.week_load", ERROR, "week",
              "A B race's week loses volume: its hours before the race within the KB's share, "
              "nothing moved for the race, no day fuller than a normal load day of the phase."),
+        _inv("week.race_load", ERROR, "week",
+             "A B or C race's own estimated time counts in its week's hours "
+             "(the KB's race_load_share): its sessions plus the race fit the week's hours."),
         _inv("race.long_session", ERROR, "week",
              "A long session is not planned in a week whose B or C race of its sport takes at "
              "least as long (the race is the long session)."),
@@ -197,6 +200,11 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A small change (a C race, an unavailable day) changes only the weeks it touches."),
         _inv("revise.revert_exact", ERROR, "revision",
              "Undoing a revision restores the plan exactly."),
+        _inv("revise.local_setting", ERROR, "revision",
+             "A setting that is not about hours or days (mobility) changes only the sessions "
+             "it concerns, and no week."),
+        _inv("revise.day_pattern", ERROR, "revision",
+             "A local settings change leaves the day pattern of every other session as it was."),
         _inv("revise.checks_run", ERROR, "revision",
              "The plan checks run on the stored plan and on a replan's weeks without an error."),
         _inv("replan.runs", ERROR, "revision",
@@ -1498,6 +1506,49 @@ def _race_week_load(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _race_own_load(ctx, case, season, plan, kb) -> list[Failure]:
+    """A B or C race's own estimated time counts in its week's hours (#734): the week's
+    hours for its sessions plus the race (at the KB's ``[races.<P>] race_load_share``, together
+    at most ``race_load_max_share`` of the week's hours) fit the hours the week had before the
+    race, after the B or C race's ``week_hours_share``. Without the rules or a race length
+    there is nothing to hold it to."""
+    from vibesynergy.query import season_method
+
+    out = []
+    for w in season["weeks"]:
+        cut = 1.0
+        for r in w["races"]:
+            share = season_method.number(kb, "races", r["priority"], "week_hours_share")
+            cut *= share if share else 1.0
+        target = _planned(w) * cut
+        own = 0.0
+        cap = 1.0
+        for r in w.get("race_load", ()):
+            if r.get("priority") not in ("B", "C") or r.get("minutes") is None:
+                continue
+            load = season_method.number(kb, "races", r["priority"], "race_load_share")
+            if load is None:
+                continue
+            own += r["minutes"] / 60 * load
+            limit = season_method.number(kb, "races", r["priority"], "race_load_max_share")
+            cap = min(cap, limit) if limit is not None else cap
+        own = min(own, target * cap)
+        if own <= 0:
+            continue
+        # The week's hours (what its sessions are built to) plus the race fit the week's hours
+        # before the race; how close the sessions come to those hours is ``week.hours``.
+        if w["hours"] + own > target + ROUND_HOURS + 0.01:
+            out.append(
+                _fail(
+                    "week.race_load",
+                    case,
+                    w["start"],
+                    f"{w['hours']} h for the sessions and {own:.2f} h of race in {target:.2f} h",
+                )
+            )
+    return out
+
+
 def _race_long_session(ctx, case, season, plan, kb) -> list[Failure]:
     """No long session of a sport in a week whose B or C race of that sport takes at least
     as long as that long session (#290 F31)."""
@@ -2064,6 +2115,7 @@ SEASON_CHECKS = (
     _retest_due,
     _race_easy_days,
     _race_week_load,
+    _race_own_load,
     _race_long_session,
     _race_recovery,
     _after_b_race,
@@ -2557,6 +2609,58 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
                     )
                 )
             _remove(engine, "audit-off")
+        out += _local_setting(engine, data_dir, case, horizon)
+    return out
+
+
+def _slot_of(ident: str) -> str:
+    return ident.rsplit(":", 1)[-1].split("-")[0]
+
+
+def _local_setting(engine: Any, data_dir: Any, case: Any, horizon: date) -> list[Failure]:
+    """A change of mobility (not about hours or days, #739) changes only mobility sessions
+    and no week, and the day pattern of every other session stays as it was."""
+    from vibesynergy.query import plan_builder, plan_revision
+    from vibesynergy.query.plan_audit import TODAY
+
+    out: list[Failure] = []
+    mobility = dict(case.mobility or {"on": False})
+    toggled = {**case.settings(), "mobility": {**mobility, "on": not mobility.get("on")}}
+    cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["mobility"]}]}
+    before = _state(engine)
+    with plan_builder.pending(toggled):
+        changed = plan_builder.apply(
+            engine,
+            data_dir,
+            TODAY,
+            reason="audit mobility",
+            author="athlete",
+            cause=cause,
+            horizon_end=horizon,
+        )
+    items = (changed.get("changes") or {}).get("sessions") or []
+    other = [i["id"] for i in items if _slot_of(i["id"]) != "mobility"]
+    counts = changed.get("counts") or {}
+    if other or counts.get("weeks") or counts.get("targets"):
+        out.append(
+            _fail(
+                "revise.local_setting",
+                case,
+                "mobility",
+                f"{len(other)} other sessions, {counts.get('weeks', 0)} weeks, "
+                f"{counts.get('targets', 0)} targets changed",
+            )
+        )
+
+    def pattern(state: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
+        return [x for x in state if x[0] == "w" or _slot_of(x[1]) != "mobility"]
+
+    if pattern(_state(engine)) != pattern(before):
+        out.append(_fail("revise.day_pattern", case, "mobility", "a session or week moved"))
+    if changed.get("revision"):
+        plan_revision.revert(engine, changed["revision"], author="athlete", today=TODAY)
+        if _state(engine) != before:
+            out.append(_fail("revise.revert_exact", case, "mobility", "state differs"))
     return out
 
 
