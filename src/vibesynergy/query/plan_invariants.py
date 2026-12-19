@@ -193,6 +193,11 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A small change (a C race, an unavailable day) changes only the weeks it touches."),
         _inv("revise.revert_exact", ERROR, "revision",
              "Undoing a revision restores the plan exactly."),
+        _inv("revise.local_setting", ERROR, "revision",
+             "A setting that is not about hours or days (mobility) changes only the sessions "
+             "it concerns, and no week."),
+        _inv("revise.day_pattern", ERROR, "revision",
+             "A local settings change leaves the day pattern of every other session as it was."),
         _inv("revise.checks_run", ERROR, "revision",
              "The plan checks run on the stored plan and on a replan's weeks without an error."),
         _inv("replan.runs", ERROR, "revision",
@@ -2486,6 +2491,58 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
                     )
                 )
             _remove(engine, "audit-off")
+        out += _local_setting(engine, data_dir, case, horizon)
+    return out
+
+
+def _slot_of(ident: str) -> str:
+    return ident.rsplit(":", 1)[-1].split("-")[0]
+
+
+def _local_setting(engine: Any, data_dir: Any, case: Any, horizon: date) -> list[Failure]:
+    """A change of mobility (not about hours or days, #739) changes only mobility sessions
+    and no week, and the day pattern of every other session stays as it was."""
+    from vibesynergy.query import plan_builder, plan_revision
+    from vibesynergy.query.plan_audit import TODAY
+
+    out: list[Failure] = []
+    mobility = dict(case.mobility or {"on": False})
+    toggled = {**case.settings(), "mobility": {**mobility, "on": not mobility.get("on")}}
+    cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["mobility"]}]}
+    before = _state(engine)
+    with plan_builder.pending(toggled):
+        changed = plan_builder.apply(
+            engine,
+            data_dir,
+            TODAY,
+            reason="audit mobility",
+            author="athlete",
+            cause=cause,
+            horizon_end=horizon,
+        )
+    items = (changed.get("changes") or {}).get("sessions") or []
+    other = [i["id"] for i in items if _slot_of(i["id"]) != "mobility"]
+    counts = changed.get("counts") or {}
+    if other or counts.get("weeks") or counts.get("targets"):
+        out.append(
+            _fail(
+                "revise.local_setting",
+                case,
+                "mobility",
+                f"{len(other)} other sessions, {counts.get('weeks', 0)} weeks, "
+                f"{counts.get('targets', 0)} targets changed",
+            )
+        )
+
+    def pattern(state: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
+        return [x for x in state if x[0] == "w" or _slot_of(x[1]) != "mobility"]
+
+    if pattern(_state(engine)) != pattern(before):
+        out.append(_fail("revise.day_pattern", case, "mobility", "a session or week moved"))
+    if changed.get("revision"):
+        plan_revision.revert(engine, changed["revision"], author="athlete", today=TODAY)
+        if _state(engine) != before:
+            out.append(_fail("revise.revert_exact", case, "mobility", "state differs"))
     return out
 
 
