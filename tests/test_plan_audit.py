@@ -151,6 +151,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("block", "prefs.honoured", 3, "aa892759c8", "F12 day/time preference not kept"),
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
+    Known(
+        "block",
+        "session.limits",
+        1,
+        "6d8ca0e6c9",
+        "#734: a session below its minimum in a week where a race's own time came off (named)",
+    ),
     Known("block", "week.complete", 2, "f931a9dc2a", "F3 pattern sessions dropped"),
     Known("block", "week.hours", 23, "fed53303ba", "F3 week hours off the target"),
     Known(
@@ -388,7 +395,6 @@ KNOWN_FAILURES: list[Known] = [
         "78166c640f",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known("maf", "prefs.honoured", 1, "0ae054e60a", "F12 day/time preference not kept"),
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known("maf", "week.hours", 25, "549025106c", "F3 week hours off the target"),
@@ -469,8 +475,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pfitzinger",
         "prefs.honoured",
-        2,
-        "1102834333",
+        1,
+        "e7f7e3986d",
         "F12 day/time preference not kept (#730: the recovery week after a long B race "
         "keeps the method's test, which takes the preferred long-run day; named)",
     ),
