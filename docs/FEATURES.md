@@ -756,7 +756,10 @@ Details: [SOURCES.md](SOURCES.md).
   (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
   can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
-  edits (a session not from a template). Season sessions beyond the plan horizon are not
+  edits (a session not from a template). A settings change that is only about mobility or
+  core concerns only those sessions: the revision changes them and nothing else, so no week
+  and no other day of the season moves. The plan model leaves out sessions a revision took
+  out unless asked (`include_superseded`). Season sessions beyond the plan horizon are not
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
   `POST …/{id}/comments`; Build a plan shows them below its form with
