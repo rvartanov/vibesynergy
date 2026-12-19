@@ -169,6 +169,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: a load week of base or build never rises more than the knowledge-base ramp above the load week before it, also without a recent start; the hours rules of recovery, taper and ramp refer to the planned hours of the week before a B or C race cuts them, and the peak week is the method's own share of the maximum. Each method card and the plan audit say so (#679, P06).
 - Passkeys now state their policy: sign-in and registration work only in a top-level window on the portal's own address, and an embedded or cross-origin attempt is refused (#677). Nothing changes for a normal sign-in.
 - Unsaved drafts now belong to the signed-in athlete: they survive a reload and signing in again, and are cleared on log out, "Log out everywhere" and a revoked session, together with the chat text you had not sent yet and a tapped notification's pending page (#677). Drafts open at the time of this update are carried over.
+- Plan builder: B races now steer the rhythm (#730). The week after a long B race (more than `[races.B] recovery_week_over_minutes`) is a recovery week with its long session capped, the rhythm counts again from it, and a B race's week has at most one sharpening session per sport and no hard strength in the days before the race; all values come from the season method. The plan audit checks it (`rhythm.after_b_race`, `week.b_race_shape`).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

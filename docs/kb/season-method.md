@@ -20,6 +20,12 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   hun minuten; 0 laat ze vallen) en `recovery_days` (rijen `{ up_to_minutes, days }`: zoveel
   dagen na een B- of C-race van die lengte geen test, sleutel- of zware training; de laatste
   rij zonder `up_to_minutes` geldt voor langere races).
+  Alleen voor `[races.B]` (#730): `recovery_week_over_minutes` (een B-race die langer duurt maakt
+  de week erna een herstelweek in het ritme; de uren zijn `recovery_share` van de laadweek ervoor),
+  `recovery_week_long_share` (de lange training van die herstelweek houdt dit deel van de langste
+  lange training van die sport tot dan toe), `sharpen_per_sport` (in de raceweek hooguit zoveel
+  scherpe sessies per sport: sleutel-, harde sessies en tests; de rest wordt zijn lichtere sjabloon
+  of vervalt) en `heavy_strength_days` (zoveel dagen voor de race geen zware krachttraining).
 - `[race_length]`: `minutes_per_km` per sport, om te schatten hoe lang een race zonder
   doeltijd duurt. Een B- of C-race die minstens zo lang duurt als de lange training van die
   sport in die week is de lange training van die week; de hersteldagen gaan naar de lengte.
@@ -166,6 +172,13 @@ recovery_days = [
   { up_to_minutes = 150, days = 3 },
   { days = 5 },
 ]
+# #730. Interpretatie: na een B-race van meer dan 150 min (de grens van de lange hersteldagen)
+# is de week erna een herstelweek met de lange training op de helft van de langste tot dan toe;
+# de raceweek heeft hooguit 1 scherpe sessie per sport en 6 dagen voor de race geen zware kracht.
+recovery_week_over_minutes = 150
+recovery_week_long_share = 0.5
+sharpen_per_sport = 1
+heavy_strength_days = 6
 
 [races.C]
 taper_weeks = 0

@@ -1133,6 +1133,12 @@ Details: [SOURCES.md](SOURCES.md).
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
   race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
   no key or hard session. What the KB does not say is named in the plan notes.
+- **B races steer the rhythm** (#730): the week after a B race that takes longer than the
+  season method's `[races.B] recovery_week_over_minutes` is a recovery week in the 3:1
+  rhythm (the rhythm counts again from it), and its long session keeps at most
+  `recovery_week_long_share` of the longest one so far. A B race's week has at most
+  `sharpen_per_sport` sharpening sessions per sport and no hard strength in the
+  `heavy_strength_days` before the race. What the KB does not say is named in the plan notes.
 - **Day choices per sport** (#290): the builder has no general "hard days" or "longest
   session"; such stored choices move on load to the key-session and long-session days
   of each sport (within the sport's own days, never a day that stays easy when another is
