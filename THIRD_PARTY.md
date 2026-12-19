@@ -74,6 +74,7 @@ Browser libraries for the web portal, shipped unmodified as static files under
 build or run time). Each folder keeps the upstream licence; `VERSIONS` there records the
 exact files. Only change: the trailing `sourceMappingURL` comment is removed, because the
 source maps are not shipped.
+`SHA256SUMS` there holds the SHA-256 of every vendored file and `tests/test_vendor_bundles.py` fails when one changes; after an intended update, regenerate it with `cd src/vibesynergy/portal/static/vendor && find . -type f ! -name SHA256SUMS ! -name VERSIONS | LC_ALL=C sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS` and update `VERSIONS` and this table.
 
 | Package | Version | License | Files | Upstream |
 |---|---|---|---|---|

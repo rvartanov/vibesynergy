@@ -183,6 +183,7 @@ The short "What changed" the portal shows after an update is in
 - A settings change leaves the weeks you agreed to as they are and says so (`hours_cap`). That flag now has an action: `vibesynergy_plan_replan_preview` and `vibesynergy_plan_replan_apply` take `release_agreed`, which builds the weeks agreed through a plan revision again with the new rules, as one revision with undo; your own edits to single sessions stay. Your own agent writes at once, the AI coach on your request (`requested_by_athlete` with `request_ref`); otherwise it is a proposal under Waiting for you.
 - After a rebuild (#755): a week the sessions cannot hold (every one at the knowledge base's maximum) gets the hours its sessions hold and the entry names it; a fixed coaching moment counts its slot length, not the steps of the group workout; and the replan queues the AI coach's rewrite of week notes that went stale.
 - Maintenance: the old calendar page file and three unused names are gone, the portal's recovery check-ins and the MCP diary now share one projection, and the duplicate-activity search only compares with sessions still running at that start.
+- The vendored front-end bundles (echarts, maplibre, icons) now have their SHA-256 hashes recorded in `vendor/SHA256SUMS`, and a test fails when a bundle changes without its sum (part of #677).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
