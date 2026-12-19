@@ -165,6 +165,16 @@ Sessions grow to the distance, and the hours per sport come from the knowledge b
   entry says so (`long_start`). A long session under the `grow` targets (too few hours,
   or the step) is named with its weeks (`grow`). Without a recent value the method's own
   build-up sets the start.
+- **Long sessions keep building** (#732): the step counts from the longest long session so far
+  in the season, also after a B or C race week (a race week does not reset the path). `reach`
+  next to `grow` in `[limits.<sport>.long]` is the share of the method maximum the long session
+  reaches before the taper: the build-up ends at least there, and the plan audit
+  (`long.reaches_max`) checks it. The brick run grows with the phase: `grow` with `phases`
+  (no `weeks`) in `[limits.run.brick]` sizes it from `from` to `to` times its `max` over the
+  load weeks of those phases (`brick.grows` in the audit). With the KB's `[recent] sport_floor`
+  and `sport_floor_weeks`, a sport gets at least that share of its recent weekly minutes in the
+  first load weeks, taking the minutes from sports above their own floor; what the hours cannot
+  give is named (`recent_floor`, audited as `sport.recent_floor`).
 - **`limits_as` on a phase** (#290): `{ id = "volume", maps_to = "base", limits_as = "peak" }`.
   The load weeks of that phase read the session limits of the named standard phase (after
   the phase's own id). For a method whose last phase before the taper maps to the base

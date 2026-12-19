@@ -56,6 +56,7 @@ NOT_FOR_STORED: dict[str, str] = {
     "replan.revert_exact": "about applying a builder draft, not about a stored plan",
     "week.hours_fields": "the plan tools give a stored week's hours fields (hours_detail)",
     "block.sized": "a stored session does not keep that it belongs to a race block",
+    "sport.recent_floor": "a stored plan does not keep the recent average it was built from",
 }
 
 # What a check needs of the plan as a whole; without it the check does not run.
@@ -72,6 +73,8 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "week.no_double": ("method", "method_phase", "week_kind"),
     "session.limits": ("method", "method_phase", "week_kind"),
     "long.reaches_distance": ("method", "method_phase", "week_kind"),
+    "long.reaches_max": ("method", "method_phase", "week_kind"),
+    "brick.grows": ("method", "method_phase", "week_kind"),
     "long.step": ("method", "method_phase", "week_kind"),
     "long.grow_start": ("method", "method_phase", "week_kind"),
     "hard.per_week": ("method", "method_phase", "week_kind"),
@@ -117,6 +120,8 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "week.no_double",
         "session.limits",
         "long.reaches_distance",
+        "long.reaches_max",
+        "brick.grows",
         "long.step",
         "long.grow_start",
         "test.not_with_long",
@@ -853,6 +858,21 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "base builds it up to about {want} min.",
         )
     ],
+    "long.reaches_max": [
+        (
+            r"^longest (?P<got>\d+) min, KB asks (?P<want>\d+) min "
+            r"\((?P<share>\d+)% of (?P<top>\d+)\)$",
+            "The longest {label} of the season is {got} min; the knowledge base wants it to "
+            "reach {share}% of its maximum ({want} min) before the taper.",
+        )
+    ],
+    "brick.grows": [
+        (
+            r"^(?P<sport>\w+) brick (?P<m>\d+) min, KB build-up asks (?P<want>\d+)$",
+            "In {week} the brick run is {m} min; the knowledge base's build-up asks about "
+            "{want} min by now.",
+        )
+    ],
     "long.step": [
         (
             r"^(?P<sport>\w+) long (?P<a>\d+) -> (?P<b>\d+) min, KB step (?P<step>\d+)$",
@@ -1149,6 +1169,8 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "week.no_double": ("method", ("pattern",)),
     "session.limits": ("season", ("limits",)),
     "long.reaches_distance": ("season", ("limits",)),
+    "long.reaches_max": ("season", ("limits",)),
+    "brick.grows": ("season", ("limits",)),
     "long.step": ("season", ("limits",)),
     "long.grow_start": ("season", ("limits",)),
     "hard.per_week": ("method", ("hard_days", "per_week")),
@@ -1491,7 +1513,13 @@ def _proposed(stored_plan: StoredPlan, ok: set[str]) -> list[dict[str, Any]]:
 
 # Checks that would see a session of unknown role as missing or as an endurance session:
 # their finding is left out where such a session is involved (it is under not_checked).
-ROLE_BLURRED = ("week.complete", "week.no_double", "long.reaches_distance", "day.endurance_once")
+ROLE_BLURRED = (
+    "week.complete",
+    "week.no_double",
+    "long.reaches_distance",
+    "long.reaches_max",
+    "day.endurance_once",
+)
 
 
 def _blurred(stored_plan: StoredPlan, failure: Any, place: dict[str, Any]) -> bool:

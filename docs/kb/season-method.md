@@ -60,6 +60,10 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   fitheid; daaronder bouwt de eerste week niet op) en `test_fresh_weeks` (zoveel weken na een
   nieuwe drempel van een sport plant de bouwer voor die sport nog geen nieuwe test). Ontbreekt
   er een, dan noemt de bouwer de ontbrekende regel en bouwt hij alleen vanuit de instellingen.
+  Twee optionele regels (#732): `sport_floor` (deel van het recente gemiddelde van een sport dat ze
+  in de eerste laadweken minstens houdt) en `sport_floor_weeks` (hoeveel laadweken); zonder een
+  van beide geldt geen ondergrens per sport. Past de ondergrens niet in de uren, dan noemt het
+  schema dat (`recent_floor`).
 - `[blocks]`: raceblokken (#254). Een B- of C-race in een andere sport dan die van de
   A-race krijgt een blok van die sport: het hele seizoen een onderhoudsdosis, bij een B-race
   in de weken ervoor aanscherpen, dan de taper en de rustige dagen van `[races.B]` of
@@ -108,6 +112,11 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   van uren die de week over heeft, nooit van een andere sport; een vast moment dat meetelt
   voor de uren kort eerst die andere trainingen in. Herstel-, taper- en raceweken volgen hun
   eigen `max`. `grow` kan ook per afstand staan (`by_distance.<afstand>`).
+  `reach` (#732) naast `grow`: het deel van het maximum dat de lange sessie voor de taper
+  minstens haalt (de opbouw eindigt minstens daar; de planbouwer-audit toetst het). De lange
+  sessie begint bij de lange sessie die je nu doet en groeit vanaf de langste tot nu toe in
+  het seizoen, ook na een raceweek. Een brick-training groeit met `grow` met `phases` (zonder
+  `weeks`) van `from` tot `to` keer haar `max` over de laadweken van die fasen.
   Zwemmen (#285): de grenzen zijn minuten bij het rekentempo van het schema (2:30 per
   100 m): 3800 m is ongeveer 95 minuten. Een zwemtraining met een deel in het weekpatroon
   krijgt haar lengte uit de zwemminuten, via de `scale` van haar sjabloon (`workout-method`).
@@ -254,6 +263,11 @@ missed_is_recovery = true
 injury_max_ramp = 0.0
 hold_below_form_pct = -30
 test_fresh_weeks = 6
+# Een sport begint niet ver onder haar recente gemiddelde (#732): in de eerste laadweken krijgt
+# elke sport minstens dit deel van haar gemiddelde minuten van de laatste weken. Interpretatie
+# van VS, te controleren.
+sport_floor = 0.8
+sport_floor_weeks = 4
 
 [blocks]
 max_borrow_share = 0.3
@@ -430,6 +444,8 @@ min = 60
 # Stap per belastingsweek (#290): de lange rit wordt van week tot week hooguit 30 minuten
 # langer, ook over een fasegrens. Interpretatie van VS, te controleren.
 grow = { step = 30 }
+# De lange sessie haalt voor de taper minstens dit deel van het maximum van de afstand (#732).
+reach = 0.9
 max = { base = 180, build = 210, peak = 240, recovery = 120, taper = 150, race = 60 }
 by_distance.middle = { max = { base = 210, build = 240, peak = 270, recovery = 120, taper = 150, race = 60 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
 by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150, taper = 180, race = 60 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
@@ -445,6 +461,8 @@ min = 45
 # Stap per belastingsweek (#290): de lange loop wordt van week tot week hooguit 15 minuten
 # langer, ook over een fasegrens. Interpretatie van VS, te controleren.
 grow = { step = 15 }
+# De lange sessie haalt voor de taper minstens dit deel van het maximum van de afstand (#732).
+reach = 0.9
 max = { default = 120, recovery = 75, taper = 90, race = 45 }
 by_distance.half = { grow = { weeks = 8, from = 0.8, to = 1.0 } }
 by_distance.middle = { max = { default = 135, recovery = 75, taper = 90, race = 45 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
@@ -459,6 +477,9 @@ max = 75
 [limits.run.brick]
 min = 15
 max = 45
+# De brick-loop groeit met de fase (#732): van 0,6 keer het maximum in de eerste opbouwweek tot
+# 1,0 keer in de laatste piekweek. Interpretatie van VS, te controleren.
+grow = { phases = ["build", "peak"], from = 0.6, to = 1.0 }
 
 # Sleutelsessies (#290): key1, key2 en key3 zonder eigen tabel. Een sleutelsessie houdt de
 # lengte van haar structuur; minuten die elders niet passen gaan naar de rustige en lange
@@ -496,6 +517,8 @@ min = 40
 # Stap per belastingsweek (#290): hooguit 10 minuten (ongeveer 400 m) langer per week.
 # Interpretatie van VS, te controleren.
 grow = { step = 10 }
+# De lange sessie haalt voor de taper minstens dit deel van het maximum van de afstand (#732).
+reach = 0.9
 max = { default = 45, race = 30 }
 by_distance.middle = { max = { default = 65, recovery = 45, taper = 45, race = 30 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
 by_distance.full = { max = { default = 100, recovery = 60, taper = 60, race = 30 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }

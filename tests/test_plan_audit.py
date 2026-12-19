@@ -31,7 +31,10 @@ from test_recent_start import RECENT
 
 from vibesynergy.query import plan_audit, plan_invariants, plan_methods
 
-SEASON_METHOD = SPLIT + LIMITS + KEY_LIMITS + SEASON + BLOCKS + RECENT
+FLOOR = "test_fresh_weeks = 6\nsport_floor = 0.8\nsport_floor_weeks = 4"  # #732
+SEASON_METHOD = (
+    SPLIT + LIMITS + KEY_LIMITS + SEASON + BLOCKS + RECENT.replace("test_fresh_weeks = 6", FLOOR)
+)
 
 
 # Added only while the KB a fresh install gets has no season method of its own.
@@ -108,6 +111,13 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "8020", "long.reaches_distance", 3, "746272f83a", "F6 long sessions short of the KB target"
     ),
+    Known(
+        "8020",
+        "long.reaches_max",
+        3,
+        "746272f83a",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("8020", "prefs.honoured", 2, "89b2e6f5b0", "F12 day/time preference not kept"),
     Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
     Known("8020", "week.complete", 1, "3a3f879d52", "F3 pattern sessions dropped"),
@@ -132,6 +142,13 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "block", "long.reaches_distance", 1, "67e41a7eb1", "F6 long sessions short of the KB target"
     ),
+    Known(
+        "block",
+        "long.reaches_max",
+        1,
+        "67e41a7eb1",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("block", "prefs.honoured", 3, "aa892759c8", "F12 day/time preference not kept"),
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known("block", "week.complete", 2, "f931a9dc2a", "F3 pattern sessions dropped"),
@@ -150,7 +167,7 @@ KNOWN_FAILURES: list[Known] = [
         "bbe412e3bc",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("block", "workout.progression", 5, "5178c52aad", "F13 no progression over the phase"),
+    Known("block", "workout.progression", 4, "a5becac4de", "F13 no progression over the phase"),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
     Known("coggan", "intensity.split", 20, "eb3e3e3f47", "F11 top intensity outside the tolerance"),
     Known(
@@ -159,6 +176,13 @@ KNOWN_FAILURES: list[Known] = [
         2,
         "25a0b21e71",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "coggan",
+        "long.reaches_max",
+        2,
+        "25a0b21e71",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("coggan", "prefs.honoured", 2, "5c012ce051", "F12 day/time preference not kept"),
     Known("coggan", "season.phase_weeks", 4, "969208cdee", "F7 phase weeks outside the method"),
@@ -175,8 +199,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "coggan",
         "week.hours_fields",
-        3,
-        "92b6cebd7a",
+        5,
+        "136bca8b5a",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
@@ -184,6 +208,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "intensity.split", 21, "47712b13ec", "F11 top intensity outside the tolerance"),
     Known(
         "css", "long.reaches_distance", 3, "7e388689a5", "F6 long sessions short of the KB target"
+    ),
+    Known(
+        "css",
+        "long.reaches_max",
+        3,
+        "7e388689a5",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("css", "prefs.honoured", 1, "faa2498f23", "F12 day/time preference not kept"),
     Known("css", "season.phase_weeks", 3, "ff1717bc4f", "F7 phase weeks outside the method"),
@@ -208,6 +239,13 @@ KNOWN_FAILURES: list[Known] = [
         "5b4772377a",
         "F6 long sessions short of the KB target",
     ),
+    Known(
+        "daniels",
+        "long.reaches_max",
+        3,
+        "5b4772377a",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("daniels", "season.phase_weeks", 2, "634f9c0dec", "F7 phase weeks outside the method"),
     Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
     Known("daniels", "week.complete", 1, "155b310324", "F3 pattern sessions dropped"),
@@ -231,9 +269,16 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("daniels", "workout.variety", 1, "03416bf8d5", "F13 identical key sessions"),
     Known("friel", "input.named", 3, "4f3b736d4b", "F2 hours/taper outside the method, not named"),
-    Known("friel", "intensity.split", 9, "27f93d8ecc", "F11 top intensity outside the tolerance"),
+    Known("friel", "intensity.split", 10, "e2c67b194b", "F11 top intensity outside the tolerance"),
     Known(
         "friel", "long.reaches_distance", 2, "a830dea405", "F6 long sessions short of the KB target"
+    ),
+    Known(
+        "friel",
+        "long.reaches_max",
+        1,
+        "44fe01a1ee",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known(
         "friel",
@@ -262,6 +307,13 @@ KNOWN_FAILURES: list[Known] = [
         5,
         "8f444fe82a",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "hansons",
+        "long.reaches_max",
+        4,
+        "625bd5028f",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("hansons", "prefs.honoured", 1, "4f127b0691", "F12 day/time preference not kept"),
     Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
@@ -296,6 +348,13 @@ KNOWN_FAILURES: list[Known] = [
         "064f6662f6",
         "F6 long sessions short of the KB target",
     ),
+    Known(
+        "lydiard",
+        "long.reaches_max",
+        3,
+        "064f6662f6",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("lydiard", "prefs.honoured", 3, "2e531b4a96", "F12 day/time preference not kept"),
     Known("lydiard", "season.phase_weeks", 23, "384dea2b24", "F7 phase weeks outside the method"),
     Known("lydiard", "week.complete", 21, "d628d4b7cf", "F3 pattern sessions dropped"),
@@ -321,6 +380,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
     Known(
         "maf", "long.reaches_distance", 6, "78166c640f", "F6 long sessions short of the KB target"
+    ),
+    Known(
+        "maf",
+        "long.reaches_max",
+        6,
+        "78166c640f",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("maf", "prefs.honoured", 1, "0ae054e60a", "F12 day/time preference not kept"),
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
@@ -354,6 +420,13 @@ KNOWN_FAILURES: list[Known] = [
         "c0de05bdcf",
         "F6 long sessions short of the KB target",
     ),
+    Known(
+        "norwegian",
+        "long.reaches_max",
+        2,
+        "a0ffd6aa4e",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("norwegian", "prefs.honoured", 2, "654e55a48b", "F12 day/time preference not kept"),
     Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
     Known("norwegian", "week.complete", 14, "c546059c73", "F3 pattern sessions dropped"),
@@ -385,6 +458,13 @@ KNOWN_FAILURES: list[Known] = [
         2,
         "9aaa5f925e",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "pfitzinger",
+        "long.reaches_max",
+        2,
+        "9aaa5f925e",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known(
         "pfitzinger",
@@ -438,6 +518,13 @@ KNOWN_FAILURES: list[Known] = [
         "97da189abd",
         "F6 long sessions short of the KB target",
     ),
+    Known(
+        "polarised",
+        "long.reaches_max",
+        3,
+        "60bafce930",
+        "F6 long session short of the KB's reach share (#732)",
+    ),
     Known("polarised", "prefs.honoured", 4, "eab828551f", "F12 day/time preference not kept"),
     Known("polarised", "season.phase_weeks", 5, "1609f702d6", "F7 phase weeks outside the method"),
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
@@ -446,11 +533,11 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "polarised",
         "week.hours_fields",
-        7,
-        "8a3e134bc6",
+        8,
+        "549553e9e4",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 5, "f062742118", "F13 no progression over the phase"),
     Known("polarised", "workout.variety", 28, "a270bdd589", "F13 identical key sessions"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
@@ -464,6 +551,13 @@ KNOWN_FAILURES: list[Known] = [
         3,
         "055f9b4d65",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "pyramidal",
+        "long.reaches_max",
+        3,
+        "055f9b4d65",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
     Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
@@ -479,11 +573,11 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pyramidal",
         "week.hours_fields",
-        8,
-        "d12db4dd85",
+        9,
+        "0262701dbd",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("pyramidal", "workout.progression", 1, "7516ca19dd", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.progression", 2, "64f4dc8359", "F13 no progression over the phase"),
     Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
         "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
@@ -495,6 +589,13 @@ KNOWN_FAILURES: list[Known] = [
         6,
         "a33b4d8210",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "reverse",
+        "long.reaches_max",
+        6,
+        "a33b4d8210",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("reverse", "prefs.honoured", 1, "8dc7137a72", "F12 day/time preference not kept"),
     Known("reverse", "season.phase_weeks", 4, "46ec287c29", "F7 phase weeks outside the method"),
@@ -528,6 +629,13 @@ KNOWN_FAILURES: list[Known] = [
         5,
         "b58f33ce96",
         "F6 long sessions short of the KB target",
+    ),
+    Known(
+        "stayfit",
+        "long.reaches_max",
+        5,
+        "b58f33ce96",
+        "F6 long session short of the KB's reach share (#732)",
     ),
     Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
     Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),

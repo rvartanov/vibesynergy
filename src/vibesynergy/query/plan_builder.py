@@ -1970,6 +1970,15 @@ def _sessions(
         return {**render(spec[0], spec[1], spec[2], params), "role": spec[4]}
 
     budget = sum(minutes.values())
+
+    def sized_own(spec: Spec) -> dict[str, Any]:
+        """A brick run grows with the phase (#732): the KB's ``grow`` of ``[limits.run.brick]``
+        gives its minutes; a brick without such a rule keeps the template's own length."""
+        if spec[4] != "brick" or grow is None or not workout_library.sizable(spec[2], method):
+            return {}
+        wanted = grow(spec[1], "brick")
+        return {"minutes": wanted} if wanted else {}
+
     covers = plan_week_hours.covers_of(current)
 
     def spent(rows: list[dict[str, Any]]) -> float:
@@ -1979,7 +1988,7 @@ def _sessions(
             return sum(r["minutes"] for r in rows)
         return sum(r["minutes"] for r in rows if plan_week_hours.counts(r, (), covers))
 
-    fixed_rows = [(spec, rendered(spec, {})) for spec in specs if spec[3] is None]
+    fixed_rows = [(spec, rendered(spec, sized_own(spec))) for spec in specs if spec[3] is None]
     shared_specs = [spec for spec in specs if spec[3] is not None]
     bounds = [limit(spec[1], spec[4]) if limit else None for spec in shared_specs]
     # A key session keeps its own length (#290 F4): it never takes the minutes other
@@ -3146,6 +3155,40 @@ def _limit_value(value: Any, keys: list[str]) -> float | None:
     return None
 
 
+def _floor_rule(kb: dict[str, Any]) -> tuple[float, int] | None:
+    """(share, weeks) of the season method's ``[recent]`` ``sport_floor`` and
+    ``sport_floor_weeks`` (#732); None when the KB has no such rule."""
+    from vibesynergy.query import season_method
+
+    share = season_method.number(kb, "recent", "sport_floor")
+    weeks = season_method.number(kb, "recent", "sport_floor_weeks")
+    if share is None or weeks is None or not share or not weeks:
+        return None
+    return share, int(weeks)
+
+
+def _sport_floor(
+    minutes: dict[str, float], recent: dict[str, float], share: float
+) -> tuple[dict[str, float], set[str]]:
+    """The week's minutes per sport with each sport at least ``share`` of its recent weekly
+    minutes, the rest taken from the sports above their own floor in proportion to what they
+    have over it (the week's total stays). Returns the minutes and the sports whose floor
+    the hours do not reach."""
+    floors = {s: recent.get(s, 0.0) * share for s in minutes}
+    need = {s: floors[s] - m for s, m in minutes.items() if floors[s] > m}
+    spare = {s: m - floors[s] for s, m in minutes.items() if m > floors[s]}
+    if not need:
+        return minutes, set()
+    asked, free = sum(need.values()), sum(spare.values())
+    given = min(asked, free)
+    out = dict(minutes)
+    for s, n in need.items():
+        out[s] += n * given / asked
+    for s, extra in spare.items():
+        out[s] -= extra * given / free if free else 0.0
+    return out, set(need) if asked > free + 1e-6 else set()
+
+
 def grow_target(
     table: dict[str, Any] | None,
     sport: str,
@@ -3172,6 +3215,13 @@ def grow_target(
         rule.get("from"),
         rule.get("to"),
     )
+    reach = node.get("reach")
+    if (
+        isinstance(reach, (int, float))
+        and not isinstance(reach, bool)
+        and isinstance(high, (int, float))
+    ):
+        high = max(high, reach)  # the norm of the audit (#732): the build-up ends at least there
     if (
         isinstance(low, bool)
         or isinstance(high, bool)
@@ -3226,7 +3276,6 @@ class LongSessions:
         self.table, self.distance, self.frame, self.plan = table, distance, frame, plan
         self.now = {k: float(v) for k, v in (now or {}).items() if v}
         self.prev: dict[tuple[str, str], float] = {}
-        self.segment: Any = None
         self._targets: dict[tuple[str, str], list[float | None]] = {}
         self._asked: dict[tuple[str, str], dict[str, Any]] = {}
         self._started: set[str] = set()
@@ -3300,11 +3349,9 @@ class LongSessions:
         return least, most
 
     def week(self, index: int) -> _WeekLong:
-        """The week's ``grow`` for ``_sessions``; a new segment starts from nothing."""
-        segment = self.frame[index].get("segment")
-        if segment != self.segment:
-            self.segment = segment
-            self.prev.clear()
+        """The week's ``grow`` for ``_sessions``."""
+        # The longest one so far carries across a race week (#732): after a B race the long
+        # session builds on from the last load week, it does not restart at the base.
         self._asked = {}
         return _WeekLong(self, index)
 
@@ -3331,6 +3378,8 @@ class LongSessions:
             if role == "long" and asked["rule"] and asked["step"] is None:
                 self.no_step.add(sport)
             base, most, now, top = asked["base"], asked["most"], asked["now"], asked["top"]
+            if role != "long":
+                continue  # a brick's length follows its rule; the lines are about long sessions
             if base is not None and minutes < base - 5:
                 why = "step" if most is not None and most < base - 5 else "hours"
                 self.short.setdefault(sport, []).append(
@@ -4950,6 +4999,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         for sport, day in recent_start.last_tests(engine).items():
             if sport in gaps:
                 tested[sport] = (day - start).days // 7
+    # A sport does not start far below its recent average (#732): the KB's ``[recent]
+    # sport_floor`` times the sport's recent minutes, over the first ``sport_floor_weeks``
+    # load weeks; what the hours cannot give is named.
+    floor_rule = _floor_rule(kb) if (start_point or {}).get("used") else None
+    recent_sports = {
+        k: float(v) * 60 for k, v in ((start_point or {}).get("sports") or {}).items() if v
+    }
+    floor_seen = 0
+    floor_short: set[str] = set()
     a_races = {race} | {r["date"] for r in upcoming if r.get("priority") == "A"}
     stop = _strength_stop(plan)
     # The days after a B or C race without a test or a key or hard session (#290 F32), and
@@ -5005,6 +5063,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             b["borrowed_hours"] = max(b["borrowed_hours"], _round_quarter(m / 60))
         main_minutes = max(total * 60 - sum(block_minutes.values()), 0)
         minutes = {sport: main_minutes * share for sport, share in split.items()}
+        if floor_rule is not None and w["kind"] == "load" and w.get("segment") == 0:
+            if floor_seen < floor_rule[1]:
+                minutes, lacking_floor = _sport_floor(minutes, recent_sports, floor_rule[0])
+                floor_short |= lacking_floor
+            floor_seen += 1
         # Block sports end with their race: in race week only the days before it.
         race_day = {
             sport: (item["race"]["date"] - monday).days - 1
@@ -5310,6 +5373,17 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     notes += completeness_notes(weeks, relocated, below)
     notes += athlete_limits.season_notes(limit_rows, limit_counts)
     notes += longs.notes()
+    if floor_short:
+        names = ", ".join(SPORT_TEXT.get(x, x) for x in sorted(floor_short))
+        notes.append(
+            {
+                "kind": "recent_floor",
+                "sports": sorted(floor_short),
+                "text": f"De eerste weken blijven {names} onder je recente gemiddelde: je uren "
+                "laten niet meer toe zonder een andere sport onder haar eigen gemiddelde te "
+                "brengen.",
+            }
+        )
     notes += [
         {"kind": "kb_rule_missing", "rule": rule, "text": TEST_RULE_TEXT[rule]}
         for rule in sorted(test_missing)

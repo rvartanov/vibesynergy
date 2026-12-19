@@ -1124,6 +1124,13 @@ Details: [SOURCES.md](SOURCES.md).
   (`grow.step`), also across a phase boundary, and is named in the plan notes when it stays
   below what you do now or below the KB's build-up. A phase can name the limits it follows
   (`limits_as`), so reverse periodisation builds its long sessions in the volume block.
+- **The long-session path** (#732): the step of the long session counts from the longest one so
+  far in the season, also after a B or C race week, so a race week does not send it back to the
+  base. `reach` in `[limits.<sport>.long]` is the share of the method maximum it reaches before
+  the taper. The brick run grows with the phase (`grow` with `phases` in `[limits.run.brick]`).
+  With the season method's `[recent] sport_floor`, a sport does not start far below its recent
+  average in the first load weeks; what the hours cannot give is named. The plan audit checks
+  all of it (`long.reaches_max`, `brick.grows`, `sport.recent_floor`).
 - **Tests and race weeks** (#290): two tests of a sport are at least the season
   method's `test_fresh_weeks` apart (a test done before the plan counts), within the method's
   `every_weeks`; a method's test `phases` are kept; with several sports due the one that
