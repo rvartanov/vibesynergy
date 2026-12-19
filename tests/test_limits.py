@@ -1000,3 +1000,76 @@ def test_an_interrupted_move_from_memory_finishes_on_the_next_call(runtime) -> N
     assert [r["active"] for r in after if r["id"] == item["id"]] == [False]
     with pytest.raises(ValueError, match="already"):
         limits.from_memory(runtime.engine, item["id"], author="cli", today=TODAY)
+
+
+# --- a limit with an empty reading reaches every strength, core and swim session (#736) -------
+
+CUE_WORDS = "keep it calm while my sleep is poor"
+
+
+def test_an_unread_limit_is_a_cue_on_strength_core_and_swim_sessions_only() -> None:
+    method = workout_method.seed_method()
+    rule = [{"id": "lim_x", "text": CUE_WORDS, "exercises": [], "cue": True}]
+    seen = set()
+    for template in workout_library.TEMPLATES:
+        if not method.has(template.id):
+            continue
+        params = workout_library.defaults(template.id, method)
+        plain = workout_library.render(template.id, "en", method, **params)
+        done = workout_library.render(template.id, "en", method, limits=rule, **params)
+        if template.sport in ("strength", "core", "swim"):
+            seen.add(template.sport)
+            assert f"Adjusted for your limit: keep this in mind: “{CUE_WORDS}”." in done["text"]
+            assert limits.touched(done["text"]) and done["limits"][0]["cue"] == CUE_WORDS
+            assert done["seconds"] == plain["seconds"]
+        else:
+            assert done["text"] == plain["text"] and "limits" not in done
+    assert seen == {"strength", "core", "swim"}
+    nl = workout_library.render("swim_endurance", "nl", method, limits=rule)
+    assert f"Aangepast voor je beperking: houd dit in gedachten: “{CUE_WORDS}”." in nl["text"]
+
+
+def test_a_limit_with_a_reading_is_no_cue_and_an_ended_one_leaves_none(runtime) -> None:
+    read = limits.add(runtime.engine, "no squats", author="portal", today=TODAY)["limit"]
+    empty = limits.add(runtime.engine, CUE_WORDS, author="portal", today=TODAY)["limit"]
+    rules = limits.exercise_rules(limits.active_rows(runtime.engine), TODAY)
+    assert [r["id"] for r in rules if r.get("cue")] == [empty["id"]]
+    assert any(r["id"] == read["id"] and not r.get("cue") for r in rules)
+    limits.end(runtime.engine, empty["id"], author="portal", today=TODAY)
+    assert not [
+        r for r in limits.exercise_rules(limits.active_rows(runtime.engine), TODAY) if r.get("cue")
+    ]
+
+
+def test_the_builder_puts_an_unread_limit_on_every_light_and_swim_session(runtime) -> None:
+    _settings(runtime)
+    limits.add(runtime.engine, CUE_WORDS, author="portal", today=TODAY)
+    season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
+    sessions = _sessions(season)
+    cued = [s for s in sessions if s["sport"] in ("strength", "core", "swim")]
+    assert cued and all(CUE_WORDS in s["description"] for s in cued)
+    assert not [
+        s for s in sessions if s["sport"] in ("run", "ride") and CUE_WORDS in s["description"]
+    ]
+    assert any(n["kind"] == "limit" and "aandachtspunt" in n["text"] for n in season["notes"])
+
+
+def test_an_unread_limit_reaches_the_stored_sessions_and_leaves_with_its_end(runtime) -> None:
+    _settings(runtime)
+    _plan(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="client:coach-runner",
+        cause={"kind": "build"},
+        horizon_end=TODAY + timedelta(days=8),
+    )
+    saved = limits.add(runtime.engine, CUE_WORDS, author="portal", today=TODAY)
+    assert limits.follow(runtime, saved, author="portal", today=TODAY)
+    rows = _strength_rows(runtime)
+    assert rows and all(CUE_WORDS in plan_model.session_text(r) for r in rows)
+    ended = limits.end(runtime.engine, saved["limit"]["id"], author="portal", today=TODAY)
+    limits.follow(runtime, ended, author="portal", today=TODAY)
+    assert not any(limits.touched(plan_model.session_text(r)) for r in _strength_rows(runtime))

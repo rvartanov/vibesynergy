@@ -119,6 +119,7 @@ class Case:
     expect: tuple[str, ...] = ()
     revise: bool = False  # also run the revision checks on this case
     hours_covers: str = "all"  # what the hours cover: "all" training or "endurance" only (#731)
+    limit: str | None = None  # a limit with an empty reading, in force all season (#736)
 
     @property
     def start(self) -> date:
@@ -188,7 +189,11 @@ class Case:
     def id(self) -> str:
         """A stable id: the method, sport and distance, and a hash of the whole input."""
         raw = json.dumps(
-            {"settings": self.settings(), "races": [r.__dict__ for r in self.races]},
+            {
+                "settings": self.settings(),
+                "races": [r.__dict__ for r in self.races],
+                **({"limit": self.limit} if self.limit else {}),
+            },
             sort_keys=True,
             default=str,
         )
@@ -729,6 +734,10 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
 
     ids = []
     now = utc_now()
+    if case.limit:
+        from vibesynergy.query import limits
+
+        limits.add(engine, case.limit, author="cli", today=TODAY)
     with engine.begin() as conn:
         for i, r in enumerate(case.races):
             ident = f"audit-{i}"
@@ -780,6 +789,11 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
         with engine.begin() as conn:
             for ident in ids:
                 conn.execute(calendar_item.delete().where(calendar_item.c.id == ident))
+            if case.limit:
+                from vibesynergy.store.schema import athlete_limit, athlete_limit_change
+
+                conn.execute(athlete_limit_change.delete())
+                conn.execute(athlete_limit.delete())
 
 
 # --- running ----------------------------------------------------------------------------------

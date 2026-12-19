@@ -516,14 +516,17 @@ def render(
         )
     data = method.values(found.id)
     changed: list[dict[str, Any]] = []
-    if limits and found.garmin is not None:
+    if limits and (found.garmin is not None or found.sport in ("swim", "core", "strength")):
         from vibesynergy.query import limits as athlete_limits
 
-        kept, changed = athlete_limits.filter_exercises(data.get("exercises") or [], limits)
-        if changed and not kept:
-            raise EmptiedByLimits(found.id, changed)
-        if changed:
-            data = {**data, "exercises": kept}
+        if found.garmin is not None:
+            kept, changed = athlete_limits.filter_exercises(data.get("exercises") or [], limits)
+            if changed and not kept:
+                raise EmptiedByLimits(found.id, changed)
+            if changed:
+                data = {**data, "exercises": kept}
+        if found.sport in athlete_limits.CUE_SPORTS:  # a limit with no reading: its words (#736)
+            changed = [*changed, *athlete_limits.cue_items(limits)]
     v = Values(found.id, data, lang, method.settings)
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
@@ -593,9 +596,16 @@ def render(
         intro = swim_drills.intro(plan, swim_drills.focus_for_week(plan, int(values["week"])), lang)
     # The gear its steps name, as the first line of its notes (#112).
     intro = gear_line.add(intro, steps, found.sport, lang)
+    if changed:
+        from vibesynergy.query import limits as athlete_limits
+
+        intro = "\n".join([intro, *athlete_limits.workout_lines(changed, lang)]).strip()
     workout = Workout(steps=steps, intro=intro)
-    return {
+    out = {
         **base,
         "text": to_intervals(workout),
         "seconds": total_seconds(steps) + round(SWIM_S_PER_M * total_metres(steps)),
     }
+    if changed:
+        out["limits"] = changed
+    return out

@@ -70,6 +70,9 @@ MAX_NOTE = 500
 # rebuilds that workout too.
 MARKERS = re.compile(r"^(Adjusted for your limit|Aangepast voor je beperking)\b", re.MULTILINE)
 
+# The sports whose sessions carry the text of a limit that has no reading (#736).
+CUE_SPORTS = ("strength", "core", "swim")
+
 SPORT_LABELS = {
     "run": "runs",
     "ride": "rides",
@@ -1098,12 +1101,40 @@ def paused_sports(rows: list[dict[str, Any]], day: date) -> dict[str, dict[str, 
     return out
 
 
+def unread(row: dict[str, Any]) -> bool:
+    """A limit whose reading has nothing the plan builder acts on (no paused sport, no
+    exercise): its words are all there is (#736)."""
+    reading = row.get("reading") or {}
+    return not reading.get("sports") and not reading.get("exercises")
+
+
 def exercise_rules(rows: list[dict[str, Any]], day: date) -> list[dict[str, Any]]:
-    """The limits with exercises that shape ``day``, as the workout library reads them."""
+    """The limits that shape ``day``, as the workout library reads them: those with
+    exercises, and those with an empty reading (``cue``: their text goes on the sessions of
+    ``CUE_SPORTS`` as a reminder, #736)."""
+    out = []
+    for r in on_day(rows, day):
+        if (r.get("reading") or {}).get("exercises"):
+            out.append({"id": r["id"], "text": r["text"], "exercises": r["reading"]["exercises"]})
+        elif unread(r):
+            out.append({"id": r["id"], "text": r["text"], "exercises": [], "cue": True})
+    return out
+
+
+def cue_items(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the limits with an empty reading change in a workout: their text, as a reminder
+    (shaped like ``filter_exercises``'s items, with ``cue``)."""
     return [
-        {"id": r["id"], "text": r["text"], "exercises": r["reading"]["exercises"]}
-        for r in on_day(rows, day)
-        if (r.get("reading") or {}).get("exercises")
+        {
+            "id": r["id"],
+            "text": r["text"],
+            "dropped": [],
+            "adjusted": [],
+            "said": [],
+            "cue": short(re.sub(r"\s+", " ", str(r["text"])).strip()),
+        }
+        for r in rules
+        if r.get("cue")
     ]
 
 
@@ -1188,6 +1219,10 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
     tr = Translator(lang)
     out = []
     for item in changed:
+        if item.get("cue"):
+            what = tr("keep this in mind: “{what}”", what=item["cue"])
+            out.append(tr("Adjusted for your limit: {what}.", what=what))
+            continue
         parts = []
         if item["dropped"]:
             parts.append(tr("without {what}", what=", ".join(item["dropped"])))
@@ -1231,8 +1266,13 @@ def apply_week(
             cut[str(family)] = cut.get(str(family), 0) + int(s.get("minutes") or 0)
             continue
         rules = exercise_rules(rows, day)
-        template = workout_library.BY_ID.get(str(s.get("template") or ""))
-        if s.get("fixed") or not rules or template is None or template.garmin is None:
+        template = workout_library.template(str(s.get("template") or ""), method)
+        if (
+            s.get("fixed")
+            or not rules
+            or template is None
+            or (template.garmin is None and template.sport not in CUE_SPORTS)
+        ):
             out.append(s)
             continue
         try:
@@ -1253,7 +1293,9 @@ def apply_week(
             out.append(s)
             continue
         for item in done["limits"]:
-            counts.setdefault(item["id"], {"dropped": 0, "changed": 0})["changed"] += 1
+            counted = counts.setdefault(item["id"], {"dropped": 0, "changed": 0})
+            key = "cued" if item.get("cue") else "changed"
+            counted[key] = counted.get(key, 0) + 1
         out.append({**s, "description": done["text"], "limited": [i["id"] for i in done["limits"]]})
     return out, counts, cut
 
@@ -1264,6 +1306,8 @@ def season_notes(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) 
     out = []
     for ident, n in counts.items():
         parts = []
+        if n.get("cued"):
+            parts.append(f"de tekst staat als aandachtspunt bij {n['cued']} training(en)")
         if n.get("changed"):
             parts.append(f"{n['changed']} kracht-, mobiliteits- of coretraining(en) aangepast")
         if n.get("dropped"):

@@ -134,7 +134,10 @@ def changes(
             if older is None:
                 older = workout_method.versions(engine)
             made = recognise(row["name"], row["date"], text, older)
-        if not made or made.get("id") not in workout_library.BY_ID:
+        known = bool(made) and made.get("id") in workout_library.BY_ID
+        if made and not known and only_limits:  # a template the method defines (swim_steady, #736)
+            known = workout_library.template(str(made.get("id")), current) is not None
+        if not made or not known:
             by_hand += 1
             continue
         lang = made.get("lang") or "nl"

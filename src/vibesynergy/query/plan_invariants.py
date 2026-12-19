@@ -93,6 +93,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "No key, long, brick or test session appears more often than its pattern has it."),
         _inv("session.limits", ERROR, "week",
              "Every session is within the KB's [limits] for its sport, role and week."),
+        _inv("limit.reaches_sessions", ERROR, "week",
+             "A limit with an empty reading puts its text as a cue on every strength, core and "
+             "swim session it is in force for."),
         _inv("long.reaches_distance", ERROR, "season",
              "The long session grows to what the KB limits ask for the distance, or it is named."),
         _inv("long.reaches_max", ERROR, "season",
@@ -839,6 +842,31 @@ def _top(node: dict[str, Any], keys: list[str]) -> float | None:
         if k in keys and isinstance(v, (int, float)) and not isinstance(v, bool)
     ]
     return max(found) if found else None
+
+
+def _limit_reaches(ctx, case, season, plan, kb) -> list[Failure]:
+    """A limit whose reading is empty (#736) shows its text on each strength, core and swim
+    session of the season (not a fixed moment), so it does not fade after the first weeks."""
+    from vibesynergy.query import limits
+
+    text = getattr(case, "limit", None)
+    if not text:
+        return []
+    cue = limits.short(re.sub(r"\s+", " ", text).strip())
+    out = []
+    for w, s in _sessions(season):
+        if s.get("fixed") or _family(s) not in limits.CUE_SPORTS:
+            continue
+        if cue not in str(s.get("description") or ""):
+            out.append(
+                _fail(
+                    "limit.reaches_sessions",
+                    case,
+                    f"{w.get('week')}:{s['date']}",
+                    f"a {s['sport']} session without the limit's text",
+                )
+            )
+    return out
 
 
 def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
@@ -1932,6 +1960,7 @@ SEASON_CHECKS = (
     _hours_fields,
     _complete,
     _limits,
+    _limit_reaches,
     _long_reaches,
     _long_reaches_max,
     _brick_grows,
