@@ -391,24 +391,18 @@ def test_chosen_strength_days_are_no_longer_used(friel) -> None:
 # --- a fixed moment and the plan's session of its sport (#339 §5) ----------------------------
 
 
-def _tuesday_keys(week: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        s
-        for s in week["sessions"]
-        if _weekday(s) == 1 and s.get("role") == "key1" and s["sport"] == "run"
-    ]
-
-
 def test_an_easy_moment_counts_but_does_not_take_the_key_sessions_day(friel) -> None:
-    """An easy group run on the key day: with a method that allows two a day (Friel) the
-    run key stays on its day, unchanged, at the other time of day."""
+    """An easy group run on the key day: the moment does not move the run key, unchanged and
+    at the other time of day. Friel's Tuesday already holds the ride key, so the run key goes
+    to another day for the hard days (#761), never for the moment."""
     _settings(friel)  # COACHING: easy, Tuesday evening
     weeks = _build_weeks(_draft(friel))
     assert weeks
     for w in weeks:
-        (key,) = _tuesday_keys(w)
+        (key,) = [s for s in w["sessions"] if s["sport"] == "run" and s.get("role") == "key1"]
         assert key["template"] == "run_intervals" and not key.get("eased_for")
-        assert key["time"] == "morning" and not key.get("moved_from")
+        assert key["time"] == "morning" and key.get("moved_for") in (None, "hard_days")
+        assert [s for s in w["sessions"] if _weekday(s) == 1 and s.get("fixed")]
 
 
 def _four_days(rt, method: str, fixed: list[dict[str, Any]]) -> None:

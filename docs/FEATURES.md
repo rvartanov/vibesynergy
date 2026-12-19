@@ -988,7 +988,9 @@ Details: [SOURCES.md](SOURCES.md).
   the method's hard-day spacing, goes to the best other free day of that week: the method's
   alternative days first (`[pattern.<sport>.alternatives]`), else the nearest, a day without
   another session of its sport before a double, and a hard session only where the hard days
-  and their spacing hold. With two sessions a day allowed, an easy fixed moment of the same
+  and their spacing hold. A day never holds two hard sessions, whatever the sport: a hard
+  swim next to a hard run (or a moderate key session next to a hard one) moves to another
+  day, else it becomes its easier version. With two sessions a day allowed, an easy fixed moment of the same
   sport (a group run in the evening) leaves the key session on its day, in the morning. Only
   when no day fits does it become its easier version, named in the revision. Each session
   stays within the KB's minimum and maximum per sport, role, phase and distance
