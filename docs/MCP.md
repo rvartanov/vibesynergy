@@ -1834,6 +1834,7 @@ writes at once. A chat agreement (`athlete_confirmed`) never applies it (`held_b
   `idempotency_key`.
 - Returns: `written`, `revision`, `version`, `from_day`, `counts`, `warnings`, `kept`,
   `release_agreed`, `released` (the Mondays of the agreed weeks built again),
+  `stale_notes` (Mondays whose week note no longer fits; the AI coach's rewrite is queued),
   `season` and `findings` (the plan checks on the weeks it touched, for you to weigh). A
   repeated `due_key`: `written: false`, `replay: true`, the earlier `revision` and `run_id`.
 

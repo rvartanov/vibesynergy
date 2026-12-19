@@ -368,6 +368,14 @@ def execute(
             trigger_inbox.log_mcp_replan(
                 rt, str(arguments["due_key"]), revision=done.get("revision"), author=author
             )
+        if rt is not None and done.get("stale_notes"):
+            # A rebuild leaves notes that describe another week: queue the AI coach's rewrite
+            # (#755), like a settings change does for its own revision.
+            from vibesynergy.coach_runner import replan
+
+            done["queued"] = replan.queue_stale_notes(
+                rt, revision=done.get("revision"), weeks=done["stale_notes"]
+            )
         return done
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")

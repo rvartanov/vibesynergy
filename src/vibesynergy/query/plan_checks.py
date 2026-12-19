@@ -658,6 +658,10 @@ def _session(
         counts = stamp.get("counts")
         if counts is None and moment is not None:
             counts = moment.get("counts_toward_hours")
+        if moment is not None and moment.get("minutes"):
+            # A fixed moment counts its slot, not its steps (#755): a group workout's steps
+            # may add up to less than the time the athlete set aside for it.
+            out["minutes"] = int(moment["minutes"])
         return {
             **out,
             "sport": row.get("sport") or "",

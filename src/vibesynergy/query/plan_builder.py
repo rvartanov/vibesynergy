@@ -4188,9 +4188,9 @@ def limits_note(below: dict[str, list[tuple[str, float]]]) -> dict[str, Any]:
         "sports": sports,
         "weeks": weeks,
         "text": f"Je urendoel is in {len(weeks)} weken hoger dan de sessies kunnen bevatten "
-        "(hun grenzen in de kennisbank): " + " en ".join(parts) + f" onder het doel ({days}). "
-        "Je hoeft niets te doen; wil je die uren toch, voeg dan een dag voor die sport toe of "
-        "verlaag de uren.",
+        "(hun grenzen in de kennisbank): de uren van die weken zijn verlaagd tot wat de "
+        "sessies bevatten, " + " en ".join(parts) + f" onder het doel ({days}). "
+        "Je hoeft niets te doen; wil je die uren toch, voeg dan een dag voor die sport toe.",
     }
 
 
@@ -5562,7 +5562,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         problems += merged
         relocated += sum(1 for s in sessions if s.get("moved_from"))
         for sport, m in (info.get("below") or {}).items():
-            if m >= 15:
+            if m >= BELOW_MIN:
                 below.setdefault(sport, []).append((monday.isoformat(), m))
         limits_missing.update(info.get("missing") or ())
         kept = []
@@ -5677,14 +5677,47 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     max(0.0, built["hours"] - (built["sports"][sport] - left)), 2
                 )
                 built["sports"][sport] = round(left, 2)
+        # What the sessions cannot hold (every one at the KB's maximum) is not the week's
+        # hours either: the week's hours follow its sessions (#755), so a stored week, a
+        # rebuild and the plan check read the same hours. The entry names it (``limits``).
+        covers = plan_week_hours.covers_of(current)
+        moments = fixed_moments(current)
+
         # The target, what the sessions can hold, what counts and what does not (#679).
         built["hours_detail"] = plan_week_hours.week_hours(
-            built["hours"],
-            built["sessions"],
-            limit,
-            fixed_moments(current),
-            plan_week_hours.covers_of(current),
+            built["hours"], built["sessions"], limit, moments, covers
         )
+        if (
+            built["hours_detail"]["reason"] == plan_week_hours.MAXIMA_BELOW_TARGET
+            and not built["races"]
+        ):
+            # The week keeps what its sessions hold, counted in all: the sports whose
+            # sessions fall short give up that much, in proportion to how short they are.
+            gap = (built["hours_detail"]["target_min"] - built["hours_detail"]["counted_min"]) / 60
+            room = {
+                sport: max(
+                    hours
+                    - sum(
+                        x["minutes"]
+                        for x in kept
+                        if x["sport"] == sport and plan_week_hours.counts(x, moments, covers)
+                    )
+                    / 60,
+                    0.0,
+                )
+                for sport, hours in built["sports"].items()
+            }
+            for sport, free in room.items():
+                cut = min(free, gap * free / sum(room.values())) if free > 0 else 0.0
+                if cut <= 0:
+                    continue
+                built["hours"] = round(max(0.0, built["hours"] - cut), 2)
+                built["sports"][sport] = round(built["sports"][sport] - cut, 2)
+                if not any(d == built["start"] for d, _ in below.get(sport, [])):
+                    below.setdefault(sport, []).append((built["start"], round(cut * 60, 1)))
+            built["hours_detail"] = plan_week_hours.week_hours(
+                built["hours"], built["sessions"], limit, moments, covers
+            )
         if plan is not None:
             # The method's own phase and week kind, and the intensity split it aims for.
             built["method_phase"] = w["method_phase"]
@@ -6101,6 +6134,8 @@ def merge(
 # The weeks the athlete agreed to keep their hours (#731); a change of ``hours_max`` or of what
 # the hours cover (``hours_covers``) does not reach them, so the revision says so once.
 HOURS_TOLERANCE = 0.25
+# The minutes a week's sessions may lack of its hours before the week is named and lowered (#755).
+BELOW_MIN = 15
 
 
 def hours_cap_built(weeks: list[dict[str, Any]], current: dict[str, Any]) -> dict[str, Any] | None:
