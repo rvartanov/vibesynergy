@@ -1018,6 +1018,12 @@ Details: [SOURCES.md](SOURCES.md).
   run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with
   its week and shows it as outdated when the total hours it states, or the priority it gives a
   race, differ from the week's.
+  After a rebuild (`vibesynergy_plan_replan_apply`) the stale weeks are queued for the AI
+  coach's rewrite at once (`stale_notes` in the answer).
+- **A rebuilt week's hours follow its sessions** (#755): when the sessions of a week cannot
+  hold its hours target (each at the knowledge base's maximum), the week's hours are lowered to
+  what they hold and the entry says so (`limits`); the weeks' hours and sessions then agree. A
+  fixed coaching moment counts the slot length you set, not the steps of the group workout.
 - **A session leaves the plan when its event is gone** (#751): a planned session tied to a
   calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
   is taken out of the plan from tomorrow on when the event is deleted, its series ended or

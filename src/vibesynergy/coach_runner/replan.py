@@ -107,6 +107,7 @@ KINDS = (
     "triggers",
     "moment",
     "week_texts",
+    "week_notes",
 )
 WEEK_TEXTS_DONE = "week_texts_done"  # the one-time rewrite of the week texts was queued (#501)
 WEEK_TEXT_WEEKS = 4  # this week and the next three
@@ -786,6 +787,37 @@ def queue_moment(rt, *, day: date, name: str, now: datetime | None = None) -> di
     return queue_now(rt, now=now)
 
 
+def queue_stale_notes(
+    rt, *, revision: int | None, weeks: list[str], now: datetime | None = None
+) -> dict[str, Any]:
+    """A rebuild left week notes that describe another week (``week_note_stale``, #733, #755):
+    the change ``week_notes`` (the Mondays) joins the pending changes and the run is queued
+    at once (``queue_now``); the AI coach rewrites those notes. With the task off it is only
+    logged, like every change. Nothing is queued without weeks."""
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    if not weeks:
+        return {"queued": False, "why": "no_change"}
+    now = now or utc_now()
+    found = {"week_notes": {"weeks": sorted(set(weeks))}}
+    if not enabled(rt):
+        _audit(rt, now, ACTION, {"changes": found, "kinds": ["week_notes"]})
+        return {"queued": False, "why": "off"}
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    waiting = dict(doc.get("pending") or {})
+    doc["pending"] = {
+        **waiting,
+        "changes": _merge(waiting.get("changes") or {}, found),
+        "first": waiting.get("first") or now.isoformat(),
+        "last": now.isoformat(),
+    }
+    doc["last"] = {"at": now.isoformat(), "changes": found}
+    store.set(STATE_DOC, doc)
+    _audit(rt, now, PENDING, {"changes": found, "kinds": ["week_notes"]})
+    return queue_now(rt, revision=revision, now=now)
+
+
 def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -> None:
     """Write down that a replan was queued (audit)."""
     _audit(
@@ -944,6 +976,15 @@ def cause_of(
                 "text": tr("Week texts in the new shape"),
             }
         )
+    if found.get("week_notes"):
+        items.append(
+            {
+                "kind": "week_note",
+                "weeks": list(found["week_notes"].get("weeks") or []),
+                "action": "tune",
+                "text": tr("Week notes after a rebuild"),
+            }
+        )
     if found.get("comments"):
         items.append(
             {
@@ -963,6 +1004,7 @@ def cause_of(
         "trigger",
         "moment",
         "week_text",
+        "week_note",
         "comment",
     )
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
@@ -1310,6 +1352,12 @@ def start_lines(prepared: dict[str, Any]) -> str:
             for flag in (prepared.get("builder") or {}).get("flags") or []
             if flag.get("kind") == "week_note_stale"
             for w in flag.get("weeks") or []
+        }
+        | {
+            str(w)
+            for item in prepared["cause"].get("items") or []
+            if item.get("kind") == "week_note"
+            for w in item.get("weeks") or []
         }
     )
     if stale:

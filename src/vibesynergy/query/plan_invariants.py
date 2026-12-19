@@ -513,6 +513,35 @@ def _planned(week: dict[str, Any]) -> float:
     return week.get("planned_hours", week["hours"])
 
 
+# A week whose sessions hold this share of their most is read as one lowered to it (#755).
+NEAR_CAP = 0.8
+
+
+def _at_cap(week: dict[str, Any]) -> bool:
+    """Whether the week's sessions are at the most they can hold (about every one at the KB's
+    maximum): its hours were lowered to that (#755), so a share rule of the method (recovery,
+    taper, ramp) yields there. Only for a stored plan, which does not know the method's own
+    hours (a draft does and is checked against them)."""
+    if "planned_hours" in week:
+        return False  # a draft knows the method's hours: nothing to excuse
+    detail = week.get("hours_detail") or {}
+    most, counted = detail.get("feasible_max"), detail.get("counted_min")
+    if most is None or counted is None:
+        return False
+    return counted >= min(
+        most * NEAR_CAP, most - ROUND_MIN * max(len(week.get("sessions") or []), 1)
+    )
+
+
+def _cannot_hold(week: dict[str, Any], want: float) -> bool:
+    """Whether the week's sessions cannot hold ``want`` hours (their KB maximum is below it):
+    the week's hours were lowered to what they hold (#755), and the share rule yields."""
+    if "planned_hours" in week:
+        return False  # a draft knows the method's hours: nothing to excuse
+    most = (week.get("hours_detail") or {}).get("feasible_max")
+    return most is not None and most / 60 < want - ROUND_HOURS
+
+
 def _line(week: dict[str, Any]) -> float:
     """The load week's hours on the rising line of the season, before its week kind's share
     (a hit week) and a race of that week: what the ramp rule refers to."""
@@ -533,21 +562,24 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     run = 0
     last_load: float | None = None
+    load_capped = False
     for w in season["weeks"]:
         if w.get("method_phase") not in within:
             run, last_load = 0, _planned(w) if w["kind"] == "load" else last_load
+            load_capped = _at_cap(w) if w["kind"] == "load" else load_capped
             continue
         if w["kind"] == "load":
             run += 1
             last_load = _planned(w)
+            load_capped = _at_cap(w)
             if run > cycle - 1:
                 out.append(_fail("season.recovery", case, w["start"], f"{run} load weeks in a row"))
                 run = 0
         elif w["kind"] == "recovery":
             run = 0
-            if isinstance(share, (int, float)) and last_load:
+            if isinstance(share, (int, float)) and last_load and not load_capped:
                 want = last_load * share
-                if abs(_planned(w) - want) > ROUND_HOURS + 0.01:
+                if abs(_planned(w) - want) > ROUND_HOURS + 0.01 and not _cannot_hold(w, want):
                     out.append(
                         _fail(
                             "season.recovery",
@@ -585,7 +617,7 @@ def _taper(ctx, case, season, plan, kb) -> list[Failure]:
     if isinstance(shares, list) and shares:
         for i, w in enumerate(tapers):
             want = case.hours[1] * float(shares[min(i, len(shares) - 1)])
-            if abs(_planned(w) - want) > ROUND_HOURS + 0.01:
+            if abs(_planned(w) - want) > ROUND_HOURS + 0.01 and not _cannot_hold(w, want):
                 out.append(
                     _fail(
                         "season.taper",
@@ -607,6 +639,8 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
     loads = [w for w in season["weeks"] if w["kind"] == "load" and w["phase"] in ("base", "build")]
     for a, b in pairwise(loads):
         ha, hb = _line(a), _line(b)
+        if _at_cap(a) or _at_cap(b):
+            continue
         if ha and hb > ha * (1 + ramp) + ROUND_HOURS:
             return [
                 _fail(
@@ -646,15 +680,18 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
         # A week above the maximum is named (a flag of the revision) or it fails (#731). What
         # counts follows the setting: all training, or the endurance sports only.
         flagged = _named(season, "hours_cap", week=w["start"])
-        if w["hours"] > cap + ROUND_HOURS:
+        # What the method asked for counts, not only what the week's sessions were lowered to
+        # (#755): a method that asks for more than the athlete's maximum still fails.
+        asked = w["hours"] if w["races"] or w["kind"] == "race" else max(w["hours"], _planned(w))
+        if asked > cap + ROUND_HOURS:
             out.append(
                 _fail(
                     "week.hours_cap",
                     case,
                     w["start"],
-                    f"{w['hours']} h > {cap} h",
+                    f"{asked} h > {cap} h",
                     flagged,
-                    deviation=(w["hours"] - cap) / cap if cap else None,
+                    deviation=(asked - cap) / cap if cap else None,
                 )
             )
         elif not (w["races"] or w["kind"] == "race"):

@@ -170,6 +170,15 @@ def apply(
         "release_agreed": release_agreed,
         "released": [r["monday"] for r in done.get("released") or []],
         "season": done.get("season"),
+        # Weeks whose note describes another week now: the AI coach rewrites them (#755).
+        "stale_notes": sorted(
+            {
+                str(w)
+                for flag in done.get("flags") or []
+                if flag.get("kind") == "week_note_stale"
+                for w in flag.get("weeks") or []
+            }
+        ),
     }
     if out["revision"]:
         out["findings"] = _findings(engine, data_dir, int(out["revision"]))
