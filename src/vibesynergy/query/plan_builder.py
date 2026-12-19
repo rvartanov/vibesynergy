@@ -5536,6 +5536,38 @@ def _row_family(sport: str | None, slot: str | None) -> str | None:
     return "core" if plan_core_family(slot) else _sport_family(sport)
 
 
+# Settings that only concern some sessions (#739): the slots (the head of a session's slot)
+# whose sessions a change of that setting may touch. A change of these alone leaves the other
+# sessions, the weeks' hours and the day pattern of the season as they are, so the revision
+# holds only what it concerns. The no-longer-used choices concern no session. Any other
+# setting (hours, days, rest days, preferences, race, sport, method, rhythm, taper, tests,
+# strength, fixed moments, ...) can reshape the season and rebuilds it all.
+LOCAL_SETTINGS: dict[str, frozenset[str]] = {
+    "mobility": frozenset({"mobility"}),
+    "core": frozenset({"core"}),
+    "doubles": frozenset(),
+    "strength_place": frozenset(),
+}
+
+
+def slot_head(slot: str | None) -> str:
+    """The kind of a session's slot (``mobility-2`` is ``mobility``)."""
+    return str(slot or "").split("-")[0]
+
+
+def local_slots(cause: dict[str, Any] | None) -> frozenset[str] | None:
+    """The slot kinds a revision may touch when its cause is a change of local settings
+    only (``LOCAL_SETTINGS``); None when it is anything else (a race, an injury, an hours or
+    days setting, a setting this does not know): then the season is rebuilt as a whole."""
+    items = (cause or {}).get("items") or []
+    if not items or any(i.get("kind") != "settings" for i in items):
+        return None
+    keys = {str(k) for i in items for k in i.get("settings") or []}
+    if not keys or not keys <= set(LOCAL_SETTINGS):
+        return None
+    return frozenset().union(*(LOCAL_SETTINGS[k] for k in keys))
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -5543,11 +5575,13 @@ def merge(
     *,
     first: date,
     today: date,
+    only: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes) and hand edits (a session without a template, or one
     the athlete changed). Returns the revision's weeks, targets and sessions, and what was
-    kept."""
+    kept. ``only`` (#739, ``local_slots``): the slot kinds a local settings change concerns;
+    the weeks, their targets and every other session stay exactly as they are stored."""
     from sqlalchemy import select
 
     from vibesynergy.query import sport_types, workout_method, workout_rerender
@@ -5583,6 +5617,8 @@ def merge(
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
+        if only is not None:
+            continue  # a local change leaves the week's phase, kind and hours as they are
         if row is not None and row["version"] in agreed:
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
@@ -5632,6 +5668,8 @@ def merge(
             day = date.fromisoformat(s["date"])
             if day < first:
                 continue
+            if only is not None and slot_head(s["sport"]) not in only:
+                continue  # not what the change concerns: the stored session stays
             if sims and s.get("role") == "long" and not s.get("fixed"):
                 s = _after_simulation(s, day, sims, rule, method, eased, w["start"])
             sport = sport_types.normalise(_SPORT_TYPE.get(s["sport"], s["sport"]))
@@ -5673,6 +5711,8 @@ def merge(
                 }
             )
     for ident, row in replaceable.items():
+        if only is not None and slot_head(row.get("slot")) not in only:
+            continue
         if ident not in ids and row["date"] >= first:
             out["sessions"].append({"id": ident, "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
@@ -5851,7 +5891,7 @@ def apply(
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     season = _season(engine, data_dir, today)
     first = from_day or date.fromisoformat(season["start"])
-    found = merge(engine, plan_id, season, first=first, today=today)
+    found = merge(engine, plan_id, season, first=first, today=today, only=local_slots(cause))
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
     if into_revision is not None and not dry_run:

@@ -2024,9 +2024,13 @@ def view(
     end: date,
     plan_id: str | None = None,
     data_dir: Any = None,
+    include_superseded: bool = False,
 ) -> dict[str, Any]:
     """Who leads, the version, and the sessions in the window with their step text.
-    ``data_dir``: given, each week also carries ``hours_detail`` (``plan_week_hours``)."""
+    ``data_dir``: given, each week also carries ``hours_detail`` (``plan_week_hours``).
+    A skipped session that a revision or a later change superseded is left out (#739), as
+    is every one a revision took out; one the athlete or the AI coach skipped by hand stays,
+    marked ``skipped``. ``include_superseded`` lists them all, marked ``superseded``."""
     plan_id = plan_id or current_plan_id(engine) or ""
     details = _hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
     with engine.connect() as conn:
@@ -2039,6 +2043,13 @@ def view(
                 .order_by(plan_session.c.date, plan_session.c.id)
             ).mappings()
         ]
+        superseded = {
+            s["id"]
+            for s in sessions
+            if s["status"] == SKIPPED and put_back_check(conn, plan_id, s, date.min)[1] is not None
+        }
+        if not include_superseded:
+            sessions = [s for s in sessions if s["id"] not in superseded]
         weeks = [
             dict(r)
             for r in conn.execute(
@@ -2091,6 +2102,7 @@ def view(
                 "name": s["name"],
                 "sport": s["sport"],
                 "status": s["status"],
+                **({"superseded": True} if s["id"] in superseded else {}),
                 "description": session_text(s),
             }
             for s in sessions
