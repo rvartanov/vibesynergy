@@ -969,3 +969,28 @@ def test_random_input_keeps_the_invariants_that_always_hold(audit, row) -> None:
     (outcome,) = plan_audit.run(audit, [case], revisions=False)
     broken = [f for f in outcome.failures if f.invariant in ALWAYS]
     assert not broken, (case.described(), [f.as_dict() for f in broken])
+
+
+def test_a_limit_with_an_empty_reading_reaches_every_light_and_swim_session(audit) -> None:
+    """#736: with a limit that has no reading in force, `limit.reaches_sessions` holds on a
+    triathlon case (strength, core and swim sessions all carry its words)."""
+    from dataclasses import replace
+
+    base = next(c for c in FAST if c.sport == "triathlon" and not c.expect)
+    case = replace(base, limit="keep it calm while my sleep is poor", core={"on": True})
+    (outcome,) = plan_audit.run(audit, [case])
+    assert not [f for f in outcome.failures if f.invariant == "limit.reaches_sessions"]
+    season, _, _ = plan_audit.build(audit, case)
+    assert season is not None
+    sports = {s["sport"] for w in season["weeks"] for s in w["sessions"]}
+    assert {"core", "swim"} <= sports
+    # Without the limit's words on a session the invariant fails.
+    for w in season["weeks"]:
+        for s in w["sessions"]:
+            if s["sport"] == "swim":
+                s["description"] = "plain"
+    context = plan_invariants.Context.load(audit.engine)
+    found = plan_invariants._limit_reaches(  # pyright: ignore[reportPrivateUsage]
+        context, case, season, context.plan(case), {}
+    )
+    assert found and {f.invariant for f in found} == {"limit.reaches_sessions"}
