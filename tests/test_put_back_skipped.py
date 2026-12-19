@@ -19,7 +19,7 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import icu_plan, plan_model, plan_proposals, plan_revision, schedule
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import coach_decision_log, plan_link, plan_session
+from vibesynergy.store.schema import coach_decision_log, plan_session
 
 HOST = "https://server.example.ts.net"
 WRITE = {"x-vibesynergy": "portal", "origin": HOST}
@@ -270,75 +270,12 @@ def test_a_session_a_revision_took_out_is_refused(runtime) -> None:
         plan_model.put_back_session(
             rt.engine, session_id=session, reason="toch", author="athlete", today=_today(rt)
         )
-    found = schedule.calendar(
-        rt.engine, _row(rt, session)["date"], _row(rt, session)["date"], _today(rt)
-    )
-    assert found["days"][0]["skipped"][0]["put_back"]["why"] == "revision"
-
-    assert found["days"][0]["skipped"][0]["put_back"]["revision"] == {
-        "id": revision["revision"],
-        "undo": {"available": True},
-    }
-
-
-@pytest.mark.parametrize("state", ["reverted", "past", "changed"])
-def test_revision_undo_unavailable_matches_the_revision_log(runtime, state) -> None:
-    from sqlalchemy import update
-
-    rt = runtime
-    session = _plan(rt)
+    # What a plan change took out is no skipped session in the views (#767); the revision
+    # log keeps it.
     day = _row(rt, session)["date"]
-    revision = plan_revision.apply(
-        rt.engine,
-        reason="Shorter week",
-        author="coach",
-        cause={"kind": "disruption"},
-        today=_today(rt),
-        horizon_end=day + timedelta(days=14),
-        sessions=[{"id": session, "remove": True}],
-    )["revision"]
-    today = _today(rt)
-    if state == "changed":
-        with rt.engine.begin() as conn:
-            conn.execute(
-                update(plan_session).where(plan_session.c.id == session).values(name="Edited")
-            )
-    else:
-        today = day + timedelta(days=1)
-    if state == "reverted":
-        # Undo a revision that added a future session: undo leaves that session skipped.
-        added = plan_revision.apply(
-            rt.engine,
-            reason="Extra ride",
-            author="coach",
-            cause={"kind": "disruption"},
-            today=today,
-            horizon_end=today + timedelta(days=14),
-            sessions=[
-                {
-                    "date": today + timedelta(days=2),
-                    "sport": "Ride",
-                    "name": "Extra ride",
-                    "description": RIDE,
-                }
-            ],
-        )
-        revision = added["revision"]
-        with rt.engine.begin() as conn:
-            conn.execute(
-                plan_link.insert().values(
-                    session_id=added["changes"]["sessions"][0]["id"],
-                    target="intervals",
-                    remote_id="99",
-                )
-            )
-        plan_revision.revert(rt.engine, revision, author="athlete", today=today)
-        day = today + timedelta(days=2)
-    shown = schedule.calendar(rt.engine, day, day, today)["days"][0]["skipped"][0]
-    expected = {"available": False, "why": "reverted" if state == "reverted" else "past_or_changed"}
-    assert shown["put_back"]["revision"] == {"id": revision, "undo": expected}
-    entry = plan_revision.entry(plan_revision.get(rt.engine, revision, today=today))
-    assert entry["undo"] == expected
+    assert schedule.calendar(rt.engine, day, day, _today(rt))["days"][0]["skipped"] == []
+    assert plan_model.skipped_sessions(rt.engine, day, day, _today(rt)) == []
+    assert plan_revision.get(rt.engine, revision["revision"], today=_today(rt))["id"]
 
 
 def test_a_plan_without_weeks_still_shows_the_revision_that_emptied_it(runtime) -> None:
@@ -362,3 +299,68 @@ def test_a_plan_without_weeks_still_shows_the_revision_that_emptied_it(runtime) 
     )
     assert out["weeks"] == []
     assert [r["id"] for r in out["revisions"]] == [revision]
+
+
+def _event_plan_removal(rt, session: str) -> None:
+    plan_revision.apply(
+        rt.engine,
+        reason="The event ended",
+        author="event_sync",
+        cause={"kind": "event"},
+        today=_today(rt),
+        horizon_end=_today(rt) + timedelta(days=14),
+        sessions=[{"id": session, "remove": True}],
+    )
+
+
+def test_a_session_a_gone_event_took_out_is_not_shown_as_skipped(runtime) -> None:
+    """#767: only skips by the athlete or an AI coach on his word show as skipped, in the
+    calendar, the plan page and the plan model; a sibling the athlete skipped still does."""
+    rt = runtime
+    day = _today(rt) + timedelta(days=1)
+    removed = _plan(rt, day=day)
+    own = plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=day,
+        name="Korte rit",
+        sport="Ride",
+        description=RIDE,
+        reason="extra",
+        author="athlete",
+        slot="ride-2",
+    )["session_id"]
+    _event_plan_removal(rt, removed)
+    plan_model.skip_session(rt.engine, session_id=own, reason="moe", author="portal")
+    assert _row(rt, removed)["status"] == plan_model.SKIPPED
+    listed = plan_model.skipped_sessions(rt.engine, day, day, _today(rt))
+    assert [s["session_id"] for s in listed] == [own]
+    assert [
+        s["session_id"]
+        for s in schedule.calendar(rt.engine, day, day, _today(rt))["days"][0]["skipped"]
+    ] == [own]
+    model = plan_model.view(rt.engine, day, day)["sessions"]
+    assert {s["session_id"]: s["status"] for s in model} == {own: "skipped"}
+    everything = plan_model.view(rt.engine, day, day, include_superseded=True)["sessions"]
+    assert {s["session_id"]: s.get("superseded") for s in everything} == {removed: True, own: None}
+
+
+@pytest.mark.parametrize("author", ["runsynergy", "event_sync", "plan_builder"])
+def test_a_skip_written_by_a_sync_is_a_plan_change_not_a_skip(runtime, author) -> None:
+    """Rows stored before the rule: the skip version's author decides, no migration."""
+    rt = runtime
+    session = _plan(rt)
+    day = _row(rt, session)["date"]
+    plan_model.skip_session(rt.engine, session_id=session, reason="date cancelled", author=author)
+    assert plan_model.skipped_sessions(rt.engine, day, day, _today(rt)) == []
+    assert plan_model.view(rt.engine, day, day)["sessions"] == []
+
+
+def test_a_coach_skip_on_the_athletes_word_still_shows(runtime) -> None:
+    rt = runtime
+    session = _plan(rt)
+    day = _row(rt, session)["date"]
+    plan_model.skip_session(rt.engine, session_id=session, reason="ziek", author="ai:runner")
+    assert [
+        s["session_id"] for s in plan_model.skipped_sessions(rt.engine, day, day, _today(rt))
+    ] == [session]
