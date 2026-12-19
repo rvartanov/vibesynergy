@@ -69,6 +69,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "week.hours": (),
     "week.hours_cap": ("hours",),
     "week.hours_agree": ("hours",),
+    "week.note_matches": (),
     "week.complete": ("method", "method_phase", "week_kind"),
     "week.no_double": ("method", "method_phase", "week_kind"),
     "session.limits": ("method", "method_phase", "week_kind"),
@@ -497,6 +498,7 @@ def stored(
                 for r in races
                 if monday <= r["date"] <= sunday and r["priority"] != "A"
             ],
+            "note": (row.get("note") or "").strip(),
             "sessions": [],
         }
         if season_plan is not None and method_phase:
@@ -676,6 +678,7 @@ def _notes(engine: Any, plan_id: str) -> list[dict[str, Any]]:
             if isinstance(flag, dict) and flag.get("kind") not in (
                 "large_beyond_horizon",
                 "no_clear_cause",
+                "week_note_stale",
             ):
                 out.append(flag)
     return out
@@ -824,6 +827,22 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "{week} has {h} h, more than the most hours a week in the athlete's settings "
             "({max} h).",
         )
+    ],
+    "week.note_matches": [
+        (
+            rf"^hours (?P<said>{_N}) h, week (?P<h>{_N}) h$",
+            "The note of {week} says {said} h, while the week has {h} h: the note is outdated.",
+        ),
+        (
+            r"^race (?P<race>.+) is (?P<was>[ABC]), note says (?P<says>[ABC])$",
+            "The note of {week} calls {race} a {says} race, while it is a {was} race: the "
+            "note is outdated.",
+        ),
+        (
+            r"^race (?P<was>[ABC]) in the week, note says (?P<says>[ABC])$",
+            "The note of {week} names a {says} race, while the race of that week is a {was} "
+            "race: the note is outdated.",
+        ),
     ],
     "week.complete": [
         (
@@ -1546,7 +1565,7 @@ def _blurred(stored_plan: StoredPlan, failure: Any, place: dict[str, Any]) -> bo
 
 # Week checks that read no phase or kind of the week: a week the plan has no kind for is read
 # by them all the same (a fixed moment is on its day whatever the week is called, #450).
-KIND_FREE = frozenset({"fixed.honoured"})
+KIND_FREE = frozenset({"fixed.honoured", "week.note_matches"})
 
 
 def _week_level(invariant: str) -> bool:
