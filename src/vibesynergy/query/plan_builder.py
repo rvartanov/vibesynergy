@@ -884,6 +884,7 @@ def _place(
     out = list(sessions)
     effect: dict[str, Any] = {
         "extra": {},
+        "extra_days": {},
         "mobility": 0,
         "mobility_days": set(),
         "core": 0,
@@ -943,6 +944,8 @@ def _place(
         if moment["counts_toward_hours"] and family:
             gone = replaced["minutes"] if replaced else 0
             effect["extra"][family] = effect["extra"].get(family, 0) + placed["minutes"] - gone
+            on_day = effect["extra_days"].setdefault(day, {})
+            on_day[family] = on_day.get(family, 0) + placed["minutes"] - gone
         if category in ("mobility", "core"):
             # One fewer session of that kind this week, and none on the moment's day.
             effect[category] += 1
@@ -3883,6 +3886,9 @@ RACE_RULE_TEXT = {
     "ze zijn.",
     "heavy_strength_days": "De kennisbank zegt niet hoeveel dagen voor een {p}-wedstrijd geen "
     "zware kracht komt ([races.{p}] heavy_strength_days): de krachttraining blijft zoals ze is.",
+    "race_load_share": "De kennisbank zegt niet hoeveel van de eigen tijd van een {p}-wedstrijd "
+    "meetelt in de uren van haar week ([races.{p}] race_load_share): die uren blijven zoals ze "
+    "zijn.",
 }
 
 
@@ -4591,6 +4597,62 @@ def race_minutes(race: dict[str, Any], kb: dict[str, Any]) -> float | None:
     return km * float(pace)
 
 
+def race_own_hours(
+    races: list[dict[str, Any]], kb: dict[str, Any], target: float, lacking: set[str]
+) -> tuple[float, float]:
+    """(hours, minutes) of the races of one week that count in that week's hours (#734): each
+    B or C race's estimated time (``race_minutes``) at the season method's ``[races.<P>]
+    race_load_share``, together at most ``race_load_max_share`` of ``target`` (the week's hours
+    before the race). Nothing without the rule (then it is named in ``lacking``) or without a
+    race length (named too)."""
+    from vibesynergy.query import season_method
+
+    hours = 0.0
+    raw = 0.0
+    cap = 1.0
+    for r in races:
+        priority = r.get("priority") or ""
+        if priority not in ("B", "C"):
+            continue
+        share = season_method.number(kb, "races", priority, "race_load_share")
+        if share is None:
+            lacking.add(f"races.{priority}.race_load_share")
+            continue
+        minutes = race_minutes(r, kb)
+        if minutes is None:
+            lacking.add("race_length.minutes_per_km")
+            continue
+        raw += minutes
+        hours += minutes / 60 * share
+        limit = season_method.number(kb, "races", priority, "race_load_max_share")
+        cap = min(cap, limit) if limit is not None else cap
+    return min(hours, max(target, 0.0) * cap), raw
+
+
+def week_target(
+    hours: float, races: list[dict[str, Any]], kb: dict[str, Any]
+) -> tuple[float, float]:
+    """(the week's hours before its races' own time, that time in hours) for a week whose
+    sessions hold ``hours`` (#734): the inverse of ``race_own_hours`` for a stored week."""
+    lacking: set[str] = set()
+    own, _ = race_own_hours(races, kb, float("inf"), lacking)
+    if own <= 0:
+        return hours, 0.0
+    from vibesynergy.query import season_method
+
+    caps = [
+        season_method.number(kb, "races", r.get("priority") or "", "race_load_max_share")
+        for r in races
+        if r.get("priority") in ("B", "C")
+    ]
+    cap = min([c for c in caps if c is not None] or [1.0])
+    target = hours + own
+    if own > target * cap and cap < 1.0:
+        target = hours / (1 - cap)
+        own = target * cap
+    return target, own
+
+
 def recovery_days(race: dict[str, Any], kb: dict[str, Any], lacking: set[str]) -> int | None:
     """The days after a B or C race without a test or a key or hard session (#290 F32):
     the season method's ``[races.<P>] recovery_days``, a list of rows ``{up_to_minutes,
@@ -5026,6 +5088,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         sunday = monday + timedelta(days=6)
         in_week = [r for r in side if monday <= r["date"] <= sunday]
         week_races = {d for d in race_days if monday <= d <= sunday}
+        race_iso = {d.isoformat() for d in week_races}
         room, lacks_room = test_room(plan, w, len({r["date"] for r in in_week}))
         test_rules = TestRules(
             gaps,
@@ -5041,6 +5104,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
             if share is not None:
                 total = _round_quarter(total * share)
+        # The races' own time counts in their week (#734): the other sessions get the rest.
+        own_hours, _own_minutes = race_own_hours(in_week, kb, total, race_lacking)
+        total = max(_round_quarter(total - own_hours), 0.0)
         items = blocks["weeks"][frame.index(w)]
         block, block_minutes, ratios = _block_week(
             monday,
@@ -5143,10 +5209,18 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         sessions, effect = _build_week(*args, *lay, None, arrange, grow, avoid)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
+        # A group session on a race day is not counted: the race is that day's session and its
+        # own time already counts in the week (#734).
+        on_race = {
+            sport: sum(
+                m.get(sport, 0) for day, m in effect["extra_days"].items() if day in race_iso
+            )
+            for sport in effect["extra"]
+        }
         counted = {
-            sport: extra
+            sport: extra - on_race[sport]
             for sport, extra in effect["extra"].items()
-            if sport in minutes and extra > 0
+            if sport in minutes and extra - on_race[sport] > 0
         }
         if counted:
             sessions, effect = _build_week(*args, *lay, counted, arrange, grow, avoid)
@@ -5305,10 +5379,20 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "sessions": kept,
             "checks": checks,
             "races": [
-                {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
+                {
+                    "title": r["title"],
+                    "date": r["date"].isoformat(),
+                    "priority": r["priority"],
+                }
                 for r in upcoming
                 if monday <= r["date"] <= sunday
             ],
+            "race_load": [
+                {"priority": r["priority"], "minutes": race_minutes(r, kb)}
+                for r in upcoming
+                if monday <= r["date"] <= sunday
+            ],
+            "race_hours": round(own_hours, 2),
         }
         if w.get("after_b_race"):
             built["after_b_race"] = True

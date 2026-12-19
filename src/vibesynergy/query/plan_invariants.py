@@ -128,6 +128,9 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("race.week_load", ERROR, "week",
              "A B race's week loses volume: its hours before the race within the KB's share, "
              "nothing moved for the race, no day fuller than a normal load day of the phase."),
+        _inv("week.race_load", ERROR, "week",
+             "A B or C race's own estimated time counts in its week's hours "
+             "(the KB's race_load_share): its sessions plus the race fit the week's hours."),
         _inv("race.long_session", ERROR, "week",
              "A long session is not planned in a week whose B or C race of its sport takes at "
              "least as long (the race is the long session)."),
@@ -1406,6 +1409,49 @@ def _race_week_load(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _race_own_load(ctx, case, season, plan, kb) -> list[Failure]:
+    """A B or C race's own estimated time counts in its week's hours (#734): the week's
+    hours for its sessions plus the race (at the KB's ``[races.<P>] race_load_share``, together
+    at most ``race_load_max_share`` of the week's hours) fit the hours the week had before the
+    race, after the B or C race's ``week_hours_share``. Without the rules or a race length
+    there is nothing to hold it to."""
+    from vibesynergy.query import season_method
+
+    out = []
+    for w in season["weeks"]:
+        cut = 1.0
+        for r in w["races"]:
+            share = season_method.number(kb, "races", r["priority"], "week_hours_share")
+            cut *= share if share else 1.0
+        target = _planned(w) * cut
+        own = 0.0
+        cap = 1.0
+        for r in w.get("race_load", ()):
+            if r.get("priority") not in ("B", "C") or r.get("minutes") is None:
+                continue
+            load = season_method.number(kb, "races", r["priority"], "race_load_share")
+            if load is None:
+                continue
+            own += r["minutes"] / 60 * load
+            limit = season_method.number(kb, "races", r["priority"], "race_load_max_share")
+            cap = min(cap, limit) if limit is not None else cap
+        own = min(own, target * cap)
+        if own <= 0:
+            continue
+        # The week's hours (what its sessions are built to) plus the race fit the week's hours
+        # before the race; how close the sessions come to those hours is ``week.hours``.
+        if w["hours"] + own > target + ROUND_HOURS + 0.01:
+            out.append(
+                _fail(
+                    "week.race_load",
+                    case,
+                    w["start"],
+                    f"{w['hours']} h for the sessions and {own:.2f} h of race in {target:.2f} h",
+                )
+            )
+    return out
+
+
 def _race_long_session(ctx, case, season, plan, kb) -> list[Failure]:
     """No long session of a sport in a week whose B or C race of that sport takes at least
     as long as that long session (#290 F31)."""
@@ -1969,6 +2015,7 @@ SEASON_CHECKS = (
     _test_spacing,
     _race_easy_days,
     _race_week_load,
+    _race_own_load,
     _race_long_session,
     _race_recovery,
     _after_b_race,

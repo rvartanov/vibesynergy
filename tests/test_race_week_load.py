@@ -220,3 +220,70 @@ def test_hours_the_sessions_cannot_hold_raise_no_alarm() -> None:
     assert "Not every week" not in alerts.plan_revision_text(calm, tr)
     short = {"reason": "Made-up change", "flags": [{"kind": "incomplete", "text": "x"}]}
     assert "Not every week" in alerts.plan_revision_text(short, tr)
+
+
+# --- #734: a race's own time counts in its week, recovery grows with its length ------------------
+
+
+LOAD_KB = SEASON_KB.replace(
+    "[races.C]\n", "[races.C]\nrace_load_share = 1.0\nrace_load_max_share = 0.8\n"
+).replace("[races.B]\n", "[races.B]\nrace_load_share = 1.0\nrace_load_max_share = 0.8\n")
+
+
+def test_a_long_c_race_counts_in_its_weeks_hours(kb) -> None:  # noqa: F811
+    """A 30 km trail run as a C race on a Sunday (three hours at 6 min a km): its time comes
+    off the week's hours, so the other sessions are shorter than without the rule, and the
+    invariant ``week.race_load`` holds. Without the rule the week keeps its hours and the
+    rule is named."""
+    sunday = B_RACE + timedelta(days=0)
+    _season_kb(kb, LOAD_KB)
+    _settings(kb, rhythm="3:1")
+    add_race(kb.engine, "Ridge trail", sunday, "C", sport="run", distance_m=30000)
+    season = _draft(kb)
+    week = _week_of(season, sunday)
+    assert week["race_hours"] > 0
+    assert week["race_load"][0]["minutes"] == 180.0
+    case = _case(_race(sunday, "run", 30.0, "C"))
+    rules = _kb(kb)
+    assert not plan_invariants._race_own_load(None, case, season, None, rules)
+    _season_kb(kb, SEASON_KB)
+    plain = _draft(kb)
+    assert {n.get("rule") for n in plain["notes"]} & {
+        "races.B.race_load_share",
+        "races.C.race_load_share",
+    }
+    before = _week_of(plain, sunday)
+    assert before.get("race_hours", 0) == 0
+    assert before["hours"] > week["hours"]
+    # Counting the race on top of the full week fails the invariant.
+    broken = plan_invariants._race_own_load(None, case, plain, None, rules)
+    assert broken and broken[0].invariant == "week.race_load"
+
+
+def test_race_time_is_capped_by_the_kb_share() -> None:
+    rules = {
+        "races": {"C": {"race_load_share": 1.0, "race_load_max_share": 0.5}},
+        "race_length": {"minutes_per_km": {"run": 6.0}},
+    }
+    race = {"sport": "run", "distance_m": 50000, "priority": "C"}
+    own, raw = plan_builder.race_own_hours([race], rules, 6.0, set())
+    assert own == 3.0 and raw == 300.0
+    target, back = plan_builder.week_target(3.0, [race], rules)
+    assert (target, back) == (6.0, 3.0)
+    lacking: set[str] = set()
+    assert plan_builder.race_own_hours([race], {}, 6.0, lacking) == (0.0, 0.0)
+    assert lacking == {"races.C.race_load_share"}
+
+
+def test_c_recovery_grows_with_the_race_length() -> None:
+    """The season method's rows: a longer C race never recovers faster, and an ultra takes a
+    week or more."""
+    from pathlib import Path
+
+    body = (Path(__file__).parent.parent / "docs/kb/season-method.md").read_text()
+    rules = season_method.parse(body)
+    days = []
+    for km in (5, 10, 21.1, 30, 50, 100):
+        race = {"sport": "run", "distance_m": km * 1000, "priority": "C"}
+        days.append(plan_builder.recovery_days(race, rules, set()))
+    assert days == sorted(days) and days[-1] >= 7 and days[0] < days[-1], days
