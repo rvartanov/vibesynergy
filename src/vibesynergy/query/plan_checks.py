@@ -37,6 +37,8 @@ ENDURANCE = ("run", "ride", "swim")
 
 # Invariants that never run on a stored plan, with why (English; the catalog has the Dutch).
 NOT_FOR_STORED: dict[str, str] = {
+    "swim.css_set": "about the season the builder made, not about a stored plan",
+    "swim.continuous": "about the season the builder made, not about a stored plan",
     "kb.pattern_covers_sports": "about the knowledge base itself, not about a plan",
     "kb.evidence_grade": "about the knowledge base itself, not about a plan",
     "kb.unread_keys": "about the knowledge base itself, not about a plan",
@@ -113,6 +115,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "workout.step_length": (),
     "workout.structure": (),
     "workout.adds_up": (),
+    "swim.zone_pace": (),
     "workout.reps_sane": (),
     "workout.targets": (),
     "workout.intensity": (),
@@ -1163,6 +1166,13 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             rf"^name says (?P<a>{_N})', plan (?P<b>\d+)'$",
             "The name of {session} on {day} says {a} min; its steps take {b} min.",
         ),
+    ],
+    "swim.zone_pace": [
+        (
+            r"^zone paces give (?P<a>\d+) min, plan (?P<b>\d+)$",
+            "The swim {session} on {day} takes {a} min at its zone paces; the plan gives it "
+            "{b} min.",
+        )
     ],
     "workout.reps_sane": [
         (

@@ -46,7 +46,12 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   sport heeft alle uren voor die sport. Zonder regel gebruikt de bouwer zijn eigen verdeling.
 - `[pattern]`: het weekpatroon per sport en soort week: `[weekdag, "sjabloon", deel]`
   (weekdag 0 = maandag; deel = deel van de uren van die sport, weglaten = de eigen lengte
-  van het sjabloon).
+  van het sjabloon). Zwemmen (#738) heeft techniek, `swim_steady` (basis), `swim_css`
+  (opbouw en piek) en `swim_long`.
+- `[open_water]` (#738): `applies` (per sport de afstanden van een open-waterwedstrijd),
+  `continuous_m` (per afstand de doorlopende zwem in meters die een opbouw- of piekweek
+  minstens heeft) en `pattern.swim` (de zwemrijen van opbouw en piek voor zo'n wedstrijd: de
+  lange zwemtraining is één doorlopend stuk, `swim_continuous`).
 - `[recent]`: verder bouwen op de recente training (#251, het vinkje "Bouw verder op je
   recente training"). Een recente A-race geeft eerst zijn `races.A.recovery_weeks`.
   `lookback_weeks` (hele weken vóór deze week waarover het gemiddelde van de gedane uren per
@@ -278,13 +283,30 @@ recovery = [[5, "ride_endurance", 1.0]]
 taper = [[1, "ride_endurance", 0.4], [5, "ride_endurance", 0.6]]
 race = [[1, "ride_endurance"]]
 
+# Zwemmen (#738): techniek, een gelijkmatige duurset net onder CSS (steady) in de basis, de
+# CSS-set (herhalingen op CSS-tempo, korte rust) in opbouw en piek, en elke week de lange
+# zwemtraining met echte duur. De zwemuren van de week worden over de trainingen verdeeld (het
+# derde getal), binnen [limits.swim.*]. De verdeling is interpretatie van VS, onderbouwd met
+# Swim Smooth (CSS-sessies) en Friel (de lange zwemtraining bouwt op naar de wedstrijdafstand).
 [pattern.swim]
-base = [[0, "swim_technique"], [2, "swim_endurance"]]
-build = [[0, "swim_technique"], [2, "swim_endurance"]]
-peak = [[0, "swim_technique"], [2, "swim_endurance"]]
+base = [[0, "swim_technique", 0.3], [2, "swim_steady", 0.35], [4, "swim_long", 0.35]]
+build = [[0, "swim_technique", 0.25], [2, "swim_css", 0.3], [4, "swim_long", 0.45]]
+peak = [[0, "swim_technique", 0.25], [2, "swim_css", 0.3], [4, "swim_long", 0.45]]
 recovery = [[0, "swim_technique"]]
-taper = [[0, "swim_technique"], [2, "swim_endurance"]]
+taper = [[0, "swim_technique", 0.4], [2, "swim_steady", 0.6]]
 race = [[0, "swim_technique"]]
+
+# Vóór een open-waterwedstrijd (#738) is de lange zwemtraining in opbouw en piek één doorlopend
+# zwemstuk (`swim_continuous`, 1,5 tot 3,8 km, zonder rust), tot ongeveer de wedstrijdafstand
+# binnen [limits.swim.long]. Geldt voor de afstanden in `applies`. `continuous_m`: de doorlopende
+# zwem (m) die een opbouw- of piekweek minstens heeft, per afstand (de invariant
+# `swim.continuous`). Interpretatie van VS.
+[open_water]
+applies = { triathlon = ["middle", "full"], swim = ["3800m", "5k"] }
+continuous_m = { middle = 1500, full = 2500, "3800m" = 2500, "5k" = 2500 }
+[open_water.pattern.swim]
+build = [[0, "swim_technique", 0.25], [2, "swim_css", 0.3], [4, "swim_continuous", 0.45]]
+peak = [[0, "swim_technique", 0.25], [2, "swim_css", 0.3], [4, "swim_continuous", 0.45]]
 
 [recent]
 lookback_weeks = 4

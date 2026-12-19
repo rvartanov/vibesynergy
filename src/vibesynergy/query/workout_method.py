@@ -68,6 +68,7 @@ STRUCTURES = (
     "endurance",
     "test",
     "swim_sets",
+    "swim_continuous",
     "strides",
     "two_part",
 )

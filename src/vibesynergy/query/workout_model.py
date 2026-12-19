@@ -29,8 +29,12 @@ _SECTIONS = {
     "cooldown": "cooldown",
     "cool down": "cooldown",
 }
-# Swim steps are distances; the planned time assumes this pace (2:30 per 100 m).
-SWIM_S_PER_M = 1.5
+# Swim steps are distances; their planned time follows the step's pace zone (#738): the zone's
+# pace is its share of the critical swim speed (CSS) pace, ``thresholds.SWIM_PACE_PCT``. The
+# reference CSS pace is 2:05 per 100 m, so a steady (zone 2) step takes about 2:30 per 100 m,
+# the pace the plan used for every swim step before. A step without a zone counts as zone 2.
+SWIM_CSS_S_PER_100 = 120.0
+SWIM_DEFAULT_ZONE = 2
 _REPEAT = re.compile(r"^(?P<head>[A-Za-z][A-Za-z ]*?)?\s*(?P<n>\d+)x\s*$")
 _DURATION = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
 _DISTANCE = re.compile(r"^(\d+(?:[.,]\d+)?)(mtr|km)$")
@@ -267,6 +271,47 @@ def total_metres(steps: list[dict[str, Any]]) -> float:
     return total
 
 
+def swim_zone_factor(zone: float) -> float:
+    """The pace of swim ``zone`` (1 to 7) as a multiple of the CSS pace: the middle of the
+    zone's two edges (``thresholds.SWIM_PACE_PCT``); the open first and last zone get half a
+    zone width beyond their one edge."""
+    from vibesynergy.query import thresholds
+
+    edges = [1 / p for p in thresholds.SWIM_PACE_PCT]  # slow to fast, the upper edge of each
+    zone = min(max(round(zone), 1), len(edges) + 1)
+    if zone == 1:
+        return edges[0] + (edges[0] - edges[1]) / 2
+    if zone == len(edges) + 1:
+        return edges[-1] - (edges[-2] - edges[-1]) / 2
+    return (edges[zone - 2] + edges[zone - 1]) / 2
+
+
+def swim_step_seconds(step: dict[str, Any], css: float | None = None) -> float:
+    """Planned seconds of one swim step: its distance at its pace zone's pace, else its
+    own duration. ``css``: the CSS pace in seconds per 100 m (the reference one by default)."""
+    if step.get("duration_s") or not step.get("distance_m"):
+        return float(step.get("duration_s") or 0)
+    target = step.get("target") or {}
+    if target.get("type") == "pace_zone":
+        zone = (float(target["low"]) + float(target["high"])) / 2
+    else:
+        zone = SWIM_DEFAULT_ZONE
+    pace = (css or SWIM_CSS_S_PER_100) * swim_zone_factor(zone)
+    return float(step["distance_m"]) * pace / 100
+
+
+def swim_seconds(steps: list[dict[str, Any]], css: float | None = None) -> int:
+    """Planned time of a swim's steps (repeats counted): every distance at its zone's pace,
+    plus the rests and other timed steps."""
+    total = 0.0
+    for step in steps:
+        if step.get("kind") == "repeat":
+            total += int(step.get("times") or 1) * swim_seconds(step.get("steps") or [], css)
+        else:
+            total += swim_step_seconds(step, css)
+    return round(total)
+
+
 def _all_have(steps: list[dict[str, Any]], key: str) -> bool:
     return all(
         _all_have(step.get("steps") or [], key) if step.get("kind") == "repeat" else step.get(key)
@@ -280,12 +325,13 @@ def planned_totals(
     """Planned ``(seconds, metres)`` of a session, None where its steps do not say.
 
     A swim is distances with rests in time: all its metres count, and its time is the
-    rests plus ``SWIM_S_PER_M`` for each metre. In other sports a total counts only when
-    every step has it: half a total would read as a shorter session than the one planned.
+    rests plus each distance at its pace zone's pace (``swim_seconds``). In other sports a
+    total counts only when every step has it: half a total would read as a shorter session
+    than the one planned.
     """
     if swim:
         metres = total_metres(steps)
-        return (total_seconds(steps) + round(SWIM_S_PER_M * metres)) or None, metres or None
+        return swim_seconds(steps) or None, metres or None
     seconds = total_seconds(steps) if _all_have(steps, "duration_s") else 0
     metres = total_metres(steps) if _all_have(steps, "distance_m") else 0.0
     return seconds or None, metres or None

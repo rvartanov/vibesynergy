@@ -25,11 +25,9 @@ from typing import Any
 from vibesynergy.query import garmin_strength, gear_line, workout_method
 from vibesynergy.query.workout_method import Method, Values
 from vibesynergy.query.workout_model import (
-    SWIM_S_PER_M,
     Workout,
+    swim_seconds,
     to_intervals,
-    total_metres,
-    total_seconds,
 )
 
 Steps = list[dict[str, Any]]
@@ -262,6 +260,12 @@ def _s_swim_sets(v: Values, reps: int, metres: int, **_: Any) -> Steps:
     return _swim_endurance(v, reps, metres)
 
 
+def _s_swim_continuous(v: Values, hundreds: int, **_: Any) -> Steps:
+    """Warm-up, one continuous swim of ``hundreds`` x 100 m, cool-down (#738): the open-water
+    long swim, without rests."""
+    return [v.step("warmup"), v.step("work", metres=int(hundreds) * 100), v.step("cooldown")]
+
+
 def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
     """An easy run, then ``reps`` short strides with a jog or walk between (#253)."""
     block = reps * (v.minutes("stride") + v.minutes("stride_rest"))
@@ -293,6 +297,7 @@ STRUCTURES: dict[str, Callable[..., Steps]] = {
     "endurance": _s_endurance,
     "test": _s_test,
     "swim_sets": _s_swim_sets,
+    "swim_continuous": _s_swim_continuous,
     "strides": _s_strides,
     "two_part": _s_two_part,
 }
@@ -416,7 +421,7 @@ def sized(
     best = low
     for n in range(low, high + 1):
         steps = found.build(v, **{**known, name: n})
-        seconds = total_seconds(steps) + round(SWIM_S_PER_M * total_metres(steps))
+        seconds = swim_seconds(steps)
         if seconds > timedelta(minutes=minutes + over).total_seconds():
             break
         best = n
@@ -604,7 +609,7 @@ def render(
     out = {
         **base,
         "text": to_intervals(workout),
-        "seconds": total_seconds(steps) + round(SWIM_S_PER_M * total_metres(steps)),
+        "seconds": swim_seconds(steps),
     }
     if changed:
         out["limits"] = changed

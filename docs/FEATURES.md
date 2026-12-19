@@ -1014,6 +1014,12 @@ Details: [SOURCES.md](SOURCES.md).
   run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with
   its week and shows it as outdated when the total hours it states, or the priority it gives a
   race, differ from the week's.
+- **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
+  a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
+  an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
+  continuous swim of 1.5 to 3.8 km (`swim_continuous`). A swim's planned time is each step's
+  distance at the pace of its zone (zone paces are shares of the CSS pace), not one flat
+  pace. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long

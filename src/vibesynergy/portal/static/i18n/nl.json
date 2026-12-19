@@ -5672,5 +5672,7 @@
  "Saved to your library as “{name}”.": "Bewaard in je bibliotheek als “{name}”.",
  "Couldn't save to the library. Check your connection and try again.": "Bewaren in de bibliotheek lukte niet. Controleer je verbinding en probeer het opnieuw.",
  "You can change your own workouts: name, what it is for, sport, steps and repeat blocks, with a preview of the result and an Undo. A workout on a date can be kept in your library with \"Save to library\" on its sheet.": "Je kunt je eigen trainingen aanpassen: naam, waar ze voor zijn, sport, stappen en herhaalblokken, met een voorbeeld van het resultaat en Ongedaan maken. Een training op een datum bewaar je in je bibliotheek met \"Bewaar in bibliotheek\" op het blad.",
- "vibesynergy_plan_session_set takes an own workout (template_id own:<slug>) as template, like a ready workout.": "vibesynergy_plan_session_set neemt een eigen training (template_id own:<slug>) als sjabloon, net als een kant-en-klare training."
+ "vibesynergy_plan_session_set takes an own workout (template_id own:<slug>) as template, like a ready workout.": "vibesynergy_plan_session_set neemt een eigen training (template_id own:<slug>) als sjabloon, net als een kant-en-klare training.",
+ "about the season the builder made, not about a stored plan": "over het seizoen dat de schemabouwer maakte, niet over een opgeslagen schema",
+ "The swim {session} on {day} takes {a} min at its zone paces; the plan gives it {b} min.": "De zwemtraining {session} op {day} duurt {a} min op de tempo's van haar zones; het schema geeft {b} min."
 }
