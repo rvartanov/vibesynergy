@@ -25,6 +25,7 @@ from typing import Any
 from vibesynergy.query import garmin_strength, gear_line, workout_method
 from vibesynergy.query.workout_method import Method, Values
 from vibesynergy.query.workout_model import (
+    SWIM_HUNDRED_M,
     Workout,
     swim_seconds,
     to_intervals,
@@ -263,7 +264,11 @@ def _s_swim_sets(v: Values, reps: int, metres: int, **_: Any) -> Steps:
 def _s_swim_continuous(v: Values, hundreds: int, **_: Any) -> Steps:
     """Warm-up, one continuous swim of ``hundreds`` x 100 m, cool-down (#738): the open-water
     long swim, without rests."""
-    return [v.step("warmup"), v.step("work", metres=int(hundreds) * 100), v.step("cooldown")]
+    return [
+        v.step("warmup"),
+        v.step("work", metres=int(hundreds) * SWIM_HUNDRED_M),
+        v.step("cooldown"),
+    ]
 
 
 def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:

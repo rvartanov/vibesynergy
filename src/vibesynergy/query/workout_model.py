@@ -35,6 +35,7 @@ _SECTIONS = {
 # the pace the plan used for every swim step before. A step without a zone counts as zone 2.
 SWIM_CSS_S_PER_100 = 120.0
 SWIM_DEFAULT_ZONE = 2
+SWIM_HUNDRED_M = 100  # the unit of a continuous swim's length (`hundreds`, #738)
 _REPEAT = re.compile(r"^(?P<head>[A-Za-z][A-Za-z ]*?)?\s*(?P<n>\d+)x\s*$")
 _DURATION = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
 _DISTANCE = re.compile(r"^(\d+(?:[.,]\d+)?)(mtr|km)$")
