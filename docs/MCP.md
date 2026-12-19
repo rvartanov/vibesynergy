@@ -1793,9 +1793,14 @@ approved.
 What the plan builder's replan would do (#643): the deterministic step the built-in AI
 coach's replan task starts with, as a dry run of the one season engine from a day on.
 Nothing is written. The engine reads the builder settings, races, limits and recent training
-and rebuilds the season layer from that day; past days, agreements and hand edits stay.
-- Params: `from_date` (default next Monday; not in the past).
-- Returns: `from_day`, `horizon_end`, `counts`, `sessions` (added, moved, changed, removed),
+and rebuilds the season layer from that day; past days, agreements and hand edits stay,
+unless `release_agreed` is set.
+- Params: `from_date` (default next Monday; not in the past), `release_agreed` (default
+  false: also rebuild the weeks that are agreed only because a plan revision was applied, the
+  answer to the `hours_cap` flag; the athlete's own single-session edits and hand-made
+  sessions stay).
+- Returns: `from_day`, `horizon_end`, `release_agreed`, `released` (the `weeks` lines of the
+  agreed weeks that would change), `counts`, `sessions` (added, moved, changed, removed),
   `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),
   `warnings` (a chosen setting that did not fit, a missing KB rule, a race block that does
   not fit), `start_point`, `blocks` and `error` (no plan, no race).
@@ -1810,13 +1815,25 @@ rebuild is never applied from a chat agreement (`held_because: tool`). While ano
 runs, the call waits for it (`queued_behind_revision`). The built-in runner's once-a-day
 batching is a cost rule for API runs: it decides when `coach.due` of task `replan` appears,
 not whether an agent may apply.
-- Params: `reason` (required), `from_date`, `approval_id`, `due_key` (the `idempotency_key` of
+
+`release_agreed` (default false) rebuilds the weeks that are agreed only because a plan
+revision was applied, which a settings change does not reach (the `hours_cap` flag says so).
+The athlete's own single-session edits and hand-made sessions stay. Preview it first
+(`released`). With `release_agreed`, `requested_by_athlete` and `request_ref` (his words, or
+`comment:<id>`) the primary AI coach writes at once, as for a builder setting he asked for:
+one revision with undo and his request in the notice. Without them the same call needs
+`approval_id`, or is stored as a proposal (`written: false`) that the athlete accepts under
+Waiting for you, which reads "the weeks you agreed to included". The athlete's own agent
+writes at once. A chat agreement (`athlete_confirmed`) never applies it (`held_because: tool`).
+- Params: `reason` (required), `from_date`, `release_agreed`, `requested_by_athlete`,
+  `request_ref`, `approval_id`, `due_key` (the `idempotency_key` of
   the `coach.due` of task `replan` being answered: the run is logged as "mcp agent" at no
   cost, its pending changes are taken and the built-in coach does not replan that batch
   again, also when the call became a proposal that the athlete approves later; sent again
   with the same key nothing is built twice), `athlete_confirmed`, `confirmation`,
   `idempotency_key`.
 - Returns: `written`, `revision`, `version`, `from_day`, `counts`, `warnings`, `kept`,
+  `release_agreed`, `released` (the Mondays of the agreed weeks built again),
   `season` and `findings` (the plan checks on the weeks it touched, for you to weigh). A
   repeated `due_key`: `written: false`, `replay: true`, the earlier `revision` and `run_id`.
 

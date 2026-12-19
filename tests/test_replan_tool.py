@@ -466,3 +466,198 @@ def test_the_built_in_replan_first_leaves_nothing_for_the_agent(agents) -> None:
     )
     assert late["written"] is False and late["replay"] is True
     assert _revisions(agents) == before and len(_replan_runs(agents)) == 1
+
+
+# --- release_agreed: the athlete says yes to adapting the weeks he agreed to ------------------
+
+
+def _agreed_then_fewer_hours(rt) -> None:
+    """Weeks agreed through a revision from the portal, then a lower hours setting that a
+    settings change would not reach in them."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import horizon, plan_builder
+
+    today = _today(rt)
+    _more_hours(rt)
+    plan_builder.apply(
+        rt.engine,
+        rt.settings.data_dir,
+        today,
+        reason="Changed in the portal",
+        author="portal",
+        horizon_end=horizon.window(rt.settings.data_dir, today)[1],
+    )
+    stored = prefs.load(rt.settings.data_dir)["plan_builder"]
+    prefs.save(rt.settings.data_dir, {"plan_builder": {**stored, "hours_min": 3, "hours_max": 5}})
+
+
+def _preview(rt, **kwargs) -> dict:
+    return _data(_call(rt, OWN_AGENT, FULL, "vibesynergy_plan_replan_preview", **kwargs))
+
+
+def test_a_replan_keeps_agreed_weeks_unless_released(agents) -> None:
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    kept = _preview(agents)
+    assert kept["release_agreed"] is False and kept["released"] == []
+    assert kept["counts"]["weeks"] == 0  # every week is agreed: nothing is rebuilt
+    freed = _preview(agents, release_agreed=True)
+    assert freed["release_agreed"] is True
+    assert freed["counts"]["weeks"] > 0
+    assert freed["released"], "the preview names the agreed weeks that would change"
+    assert {w["monday"] for w in freed["released"]} <= {w["monday"] for w in freed["weeks"]}
+    assert _revisions(agents) == 1 + 1  # the preview wrote nothing
+
+
+def test_the_own_agent_releases_agreed_weeks_at_once_with_undo(agents) -> None:
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    before = _revisions(agents)
+    done = _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="Adapt the agreed weeks to my hours",
+            release_agreed=True,
+        )
+    )
+    assert done["written"] is True and done["revision"] and done["released"]
+    assert _revisions(agents) == before + 1
+    plan_revision.revert(agents.engine, done["revision"], author="portal", today=_today(agents))
+    assert plan_revision.get(agents.engine, done["revision"], full=False)["status"] != "applied"
+
+
+def test_a_hand_edit_by_the_athlete_stays_when_agreed_weeks_are_released(agents) -> None:
+    from vibesynergy.query import plan_model
+
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    day = _today(agents) + timedelta(days=9)
+    made = plan_model.set_session(
+        agents.engine,
+        session_id=None,
+        day=day,
+        name="My own long walk",
+        sport="Walk",
+        description="- 60m Z2 HR",
+        reason="Added by hand",
+        author="portal",
+    )
+    _data(
+        _call(
+            agents,
+            OWN_AGENT,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="Adapt",
+            release_agreed=True,
+        )
+    )
+    from vibesynergy.store.schema import plan_session
+
+    with agents.engine.connect() as conn:
+        row = conn.execute(
+            select(plan_session.c.name, plan_session.c.status).where(
+                plan_session.c.id == made["session_id"]
+            )
+        ).first()
+    assert row is not None and row.name == "My own long walk" and row.status == "planned"
+
+
+def test_the_primary_coach_releases_at_once_only_on_the_athletes_request(agents) -> None:
+    primary = "oa-primary"
+    roles.set_role(agents.engine, primary, roles.PRIMARY)
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    before = _revisions(agents)
+    args = {"reason": "Adapt", "release_agreed": True}
+    # No request: a proposal. The request without release_agreed does not make a plain replan
+    # write either.
+    held = _data(_call(agents, primary, FULL, "vibesynergy_plan_replan_apply", **args))
+    assert held["written"] is False and held["proposal"]["summary"]["release_agreed"] is True
+    plain = _data(
+        _call(
+            agents,
+            primary,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="Adapt",
+            requested_by_athlete=True,
+            request_ref="please rebuild",
+        )
+    )
+    assert plain["written"] is False
+    # request_ref is needed with requested_by_athlete.
+    assert _call(
+        agents, primary, FULL, "vibesynergy_plan_replan_apply", requested_by_athlete=True, **args
+    ).is_error
+    # A chat agreement never applies it.
+    from vibesynergy.query import chat_approval
+
+    chat_approval.set_enabled(agents.engine, primary, True)
+    chat = _data(
+        _call(
+            agents,
+            primary,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            athlete_confirmed=True,
+            confirmation="ja, doe maar",
+            idempotency_key="k3",
+            **args,
+        )
+    )
+    assert chat["written"] is False and chat["held_because"] == ["tool"]
+    assert _revisions(agents) == before
+    done = _data(
+        _call(
+            agents,
+            primary,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            requested_by_athlete=True,
+            request_ref="Pas die weken aan mijn uren aan",
+            **args,
+        )
+    )
+    assert done["written"] is True and done["revision"]
+    revision = plan_revision.get(agents.engine, done["revision"], full=False)
+    assert revision["cause"]["request"] == "Pas die weken aan mijn uren aan"
+    assert _revisions(agents) == before + 1
+
+
+def test_an_advisory_coach_proposes_the_release_and_the_athlete_accepts(agents) -> None:
+    from vibesynergy.query import plan_proposals
+
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    held = _data(
+        _call(
+            agents,
+            ADVISOR,
+            FULL,
+            "vibesynergy_plan_replan_apply",
+            reason="Adapt",
+            release_agreed=True,
+            requested_by_athlete=True,
+            request_ref="adapt them",
+        )
+    )
+    assert held["written"] is False
+    before = _revisions(agents)
+    plan_proposals.approve(agents, held["proposal"]["id"])
+    assert _revisions(agents) == before + 1
+
+
+def test_the_hours_cap_flag_points_to_the_release_route() -> None:
+    from datetime import date
+
+    from vibesynergy.query import plan_builder
+
+    note = plan_builder.hours_cap_note(
+        [(date(2030, 1, 7), 12.0, 6.0)], {"max": 8.0, "covers": "all"}
+    )
+    assert note is not None and note["release_agreed"] is True
+    assert "release_agreed" in note["text"]

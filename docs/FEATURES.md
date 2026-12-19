@@ -1008,7 +1008,11 @@ Details: [SOURCES.md](SOURCES.md).
   (`week.hours_cap`; `week.hours_agree` for title against targets). Weeks you agreed to
   (your own edits and approved proposals) are not rebuilt by a settings change: when your hours
   do not reach them, the revision carries one flag (`hours_cap`) naming those weeks, so you
-  keep them or have them changed.
+  keep them or have them changed. Saying yes has a route: your own agent, or the primary AI
+  coach on your request, replans with `release_agreed` (`vibesynergy_plan_replan_preview` lists
+  the agreed weeks that would change first). It builds the weeks agreed through a plan revision
+  again, as one revision with undo; your own edits to single sessions stay. Without your
+  request or approval it is a proposal you accept under Waiting for you.
 - **Week notes follow their week** (#733): a revision that changes a week's hours or sessions
   and leaves its note as it was marks that note stale (flag `week_note_stale`), and the replan
   run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with

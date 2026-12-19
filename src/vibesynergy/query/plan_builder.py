@@ -5852,19 +5852,30 @@ _AGREED = re.compile(r"approved by the athlete|goedgekeurd door de atleet", re.I
 AGREED_AUTHORS = frozenset({"portal", "user"})
 
 
-def agreements(engine: Any, plan_id: str) -> set[int]:
-    """The plan versions that carry the athlete's agreement."""
+def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
+    """The plan versions that carry the athlete's agreement. ``release`` (the athlete asked
+    to have agreed weeks rebuilt): leave out the versions a plan revision made, whoever
+    applied them. What stays agreed is the athlete's own single edits (a session set, moved
+    or skipped by hand), which are no revision."""
     from sqlalchemy import select
 
     from vibesynergy.store.schema import plan_version
 
     with engine.connect() as conn:
         rows = conn.execute(
-            select(plan_version.c.n, plan_version.c.author, plan_version.c.reason).where(
-                plan_version.c.plan_id == plan_id
-            )
+            select(
+                plan_version.c.n,
+                plan_version.c.author,
+                plan_version.c.reason,
+                plan_version.c.summary,
+            ).where(plan_version.c.plan_id == plan_id)
         ).all()
-    return {r.n for r in rows if r.author in AGREED_AUTHORS or _AGREED.search(r.reason or "")}
+    return {
+        r.n
+        for r in rows
+        if (r.author in AGREED_AUTHORS or _AGREED.search(r.reason or ""))
+        and not (release and isinstance(r.summary, dict) and "revision" in r.summary)
+    }
 
 
 def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
@@ -5933,18 +5944,23 @@ def merge(
     first: date,
     today: date,
     only: frozenset[str] | None = None,
+    release_agreed: bool = False,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes) and hand edits (a session without a template, or one
     the athlete changed). Returns the revision's weeks, targets and sessions, and what was
     kept. ``only`` (#739, ``local_slots``): the slot kinds a local settings change concerns;
-    the weeks, their targets and every other session stay exactly as they are stored."""
+    the weeks, their targets and every other session stay exactly as they are stored.
+    ``release_agreed``: the athlete asked to rebuild the agreed weeks too; the weeks and
+    sessions that are agreed only through a plan revision (``agreements``) are built again
+    and listed in ``released``; his own single edits and hand-made sessions stay."""
     from sqlalchemy import select
 
     from vibesynergy.query import sport_types, workout_method, workout_rerender
     from vibesynergy.store.schema import plan_session, plan_week
 
-    agreed = agreements(engine, plan_id)
+    all_agreed = agreements(engine, plan_id)
+    agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
     methods = workout_method.versions(engine)
     method = workout_method.load(engine)
     first = max(first, today + timedelta(days=1))
@@ -5969,6 +5985,7 @@ def merge(
             ).mappings()
         ]
     kept: list[dict[str, Any]] = []
+    released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
     for w in wanted:
@@ -5981,6 +5998,8 @@ def merge(
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
             held.append((monday, stored, float(sum(w["sports"].values()))))
             continue
+        if row is not None and row["version"] in all_agreed:
+            released.append({"week": row["n"], "monday": monday.isoformat()})
         out["weeks"].append(
             {
                 "monday": monday,
@@ -6076,7 +6095,7 @@ def merge(
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
         season["notes"].append(note)
-    return {**out, "kept": kept}
+    return {**out, "kept": kept, "released": released}
 
 
 # The weeks the athlete agreed to keep their hours (#731); a change of ``hours_max`` or of what
@@ -6142,9 +6161,12 @@ def hours_cap_note(
         "text": (
             f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
             f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
-            "maximum. Die weken blijven zoals ze zijn. Zeg het als je ze wilt aanpassen aan "
-            "je instelling, of laat ze zo."
+            "maximum. Die weken blijven zoals ze zijn. Wil je ze aanpassen aan je instelling, "
+            "zeg het: je coach kan ze dan opnieuw opbouwen (vibesynergy_plan_replan_apply met "
+            "release_agreed; jouw eigen aanpassingen aan losse sessies blijven staan). "
+            "Anders blijven ze zo."
         ),
+        "release_agreed": True,
     }
 
 
@@ -6230,6 +6252,7 @@ def apply(
     horizon_end: date | None = None,
     dry_run: bool = False,
     into_revision: int | None = None,
+    release_agreed: bool = False,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -6240,7 +6263,8 @@ def apply(
     ``dry_run``: compute the same revision and write nothing (the preview, #245).
     ``into_revision``: add the changes to that applied revision instead of a new one (a
     settings or race change the athlete asked for inside a replan run: one entry, one
-    undo)."""
+    undo). ``release_agreed``: build the weeks agreed through a plan revision again too
+    (``merge``); the athlete's own edits stay."""
     from vibesynergy.query import horizon, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
@@ -6248,7 +6272,15 @@ def apply(
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     season = _season(engine, data_dir, today)
     first = from_day or date.fromisoformat(season["start"])
-    found = merge(engine, plan_id, season, first=first, today=today, only=local_slots(cause))
+    found = merge(
+        engine,
+        plan_id,
+        season,
+        first=first,
+        today=today,
+        only=local_slots(cause),
+        release_agreed=release_agreed,
+    )
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
     if into_revision is not None and not dry_run:
@@ -6265,6 +6297,7 @@ def apply(
             notes=season["notes"],
         )
         out["kept"] = found["kept"]
+        out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
     out = plan_revision.apply(
@@ -6282,5 +6315,6 @@ def apply(
         dry_run=dry_run,
     )
     out["kept"] = found["kept"]
+    out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
     return out
