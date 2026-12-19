@@ -1768,7 +1768,8 @@ KB season method) through a plan concept with a preview. The portal gives a race
 
 #### `vibesynergy_plan_revisions`
 The plan's revisions (#229), newest first: `id`, `cause`, `reason`, `status` (`applied` or
-`reverted`), `version`, `flags` (`large_beyond_horizon`, `no_clear_cause`, `setting` with
+`reverted`), `version`, `flags` (`large_beyond_horizon` with `weeks`, `sessions` and `days` beyond the
+horizon, counted apart; `no_clear_cause`, `setting` with
 `setting`, `chosen`, `used`; `kb_rule_missing` with `rule`), `weeks` (per week before and
 after: phase, kind, hours, targets, sessions added, changed, moved and removed) and
 `comments`. Read the comments before you change the plan again. A flag `interrupted`: a
