@@ -26,6 +26,7 @@ from vibesynergy.query import (
     chart_ranges,
     coach,
     dashboard,
+    journal,
     kb_language,
     periods,
     planning,
@@ -442,27 +443,10 @@ def register(kit: PortalKit) -> None:
         Body Battery and stress per day (vibesynergy_recovery's series), the recovery markers
         your AI coach reads (resting heart rate over 60 days, the HRV normal range, HRV this
         week; #247, from Zones & thresholds) and the morning check-ins (shown in the Diary)."""
-        from sqlalchemy import select as _select
-
-        from vibesynergy.store.schema import checkin
-
         span = periods.resolve(period, start, end, today=today(), default="last_28d")
         if len(span) > 400:
             raise ValueError("choose a period of at most 400 days")
-        with engine.connect() as conn:
-            rows = conn.execute(
-                _select(checkin)
-                .where(checkin.c.date.between(span.start, span.end))
-                .order_by(checkin.c.date.desc())
-            ).mappings()
-            checkins = [
-                {
-                    k: (str(v) if k == "date" else v)
-                    for k, v in dict(r).items()
-                    if k not in ("subject_id", "updated_at")
-                }
-                for r in rows
-            ]
+        checkins = journal.checkins(engine, span, newest_first=True, with_updated_at=False)
         return envelope(
             {
                 "series": views.recovery(engine, span),

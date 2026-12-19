@@ -39,7 +39,6 @@ TITLE = "Trainingsmethode: waarden van de workoutbibliotheek"
 SEED_DOC = "docs/workout-method.md"
 SEED_AUTHOR = "seed:" + SEED_DOC
 PACKAGED_DOC = Path(__file__).resolve().parents[1] / "_docs" / "workout-method.md"
-LINT_CHECK = "workout_value"
 
 _BLOCK = re.compile(r"^```toml[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)

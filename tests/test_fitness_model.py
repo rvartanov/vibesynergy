@@ -187,3 +187,37 @@ def test_planned_load_from_the_steps() -> None:
         20.0,
         "rate",
     )
+
+
+def test_without_duplicates_equal_starts_nested_and_long_runs() -> None:
+    base = datetime(2026, 3, 1, 6, tzinfo=UTC)
+    items = [
+        {"id": "a", "family": "run", "start": base, "seconds": 3600.0, "method": "hr", "load": 1.0},
+        {
+            "id": "b",
+            "family": "run",
+            "start": base,
+            "seconds": 1800.0,
+            "method": "power",
+            "load": 2.0,
+        },
+        {
+            "id": "c",
+            "family": "run",
+            "start": base + timedelta(minutes=10),
+            "seconds": 600.0,
+            "method": "pace",
+            "load": 3.0,
+        },
+        {
+            "id": "d",
+            "family": "run",
+            "start": base + timedelta(days=400),
+            "seconds": 3600.0,
+            "method": "hr",
+            "load": 4.0,
+        },
+    ]
+    assert [x["id"] for x in own_load.without_duplicates(items)] == [
+        x["id"] for x in _pairwise_without_duplicates(items)
+    ]

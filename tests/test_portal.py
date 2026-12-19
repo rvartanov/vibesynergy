@@ -936,7 +936,6 @@ def test_portal_period_pages_import_period_picker() -> None:
     pages = [
         "activities.js",
         "body.js",
-        "calendar.js",
         "correlations.js",
         "data.js",
         "diary.js",

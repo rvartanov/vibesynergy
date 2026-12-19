@@ -10,9 +10,6 @@ from vibesynergy.mcp.scopes import SCOPES
 # Historical authors stay valid on old rows. New app writes use ``client:<id>``.
 LOCAL_CLIENTS = frozenset({"athlete", "portal", "user", "stdio"})
 
-# The AI coach's author on rows written before per-app identities. New rows never get it.
-AI_COACH_AUTHOR = "ai_coach"
-
 _CLIENT: ContextVar[str] = ContextVar("mcp_client", default="shared")
 _AUTHOR: ContextVar[str] = ContextVar("mcp_author", default="user")
 # None means a local caller (stdio, tests): every scope. A token sets an explicit set.

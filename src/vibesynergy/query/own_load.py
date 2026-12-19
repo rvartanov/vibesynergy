@@ -215,6 +215,9 @@ def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         seconds = item["seconds"]
         b1 = b0 + seconds
         family = spans.setdefault(item["family"], [])
+        # Records come by start time, so one that ended by this start can overlap no later
+        # one: drop it, which keeps the comparison to the records still running.
+        family[:] = [span for span in family if span[1] > b0]
         twin = None
         for index, (a0, a1, other_seconds, position) in enumerate(family):
             if min(a1, b1) - max(a0, b0) > 0.5 * min(other_seconds, seconds):
