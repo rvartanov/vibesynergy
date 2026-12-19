@@ -1151,6 +1151,14 @@ Details: [SOURCES.md](SOURCES.md).
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
   `[race_sim]`. What the KB does not say is named in the plan notes.
+- **When a test may be planned** (#735): the season method's `[tests]` holds the numbers.
+  No test within `race_buffer_days` before or after a race of any priority (the test waits for a
+  later week and the plan says so); a recovery week holds at most `per_recovery_week` tests; a
+  sport whose key sessions are in % of a threshold (FTP, LTHR, threshold pace) gets a retest after
+  `retest_weeks` weeks without a test, in a load or recovery week of its test's phases and at least
+  the spacing after the last. The plan audit checks `test.spacing`, `test.near_race`,
+  `test.per_week` and `test.retest_due` (a retest the builder had no room for is named, so a
+  warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
   or goes (named), nothing moves onto the week's other days, and its long sessions keep the
@@ -1158,7 +1166,12 @@ Details: [SOURCES.md](SOURCES.md).
   least as long as the week's long session of its sport is that week's long session (its
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
   race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
-  no key or hard session. What the KB does not say is named in the plan notes.
+  no key or hard session; the rows grow with the race length, from a day for a short race to
+  a week or more for an ultra. What the KB does not say is named in the plan notes.
+- **A race's own time counts in its week** (#734): the estimated time of a B or C race
+  (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
+  hours) comes off the hours of its week, so the other sessions get the rest. A group session
+  on a race day is not counted twice. The plan audit checks it as `week.race_load`.
 - **B races steer the rhythm** (#730): the week after a B race that takes longer than the
   season method's `[races.B] recovery_week_over_minutes` is a recovery week in the 3:1
   rhythm (the rhythm counts again from it), and its long session keeps at most
