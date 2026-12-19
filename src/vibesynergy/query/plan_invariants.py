@@ -123,6 +123,13 @@ INVARIANTS: dict[str, Invariant] = dict(
              "Two tests of one sport are at least the KB's spacing apart (test_fresh_weeks)."),
         _inv("test.phases", ERROR, "season",
              "A test only falls in the phases its method's [tests.<sport>] names."),
+        _inv("test.near_race", ERROR, "week",
+             "No test within the KB's race_buffer_days before or after a race."),
+        _inv("test.per_week", ERROR, "week",
+             "A recovery week holds at most the KB's per_recovery_week tests."),
+        _inv("test.retest_due", ERROR, "season",
+             "A sport whose key sessions are in % of a threshold is retested within the KB's "
+             "retest_weeks (and retest_late_weeks)."),
         _inv("race.easy_days", ERROR, "week",
              "No long, key or brick session, test or hard session on a B or C race's easy days."),
         _inv("race.week_load", ERROR, "week",
@@ -1278,6 +1285,96 @@ def _test_spacing(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _test_near_race(ctx, case, season, plan, kb) -> list[Failure]:
+    """No test within the KB's ``[tests] race_buffer_days`` before or after a race of any
+    priority (#735)."""
+    from vibesynergy.query import plan_builder
+
+    days = plan_builder.test_rules_kb(kb)["race_buffer_days"]
+    if not days:
+        return []
+    races = [day for day, _p in _races(season, case)]
+    out = []
+    for _w, s in _sessions(season):
+        if s.get("role") != "test" or s.get("fixed"):
+            continue
+        near = [abs((_day(s) - r).days) for r in races if abs((_day(s) - r).days) <= days]
+        if near:
+            out.append(
+                _fail(
+                    "test.near_race",
+                    case,
+                    s["date"],
+                    f"{_family(s)} test {min(near)} days from a race, KB {days}",
+                )
+            )
+    return out
+
+
+def _test_per_week(ctx, case, season, plan, kb) -> list[Failure]:
+    """A recovery week holds at most the KB's ``[tests] per_recovery_week`` tests (#735)."""
+    from vibesynergy.query import plan_builder
+
+    most = plan_builder.test_rules_kb(kb)["per_recovery_week"]
+    if most is None:
+        return []
+    out = []
+    for w in season["weeks"]:
+        if w["kind"] != "recovery":
+            continue
+        tests = [s for s in w["sessions"] if s.get("role") == "test" and not s.get("fixed")]
+        if len(tests) > most:
+            out.append(_fail("test.per_week", case, w["start"], f"{len(tests)} tests, KB {most}"))
+    return out
+
+
+def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
+    """A sport whose key sessions are in % of a threshold, with its tests on, has a test at
+    least every ``[tests] retest_weeks`` weeks (plus ``retest_late_weeks``) in the load and
+    recovery weeks of its test's phases (#735); counted from the start of the season."""
+    from vibesynergy.query import plan_builder
+
+    rules = plan_builder.test_rules_kb(kb)
+    limit = rules["retest_weeks"]
+    if plan is None or not limit or not case.settings().get("tests"):
+        return []
+    late = rules["retest_late_weeks"] or 0
+    out = []
+    for sport in _sports(case):
+        test = plan.tests(sport)
+        if test is None or plan.addon_mode("tests") == "excludes":
+            continue
+        phases = {str(p) for p in test.get("phases") or []}
+        last, percent = 0, False
+        for i, w in enumerate(season["weeks"]):
+            mine = [s for s in w["sessions"] if s.get("role") == "test" and _family(s) == sport]
+            if mine:
+                last = i
+                continue
+            seen = percent  # the sport's key sessions in the weeks before this one
+            percent = percent or sport in plan_builder.percent_key_sports(w["sessions"])
+            if not seen or w["kind"] not in ("load", "recovery"):
+                continue
+            if phases and not phases & {w.get("method_phase"), w.get("phase")}:
+                continue
+            if i - last >= limit + late:
+                # The builder names a test it had no room for (hours, hard days, a race).
+                named = any(
+                    c.get("role") == "test" and c.get("sport") == sport for c in w["checks"]
+                ) or _named(season, "incomplete", "kb_rule_missing", week=w["start"])
+                out.append(
+                    _fail(
+                        "test.retest_due",
+                        case,
+                        w["start"],
+                        f"{sport}: {i - last} weeks without a test, KB {limit}",
+                        named,
+                    )
+                )
+                last = i
+    return out
+
+
 def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
     """No long, key or brick session, no test and no hard session on a B or C race's day
     or its easy days (``[races.<P>] easy_days_before`` / ``easy_days_after``, #290 F22)."""
@@ -1962,6 +2059,9 @@ SEASON_CHECKS = (
     _before_race,
     _test_long,
     _test_spacing,
+    _test_near_race,
+    _test_per_week,
+    _retest_due,
     _race_easy_days,
     _race_week_load,
     _race_long_session,

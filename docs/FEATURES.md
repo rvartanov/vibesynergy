@@ -1148,6 +1148,14 @@ Details: [SOURCES.md](SOURCES.md).
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
   `[race_sim]`. What the KB does not say is named in the plan notes.
+- **When a test may be planned** (#735): the season method's `[tests]` holds the numbers.
+  No test within `race_buffer_days` before or after a race of any priority (the test waits for a
+  later week and the plan says so); a recovery week holds at most `per_recovery_week` tests; a
+  sport whose key sessions are in % of a threshold (FTP, LTHR, threshold pace) gets a retest after
+  `retest_weeks` weeks without a test, in a load or recovery week of its test's phases and at least
+  the spacing after the last. The plan audit checks `test.spacing`, `test.near_race`,
+  `test.per_week` and `test.retest_due` (a retest the builder had no room for is named, so a
+  warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
   or goes (named), nothing moves onto the week's other days, and its long sessions keep the
