@@ -995,6 +995,17 @@ Details: [SOURCES.md](SOURCES.md).
   never shares its day with another session of its sport. After the build every week is
   checked (roles, limits, test days); what still is not there is a warning in the revision
   and the preview, and the AI coach's fine-tuning fills it instead of deferring it.
+- **The hours maximum** (#731): the plan setting "The hours cover" (`hours_covers`) says what
+  `hours_min` and `hours_max` and the week's hours target count: `all` training (the default:
+  everything except core and mobility) or `endurance` only (swim, ride and run; strength,
+  core, mobility and group classes come on top and show in `non_counting_min` of the week's
+  hours fields, next to `covers`). The builder sizes the endurance sessions to the hours and
+  the plan audit checks the title, the per-sport targets and the summed sessions against the
+  maximum in that same definition. A week above the maximum is flagged or it fails the audit
+  (`week.hours_cap`; `week.hours_agree` for title against targets). Weeks you agreed to
+  (your own edits and approved proposals) are not rebuilt by a settings change: when your hours
+  do not reach them, the revision carries one flag (`hours_cap`) naming those weeks, so you
+  keep them or have them changed.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long

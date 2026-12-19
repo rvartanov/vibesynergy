@@ -228,6 +228,8 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
         else "friel",
         "hours_min": min(loading) if loading else 6.0,
         "hours_max": max(loading) if loading else 10.0,
+        # What the hours cover: all training, or the endurance sports only.
+        "hours_covers": plan_week_hours.COVERS_ALL,
         "rhythm": "3:1",
         "strength": True,
         "tests": True,
@@ -339,6 +341,12 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if not 1 <= hours <= 40:
                 raise ValueError(f"plan_builder.{key}: 1 to 40 hours")
             out[key] = hours
+        elif key == "hours_covers":
+            if item not in plan_week_hours.COVERS:
+                raise ValueError(
+                    f"plan_builder.hours_covers: one of {', '.join(plan_week_hours.COVERS)}"
+                )
+            out[key] = item
         elif key == "rhythm":
             if item not in RHYTHMS:
                 raise ValueError(f"plan_builder.rhythm: one of {', '.join(RHYTHMS)}")
@@ -1970,6 +1978,15 @@ def _sessions(
         wanted = grow(spec[1], "brick")
         return {"minutes": wanted} if wanted else {}
 
+    covers = plan_week_hours.covers_of(current)
+
+    def spent(rows: list[dict[str, Any]]) -> float:
+        """The minutes of these sessions that use up the week's hours: with the hours for the
+        endurance sports only, strength and the like are extra and use up none."""
+        if covers == plan_week_hours.COVERS_ALL:
+            return sum(r["minutes"] for r in rows)
+        return sum(r["minutes"] for r in rows if plan_week_hours.counts(r, (), covers))
+
     fixed_rows = [(spec, rendered(spec, sized_own(spec))) for spec in specs if spec[3] is None]
     shared_specs = [spec for spec in specs if spec[3] is not None]
     bounds = [limit(spec[1], spec[4]) if limit else None for spec in shared_specs]
@@ -1995,7 +2012,7 @@ def _sessions(
     )
     # Too few hours for every extra: leave out strength, then tests, last first.
     for extra in ("strength", "test"):
-        while sum(r["minutes"] for _, r in fixed_rows) + floor > budget:
+        while spent([r for _, r in fixed_rows]) + floor > budget:
             drop = [
                 i
                 for i, (spec, _) in enumerate(fixed_rows)
@@ -2007,7 +2024,7 @@ def _sessions(
                 break
             fixed_rows.pop(drop[-1])
     out = [row for _, row in fixed_rows]
-    left = max(budget - sum(s["minutes"] for s in out), 0)
+    left = max(budget - spent(out), 0)
     wanted = sum(spec[3] or 0 for spec in shared_specs)
     factor = min(1.0, left / wanted) if wanted else 1.0
     least = _grow_targets(shared_specs, floors, minutes, out, counted, grow)
@@ -5090,7 +5107,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 built["sports"][sport] = round(left, 2)
         # The target, what the sessions can hold, what counts and what does not (#679).
         built["hours_detail"] = plan_week_hours.week_hours(
-            built["hours"], built["sessions"], limit, fixed_moments(current)
+            built["hours"],
+            built["sessions"],
+            limit,
+            fixed_moments(current),
+            plan_week_hours.covers_of(current),
         )
         if plan is not None:
             # The method's own phase and week kind, and the intensity split it aims for.
@@ -5196,6 +5217,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     for b in blocks["blocks"]:
         b["text"] = race_blocks.summary_text(b)
         notes.append({"kind": "block_plan", "race": b["race"], "text": b["text"]})
+    cap_note = hours_cap_built(weeks, current)
+    if cap_note is not None:
+        notes.append(cap_note)
     if start_point is not None:
         start_point = recent_start.finish(start_point, weeks)
         if start_point.get("used"):
@@ -5203,6 +5227,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     return {
         "race_date": race.isoformat(),
         "end_date": (frame_end(frame) or race).isoformat(),
+        # The athlete's maximum and what it covers: the agreed weeks are compared with it (#731).
+        "hours_cap": {"max": high_hours(current), "covers": plan_week_hours.covers_of(current)},
         # The long session after a race simulation the plan keeps (#290 F26, ``merge``).
         "race_sim": _sim_rule(kb),
         "start": start.isoformat(),
@@ -5218,6 +5244,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "plan_method": {"id": plan.id, "version": plan.defn.version} if plan else None,
         },
     }
+
+
+def high_hours(current: dict[str, Any]) -> float:
+    """The most hours a week in these settings (the same default as the season's weeks)."""
+    return float(current.get("hours_max") or 10)
 
 
 def frame_end(frame: list[dict[str, Any]]) -> date | None:
@@ -5333,11 +5364,14 @@ def merge(
         ]
     kept: list[dict[str, Any]] = []
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
+    held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
         if row is not None and row["version"] in agreed:
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
+            stored = sum(float(v) for v in (row.get("hours") or {}).values())
+            held.append((monday, stored, float(sum(w["sports"].values()))))
             continue
         out["weeks"].append(
             {
@@ -5427,7 +5461,79 @@ def merge(
         if ident not in ids and row["date"] >= first:
             out["sessions"].append({"id": ident, "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
+    note = hours_cap_note(held, season.get("hours_cap"))
+    if note is not None:
+        season["notes"].append(note)
     return {**out, "kept": kept}
+
+
+# The weeks the athlete agreed to keep their hours (#731); a change of ``hours_max`` or of what
+# the hours cover (``hours_covers``) does not reach them, so the revision says so once.
+HOURS_TOLERANCE = 0.25
+
+
+def hours_cap_built(weeks: list[dict[str, Any]], current: dict[str, Any]) -> dict[str, Any] | None:
+    """One flag for the built weeks whose sessions hold more than the athlete's maximum: the
+    knowledge base's minimum per session, together, is above it (``week.hours_cap``)."""
+    from vibesynergy.core.user_datetime import format_user_date
+
+    high = high_hours(current)
+    over = [
+        w["start"]
+        for w in weeks
+        if not w.get("races")
+        and w["kind"] != "race"
+        and (w.get("hours_detail") or {}).get("counted_min", 0) / 60 > high + HOURS_TOLERANCE
+    ]
+    if not over:
+        return None
+    covers = plan_week_hours.covers_of(current)
+    what = "alleen duursport" if covers == plan_week_hours.COVERS_ENDURANCE else "alle training"
+    days = ", ".join(format_user_date(date.fromisoformat(d)) for d in over[:6])
+    return {
+        "kind": "hours_cap",
+        "why": "minima",
+        "weeks": over,
+        "over": over,
+        "text": (
+            f"Je maximum van {high:g} uur per week ({what}) past niet in {len(over)} weken: "
+            "de sessies zijn samen minstens zo lang als de kennisbank per sessie vraagt "
+            f"(week van {days}{' …' if len(over) > 6 else ''}). Die weken staan erboven; "
+            "verhoog je maximum of kies minder sessies als je dat niet wilt."
+        ),
+    }
+
+
+def hours_cap_note(
+    held: list[tuple[date, float, float]], cap: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """One flag for the agreed weeks the settings could not change: those above the athlete's
+    maximum and those whose hours differ from what the settings give now. None when every
+    agreed week fits, so a settings change never leaves a silent mismatch."""
+    from vibesynergy.core.user_datetime import format_user_date
+
+    high = (cap or {}).get("max")
+    over = [m for m, stored, _ in held if high is not None and stored > high + HOURS_TOLERANCE]
+    differ = [m for m, stored, now in held if abs(stored - now) > HOURS_TOLERANCE]
+    shown = sorted(set(over) | set(differ))
+    if not shown:
+        return None
+    days = ", ".join(format_user_date(m) for m in shown[:6]) + (" …" if len(shown) > 6 else "")
+    covers = (cap or {}).get("covers")
+    what = "alleen duursport" if covers == plan_week_hours.COVERS_ENDURANCE else "alle training"
+    limit = f"Je maximum van {high:g} uur per week ({what})" if high is not None else "Je uren"
+    return {
+        "kind": "hours_cap",
+        "why": "agreed",
+        "weeks": [m.isoformat() for m in shown],
+        "over": [m.isoformat() for m in over],
+        "text": (
+            f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
+            f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
+            "maximum. Die weken blijven zoals ze zijn. Zeg het als je ze wilt aanpassen aan "
+            "je instelling, of laat ze zo."
+        ),
+    }
 
 
 def _simulation_days(rows: list[dict[str, Any]]) -> set[date]:

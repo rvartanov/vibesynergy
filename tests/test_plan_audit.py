@@ -124,6 +124,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("8020", "week.hours", 31, "4b0aef6e96", "F3 week hours off the target"),
     Known(
         "8020",
+        "week.hours_cap",
+        1,
+        "8998d99d38",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
+    Known(
+        "8020",
         "week.hours_fields",
         6,
         "8dd12dcc09",
@@ -146,6 +153,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known("block", "week.complete", 2, "f931a9dc2a", "F3 pattern sessions dropped"),
     Known("block", "week.hours", 23, "fed53303ba", "F3 week hours off the target"),
+    Known(
+        "block",
+        "week.hours_cap",
+        1,
+        "69914e4b9e",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "block",
         "week.hours_fields",
@@ -175,6 +189,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
     Known("coggan", "week.complete", 2, "824bb1668f", "F3 pattern sessions dropped"),
     Known("coggan", "week.hours", 20, "107d693a22", "F3 week hours off the target"),
+    Known(
+        "coggan",
+        "week.hours_cap",
+        3,
+        "11aa2be363",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "coggan",
         "week.hours_fields",
@@ -229,6 +250,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
     Known("daniels", "week.complete", 2, "3ac9a3cfaa", "F3 pattern sessions dropped"),
     Known("daniels", "week.hours", 24, "09015d13d5", "F3 week hours off the target"),
+    Known(
+        "daniels",
+        "week.hours_cap",
+        1,
+        "ee0c2f3e36",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "daniels",
         "week.hours_fields",
@@ -294,6 +322,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("hansons", "week.hours", 13, "50431bf6ef", "F3 week hours off the target"),
     Known(
         "hansons",
+        "week.hours_cap",
+        1,
+        "38a089a220",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
+    Known(
+        "hansons",
         "week.hours_fields",
         2,
         "c8a0b58419",
@@ -326,6 +361,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("lydiard", "week.hours", 24, "730bc914ea", "F3 week hours off the target"),
     Known(
         "lydiard",
+        "week.hours_cap",
+        1,
+        "c4250da50a",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
+    Known(
+        "lydiard",
         "week.hours_fields",
         11,
         "ecf60ebf82",
@@ -350,6 +392,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known("maf", "week.hours", 25, "549025106c", "F3 week hours off the target"),
+    Known(
+        "maf",
+        "week.hours_cap",
+        1,
+        "a23ecc40a5",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "maf",
         "week.hours_fields",
@@ -382,6 +431,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
     Known("norwegian", "week.complete", 14, "c546059c73", "F3 pattern sessions dropped"),
     Known("norwegian", "week.hours", 25, "7a9d6bfd01", "F3 week hours off the target"),
+    Known(
+        "norwegian",
+        "week.hours_cap",
+        1,
+        "994520e86a",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "norwegian",
         "week.hours_fields",
@@ -417,6 +473,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known("pfitzinger", "week.complete", 2, "c49746d0e5", "F3 pattern sessions dropped"),
     Known("pfitzinger", "week.hours", 15, "a8614cfd74", "F3 week hours off the target"),
+    Known(
+        "pfitzinger",
+        "week.hours_cap",
+        1,
+        "0278f19cf3",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "pfitzinger",
         "week.hours_fields",
@@ -495,6 +558,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "week.hours", 32, "71dc52b69d", "F3 week hours off the target"),
     Known(
         "pyramidal",
+        "week.hours_cap",
+        1,
+        "c1a328fcf1",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
+    Known(
+        "pyramidal",
         "week.hours_fields",
         9,
         "0262701dbd",
@@ -527,6 +597,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("reverse", "week.hours", 19, "052af8b3b9", "F3 week hours off the target"),
     Known(
         "reverse",
+        "week.hours_cap",
+        2,
+        "ce67f5554a",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
+    Known(
+        "reverse",
         "week.hours_fields",
         6,
         "f946209715",
@@ -556,6 +633,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
     Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),
     Known("stayfit", "week.hours", 32, "1be2255881", "F3 week hours off the target"),
+    Known(
+        "stayfit",
+        "week.hours_cap",
+        2,
+        "21a201bf95",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "stayfit",
         "week.hours_fields",
