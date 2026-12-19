@@ -48,7 +48,8 @@ def test_the_builders_swim_pattern_has_a_css_set_and_a_long_swim() -> None:
     for phase in ("build", "peak"):
         names = {t for _d, t, _s in rows[phase]}
         assert {"swim_css", "swim_long"} <= names
-    assert "swim_steady" in {t for _d, t, _s in rows["base"]}
+    assert {t for _d, t, _s in rows["base"]} == {"swim_technique", "swim_long"}
+    assert "swim_steady" in {t for _d, t, _s in rows["taper"]}
     assert "swim_endurance" not in {t for rs in rows.values() for _d, t, _s in rs}
 
 
@@ -96,9 +97,8 @@ def test_a_full_triathlon_builds_a_css_set_and_continuous_swims(runtime) -> None
         if s["template"] == "swim_continuous"
     )
     assert 1500 <= longest <= 3800  # the hours of this made-up athlete set the length
-    # The base has a steady swim and a real long swim, not only technique and 300 m repeats.
-    base = {s["template"] for s in _swims(season, "base")}
-    assert {"swim_steady", "swim_long"} <= base
+    # The base has a real long swim, not only technique and endurance repeats of 300 m.
+    assert "swim_long" in {s["template"] for s in _swims(season, "base")}
     # Every swim's minutes are its steps at the zone paces (the audit's `swim.zone_pace`).
     for s in swims:
         steps = workout_model.parse_intervals(s["description"]).steps

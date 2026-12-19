@@ -526,8 +526,8 @@ def test_a_session_keeps_the_time_and_distance_of_its_steps(runtime) -> None:
 
     timed = "Warmup\n- 10m Z1 HR\n\nMain set\n3x\n- 5m Z4 HR\n- 2m Z1 HR\n\nCooldown\n- 5m Z1 HR"
     assert stored("Run", timed) == (2160, None)
-    # A swim is distances with rests in time: its time assumes 2:30 per 100 m.
-    assert stored("Swim", "Main set\n4x\n- 100mtr Z2 Pace\n- 20s rest") == (680, 400)
+    # A swim is distances with rests in time: each distance at the pace of its zone (#738).
+    assert stored("Swim", "Main set\n4x\n- 100mtr Z2 Pace\n- 20s rest") == (664, 400)
     # Part time, part distance elsewhere: neither total is the whole session, so neither
     # is kept.
     assert stored("Ride", "Warmup\n- 10m Z1 HR\n\nMain set\n- 5km Z2 HR") == (None, None)

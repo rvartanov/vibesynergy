@@ -124,7 +124,7 @@ def test_the_calendar_is_the_own_plan_without_any_intervals_event(runtime) -> No
     assert (swim["sport"], swim["extra"]["distance_m"], swim["extra"]["duration_s"]) == (
         "swimming",
         400,
-        600,
+        584,
     )
     # Planned against done works on the model's sessions.
     assert (ride["status"], ride["done_by"][0]["id"]) == ("done", "garmin:ride-mon")
@@ -186,7 +186,7 @@ def test_a_skipped_session_is_not_planned(runtime) -> None:
     # Its Garmin copy has no session to fold into any more, so it is not shown either.
     assert "workout:tag" not in json.dumps(out, default=str)
     # 60' ride and the swim's 10': the skipped run's 40' are gone.
-    assert plan.planned_moving_s(runtime.engine, Window(MONDAY, WEDNESDAY)) == 4200
+    assert plan.planned_moving_s(runtime.engine, Window(MONDAY, WEDNESDAY)) == 4184
 
 
 def test_a_session_with_a_copy_carries_the_intervals_event_id(runtime) -> None:

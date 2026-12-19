@@ -138,9 +138,9 @@ def _without_strength_days(season: dict[str, Any]) -> list[Any]:
 
 # The builder's own swim pattern (#738) in role names, as Friel's article can say it.
 SWIM_LEGACY = {
-    "base": 'base = [[0, "easy", 0.3], [2, "steady", 0.35], [4, "long", 0.35]]',
-    "build": 'build = [[0, "easy", 0.25], [2, "key1", 0.3], [4, "long", 0.45]]',
-    "peak": 'peak = [[0, "easy", 0.25], [2, "key1", 0.3], [4, "long", 0.45]]',
+    "base": 'base = [[0, "easy", 0.35], [2, "long", 0.65]]',
+    "build": 'build = [[0, "easy", 0.25], [1, "long", 0.45], [2, "key1", 0.3]]',
+    "peak": 'peak = [[0, "easy", 0.25], [1, "long", 0.45], [2, "key1", 0.3]]',
     "taper": 'taper = [[0, "easy", 0.4], [2, "steady", 0.6]]',
 }
 

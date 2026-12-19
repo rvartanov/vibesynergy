@@ -1820,9 +1820,9 @@ PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
         "race": [(1, "ride_endurance", None)],
     },
     "swim": {
-        "base": [(0, "swim_technique", 0.3), (2, "swim_steady", 0.35), (4, "swim_long", 0.35)],
-        "build": [(0, "swim_technique", 0.25), (2, "swim_css", 0.3), (4, "swim_long", 0.45)],
-        "peak": [(0, "swim_technique", 0.25), (2, "swim_css", 0.3), (4, "swim_long", 0.45)],
+        "base": [(0, "swim_technique", 0.35), (2, "swim_long", 0.65)],
+        "build": [(0, "swim_technique", 0.25), (1, "swim_long", 0.45), (2, "swim_css", 0.3)],
+        "peak": [(0, "swim_technique", 0.25), (1, "swim_long", 0.45), (2, "swim_css", 0.3)],
         "recovery": [(0, "swim_technique", None)],
         "taper": [(0, "swim_technique", 0.4), (2, "swim_steady", 0.6)],
         "race": [(0, "swim_technique", None)],
@@ -1831,8 +1831,8 @@ PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
 # The long swim before an open-water race is one continuous swim (#738, KB ``[open_water]``).
 OPEN_WATER_PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
     "swim": {
-        "build": [(0, "swim_technique", 0.25), (2, "swim_css", 0.3), (4, "swim_continuous", 0.45)],
-        "peak": [(0, "swim_technique", 0.25), (2, "swim_css", 0.3), (4, "swim_continuous", 0.45)],
+        "build": [(0, "swim_technique", 0.25), (1, "swim_continuous", 0.45), (2, "swim_css", 0.3)],
+        "peak": [(0, "swim_technique", 0.25), (1, "swim_continuous", 0.45), (2, "swim_css", 0.3)],
     }
 }
 OPEN_WATER_APPLIES = {"triathlon": ("middle", "full"), "swim": ("3800m", "5k")}
