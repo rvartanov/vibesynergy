@@ -15,6 +15,13 @@ first step on its own, without a pending change and without a model:
   own agent writes, the primary AI coach needs ``approval_id``, an advisory one proposes. A
   whole-season rebuild is never applied from a chat agreement.
 
+Both take ``release_agreed`` (default false). A settings change does not reach weeks the
+athlete agreed to (``plan_builder.merge``); when he says he wants them adapted, this builds
+those weeks again too: the weeks agreed through a plan revision. His own single edits and
+hand-made sessions stay. The preview lists the agreed weeks that would change (``released``).
+The primary AI coach writes it at once only with ``requested_by_athlete`` and ``request_ref``
+(his words), like a settings change; anything else is a proposal.
+
 The engine reads the builder settings, the races, the limits and the recent training; it
 changes no setting and no race. The AI agent fine-tunes the revision afterwards with the plan
 tools. The once-a-day batching of the built-in runner (``replan.due``) is a cost rule for API
@@ -63,7 +70,12 @@ def cause(reason: str, request: str | None = None) -> dict[str, Any]:
 
 
 def preview(
-    engine: Engine, data_dir: Any, today: date, *, from_day: date | None = None
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    *,
+    from_day: date | None = None,
+    release_agreed: bool = False,
 ) -> dict[str, Any]:
     """What a replan from ``from_day`` would do to the season plan: a dry run of the one
     engine, nothing written. ``error`` says why there is nothing to show (no plan, no race)."""
@@ -76,6 +88,8 @@ def preview(
         "error": None,
         "from_day": first.isoformat(),
         "horizon_end": horizon_end.isoformat(),
+        "release_agreed": release_agreed,
+        "released": [],
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
         "weeks": [],
@@ -97,6 +111,7 @@ def preview(
             from_day=first,
             horizon_end=horizon_end,
             dry_run=True,
+            release_agreed=release_agreed,
         )
     except ValueError as exc:  # no race chosen: nothing to build
         out["error"] = str(exc)
@@ -106,7 +121,15 @@ def preview(
     out["blocks"] = season.get("blocks") or []
     plan_changes._summarise(out, done)  # pyright: ignore[reportPrivateUsage]
     out["warnings"] = plan_changes._warnings(done["flags"])  # pyright: ignore[reportPrivateUsage]
+    out["released"] = _released(done.get("released"), out["weeks"])
     return out
+
+
+def _released(released: list[dict[str, Any]] | None, weeks: list[dict[str, Any]]) -> list[Any]:
+    """The agreed weeks a release would change: the lines of ``weeks`` of those weeks (an
+    agreed week the build leaves as it is, is not listed)."""
+    mondays = {r["monday"] for r in released or []}
+    return [w for w in weeks if w["monday"] in mondays]
 
 
 def apply(
@@ -118,6 +141,7 @@ def apply(
     author: str,
     from_day: date | None = None,
     request: str | None = None,
+    release_agreed: bool = False,
 ) -> dict[str, Any]:
     """Run the engine from ``from_day`` for real: one plan revision with the reason as its
     cause, its notice and its undo. Raises ``ValueError`` (no plan, no race, a past day)."""
@@ -133,6 +157,7 @@ def apply(
         cause=cause(reason, request),
         from_day=first,
         horizon_end=horizon.window(data_dir, today)[1],
+        release_agreed=release_agreed,
     )
     out: dict[str, Any] = {
         "written": True,
@@ -142,6 +167,8 @@ def apply(
         "counts": done.get("counts"),
         "warnings": plan_changes._warnings(done.get("flags") or []),  # pyright: ignore[reportPrivateUsage]
         "kept": (done.get("kept") or [])[:LIST_KEPT],
+        "release_agreed": release_agreed,
+        "released": [r["monday"] for r in done.get("released") or []],
         "season": done.get("season"),
     }
     if out["revision"]:

@@ -357,6 +357,7 @@ def execute(
             author=author,
             from_day=_day(arguments["from_date"]) if arguments.get("from_date") else None,
             request=arguments.get("request"),
+            release_agreed=bool(arguments.get("release_agreed")),
         )
         if arguments.get("due_key") and rt is not None:
             # The answer to a coach.due of the task replan: logged as the MCP agent's run
@@ -542,7 +543,12 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         first = plan_replan.first_day(
             utc_now().date(), _day(arguments["from_date"]) if arguments.get("from_date") else None
         )
-        return {"action": "replan", "date": first.isoformat(), "text": ""}
+        return {
+            "action": "replan",
+            "date": first.isoformat(),
+            "text": "",
+            **({"release_agreed": True} if arguments.get("release_agreed") else {}),
+        }
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments
@@ -761,6 +767,15 @@ def gate(
     if role == roles.PRIMARY and tool in limits.TOOLS:
         return None  # a limit (#332): the primary AI coach writes it, named in its history
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
+        return None
+    if (
+        role == roles.PRIMARY
+        and requested
+        and tool == REPLAN_TOOL
+        and arguments.get("release_agreed")
+    ):
+        # The athlete asked to have his agreed weeks adapted (#731): his request is his yes,
+        # as for a setting. A replan without that stays a proposal.
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
         check_approval(engine, approval_id or "", author=author)

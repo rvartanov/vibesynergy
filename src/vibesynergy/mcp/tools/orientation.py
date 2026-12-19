@@ -1086,7 +1086,9 @@ def register(kit: ToolKit) -> None:
         )
 
     @tool(READ, "read")
-    def vibesynergy_plan_replan_preview(from_date: str | None = None) -> dict[str, Any]:
+    def vibesynergy_plan_replan_preview(
+        from_date: str | None = None, release_agreed: bool = False
+    ) -> dict[str, Any]:
         """What the plan builder's replan would do, before anyone runs it (#643): the same
         deterministic step the built-in AI coach's replan task starts with, as a dry run
         from a day on (default next Monday; not in the past). Nothing is written. The
@@ -1095,8 +1097,11 @@ def register(kit: ToolKit) -> None:
         per week phase, kind and hours before and after, the sessions added, moved,
         changed or taken out, the counts, the warnings (a chosen setting that did not fit,
         a missing KB rule, a race block that does not fit), start_point and horizon_end;
-        error says why there is nothing to show (no plan, no race). Run it for real with
-        vibesynergy_plan_replan_apply."""
+        error says why there is nothing to show (no plan, no race). release_agreed (default
+        false): also rebuild the weeks that are agreed only because a plan revision was applied
+        (a settings change does not reach them, the revision's hours_cap flag says so); the
+        athlete's own single-session edits stay. released lists the agreed weeks that would
+        change. Run it for real with vibesynergy_plan_replan_apply."""
         from vibesynergy.query import plan_replan
 
         try:
@@ -1106,6 +1111,7 @@ def register(kit: ToolKit) -> None:
                     rt.settings.data_dir,
                     today(),
                     from_day=_date(from_date) if from_date else None,
+                    release_agreed=release_agreed,
                 )
             )
         except ValueError as exc:
@@ -1117,6 +1123,9 @@ def register(kit: ToolKit) -> None:
         from_date: str | None = None,
         approval_id: str | None = None,
         due_key: str | None = None,
+        release_agreed: bool = False,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
         athlete_confirmed: bool = False,
         confirmation: str | None = None,
         idempotency_key: str | None = None,
@@ -1130,7 +1139,14 @@ def register(kit: ToolKit) -> None:
         result carries its findings). A plan tool: the athlete's own agent writes at once, the
         primary AI coach needs approval_id, an advisory one (or no approval) is stored as a
         proposal (written false). A whole-season rebuild is never applied from a chat: with
-        athlete_confirmed it is still a proposal (held_because tool). due_key: the
+        athlete_confirmed it is still a proposal (held_because tool). release_agreed (default
+        false): also rebuild the weeks that are agreed only because a plan revision was applied
+        (the answer to the hours_cap flag "say so if you want them adapted"); his own
+        single-session edits stay; preview it first (released lists the agreed weeks that
+        change). With release_agreed, requested_by_athlete and request_ref (his words, or
+        comment:<id>) the primary AI coach writes it at once as one revision with undo, like
+        a settings change he asked for; without them it needs approval_id or is a proposal.
+        due_key: the
         idempotency_key of a coach.due of task replan (vibesynergy_events) that you are
         answering: the run is logged (owner mcp agent), the pending changes are taken and the
         built-in AI coach does not replan that batch again; sent again with the same due_key
@@ -1138,9 +1154,19 @@ def register(kit: ToolKit) -> None:
         runs the call waits for it (queued_behind_revision). A reason is required."""
         if not (reason or "").strip():
             raise ToolError("a reason is required")
+        from vibesynergy.query import plan_changes
+
+        try:
+            request = plan_changes.request_text(engine, requested_by_athlete, request_ref)
+        except plan_changes.ChangeError as exc:
+            raise ToolError(str(exc)) from exc
         arguments: dict[str, Any] = {}
         if from_date:
             arguments["from_date"] = _date(from_date).isoformat()
+        if release_agreed:
+            arguments["release_agreed"] = True
+        if request:
+            arguments["request"] = request
         if (due_key or "").strip():
             from vibesynergy.coach_runner import trigger_inbox
 
@@ -1166,6 +1192,7 @@ def register(kit: ToolKit) -> None:
             arguments,
             reason,
             approval_id,
+            requested=request is not None,
             chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
