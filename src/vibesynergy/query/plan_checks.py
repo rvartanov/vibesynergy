@@ -85,6 +85,8 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "race.week_load": (),
     "race.long_session": (),
     "race.recovery": (),
+    "rhythm.after_b_race": (),
+    "week.b_race_shape": (),
     "day.endurance_once": (),
     "intensity.split": ("method", "method_phase"),
     "days.rest": ("settings",),
@@ -124,6 +126,8 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "race.week_load",
         "race.long_session",
         "race.recovery",
+        "rhythm.after_b_race",
+        "week.b_race_shape",
         "day.endurance_once",
         "prefs.honoured",
         "prefs.key_day",
@@ -137,6 +141,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "hard.before_race",
         "race.easy_days",
         "race.recovery",
+        "week.b_race_shape",
         "day.endurance_once",
         "intensity.split",
         "workout.structure",
@@ -954,6 +959,30 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "base gives after a B or C race.",
         )
     ],
+    "rhythm.after_b_race": [
+        (
+            r"^a (?P<kind>\w+) week after a (?P<m>\d+)-min B race$",
+            "In {week} a {kind} week follows a B race of about {m} min; the knowledge base "
+            "makes the week after a long B race a recovery week.",
+        ),
+        (
+            r"^(?P<name>.+) is (?P<m>\d+) min after a B race, at most (?P<cap>\d+)$",
+            "{session} on {day} is {m} min, in the recovery week after a long B race; the "
+            "knowledge base caps it at {cap} min.",
+        ),
+    ],
+    "week.b_race_shape": [
+        (
+            r"^(?P<name>.+) \(strength\) (?P<d>\d+) days before a B race$",
+            "{session} on {day} is hard strength training {d} days before a B race; the "
+            "knowledge base keeps those days free of it.",
+        ),
+        (
+            r"^(?P<n>\d+) sharpening (?P<sport>\w+) sessions in a B race week$",
+            "In {week} the B race week holds {n} sharpening sessions of one sport "
+            "({sport_label}); the knowledge base allows fewer.",
+        ),
+    ],
     "day.endurance_once": [
         (
             r"^(?P<n>\d+) (?P<sport>\w+) sessions$",
@@ -1132,6 +1161,8 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "race.week_load": ("season", ("races", "B")),
     "race.long_session": ("season", ("race_length",)),
     "race.recovery": ("season", ("races",)),
+    "rhythm.after_b_race": ("season", ("races", "B")),
+    "week.b_race_shape": ("season", ("races", "B")),
     "intensity.split": ("method", ("intensity",)),
     "days.rest": ("setting", ("training_days",)),
     "fixed.optional_empty": ("setting", ("fixed",)),
@@ -1300,6 +1331,8 @@ DAY_LEVEL = frozenset(
         "race.easy_days",
         "race.long_session",
         "race.recovery",
+        "rhythm.after_b_race",
+        "week.b_race_shape",
         "day.endurance_once",
         "days.rest",
         "race.day_free",
@@ -1429,6 +1462,8 @@ RACE_CHECKS = (
     "race.long_session",
     "race.recovery",
     "race.week_load",
+    "rhythm.after_b_race",
+    "week.b_race_shape",
 )
 
 

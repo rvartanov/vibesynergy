@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -2859,7 +2860,112 @@ def _segments(
             weeks.append(week)
         seg_start = _monday(day) + timedelta(days=7)
         previous = priority
+    notes += _after_b_race(weeks, upcoming, kb, values, plan, rhythm)
     return weeks, notes, values
+
+
+def _restart_rhythm(
+    weeks: list[dict[str, Any]],
+    first: int,
+    hours: float,
+    values: dict[str, Any],
+    plan: Any,
+    rhythm: str,
+) -> None:
+    """The rhythm counts from the recovery week before ``weeks[first]`` (#730, #679 P03): the
+    load and recovery weeks after it, in the phases the method's rhythm covers, are laid
+    again with a recovery week after each ``cycle - 1`` load weeks, a load week at the hours
+    of the last load week and a recovery week at ``recovery_share`` of them. A method with
+    week kinds of its own per cycle (``block``) keeps its weeks. Without a method (the
+    builder's own rhythm) only a recovery week right after it goes back to a load week."""
+    from vibesynergy.query import plan_methods
+
+    cycle = plan_methods.CYCLE.get(rhythm)
+    if plan is None or not cycle or rhythm == "block":
+        nxt = weeks[first] if first < len(weeks) else None
+        if nxt is not None and nxt["kind"] == "recovery" and nxt["phase"] != "recovery":
+            nxt["kind"] = "load"
+            nxt["hours"] = nxt["line_hours"] = hours
+        return
+    within = set(plan.rhythm.get("recovery_in") or [])
+    position = 0
+    for w in weeks[first:]:
+        if w["kind"] not in ("load", "recovery") or w.get("method_phase") not in within:
+            break
+        if w.get("week_kind") or w["phase"] == "recovery":
+            break
+        if position >= cycle - 1:
+            w["kind"] = "recovery"
+            w["hours"] = w["line_hours"] = _round_quarter(hours * values["recovery_share"])
+            position = 0
+        else:
+            w["kind"] = "load"
+            w["hours"] = w["line_hours"] = hours
+            position += 1
+
+
+def _after_b_race(
+    weeks: list[dict[str, Any]],
+    upcoming: list[dict[str, Any]],
+    kb: dict[str, Any],
+    values: dict[str, Any],
+    plan: Any,
+    rhythm: str,
+) -> list[dict[str, Any]]:
+    """The week after a long B race is a recovery week in the rhythm (#730). The season
+    method's ``[races.B] recovery_week_over_minutes``: a B race that takes longer (``race_minutes``)
+    turns the load week after its week into a recovery week, at ``[builder] recovery_share``
+    of the load week before it; a week that is a recovery, taper or race week already stays
+    (a recovery week is marked, for the cap on its long session).
+    The rhythm restarts there (``_restart_rhythm``). The week is marked ``after_b_race``.
+    Where the KB lacks the rule, or a race's length, the week stays and the rule is named."""
+    from vibesynergy.query import season_method
+
+    races = [r for r in upcoming if r.get("priority") == "B"]
+    if not races:
+        return []
+    over = season_method.number(kb, "races", "B", "recovery_week_over_minutes")
+    if over is None:
+        return [race_rule_note("races.B.recovery_week_over_minutes")]
+    turned: list[str] = []
+    unknown = False
+    for r in races:
+        minutes = race_minutes(r, kb)
+        if minutes is None:
+            unknown = True
+            continue
+        monday = _monday(r["date"])
+        i = next((k for k, w in enumerate(weeks) if w["monday"] == monday), None)
+        if minutes <= over or i is None or i + 1 >= len(weeks):
+            continue
+        week = weeks[i + 1]
+        if week["kind"] == "recovery":
+            week["after_b_race"] = True  # a recovery week already: only its long session is capped
+            continue
+        line = next((w["hours"] for w in reversed(weeks[: i + 1]) if w["kind"] == "load"), None)
+        if week["kind"] != "load" or line is None:
+            continue
+        week["kind"] = "recovery"
+        week["hours"] = week["line_hours"] = _round_quarter(line * values["recovery_share"])
+        week["after_b_race"] = True
+        if plan is not None:
+            week["week_kind"] = None
+        turned.append(week["monday"].isoformat())
+        _restart_rhythm(weeks, i + 2, line, values, plan, rhythm)
+    notes: list[dict[str, Any]] = []
+    if unknown:
+        notes.append({"kind": "kb_rule_missing", "rule": "race_length.minutes_per_km"})
+    if turned:
+        days = ", ".join(format_user_date(date.fromisoformat(d)) for d in turned)
+        notes.append(
+            {
+                "kind": "b_race_rhythm",
+                "weeks": turned,
+                "text": f"De week na een lange B-wedstrijd is een herstelweek (kennisbank): "
+                f"{days}.",
+            }
+        )
+    return notes
 
 
 def _easy_window(kb: dict[str, Any], priority: str) -> tuple[int, int]:
@@ -3600,7 +3706,6 @@ def _check_week(
     """What the week misses of a complete week (#268): a role its specs have (key, long,
     brick, test, strength) that is not there as itself (eased on purpose around a race
     counts), a session outside the KB's limits, a test day with another session of its sport."""
-    from collections import Counter
 
     wanted = Counter(
         (spec[1].split(":")[0], spec[4] if len(spec) > 4 else None)
@@ -3718,6 +3823,17 @@ RACE_RULE_TEXT = {
     "minutes_per_km": "De kennisbank heeft geen tempo per sport om de duur van een wedstrijd "
     "zonder doeltijd te schatten ([race_length] minutes_per_km): zo'n wedstrijd telt niet als "
     "lange sessie en krijgt het kortste herstel.",
+    "recovery_week_over_minutes": "De kennisbank zegt niet vanaf welke duur een {p}-wedstrijd "
+    "een herstelweek na zich krijgt ([races.{p}] recovery_week_over_minutes): de week erna "
+    "blijft een gewone week.",
+    "recovery_week_long_share": "De kennisbank zegt niet hoeveel van de lange sessie blijft in "
+    "de herstelweek na een {p}-wedstrijd ([races.{p}] recovery_week_long_share): die lange "
+    "sessie blijft zoals ze is.",
+    "sharpen_per_sport": "De kennisbank zegt niet hoeveel scherpe sessies per sport in de week "
+    "van een {p}-wedstrijd passen ([races.{p}] sharpen_per_sport): die week houdt ze zoals "
+    "ze zijn.",
+    "heavy_strength_days": "De kennisbank zegt niet hoeveel dagen voor een {p}-wedstrijd geen "
+    "zware kracht komt ([races.{p}] heavy_strength_days): de krachttraining blijft zoals ze is.",
 }
 
 
@@ -4505,6 +4621,99 @@ def _race_week_longs(
     return out, problems
 
 
+def _b_race_week(
+    sessions: list[dict[str, Any]],
+    races: list[dict[str, Any]],
+    kb: dict[str, Any],
+    method: Any,
+    lacking: set[str],
+) -> list[dict[str, Any]]:
+    """The week of a B race is a race week (#730): per sport at most the season method's
+    ``[races.B] sharpen_per_sport`` sharpening sessions (key sessions, hard sessions and tests;
+    the earliest stay, the others become their easier template or go), and no hard strength
+    session in the ``[races.B] heavy_strength_days`` before the race (its easier template, or
+    gone). Without a rule the sessions stay and the rule is named."""
+    from vibesynergy.query import season_method
+
+    b = [r["date"] for r in races if r["priority"] == "B"]
+    if not b:
+        return sessions
+    race_day = min(b)
+    sharpen = season_method.number(kb, "races", "B", "sharpen_per_sport")
+    stop = season_method.number(kb, "races", "B", "heavy_strength_days")
+    if sharpen is None:
+        lacking.add("races.B.sharpen_per_sport")
+    if stop is None:
+        lacking.add("races.B.heavy_strength_days")
+    out: list[dict[str, Any]] = []
+    seen: Counter[str] = Counter()
+    for s in sorted(sessions, key=lambda x: x["date"]):
+        day = date.fromisoformat(s["date"])
+        family = _family(s) or s["sport"]
+        if s.get("fixed") or s.get("was"):
+            out.append(s)
+            continue
+        if s["sport"] == "strength":
+            heavy = stop is not None and s.get("load") == "hard"
+            if not heavy or not 0 <= (race_day - day).days <= stop:
+                out.append(s)
+                continue
+        elif (
+            sharpen is None
+            or s["sport"] in _NOT_HARD
+            or s.get("eased_for")
+            or not (s.get("role") in (*KEY_ROLES, "test") or s.get("load") == "hard")
+        ):
+            out.append(s)
+            continue
+        elif seen[family] < sharpen:
+            seen[family] += 1
+            out.append(s)
+            continue
+        eased = None if s.get("role") == "test" else _ease(s, method)
+        if eased is not None:
+            out.append({**eased, "eased_for": "race"} if eased is not s else s)
+    return out
+
+
+def _after_b_longs(
+    sessions: list[dict[str, Any]],
+    before: list[dict[str, Any]],
+    kb: dict[str, Any],
+    method: Any,
+    lacking: set[str],
+) -> list[dict[str, Any]]:
+    """A long session in the recovery week after a long B race keeps at most the season
+    method's ``[races.B] recovery_week_long_share`` of the longest long session of its sport
+    in the weeks before (#730). Without the rule it stays and the rule is named."""
+    from vibesynergy.query import season_method
+
+    share = season_method.number(kb, "races", "B", "recovery_week_long_share")
+    if share is None:
+        lacking.add("races.B.recovery_week_long_share")
+        return sessions
+    longest: dict[str, int] = {}
+    for w in before:
+        for s in w["sessions"]:
+            if s.get("role") == "long" and not s.get("fixed"):
+                fam = _family(s) or s["sport"]
+                longest[fam] = max(longest.get(fam, 0), s["minutes"])
+    out = []
+    for s in sessions:
+        cap = int(round(longest.get(_family(s) or s["sport"], 0) * share / 5) * 5)
+        if s.get("role") != "long" or s.get("fixed") or not cap or s["minutes"] <= cap:
+            out.append(s)
+            continue
+        if "template" not in s:
+            out.append(s)
+            continue
+        monday = _monday(date.fromisoformat(s["date"]))
+        day = (date.fromisoformat(s["date"]) - monday).days
+        done = _render(monday, day, s["sport"], s["template"], {"minutes": cap}, method)
+        out.append({**s, **done, "role": "long", "eased_for": "race"})
+    return out
+
+
 def _problem(s: dict[str, Any], kind: str, why: str) -> dict[str, Any]:
     return {
         "kind": kind,
@@ -4964,6 +5173,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 # the build-up does not count from it.
                 s = {**s, "eased_for": "race"}
             kept.append(s)
+        # The week of a B race and the recovery week after a long one (#730).
+        kept = _b_race_week(kept, in_week, kb, method, race_lacking)
+        if w.get("after_b_race"):
+            kept = _after_b_longs(kept, weeks, kb, method, race_lacking)
         if mobility:
             # Each fixed moment the method counts as mobility stands for one session (#249).
             wanted = max(mobility["per_week"] - effect["mobility"], 0)
@@ -5034,6 +5247,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 if monday <= r["date"] <= sunday
             ],
         }
+        if w.get("after_b_race"):
+            built["after_b_race"] = True
         for sport, cut_minutes in limit_cut.items():
             # The hours of a sport a limit pauses go with its sessions (#332).
             if sport in built["sports"]:
