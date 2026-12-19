@@ -6042,6 +6042,60 @@ def local_slots(cause: dict[str, Any] | None) -> frozenset[str] | None:
     return frozenset().union(*(LOCAL_SETTINGS[k] for k in keys))
 
 
+def _restamped(
+    engine: Any,
+    protected: list[dict[str, Any]],
+    wanted: list[dict[str, Any]],
+    first: date,
+    only: frozenset[str] | None,
+) -> list[dict[str, Any]]:
+    """The kept hand-edit sessions that are the coached session of a fixed coaching moment
+    (same day and sport family, a "Training geven" name) without the fixed stamp, written
+    again with it and with their own content (#763). A real edit of the content stays."""
+    from vibesynergy.query import group_training, plan_model
+
+    if only is not None:
+        return []
+    moments = {
+        date.fromisoformat(s["date"]): s
+        for w in wanted
+        for s in w["sessions"]
+        if s.get("fixed") and s.get("kind") == "coaching" and date.fromisoformat(s["date"]) >= first
+    }
+    out: list[dict[str, Any]] = []
+    for row in protected:
+        moment = moments.get(row["date"])
+        workout = row.get("workout") or {}
+        if (
+            moment is None
+            or row["status"] != "planned"
+            or row["date"] <= first - timedelta(days=1)
+            or workout.get("template")
+            or workout.get("origin") == plan_model.CONCEPT
+            or not group_training.is_coached(row)
+            or _row_family(row["sport"], row.get("slot")) != _row_family(moment["sport"], None)
+        ):
+            continue
+        out.append(
+            {
+                "id": row["id"],
+                "date": row["date"],
+                "name": row["name"],
+                "sport": row["sport"],
+                "description": plan_model.session_text(row),
+                "slot": row.get("slot"),
+                "template": {
+                    "id": "fixed",
+                    "kind": moment.get("kind"),
+                    "moment": moment.get("moment"),
+                    "counts": moment.get("counts"),
+                },
+                "layer": workout.get("layer"),
+            }
+        )
+    return out
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -6141,6 +6195,10 @@ def merge(
         if r["status"] == "planned"
     }
     protected_ids = {r["id"] for r in protected}
+    # A coached session of a fixed coaching moment keeps its own content, but its length is
+    # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
+    # fixed stamp back, so it is counted at the slot length again.
+    out["sessions"].extend(_restamped(engine, protected, wanted, first, only))
     ids: set[str] = set()
     sims = _simulation_days(protected)
     rule = season.get("race_sim")

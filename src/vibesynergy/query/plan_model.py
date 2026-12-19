@@ -770,6 +770,20 @@ def session_row(
     return ident, row
 
 
+def fixed_stamp(engine: Engine, session_id: str | None) -> dict[str, Any] | None:
+    """The fixed-moment stamp of a stored session (``template.id == "fixed"``), so a write
+    that only changes its workout (a RunSynergy group training) keeps the link to its moment
+    and the session is not taken for a hand edit by the next replan (#763)."""
+    if not session_id:
+        return None
+    with engine.connect() as conn:
+        workout = conn.execute(
+            select(plan_session.c.workout).where(plan_session.c.id == session_id)
+        ).scalar()
+    stamp = (workout or {}).get("template")
+    return stamp if isinstance(stamp, dict) and stamp.get("id") == "fixed" else None
+
+
 SEASON = "season"  # ``workout.layer`` of a session the season layer wrote (#229)
 CONCEPT = "concept"  # ``workout.origin`` of a session written through a concept plan (#382)
 
