@@ -1820,14 +1820,22 @@ PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
         "race": [(1, "ride_endurance", None)],
     },
     "swim": {
-        "base": [(0, "swim_technique", None), (2, "swim_endurance", None)],
-        "build": [(0, "swim_technique", None), (2, "swim_endurance", None)],
-        "peak": [(0, "swim_technique", None), (2, "swim_endurance", None)],
+        "base": [(0, "swim_technique", 0.35), (2, "swim_long", 0.65)],
+        "build": [(0, "swim_technique", 0.25), (1, "swim_long", 0.45), (2, "swim_css", 0.3)],
+        "peak": [(0, "swim_technique", 0.25), (1, "swim_long", 0.45), (2, "swim_css", 0.3)],
         "recovery": [(0, "swim_technique", None)],
-        "taper": [(0, "swim_technique", None), (2, "swim_endurance", None)],
+        "taper": [(0, "swim_technique", 0.4), (2, "swim_steady", 0.6)],
         "race": [(0, "swim_technique", None)],
     },
 }
+# The long swim before an open-water race is one continuous swim (#738, KB ``[open_water]``).
+OPEN_WATER_PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
+    "swim": {
+        "build": [(0, "swim_technique", 0.25), (1, "swim_continuous", 0.45), (2, "swim_css", 0.3)],
+        "peak": [(0, "swim_technique", 0.25), (1, "swim_continuous", 0.45), (2, "swim_css", 0.3)],
+    }
+}
+OPEN_WATER_APPLIES = {"triathlon": ("middle", "full"), "swim": ("3800m", "5k")}
 TESTS = {"run": (1, "run_test"), "ride": (5, "ride_ftp_test"), "swim": (2, "swim_css_test")}
 TEST_TEMPLATES = frozenset(template for _, template in TESTS.values())
 
@@ -1957,6 +1965,14 @@ def _legacy_specs(
     specs: list[Spec] = []
     for sport, total in minutes.items():
         rows = list((pattern or PATTERN)[sport][key])
+        ow = (pattern or {}).get("_open_water") or {
+            "applies": OPEN_WATER_APPLIES,
+            "swim": OPEN_WATER_PATTERN["swim"],
+        }
+        if sport == "swim" and current.get("distance") in ow["applies"].get(
+            current.get("sport"), ()
+        ):
+            rows = list(ow["swim"].get(key) or rows)
         roles = [_legacy_role(t, share, rows, method) for _, t, share in rows]
         if current.get("tests") and kind == "recovery" and sport in TESTS and sport not in no_tests:
             rows.append(TESTS[sport] + (None,))
@@ -2869,8 +2885,36 @@ def _kb_values(kb: dict[str, Any]) -> dict[str, Any]:
                     merged[sport][key] = parsed
         out["pattern"] = merged
     out["strength"] = _strength_rule(kb)
-    out["pattern"] = {**out["pattern"], "_strength": out["strength"]}  # the legacy week's rule
+    out["pattern"] = {
+        **out["pattern"],
+        "_strength": out["strength"],  # the legacy week's rule
+        "_open_water": _open_water_rule(kb),
+    }
     return out
+
+
+def _open_water_rule(kb: dict[str, Any]) -> dict[str, Any]:
+    """The KB's ``[open_water]`` (#738): the race distances it applies to and the swim rows
+    of the weeks before such a race; the builder's own rule without the article's."""
+    found = kb.get("open_water")
+    applies = dict(OPEN_WATER_APPLIES)
+    rows = {key: list(value) for key, value in OPEN_WATER_PATTERN["swim"].items()}
+    if isinstance(found, dict):
+        given = found.get("applies")
+        if isinstance(given, dict):
+            applies = {
+                str(sport): tuple(str(d) for d in distances)
+                for sport, distances in given.items()
+                if isinstance(distances, list)
+            }
+        swim = (found.get("pattern") or {}).get("swim")
+        if isinstance(swim, dict):
+            rows = {}
+            for key, value in swim.items():
+                parsed = _pattern_rows(value)
+                if parsed is not None:
+                    rows[key] = parsed
+    return {"applies": applies, "swim": rows}
 
 
 def _method_values(kb: dict[str, Any], plan: Any) -> dict[str, Any]:
@@ -2910,10 +2954,11 @@ def method_kb(kb: dict[str, Any], plan: Any) -> dict[str, Any]:
 
 def _pattern_rows(rows: Any) -> list[tuple[int, str, float | None]] | None:
     """``[[1, "run_easy", 0.3], [6, "run_long"]]`` from the KB: weekday, template, share."""
-    from vibesynergy.query import workout_library
+    from vibesynergy.query import workout_library, workout_method
 
     if not isinstance(rows, list):
         return None
+    known = workout_method.load(None)
     out: list[tuple[int, str, float | None]] = []
     for row in rows:
         if not isinstance(row, list) or len(row) not in (2, 3):
@@ -2922,8 +2967,8 @@ def _pattern_rows(rows: Any) -> list[tuple[int, str, float | None]] | None:
         share = row[2] if len(row) == 3 else None
         if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
             return None
-        if template not in workout_library.BY_ID:
-            return None
+        if template not in workout_library.BY_ID and not known.values(template):
+            return None  # neither a library template nor one the workout method defines
         if share is not None and (isinstance(share, bool) or not isinstance(share, (int, float))):
             return None
         out.append((day, template, float(share) if share is not None else None))

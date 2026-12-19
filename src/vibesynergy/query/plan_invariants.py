@@ -111,6 +111,11 @@ INVARIANTS: dict[str, Invariant] = dict(
              "The long session grows to what the KB limits ask for the distance, or it is named."),
         _inv("long.reaches_max", ERROR, "season",
              "Before the taper a long session reaches the KB's share (reach) of the maximum."),
+        _inv("swim.css_set", WARNING, "season",
+             "A swim plan has a CSS-pace set (repeats at CSS pace) in a build or peak load week."),
+        _inv("swim.continuous", WARNING, "season",
+             "Before an open-water race a build or peak week has one continuous swim of the "
+             "KB's open_water.continuous_m for the distance."),
         _inv("brick.grows", ERROR, "season",
              "The brick run grows with the phase as the KB's grow rule asks, or it is named."),
         _inv("sport.recent_floor", ERROR, "season",
@@ -188,6 +193,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A session with intervals has a warm-up before and a cool-down after its main set."),
         _inv("workout.adds_up", ERROR, "workout",
              "The steps add up to the planned minutes, and the name states the same length."),
+        _inv("swim.zone_pace", ERROR, "workout",
+             "A swim's planned minutes are its distances at the pace of each step's zone plus "
+             "the rests."),
         _inv("workout.reps_sane", ERROR, "workout",
              "Repeats and work:rest stay within the template's scale and its own ratio."),
         _inv("workout.targets", ERROR, "workout",
@@ -371,7 +379,7 @@ def _seconds(step: dict[str, Any], sport: str) -> float:
     from vibesynergy.query import workout_model
 
     if "distance_m" in step and sport == "swim":
-        return float(step["distance_m"]) * workout_model.SWIM_S_PER_M
+        return workout_model.swim_step_seconds(step)
     return float(step.get("duration_s") or 0)
 
 
@@ -1100,6 +1108,63 @@ def _long_reaches_max(ctx, case, season, plan, kb) -> list[Failure]:
                 )
             )
     return out
+
+
+def _swim_sessions(season: dict[str, Any], phases: tuple[str, ...]):
+    return [
+        s
+        for w in season["weeks"]
+        if w["kind"] == "load" and w["phase"] in phases
+        for s in w["sessions"]
+        if s["sport"] == "swim" and not s.get("fixed")
+    ]
+
+
+def _swim_css_set(ctx, case, season, plan, kb) -> list[Failure]:
+    """A season with swims in its build or peak load weeks has a CSS-pace set among them
+    (#738): a ``swim_css`` session, whatever the method calls its role."""
+    if "swim" not in _sports(case):
+        return []
+    swims = _swim_sessions(season, ("build", "peak"))
+    if swims and not any(s.get("template") == "swim_css" for s in swims):
+        return [_fail("swim.css_set", case, "build/peak", "no CSS-pace set in any swim week")]
+    return []
+
+
+def _longest_continuous(s: dict[str, Any]) -> float:
+    from vibesynergy.query import workout_model
+
+    best = 0.0
+    for step in workout_model.parse_intervals(s.get("description")).steps:
+        if step.get("kind") == "work" and step.get("distance_m"):
+            best = max(best, float(step["distance_m"]))
+    return best
+
+
+def _swim_continuous(ctx, case, season, plan, kb) -> list[Failure]:
+    """Before an open-water race (the KB's ``[open_water]`` ``applies``) a build or peak week
+    has one continuous swim of the KB's ``continuous_m`` for the distance (#738)."""
+    rule = kb.get("open_water") if isinstance(kb, dict) else None
+    if not isinstance(rule, dict) or "swim" not in _sports(case):
+        return []
+    applies = (rule.get("applies") or {}).get(case.sport) or []
+    wanted = (rule.get("continuous_m") or {}).get(case.distance)
+    if case.distance not in applies or not isinstance(wanted, (int, float)):
+        return []
+    swims = _swim_sessions(season, ("build", "peak"))
+    if not swims:
+        return []
+    got = max((_longest_continuous(s) for s in swims), default=0.0)
+    if got < wanted:
+        return [
+            _fail(
+                "swim.continuous",
+                case,
+                "build/peak",
+                f"longest continuous swim {got:.0f} m, KB asks {wanted:.0f} m",
+            )
+        ]
+    return []
 
 
 def _brick_grows(ctx, case, season, plan, kb) -> list[Failure]:
@@ -2264,6 +2329,8 @@ SEASON_CHECKS = (
     _limit_reaches,
     _long_reaches,
     _long_reaches_max,
+    _swim_css_set,
+    _swim_continuous,
     _brick_grows,
     _recent_floor,
     _long_grows,
@@ -2385,6 +2452,8 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
                 "workout.adds_up", case, where, f"steps {seconds / 60:.0f} min, plan {s['minutes']}"
             )
         )
+    if sport == "swim":
+        out += _swim_zone_pace(case, s, parsed.steps, where)
     stated = plan_lint.name_minutes(s.get("name"))
     if re.search(r"\d[.,]\d+\s*'", s.get("name") or ""):
         stated = None  # "8x2.5'": a part, which plan_lint.name_minutes reads as 5'
@@ -2441,6 +2510,44 @@ def _structure(
     ):
         out.append(_fail("workout.intensity", case, where, "an easy session with intervals"))
     return out
+
+
+def _swim_zone_pace(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str):
+    """A swim's minutes against its steps worked out apart from ``workout_model``: each
+    distance at the pace of its zone (the middle of the zone's edges in % of CSS speed,
+    ``thresholds.SWIM_PACE_PCT``) from the reference CSS pace, plus the timed steps."""
+    from vibesynergy.query import thresholds, workout_model
+
+    edges = [1 / p for p in thresholds.SWIM_PACE_PCT]
+
+    def pace(step: dict[str, Any]) -> float:
+        target = step.get("target") or {}
+        zone = (target["low"] + target["high"]) / 2 if target.get("type") == "pace_zone" else 2
+        z = min(max(round(zone), 1), len(edges) + 1)
+        if z == 1:
+            share = edges[0] + (edges[0] - edges[1]) / 2
+        elif z == len(edges) + 1:
+            share = edges[-1] - (edges[-2] - edges[-1]) / 2
+        else:
+            share = (edges[z - 2] + edges[z - 1]) / 2
+        return workout_model.SWIM_CSS_S_PER_100 * share
+
+    total = 0.0
+    for step, times in _leaves(steps):
+        if step.get("distance_m") and not step.get("duration_s"):
+            total += times * float(step["distance_m"]) / 100 * pace(step)
+        else:
+            total += times * float(step.get("duration_s") or 0)
+    if abs(total / 60 - s["minutes"]) > 1:
+        return [
+            _fail(
+                "swim.zone_pace",
+                case,
+                where,
+                f"zone paces give {total / 60:.0f} min, plan {s['minutes']}",
+            )
+        ]
+    return []
 
 
 def _level(step: dict[str, Any]) -> float:

@@ -129,8 +129,20 @@ def _without_strength_days(season: dict[str, Any]) -> list[Any]:
         *head, sessions = week
         kept = [s for s in sessions if s[1] != "strength"]
         strength = [s[2:] for s in sessions if s[1] == "strength"]
+        # The CSS set (a hard swim, #738) sits on another day in Friel's week than in the
+        # builder's own: compared without its day.
+        kept = [s[1:] if s[2] == "swim_css" else s for s in kept]
         out.append((*head, kept, strength))
     return out
+
+
+# The builder's own swim pattern (#738) in role names, as Friel's article can say it.
+SWIM_LEGACY = {
+    "base": 'base = [[0, "easy", 0.35], [2, "long", 0.65]]',
+    "build": 'build = [[0, "easy", 0.25], [1, "long", 0.45], [2, "key1", 0.3]]',
+    "peak": 'peak = [[0, "easy", 0.25], [1, "long", 0.45], [2, "key1", 0.3]]',
+    "taper": 'taper = [[0, "easy", 0.4], [2, "steady", 0.6]]',
+}
 
 
 def _friel_with_fixed_swims(rt) -> None:
@@ -145,8 +157,11 @@ def _friel_with_fixed_swims(rt) -> None:
             table = line.strip()
         if table in ("[variants.long_course.pattern.swim]", "[variants.long_course.pattern.ride]"):
             continue
-        if table == "[pattern.swim]":
-            line = re.sub(r'(\[\d, "[a-z0-9]+"), [0-9.]+\]', r"\1]", line)
+        if table == "[roles.swim]" and line.startswith("key1"):
+            # The builder's own swim pattern since #738 names these templates directly.
+            line = 'steady = "swim_steady"\nkey1 = "swim_css"'
+        if table == "[pattern.swim]" and "=" in line:
+            line = SWIM_LEGACY.get(line.split("=")[0].strip(), line)
         if line.startswith("race_counts"):
             continue
         out.append(line)
@@ -172,7 +187,8 @@ def _legacy_strength(rt) -> None:
             slug="season-method",
             title="Seizoensmethode",
             topic="season-method",
-            body_md="```toml\n" + block.group(0) + "\n```\n",
+            # No open-water swim here (#738): Friel's article has no continuous swim.
+            body_md="```toml\n" + block.group(0) + "\n[open_water]\napplies = {}\n```\n",
             author="athlete",
             status="active",
         )

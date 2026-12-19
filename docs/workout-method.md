@@ -1253,6 +1253,26 @@ work = { pace_zone = [2], cue = "Middel" }
 rest = { seconds = 20 }
 cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 
+# De doorlopende zwemtraining (#738): één aaneengesloten zwemstuk in duurtempo, zoals de
+# open-waterwedstrijd (geen rust). De lengte volgt de zwemminuten van de week (`scale`, in
+# honderden meters: 1,5 tot 3,8 km), binnen [limits.swim.long] van season-method, dus tot ongeveer
+# de wedstrijdafstand. Interpretatie van VS binnen Friel (lange zwemtraining tot de wedstrijdafstand).
+[swim_continuous]
+structure = "swim_continuous"
+name = { nl = "Zwemmen doorlopend {hundreds}00 m", en = "Continuous swim {hundreds}00 m" }
+purpose = { nl = "Open-waterduur: één aaneengesloten zwemstuk zonder rust.", en = "Open-water endurance: one continuous swim without rest." }
+cue = { nl = "Middel = RPE 5-6: gelijkmatig; zwem rechtuit en kijk om de 8 tot 10 slagen vooruit.", en = "Moderate = RPE 5-6: even; swim straight and sight every 8 to 10 strokes." }
+phases = ["build", "peak"]
+load = "moderate"
+params = { hundreds = 25 }
+scale = { param = "hundreds", min = 15, max = 38 }
+easier = "swim_long"
+
+[swim_continuous.steps]
+warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
+work = { pace_zone = [2], cue = "Middel" }
+cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
 [run_easy_cap]
 structure = "one_step"
 name = { nl = "Duurloop onder je hartslagplafond {minutes}'", en = "Easy run under your HR cap {minutes}'" }

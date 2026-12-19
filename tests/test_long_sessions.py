@@ -503,6 +503,8 @@ def test_a_season_without_the_new_kb_values_is_as_before(runtime) -> None:
     season = _draft(runtime)
     assert season["method"]["plan_method"] is None
     method = workout_method.load(runtime.engine)
+    # The builder's own swim pattern gives the swims their share of the hours since #738; only
+    # the test keeps its own length.
     own = {
         t: round(
             workout_library.render(t, "nl", method, **({"week": 1} if "tech" in t else {}))[
@@ -510,13 +512,15 @@ def test_a_season_without_the_new_kb_values_is_as_before(runtime) -> None:
             ]
             / 60
         )
-        for t in ("swim_technique", "swim_endurance", "swim_css_test")
+        for t in ("swim_css_test",)
     }
     for w in season["weeks"]:
         for s in w["sessions"]:
-            if s["sport"] == "swim":
+            if s["sport"] == "swim" and s["template"] in own:
                 assert s["minutes"] == own[s["template"]], (w["start"], s["template"])
         if w["kind"] == "load" and w["phase"] != "race":
             total = sum(w["sports"].values())
             assert w["sports"]["swim"] / total == pytest.approx(0.2, abs=0.01)
-    assert not [n for n in season["notes"] if "swim" in str(n.get("rule"))]
+    # Swims with a role of their own (#738) name a limit the old article lacks, as run and ride do.
+    named = {n.get("rule") for n in season["notes"] if "swim" in str(n.get("rule"))}
+    assert named <= {"limits.swim.easy", "limits.swim.key1", "limits.swim.long"}
