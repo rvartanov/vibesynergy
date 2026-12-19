@@ -87,6 +87,9 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "test.not_with_long": (),
     "test.spacing": ("method", "method_phase"),
     "test.phases": ("method", "method_phase"),
+    "test.near_race": (),
+    "test.per_week": (),
+    "test.retest_due": ("method", "method_phase"),
     "race.easy_days": (),
     "race.week_load": (),
     "week.race_load": (),
@@ -131,6 +134,9 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "test.not_with_long",
         "test.spacing",
         "test.phases",
+        "test.near_race",
+        "test.per_week",
+        "test.retest_due",
         "race.easy_days",
         "race.week_load",
         "race.long_session",
@@ -967,6 +973,26 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "knowledge base keeps {gap} weeks between two tests of a sport.",
         )
     ],
+    "test.near_race": [
+        (
+            r"^(?P<sport>\w+) test (?P<n>\d+) days from a race, KB (?P<gap>\d+)$",
+            "The test on {day} ({sport_label}) is {n} days from a race; the knowledge base keeps "
+            "{gap} days around a race free of tests.",
+        )
+    ],
+    "test.per_week": [
+        (
+            r"^(?P<n>\d+) tests, KB (?P<most>\d+)$",
+            "{week} is a recovery week with {n} tests; the knowledge base allows {most}.",
+        )
+    ],
+    "test.retest_due": [
+        (
+            r"^(?P<sport>\w+): (?P<n>\d+) weeks without a test, KB (?P<gap>\d+)$",
+            "In {week} {sport_label} has gone {n} weeks without a test, while its key sessions "
+            "are in % of a threshold; the knowledge base retests after {gap} weeks.",
+        )
+    ],
     "test.phases": [
         (
             r"^(?P<name>.+) in (?P<phase>\S+)$",
@@ -1220,6 +1246,9 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "hard.before_race": ("season", ("races",)),
     "test.spacing": ("season", ("recent", "test_fresh_weeks")),
     "test.phases": ("method", ("tests",)),
+    "test.near_race": ("season", ("tests", "race_buffer_days")),
+    "test.per_week": ("season", ("tests", "per_recovery_week")),
+    "test.retest_due": ("season", ("tests", "retest_weeks")),
     "race.easy_days": ("season", ("races",)),
     "race.week_load": ("season", ("races", "B")),
     "week.race_load": ("season", ("races", "C")),
@@ -1392,6 +1421,7 @@ DAY_LEVEL = frozenset(
         "test.not_with_long",
         "test.spacing",
         "test.phases",
+        "test.near_race",
         "race.easy_days",
         "race.long_session",
         "race.recovery",
@@ -1526,6 +1556,7 @@ RACE_CHECKS = (
     "race.long_session",
     "race.recovery",
     "race.week_load",
+    "test.near_race",
     "week.race_load",
     "rhythm.after_b_race",
     "week.b_race_shape",

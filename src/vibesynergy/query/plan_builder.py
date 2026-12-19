@@ -1903,6 +1903,10 @@ class TestRules:
     room: int | None = None
     no_strength: frozenset[int] = frozenset()
     waited: tuple[str, ...] = ()
+    # #735: the most tests of any kind the week holds (``[tests] per_recovery_week`` in a
+    # recovery week) and the sports whose retest is due (``[tests] retest_weeks``).
+    cap: int | None = None
+    retest: frozenset[str] = frozenset()
 
 
 def _sessions(
@@ -2258,14 +2262,20 @@ def _render(
 
 
 def _test_due(
-    test: dict[str, Any], week: dict[str, Any], last: int | None, index: int, gap: int = 0
+    test: dict[str, Any],
+    week: dict[str, Any],
+    last: int | None,
+    index: int,
+    gap: int = 0,
+    retest: bool = False,
 ) -> bool:
     """Whether a method's test falls in this week (``[tests.<sport>]``, #253): every
     recovery week (``recovery``, ``after_recovery``), the last load week of a phase
     (``phase_end``), or a load week once every ``every_weeks`` weeks (``fixed``); only in
     the phases the test names (``phases``: the method's own phase ids or standard phases,
     #290 F18), and at least ``gap`` weeks after the sport's last test (``test_gap``, #290
-    F21; ``last``: its week index, negative for a real test before the season)."""
+    F21; ``last``: its week index, negative for a real test before the season). ``retest``
+    (#735): the sport's retest is due, whatever ``when`` says."""
     phases = test.get("phases")
     if (
         isinstance(phases, list)
@@ -2273,6 +2283,9 @@ def _test_due(
         and not {week.get("method_phase"), week.get("phase")} & {str(p) for p in phases}
     ):
         return False
+    if retest:
+        # A retest (#735) falls in any load or recovery week of the test's phases.
+        return week["kind"] in ("load", "recovery") and (last is None or index - last >= gap)
     when = test.get("when") or "recovery"
     if when in ("recovery", "after_recovery"):
         due = week["kind"] == "recovery"
@@ -2285,6 +2298,46 @@ def _test_due(
         gap = max(gap, int(every[0]) if isinstance(every, list) and every else 4)
         due = True
     return due and (last is None or index - last >= gap)
+
+
+_PERCENT_TARGETS = ("pct_ftp", "pct_lthr", "pct_pace")
+
+
+def test_rules_kb(kb: dict[str, Any]) -> dict[str, int | None]:
+    """The season method's ``[tests]`` (#735): ``race_buffer_days`` (no test this many days
+    before or after a race), ``per_recovery_week`` (the most tests in a recovery week),
+    ``retest_weeks`` and ``retest_late_weeks`` (a sport whose key sessions are in % of its
+    threshold is retested after that many weeks; the audit allows the late ones). A rule the
+    KB lacks is None."""
+    from vibesynergy.query import season_method
+
+    out: dict[str, int | None] = {}
+    for key in ("race_buffer_days", "per_recovery_week", "retest_weeks", "retest_late_weeks"):
+        value = season_method.number(kb, "tests", key)
+        out[key] = int(value) if value is not None else None
+    return out
+
+
+def percent_key_sports(sessions: list[dict[str, Any]]) -> set[str]:
+    """The sports whose key sessions in ``sessions`` have steps in % of a threshold (FTP,
+    LTHR, threshold pace): what a retest keeps true (#735)."""
+    from vibesynergy.query import workout_model
+
+    found: set[str] = set()
+    for s in sessions:
+        sport = _family(s)
+        if sport is None or sport in found or s.get("role") not in KEY_ROLES or s.get("eased_for"):
+            continue
+        steps = workout_model.parse_intervals(s.get("description") or "").steps
+        stack = list(steps)
+        while stack:
+            step = stack.pop()
+            if step.get("kind") == "repeat":
+                stack.extend(step.get("steps") or [])
+            elif (step.get("target") or {}).get("type") in _PERCENT_TARGETS:
+                found.add(sport)
+                break
+    return found
 
 
 def test_gap(kb: dict[str, Any], test: dict[str, Any] | None) -> tuple[int, bool]:
@@ -2409,7 +2462,14 @@ def _method_specs(
             and plan.addon_mode("tests") != "excludes"
             and test is not None
             and sport not in fresh
-            and _test_due(test, week, tested.get(sport), index, gap)
+            and _test_due(
+                test,
+                week,
+                tested.get(sport),
+                index,
+                gap,
+                tests is not None and sport in tests.retest,
+            )
         ):
             if usable(test["template"]):
                 due.append((sport, test))
@@ -2417,13 +2477,20 @@ def _method_specs(
                 missing.append(f"template {test['template']}")
     # The week's hard days hold so many tests (#290 F9): the sport that waited longest first.
     room = tests.room if tests is not None else None
+    cap = tests.cap if tests is not None else None
     order = list(minutes)
     waited: list[str] = []
+    placed = 0
     for sport, test in sorted(due, key=lambda d: (tested.get(d[0], -(10**6)), order.index(d[0]))):
+        if cap is not None and placed >= cap:
+            waited.append(sport)  # one test (``per_recovery_week``) in a recovery week (#735)
+            continue
+        placed += 1
         hard = _template_load(test["template"], method) == "hard"
         if hard and room is not None:
             if room <= 0:
                 waited.append(sport)
+                placed -= 1
                 continue
             room -= 1
         day = int(test.get("day", TESTS.get(sport, (1, ""))[0]))
@@ -2455,6 +2522,13 @@ TEST_RULE_TEXT = {
     "recent.test_fresh_weeks": "De kennisbank noemt niet hoe lang een nieuwe drempel geldt "
     "(recent.test_fresh_weeks): tussen twee testen van een sport houdt het schema alleen de "
     "afstand van de methode aan.",
+    "tests.race_buffer_days": "De kennisbank zegt niet hoeveel dagen rond een wedstrijd geen "
+    "test komt (tests.race_buffer_days): een test kan vlak bij een wedstrijd staan.",
+    "tests.per_recovery_week": "De kennisbank zegt niet hoeveel testen een herstelweek mag "
+    "hebben (tests.per_recovery_week): de methode bepaalt dat alleen.",
+    "tests.retest_weeks": "De kennisbank zegt niet na hoeveel weken een sport met trainingen in "
+    "% van haar drempel opnieuw getest wordt (tests.retest_weeks): zo'n hertest wordt niet "
+    "gepland.",
     "hard_days.recovery_tests": "De methode telt een test als harde dag en staat in een "
     "herstelweek geen harde dag toe; de kennisbank zegt niet hoeveel testen een herstelweek "
     "mag hebben (hard_days.recovery_tests): in herstelweken staat daarom geen test.",
@@ -3840,6 +3914,7 @@ WHY_TEXT = {
     "hard_days": "de regel voor harde dagen",
     "race": "de rustige dagen rond een wedstrijd",
     "recovery": "het herstel na een wedstrijd",
+    "test_race": "de dagen rond een wedstrijd, waar geen test bij hoort",
     "off": "een dag dat je niet kunt",
     "event": "een evenement: een harde dag of de rustige dag erna",
     "rest": "een rustdag",
@@ -4573,6 +4648,21 @@ def _race_window(
     return out
 
 
+def _test_window(
+    sessions: list[dict[str, Any]], days: set[date]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The week without a test on ``days`` (within ``[tests] race_buffer_days`` of a race,
+    #735), and what went: the test waits for a later week."""
+    kept: list[dict[str, Any]] = []
+    gone: list[dict[str, Any]] = []
+    for s in sessions:
+        if s.get("role") == "test" and not s.get("fixed") and date.fromisoformat(s["date"]) in days:
+            gone.append(_problem(s, "dropped", "test_race"))
+        else:
+            kept.append(s)
+    return kept, gone
+
+
 _GOAL_TIME = re.compile(r"^(\d+):(\d{2})(?::(\d{2}))?$")
 
 
@@ -5061,6 +5151,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         for sport, day in recent_start.last_tests(engine).items():
             if sport in gaps:
                 tested[sport] = (day - start).days // 7
+    # The KB's test rules (#735): the days around a race without a test, the most tests of a
+    # recovery week, and the weeks after which a sport with key sessions in % of its threshold
+    # is retested; what it lacks is named.
+    test_kb = test_rules_kb(kb)
+    if plan is not None and current.get("tests") and gaps:
+        for key, value in test_kb.items():
+            if value is None and key != "retest_late_weeks":
+                test_missing.add(f"tests.{key}")
+    percent_sports: set[str] = set()
     # A sport does not start far below its recent average (#732): the KB's ``[recent]
     # sport_floor`` times the sport's recent minutes, over the first ``sport_floor_weeks``
     # load weeks; what the hours cannot give is named.
@@ -5081,6 +5180,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         recovering |= {r["date"] + timedelta(days=k) for k in range(1, (n or 0) + 1)}
     # Where a hard session moved for an event may not land either (#424).
     calm_days = recovering | event_calm
+    # No test within the KB's days of a race, before or after (#735).
+    buffer_days = test_kb["race_buffer_days"]
+    test_calm: set[date] = (
+        {d + timedelta(days=k) for d in race_days for k in range(-buffer_days, buffer_days + 1)}
+        if buffer_days
+        else set()
+    )
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -5090,6 +5196,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         week_races = {d for d in race_days if monday <= d <= sunday}
         race_iso = {d.isoformat() for d in week_races}
         room, lacks_room = test_room(plan, w, len({r["date"] for r in in_week}))
+        retest_after = test_kb["retest_weeks"]
+        retest = frozenset(
+            sport
+            for sport in gaps
+            if retest_after
+            and sport in percent_sports
+            and frame.index(w) - tested.get(sport, 0) >= retest_after
+        )
+        per_recovery = test_kb["per_recovery_week"]
         test_rules = TestRules(
             gaps,
             room,
@@ -5099,6 +5214,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 if stop is not None
                 and any(0 <= (a - (monday + timedelta(days=d))).days <= stop for a in a_races)
             ),
+            cap=per_recovery if w["kind"] == "recovery" else None,
+            retest=retest,
         )
         for r in in_week:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
@@ -5167,7 +5284,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         avoid = frozenset(
             i
             for i in range(7)
-            if monday + timedelta(days=i) in blocked | calm_days
+            if monday + timedelta(days=i) in blocked | calm_days | test_calm
             or monday + timedelta(days=i + 1) in race_days
         )
         # The week of a B race loses volume (#290 F30): what cannot be on its day because of
@@ -5285,6 +5402,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             calm_days & week_days,
         )
         problems = race_problems + problems
+        # No test within the KB's days of a race (#735): it waits for a later week.
+        sessions, waiting = _test_window(sessions, test_calm & week_days)
+        problems += waiting
         # One endurance session of a sport a day (#290 F23).
         sessions, merged = _one_endurance(monday, sessions, limit, method)
         problems += merged
@@ -5352,6 +5472,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         for s in kept:
             if s.get("role") == "test":
                 tested[_family(s) or s["sport"]] = frame.index(w)
+        percent_sports |= percent_key_sports(kept)
         # Is the week complete (#268)? What relocation could not fix is named.
         checks = _check_week(kept, week_specs, limit)
         named = {(p["sport"], p.get("role")) for p in problems}

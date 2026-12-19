@@ -123,6 +123,12 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   Zwemmen (#285): de grenzen zijn minuten bij het rekentempo van het schema (2:30 per
   100 m): 3800 m is ongeveer 95 minuten. Een zwemtraining met een deel in het weekpatroon
   krijgt haar lengte uit de zwemminuten, via de `scale` van haar sjabloon (`workout-method`).
+- `[tests]` (#735): wanneer een test mag. `race_buffer_days` (geen test binnen zoveel dagen
+  voor of na een wedstrijd; de test wacht op een latere week), `per_recovery_week` (hooguit
+  zoveel testen in een herstelweek, de sport die het langst wachtte eerst), `retest_weeks` (een
+  sport waarvan de sleutelsessies in % van haar drempel staan, krijgt na zoveel weken zonder test
+  een hertest, in een laad- of herstelweek van de fasen van haar test) en `retest_late_weeks`
+  (zoveel weken uitstel accepteert de controle `test.retest_due`).
 - `[race_sim]` (#290): wat volgt op een wedstrijdsimulatie, een multisporttraining die de
   atleet of de AI-coach inplant. De lange trainingen tot `within_days` dagen erna houden
   `long_share` van hun minuten. Zonder deze regel blijven ze zoals ze zijn en noemt het
@@ -285,6 +291,16 @@ test_fresh_weeks = 6
 # van VS, te controleren.
 sport_floor = 0.8
 sport_floor_weeks = 4
+
+[tests]
+# #735. Interpretatie van VS, te controleren:
+# geen test binnen 7 dagen voor of na een wedstrijd; een herstelweek heeft hooguit 1 test;
+# een sport waarvan de sleutelsessies in % van haar drempel staan, wordt na 12 weken opnieuw
+# getest (de controle geeft 2 weken uitstel voor wedstrijden en weken zonder ruimte).
+race_buffer_days = 7
+per_recovery_week = 1
+retest_weeks = 12
+retest_late_weeks = 2
 
 [blocks]
 max_borrow_share = 0.3
