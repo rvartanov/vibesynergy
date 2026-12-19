@@ -80,6 +80,10 @@ INTERRUPTED_TEXT = (
     "Onderbroken: een nieuwere wijziging ging voor, dus de AI-coach heeft deze herziening "
     "niet (helemaal) afgestemd. De volgende herziening gaat verder vanaf deze stand."
 )
+INTERRUPTED_TEXT_EN = (
+    "Interrupted: a newer change came first, so the AI coach did not (fully) fine-tune this "
+    "revision. The next revision continues from this state."
+)
 COMMENT_LIMIT = change_entry.COMMENT_LIMIT
 REASON_LIMIT = 4000
 
@@ -605,22 +609,33 @@ def _ensure_plan_end(conn: Any, plan_id: str, changes: dict[str, list]) -> None:
         conn.execute(update(plan).where(plan.c.id == plan_id).values(end=max(days)))
 
 
-def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
-    """The feed entry's text: the reason, then what it must say (in the plan's language)."""
+def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") -> str:
+    """The feed entry's text: the reason, then what it must say, in ``language`` (#273: the
+    athlete's; Dutch, the stored text, unless English is asked for)."""
+    from vibesynergy.query import plan_texts
+
+    en = language == "en"
     lines = [reason.strip()]
     for flag in found:
         if flag["kind"] == "large_beyond_horizon":
-            lines.append("Grote wijziging buiten de horizon.")
+            lines.append(
+                "Large change beyond the horizon." if en else "Grote wijziging buiten de horizon."
+            )
         elif flag["kind"] == "no_clear_cause":
-            lines.append("Zonder duidelijke aanleiding.")
+            lines.append("No clear cause." if en else "Zonder duidelijke aanleiding.")
         elif flag["kind"] == "setting":
-            lines.append(str(flag.get("text") or setting_text(flag)))
+            lines.append(str(plan_texts.text(flag, language) or setting_text(flag)))
         elif flag["kind"] == "interrupted":
-            lines.append(INTERRUPTED_TEXT)
+            lines.append(INTERRUPTED_TEXT_EN if en else INTERRUPTED_TEXT)
         elif flag["kind"] == "kb_rule_missing" and flag.get("text"):
-            lines.append(str(flag["text"]))  # a rule of another method (mobility, #126)
+            # a rule of another method (mobility, #126)
+            lines.append(str(plan_texts.text(flag, language)))
         elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
-            lines.append(f"Regel ontbreekt in de seizoensmethode: {flag['rule']}.")
+            lines.append(
+                f"Rule missing in the season method: {flag['rule']}."
+                if en
+                else f"Regel ontbreekt in de seizoensmethode: {flag['rule']}."
+            )
         elif flag["kind"] in (
             "mobility",
             "core",
@@ -633,7 +648,7 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race
             # block in another sport and one that does not fit (#254).
-            lines.append(str(flag["text"]))
+            lines.append(str(plan_texts.text(flag, language)))
     return "\n".join(lines)[:REASON_LIMIT]
 
 
@@ -653,6 +668,7 @@ def apply(
     dry_run: bool = False,
     new_plan: dict[str, Any] | None = None,
     within: Callable[[Any, int], None] | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """Apply one revision at once, in one plan version.
 
@@ -745,7 +761,7 @@ def apply(
         plan_model._feed_change(  # pyright: ignore[reportPrivateUsage]
             conn,
             author=author,
-            reason=_entry_text(reason, found),
+            reason=_entry_text(reason, found, language),
             day=first,
             version=n,
             change={
@@ -1102,6 +1118,7 @@ def amend(
     targets: list[dict[str, Any]] | None = None,
     sessions: list[dict[str, Any]] | None = None,
     notes: list[dict[str, Any]] | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
@@ -1189,7 +1206,7 @@ def amend(
             .where(plan_revision.c.id == int(revision_id))
             .values(changes=merged, flags=found, tuning=tuning)
         )
-        lines = [_entry_text(revision["reason"], found)]
+        lines = [_entry_text(revision["reason"], found, language)]
         lines += [f"AI-coach: {t['reason']}" for t in tuning]
         _update_feed(
             conn,
