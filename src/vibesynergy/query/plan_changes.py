@@ -969,7 +969,7 @@ def follow(
     from vibesynergy import i18n
     from vibesynergy.coach_runner import contract as harness_contract
     from vibesynergy.coach_runner import replan
-    from vibesynergy.query import horizon, plan_builder, plan_model, race_events
+    from vibesynergy.query import event_gone, horizon, plan_builder, plan_model, race_events
 
     engine, data_dir = rt.engine, rt.settings.data_dir
     found: dict[str, Any] = {}
@@ -1004,7 +1004,20 @@ def follow(
     in_replan = run.get("task") == replan.TASK
     if races and not settings and not limits:
         # Races and events only (#424): the plan stays; no replan is queued. The AI coach
-        # revises the weeks around them when the athlete asks.
+        # revises the weeks around them when the athlete asks. Except that the future
+        # sessions of an event that is gone leave the plan as one revision (#751).
+        if plan_model.current_plan_id(engine) and not in_replan:
+            gone = event_gone.sync(engine, today, settings=rt.settings)
+            out["revision"] = gone["revision"]
+            if gone.get("error"):
+                out["error"] = gone["error"]
+            if gone["revision"]:
+                jobs = getattr(rt, "jobs", None)
+                if jobs is not None:
+                    plan_model.mirror_soon(jobs)
+                out["queued"] = replan.queue_now(
+                    rt, revision=gone["revision"], request=request, interrupted=interrupted
+                )
         return out
     behind = None if in_replan else replan.running(rt)
     if behind is not None:

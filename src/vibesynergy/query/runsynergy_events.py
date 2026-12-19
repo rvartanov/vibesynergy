@@ -47,7 +47,15 @@ from typing import Any
 
 from sqlalchemy import Engine, select, update
 
-from vibesynergy.query import group_training, plan, plan_lint, race_events, race_series, runsynergy
+from vibesynergy.query import (
+    event_gone,
+    group_training,
+    plan,
+    plan_lint,
+    race_events,
+    race_series,
+    runsynergy,
+)
 from vibesynergy.store.schema import calendar_item, plan_session, planned_item
 
 log = logging.getLogger(__name__)
@@ -405,15 +413,19 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
     return True
 
 
-def _unfill(engine: Engine, info: dict[str, Any], day: date, reason: str) -> bool:
+def _unfill(
+    engine: Engine, info: dict[str, Any], day: date, reason: str, *, skip: bool = True
+) -> bool:
     """Take the workout the sync wrote for ``day`` out of the plan (a skip, which he can
-    put back), unless he changed it. Returns whether the bookkeeping changed."""
+    put back), unless he changed it. With ``skip`` False only the bookkeeping goes: the
+    event is gone, and ``event_gone.sync`` takes its sessions out as one revision (#751).
+    Returns whether the bookkeeping changed."""
     from vibesynergy.query import plan_model
 
     state = (info.get("dates") or {}).pop(day.isoformat(), None)
     if state is None:
         return False
-    if state.get("off") or not state.get("session_id"):
+    if not skip or state.get("off") or not state.get("session_id"):
         return True
     current = _plan_session(engine, str(state["session_id"]))
     if (
@@ -518,9 +530,10 @@ class _Run:
     def remove(self, row: dict[str, Any], info: dict[str, Any], reason: str) -> None:
         """Remove a one-off event the sync made or linked, with its workout. A hand-made
         event that was linked loses only the link and the workout the sync wrote."""
+        gone = row.get("origin") == ORIGIN
         for iso in list(info.get("dates") or {}):
-            _unfill(self.engine, info, date.fromisoformat(iso), reason)
-        if row.get("origin") == ORIGIN:
+            _unfill(self.engine, info, date.fromisoformat(iso), reason, skip=not gone)
+        if gone:
             try:
                 race_events.delete(self.engine, row["id"], reason=reason, author=AUTHOR)
             except race_events.RaceError as exc:
@@ -739,7 +752,7 @@ def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> se
     info["exdates"] = synced
     for t in series_dates:
         if t.cancelled or t.day.isoformat() in mine:
-            if _unfill(run.engine, info, t.day, REASON_CANCEL):
+            if _unfill(run.engine, info, t.day, REASON_CANCEL, skip=False):
                 run.done["workouts"] += 1
         elif _fill(run.engine, info, t, run.plan_id):
             run.done["workouts"] += 1
@@ -781,7 +794,7 @@ def _ends(group: list[Training], everything: list[Training]) -> date | None:
     return last if later else None
 
 
-def reconcile(engine: Engine, today: date) -> dict[str, int]:
+def reconcile(engine: Engine, today: date, settings: Any = None) -> dict[str, int]:
     """Bring the events in line with RunSynergy (see the module). Returns what it did:
     ``added``, ``linked``, ``changed``, ``removed`` and ``workouts``."""
     chosen = runsynergy.roles(engine)
@@ -807,6 +820,9 @@ def reconcile(engine: Engine, today: date) -> dict[str, int]:
             if (ident := _one_off(run, t, by_key)) is not None:
                 used.add(ident)
     _gone(run, chosen, trainings, used)
+    # The sessions of events that are gone leave the plan as one revision (#751).
+    if event_gone.sync(engine, today, settings=settings)["revision"]:
+        run.done["workouts"] += 1
     return dict(run.done)
 
 
@@ -828,7 +844,7 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                 continue  # RunSynergy gave too little ahead to tell
             for iso in list(info.get("dates") or {}):
                 if iso >= run.today.isoformat():
-                    _unfill(run.engine, info, date.fromisoformat(iso), REASON_GONE)
+                    _unfill(run.engine, info, date.fromisoformat(iso), REASON_GONE, skip=False)
             _set_link(run.engine, row["id"], info)
             run.refresh()
             if row["date"] >= run.today:

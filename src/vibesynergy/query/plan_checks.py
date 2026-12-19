@@ -108,6 +108,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "days.rest": ("settings",),
     "race.day_free": (),
     "fixed.honoured": (),
+    "fixed.event_exists": (),
     "fixed.optional_empty": ("settings",),
     "prefs.honoured": ("settings",),
     "prefs.key_day": ("settings",),
@@ -1110,6 +1111,12 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             r"^(?P<moment>.+) (?P<a>\d+) min for (?P<b>\d+) min$",
             "In {week} the fixed moment {moment} is {a} min; the athlete set it at {b} min.",
         ),
+    ],
+    "fixed.event_exists": [
+        (
+            r"^(?P<name>.+) has no event$",
+            "{name} is planned in {week} for an event that is no longer in the calendar.",
+        )
     ],
     "fixed.optional_empty": [
         (
