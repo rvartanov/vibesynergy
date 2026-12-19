@@ -344,11 +344,20 @@ def _beyond(changes: dict[str, list[dict[str, Any]]], horizon_end: date) -> dict
         if date.fromisoformat(item["monday"]) > horizon_end:
             weeks.add(item["week"])
     sessions = 0
+    days_hit: set[str] = set()
     for item in changes["sessions"]:
         days = [s["date"] for s in (item["before"], item["after"]) if s]
         if any(date.fromisoformat(d) > horizon_end for d in days):
             sessions += 1
-    return {"weeks": len(weeks), "hours_share": max(shares, default=0.0), "sessions": sessions}
+            days_hit.update(d for d in days if date.fromisoformat(d) > horizon_end)
+    # Weeks, sessions and days are counted apart (#679 P05): one day can hold several changed
+    # sessions, and a moved session touches two days.
+    return {
+        "weeks": len(weeks),
+        "hours_share": max(shares, default=0.0),
+        "sessions": sessions,
+        "days": len(days_hit),
+    }
 
 
 def flags(
