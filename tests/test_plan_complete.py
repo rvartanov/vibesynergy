@@ -145,7 +145,10 @@ def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -
         assert not [s for s in w["sessions"] if _weekday(s) == 1 and s["sport"] == "run"]
         ride_keys = [s for s in w["sessions"] if s["sport"] == "ride" and s.get("role") == "key1"]
         assert [s["template"] for s in ride_keys] == ["ride_sweetspot"]
-        assert any(s["template"] == "strength_ms" and _weekday(s) == 0 for s in w["sessions"])
+        # Strength follows the key session's day (STR-2): one maintenance session in build.
+        (strength,) = [s for s in w["sessions"] if s["sport"] == "strength"]
+        assert strength["template"] == "strength_sm"
+        assert strength["date"] in {s["date"] for s in w["sessions"] if s.get("role") == "key1"}
         hard = _hard_days(w)
         assert len(hard) <= 2
         assert all((b - a).days >= 2 for a, b in pairwise(hard)), hard
@@ -376,13 +379,19 @@ def _of(week: dict[str, Any], sport: str) -> list[dict[str, Any]]:
     return [s for s in week["sessions"] if s["sport"] == sport]
 
 
-def test_chosen_strength_days_are_no_longer_used(friel) -> None:
-    """#339: the method places strength; a stored strength_place is ignored."""
+def test_chosen_strength_days_are_honoured(friel) -> None:
+    """#737: without a choice the method places strength after the key session; the
+    athlete's strength_place (days, or a placement) wins over it."""
     _settings(friel)
     plain = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
-    _settings(friel, strength_place={"days": [3], "placement": ["hard_day"]})
+    _settings(friel, strength_place={"days": [3]})
     chosen = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
-    assert plain and chosen == plain
+    assert plain and plain != chosen and set(chosen) == {3}
+    _settings(friel, strength_place={"placement": ["after_easy"]})
+    for w in _build_weeks(_draft(friel)):
+        (s,) = _of(w, "strength")
+        here = [o for o in w["sessions"] if o["date"] == s["date"] and o["sport"] != "strength"]
+        assert here and not [o for o in here if o.get("role") in ("key1", "key2")]
 
 
 # --- a fixed moment and the plan's session of its sport (#339 §5) ----------------------------

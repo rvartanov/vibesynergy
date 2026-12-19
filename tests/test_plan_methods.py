@@ -21,6 +21,7 @@ from vibesynergy.query import (
     knowledge,
     plan_builder,
     plan_methods,
+    season_method,
     workout_library,
     workout_method,
     workout_model,
@@ -30,6 +31,9 @@ DOCS = Path(__file__).resolve().parents[1] / "docs" / "plan-methods"
 TODAY = date(2026, 11, 9)  # a Monday
 RACE = date(2027, 5, 23)  # a Sunday, about 28 weeks on
 METHODS = sorted(p.stem[len("method-") :] for p in DOCS.glob("method-*.md"))
+
+
+SEASON_SEED = (DOCS.parent / "kb" / "season-method.md").read_text(encoding="utf-8")
 
 
 def _workout_kb(rt) -> None:
@@ -147,6 +151,23 @@ def _friel_with_fixed_swims(rt) -> None:
     )
 
 
+def _legacy_strength(rt) -> None:
+    """The builder of before #253 has no strength of its own since #737: the season
+    method's [strength] gives it (the same as Friel's, so the two builds stay equal)."""
+    if season_method.article(rt.engine) is None:
+        block = re.search(r"^\[strength\]\n.*?(?=\n\[)", SEASON_SEED, re.DOTALL | re.MULTILINE)
+        assert block
+        knowledge.upsert_article(
+            rt.engine,
+            slug="season-method",
+            title="Seizoensmethode",
+            topic="season-method",
+            body_md="```toml\n" + block.group(0) + "\n```\n",
+            author="athlete",
+            status="active",
+        )
+
+
 @pytest.mark.parametrize(
     ("sport", "distance", "rhythm"),
     [("triathlon", "olympic", "3:1"), ("triathlon", "full", "2:1"), ("run", "marathon", "3:1")],
@@ -157,6 +178,7 @@ def test_friel_with_todays_values_builds_the_same_season_as_before(
     """The engine reads the article as the builder's own pattern: with the swims of a set
     length (the article sizes them from the swim hours since #285) the season is the same."""
     _workout_kb(runtime)
+    _legacy_strength(runtime)
     _settings(runtime, sport=sport, distance=distance, rhythm=rhythm)
     before = _draft(runtime)
     assert before["method"]["plan_method"] is None  # the builder of before #253

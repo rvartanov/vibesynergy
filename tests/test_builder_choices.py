@@ -176,7 +176,6 @@ def test_choices_no_longer_used_are_listed_and_removed_by_a_save() -> None:
     assert plan_builder.unused(stored) == [
         "max_per_day",
         "doubles",
-        "strength_place",
         "mobility.per_week",
         "mobility.placement",
         "core.days",
@@ -185,7 +184,6 @@ def test_choices_no_longer_used_are_listed_and_removed_by_a_save() -> None:
     change = plan_builder.validate(
         {
             "doubles": None,
-            "strength_place": None,
             "mobility": {"on": True},
             "core": {"on": False},
             "preferences": {"swim_days": [1]},
@@ -195,7 +193,7 @@ def test_choices_no_longer_used_are_listed_and_removed_by_a_save() -> None:
     assert change["doubles"] is None
     after = plan_builder.merge_settings(stored, change)
     assert plan_builder.unused(after) == []
-    assert "doubles" not in after and "strength_place" not in after
+    assert "doubles" not in after and after["strength_place"] == {"days": [2]}
     # Stored as such (no None): the plain check leaves the removals out.
     assert plan_builder.validate({"doubles": None}) == {}
 

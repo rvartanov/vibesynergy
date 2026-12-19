@@ -55,6 +55,9 @@ NOT_FOR_STORED: dict[str, str] = {
     "replan.idempotent": "about applying a builder draft, not about a stored plan",
     "replan.revert_exact": "about applying a builder draft, not about a stored plan",
     "week.hours_fields": "the plan tools give a stored week's hours fields (hours_detail)",
+    "strength.dose": "a stored plan does not keep the method's strength rule",
+    "strength.stop": "a stored plan does not keep the method's strength rule",
+    "strength.after_key": "a stored plan does not keep the method's strength rule",
     "block.sized": "a stored session does not keep that it belongs to a race block",
     "sport.recent_floor": "a stored plan does not keep the recent average it was built from",
 }

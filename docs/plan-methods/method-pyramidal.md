@@ -160,7 +160,7 @@ race = [[1, "easy"]]
 mode = "recommends"
 phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"], peak = ["strength_sm"] }
 per_week = { base = 2, build = 1, peak = 1 }
-days = [1, 4]
+place = ["hard_day"]                      # STR-2: na de sleutelsessie
 stop_days_before_A = 10
 [addons.core]
 mode = "allows"

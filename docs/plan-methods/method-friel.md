@@ -192,14 +192,14 @@ race = [[0, "easy"]]
 
 [addons.strength]
 mode = "includes"                       # Friel: kracht hoort erbij, in fasen
-phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"] }
-per_week = { base = 2, build = 1 }      # STR-1 (evidence-concurrent-strength)
-# Zoals de planbouwer nu doet: geen kracht in de piek. Friel zet SM (1–2x/wk) in de piek;
-# dat is een voorstel voor later (peak = ["strength_sm"], per_week peak = 1).
-days = [0, 3]
+phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
+per_week = { base = 2, build = 1, peak = 1 }   # STR-1 (evidence-concurrent-strength)
+place = ["hard_day"]                     # STR-2: na de sleutelsessie, op dezelfde dag
 stop_days_before_A = 10
 # Friel (eigen tabel, joefrielsblog): AA 2–3x/wk 40–60 % 1RM 3–5x15–20; MT 70–80 % 3–5x8–12;
-# MS 85–95 % 3–4x3–6; SM 1–2x/wk. VS zet AA in de eerste basisweken (strength_aa), nu nog niet in de code.
+# MS 85–95 % 3–4x3–6; SM 1–2x/wk. VS wijkt hier bewust af: de KB-regels STR-1 en STR-2 gaan
+# voor (zwaar in de basis, daarna één onderhoudssessie, ook in de piek; geen MS in de
+# opbouw, omdat de zwaarste kracht dan op wedstrijdweken valt). AA staat nog niet in de code.
 [addons.core]
 mode = "recommends"
 reason = { nl = "Friel rekent romp en stabiliteit tot de krachttraining.", en = "Friel counts trunk and stability as part of strength training." }

@@ -409,7 +409,7 @@ MIN_TRAINING_DAYS = 2
 # the strength sessions go (the method places them); for mobility and core how often and
 # when (the method's [mobility] and [core]). Still read, ignored, named once, and removed by
 # the next save of the builder form.
-UNUSED_SETTINGS = ("doubles", "strength_place")
+UNUSED_SETTINGS = ("doubles",)
 UNUSED_LIGHT = ("per_week", "minutes", "placement", "days")
 
 
@@ -1827,8 +1827,99 @@ PATTERN: dict[str, dict[str, list[tuple[int, str, float | None]]]] = {
 }
 TESTS = {"run": (1, "run_test"), "ride": (5, "ride_ftp_test"), "swim": (2, "swim_css_test")}
 TEST_TEMPLATES = frozenset(template for _, template in TESTS.values())
-STRENGTH = {"base": ["strength_mt_a", "strength_mt_b"], "build": ["strength_ms"]}
-STRENGTH_DAYS = (0, 3)
+
+
+def _strength_rule(kb: dict[str, Any]) -> dict[str, Any] | None:
+    """The season method's ``[strength]`` (#737): what a week of strength holds when no
+    training method says (the builder of before #253): ``phases`` (the templates of a phase),
+    ``per_week`` (how many of them), ``place`` (where the sessions go, ``STRENGTH_PLACEMENTS``,
+    several in order of preference), ``days`` (fixed weekdays, when it has no ``place``) and
+    ``stop_days_before_A``. None: the article has none, so the builder adds no strength."""
+    node = kb.get("strength")
+    if not isinstance(node, dict):
+        return None
+    phases = node.get("phases")
+    per_week = node.get("per_week")
+    stop = node.get("stop_days_before_A")
+    return {
+        "phases": {
+            k: [t for t in v if isinstance(t, str)]
+            for k, v in (phases if isinstance(phases, dict) else {}).items()
+            if isinstance(v, list)
+        },
+        "per_week": {
+            k: int(v)
+            for k, v in (per_week if isinstance(per_week, dict) else {}).items()
+            if isinstance(v, int) and not isinstance(v, bool)
+        },
+        "place": placements(node.get("place")),
+        "days": [d for d in node.get("days") or [] if isinstance(d, int) and 0 <= d <= 6],
+        "stop": int(stop)
+        if isinstance(stop, (int, float)) and not isinstance(stop, bool)
+        else None,
+    }
+
+
+def strength_days(
+    count: int,
+    specs: list[Any],
+    current: dict[str, Any],
+    place: list[str],
+    days: list[int],
+    default: list[str],
+) -> list[int]:
+    """The weekdays of a load week's strength sessions (#737; STR-1 and STR-2). Where, first
+    that applies: the athlete's ``strength_place`` (``days``, else ``placement``), the
+    method's ``place`` (a list of ``STRENGTH_PLACEMENTS`` in order of preference), the
+    method's fixed ``days``, the season method's default ``place``. A placement picks the
+    days of the week's key sessions (``hard_day``: strength after the key session, on its
+    day), of easy sessions (``after_easy``) or without an endurance session (``rest_day``);
+    two strength days are at least two days apart. What the preferred placements do not
+    give is filled from the others in that order."""
+    chosen = current.get("strength_place") or {}
+    if chosen.get("days"):
+        return [int(d) for d in chosen["days"]][:count]
+    order = placements(chosen.get("placement")) or place
+    if not order:
+        if days:
+            return days[:count]
+        order = default
+    training = [d for d in range(7) if d not in rest_days(current)]
+    by_role: dict[str, list[int]] = {"hard_day": [], "after_easy": [], "rest_day": []}
+    busy = set()
+    for day, sport, _template, _share, role in specs:
+        if sport == "strength":
+            continue
+        busy.add(day)
+        if role in KEY_ROLES:
+            by_role["hard_day"].append(day)
+        elif role in ("easy", "recovery", "steady"):
+            by_role["after_easy"].append(day)
+    by_role["rest_day"] = [d for d in training if d not in busy]
+    picked: list[int] = []
+    for kind in [*order, *(k for k in STRENGTH_PLACEMENTS if k not in order)]:
+        for day in sorted(set(by_role[kind])):
+            if day in training and all(abs(day - p) >= 2 for p in picked) and len(picked) < count:
+                picked.append(day)
+    return sorted(picked)
+
+
+def _strength_specs(
+    templates: list[str],
+    specs: list[Any],
+    current: dict[str, Any],
+    place: list[str],
+    days: list[int],
+    default: list[str],
+    stop: Any = frozenset(),
+) -> list[Spec]:
+    """The week's strength specs: the templates on ``strength_days``, none on a stopped day."""
+    where = strength_days(len(templates), specs, current, place, days, default)
+    return [
+        (day, "strength", template, None, "strength")
+        for day, template in zip(where, templates, strict=False)
+        if day not in stop
+    ]
 
 
 def _legacy_role(template: str, share: float | None, rows: list[Any], method: Any) -> str:
@@ -1877,9 +1968,14 @@ def _legacy_specs(
             specs.append((day, sport, template, wanted, role))
     if current.get("sport") == "triathlon" and phase in ("build", "peak") and kind == "load":
         specs.append((5, "run", "run_brick", None, "brick"))
-    if current.get("strength") and kind == "load":
-        for day, template in zip(STRENGTH_DAYS, STRENGTH.get(phase, []), strict=False):
-            specs.append((day, "strength", template, None, "strength"))
+    rule = (pattern or {}).get("_strength")
+    if current.get("strength") and kind == "load" and rule:
+        templates = list(rule["phases"].get(phase, []))
+        if phase in rule["per_week"]:
+            templates = templates[: rule["per_week"][phase]]
+        specs += _strength_specs(
+            templates, specs, current, rule["place"], rule["days"], rule["place"]
+        )
     return specs
 
 
@@ -1900,6 +1996,7 @@ class TestRules:
     room: int | None = None
     no_strength: frozenset[int] = frozenset()
     waited: tuple[str, ...] = ()
+    strength: dict[str, Any] | None = None  # the season method's [strength] (#737)
 
 
 def _sessions(
@@ -2441,10 +2538,18 @@ def _method_specs(
     if current.get("strength") and plan.addon_mode("strength") != "excludes" and kind == "load":
         templates, days = plan.strength(phase_id, std)
         stop = tests.no_strength if tests is not None else frozenset()
-        for day, template in zip(days or STRENGTH_DAYS, templates, strict=False):
-            # No strength in the method's last days before an A race (#290 F9).
-            if usable(template) and day not in stop:
-                specs.append((day, "strength", template, None, "strength"))
+        rule = (tests.strength if tests is not None else None) or {}
+        # No strength in the method's last days before an A race (#290 F9); STR-1, STR-2:
+        # the method's, the athlete's or the season method's placement (#737).
+        specs += _strength_specs(
+            [t for t in templates if usable(t)],
+            specs,
+            current,
+            plan.strength_place(),
+            days,
+            rule.get("place") or [],
+            stop,
+        )
     return specs, missing
 
 
@@ -2689,6 +2794,8 @@ def _kb_values(kb: dict[str, Any]) -> dict[str, Any]:
                 if parsed is not None:
                     merged[sport][key] = parsed
         out["pattern"] = merged
+    out["strength"] = _strength_rule(kb)
+    out["pattern"] = {**out["pattern"], "_strength": out["strength"]}  # the legacy week's rule
     return out
 
 
@@ -5010,6 +5117,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     floor_short: set[str] = set()
     a_races = {race} | {r["date"] for r in upcoming if r.get("priority") == "A"}
     stop = _strength_stop(plan)
+    if stop is None and plan is None and (values.get("strength") or {}).get("stop") is not None:
+        stop = values["strength"]["stop"]
     # The days after a B or C race without a test or a key or hard session (#290 F32), and
     # the race rules the KB lacks (named once).
     race_lacking: set[str] = set()
@@ -5036,6 +5145,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 if stop is not None
                 and any(0 <= (a - (monday + timedelta(days=d))).days <= stop for a in a_races)
             ),
+            strength=values.get("strength"),
         )
         for r in in_week:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")

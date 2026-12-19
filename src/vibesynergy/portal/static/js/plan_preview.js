@@ -206,7 +206,7 @@ const UNUSED_PREFS = {
 };
 // The builder's own choices of before #339: two a day and strength days follow the method;
 // mobility and core are only on or off (their frequency and days come from the method).
-const UNUSED_SETTINGS = { doubles: N("Two sessions on one day"), strength_place: N("Strength days") };
+const UNUSED_SETTINGS = { doubles: N("Two sessions on one day") };
 const UNUSED_LIGHT = { mobility: N("Mobility: how often and which days"), core: N("Core: how often and which days") };
 const UNUSED_TIMES = ["key_time", "long_time", "easy_time", "swim_time", "run_time", "ride_time", "strength_time"];
 export const UNUSED_PREF_KEYS = [...Object.keys(UNUSED_PREFS), ...UNUSED_TIMES];

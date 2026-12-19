@@ -147,6 +147,7 @@ mode = "allows"
 reason = { nl = "Lydiard verving krachttraining door heuvelspringen; extra kracht mag, maar niet in de heuvelfase.", en = "Lydiard replaced strength training with hill bounding; extra strength is allowed, but not in the hill phase." }
 phases = { aerobic = ["strength_mt_a", "strength_mt_b"], coordination = ["strength_sm"] }
 per_week = { aerobic = 2, coordination = 1 }
+stop_days_before_A = 10                   # STR-1: geen kracht in de laatste 10 dagen voor een A-wedstrijd
 [addons.core]
 mode = "allows"
 [addons.mobility]
