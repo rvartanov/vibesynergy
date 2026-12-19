@@ -21,6 +21,9 @@ The rules:
   plan has every session of the day done and no new version is on its way (the AI coach
   did not close the day), or it says "done for today" while the plan has a session still
   to do. The label and the text must never contradict each other.
+* ``internal_words`` (#766): the stored text of a day's advice names something internal (the
+  floor, a level code such as ``flag``, a rule id, a setting key; ``plain_words``), which the
+  athlete cannot read.
 * ``contradiction``: a later version that changed the colour, the safety level or a
   session decision without ``changed_because``. ``no_reference``: a later version that
   names no earlier one at all. Only versions written under the harness that requires it
@@ -63,6 +66,8 @@ FIXES = {
     "contradiction": "A later version says what changes against the earlier one and why "
     "(changed_because).",
     "no_reference": "A later version names the version it replaces (changed_because).",
+    "internal_words": "Write in plain words: say what an internal name (floor, a level code, "
+    "a rule id, a setting key) means, never the name.",
 }
 
 
@@ -230,7 +235,29 @@ def check(rt, day: date | None = None) -> dict[str, Any]:
             if entry is not None and (gap := day_state_gap(rt, when, entry)):
                 findings.append(_finding("label_day_state", f"advice for {when.isoformat()}", gap))
         findings += _thread_gaps(rt, when, listed)
+        findings += _internal_words(rt, when, listed)
     return {"days": [d.isoformat() for d in days], "findings": findings}
+
+
+def _internal_words(rt, day: date, listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Stored advice texts that use internal names (#766): the athlete reads them."""
+    from vibesynergy.coach_runner import report
+    from vibesynergy.query import plain_words
+
+    out = []
+    for v in listed:
+        if not v["valid"]:
+            continue
+        entry = report.stored(rt, v["id"]) or {}
+        if names := plain_words.internal_words(entry.get("text")):
+            out.append(
+                _finding(
+                    "internal_words",
+                    f"advice #{v['id']} for {day.isoformat()}",
+                    f"the text says {', '.join(repr(n) for n in names[:4])}",
+                )
+            )
+    return out
 
 
 def _thread_gaps(rt, day: date, listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -311,6 +338,7 @@ MESSAGES = {
     "entry_without_notice": "The current advice for {day} got no notice.",
     "contradiction": "A later version of the advice for {day} changed without saying why.",
     "no_reference": "A later version of the advice for {day} names no earlier version.",
+    "internal_words": "The advice for {day} uses internal names the reader cannot understand.",
 }
 
 

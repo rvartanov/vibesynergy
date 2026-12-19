@@ -652,3 +652,13 @@ def test_an_old_notice_reads_in_the_new_words_and_a_wrong_day_is_flagged(rt, sen
     assert gap["rule"] == "notice_day_differs" and "advice_day" in gap["evidence"]
     page = coach_consistency.for_page(rt, __import__("vibesynergy.i18n").i18n.translator("nl"))
     assert any("andere dag" in f["message"] for f in page)
+
+
+def test_a_stored_advice_with_internal_names_is_flagged(rt):
+    """#766: a text that says "Floor is flag" cannot be read by the athlete; the check flags it."""
+    today = today_in(rt.settings.timezone)
+    _advice_entry(rt, today, "morning", "morning", "Floor is flag door de klacht.", AMBER)
+    rules = {f["rule"] for f in coach_consistency.check(rt, today)["findings"]}
+    assert "internal_words" in rules
+    page = coach_consistency.for_page(rt, __import__("vibesynergy.i18n").i18n.translator("nl"))
+    assert any("interne namen" in f["message"] for f in page)

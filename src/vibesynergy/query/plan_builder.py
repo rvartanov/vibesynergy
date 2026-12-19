@@ -2643,18 +2643,18 @@ def _method_specs(
 
 TEST_RULE_TEXT = {
     "recent.test_fresh_weeks": "De kennisbank noemt niet hoe lang een nieuwe drempel geldt "
-    "(recent.test_fresh_weeks): tussen twee testen van een sport houdt het schema alleen de "
+    "tussen twee testen van een sport houdt het schema alleen de "
     "afstand van de methode aan.",
     "tests.race_buffer_days": "De kennisbank zegt niet hoeveel dagen rond een wedstrijd geen "
-    "test komt (tests.race_buffer_days): een test kan vlak bij een wedstrijd staan.",
+    "test komt: een test kan vlak bij een wedstrijd staan.",
     "tests.per_recovery_week": "De kennisbank zegt niet hoeveel testen een herstelweek mag "
-    "hebben (tests.per_recovery_week): de methode bepaalt dat alleen.",
+    "hebben: de methode bepaalt dat alleen.",
     "tests.retest_weeks": "De kennisbank zegt niet na hoeveel weken een sport met trainingen in "
-    "% van haar drempel opnieuw getest wordt (tests.retest_weeks): zo'n hertest wordt niet "
+    "% van haar drempel opnieuw getest wordt: zo'n hertest wordt niet "
     "gepland.",
     "hard_days.recovery_tests": "De methode telt een test als harde dag en staat in een "
     "herstelweek geen harde dag toe; de kennisbank zegt niet hoeveel testen een herstelweek "
-    "mag hebben (hard_days.recovery_tests): in herstelweken staat daarom geen test.",
+    "mag hebben: in herstelweken staat daarom geen test.",
 }
 
 
@@ -4156,34 +4156,33 @@ PROBLEM_TEXT = {
     "de andere dagen niet voller.",
     "race_eased": "De {what} is lichter in een wedstrijdweek ({why}): de week wordt lichter, "
     "de andere dagen niet voller.",
-    "race_shortened": "De {what} is korter in een wedstrijdweek, zoals de kennisbank zegt "
-    "([races] long_share).",
+    "race_shortened": "De {what} is korter in een wedstrijdweek, zoals de kennisbank zegt.",
     "race_long": "De {what} valt weg: de wedstrijd van die week is minstens zo lang en is de "
     "lange sessie.",
 }
 # The race rules the builder reads and what it does without them (#290 F30-F32).
 RACE_RULE_TEXT = {
     "long_share": "De kennisbank zegt niet hoeveel van de lange sessie blijft in de week van "
-    "een {p}-wedstrijd ([races.{p}] long_share): die lange sessies blijven zoals ze zijn.",
+    "een {p}-wedstrijd: die lange sessies blijven zoals ze zijn.",
     "recovery_days": "De kennisbank zegt niet hoeveel dagen na een {p}-wedstrijd geen test of "
-    "harde sessie komt ([races.{p}] recovery_days): alleen de rustige dagen na de wedstrijd "
+    "harde sessie komt: alleen de rustige dagen na de wedstrijd "
     "gelden.",
     "minutes_per_km": "De kennisbank heeft geen tempo per sport om de duur van een wedstrijd "
-    "zonder doeltijd te schatten ([race_length] minutes_per_km): zo'n wedstrijd telt niet als "
+    "zonder doeltijd te schatten: zo'n wedstrijd telt niet als "
     "lange sessie en krijgt het kortste herstel.",
     "recovery_week_over_minutes": "De kennisbank zegt niet vanaf welke duur een {p}-wedstrijd "
-    "een herstelweek na zich krijgt ([races.{p}] recovery_week_over_minutes): de week erna "
+    "een herstelweek na zich krijgt: de week erna "
     "blijft een gewone week.",
     "recovery_week_long_share": "De kennisbank zegt niet hoeveel van de lange sessie blijft in "
-    "de herstelweek na een {p}-wedstrijd ([races.{p}] recovery_week_long_share): die lange "
+    "de herstelweek na een {p}-wedstrijd: die lange "
     "sessie blijft zoals ze is.",
     "sharpen_per_sport": "De kennisbank zegt niet hoeveel scherpe sessies per sport in de week "
-    "van een {p}-wedstrijd passen ([races.{p}] sharpen_per_sport): die week houdt ze zoals "
+    "van een {p}-wedstrijd passen: die week houdt ze zoals "
     "ze zijn.",
     "heavy_strength_days": "De kennisbank zegt niet hoeveel dagen voor een {p}-wedstrijd geen "
-    "zware kracht komt ([races.{p}] heavy_strength_days): de krachttraining blijft zoals ze is.",
+    "zware kracht komt: de krachttraining blijft zoals ze is.",
     "race_load_share": "De kennisbank zegt niet hoeveel van de eigen tijd van een {p}-wedstrijd "
-    "meetelt in de uren van haar week ([races.{p}] race_load_share): die uren blijven zoals ze "
+    "meetelt in de uren van haar week: die uren blijven zoals ze "
     "zijn.",
 }
 
@@ -6333,8 +6332,8 @@ def hours_cap_note(
             f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
             f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
             "maximum. Die weken blijven zoals ze zijn. Wil je ze aanpassen aan je instelling, "
-            "zeg het: je coach kan ze dan opnieuw opbouwen (vibesynergy_plan_replan_apply met "
-            "release_agreed; jouw eigen aanpassingen aan losse sessies blijven staan). "
+            "zeg het: je coach kan ze dan opnieuw opbouwen "
+            "(jouw eigen aanpassingen aan losse sessies blijven staan). "
             "Anders blijven ze zo."
         ),
         "release_agreed": True,
@@ -6392,8 +6391,7 @@ def _simulation_notes(eased: list[tuple[str, str]], rule: dict[str, Any] | None)
                 "kind": "kb_rule_missing",
                 "rule": "race_sim.long_share",
                 "text": "Na een racesimulatie staat later die week een lange sessie; de "
-                "kennisbank zegt niet hoeveel korter die dan is (race_sim.long_share en "
-                "race_sim.within_days): ze blijft zoals ze is.",
+                "kennisbank zegt niet hoeveel korter die dan is: ze blijft zoals ze is.",
             }
         ]
     days = ", ".join(_week_text(d) for _, d in eased[:6]) + (" …" if len(eased) > 6 else "")
