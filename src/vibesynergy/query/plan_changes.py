@@ -542,9 +542,10 @@ def _unused_preferences(
     ]
 
 
-def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The revision's flags as warnings for the preview (the same words as its entry)."""
-    from vibesynergy.query import plan_revision
+def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[str, Any]]:
+    """The revision's flags as warnings for the preview (the same words as its entry), in
+    ``language`` (#273): Dutch is the stored text, English is written from the flag's values."""
+    from vibesynergy.query import plan_revision, plan_texts
 
     out = []
     for flag in flags:
@@ -563,7 +564,7 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
                         else {"chosen": flag.get("chosen")}
                     ),
                     "used": flag.get("used"),
-                    "text": flag.get("text") or plan_revision.setting_text(flag),
+                    "text": plan_texts.text(flag, language) or plan_revision.setting_text(flag),
                 }
             )
         elif kind == "kb_rule_missing":
@@ -580,7 +581,7 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ) and flag.get("text"):
             # Complete weeks (#268): what moved, what could not be placed, the limits; the
             # day and time preferences (#270): where they landed and what was not met.
-            out.append({"kind": kind, "text": flag["text"]})
+            out.append({"kind": kind, "text": plan_texts.text(flag, language)})
         elif kind == "block" and flag.get("text"):
             # A race block that does not fit, with the athlete's choices (#254).
             out.append(
@@ -590,6 +591,14 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 }
             )
     return out
+
+
+def plan_language(data_dir: Any) -> str:
+    """The language of the plan's warnings: the one chosen in the portal, else Dutch."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import kb_language
+
+    return kb_language.pick_language(prefs.load(data_dir).get("language"))
 
 
 def _choice_edits(
@@ -754,7 +763,9 @@ def preview(
     out["start_point"] = (done.get("season") or {}).get("start_point")
     _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
-    out["warnings"] = _unused_preferences(before, chosen) + _warnings(done["flags"])
+    out["warnings"] = _unused_preferences(before, chosen) + _warnings(
+        done["flags"], plan_language(data_dir)
+    )
     _choice_edits(out["warnings"], now, rows)
     season = done.get("season") or {}
     out["blocks"] = season.get("blocks") or []

@@ -774,7 +774,8 @@ Details: [SOURCES.md](SOURCES.md).
   event, first shows what it would do to the season plan: a dry run of the same engine with
   the change in memory only (nothing is written), per week phase, kind and hours before and
   after, the sessions added, moved, changed or taken out (listed for the first weeks), the
-  taper and recovery around each race, and the flags as warnings, with "De AI-coach kan dit
+  taper and recovery around each race, and the flags as warnings (in the language chosen in
+  Settings → System; the builder's other texts are still Dutch, #273), with "De AI-coach kan dit
   daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
   affected week at once (one revision with its notice, undo and comments) and queues the
   replan task without its quiet wait, so the AI coach fine-tunes that same revision.
