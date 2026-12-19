@@ -129,7 +129,7 @@ def build_runsynergy_router(rt: Runtime) -> APIRouter:
 
         saved = runsynergy.save_roles(rt.engine, list(request.roles))
         audit("runsynergy.roles.saved", {"roles": saved})
-        done = runsynergy_events.reconcile(rt.engine, today_in(settings.timezone))
+        done = runsynergy_events.reconcile(rt.engine, today_in(settings.timezone), settings)
         return {"data": {"roles": saved, "chosen": True, "done": done}}
 
     @router.post("/sources/runsynergy/mcp/disconnect")

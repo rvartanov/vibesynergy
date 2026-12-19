@@ -168,6 +168,8 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("race.day_free", ERROR, "week", "No training session on a race day."),
         _inv("fixed.honoured", ERROR, "week",
              "Every active fixed moment is in the plan on its day, at its length."),
+        _inv("fixed.event_exists", ERROR, "week",
+             "No planned session is tied to an event that no longer exists (#751)."),
         _inv("fixed.optional_empty", ERROR, "week",
              "A 'sometimes' moment holds nothing: no session for it, nothing moved for it."),
         _inv("prefs.honoured", ERROR, "week",
@@ -2034,6 +2036,25 @@ def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _event_exists(ctx, case, season, plan, kb) -> list[Failure]:
+    """A fixed-moment session carries its event's key (``event:<id>``, an occurrence id for
+    a date of a repeating event); the event must be one the case has: the audit makes one
+    repeating event per fixed moment, ``audit-fixed-<n>`` (#751)."""
+    from vibesynergy.query import plan_week_hours, race_series
+
+    keys = {plan_week_hours.moment_key(m) for m in case.fixed}
+    events = {f"audit-fixed-{n}" for n in range(len(case.fixed))}
+    out = []
+    for w, s in _sessions(season):
+        stamp = s.get("moment") or ""
+        if not (s.get("fixed") and stamp.startswith("event:")) or stamp in keys:
+            continue
+        if race_series.split_id(stamp[len("event:") :])[0] not in events:
+            out.append(_fail("fixed.event_exists", case, w["start"], f"{s['name']} has no event"))
+            break
+    return out
+
+
 def _prefs(ctx, case, season, plan, kb) -> list[Failure]:
     from vibesynergy.query import plan_preferences
 
@@ -2265,6 +2286,7 @@ SEASON_CHECKS = (
     _rest_days,
     _race_days,
     _fixed,
+    _event_exists,
     _prefs,
     _key_day,
     _blocks,
