@@ -169,6 +169,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: a load week of base or build never rises more than the knowledge-base ramp above the load week before it, also without a recent start; the hours rules of recovery, taper and ramp refer to the planned hours of the week before a B or C race cuts them, and the peak week is the method's own share of the maximum. Each method card and the plan audit say so (#679, P06).
 - Passkeys now state their policy: sign-in and registration work only in a top-level window on the portal's own address, and an embedded or cross-origin attempt is refused (#677). Nothing changes for a normal sign-in.
 - Unsaved drafts now belong to the signed-in athlete: they survive a reload and signing in again, and are cleared on log out, "Log out everywhere" and a revoked session, together with the chat text you had not sent yet and a tapped notification's pending page (#677). Drafts open at the time of this update are carried over.
+- The plan builder's long-session path: the long session keeps building from the longest one so far, also after a race week; the knowledge base can set the share of the maximum it reaches before the taper (`reach`), the brick run grows with the phase, and a sport no longer starts far below its recent average (`[recent] sport_floor`). The plan audit checks all three (#732).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

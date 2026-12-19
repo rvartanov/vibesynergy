@@ -79,6 +79,7 @@ by_distance."3800m" = {{ max = 75 }}
 [limits.swim.long]
 min = 40
 grow = {{ step = 10 }}
+reach = 0.9
 max = {{ default = 45, race = 30 }}
 by_distance.middle = {{ max = {{ default = 65, recovery = 45, taper = 45 }}, {GROW} }}
 by_distance.full = {{ max = {{ default = 100, recovery = 60, taper = 60 }}, {GROW} }}
@@ -106,6 +107,15 @@ LIMITS = (
     # The step a long session gains from one load week to the next at most (#290 F20).
     .replace("[limits.ride.long]\nmin = 60", "[limits.ride.long]\nmin = 60\ngrow = { step = 30 }")
     .replace("[limits.run.long]\nmin = 45", "[limits.run.long]\nmin = 45\ngrow = { step = 15 }")
+    # The long session's share of the maximum it reaches before the taper (#732).
+    .replace("grow = { step = 30 }", "grow = { step = 30 }\nreach = 0.9")
+    .replace("grow = { step = 15 }", "grow = { step = 15 }\nreach = 0.9")
+    # The brick run grows with the phase (#732).
+    .replace(
+        "[limits.run.brick]\nmin = 15\nmax = 45",
+        "[limits.run.brick]\nmin = 15\nmax = 45\n"
+        'grow = { phases = ["build", "peak"], from = 0.6, to = 1.0 }',
+    )
     + SWIM_LIMITS
 )
 # The key sessions' own limits (#290 F4): key1, key2 and key3 without a table of their own.

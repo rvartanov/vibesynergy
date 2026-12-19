@@ -92,6 +92,13 @@ INVARIANTS: dict[str, Invariant] = dict(
              "Every session is within the KB's [limits] for its sport, role and week."),
         _inv("long.reaches_distance", ERROR, "season",
              "The long session grows to what the KB limits ask for the distance, or it is named."),
+        _inv("long.reaches_max", ERROR, "season",
+             "Before the taper a long session reaches the KB's share (reach) of the maximum."),
+        _inv("brick.grows", ERROR, "season",
+             "The brick run grows with the phase as the KB's grow rule asks, or it is named."),
+        _inv("sport.recent_floor", ERROR, "season",
+             "A sport's first load weeks are not below the KB's share of its recent average, "
+             "unless the entry names why."),
         _inv("long.step", ERROR, "season",
              "A long session is at most the KB's step longer than the longest one before it."),
         _inv("long.grow_start", ERROR, "season",
@@ -829,6 +836,133 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _reach_nodes(table: Any, case: Any, sport: str, role: str, plan_builder: Any) -> Any:
+    node = plan_builder._limit_node(table, sport, role, case.distance)  # pyright: ignore[reportPrivateUsage]
+    rule = (node or {}).get("grow")
+    if not node or not isinstance(rule, dict) or not (rule.get("weeks") or rule.get("phases")):
+        return None
+    return node
+
+
+def _long_reaches_max(ctx, case, season, plan, kb) -> list[Failure]:
+    """With a ``reach`` next to a ``grow`` rule, the long session reaches ``reach`` times the
+    most its limits allow in a load week, before the taper (#732)."""
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan)
+    if table is None:
+        return []
+    out = []
+    loads = [w for w in season["weeks"] if w["kind"] == "load"]
+    keys = sorted({k for w in loads for k in _keys(w, plan)} | {"default"})
+    for sport in _sports(case):
+        node = _reach_nodes(table, case, sport, "long", plan_builder)
+        reach = (node or {}).get("reach")
+        if node is None or isinstance(reach, bool) or not isinstance(reach, (int, float)):
+            continue
+        top = _top(node, [*keys, "base", "build", "peak"])
+        if top is None:
+            continue
+        want = top * float(reach)
+        got = max(
+            (_long_minutes(w, sport) or 0 for w in loads),
+            default=0,
+        )
+        if got < want - ROUND_MIN:
+            out.append(
+                _fail(
+                    "long.reaches_max",
+                    case,
+                    f"{sport} long",
+                    f"longest {got} min, KB asks {want:.0f} min ({reach:.0%} of {top:.0f})",
+                    _named(season, "limits", "grow"),
+                )
+            )
+    return out
+
+
+def _brick_grows(ctx, case, season, plan, kb) -> list[Failure]:
+    """A brick run with a ``grow`` rule has at least the KB's build-up in each load week of
+    its phases; the minutes are the template's, so a shortfall is named or a failure (#732)."""
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan)
+    if table is None:
+        return []
+    out = []
+    frame = _long_frame(season)
+    for sport in _sports(case):
+        if _reach_nodes(table, case, sport, "brick", plan_builder) is None:
+            continue
+        for i, w in enumerate(frame):
+            want = plan_builder.grow_target(
+                table, sport, "brick", _keys(w, plan), case.distance, frame, i
+            )
+            found = [
+                s["minutes"]
+                for s in w["sessions"]
+                if s.get("role") == "brick"
+                and _family(s) == sport
+                and not s.get("fixed")
+                and not s.get("eased_for")
+            ]
+            if want is None or not found:
+                continue
+            if max(found) < want - 2 * ROUND_MIN:
+                out.append(
+                    _fail(
+                        "brick.grows",
+                        case,
+                        w["start"],
+                        f"{sport} brick {max(found)} min, KB build-up asks {want:.0f}",
+                        _named(season, "limits", "grow", week=w["start"]),
+                    )
+                )
+    return out
+
+
+def _recent_floor(ctx, case, season, plan, kb) -> list[Failure]:
+    """With the KB's ``[recent] sport_floor`` and a recent average per sport, each sport has
+    at least that share of its average in the first load weeks, unless the entry names it
+    (``recent_floor``, #732). Weeks with a race or a fixed moment of the sport are left out."""
+    from vibesynergy.query import plan_builder
+
+    info = season.get("start_point") or {}
+    rule = plan_builder._floor_rule(kb)  # pyright: ignore[reportPrivateUsage]
+    if rule is None or not info.get("used"):
+        return []
+    share, count = rule
+    out = []
+    seen = 0
+    for w in _long_frame(season):
+        if w["kind"] != "load" or w["segment"] != 0:
+            continue
+        if seen >= count:
+            break
+        seen += 1
+        for sport in _sports(case):
+            recent = (info.get("sports") or {}).get(sport)
+            if not recent:
+                continue
+            want = float(recent) * 60 * share
+            mine = [s for s in w["sessions"] if _family(s) == sport]
+            if any(s.get("fixed") or s.get("eased_for") for s in mine):
+                continue
+            got = sum(s["minutes"] for s in mine)
+            if got < want - 3 * ROUND_MIN:
+                out.append(
+                    _fail(
+                        "sport.recent_floor",
+                        case,
+                        w["start"],
+                        f"{sport} {got} min, recent average {float(recent) * 60:.0f} min, "
+                        f"KB floor {want:.0f}",
+                        _named(season, "recent_floor", "limits"),
+                    )
+                )
+    return out
+
+
 def _long_frame(season: dict[str, Any]) -> list[dict[str, Any]]:
     """The season's weeks with their segment (the weeks up to one race week), as the
     builder's ``grow_target`` reads them."""
@@ -875,8 +1009,6 @@ def _long_grows(ctx, case, season, plan, kb) -> list[Failure]:
             minutes = _long_minutes(w, sport)
             if minutes is None:
                 continue
-            if before is not None and before[0] != w["segment"]:
-                before = None
             low = plan_builder._limit_value(node.get("min"), _keys(w, plan))  # pyright: ignore[reportPrivateUsage]
             if (
                 step is not None
@@ -1639,6 +1771,9 @@ SEASON_CHECKS = (
     _complete,
     _limits,
     _long_reaches,
+    _long_reaches_max,
+    _brick_grows,
+    _recent_floor,
     _long_grows,
     _hard,
     _before_race,
