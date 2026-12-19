@@ -211,8 +211,9 @@ def test_no_strength_in_the_method_s_last_days_before_the_a_race(kb) -> None:  #
         )
         return [day for day, sport, *_ in specs if sport == "strength"]
 
-    assert strength(frozenset()) == [0, 3]
-    assert strength(frozenset({3, 4, 5, 6})) == [0]
+    # STR-2 (#737): after the key sessions of the week (days 1 and 3 here), not on fixed days.
+    assert strength(frozenset()) == [1, 3]
+    assert strength(frozenset({3, 4, 5, 6})) == [1]
 
 
 # --- race weeks -------------------------------------------------------------------------------

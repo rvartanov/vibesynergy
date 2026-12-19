@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select
+from strength_kb import seed_strength
 from tests_helpers import add_race
 
 from vibesynergy import alerts, i18n
@@ -48,6 +49,7 @@ def _plan(rt, start: date = TODAY) -> str:
 
 
 def _settings(rt, **extra: Any) -> None:
+    seed_strength(rt)
     prefs.save(
         rt.settings.data_dir,
         {

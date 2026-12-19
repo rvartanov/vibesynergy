@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from strength_kb import seed_strength
 from tests_helpers import fixed_moments_as_events
 from typer.testing import CliRunner
 
@@ -68,6 +69,7 @@ def _article(rt) -> str:
 
 
 def _settings(rt, core: dict[str, Any] | None = None, **extra: Any) -> None:
+    seed_strength(rt)
     prefs.save(
         rt.settings.data_dir,
         {

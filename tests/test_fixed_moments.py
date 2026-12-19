@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, select
+from strength_kb import seed_strength
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
@@ -30,6 +31,7 @@ RACE = date(2027, 3, 7)
 
 
 def _settings(rt, fixed: list[dict[str, Any]], **extra: Any) -> None:
+    seed_strength(rt)
     prefs.save(
         rt.settings.data_dir,
         {
@@ -177,7 +179,8 @@ def test_thursday_training_geven_keeps_strength_and_gets_the_trainer_workout(run
     _settings(runtime, [moment])
     week = _weeks(runtime)[0]
     thursday = _on(week, 3)
-    assert any(s["sport"] == "strength" for s in thursday)
+    # Strength stays in the week (its day follows the key sessions, STR-2, #737).
+    assert any(s["sport"] == "strength" for s in week["sessions"])
     (given,) = [s for s in thursday if s.get("fixed")]
     assert given["name"] == "Training geven Run group" and given["sport"] == "Run"
     parsed = workout_model.parse_intervals(given["description"])
@@ -200,7 +203,7 @@ def test_a_monday_pilates_class_keeps_strength_and_mobility(runtime) -> None:
     weeks = _weeks(runtime)
     week = weeks[0]
     monday = _on(week, 0)
-    assert any(s["sport"] == "strength" for s in monday)
+    assert any(s["sport"] == "strength" for s in week["sessions"])
     (lesson,) = [s for s in monday if s.get("fixed")]
     assert lesson["sport"] == "Yoga"
     assert 'pilates "Pilates"' in lesson["description"]
