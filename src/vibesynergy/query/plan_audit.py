@@ -118,6 +118,7 @@ class Case:
     # What lies outside the method on purpose (EDGES): the builder must say so.
     expect: tuple[str, ...] = ()
     revise: bool = False  # also run the revision checks on this case
+    hours_covers: str = "all"  # what the hours cover: "all" training or "endurance" only (#731)
 
     @property
     def start(self) -> date:
@@ -146,6 +147,8 @@ class Case:
             "mobility": dict(self.mobility or {"on": False}),
             "core": dict(self.core or {"on": False}),
         }
+        if self.hours_covers != "all":
+            out["hours_covers"] = self.hours_covers  # the default stays out: ids stay as they were
         if self.distance == "custom":
             out["custom"] = {"run_km": 15.0} if self.sport == "run" else {}
         if self.rhythm is not None:
@@ -170,6 +173,8 @@ class Case:
         options = {n: level for n, level in self.levels if level != DEFAULTS.get(n)}
         if options:
             out["options"] = options
+        if self.hours_covers != "all":
+            out["hours_covers"] = self.hours_covers
         if self.expect:
             out["outside_method"] = list(self.expect)
         return out

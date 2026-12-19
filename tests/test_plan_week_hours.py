@@ -32,6 +32,7 @@ def test_fields_are_separate_and_in_range():
         "feasible_max": 195.0,
         "counted_min": 150.0,
         "non_counting_min": 35.0,
+        "covers": "all",
         "reason": None,
     }
 
@@ -69,3 +70,15 @@ def test_fixed_counts_only_when_chosen_and_same_names_stay_apart():
 
 def test_event_moment_key():
     assert pwh.moment_key({"event_id": "e1", "name": "x"}) == "event:e1"
+
+
+def test_endurance_only_counts_supporting_work_apart():
+    sessions = [_s("run", 60), _s("ride", 60), _s("strength", 40, None), _s("core", 20, None)]
+    everything = pwh.week_hours(2.0, sessions, None)
+    assert everything["covers"] == "all"
+    assert everything["counted_min"] == 160 and everything["non_counting_min"] == 20
+    endurance = pwh.week_hours(2.0, sessions, None, (), pwh.COVERS_ENDURANCE)
+    assert endurance["covers"] == "endurance"
+    assert endurance["counted_min"] == 120 and endurance["non_counting_min"] == 60
+    assert pwh.covers_of({"hours_covers": "endurance"}) == "endurance"
+    assert pwh.covers_of({"hours_covers": "bogus"}) == "all" and pwh.covers_of({}) == "all"

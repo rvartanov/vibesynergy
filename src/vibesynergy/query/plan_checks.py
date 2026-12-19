@@ -67,6 +67,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "season.ramp": (),
     "week.hours": (),
     "week.hours_cap": ("hours",),
+    "week.hours_agree": ("hours",),
     "week.complete": ("method", "method_phase", "week_kind"),
     "week.no_double": ("method", "method_phase", "week_kind"),
     "session.limits": ("method", "method_phase", "week_kind"),
@@ -531,6 +532,7 @@ def stored(
             season_plan,
             case.distance,
             case.fixed,
+            plan_week_hours.covers_of(chosen),
         )
         if not sports:
             without_hours.append(row["n"])
@@ -800,7 +802,18 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "min.",
         )
     ],
+    "week.hours_agree": [
+        (
+            r"^title (?P<h>\S+) h, targets (?P<t>\S+) h$",
+            "{week} says {h} h, while its targets per sport add up to {t} h.",
+        )
+    ],
     "week.hours_cap": [
+        (
+            rf"^sessions (?P<h>{_N}) h > (?P<max>{_N}) h$",
+            "The sessions of {week} add up to {h} h, more than the most hours a week in the "
+            "athlete's settings ({max} h).",
+        ),
         (
             rf"^(?P<h>{_N}) h > (?P<max>{_N}) h$",
             "{week} has {h} h, more than the most hours a week in the athlete's settings "
@@ -1131,6 +1144,7 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "season.taper": ("method", ("races", "A")),
     "season.ramp": ("season", ("recent", "max_ramp")),
     "week.hours_cap": ("setting", ("hours_max",)),
+    "week.hours_agree": ("setting", ("hours_max",)),
     "week.complete": ("method", ("pattern",)),
     "week.no_double": ("method", ("pattern",)),
     "session.limits": ("season", ("limits",)),
@@ -1164,7 +1178,14 @@ ADDS_UP_NOTE = (
 )
 NO_HOURS_TEXT = "the week has no hours per sport set; its planned sessions stand in for them"
 NO_KIND_TEXT = "the plan has no phase or kind for the week; the week and season checks pass it by"
-HOURS_CHECKS = ("week.hours", "week.hours_cap", "season.ramp", "season.recovery", "season.taper")
+HOURS_CHECKS = (
+    "week.hours",
+    "week.hours_cap",
+    "week.hours_agree",
+    "season.ramp",
+    "season.recovery",
+    "season.taper",
+)
 
 
 def _day_text(tr: i18n.Translator, iso: str) -> str:

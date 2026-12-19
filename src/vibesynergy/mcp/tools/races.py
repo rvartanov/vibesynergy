@@ -207,6 +207,7 @@ def register(kit: ToolKit) -> None:
         strength_place: dict[str, Any] | None = None,
         hours_min: float | None = None,
         hours_max: float | None = None,
+        hours_covers: Literal["all", "endurance"] | None = None,
         rhythm: Literal["3:1", "2:1", "none", "block"] | None = None,
         taper_weeks: int | None = None,
         tests: bool | None = None,
@@ -231,8 +232,11 @@ def register(kit: ToolKit) -> None:
         [mobility], #339), core (core and stability, {"on"}, from its [core]; a fixed core or
         pilates moment, and when the method says so a strength session, counts as one of
         the week's core sessions), strength (on/off; the method places the sessions), hours_min
-        and hours_max (hours per week), rhythm, taper_weeks (1-4), tests, recent ("Bouw
-        verder op je recente training", on by default: the build
+        and hours_max (hours per week), hours_covers ("all" training, the default, or
+        "endurance": the hours cover swim, ride and run only, and strength, core, mobility and
+        group classes come on top and are counted apart; the athlete's choice), rhythm,
+        taper_weeks (1-4), tests, recent ("Bouw verder op je recente training", on by default:
+        the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
         race, open injuries, form and recent tests, by the season method's [recent]; off:
         from the settings alone), method (a training method from the knowledge base: the id
@@ -287,6 +291,7 @@ def register(kit: ToolKit) -> None:
                 "strength_place": strength_place,
                 "hours_min": hours_min,
                 "hours_max": hours_max,
+                "hours_covers": hours_covers,
                 "rhythm": rhythm,
                 "method": method,
                 "sport_methods": sport_methods,
