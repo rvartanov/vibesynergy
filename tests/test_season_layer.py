@@ -636,3 +636,111 @@ def test_the_mcp_tools_read_comment_and_gate_the_undo(runtime) -> None:
     assert plan_revision.get(runtime.engine, ident)["status"] == "applied"
     week = call("vibesynergy_plan_week_set", reason="opbouw", week=2, phase="base", kind="load")
     assert week["written"] is False and week["proposal"]["summary"]["phase"] == "base"
+
+
+# --- the hours maximum reaches agreed weeks, or a flag says it cannot (#731) ----------------
+
+
+def test_a_lower_hours_maximum_cannot_reach_an_agreed_week_and_one_flag_says_so(runtime) -> None:
+    _plan(runtime)
+    _settings(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="athlete",
+        horizon_end=HORIZON_END,
+    )
+    # The athlete agreed to week 5 with 14 hours; the settings then say at most 8.
+    plan_model.set_week(
+        runtime.engine,
+        week=5,
+        phase="build",
+        kind="load",
+        hours={"swim": 3, "ride": 7, "run": 4},
+        reason="my own week",
+        author="portal",
+    )
+    _settings(runtime, hours_max=8, hours_min=5)
+    out = plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="lower hours",
+        author="athlete",
+        horizon_end=HORIZON_END,
+    )
+    caps = [f for f in out["flags"] if f["kind"] == "hours_cap" and f.get("why") == "agreed"]
+    assert len(caps) == 1  # one flag, not one per week
+    week5 = (TODAY + timedelta(weeks=4)).isoformat()
+    assert caps[0]["weeks"] == caps[0]["over"] == [week5]
+    assert "8 uur" in caps[0]["text"]
+    assert any(caps[0]["text"] in str(e) for e in _feed(runtime))
+    # The agreed week keeps its hours; the other weeks follow the new maximum.
+    with runtime.engine.connect() as conn:
+        rows = {r["n"]: r["hours"] for r in conn.execute(select(plan_week)).mappings()}
+    assert sum(rows[5].values()) == 14
+    assert all(sum(h.values()) <= 8 for n, h in rows.items() if n != 5 and h)
+
+
+def test_no_flag_when_the_agreed_weeks_already_fit(runtime) -> None:
+    _plan(runtime)
+    _settings(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="athlete",
+        horizon_end=HORIZON_END,
+    )
+    again = plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="again",
+        author="athlete",
+        horizon_end=HORIZON_END,
+    )
+    assert not [f for f in again["flags"] if f["kind"] == "hours_cap" and f["why"] == "agreed"]
+
+
+def _load_weeks(rt) -> list[dict[str, Any]]:
+    season = plan_builder.draft(rt.engine, rt.settings.data_dir, TODAY)
+    return [w for w in season["weeks"] if w["kind"] == "load" and not w["races"]]
+
+
+def test_hours_covering_endurance_only_count_strength_apart(runtime) -> None:
+    _plan(runtime)
+    _settings(runtime)
+    everything = _load_weeks(runtime)
+    _settings(runtime, hours_covers="endurance")
+    endurance = _load_weeks(runtime)
+    assert everything and len(endurance) == len(everything)
+    assert {w["hours_detail"]["covers"] for w in everything} == {"all"}
+    assert {w["hours_detail"]["covers"] for w in endurance} == {"endurance"}
+    strength = [w for w in endurance if any(s["sport"] == "strength" for s in w["sessions"])]
+    assert strength, "the made-up athlete trains strength"
+    for w in strength:
+        detail = w["hours_detail"]
+        # Strength is extra: the endurance sessions fill the hours, strength is counted apart.
+        assert detail["non_counting_min"] >= sum(
+            s["minutes"] for s in w["sessions"] if s["sport"] == "strength"
+        )
+        assert abs(detail["counted_min"] - w["hours"] * 60) <= 5 * len(w["sessions"])
+    # With all training, the same weeks hold less endurance: strength used up hours.
+    first = {w["start"]: w for w in everything}
+    more = [
+        w
+        for w in strength
+        if w["start"] in first
+        and w["hours_detail"]["counted_min"] > first[w["start"]]["hours_detail"]["counted_min"]
+    ]
+    assert more
+
+
+def test_hours_covers_is_a_checked_setting() -> None:
+    assert plan_builder.validate({"hours_covers": "endurance"}) == {"hours_covers": "endurance"}
+    with pytest.raises(ValueError, match="hours_covers"):
+        plan_builder.validate({"hours_covers": "everything"})

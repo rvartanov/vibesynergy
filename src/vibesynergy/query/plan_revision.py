@@ -364,6 +364,8 @@ def flags(
       (``season_method``). Without the rule, every change beyond the horizon is large.
     - ``no_clear_cause``: no race or event, injury, disruption, settings change or build.
     - ``setting``: a chosen builder setting that did not fit, with what was done instead.
+    - ``hours_cap``: agreed weeks the athlete's hours setting could not reach (#731): one
+      flag naming them, so the athlete keeps them or has them changed.
     - ``mobility``: mobility values (#126) the athlete did not choose, from the workout
       method, named so they can be changed; ``core`` the same for core and stability (#250);
       ``kb_rule_missing``: a KB rule that is missing.
@@ -576,6 +578,7 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             "method",
             "block",
             "block_plan",
+            "hours_cap",
         ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race
