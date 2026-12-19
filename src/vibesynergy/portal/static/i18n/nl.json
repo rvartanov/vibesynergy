@@ -2961,6 +2961,7 @@
  "The current advice for {day} got no notice.": "Het huidige advies voor {day} kreeg geen melding.",
  "A later version of the advice for {day} changed without saying why.": "Een latere versie van het advies voor {day} veranderde zonder te zeggen waarom.",
  "A later version of the advice for {day} names no earlier version.": "Een latere versie van het advies voor {day} noemt geen eerdere versie.",
+ "The advice for {day} uses internal names the reader cannot understand.": "Het advies voor {day} gebruikt interne namen die de lezer niet begrijpt.",
  "This report was replaced by a newer version; it is not sent again.": "Dit rapport is vervangen door een nieuwere versie; het wordt niet opnieuw verstuurd.",
  "Every month": "Elke maand",
  "When something happens": "Als er iets gebeurt",

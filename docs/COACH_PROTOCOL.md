@@ -470,7 +470,11 @@ measurements alone, an advice for tomorrow and every other message wait.
 Follow the communication rule (CONTRIBUTING.md): advice first, plain coach language, at most one
 caveat, numbers turned into meaning, short (one phone screen; the weekly review two). Use
 the language and tone from `vibesynergy_coach_state` (default Dutch, address the athlete by name,
-neutral and factual). Lead with a sync problem if there is one. The insight run sends no
+neutral and factual). Never use an internal name in text for the athlete: not "floor", not the
+safety levels `ok`, `ease`, `flag` or `refuse`, not rule ids or setting keys. Say what they mean
+(the context's `floor.level_meaning` and `rule_meanings` give it in his language; for example `flag`
+means "take it easy or rest, no hard training"). The output contract refuses such a summary, and
+the continuity check flags a stored one. Lead with a sync problem if there is one. The insight run sends no
 message.
 
 ## 6. Replies and approvals

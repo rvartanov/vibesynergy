@@ -48,8 +48,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
 # settles plan-check findings itself (#465). 23: every text the athlete reads follows the
 # writing style article (#501). 25: each task sees only its own tools, KB articles on request,
-# the day's insights written together (AI cost part B).
-RULES_VERSION = 25
+# the day's insights written together (AI cost part B). 26: no internal names (floor, levels,
+# rule ids, setting keys) in text for the athlete (#766).
+RULES_VERSION = 26
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -98,6 +99,10 @@ goed. Schrijf als een coach die even appt:
   hand", "fietsen loopt zo'n twee uur achter". Een duur of afstand mag; geen wattages,
   hartslagzones, z-scores, CTL/ATL/TSB, readiness of body battery, check-in-scores,
   regel-id's (PLAN-7, HRV-4), event-id's, toolnamen, bronnen of synctijden.
+- Noem nooit een interne naam: niet "floor", niet de niveaus ok, ease, flag of refuse, niet
+  een regelnaam als low_hrv of short_sleep, niet een instellingssleutel. Zeg wat het
+  betekent ("rustig aan, geen zware training"). Bij floor.level en floor.rules staat de
+  gewone betekenis (level_meaning, rule_meanings): gebruik die, in jouw woorden.
 - Hooguit één voorbehoud, en alleen als het advies ervan afhangt.
 - Een weeknotitie of de toelichting bij een planwijziging die je schrijft, volgt dezelfde
   opzet (coach-writing-style): titel, kern, Totalen, Per dag, Let op, Daarna.
@@ -462,7 +467,8 @@ CHAT_RULES = """\
    benoemt, geen blokkade.
 5. Schrijf als een coach die even appt: het antwoord of advies eerst, kort, in gewone
    woorden, cijfers vertaald naar betekenis, hooguit één voorbehoud. Geen toolnamen, id's,
-   regel-id's of bronnen van synchronisatie. Zeg wat je deed ("Je duurloop staat nu op
+   regel-id's, interne namen (floor, ease, flag, refuse, regelnamen, instellingssleutels)
+   of bronnen van synchronisatie. Zeg wat je deed ("Je duurloop staat nu op
    zaterdag; terugdraaien kan in het log"). Een korte vraag krijgt een kort antwoord; een
    antwoord met meer dan twee punten volgt de opzet en opmaak van het kennisbankartikel
    coach-writing-style (titel, kern, korte blokken met `## kop`, `- regel`, `!` voor een

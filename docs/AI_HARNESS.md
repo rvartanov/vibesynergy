@@ -121,10 +121,17 @@ pain), it continues **one conversation**: the day thread. The harness guards it.
 - **The continuity check** (`query/coach_consistency.py`, deterministic): for yesterday,
   today and tomorrow it reports a notice without a stored entry, a notice text that is not
   in its entry, a notice on a replaced version, a current advice without a notice, and a
-  later version that changed without a reason. Findings have the layer shape
+  later version that changed without a reason, and a stored advice text that names something
+  internal (the floor, a level code, a rule id, a setting key: `internal_words`, #766). Findings have the layer shape
   `{level, where, rule, evidence, fix}` (#61/#62). It runs once a day from the alerts check
   (audit action `coach.consistency`, for the weekly audit of #62); the Coach page and
   `vibesynergy_today` (`continuity`) show the live outcome.
+
+- **Plain words for the athlete** (#766, `query/plain_words.py`): the safety codes (levels
+  `ok`, `ease`, `flag`, `refuse`, rule ids) are for code and stored data, never for text the
+  athlete reads. The context's `floor` carries `level_meaning` and `rule_meanings` next to the
+  codes, in the athlete's language. The output contract refuses a summary that uses an
+  internal name (`internal_words`), and the continuity check flags one that is already stored.
 
 ## More than one AI coach (#118)
 

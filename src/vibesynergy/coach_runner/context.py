@@ -18,6 +18,7 @@ from typing import Any
 from vibesynergy.coach_runner import recent_words, registry
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window
+from vibesynergy.query import plain_words
 
 log = logging.getLogger(__name__)
 
@@ -33,8 +34,9 @@ log = logging.getLogger(__name__)
 # ``race_calendar``, #260; 11: the safety block's floor has ``sports``,
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
 # body part and latest pattern, #328; 12: the base block ``coach_profile``, #468;
-# 13: training volume in the selected distance unit, #436).
-VERSION = 13
+# 13: training volume in the selected distance unit, #436; 14: the safety floor carries
+# ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766).
+VERSION = 14
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -196,11 +198,16 @@ def _safety(rt, day, cache):
         return {"floor": brief, "injuries": injuries}
     safety = brief.get("safety") or {}
     checkin = _checkin(brief.get("checkin"), cache)
+    language = _athlete_language(rt)
     return {
         "floor": {
             "level": safety.get("level"),
             "colour": safety.get("colour"),
+            # The codes are for you; the athlete never reads them (#766). What they mean, in
+            # his language, is next to them: say that, never the code.
+            "level_meaning": plain_words.level_meaning(safety.get("level"), language),
             "rules": safety.get("rules") or [],
+            "rule_meanings": plain_words.rule_meanings(safety.get("rules"), language),
             "reasons": safety.get("reasons") or [],
             "notes": safety.get("notes") or [],
             # Per sport and per complaint (#328), only when a complaint restricts a sport.
@@ -229,6 +236,16 @@ def _safety(rt, day, cache):
         # the method offers, never loosen a safety rule; the plan builder applies them.
         "limits": part(lambda: _limits(rt, day)),
     }
+
+
+def _athlete_language(rt) -> str:
+    from vibesynergy.coach_runner import report
+
+    try:
+        return report.language(rt.settings, rt.engine)
+    except Exception as exc:
+        log.warning("athlete language failed: %s", exc)
+        return "nl"
 
 
 def _limits(rt, day) -> list[dict[str, Any]]:

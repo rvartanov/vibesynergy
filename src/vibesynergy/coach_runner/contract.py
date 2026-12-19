@@ -34,6 +34,8 @@ athlete's own agent, the primary AI coach or an advisory AI coach. The entry rec
    An advisory AI coach's entry is a second opinion beside the thread, not a version.
 5. The test evaluation and the threshold check never ask for an 'akkoord' reply (#317): a
    threshold proposal is taken over under Zones & thresholds, not by a reply.
+6. The summary names no internal word (the floor, the level codes, rule ids, setting keys;
+   ``plain_words.internal_words``, #766): the athlete reads it.
 
 Every stored entry also gets ``meta.harness``: the harness, rules, prompt and context
 versions it was written under, how it came in (runner or MCP) and the rules' outcome at
@@ -49,7 +51,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy.coach_runner import registry
-from vibesynergy.query import safety_floor
+from vibesynergy.query import plain_words, safety_floor
 
 # Bump when the contract, the context chain format or the stamp changes (3: the day
 # thread and ``changed_because``, #115).
@@ -316,6 +318,12 @@ def check_write(
         problems.append(
             f"the summary has {_words(text)} words; the contract is {limit}. Shorten it to the "
             "advice and at most four short lines, and move the rest to details"
+        )
+    if names := plain_words.internal_words(text):
+        problems.append(
+            f"the summary uses internal names ({', '.join(names[:4])}): the athlete cannot read "
+            "them. Say what they mean instead (floor.level_meaning and rule_meanings in the "
+            "context), in plain words"
         )
     if found is not None and found.id in THRESHOLD_TASKS and ASKS_AKKOORD.search(text):
         problems.append(

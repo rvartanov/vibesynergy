@@ -1919,7 +1919,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `PUT /coach/profile/custom`. Under Settings → AI coach → Your AI coach a card shows the chosen
   profile with Change (the profiles; choosing saves at once) and Customise (the text with an
   explicit Save, humour, strictness and Reset to ready-made).
-- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any), Conversations, Memory (your notes and what to remember) and Log; the AI coach's settings, tasks and prompts are one page, Settings → AI coach. A plan
+- **Coach page**: Messages (the history: the coach's messages and the active profile; today's advice itself is on Today, Messages keeps its earlier versions and the continuity check when there are any) (the check also flags a stored advice that uses internal names such as a safety level code), Conversations, Memory (your notes and what to remember) and Log; the AI coach's settings, tasks and prompts are one page, Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
