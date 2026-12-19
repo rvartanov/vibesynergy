@@ -354,6 +354,11 @@ def _assign(sessions: list[dict[str, Any]], roles: list[str]) -> None:
 
     distinct = set(roles)
     if len(distinct) == 1:
+        if roles[0] in plan_invariants.SINGLE_ROLES and len(sessions) > len(roles):
+            # A session eased to this template (a key session the hard days eased to its
+            # easier one, #761) looks like the role's own: the longest ones keep the role,
+            # the others stay unknown.
+            sessions = sorted(sessions, key=lambda x: x["minutes"], reverse=True)[: len(roles)]
         for s in sessions:
             s["role"] = roles[0]
         return

@@ -2693,6 +2693,60 @@ def _template_load(template: str, method: Any) -> str | None:
 _NOT_HARD = ("strength", "mobility", "core")
 
 
+def _day_hard(s: dict[str, Any]) -> bool:
+    """Whether a session makes its day a hard one (#761): a key or test session or a hard
+    one, not light work (strength, mobility, core), not the athlete's own fixed moment and
+    not one already eased or waiting for another day. The plan check ``day.one_hard`` reads
+    the same."""
+    return (
+        s["sport"] not in _NOT_HARD
+        and not s.get("fixed")
+        and not s.get("eased_for")
+        and not s.get("was")
+        and (s.get("role") in (*KEY_ROLES, "test") or s.get("load") == "hard")
+    )
+
+
+def _one_hard_a_day(
+    sessions: list[dict[str, Any]], method: Any, *, across: bool = True
+) -> list[dict[str, Any]]:
+    """One hard day's session a day (#761): the method counts hard days, so two hard sessions
+    of any sport on one day (a hard swim next to a hard run) would be two days' load on one.
+    Where a day holds more, the test stays, then a hard before a moderate session, then the
+    key sessions in their order; each other one becomes its easier template or goes, with
+    itself in ``was`` so ``_relocate`` tries another day first. Without ``across_sports`` the
+    method counts per sport, so only a sport's own second one is moved."""
+    by_day: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for s in sessions:
+        if _day_hard(s):
+            by_day.setdefault((s["date"], "all" if across else s["sport"]), []).append(s)
+    move: set[int] = set()
+    for same in by_day.values():
+        if len(same) < 2:
+            continue
+        same.sort(
+            key=lambda s: (
+                bool(s.get("block")),
+                s.get("role") != "test",
+                s.get("load") != "hard",
+                _ROLE_ORDER.get(s.get("role") or "", 9),
+            )
+        )
+        move |= {id(s) for s in same[1:]}
+    out = []
+    for s in sessions:
+        if id(s) in move:
+            eased = _ease(s, method)
+            if s.get("block"):
+                if eased is None:
+                    continue
+                s = {**eased, "eased_for": "hard_days"}
+            else:
+                s = _displaced(s, eased, "hard_days")
+        out.append(s)
+    return out
+
+
 def _hard_days(
     sessions: list[dict[str, Any]],
     week: dict[str, Any],
@@ -3780,6 +3834,16 @@ def _relocate(
             if _counts_hard(o, strength, tests) and (across or o["sport"] == was["sport"])
         } | reserved
         hard_any = {date.fromisoformat(o["date"]) for o in out if o.get("load") == "hard"}
+        # A hard day's session never joins the day of another one (#761).
+        busy = (
+            {
+                date.fromisoformat(o["date"])
+                for o in out
+                if _day_hard(o) and (across or o["sport"] == was["sport"])
+            }
+            if _day_hard({**was, "eased_for": None})
+            else set()
+        )
         long_days = {date.fromisoformat(o["date"]) for o in out if o.get("role") == "long"}
         # (weekday, shares its day with its sport, joins an endurance session there)
         options: list[tuple[int, bool, bool]] = []
@@ -3807,6 +3871,8 @@ def _relocate(
                 day in long_days or day - timedelta(days=1) in hard_any | reserved
             ):
                 continue
+            if day in busy:
+                continue
             if is_hard and day in before:
                 continue
             if day in calm and (
@@ -3829,6 +3895,7 @@ def _relocate(
             and not (
                 own in blocked
                 or home in rest
+                or own in busy
                 or (is_hard and own in before)
                 or (
                     own in calm
@@ -5503,6 +5570,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
         if plan is not None:
             sessions = _hard_days(sessions, w, plan, method, tests, week_races)
+            sessions = _one_hard_a_day(sessions, method, across=_hard_rule(plan)[0])
             if b_week:
                 # A B race's week loses volume (#290 F30): a hard session beyond the week's
                 # hard days stays as its easier template (or goes), it does not join another.

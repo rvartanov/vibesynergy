@@ -354,7 +354,13 @@ def test_shorter_distances_scale_down(kb, method) -> None:
         swims = [s for w in peak for s in w["sessions"] if s["sport"] == "swim"]
         longest_swim[distance] = max(map(_metres, swims))
         long_run[distance] = max(s["minutes"] for w in peak for s in _role(w, "run", "long"))
-        assert not [c for w in season["weeks"] for c in w["checks"] if c["sport"] == "swim"]
+        # Not a swim key session the method's hard days keep to one a day (#761).
+        assert not [
+            c
+            for w in season["weeks"]
+            for c in w["checks"]
+            if c["sport"] == "swim" and c.get("why") != "hard_days"
+        ]
     assert longest_swim["olympic"] <= longest_swim["middle"] < longest_swim["full"]
     assert longest_swim["full"] >= 0.9 * 3800
     assert longest_swim["middle"] <= 1.5 * 1900 and longest_swim["olympic"] <= 2500
