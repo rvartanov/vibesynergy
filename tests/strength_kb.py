@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from tests_helpers import as_seed
+
 from vibesynergy.query import knowledge, season_method
 
 BLOCK = """[strength]
@@ -23,7 +25,7 @@ def seed_strength(rt: Any) -> None:
     body = found["body_md"] if found else "# Seizoensmethode\n\n```toml\n```\n"
     body = body.replace("```toml\n", "```toml\n" + BLOCK + "\n", 1)
     knowledge.upsert_article(
-        rt.engine,
+        as_seed(rt.engine, "season-method"),
         slug="season-method",
         title="Seizoensmethode",
         topic="season-method",

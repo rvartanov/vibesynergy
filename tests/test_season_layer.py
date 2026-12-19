@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from strength_kb import seed_strength
-from tests_helpers import add_race
+from tests_helpers import add_race, as_seed
 
 from vibesynergy import alerts, i18n
 from vibesynergy.portal import prefs
@@ -72,7 +72,7 @@ def _settings(rt, **extra: Any) -> None:
 
 def _season_kb(rt, body: str) -> None:
     knowledge.upsert_article(
-        rt.engine,
+        as_seed(rt.engine, "season-method"),
         slug="season-method",
         title="Seizoensmethode",
         topic="workout-method",
