@@ -6332,8 +6332,8 @@ def hours_cap_note(
             f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
             f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
             "maximum. Die weken blijven zoals ze zijn. Wil je ze aanpassen aan je instelling, "
-            "zeg het: je coach kan ze dan opnieuw opbouwen "
-            "(jouw eigen aanpassingen aan losse sessies blijven staan). "
+            "zeg het: je coach kan ze dan opnieuw opbouwen (vibesynergy_plan_replan_apply met "
+            "release_agreed; jouw eigen aanpassingen aan losse sessies blijven staan). "
             "Anders blijven ze zo."
         ),
         "release_agreed": True,
