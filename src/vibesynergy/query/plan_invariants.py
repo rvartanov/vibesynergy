@@ -87,6 +87,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "endurance sports only, as set); one above it is named by a flag or it fails."),
         _inv("week.hours_agree", ERROR, "week",
              "A week's title hours and its per-sport targets agree (or the plan names why)."),
+        _inv("week.note_matches", ERROR, "week",
+             "A week's note names the hours and the race priority the week has (a note the "
+             "week outgrew is outdated)."),
         _inv("week.complete", ERROR, "week",
              "Every week has each session of its pattern (a missing one is named)."),
         _inv("week.no_double", ERROR, "week",
@@ -676,6 +679,23 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     deviation=(planned - target) / target if target else None,
                 )
             )
+    return out
+
+
+def _note_matches(ctx, case, season, plan, kb) -> list[Failure]:
+    """A stored week's note against its week (#733): the hours it states and the priority it
+    gives a race. A built draft has no notes (the AI coach writes them), so it passes."""
+    from vibesynergy.query import plan_week_notes
+
+    out = []
+    for w in season["weeks"]:
+        seen = plan_week_notes.mismatches(
+            w.get("note"),
+            hours=w.get("hours"),
+            races=w.get("races") or [],
+            race_week=bool(w.get("races")) or w.get("kind") == "race",
+        )
+        out += [_fail("week.note_matches", case, w["start"], text) for text in seen]
     return out
 
 
@@ -1934,6 +1954,7 @@ SEASON_CHECKS = (
     _taper,
     _ramp,
     _hours,
+    _note_matches,
     _hours_fields,
     _complete,
     _limits,

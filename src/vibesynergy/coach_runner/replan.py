@@ -1304,6 +1304,24 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "en het plan staat. Noem het in je reason in één zin. Wijzig verder niets; het "
             "komt als één herziening in het log en is te herstellen."
         )
+    stale = sorted(
+        {
+            str(w)
+            for flag in (prepared.get("builder") or {}).get("flags") or []
+            if flag.get("kind") == "week_note_stale"
+            for w in flag.get("weeks") or []
+        }
+    )
+    if stale:
+        lines.append(
+            "De uren of sessies van de weken met maandag "
+            f"{', '.join(stale)} zijn veranderd, maar hun weeknotitie niet (flag "
+            "week_note_stale): die notitie beschrijft een andere week. Schrijf elke van die "
+            "notities opnieuw met vibesynergy_revision_tune (weeks: monday en note), in de "
+            "opzet van coach-writing-style, met de uren en de race-prioriteit zoals de week "
+            "ze nu heeft. Gebruik alleen wat in het plan staat. De plancontrole "
+            "week.note_matches laat zien welke notities nog niet kloppen."
+        )
     rerender = prepared.get("rerender") or {}
     if rerender:
         lines.append(

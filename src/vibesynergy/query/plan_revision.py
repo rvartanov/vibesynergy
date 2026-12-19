@@ -357,8 +357,14 @@ def flags(
     cause: dict[str, Any],
     horizon_end: date,
     notes: list[dict[str, Any]] | None = None,
+    plan_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """What the revision's entry must say. Never a gate: the revision applies either way.
+
+    - ``week_note_stale`` (#733): weeks whose hours or sessions this revision changes while
+      their note stays as it was; the note describes a week that no longer exists. The replan
+      run is asked to rewrite those notes, and until it has, the plan check
+      ``week.note_matches`` shows them as outdated.
 
     - ``large_beyond_horizon``: the changes beyond the horizon exceed the KB stability rule
       (``season_method``). Without the rule, every change beyond the horizon is large.
@@ -398,12 +404,55 @@ def flags(
             )
     if (cause or {}).get("kind") not in CLEAR_CAUSES:
         out.append({"kind": "no_clear_cause"})
+    stale = stale_notes(engine, changes, plan_id)
+    if stale:
+        out.append({"kind": "week_note_stale", "weeks": stale})
     for note in notes or []:
         flag = {"kind": "setting", **note}
         if flag["kind"] == "setting" and not flag.get("text"):
             flag["text"] = setting_text(flag)
         out.append(flag)
     return out
+
+
+def stale_notes(
+    engine: Engine, changes: dict[str, list[dict[str, Any]]], plan_id: str | None = None
+) -> list[str]:
+    """The Mondays of weeks that have a note and whose hours or sessions the changes alter
+    while the changes leave the note itself as it was (#733)."""
+    touched: set[str] = set()
+    notes: dict[str, str] = {}
+    for item in changes["weeks"]:
+        before, after = item["before"], item["after"]
+        if before is None or after is None:
+            continue
+        notes[item["monday"]] = (after.get("note") or "").strip()
+        if (before.get("note") or "").strip() != notes[item["monday"]]:
+            continue  # the revision rewrote the note itself
+        if before.get("hours") != after.get("hours"):
+            touched.add(item["monday"])
+    for item in changes["sessions"]:
+        state = item["after"] or item["before"]
+        if state and state.get("date"):
+            touched.add(_monday(date.fromisoformat(str(state["date"])[:10])).isoformat())
+    plan_id = plan_id or plan_model.current_plan_id(engine)
+    if not touched or not plan_id:
+        return []
+    with engine.connect() as conn:
+        known = {m.isoformat(): r for m, r in _weeks(conn, plan_id).items()}
+    rewritten = {
+        item["monday"]
+        for item in changes["weeks"]
+        if item["before"]
+        and (item["before"].get("note") or "") != (item["after"] or {}).get("note")
+    }
+
+    def note_of(monday: str) -> str:
+        if monday in notes:
+            return notes[monday]
+        return str((known.get(monday) or {}).get("note") or "").strip()
+
+    return sorted(m for m in touched if m not in rewritten and note_of(m))
 
 
 def setting_text(flag: dict[str, Any]) -> str:
@@ -633,7 +682,9 @@ def apply(
         today=today,
         start=(new_plan or {}).get("start"),
     )
-    found = flags(engine, changes, cause=cause, horizon_end=horizon_end, notes=notes)
+    found = flags(
+        engine, changes, cause=cause, horizon_end=horizon_end, notes=notes, plan_id=plan_id
+    )
     counts = {k: len(v) for k, v in changes.items()}
     summary = week_summary(changes)
     out: dict[str, Any] = {
@@ -1090,7 +1141,7 @@ def amend(
     kept_flags = [
         f
         for f in revision["flags"] or []
-        if f.get("kind") not in ("large_beyond_horizon", "no_clear_cause")
+        if f.get("kind") not in ("large_beyond_horizon", "no_clear_cause", "week_note_stale")
     ]
     seen = {_note_key(f) for f in kept_flags}
     for note in notes or []:
@@ -1098,7 +1149,12 @@ def amend(
             kept_flags.append(note)
             seen.add(_note_key({"kind": "setting", **note}))
     found = flags(
-        engine, merged, cause=revision["cause"], horizon_end=horizon_end, notes=kept_flags
+        engine,
+        merged,
+        cause=revision["cause"],
+        horizon_end=horizon_end,
+        notes=kept_flags,
+        plan_id=plan_id,
     )
     note = reason.strip()[:REASON_LIMIT]
     now = utc_now()

@@ -1009,6 +1009,11 @@ Details: [SOURCES.md](SOURCES.md).
   (your own edits and approved proposals) are not rebuilt by a settings change: when your hours
   do not reach them, the revision carries one flag (`hours_cap`) naming those weeks, so you
   keep them or have them changed.
+- **Week notes follow their week** (#733): a revision that changes a week's hours or sessions
+  and leaves its note as it was marks that note stale (flag `week_note_stale`), and the replan
+  run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with
+  its week and shows it as outdated when the total hours it states, or the priority it gives a
+  race, differ from the week's.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long
