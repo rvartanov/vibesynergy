@@ -366,6 +366,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
             author=AUTHOR,
             plan_id=current["plan_id"],
             slot=current["slot"],
+            template=plan_model.fixed_stamp(engine, current["id"]),
         )
         state["text"] = text
         return True
@@ -385,6 +386,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
             author=AUTHOR,
             plan_id=plan_id,
             slot=target["slot"],
+            template=plan_model.fixed_stamp(engine, target["id"]),
         )
         dates[iso] = {"session_id": target["id"], "text": text, "taken": True}
         return True

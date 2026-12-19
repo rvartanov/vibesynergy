@@ -977,7 +977,8 @@ Details: [SOURCES.md](SOURCES.md).
   training from RunSynergy (offered to add, since it is not in the plan) or tell the AI
   coach, and the AI coach adjusts that one week (replan with action tune: the hard-day
   spacing by the method). Every moment is a complete workout: giving a training is a trainer workout
-  (filled from RunSynergy's group training when there is one, #235), a class one open step
+  (filled from RunSynergy's group training when there is one, #235; the session stays tied to
+  its moment, so a replan keeps its workout but counts it at the moment's set length, #763), a class one open step
   until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
   cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
   timed step with its name and load. Moments stored in the older shape are read in the

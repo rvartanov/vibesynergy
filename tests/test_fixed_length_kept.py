@@ -1,0 +1,119 @@
+"""#763: the coached session of a fixed coaching moment keeps its own content on a replan,
+but its length is the moment's: it keeps (or gets back) the fixed stamp, so it is no hand
+edit and ``fixed.honoured`` counts its slot. Synthetic data only."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from test_fixed_honoured_events import _event, _honoured, _plan
+from test_rebuild_followup import STEPS_45, THURSDAY
+
+from vibesynergy.query import group_training, plan_builder, plan_model
+from vibesynergy.store.schema import plan_session
+
+NAME = "Training geven Run group 45'"
+TODAY = date(2031, 1, 1)
+
+
+def _moment() -> dict[str, Any]:
+    return {
+        "date": THURSDAY.isoformat(),
+        "sport": "Run",
+        "template": "fixed",
+        "kind": "coaching",
+        "name": "Training geven Run group",
+        "minutes": 60,
+        "description": "x",
+        "fixed": True,
+        "moment": "moment:made-up",
+        "counts": True,
+    }
+
+
+def _season() -> dict[str, Any]:
+    monday = THURSDAY - timedelta(days=3)
+    return {
+        "weeks": [
+            {
+                "start": monday.isoformat(),
+                "phase": "base",
+                "kind": "build",
+                "sports": {"run": 4.0},
+                "sessions": [_moment()],
+            }
+        ]
+    }
+
+
+def _write(rt, template=None) -> str:
+    return plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=THURSDAY,
+        name=NAME,
+        sport="Run",
+        description=STEPS_45,
+        reason="made-up",
+        author="athlete",
+        template=template,
+    )["session_id"]
+
+
+def test_a_kept_coached_session_gets_the_fixed_stamp_back(runtime) -> None:
+    plan_id = _plan(runtime)
+    ident = _write(runtime)  # a sync wrote its workout without the stamp: a "hand edit"
+    done = plan_builder.merge(runtime.engine, plan_id, _season(), first=TODAY, today=TODAY)
+    assert {"session": ident, "date": THURSDAY.isoformat(), "why": "hand_edit"} in done["kept"]
+    stamped = [s for s in done["sessions"] if s.get("id") == ident]
+    assert len(stamped) == 1
+    assert stamped[0]["template"]["id"] == "fixed" and stamped[0]["template"]["counts"] is True
+    assert stamped[0]["name"] == NAME  # its own content stays
+    assert "45m" in stamped[0]["description"]
+
+
+def test_a_session_of_another_kind_is_left_alone(runtime) -> None:
+    plan_id = _plan(runtime)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=THURSDAY,
+        name="Own long run",
+        sport="Run",
+        description=STEPS_45,
+        reason="made-up",
+        author="athlete",
+    )
+    done = plan_builder.merge(runtime.engine, plan_id, _season(), first=TODAY, today=TODAY)
+    assert [s for s in done["sessions"] if s.get("template")] == []
+
+
+def test_the_stamp_survives_a_group_training_write(runtime) -> None:
+    _plan(runtime)
+    fixed = {"id": "fixed", "kind": "coaching", "moment": "moment:made-up", "counts": True}
+    ident = _write(runtime, fixed)
+    assert plan_model.fixed_stamp(runtime.engine, ident) == fixed
+    plan_model.set_session(
+        runtime.engine,
+        session_id=ident,
+        day=THURSDAY,
+        name=NAME,
+        sport="Run",
+        description=STEPS_45.replace("45m", "50m"),
+        reason="made-up",
+        author="sync",
+        template=plan_model.fixed_stamp(runtime.engine, ident),
+    )
+    with runtime.engine.connect() as conn:
+        row = conn.execute(plan_session.select().where(plan_session.c.id == ident)).mappings().one()
+    assert not plan_builder._hand_made(runtime.engine, dict(row), [])
+    assert plan_model.fixed_stamp(runtime.engine, None) is None
+
+
+def test_a_stamped_session_is_counted_at_the_moments_length(runtime) -> None:
+    _plan(runtime)
+    _event(runtime, repeat=None)
+    _write(runtime, {"id": "fixed", "kind": "coaching_session", "moment": None, "counts": False})
+    assert group_training.is_coached({"sport": "Run", "name": NAME})
+    assert _honoured(runtime, {})[0] == []

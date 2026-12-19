@@ -795,5 +795,6 @@ def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[s
         author=author,
         plan_id=session["plan_id"],
         slot=session["slot"],
+        template=plan_model.fixed_stamp(engine, session_id),
     )
     return {**out, "state": "adopted", "adds": False}
