@@ -298,7 +298,9 @@ def register(kit: ToolKit) -> None:
         return envelope({**found, "days": found["days"][:days]})
 
     @tool(READ, "read")
-    def vibesynergy_plan_model(start: str | None = None, end: str | None = None) -> dict[str, Any]:
+    def vibesynergy_plan_model(
+        start: str | None = None, end: str | None = None, include_superseded: bool = False
+    ) -> dict[str, Any]:
         """The training plan as VibeSynergy's own model, the only plan (source vibesynergy):
         version, the sessions in the window (default today to +13 days) with their steps as
         intervals.icu text, and the weeks it touches with their note, targets and hours_detail
@@ -306,7 +308,9 @@ def register(kit: ToolKit) -> None:
         target_min,
         feasible_min/feasible_max = what the sessions can hold within the KB limits, counted_min,
         non_counting_min, reason when target and feasible differ: minima_above_target or
-        maxima_below_target). Change it
+        maxima_below_target). A session that an earlier version took out (a rebuild's
+        leftovers) is not listed; include_superseded=true adds them, marked superseded. A
+        session skipped by hand stays, with status skipped. Change it
         with vibesynergy_plan_session_set / _move / _skip and vibesynergy_plan_week_set /
         vibesynergy_plan_target_set; intervals.icu gets a copy within minutes."""
         from vibesynergy.query import plan_model
@@ -314,7 +318,13 @@ def register(kit: ToolKit) -> None:
         first = _date(start) if start else today()
         last = _date(end) if end else first + timedelta(days=13)
         return envelope(
-            plan_model.view(engine, first, last, data_dir=rt.settings.data_dir),
+            plan_model.view(
+                engine,
+                first,
+                last,
+                data_dir=rt.settings.data_dir,
+                include_superseded=include_superseded,
+            ),
             span=Window(first, last),
         )
 

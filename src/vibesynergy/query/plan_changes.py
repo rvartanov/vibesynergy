@@ -666,6 +666,19 @@ def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
             out["sessions"][k] += len(item[k])
 
 
+def _preview_cause(
+    chosen: dict[str, Any] | None, before: dict[str, Any], rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The preview's cause: like the real one, a settings change names its keys, so the
+    preview shows what the revision would do, a local change included (#739)."""
+    if chosen is None:
+        return {"kind": RACE}
+    keys = sorted(k for k in set(chosen) | set(before) if chosen.get(k) != before.get(k))
+    if rows or not keys:
+        return {"kind": SETTINGS}
+    return {"kind": SETTINGS, "items": [{"kind": SETTINGS, "settings": keys}]}
+
+
 def preview(
     engine: Engine,
     data_dir: Any,
@@ -728,7 +741,7 @@ def preview(
                 today,
                 reason="preview",
                 author="preview",
-                cause={"kind": SETTINGS if chosen is not None else RACE},
+                cause=_preview_cause(chosen, before, rows),
                 from_day=first,
                 horizon_end=horizon_end,
                 dry_run=True,
