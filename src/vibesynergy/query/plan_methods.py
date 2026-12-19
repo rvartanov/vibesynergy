@@ -843,7 +843,7 @@ class SeasonPlan:
         days = [d for d in addon.get("days") or [] if isinstance(d, int)]
         return templates_, days
 
-    def strength_place(self) -> list[str]:
+    def strength_placement(self) -> list[str]:
         """Where the method puts strength (``[addons.strength] place``, #737): a placement or
         several in order of preference; empty when the method names none (its ``days``)."""
         found = _dict(_dict(self.data.get("addons")).get("strength")).get("place")

@@ -409,7 +409,7 @@ MIN_TRAINING_DAYS = 2
 # the strength sessions go (the method places them); for mobility and core how often and
 # when (the method's [mobility] and [core]). Still read, ignored, named once, and removed by
 # the next save of the builder form.
-UNUSED_SETTINGS = ("doubles",)
+UNUSED_SETTINGS = ("doubles", "strength_place")
 UNUSED_LIGHT = ("per_week", "minutes", "placement", "days")
 
 
@@ -1872,17 +1872,14 @@ def strength_days(
     default: list[str],
 ) -> list[int]:
     """The weekdays of a load week's strength sessions (#737; STR-1 and STR-2). Where, first
-    that applies: the athlete's ``strength_place`` (``days``, else ``placement``), the
-    method's ``place`` (a list of ``STRENGTH_PLACEMENTS`` in order of preference), the
-    method's fixed ``days``, the season method's default ``place``. A placement picks the
+    that applies: the method's ``place`` (a list of ``STRENGTH_PLACEMENTS`` in order of
+    preference), the method's fixed ``days``, the season method's default ``place``. A
+    placement picks the
     days of the week's key sessions (``hard_day``: strength after the key session, on its
     day), of easy sessions (``after_easy``) or without an endurance session (``rest_day``);
     two strength days are at least two days apart. What the preferred placements do not
     give is filled from the others in that order."""
-    chosen = current.get("strength_place") or {}
-    if chosen.get("days"):
-        return [int(d) for d in chosen["days"]][:count]
-    order = placements(chosen.get("placement")) or place
+    order = place  # the athlete's strength_place is retired (#339): not read
     if not order:
         if days:
             return days[:count]
@@ -2615,7 +2612,7 @@ def _method_specs(
             [t for t in templates if usable(t)],
             specs,
             current,
-            plan.strength_place(),
+            plan.strength_placement(),
             days,
             rule.get("place") or [],
             stop,

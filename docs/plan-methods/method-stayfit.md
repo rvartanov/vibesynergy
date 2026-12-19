@@ -183,6 +183,8 @@ mode = "includes"                        # FIT-2
 phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"], peak = ["strength_ms"] }
 per_week = { base = 2, build = 2, peak = 1 }
 days = [1, 4]
+# Blijft strength_ms in de opbouw en piek, bewust (afwijking van STR-1): FIT-2 vraagt kracht
+# 2x per week het hele jaar, en een stay-fit-plan heeft geen A-wedstrijd om naartoe te pieken.
 stop_days_before_A = 7
 [addons.core]
 mode = "recommends"

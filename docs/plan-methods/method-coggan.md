@@ -141,7 +141,7 @@ race = [[1, "easy"]]
 [addons.strength]
 mode = "recommends"
 reason = { nl = "Zware kracht verbetert de fietseconomie en het vermogen laat in de rit (Rønnestad).", en = "Heavy strength improves cycling economy and power late in the ride (Rønnestad)." }
-phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"], peak = ["strength_sm"] }
+phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
 per_week = { base = 2, build = 1, peak = 1 }
 stop_days_before_A = 10
 [addons.core]

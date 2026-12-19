@@ -950,22 +950,37 @@ def _strength_stop(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
-    """With the method's placement ``hard_day`` and no days of the athlete's, each strength
-    session is on a key session's day (STR-2, #737)."""
-    if plan is None or plan.strength_place()[:1] != ["hard_day"]:
+    """With the method's placement ``hard_day``, as many strength sessions of a week as
+    can be two days apart are on a key session's day (STR-2, #737)."""
+    if plan is None or plan.strength_placement()[:1] != ["hard_day"]:
         return []
-    if (case.settings().get("strength_place") or {}).get("days"):
-        return []
+    stop = plan.data.get("addons", {}).get("strength", {}).get("stop_days_before_A")
+    aces = [d for d, p in _races(season, case) if p == "A"]
     out = []
     for w, mine, _templates in _strength_weeks(case, season, plan):
-        keys = {_day(s) for s in w["sessions"] if s.get("role") in KEY_ROLES and not s.get("fixed")}
-        if not keys:
-            continue
-        out += [
-            _fail("strength.after_key", case, s["date"], "strength not on a key session's day")
-            for s in mine
-            if _day(s) not in keys
-        ]
+        monday = date.fromisoformat(w["start"])
+        if isinstance(stop, int) and any(
+            0 <= (a - (monday + timedelta(days=i))).days <= stop for a in aces for i in range(7)
+        ):
+            continue  # the stop window takes some of the days: not a clean week for the rule
+        keys = sorted(
+            {_day(s) for s in w["sessions"] if s.get("role") in KEY_ROLES and not s.get("fixed")}
+        )
+        spaced: list[date] = []
+        for day in keys:
+            if not spaced or (day - spaced[-1]).days >= 2:
+                spaced.append(day)
+        on_key = [s for s in mine if _day(s) in keys]
+        if len(on_key) < min(len(mine), len(spaced)):
+            out.append(
+                _fail(
+                    "strength.after_key",
+                    case,
+                    w["start"],
+                    f"{len(on_key)} of {len(mine)} strength sessions on a key session's day, "
+                    f"{len(spaced)} possible",
+                )
+            )
     return out
 
 
@@ -2194,6 +2209,9 @@ SEASON_CHECKS = (
     _hours_fields,
     _complete,
     _limits,
+    _strength_dose,
+    _strength_stop,
+    _strength_after_key,
     _long_reaches,
     _long_reaches_max,
     _brick_grows,

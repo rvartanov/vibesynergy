@@ -1032,6 +1032,11 @@ Details: [SOURCES.md](SOURCES.md).
   knowledge base); without those values there are no such sessions and the preview says
   which rule is missing. The preview shows where each one lands, the time of day next to a
   fixed moment, the day a session moved from and a lighter version.
+- **Strength periodisation** (#737, STR-1, STR-2): two heavy strength sessions a week in the
+  base, one maintenance session in build and peak, none in the last 10 days before an A race,
+  placed after the week's key session. It is the same for every method; a method that deviates
+  (the reverse and stay-fit methods) says why in its method card. Where strength goes comes
+  from the method, not from a setting.
 - **Choices that follow from each other** (#339): the main race sets the sport (a trail
   race also the type), and the method list holds only methods whose knowledge-base article
   (`[method] sports`, `distances`) fits the sport and distance. When a later choice no

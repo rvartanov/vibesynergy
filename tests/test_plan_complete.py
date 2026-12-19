@@ -379,19 +379,13 @@ def _of(week: dict[str, Any], sport: str) -> list[dict[str, Any]]:
     return [s for s in week["sessions"] if s["sport"] == sport]
 
 
-def test_chosen_strength_days_are_honoured(friel) -> None:
-    """#737: without a choice the method places strength after the key session; the
-    athlete's strength_place (days, or a placement) wins over it."""
+def test_chosen_strength_days_are_no_longer_used(friel) -> None:
+    """#339: the method places strength; a stored strength_place is ignored."""
     _settings(friel)
     plain = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
-    _settings(friel, strength_place={"days": [3]})
+    _settings(friel, strength_place={"days": [3], "placement": ["hard_day"]})
     chosen = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
-    assert plain and plain != chosen and set(chosen) == {3}
-    _settings(friel, strength_place={"placement": ["after_easy"]})
-    for w in _build_weeks(_draft(friel)):
-        (s,) = _of(w, "strength")
-        here = [o for o in w["sessions"] if o["date"] == s["date"] and o["sport"] != "strength"]
-        assert here and not [o for o in here if o.get("role") in ("key1", "key2")]
+    assert plain and chosen == plain
 
 
 # --- a fixed moment and the plan's session of its sport (#339 §5) ----------------------------

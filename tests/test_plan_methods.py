@@ -123,6 +123,16 @@ def _shape(season: dict[str, Any]) -> list[Any]:
     ]
 
 
+def _without_strength_days(season: dict[str, Any]) -> list[Any]:
+    out = []
+    for week in _shape(season):
+        *head, sessions = week
+        kept = [s for s in sessions if s[1] != "strength"]
+        strength = [s[2:] for s in sessions if s[1] == "strength"]
+        out.append((*head, kept, strength))
+    return out
+
+
 def _friel_with_fixed_swims(rt) -> None:
     """The Friel article with the swim pattern of before #285: every swim its template's own
     length (no shares) and no long-course swim or ride pattern (#268), as the builder's own
@@ -185,7 +195,11 @@ def test_friel_with_todays_values_builds_the_same_season_as_before(
     _friel_with_fixed_swims(runtime)
     after = _draft(runtime)
     assert after["method"]["plan_method"]["id"] == "friel"
-    assert _shape(after) == _shape(before)
+    # Same weeks, hours and sessions; strength has the same templates but not always the same
+    # days: the legacy week calls ride_force a key session (strength after it), Friel's base
+    # week has no key session of its own, so STR-2 puts strength after the easy sessions
+    # (#737). That is by design, so strength is compared without its day.
+    assert _without_strength_days(after) == _without_strength_days(before)
     assert not [n for n in after["notes"] if n.get("kind") == "method"]
 
 
