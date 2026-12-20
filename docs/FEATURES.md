@@ -1044,8 +1044,8 @@ Details: [SOURCES.md](SOURCES.md).
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
   continuous swim of 1.5 to 3.8 km (`swim_continuous`). A swim's planned time is each step's
-  distance at the pace of its zone (zone paces are shares of the CSS pace), not one flat
-  pace. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
+  distance at the pace of its zone (zone paces are shares of the CSS pace; your confirmed CSS when you have one, else a
+  reference pace), not one flat pace, so session length, week hours and calendar agree. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long

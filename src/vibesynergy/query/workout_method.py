@@ -1039,12 +1039,27 @@ def article(engine: Engine | None) -> dict[str, Any] | None:
 def load(engine: Engine | None) -> Method:
     """The method in use now: the active article over the seed, else the seed; plus the
     templates of the training methods in the knowledge base (``plan_methods``, #253)."""
+    _use_athlete_css(engine)
     found = article(engine)
     if found is None:
         method = seed_method()
     else:
         method = from_body(found["body_md"], version=found["version"])
     return with_plan_methods(engine, method)
+
+
+def _use_athlete_css(engine: Engine | None) -> None:
+    """Swim times follow the athlete's confirmed CSS pace (#781); none: the reference."""
+    from vibesynergy.query import thresholds, workout_model
+
+    css = None
+    if engine is not None:
+        try:
+            row = thresholds.current_values(engine).get("swim", {}).get("css")
+            css = thresholds.stored_value(row) if row else None
+        except Exception:  # a store without thresholds yet: the reference pace
+            css = None
+    workout_model.set_athlete_css(css)
 
 
 def with_plan_methods(engine: Engine | None, method: Method) -> Method:
