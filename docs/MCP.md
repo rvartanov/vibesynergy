@@ -1732,6 +1732,15 @@ when the season's sport is another; default yes) and `race_blocks` (`{race_id:
 the long ride); the method places every other session, and `vibesynergy_plan_session_move`
 moves one.
 
+Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
+field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,
+`tests`, `recent`, `mobility.on`, `core.on`) take a real boolean, 0 or 1, or the words
+true/false, yes/no, ja/nee, on/off, and never the truthiness of other text; `hours_min` above
+`hours_max` is refused, also after a partial change is merged with the stored settings; custom
+distances are positive, finite kilometres; `goal` is one of `race`, `new` or `none`. A race that
+leaves no full week to prepare, or more than 104 weeks ahead, is answered with that reason
+instead of an empty or cut plan.
+
 Options you leave out are completed by the training method (#804): rhythm, `taper_weeks`,
 `strength`, `tests`, `mobility` and `core` take the method's own default (its `defaults`, its
 rhythms and its add-on modes), the same values the portal form fills in when a method is picked

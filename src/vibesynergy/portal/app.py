@@ -287,6 +287,11 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
             and request_language(request) == "nl"
         ):
             message = "Houd coachinstructies binnen 2.000 tekens."
+        text = getattr(exc, "text", None)
+        if isinstance(text, str):  # a refusal with a catalogue sentence (plan_builder.InputError)
+            from vibesynergy.i18n import translator
+
+            message = str(translator(request_language(request))(text, **getattr(exc, "values", {})))
         return JSONResponse({"error": message}, status_code=400)
 
     app.include_router(build_router(rt), prefix="/api")
