@@ -196,7 +196,7 @@ The short "What changed" the portal shows after an update is in
 - Housekeeping (part of [#688](https://github.com/rvartanov/vibesynergy/issues/688)): unused code and strings removed from the portal and the query layer; no change in behaviour.
 - The alert about a finished or stuck history fill and the test alert (mail and push) follow your language from Settings → System (part of #273); Dutch is unchanged when Dutch is chosen.
 - Release evidence (part of [#677](https://github.com/rvartanov/vibesynergy/issues/677)): every update records the version, commit and a fingerprint of the installed dependency set (`deploy.json`, one line per update in `reports/releases.jsonl`, `vibesynergy version --details`, `/version`), and keeps the dependency set it replaces so a rollback restores the same versions.
-- Group trainings from RunSynergy: VibeSynergy's own words in the workout (intro, warm-up and cool-down cues, part names) and the change reasons follow the language chosen in Settings → System; the group's schedule stays as the trainer wrote it (part of #273, #PRNUM).
+- Group trainings from RunSynergy: VibeSynergy's own words in the workout (intro, warm-up and cool-down cues, part names) and the change reasons follow the language chosen in Settings → System; the group's schedule stays as the trainer wrote it (part of #273, #779).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
