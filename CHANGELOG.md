@@ -194,6 +194,7 @@ The short "What changed" the portal shows after an update is in
 - More of the plan builder's texts follow your language from Settings → System (part of #273): the missing-rule lines of the knowledge base (race, test, limit, mobility and core rules), the race block warnings, the missing-method line, the "not used any more" line in the preview and the lines of a new revision's log entry. Dutch is unchanged. Preferences, week notes, session names and workout texts are still Dutch.
 - The rest of the plan builder's warnings follow your language from Settings → System (part of #273): your day and time preferences and where they landed, the long-session start and build lines, the race simulation, race block and hours-limit lines, the starting point of a build on recent training, and the "AI coach" lines and the "interrupted" mark of a revision's entry. Dutch stays as it was.
 - Housekeeping (part of [#688](https://github.com/rvartanov/vibesynergy/issues/688)): unused code and strings removed from the portal and the query layer; no change in behaviour.
+- The alert about a finished or stuck history fill and the test alert (mail and push) follow your language from Settings → System (part of #273); Dutch is unchanged when Dutch is chosen.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

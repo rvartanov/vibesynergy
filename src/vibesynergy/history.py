@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
+from vibesynergy import i18n
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import (
     format_user_date,
@@ -717,10 +718,19 @@ def _enqueue(rt: Any, fill_id: int, run_after: datetime | None = None) -> None:
 def _notify(rt: Any, fill: dict[str, Any]) -> None:
     from vibesynergy import alerts
 
-    subject = f"VibeSynergy: filling {fill['name']} {fill['status']}"
-    body = fill["message"] or ""
+    tr = i18n.for_settings(rt.settings)
+    status = {
+        "done": tr("done"),
+        "stuck": tr("stuck"),
+        "failed": tr("failed"),
+        "cancelled": tr("cancelled"),
+    }.get(fill["status"], fill["status"])
+    subject = tr("VibeSynergy: filling {name} {status}", name=fill["name"], status=status)
+    # The progress message is stored in English and shown as stored in the portal; a fixed
+    # sentence is translated here, a counted one (months, files) stays as it was.
+    body = tr(fill["message"] or "")
     if fill["last_error"] and fill["status"] != "done":
-        body += f"\nLast error: {fill['last_error']}"
+        body += "\n" + tr("Last error: {error}", error=fill["last_error"])
     try:
         alerts.deliver(rt, subject, body)
     except Exception:  # an alert must never break the run
