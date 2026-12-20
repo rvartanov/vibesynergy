@@ -1052,7 +1052,7 @@ Details: [SOURCES.md](SOURCES.md).
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
   continuous swim of 1.5 to 3.8 km (`swim_continuous`). A swim's planned time is each step's
   distance at the pace of its zone (zone paces are shares of the CSS pace; your confirmed CSS when you have one, else a
-  reference pace), not one flat pace, so session length, week hours and calendar agree. A replan keeps your own swims but works out their minutes at that pace too. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
+  reference pace), not one flat pace, so session length, week hours and calendar agree. A replan keeps your own swims but works out their minutes at that pace too. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it; `swim.continuous` also reads a stored plan, and `swim.text_pace` flags a swim step whose text gives a pace against CSS that is not the pace of its zone. The continuous swim replaces the long swim of every training method (or, in a method without a long swim, its largest non-key swim), so it grows with the method's long-session limits.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long

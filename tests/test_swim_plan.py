@@ -143,3 +143,81 @@ def test_a_season_swim_adds_up_at_the_athletes_css(runtime, _reference_css) -> N
     for s in swims:
         steps = workout_model.parse_intervals(s["description"]).steps
         assert abs(workout_model.swim_seconds(steps) / 60 - s["minutes"]) <= 1
+
+
+@pytest.mark.parametrize("method", ["friel", "css", "8020"])
+def test_a_training_method_gets_the_continuous_long_swim_too(runtime, method: str) -> None:
+    """#782: the continuous swim before a full-distance race is the swim of every training
+    method, not only of the builder's own pattern; the plan check reads it back."""
+    from test_plan_methods import TODAY, _method_kb, _settings, _workout_kb
+
+    _workout_kb(runtime)
+    _method_kb(
+        runtime, *dict.fromkeys([method, "css"])
+    )  # the 80/20 method takes its swims from the CSS method
+    _settings(runtime, sport="triathlon", distance="full", method=method, hours_min=9, hours_max=14)
+    season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
+    swims = _swims(season, "build", "peak")
+    continuous = [s for s in swims if s["template"] == "swim_continuous"]
+    assert continuous, f"{method}: no continuous swim in build or peak"
+    lengths = [
+        workout_model.parse_intervals(s["description"]).steps[1]["distance_m"] for s in continuous
+    ]
+    assert max(lengths) > min(lengths)  # it grows over the weeks, not a fixed length
+    # An open-water distance only: an Olympic race keeps its repeats.
+    olympic = _season(runtime, "triathlon", "olympic", "3:1")
+    assert "swim_continuous" not in {s["template"] for s in _swims(olympic, "build", "peak")}
+
+
+def test_a_steady_swim_says_the_pace_of_its_zone() -> None:
+    """#782: the cue of a steady step gives the pace of the step's zone (one source), and
+    the plan check flags a text that does not match its zone."""
+    from vibesynergy.query import plan_invariants
+
+    edges = [1 / p for p in thresholds.SWIM_PACE_PCT]
+    css = workout_model.swim_css()
+    low, high = round((edges[2] - 1) * css), round((edges[1] - 1) * css)
+    assert workout_method.swim_zone_offsets([3]) == f"+{low}-{high}"
+    assert workout_method.annotation({"css_offset": [6], "pace_zone": [3]}) == (
+        f"CSS +{low}-{high} s/100 m"
+    )
+    # A step without a zone keeps the method's own offset.
+    assert workout_method.annotation({"css_offset": [6]}) == "CSS +6 s/100 m"
+    ok = _steps(f"- Middel (CSS {workout_method.swim_zone_offsets([3])} s/100 m) 400mtr Z3 Pace")
+    wrong = _steps("- Middel (CSS +6 s/100 m) 400mtr Z2 Pace")
+    assert plan_invariants._swim_text_pace(None, ok, "x") == []
+    assert [f.invariant for f in plan_invariants._swim_text_pace(None, wrong, "x")] == [
+        "swim.text_pace"
+    ]
+
+
+def test_the_continuous_swim_check_reads_the_steps_of_a_stored_plan() -> None:
+    """#782: ``swim.continuous`` runs on a stored plan; it reads the longest single swim step."""
+    from types import SimpleNamespace
+
+    from vibesynergy.query import plan_checks, plan_invariants
+
+    assert "swim.continuous" in plan_checks.NEEDS
+    kb = {
+        "open_water": {
+            "applies": {"triathlon": ["full"]},
+            "continuous_m": {"full": 2500},
+        }
+    }
+    case = SimpleNamespace(
+        sport="triathlon", distance="full", chosen={}, id="x", method=None, rest_days=()
+    )
+
+    def season(description: str) -> dict:
+        week = {
+            "kind": "load",
+            "phase": "build",
+            "sessions": [{"sport": "swim", "description": description}],
+        }
+        return {"weeks": [week]}
+
+    sets = "- 400mtr Z2 Pace\n" * 3 + "- 20s intensity=rest\n"
+    short = plan_invariants._swim_continuous(None, case, season(sets), None, kb)
+    assert [f.invariant for f in short] == ["swim.continuous"]
+    long = season("- 300mtr Z1 Pace\n- 2600mtr Z2 Pace\n- 200mtr Z1 Pace")
+    assert plan_invariants._swim_continuous(None, case, long, None, kb) == []
