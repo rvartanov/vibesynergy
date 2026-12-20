@@ -105,6 +105,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "rhythm.after_race": (),
     "week.b_race_shape": (),
     "day.endurance_once": (),
+    "rest.streak": (),
     "day.one_hard": (),
     "pacing.consistent": (),
     "intensity.split": ("method", "method_phase"),
@@ -706,6 +707,8 @@ def _session(
         # A race block's session (#254): the draft gives it no pattern role, so neither
         # does the stored plan, whatever its template shares with the week's easy sessions.
         out["block"] = stamp["block"]
+    if stamp.get("optional"):
+        out["optional"] = True  # the builder marked it optional in a long run of days (#785)
     return out
 
 
@@ -1225,6 +1228,13 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "The name of {session} on {day} says {a} min; its steps take {b} min.",
         ),
     ],
+    "rest.streak": [
+        (
+            r"^(?P<n>\d+) days in a row with endurance training, KB allows (?P<max>\d+)$",
+            "{n} days in a row with endurance training from {day}; the knowledge base allows "
+            "{max}.",
+        )
+    ],
     "swim.zone_pace": [
         (
             r"^zone paces give (?P<a>\d+) min, plan (?P<b>\d+)$",
@@ -1502,6 +1512,7 @@ def _place(stored_plan: StoredPlan, invariant: str, where: str) -> dict[str, Any
 # Checks whose ``where`` is a day, though it may be a Monday.
 DAY_LEVEL = frozenset(
     {
+        "rest.streak",
         "session.limits",
         "hard.before_race",
         "test.not_with_long",

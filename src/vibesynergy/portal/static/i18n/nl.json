@@ -5651,6 +5651,7 @@
  "{name} is planned in {week} for an event that is no longer in the calendar.": "{name} staat in {week} gepland voor een afspraak die niet meer in de agenda staat.",
  "about the season the builder made, not about a stored plan": "over het seizoen dat de schemabouwer maakte, niet over een opgeslagen schema",
  "The swim {session} on {day} takes {a} min at its zone paces; the plan gives it {b} min.": "De zwemtraining {session} op {day} duurt {a} min op de tempo's van haar zones; het schema geeft {b} min.",
+ "{n} days in a row with endurance training from {day}; the knowledge base allows {max}.": "{n} dagen op rij met duurtraining vanaf {day}; de kennisbank staat er {max} toe.",
  "The swim {session} on {day} asks for CSS +{t} s per 100 m, but its zone {z} is CSS +{r} s.": "De zwemtraining {session} op {day} vraagt CSS +{t} s per 100 m, maar haar zone {z} is CSS +{r} s.",
  "The longest continuous swim in the build and peak weeks is {got} m; the knowledge base asks {ask} m before this race.": "De langste doorlopende zwem in de opbouw- en piekweken is {got} m; de kennisbank vraagt {ask} m voor deze wedstrijd.",
  "resumed": "hervat",
