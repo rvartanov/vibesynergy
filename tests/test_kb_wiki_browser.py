@@ -240,6 +240,41 @@ def test_more_menu_group(runtime) -> None:
         browser.close()
 
 
+def test_a_note_that_departs_from_a_rule_shows_the_marker(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    _seed(runtime)
+    kb_notes.add_note(
+        runtime.engine,
+        "evidence-synthetic",
+        "Synthetic note that goes against the rule.",
+        author="coach",
+        departs_from=["syn-1"],
+    )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width, height in ((1280, 900), (375, 800), (320, 700)):
+            where = f"{width}px"
+            context = browser.new_context(viewport={"width": width, "height": height})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            _open(page, base, "#/kb/articles/evidence-synthetic")
+            marked = page.locator("[data-notes] [data-departs]")
+            assert marked.count() == 1, where  # only the note that departs, not the plain one
+            assert marked.inner_text().strip() == "Wijkt af van regel SYN-1", where
+            assert marked.locator("svg").get_attribute("aria-hidden") == "true", where
+            assert marked.get_by_role("link", name="SYN-1").get_attribute("href") == (
+                "#/kb/rules/SYN-1"
+            ), where
+            assert not _sideways(page), (where, _sideways(page))
+            violations = run_axe(page)
+            assert not violations, (where, json.dumps(violations, indent=2))
+            context.close()
+        browser.close()
+
+
 def test_notes_and_custom_articles(runtime) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright

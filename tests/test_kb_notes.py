@@ -374,3 +374,77 @@ def test_seed_sync_can_update_shipped_article_rule_and_source(runtime, monkeypat
         knowledge.upsert_article(
             runtime.engine, slug=seed.slug, author=kb_seeds.SEED_AUTHOR, body_md="Another edit."
         )
+
+
+def _with_rule(runtime) -> None:
+    knowledge.upsert_article(
+        runtime.engine,
+        slug="example-evidence",
+        author="user",
+        title="Example evidence",
+        body_md="Example text.",
+        topic="example",
+        rules=[{"id": "EXA-1", "text": "Example rule.", "grade": "B"}],
+    )
+
+
+def test_a_note_can_say_which_rule_it_departs_from_and_undo_restores_it(runtime) -> None:
+    engine = runtime.engine
+    _shipped(runtime)
+    _with_rule(runtime)
+    plain = kb_notes.add_note(engine, SHIPPED, "A plain note.", author="user")
+    assert plain["departs_from"] == []
+    note = kb_notes.add_note(
+        engine, SHIPPED, "Skip the warm-up.", author="coach", departs_from=["exa-1", "EXA-1"]
+    )
+    assert note["departs_from"] == ["EXA-1"]  # the rule's own spelling, once
+    assert "marked as departing from EXA-1" in "\n".join(
+        kb_notes.context_block(engine, SHIPPED).splitlines()[1:]
+    )
+    got = knowledge.get_article(engine, SHIPPED)
+    assert [n["departs_from"] for n in got["notes"]] == [[], ["EXA-1"]]
+
+    # Text alone keeps the marker; an empty list clears it; an undo brings it back.
+    kept = kb_notes.edit_note(engine, note["id"], "Skip the warm-up today.", author="coach")
+    assert kept["departs_from"] == ["EXA-1"]
+    cleared = kb_notes.edit_note(engine, note["id"], departs_from=[], author="coach")
+    assert cleared["departs_from"] == [] and cleared["text"] == "Skip the warm-up today."
+    knowledge.revert_change(engine, cleared["change"], author="user")
+    assert kb_notes.list_notes(engine, SHIPPED)["notes"][1]["departs_from"] == ["EXA-1"]
+    with pytest.raises(ValueError, match="changes nothing"):
+        kb_notes.edit_note(engine, note["id"], departs_from=["EXA-1"], author="coach")
+    with pytest.raises(ValueError, match="give the new text"):
+        kb_notes.edit_note(engine, note["id"], author="coach")
+
+
+def test_departs_from_only_takes_rules_that_exist(runtime) -> None:
+    engine = runtime.engine
+    _shipped(runtime)
+    with pytest.raises(ValueError, match="no rule NOPE-1"):
+        kb_notes.add_note(engine, SHIPPED, "Text.", author="user", departs_from=["NOPE-1"])
+    with pytest.raises(ValueError, match="rule id must look like"):
+        kb_notes.add_note(engine, SHIPPED, "Text.", author="user", departs_from=["not a rule"])
+    with pytest.raises(ValueError, match="list of rule ids"):
+        kb_notes.add_note(engine, SHIPPED, "Text.", author="user", departs_from="EXA-1")  # type: ignore[arg-type]
+    assert kb_notes.list_notes(engine, SHIPPED)["notes"] == []
+
+
+def test_the_note_tools_take_departs_from(runtime) -> None:
+    _shipped(runtime)
+    _with_rule(runtime)
+    added, is_error = _call(
+        runtime,
+        "vibesynergy_kb_note_add",
+        {"article": SHIPPED, "text": "Different here.", "departs_from": ["EXA-1"]},
+    )
+    assert not is_error, added
+    assert added["departs_from"] == ["EXA-1"]
+    edited, is_error = _call(
+        runtime, "vibesynergy_kb_note_edit", {"note_id": added["id"], "departs_from": []}
+    )
+    assert not is_error, edited
+    assert edited["departs_from"] == [] and edited["text"] == "Different here."
+    _, is_error = _call(
+        runtime, "vibesynergy_kb_note_edit", {"note_id": added["id"], "departs_from": ["NOPE-1"]}
+    )
+    assert is_error

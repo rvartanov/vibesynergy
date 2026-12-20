@@ -39,6 +39,7 @@ const INTRO = {
 const KIND = { article: N("Article"), rule: N("Rule"), source: N("Source") };
 const MARK_PATHS = {
   custom: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  departs: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
   notes: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/>',
 };
 
@@ -337,6 +338,8 @@ async function renderSearch(view, { query, stale }) {
 
 // One article ------------------------------------------------------------------------------
 
+const ruleLink = (id) => `<a href="#/kb/rules/${encodeURIComponent(id)}">${esc(id)}</a>`;
+
 function noteItem(note, canWrite) {
   const id = esc(note.id);
   const tools = canWrite
@@ -350,7 +353,10 @@ function noteItem(note, canWrite) {
           <button class="btn" type="button" data-note-cancel>${esc(t("Cancel"))}</button></div>
       </form>`
     : "";
-  return `<li data-note="${id}"><div class="kb-body" data-note-text>${esc(note.text)}</div>
+  const departs = (note.departs_from || []).length
+    ? `<p class="sub kb-departs" data-departs><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MARK_PATHS.departs}</svg> ${esc(t("Departs from rule {rules}", { rules: "\u0001" })).replace("\u0001", note.departs_from.map(ruleLink).join(", "))}</p>`
+    : "";
+  return `<li data-note="${id}"><div class="kb-body" data-note-text>${esc(note.text)}</div>${departs}
     <div class="sub">${esc(changeAuthor(note.author))} · ${esc(userDateTime(note.created_at))}</div>${tools}</li>`;
 }
 
@@ -563,7 +569,6 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   const rules = article.rules || [];
   const cited = article.cited_rules || [];
   const sources = article.sources || [];
-  const ruleLink = (id) => `<a href="#/kb/rules/${encodeURIComponent(id)}">${esc(id)}</a>`;
   body.innerHTML = `
     <p><a href="#/kb/${article.section}">${esc(t("Back to the list"))}</a></p>
     ${flashHtml()}

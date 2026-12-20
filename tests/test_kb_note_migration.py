@@ -254,3 +254,29 @@ def test_migrated_slug_reserved_until_downgrade(tmp_path):
         assert conn.exec_driver_sql(
             "SELECT id, slug FROM kb_article WHERE id IN ('new', 'a-short') ORDER BY id"
         ).all() == [("a-short", "own-remark"), ("new", "new-remark")]
+
+
+def test_departs_from_is_added_and_dropped_by_0111(tmp_path):
+    engine = create_db_engine(tmp_path / "kb.db")
+    upgrade(engine, "0110")
+    with engine.begin() as conn:
+        assert "departs_from" not in {
+            r[1] for r in conn.exec_driver_sql('PRAGMA table_info("kb_note")')
+        }
+        _article(conn, "p", "method-x", "Product text.", layer="product")
+        conn.exec_driver_sql(
+            "INSERT INTO kb_note (id, article_id, text, author, created_at, updated_at)"
+            " VALUES ('n1', 'p', 'Existing note.', 'user', :at, :at)",
+            {"at": AT},
+        )
+    upgrade(engine, "0111")
+    with engine.begin() as conn:
+        assert conn.exec_driver_sql("SELECT departs_from FROM kb_note").all() == [(None,)]
+        conn.exec_driver_sql("UPDATE kb_note SET departs_from = :v", {"v": json.dumps(["HRV-2"])})
+        cfg = _alembic_config()
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0110")
+        assert "departs_from" not in {
+            r[1] for r in conn.exec_driver_sql('PRAGMA table_info("kb_note")')
+        }
+        assert conn.exec_driver_sql("SELECT text FROM kb_note").all() == [("Existing note.",)]
