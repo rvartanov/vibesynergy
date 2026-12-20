@@ -241,13 +241,12 @@ def _fresh_tests(engine: Engine, weeks: int) -> dict[str, date]:
     return {sport: day + timedelta(days=7 * weeks) for sport, day in last_tests(engine).items()}
 
 
-def _last_a_race(engine: Engine, today: date, since: date) -> dict[str, Any] | None:
+def _last_races(engine: Engine, today: date, since: date, until: date) -> list[dict[str, Any]]:
+    """The races from ``since`` to ``until`` (the day before the first new week), oldest
+    first: a race between today and that Monday is behind the first new week too (#793)."""
     from vibesynergy.query import races
 
-    found = [
-        r for r in races.rows(engine, today, since=since, until=today) if r.get("priority") == "A"
-    ]
-    return found[-1] if found else None
+    return races.rows(engine, today, since=since, until=until)
 
 
 def start_point(
@@ -303,8 +302,11 @@ def start_point(
     longest = long_now(_longest(engine, lookback[0], this_monday - timedelta(days=1), set(sports)))
 
     # A recent A race: its recovery weeks first, then a new season (nothing to continue).
-    race = _last_a_race(engine, today, lookback[0])
+    behind = _last_races(engine, today, lookback[0], max(today, start - timedelta(days=1)))
+    a_races = [r for r in behind if r.get("priority") == "A"]
+    race = a_races[-1] if a_races else None
     recovery = 0
+    after_race: str | None = None
     if race is not None:
         weeks_after = season_method.number(kb, "races", "A", "recovery_weeks")
         if weeks_after is None:
@@ -312,6 +314,12 @@ def start_point(
         else:
             passed = (start - _monday(race["date"])).days // 7 - 1
             recovery = max(int(weeks_after) - passed, 0)
+    if not recovery:
+        # A long B or C race in the week before the first new one: that week is a recovery
+        # week too (#783), the same rule the builder applies to a race inside the season.
+        after_race, race_row = _after_long_race(behind, kb, start, notes)
+        if after_race is not None:
+            recovery, race = 1, race_row
 
     # The rhythm and the phase: walk back from the week before the first new one.
     position = base_done = build_done = 0
@@ -385,6 +393,7 @@ def start_point(
         "block_ramp": block_ramp,
         "no_tests": _fresh_tests(engine, int(values["test_fresh_weeks"])),
         "longest": longest,
+        "after_race": after_race,
     }
     info = {
         "on": True,
@@ -409,6 +418,36 @@ def start_point(
         "_plan_start": plan_start,
     }
     return begin, info, notes
+
+
+def _after_long_race(
+    behind: list[dict[str, Any]], kb: dict[str, Any], start: date, notes: list[dict[str, Any]]
+) -> tuple[str | None, dict[str, Any] | None]:
+    """(priority, race) of the last B or C race in the week before ``start`` that takes
+    longer than the season method's ``[races.<P>] recovery_week_over_minutes``; else
+    (None, None). A missing rule or race length is named, never filled in."""
+    from vibesynergy.query import plan_builder, season_method
+
+    monday = start - timedelta(days=7)
+    for r in reversed(behind):
+        priority = r.get("priority")
+        if priority not in ("B", "C") or not monday <= r["date"] < start:
+            continue
+        over = season_method.number(kb, "races", priority, "recovery_week_over_minutes")
+        if over is None:
+            note = plan_builder.race_rule_note(f"races.{priority}.recovery_week_over_minutes")
+            if note not in notes:
+                notes.append(note)
+            continue
+        minutes = plan_builder.race_minutes(r, kb)
+        if minutes is None:
+            note = plan_builder.race_rule_note("race_length.minutes_per_km")
+            if note not in notes:
+                notes.append(note)
+            continue
+        if minutes > over:
+            return str(priority), r
+    return None, None
 
 
 def _hours_text(hours: float) -> str:

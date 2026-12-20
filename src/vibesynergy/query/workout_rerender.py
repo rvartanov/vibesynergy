@@ -90,6 +90,23 @@ def recognise(
     return None
 
 
+def retimed(row: dict[str, Any]) -> float | None:
+    """The planned seconds of a stored swim at the athlete's CSS pace now (#793), when they
+    differ from the stored ones; None otherwise or for any other sport. The content of the
+    session is not touched: only its time follows the pace (``workout_model.swim_css``)."""
+    from vibesynergy.query import workout_model
+    from vibesynergy.query.plan import family
+
+    steps = (row.get("workout") or {}).get("steps") or []
+    if family(row.get("sport")) != "swim" or not steps:
+        return None
+    seconds, _ = workout_model.planned_totals(steps, swim=True)
+    if not seconds:
+        return None
+    stored = row.get("duration_s")
+    return float(seconds) if stored is None or abs(seconds - float(stored)) >= 1 else None
+
+
 def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
     from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_session
@@ -134,11 +151,14 @@ def changes(
             if older is None:
                 older = workout_method.versions(engine)
             made = recognise(row["name"], row["date"], text, older)
+        retime = retimed(row)
         known = bool(made) and made.get("id") in workout_library.BY_ID
         if made and not known and only_limits:  # a template the method defines (swim_steady, #736)
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1
+            if retime is not None and not only_limits:
+                out.append(_retime_entry(row, text, made, retime))
             continue
         lang = made.get("lang") or "nl"
         params = dict(made.get("params") or {})
@@ -174,7 +194,10 @@ def changes(
         if name == _template_name(older, made, lang, params):
             name = fresh["name"]
         if _normalised(fresh["text"]) == _normalised(text) and name == row["name"]:
-            same += 1
+            if retime is not None and not only_limits:
+                out.append(_retime_entry(row, text, made, retime))
+            else:
+                same += 1
             continue
         out.append(
             {
@@ -198,6 +221,27 @@ def changes(
             "Only planned sessions after today; done sessions never change. A session whose "
             "text was written or changed by hand is not from a template and stays as it is."
         ),
+    }
+
+
+def _retime_entry(
+    row: dict[str, Any], text: str, made: dict[str, Any] | None, seconds: float
+) -> dict[str, Any]:
+    """A swim whose content stays and whose planned minutes follow the athlete's CSS
+    (#793): written again as it is, so the stored time is the steps' time at that pace."""
+    return {
+        "session_id": row["id"],
+        "date": row["date"].isoformat(),
+        "sport": row["sport"],
+        "name": row["name"],
+        "before": {"name": row["name"], "text": text},
+        "description": text,
+        "template": made,
+        "retimed": {
+            "minutes_before": round((row.get("duration_s") or 0) / 60),
+            "minutes_after": round(seconds / 60),
+        },
+        "built_with": (made or {}).get("method_version"),
     }
 
 

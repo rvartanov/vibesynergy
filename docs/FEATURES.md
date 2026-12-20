@@ -1045,7 +1045,7 @@ Details: [SOURCES.md](SOURCES.md).
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
   continuous swim of 1.5 to 3.8 km (`swim_continuous`). A swim's planned time is each step's
   distance at the pace of its zone (zone paces are shares of the CSS pace; your confirmed CSS when you have one, else a
-  reference pace), not one flat pace, so session length, week hours and calendar agree. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
+  reference pace), not one flat pace, so session length, week hours and calendar agree. A replan keeps your own swims but works out their minutes at that pace too. The plan checks `swim.zone_pace`, `swim.css_set` and `swim.continuous` guard it.
 - **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
   hours instead of a set length (the workout method names the parameter that scales a
   template, `scale`), with a long swim that builds to about the race distance on the long
@@ -1382,8 +1382,8 @@ Details: [SOURCES.md](SOURCES.md).
   week no more than the ramp above the one before; the rhythm goes on (after a recovery week
   load week 1, in load week 2 of a 3:1 load week 3, also over the change from base to
   build); the base and build weeks already done
-  count, so a revision does not restart base; after a recent A race its recovery weeks come
-  first; an open injury holds the first block, low form holds the first week, a sport tested
+  count, so a revision does not restart base; after a recent A race (also one in the days before the first new week) its recovery weeks come
+  first, and a long B or C race in that week makes it a recovery week; an open injury holds the first block, low form holds the first week, a sport tested
   recently gets no new test yet, and a missed week (too little of its planned hours) counts
   as the method says. Agreements and hand edits stay protected. Every value (weeks to look
   back, ramp, what a missed week is and how it counts, the injury ramp, the form limit, how

@@ -372,3 +372,62 @@ def test_the_preview_shows_the_starting_point_and_the_revision_names_it(runtime)
     assert done["season"]["start_point"]["used"] is True
     entry = plan_revision._entry_text("Builder settings", done["flags"])
     assert "Startpunt: Laatste 4 weken gemiddeld 8 u" in entry
+
+
+# --- #793: a race in the days just before the first new week -------------------------------
+
+LONG_RACE_RULES = (
+    "\n[races.A]\nrecovery_weeks = 2\n"
+    "\n[races.C]\nrecovery_week_over_minutes = 150\nrecovery_week_long_share = 0.5\n"
+    "\n[race_length.minutes_per_km]\nrun = 6.0\n"
+)
+
+
+def test_an_a_race_before_the_first_new_week_brings_its_recovery_weeks(runtime) -> None:
+    _kb(runtime, RECENT + "\n[races.A]\nrecovery_weeks = 2")
+    _settings(runtime)
+    _plan(runtime, [("base", "load")] * 3)
+    _trained(runtime)
+    # This Thursday, so after "today" but before next Monday, where the first new week starts.
+    add_race(runtime.engine, "Hometown Marathon", TODAY + timedelta(days=3), priority="A")
+    season = _season(runtime)
+    assert _kinds(season, 3) == ["recovery", "recovery", "load"]
+    assert season["start_point"]["race_recovery_weeks"] == 2
+
+
+def test_a_long_c_race_before_the_first_new_week_makes_it_a_recovery_week(runtime) -> None:
+    _kb(runtime, RECENT + LONG_RACE_RULES)
+    _settings(runtime)
+    _plan(runtime, [("base", "load")] * 3)
+    _trained(runtime)
+    add_race(
+        runtime.engine,
+        "Hillside Trail",
+        TODAY + timedelta(days=6),
+        priority="C",
+        sport="run",
+        distance_m=42000,
+    )
+    season = _season(runtime)
+    first = season["weeks"][0]
+    assert first["kind"] == "recovery" and first["after_race"] == "C"
+    assert season["start_point"]["race_recovery_weeks"] == 1
+    assert season["start_point"]["race"]["title"] == "Hillside Trail"
+
+
+def test_a_short_c_race_before_the_first_new_week_changes_nothing(runtime) -> None:
+    _kb(runtime, RECENT + LONG_RACE_RULES)
+    _settings(runtime)
+    _plan(runtime, [("base", "load")] * 3)
+    _trained(runtime)
+    add_race(
+        runtime.engine,
+        "Parkside 10k",
+        TODAY + timedelta(days=6),
+        priority="C",
+        sport="run",
+        distance_m=10000,
+    )
+    season = _season(runtime)
+    assert not season["weeks"][0].get("after_race")
+    assert season["start_point"]["race_recovery_weeks"] == 0
