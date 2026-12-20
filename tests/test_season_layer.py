@@ -274,6 +274,25 @@ def test_flags_say_large_beyond_horizon_and_no_clear_cause_but_apply(runtime) ->
     assert big["flags"][0]["kind"] == "large_beyond_horizon" and big["flags"][0]["rule"]
 
 
+def test_beyond_counts_weeks_sessions_and_days_apart() -> None:
+    horizon = date(2026, 6, 30)
+
+    def session(day: str) -> dict:
+        return {"date": day, "sport": "run", "status": "planned"}
+
+    changes = {
+        "weeks": [],
+        "targets": [],
+        "sessions": [
+            {"id": "a", "before": session("2026-07-06"), "after": session("2026-07-06")},
+            {"id": "b", "before": session("2026-07-06"), "after": session("2026-07-08")},
+            {"id": "c", "before": session("2026-06-20"), "after": session("2026-06-21")},
+        ],
+    }
+    got = plan_revision._beyond(changes, horizon)
+    assert got["sessions"] == 2 and got["days"] == 2 and got["weeks"] == 0
+
+
 def test_revert_undoes_the_whole_revision_and_keeps_later_changes(runtime) -> None:
     _plan(runtime)
     plan_model.set_week(runtime.engine, week=2, phase="base", kind="load", reason="x", author="a")
