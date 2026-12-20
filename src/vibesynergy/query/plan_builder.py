@@ -4121,6 +4121,74 @@ def _one_endurance(
     return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
 
 
+STREAK_REASON = (
+    "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te herstellen."
+)
+STREAK_ROLES = ("easy", "steady", "recovery")
+
+
+def _optional_streak(
+    monday: date,
+    sessions: list[dict[str, Any]],
+    carry: int,
+    limit: float | None,
+    busy: set[date],
+) -> tuple[list[dict[str, Any]], int, list[dict[str, Any]]]:
+    """(the week, the run of days with endurance training that ends the week, problems): at
+    most the KB's ``[rest] max_streak_days`` days in a row with endurance training (#785).
+    Where a run gets longer, the day of the run with the least training that holds only easy,
+    steady or recovery sessions of the builder's own is the day off: its sessions are marked
+    optional, with the reason in their notes, and stay in the plan. ``carry``: the run that
+    ended the week before; ``busy``: days with a race, which count as training. A run with no
+    such day is left, named."""
+    if limit is None:
+        return sessions, 0, []
+    out = list(sessions)
+    problems: list[dict[str, Any]] = []
+    days = [monday + timedelta(days=i) for i in range(7)]
+
+    def here(day: date) -> list[dict[str, Any]]:
+        return [
+            o for o in out if o["date"] == day.isoformat() and o["sport"] in ("run", "ride", "swim")
+        ]
+
+    run, off = carry, set()
+    for i, day in enumerate(days):
+        if day not in off and not here(day) and day not in busy:
+            run = 0
+            continue
+        run += 1
+        if run <= limit:
+            continue
+        choices = []
+        for j in range(max(0, i - run + 1), i + 1):
+            mine = here(days[j])
+            if (
+                mine
+                and days[j] not in busy
+                and days[j] not in off
+                and all(
+                    not o.get("fixed") and not o.get("optional") and o.get("role") in STREAK_ROLES
+                    for o in mine
+                )
+            ):
+                choices.append((sum(o["minutes"] for o in mine), -j, j))
+        if not choices:
+            problems.append(
+                {"kind": "streak", "sport": None, "role": None, "date": day.isoformat()}
+            )
+            continue
+        j = min(choices)[2]
+        problems.append({"kind": "optional", "sport": None, "role": None, "date": day.isoformat()})
+        note = STREAK_REASON.format(n=int(limit) + 1)
+        for o in here(days[j]):
+            marked = {**o, "optional": note, "description": f"{note}\n\n{o['description']}"}
+            out = [marked if x is o else x for x in out]
+        off.add(days[j])
+        run = i - j
+    return out, run, problems
+
+
 def _merge(
     moved: dict[str, Any], there: list[dict[str, Any]]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -4246,6 +4314,11 @@ PROBLEM_TEXT = {
     "race_shortened": "De {what} is korter in een wedstrijdweek, zoals de kennisbank zegt.",
     "race_long": "De {what} valt weg: de wedstrijd van die week is minstens zo lang en is de "
     "lange sessie.",
+    # A long run of days with endurance training (#785).
+    "optional": "Een korte rustige training is optioneel: anders zijn het te veel dagen op rij "
+    "met duurtraining, de kennisbank noemt een maximum.",
+    "streak": "Te veel dagen op rij met duurtraining, en er is geen korte rustige training om "
+    "optioneel te maken: de reeks blijft.",
 }
 # The race rules the builder reads and what it does without them (#290 F30-F32).
 RACE_RULE_TEXT = {
@@ -5410,6 +5483,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 }
             )
     tested: dict[str, int] = {}
+    streak = 0  # days in a row with endurance training at the end of the week before (#785)
     lacking: set[str] = set()
     no_tests = (begin or {}).get("no_tests") or {}
     end = frame[-1]["monday"] + timedelta(days=6) if frame else start
@@ -5793,6 +5867,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         kept = _b_race_week(kept, in_week, kb, method, race_lacking)
         if w.get("after_race"):
             kept = _after_race_longs(kept, weeks, kb, method, race_lacking, str(w["after_race"]))
+        # At most so many days in a row with endurance training (#785): the rest go optional.
+        kept, streak, long_run = _optional_streak(
+            monday,
+            kept,
+            streak,
+            season_method.number(kb, "rest", "max_streak_days"),
+            race_days & week_days,
+        )
+        problems += long_run
         if mobility:
             # Each fixed moment the method counts as mobility stands for one session (#249).
             wanted = max(mobility["per_week"] - effect["mobility"], 0)
@@ -6436,6 +6519,8 @@ def merge(
                 stamp = workout_rerender.stamp(
                     {"template": s["template"], "params": s.get("params") or {}}, method, "nl"
                 )
+                if s.get("optional"):
+                    stamp["optional"] = True  # the week's day off in a long run (#785)
                 if s.get("block"):
                     # A race block's session (#254) is no pattern session of the week: the
                     # stored plan keeps that, so a check reads it as the draft does (#408).

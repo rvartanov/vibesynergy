@@ -56,6 +56,10 @@ PROBLEM = {
     "race_shortened": "The {what} is shorter in a race week, as the knowledge base says.",
     "race_long": "The {what} is dropped: the race of that week is at least as long and is "
     "the long session.",
+    "optional": "A short easy session is optional: otherwise there are too many days in a row "
+    "with endurance training, and the knowledge base names a maximum.",
+    "streak": "Too many days in a row with endurance training, and there is no short easy "
+    "session to make optional: the run stays.",
 }
 PLACEMENT = {
     "after_easy": "after an easy session",
