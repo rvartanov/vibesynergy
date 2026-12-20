@@ -12,8 +12,9 @@
   sweetspot (piramidaal); harde dagen hooguit 2 per week, ≥ 48 u ertussen.
 - **Zones** op LTHR (hartslag, Friel), FTP (fietsvermogen, Coggan) en CSS (zwemmen).
 - **Testen** aan het eind van een herstelweek: looptest, FTP-test, CSS-test.
-- **Kracht** hoort bij de methode, in fasen: in de basis twee keer per week (MT), in de
-  opbouw één keer (MS); vanaf de piek geen kracht.
+- **Kracht** hoort bij de methode, in fasen: in de basis twee keer per week (maximale
+  kracht, MT), in de opbouw en de piek één onderhoudssessie per week (SM, op de dag van
+  de sleutelsessie); de laatste 10 dagen voor de A-race geen kracht meer.
 
 **Doel:** op het juiste moment in topvorm aan de start van de A-race, door eerst een brede
 basis te bouwen en het werk daarna steeds meer op de race te laten lijken.

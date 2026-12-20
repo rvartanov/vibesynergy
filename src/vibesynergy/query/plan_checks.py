@@ -564,7 +564,12 @@ def stored(
                 unknown["role"].append(
                     {"session_id": x["id"], "date": x["date"], "name": x["name"]}
                 )
-        planned = sum(x["minutes"] for x in week["sessions"])
+        # One rule for what counts toward the week's hours (``plan_week_hours.counts``): a
+        # coaching or group session counts like every other, per its moment (#789).
+        covers = plan_week_hours.covers_of(chosen)
+        planned = sum(
+            x["minutes"] for x in week["sessions"] if plan_week_hours.counts(x, case.fixed, covers)
+        )
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
         week["hours_detail"] = plan_week_hours.for_week(
             week,
@@ -572,7 +577,7 @@ def stored(
             season_plan,
             case.distance,
             case.fixed,
-            plan_week_hours.covers_of(chosen),
+            covers,
         )
         if not sports:
             without_hours.append(row["n"])
