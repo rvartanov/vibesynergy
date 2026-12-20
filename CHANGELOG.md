@@ -192,6 +192,7 @@ The short "What changed" the portal shows after an update is in
 - AI coach text no longer uses internal names such as "floor is flag": the coach's safety inputs carry the plain meaning of each level and rule in the athlete's language, the coach rules and protocol say never to use internal names, a summary with one is refused, the continuity check flags stored ones, and plan notes no longer show knowledge-base setting keys (#766).
 - A plan change that reaches past the plan horizon now says how many weeks, sessions and days it touches beyond it, counted apart (part of #679).
 - More of the plan builder's texts follow your language from Settings → System (part of #273): the missing-rule lines of the knowledge base (race, test, limit, mobility and core rules), the race block warnings, the missing-method line, the "not used any more" line in the preview and the lines of a new revision's log entry. Dutch is unchanged. Preferences, week notes, session names and workout texts are still Dutch.
+- Release evidence (part of [#677](https://github.com/rvartanov/vibesynergy/issues/677)): every update records the version, commit and a fingerprint of the installed dependency set (`deploy.json`, one line per update in `reports/releases.jsonl`, `vibesynergy version --details`, `/version`), and keeps the dependency set it replaces so a rollback restores the same versions.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

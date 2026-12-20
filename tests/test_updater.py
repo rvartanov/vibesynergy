@@ -146,13 +146,10 @@ def test_a_failed_migration_is_reported_and_keeps_the_backup(
     # The version that ran before is installed again, and the service is left alone.
     assert record["rolled_back"] is True
     assert seen[0] == ["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{NEW}"]
-    assert seen[-1] == [
-        "/bin/uv",
-        "tool",
-        "install",
-        "--force",
-        f"git+https://github.com/o/r@{OLD}",
-    ]
+    # with the dependency versions kept from before the update (#677 S01)
+    last = seen[-1]
+    assert last[:5] == ["/bin/uv", "tool", "install", "--force", "-c"]
+    assert last[-1] == f"git+https://github.com/o/r@{OLD}"
     assert not any("restart" in args for args in seen)
 
 
@@ -857,3 +854,78 @@ def test_stale_temporary_copies_are_cleaned_but_a_fresh_one_is_left(tmp_path) ->
     os.utime(old, (long_ago, long_ago))
     updater.backup_database(live, folder)
     assert not old.exists() and fresh.exists()
+
+
+# --- release evidence and the kept previous set (#677 S01) -----------------------------------
+
+
+def test_the_package_fingerprint_follows_the_set_not_the_order() -> None:
+    assert updater.packages_digest(["a==1", "b==2"]) == updater.packages_digest(["b==2", "a==1"])
+    assert updater.packages_digest(["a==1"]) != updater.packages_digest(["a==2"])
+    assert all("vibesynergy==" not in p for p in updater.package_set())
+
+
+def test_an_update_records_what_ran_before_and_what_runs_now(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _restart_fixture(runtime, monkeypatch, tmp_path)
+    monkeypatch.setattr(updater, "running_instance", lambda settings: _instance())
+    new = {"version": "9.9", "commit": NEW, "packages": 3, "packages_digest": "abc123"}
+    monkeypatch.setattr(updater, "_new_release", lambda command: new)
+    record = _update(runtime)
+    assert record["release"] == new
+    assert record["previous"]["kept"] is True and record["previous"]["packages_digest"]
+    reports = runtime.settings.data_dir / "reports"
+    lines = [json.loads(x) for x in (reports / "releases.jsonl").read_text().splitlines()]
+    assert lines[-1]["commit"] == NEW and lines[-1]["packages_digest"] == "abc123"
+    assert lines[-1]["previous_commit"] and lines[-1]["result"] == record["result"]
+    assert (reports / "releases.jsonl").stat().st_mode & 0o777 == 0o600
+    _update(runtime)
+    assert len((reports / "releases.jsonl").read_text().splitlines()) == 2  # appended, not replaced
+
+
+def test_the_kept_set_is_used_to_put_the_previous_version_back(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _tool(monkeypatch, tmp_path)
+    settings = runtime.settings
+    info = {"kind": "tool", "url": "https://github.com/o/r", "commit": OLD}
+    assert updater.keep_previous(settings, info)
+    folder = settings.data_dir / updater.PREVIOUS
+    assert (folder / "constraints.txt").stat().st_mode & 0o777 == 0o600
+    seen = []
+
+    def run(args, timeout=30):
+        if "-c" in args:
+            seen.append(Path(args[args.index("-c") + 1]).read_text())
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    notes: list[str] = []
+    assert updater._reinstall("/bin/uv", info, notes.append, settings)
+    assert seen == [(folder / "constraints.txt").read_text()]
+    # a set kept for another commit is not applied
+    seen.clear()
+    other = {**info, "commit": NEW}
+    assert updater._reinstall("/bin/uv", other, notes.append, settings)
+    assert seen == []
+
+
+def test_a_failing_kept_set_falls_back_to_the_plain_commit(runtime, monkeypatch, tmp_path) -> None:
+    _tool(monkeypatch, tmp_path)
+    info = {"kind": "tool", "url": "https://github.com/o/r", "commit": OLD}
+    updater.keep_previous(runtime.settings, info)
+    calls = []
+
+    def run(args, timeout=30):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1 if "-c" in args else 0, "", "no")
+
+    monkeypatch.setattr(updater, "_run", run)
+    assert updater._reinstall("/bin/uv", info, lambda t: None, runtime.settings)
+    assert len(calls) == 2 and "-c" not in calls[1]
+
+
+def test_without_a_known_commit_nothing_is_kept(runtime, monkeypatch, tmp_path) -> None:
+    assert not updater.keep_previous(runtime.settings, {"commit": None})
+    assert not (runtime.settings.data_dir / updater.PREVIOUS).exists()

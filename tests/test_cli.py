@@ -308,3 +308,17 @@ def test_plan_create_starts_a_plan_that_vibesynergy_leads(env) -> None:
         app, ["plan", "create", "Spring race 2027", "--start", "2026-11-02", "--end", "2027-06-13"]
     )
     assert again.exit_code != 0 and "already exists" in again.output
+
+
+def test_version_details_show_the_release_evidence() -> None:
+    import json
+
+    from vibesynergy.cli.main import app
+
+    plain = runner.invoke(app, ["version"])
+    assert plain.exit_code == 0 and len(plain.output.split()) == 1  # one word, as before
+    out = runner.invoke(app, ["version", "--json"])
+    data = json.loads(out.output)
+    assert {"version", "commit", "packages", "packages_digest"} <= set(data)
+    shown = runner.invoke(app, ["version", "--details"])
+    assert "packages" in shown.output and data["packages_digest"] in shown.output

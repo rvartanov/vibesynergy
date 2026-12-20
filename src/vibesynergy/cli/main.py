@@ -132,9 +132,28 @@ def main(
 
 
 @app.command()
-def version() -> None:
-    """Show the installed version."""
+def version(
+    details: Annotated[
+        bool, typer.Option("--details", help="Also show the commit and the dependency set.")
+    ] = False,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Machine-readable, with details.")
+    ] = False,
+) -> None:
+    """Show the installed version (with --details: the commit and a fingerprint of the
+    installed dependency set, the release evidence of this install)."""
+    if not (details or as_json):
+        console.print(__version__)
+        return
+    from vibesynergy import updater
+
+    evidence = {**updater.release_evidence(), "package_version": __version__}
+    if as_json:
+        typer.echo(json.dumps(evidence))
+        return
     console.print(__version__)
+    console.print(f"commit {str(evidence['commit'] or 'unknown')[:12]}")
+    console.print(f"packages {evidence['packages']} ({evidence['packages_digest']})")
 
 
 UPDATE_WAIT_MINUTES = 15  # how long `vibesynergy update` waits for a running AI coach turn

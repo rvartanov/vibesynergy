@@ -320,6 +320,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     @app.get("/version", include_in_schema=False)
     @app.get("/vibesynergy/version", include_in_schema=False)
     def current_version() -> JSONResponse:
+        from vibesynergy import updater
         from vibesynergy.query import about
 
         build = about.build()
@@ -328,6 +329,8 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
                 "build_id": version,
                 "version": build["version"],
                 "commit": build["commit_short"],
+                # fingerprint of the installed dependency set (release evidence, #677)
+                "packages_digest": updater.packages_digest(),
                 # a light read of the database, so the update can prove this instance uses it
                 "schema": about.schema_revision(rt.engine),
                 "started_at": about.STARTED_AT.isoformat(),
