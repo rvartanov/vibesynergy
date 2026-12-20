@@ -1145,6 +1145,18 @@ Details: [SOURCES.md](SOURCES.md).
   the plan revision diffs show them, and the plan audit checks that a week whose counted
   minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
   moment by a stable key, not by name.
+- **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
+  its sessions can hold, the calendar's week view shows one quiet line under the week header
+  with an icon that has a name ("Your target is 12 h; with your days 10 h 30 fit", or "the
+  sessions take at least ..."). Three choices sit under it: the change that fits (a day added,
+  or shorter sessions, which goes to your AI coach in the chat; greyed with its reason when
+  there is no free day, the sessions are already as short as they can be, or no AI coach is
+  set up), moving the target to the nearest limit (one revision at once, with undo and room
+  for a comment) and "Leave it" (remembered for that week until its target or range changes).
+  Behind a native "Details" are the target, the feasible range, the counted and the
+  not-counted time and the reason. Nothing shows when target and range agree, for a race week
+  or for a week that has passed. A plan revision's per-week before and after (Plan → Build a
+  plan) shows the same line and details, without the choices.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

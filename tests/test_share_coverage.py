@@ -115,6 +115,7 @@ OWNER_ONLY = {
     ("POST", "/plan/session/skip"),
     ("POST", "/plan/session/put-back"),  # #330
     ("POST", "/plan/session/group-training"),
+    ("POST", "/plan/week/hours-choice"),  # #679: the week's target vs. feasible choices
     # The preview, carrying out and drafts of the owner's own plan changes (#245).
     ("POST", "/plan/preview"),
     ("POST", "/plan/changes"),
