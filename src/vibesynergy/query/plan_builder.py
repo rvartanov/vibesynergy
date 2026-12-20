@@ -2524,6 +2524,44 @@ def pattern_rows(
     return [(day, "easy" if role == "long" else role, share) for day, role, share in rows]
 
 
+def _continuous_swim(
+    open_water: dict[str, Any] | None,
+    current: dict[str, Any],
+    kind: str,
+    phase: str,
+    method: Any,
+) -> str | None:
+    """The continuous-swim template of a load week in build or peak before an open-water
+    race (#782): the season method's ``[open_water.pattern.swim]`` row of that phase whose
+    template is built as ``swim_continuous``. None when the race has no open-water swim."""
+    if not open_water or kind != "load" or phase not in ("build", "peak"):
+        return None
+    if current.get("distance") not in (open_water["applies"].get(current.get("sport")) or ()):
+        return None
+    for _day, template, _share in open_water["swim"].get(phase) or ():
+        if method.values(template).get("structure") == "swim_continuous":
+            return template
+    return None
+
+
+def _swap_continuous(specs: list[Spec], sport: str, template: str, method: Any) -> list[Spec]:
+    """The swim's long session becomes the continuous swim (#782): the row of the swim's
+    ``long`` role, else its largest row that is not a key session, as the CSS method has
+    none. The row keeps its day, share and role, so the KB's long-session limits and growth
+    still size it."""
+    mine = [(i, row) for i, row in enumerate(specs) if row[1] == sport]
+    if any(row[2] == template for _i, row in mine):
+        return specs
+    longs = [(i, row) for i, row in mine if row[4] == "long"]
+    pool = longs or [(i, row) for i, row in mine if row[4] not in KEY_ROLES and row[3]]
+    if not pool:
+        return specs
+    index, row = max(pool, key=lambda item: item[1][3] or 0)
+    out = list(specs)
+    out[index] = (row[0], row[1], template, row[3], row[4])
+    return out
+
+
 def _method_specs(
     week: dict[str, Any],
     minutes: dict[str, float],
@@ -2534,6 +2572,7 @@ def _method_specs(
     tested: dict[str, int],
     index: int,
     tests: TestRules | None = None,
+    open_water: dict[str, Any] | None = None,
 ) -> tuple[list[Spec], list[str]]:
     """The week's (day, sport, template, share) from the training method (#253): its
     pattern for this week (race, taper or recovery week, cycle week kind, phase), each role
@@ -2542,12 +2581,15 @@ def _method_specs(
     (``pattern.ride``, ``template x``). ``tests`` (#290 F9, F21): per sport the weeks between
     two tests, how many hard tests the week holds (the longest waiting sport first; the
     tests that wait are in ``tests.waited``) and the weekdays without strength (the
-    method's ``stop_days_before_A``)."""
+    method's ``stop_days_before_A``). ``open_water``: the season method's ``[open_water]``
+    (``_open_water_rule``); before such a race the swim's long session in build and peak is
+    one continuous swim, whatever the training method's long swim is (#782)."""
     from vibesynergy.query import workout_library
 
     phase_id, std, kind = week["method_phase"], week["phase"], week["kind"]
     week_kind = week.get("week_kind")
     keys = [k for k in (kind if kind != "load" else None, week_kind, phase_id, std) if k]
+    continuous = _continuous_swim(open_water, current, kind, std, method)
     specs: list[Spec] = []
     missing: list[str] = []
     due: list[tuple[str, dict[str, Any]]] = []
@@ -2570,6 +2612,8 @@ def _method_specs(
                 missing.append(f"template {template or role}")
                 continue
             specs.append((day, sport, template, share, role))
+        if sport == "swim" and continuous:
+            specs[:] = _swap_continuous(specs, sport, continuous, method)
         test = plan.tests(sport)
         gap = tests.gaps.get(sport, 0) if tests is not None else 0
         if (
@@ -5565,7 +5609,16 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         specs = None
         if plan is not None:
             specs, gone = _method_specs(
-                w, minutes, current, plan, method, fresh, tested, frame.index(w), test_rules
+                w,
+                minutes,
+                current,
+                plan,
+                method,
+                fresh,
+                tested,
+                frame.index(w),
+                test_rules,
+                (values.get("pattern") or {}).get("_open_water"),
             )
             lacking.update(gone)
             if lacks_room and test_rules.waited:

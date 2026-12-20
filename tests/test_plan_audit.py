@@ -116,7 +116,7 @@ KNOWN_FAILURES: list[Known] = [
         "#740: no race-pace long session among the long sessions of build and peak",
     ),
     Known(
-        "8020", "long.reaches_distance", 5, "04fc7f2553", "F6 long sessions short of the KB target"
+        "8020", "long.reaches_distance", 4, "aa61802c67", "F6 long sessions short of the KB target"
     ),
     Known(
         "8020",
@@ -136,20 +136,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
     Known(
         "8020",
-        "swim.continuous",
-        4,
-        "c5cd99f4ea",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
-    Known(
-        "8020",
         "test.retest_due",
         1,
         "8998d99d38",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("8020", "week.complete", 8, "7e7f51d669", "F3 pattern sessions dropped"),
-    Known("8020", "week.hours", 8, "20109075ee", "F3 week hours off the target"),
+    Known("8020", "week.hours", 4, "9600469e4e", "F3 week hours off the target"),
     Known(
         "8020",
         "week.hours_cap",
@@ -160,8 +153,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "8020",
         "week.hours_fields",
-        6,
-        "8dd12dcc09",
+        2,
+        "2510cba928",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
@@ -259,13 +252,6 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "coggan",
-        "swim.continuous",
-        2,
-        "25a0b21e71",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
-    Known(
-        "coggan",
         "swim.css_set",
         9,
         "dcae1b636c",
@@ -279,7 +265,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("coggan", "week.complete", 9, "1c9e11b182", "F3 pattern sessions dropped"),
-    Known("coggan", "week.hours", 10, "47477f8c4e", "F3 week hours off the target"),
+    Known("coggan", "week.hours", 9, "bdd5d3d731", "F3 week hours off the target"),
     Known(
         "coggan",
         "week.hours_cap",
@@ -298,7 +284,7 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
     Known("css", "intensity.split", 21, "47712b13ec", "F11 top intensity outside the tolerance"),
     Known(
-        "css", "long.reaches_distance", 5, "63c96f8d02", "F6 long sessions short of the KB target"
+        "css", "long.reaches_distance", 4, "b759ac928b", "F6 long sessions short of the KB target"
     ),
     Known(
         "css",
@@ -319,24 +305,24 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "css",
         "swim.continuous",
-        4,
-        "b16c46294e",
+        1,
+        "ef43afc555",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
     Known(
         "css",
         "swim.css_set",
-        1,
-        "8864b71891",
+        2,
+        "841a6b5887",
         "#783/#784: new case after the race-recovery and hard-day changes (named)",
     ),
-    Known("css", "week.complete", 3, "b40fb2e901", "F3 pattern sessions dropped"),
-    Known("css", "week.hours", 6, "d7597d8ca3", "F3 week hours off the target"),
+    Known("css", "week.complete", 3, "22caf24e0a", "F3 pattern sessions dropped"),
+    Known("css", "week.hours", 7, "fac93dba5b", "F3 week hours off the target"),
     Known(
         "css",
         "week.hours_fields",
-        6,
-        "65aa3a7172",
+        7,
+        "8409826ff4",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
@@ -411,7 +397,7 @@ KNOWN_FAILURES: list[Known] = [
         "#740: no race-pace long session among the long sessions of build and peak",
     ),
     Known(
-        "friel", "long.reaches_distance", 5, "cfdaefece3", "F6 long sessions short of the KB target"
+        "friel", "long.reaches_distance", 3, "41b9ebd311", "F6 long sessions short of the KB target"
     ),
     Known(
         "friel",
@@ -438,8 +424,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "friel",
         "swim.continuous",
-        6,
-        "f1c344b0ba",
+        1,
+        "44fe01a1ee",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
     Known(
@@ -457,12 +443,12 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("friel", "week.complete", 1, "44fe01a1ee", "F3 pattern sessions dropped"),
-    Known("friel", "week.hours", 6, "2fe1eab239", "F3 week hours off the target"),
+    Known("friel", "week.hours", 5, "154ddb274b", "F3 week hours off the target"),
     Known(
         "friel",
         "week.hours_fields",
-        6,
-        "2fe1eab239",
+        5,
+        "154ddb274b",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
@@ -609,13 +595,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known(
         "maf",
-        "swim.continuous",
-        3,
-        "c186a04bf2",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
-    Known(
-        "maf",
         "swim.css_set",
         5,
         "2378e0fd9d",
@@ -635,7 +614,7 @@ KNOWN_FAILURES: list[Known] = [
         "3985f4015d",
         "#761: fewer key sessions fit once a hard day holds one hard session",
     ),
-    Known("maf", "week.hours", 8, "79854ec6e6", "F3 week hours off the target"),
+    Known("maf", "week.hours", 6, "710fa5b8a2", "F3 week hours off the target"),
     Known(
         "maf",
         "week.hours_cap",
@@ -646,8 +625,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "maf",
         "week.hours_fields",
-        7,
-        "9b873a2b53",
+        5,
+        "9f1bd98f3d",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("maf", "workout.variety", 5, "911d9c3966", "F13 identical key sessions"),
@@ -687,13 +666,6 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a race's test buffer moves later tests, outside the local window",
     ),
     Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
-    Known(
-        "norwegian",
-        "swim.continuous",
-        2,
-        "7b1267b50b",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
     Known(
         "norwegian",
         "swim.css_set",
@@ -845,8 +817,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "polarised",
         "swim.continuous",
-        4,
-        "97da189abd",
+        2,
+        "7132552515",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
     Known(
@@ -890,8 +862,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pyramidal",
         "long.reaches_distance",
-        6,
-        "353b9ae20c",
+        4,
+        "563a5de79e",
         "F6 long sessions short of the KB target",
     ),
     Known(
@@ -926,19 +898,12 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "pyramidal",
-        "swim.continuous",
-        6,
-        "353b9ae20c",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
-    Known(
-        "pyramidal",
         "test.retest_due",
         1,
         "c1a328fcf1",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("pyramidal", "week.complete", 10, "993cf278fc", "F3 pattern sessions dropped"),
+    Known("pyramidal", "week.complete", 9, "68979682fb", "F3 pattern sessions dropped"),
     Known("pyramidal", "week.hours", 10, "46381a1c85", "F3 week hours off the target"),
     Known(
         "pyramidal",
@@ -980,15 +945,15 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "reverse",
         "strength.dose",
-        3,
-        "c4d2e034c8",
+        5,
+        "31f526a764",
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known(
         "reverse",
         "swim.continuous",
-        4,
-        "305c8f1eef",
+        1,
+        "c7632122f0",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
     Known(
@@ -1038,8 +1003,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "stayfit",
         "long.reaches_distance",
-        7,
-        "6c40e8c8c1",
+        6,
+        "a4491a08ae",
         "F6 long sessions short of the KB target",
     ),
     Known(
@@ -1061,8 +1026,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "stayfit",
         "swim.continuous",
-        6,
-        "aeed07d0d4",
+        3,
+        "567d10fb63",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
     Known(
@@ -1079,19 +1044,19 @@ KNOWN_FAILURES: list[Known] = [
         "3ab6ab90eb",
         "#735: a retest the builder had no room for, named",
     ),
-    Known("stayfit", "week.hours", 17, "706148b59a", "F3 week hours off the target"),
+    Known("stayfit", "week.hours", 11, "c54114d363", "F3 week hours off the target"),
     Known(
         "stayfit",
         "week.hours_cap",
-        2,
-        "21a201bf95",
+        5,
+        "69e419baad",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
     Known(
         "stayfit",
         "week.hours_fields",
-        11,
-        "5aa8ab6538",
+        4,
+        "d53cd37897",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("stayfit", "workout.progression", 1, "46b6deb2f7", "F13 no progression over the phase"),
