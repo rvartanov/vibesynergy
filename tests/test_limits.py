@@ -1075,3 +1075,107 @@ def test_an_unread_limit_reaches_the_stored_sessions_and_leaves_with_its_end(run
     ended = limits.end(runtime.engine, saved["limit"]["id"], author="portal", today=TODAY)
     limits.follow(runtime, ended, author="portal", today=TODAY)
     assert not any(limits.touched(plan_model.session_text(r)) for r in _strength_rows(runtime))
+
+
+def test_an_excluded_exercise_with_a_substitute_is_swapped_in_build_and_rerender() -> None:
+    method = workout_method.seed_method()
+    template, params = _strength_template(method)
+    rules = [
+        {
+            "id": "lim_s",
+            "text": "no squats, a synthetic curl instead",
+            "exercises": [
+                {
+                    "code": "SQUAT",
+                    "label": "squats",
+                    "action": "exclude",
+                    "instead": {"code": "LEG_CURL/LEG_CURL", "label": "Machine leg curl"},
+                }
+            ],
+        }
+    ]
+    plain = workout_library.render(template, "en", method, **params)
+    swapped = workout_library.render(template, "en", method, limits=rules, **params)
+    assert "SQUAT/" not in swapped["text"]
+    assert "LEG_CURL/LEG_CURL" in swapped["text"]
+    # Several squats in the method become one substitute, never the same exercise twice.
+    assert swapped["text"].count("LEG_CURL/LEG_CURL sets=") == 1
+    assert plain["text"].count(" sets=") > swapped["text"].count(" sets=") >= 1
+    assert "swapped Machine leg curl (" in swapped["text"]  # the caution line stays
+    assert limits.touched(swapped["text"])
+    item = swapped["limits"][0]
+    assert item["swapped"] and len(item["swapped"]) == 1  # the other squats are left out
+    # A second limit that excludes the substitute too leaves the exercise out.
+    rules.append(
+        {
+            "id": "lim_t",
+            "text": "no leg curl",
+            "exercises": [{"code": "LEG_CURL", "label": "leg curl", "action": "exclude"}],
+        }
+    )
+    both = workout_library.render(template, "en", method, limits=rules, **params)
+    assert "SQUAT/" not in both["text"] and "LEG_CURL/LEG_CURL" not in both["text"]
+
+
+def test_a_substitute_is_checked_and_shown_in_the_reading() -> None:
+    reading = limits.check_reading(
+        {
+            "exercises": [
+                {
+                    "code": "PUSH_UP",
+                    "label": "push-ups",
+                    "action": "exclude",
+                    "instead": {
+                        "code": "BENCH_PRESS/KETTLEBELL_CHEST_PRESS",
+                        "label": "Machine press",
+                    },
+                }
+            ]
+        }
+    )
+    assert reading["exercises"][0]["instead"]["label"] == "Machine press"
+    assert "Machine press instead of push-ups" in limits.understood(reading)
+    with pytest.raises(ValueError):
+        limits.check_reading(
+            {"exercises": [{"code": "PUSH_UP", "action": "adjust", "instead": {"code": "A/B"}}]}
+        )
+    with pytest.raises(ValueError):
+        limits.check_reading(
+            {"exercises": [{"code": "PUSH_UP", "action": "exclude", "instead": {"code": "bad"}}]}
+        )
+
+
+def test_a_limit_with_a_substitute_rewrites_the_planned_strength_sessions(runtime) -> None:
+    _settings(runtime)
+    _plan(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="client:coach-runner",
+        cause={"kind": "build"},
+        horizon_end=TODAY + timedelta(days=8),
+    )
+    saved = limits.add(runtime.engine, "no squats", author="portal", today=TODAY)
+    changed = limits.change(
+        runtime.engine,
+        saved["limit"]["id"],
+        author="client:coach-runner",
+        today=TODAY,
+        reading={
+            "exercises": [
+                {
+                    "code": "SQUAT",
+                    "label": "squats",
+                    "action": "exclude",
+                    "instead": {"code": "LEG_CURL/LEG_CURL", "label": "Machine leg curl"},
+                }
+            ]
+        },
+    )
+    followed = limits.follow(runtime, changed, author="portal", today=TODAY)
+    assert followed and followed["revision"] and not followed.get("error")
+    texts = [plan_model.session_text(r) for r in _strength_rows(runtime)]
+    assert texts and not any("SQUAT/" in t for t in texts)
+    assert any("LEG_CURL/LEG_CURL" in t for t in texts)

@@ -148,6 +148,14 @@ class PlanSessionChange(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # move: the new day
 
 
+class PlanWeekHoursChoice(BaseModel):
+    """The athlete's choice on a week whose hours target and feasible hours differ (#679)."""
+
+    model_config = ConfigDict(extra="forbid")
+    monday: str = Field(min_length=10, max_length=10)
+    choice: str = Field(min_length=3, max_length=12)
+
+
 class PlanChangeRequest(BaseModel):
     """The athlete's own plan change (#245): edits of the builder settings or races and
     events (``plan_changes``), and/or drafts by id, to preview or carry out together."""

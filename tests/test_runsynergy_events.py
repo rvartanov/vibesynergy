@@ -521,3 +521,40 @@ def test_portal_saves_the_roles_and_brings_the_events_in(env, monkeypatch) -> No
         assert none.json()["data"]["done"]["removed"] == 1
     finally:
         runtime.close()
+
+
+# -- the athlete's language (#273) --------------------------------------------------------
+
+
+def test_the_workout_and_the_reason_follow_the_chosen_language(runtime) -> None:
+    from vibesynergy.portal import prefs
+
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _put(runtime, _ics(_tuesday("2026-11-17")), TODAY)
+    runsynergy_events.reconcile(runtime.engine, TODAY, runtime.settings)
+    (event,) = _events(runtime)
+    (session,) = _sessions(runtime, date(2026, 11, 17))
+    text = group_training.session_text(session)
+    built, _how = group_training.build(_tuesday("2026-11-17"), language="en")
+    assert group_training.same_text(text, built)
+    assert "Coaching, " in text and "press Lap" in text
+    assert "Training geven," not in text and "druk op Lap" not in text
+    history = race_events.history(runtime.engine, event["id"])
+    assert history[0]["reason"] == "Training from RunSynergy"
+    # The event keeps its name: "Training geven" is how the plan recognises it.
+    assert event["name"] == "Training geven Loopgroep Stad"
+
+
+def test_english_texts_for_the_runner_and_the_placeholder() -> None:
+    runner = group_training.build_runner(_tuesday("2026-11-17"), language="en")
+    assert runner.startswith("Group training, ") and "Groepstraining," not in runner
+    holder = group_training.placeholder("Coaching Run group", 90, language="en")
+    assert "Warm up with the group" in holder and "Main set as in the group schedule" in holder
+    assert "Inlopen" not in holder
+    # Dutch stays exactly as it was.
+    assert group_training.placeholder("Training geven", 90).startswith("Training geven, ")
+    assert runsynergy_events.reason(runsynergy_events.REASON_GONE, "nl") == (
+        runsynergy_events.REASON_GONE
+    )

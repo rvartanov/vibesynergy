@@ -60,6 +60,7 @@ CLEAR_CAUSES = frozenset(
         "moment",
         "week_text",
         "week_note",
+        "week_hours",
     }
 )
 WEEK_KEYS = ("phase", "kind", "hours", "hours_label", "note")

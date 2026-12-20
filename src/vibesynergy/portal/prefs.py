@@ -332,8 +332,28 @@ def _inbox_seen_at(value: Any) -> str:
     return moment.isoformat()
 
 
+def _plan_hours_kept(value: Any) -> dict[str, str]:
+    """Weeks (their Monday) whose "target vs. feasible" line was left as it is, each with the
+    target and range it was said about (#679): the line returns when those change."""
+    from datetime import date
+
+    if not isinstance(value, dict):
+        raise ValueError("plan_hours_kept: an object of Monday to what was left")
+    out: dict[str, str] = {}
+    for key, seen in value.items():
+        try:
+            date.fromisoformat(str(key))
+        except ValueError as exc:
+            raise ValueError("plan_hours_kept: keys are dates (YYYY-MM-DD)") from exc
+        if not isinstance(seen, str) or len(seen) > 60:
+            raise ValueError("plan_hours_kept: values are short texts")
+        out[str(key)] = seen
+    return dict(sorted(out.items())[-60:])
+
+
 VALIDATORS = {
     "inbox_seen_at": _inbox_seen_at,
+    "plan_hours_kept": _plan_hours_kept,
     "athlete_name": _athlete_name,
     "nav": _nav,
     "day_view": _day_view,

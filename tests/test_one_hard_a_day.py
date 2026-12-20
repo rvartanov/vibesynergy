@@ -52,7 +52,7 @@ def test_light_easy_fixed_and_eased_sessions_do_not_make_a_hard_day() -> None:
     others = [
         _s("strength", None, "hard"),
         _s("ride", "easy", "easy"),
-        _s("swim", "key1", "hard", fixed=True),
+        _s("swim", "key1", "moderate", fixed=True),  # a hard one claims the day (#784)
         _s("ride", "key2", "hard", eased_for="hard_days"),
         _s("swim", "long", "moderate"),
     ]

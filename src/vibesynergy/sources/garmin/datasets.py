@@ -267,6 +267,54 @@ def _stamina(api) -> dict:
     return payload
 
 
+def _per_item(items: Any, key: str, fetch: Callable[[Any], Any]) -> tuple[dict, dict]:
+    """Fetch the detail of each listed item by its ``key``. An item that fails is recorded
+    on that item and does not drop the others; auth and rate-limit errors still stop it."""
+    details: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    for item in items if isinstance(items, list) else []:
+        item_id = item.get(key) if isinstance(item, dict) else None
+        if item_id in (None, ""):
+            continue
+        value, error = _call_or_error(lambda item_id=item_id: fetch(item_id))
+        if error:
+            errors[str(item_id)] = error
+        else:
+            details[str(item_id)] = value
+    return details, errors
+
+
+def _courses(api) -> dict:
+    """The saved courses, the favourites and each course with its geo points."""
+    payload: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    for key, call in (("courses", api.get_courses), ("favorites", api.get_course_favorites)):
+        value, error = _call_or_error(call)
+        if error:
+            errors[key] = error
+        else:
+            payload[key] = value
+    details, detail_errors = _per_item(payload.get("courses"), "courseId", api.get_course)
+    payload["details"] = details
+    errors.update({f"course:{k}": v for k, v in detail_errors.items()})
+    if errors:
+        payload["errors"] = errors
+    return payload
+
+
+def _gear_details(api) -> dict:
+    """The v2 gear list (dashed uuids) and each piece of gear's own record."""
+    gear, error = _call_or_error(lambda: _pages(api.get_gear_list))
+    payload: dict[str, Any] = {"gear": gear if not error else []}
+    errors: dict[str, str] = {"gear": error} if error else {}
+    details, detail_errors = _per_item(gear, "uuid", api.get_gear_details)
+    payload["details"] = details
+    errors.update({f"gear:{k}": v for k, v in detail_errors.items()})
+    if errors:
+        payload["errors"] = errors
+    return payload
+
+
 def _critical_swim_speed(api) -> dict | None:
     from vibesynergy.sources.garmin import swim_speed
 
@@ -507,8 +555,23 @@ DATASETS: list[GarminDataset] = [
         keep_history=True,
         min_age_minutes=DAY_MINUTES,
     ),
-    # Not collected yet. garminconnect 0.3.22 has methods for courses, power curve, readiness
-    # range, health snapshots, ECG and more; they follow as datasets in later phases of #125.
+    # Courses and gear details are archived only, once a day, as history of changes (#125).
+    _snapshot(
+        "courses",
+        "Courses, favourites and each course's route (history of changes)",
+        _courses,
+        keep_history=True,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    _snapshot(
+        "gear_details",
+        "Gear list and each piece of gear's details (history of changes)",
+        _gear_details,
+        keep_history=True,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    # Not collected yet. garminconnect 0.3.22 has methods for power curve, readiness range,
+    # health snapshots and ECG (sensitive: opt-in, a later step of #125).
     # Still without a method: energy balance, activity FIT messages, Garmin
     # Coach workouts, training-plan workouts, respiration trend, stats range, HRV trend,
     # VO2max trend, training-load trend. The endpoints that do exist are the datasets above

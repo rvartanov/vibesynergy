@@ -108,7 +108,7 @@ Details: [SOURCES.md](SOURCES.md).
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
   and thresholds, the training calendar, gear. Running economy, cycling ability and the
-  stamina curve are archived daily. History from the API or from a Garmin
+  stamina curve are archived daily, as are your Garmin courses and gear details. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
@@ -1145,6 +1145,18 @@ Details: [SOURCES.md](SOURCES.md).
   the plan revision diffs show them, and the plan audit checks that a week whose counted
   minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
   moment by a stable key, not by name.
+- **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
+  its sessions can hold, the calendar's week view shows one quiet line under the week header
+  with an icon that has a name ("Your target is 12 h; with your days 10 h 30 fit", or "the
+  sessions take at least ..."). Three choices sit under it: the change that fits (a day added,
+  or shorter sessions, which goes to your AI coach in the chat; greyed with its reason when
+  there is no free day, the sessions are already as short as they can be, or no AI coach is
+  set up), moving the target to the nearest limit (one revision at once, with undo and room
+  for a comment) and "Leave it" (remembered for that week until its target or range changes).
+  Behind a native "Details" are the target, the feasible range, the counted and the
+  not-counted time and the reason. Nothing shows when target and range agree, for a race week
+  or for a week that has passed. A plan revision's per-week before and after (Plan → Build a
+  plan) shows the same line and details, without the choices.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
@@ -1192,7 +1204,13 @@ Details: [SOURCES.md](SOURCES.md).
   or test, and the long session of that week is the easier one. A sport has one endurance
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
-  `[race_sim]`. What the KB does not say is named in the plan notes.
+  `[race_sim]`, and a test within its `test_free_days` after one is left out (the plan says
+  so). What the KB does not say is named in the plan notes.
+- **Tests and your own hard sessions count as hard days** (#784): a hard test takes one of the
+  week's hard days whatever the method's `race_counts`, with the method's gap to its other
+  hard days, and a hard fixed moment of yours (a group session with intensity) keeps its day
+  while the plan's own hard sessions go to another day or become their easier version. The
+  plan audit checks it (`hard.spacing`, `hard.race_counts`, `day.one_hard`).
 - **When a test may be planned** (#735): the season method's `[tests]` holds the numbers.
   No test within `race_buffer_days` before or after a race of any priority (the test waits for a
   later week and the plan says so); a recovery week holds at most `per_recovery_week` tests; a
@@ -1214,12 +1232,14 @@ Details: [SOURCES.md](SOURCES.md).
   (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
   hours) comes off the hours of its week, so the other sessions get the rest. A group session
   on a race day is not counted twice. The plan audit checks it as `week.race_load`.
-- **B races steer the rhythm** (#730): the week after a B race that takes longer than the
-  season method's `[races.B] recovery_week_over_minutes` is a recovery week in the 3:1
-  rhythm (the rhythm counts again from it), and its long session keeps at most
-  `recovery_week_long_share` of the longest one so far. A B race's week has at most
-  `sharpen_per_sport` sharpening sessions per sport and no hard strength in the
-  `heavy_strength_days` before the race. What the KB does not say is named in the plan notes.
+- **B and C races steer the rhythm** (#730, #783): the week after a B or C race that takes
+  longer than the season method's `[races.<P>] recovery_week_over_minutes` is a recovery
+  week in the 3:1 rhythm (the rhythm counts again from it), and its long session keeps at
+  most `recovery_week_long_share` of the longest one so far. In the recovery days after such
+  a race (`recovery_days`) there is no strength training when `recovery_strength = false`;
+  the plan says it left it out. A B race's week has at most `sharpen_per_sport` sharpening
+  sessions per sport and no hard strength in the `heavy_strength_days` before the race. What
+  the KB does not say is named in the plan notes.
 - **Day choices per sport** (#290): the builder has no general "hard days" or "longest
   session"; such stored choices move on load to the key-session and long-session days
   of each sport (within the sport's own days, never a day that stays easy when another is
@@ -1471,7 +1491,9 @@ Details: [SOURCES.md](SOURCES.md).
   is only a suggestion until you tap **Confirm the pause**. The plan follows at once as a
   normal plan revision with log and Undo (Undo also takes the limit back): strength,
   mobility and core workouts leave out excluded exercises and say so in the workout, an
-  exercise to take care with carries your words on its own step, a workout with no exercise
+  exercise to take care with carries your words on its own step, an excluded exercise
+  with a substitute you named (a machine press instead of push-ups) is replaced by it, with
+  the same sets and reps, and the workout says what was swapped (#787), a workout with no exercise
   left is dropped with a note, a limit with nothing to read (no exercise, no sport) puts its
   own words as a reminder ("Adjusted for your limit: keep this in mind: …") on every
   strength, core and swim workout while it is in force and until it ends (#736; its review

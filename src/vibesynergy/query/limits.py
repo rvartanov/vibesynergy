@@ -518,6 +518,29 @@ def parse(text: str, today: date) -> dict[str, Any]:
     )
 
 
+def _instead(value: Any) -> dict[str, str] | None:
+    """The exercise the athlete does instead of an excluded one (#787): ``{"code", "label"}``,
+    the code a Garmin exercise code (``BENCH_PRESS/KETTLEBELL_CHEST_PRESS``). None: no
+    substitute."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("reading.exercises: instead is an object with code and label")
+    code, label = value.get("code"), value.get("label")
+    if not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9_]+/[A-Z0-9_]+", code):
+        raise ValueError(
+            "reading.exercises: instead.code is a Garmin exercise code (CATEGORY/NAME)"
+        )
+    if label is not None and not isinstance(label, str):
+        raise ValueError("reading.exercises: instead.label is a text")
+    from vibesynergy.query.workouts import _load_catalog  # pyright: ignore[reportPrivateUsage]
+
+    category, _, name = code.partition("/")
+    if (category, name) not in _load_catalog()[0]:
+        raise ValueError(f"reading.exercises: instead.code {code} is not in Garmin's library")
+    return {"code": code, "label": (label or "").strip()[:80] or code}
+
+
 def check_reading(reading: Any) -> dict[str, Any]:
     """A reading as stored, checked: from the parser, or from an AI coach that corrects it.
     Raises ValueError with a message written for the one who sent it."""
@@ -567,7 +590,12 @@ def check_reading(reading: Any) -> dict[str, Any]:
                 f"reading.exercises: said is the athlete's words, at most {2 * SAID_MAX}"
             )
         label = str(item.get("label") or words or code)[:80]
-        out = {"label": label, "action": action}
+        out: dict[str, Any] = {"label": label, "action": action}
+        instead = _instead(item.get("instead"))
+        if instead:
+            if action != EXCLUDE:
+                raise ValueError("reading.exercises: instead goes with action exclude")
+            out["instead"] = instead
         if code:
             out["code"] = code
         if words:
@@ -611,14 +639,25 @@ def understood(reading: dict[str, Any], tr: Translator = ENGLISH) -> str:
     from vibesynergy.core.user_datetime import format_user_date
 
     parts = []
-    left_out = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == EXCLUDE]
+    left_out = [
+        tr(e["label"])
+        for e in reading.get("exercises") or []
+        if e["action"] == EXCLUDE and not e.get("instead")
+    ]
+    swapped = [
+        tr("{what} instead of {other}", what=e["instead"]["label"], other=e["label"])
+        for e in reading.get("exercises") or []
+        if e["action"] == EXCLUDE and e.get("instead")
+    ]
     care = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == ADJUST]
     kept = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == ALLOW]
     if left_out:
         parts.append(tr("leave out {what}", what=", ".join(left_out)))
+    if swapped:
+        parts.append(", ".join(swapped))
     if care:
         parts.append(tr("take care with {what}", what=", ".join(care)))
-    if kept and (left_out or care):
+    if kept and (left_out or care or swapped):
         parts.append(tr("{what} stays", what=", ".join(kept)))
     if reading.get("sports"):
         names = ", ".join(tr(SPORT_LABELS[s]) for s in reading["sports"])
@@ -1130,6 +1169,7 @@ def cue_items(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "text": r["text"],
             "dropped": [],
             "adjusted": [],
+            "swapped": [],
             "said": [],
             "cue": short(re.sub(r"\s+", " ", str(r["text"])).strip()),
         }
@@ -1150,6 +1190,24 @@ def _matches(rule: dict[str, Any], exercise: dict[str, Any]) -> int | None:
     if words and words.casefold() in label:
         best = 1000
     return best
+
+
+def _substitute(
+    decisions: list[tuple[dict[str, Any], dict[str, Any]]], rules: list[dict[str, Any]]
+) -> dict[str, str] | None:
+    """The exercise that takes the place of an excluded one (#787): every limit that
+    excludes it names one (the first named wins), and no limit excludes that one in turn.
+    Otherwise None: the exercise is left out."""
+    excluding = [rule for _, rule in decisions if rule["action"] == EXCLUDE]
+    if not excluding or any(not r.get("instead") for r in excluding):
+        return None
+    swap = excluding[0]["instead"]
+    candidate = {"code": swap["code"], "label": swap["label"]}
+    for limit in rules:
+        for rule in limit.get("exercises") or []:
+            if rule["action"] == EXCLUDE and _matches(rule, candidate) is not None:
+                return None
+    return swap
 
 
 def filter_exercises(
@@ -1182,6 +1240,9 @@ def filter_exercises(
         decisions.sort(key=lambda d: _STRICT[d[1]["action"]], reverse=True)
         label = str(exercise.get("label") or exercise.get("code") or "")
         excluded = decisions[0][1]["action"] == EXCLUDE
+        swap = _substitute(decisions, rules) if excluded else None
+        if swap is not None and any(k.get("code") == swap["code"] for k in kept):
+            swap = None  # the substitute is in the workout already: this one is left out
         cues = []
         for limit, rule in decisions:
             if excluded and rule["action"] != EXCLUDE:
@@ -1193,16 +1254,22 @@ def filter_exercises(
                     "text": limit["text"],
                     "dropped": [],
                     "adjusted": [],
+                    "swapped": [],
                     "said": [],
                 },
             )
-            info["dropped" if excluded else "adjusted"].append(label)
+            if excluded and swap is not None:
+                info["swapped"].append(f"{swap['label']} ({label})")
+            else:
+                info["dropped" if excluded else "adjusted"].append(label)
             for said in instructions(str(rule.get("said") or "")):
                 if said not in info["said"]:
                     info["said"].append(said)
                 if said not in cues:
                     cues.append(said)
-        if not excluded:
+        if swap is not None:
+            kept.append({**exercise, "code": swap["code"], "label": swap["label"]})
+        elif not excluded:
             # The athlete's own instruction on that exercise's step, so the watch shows it:
             # whole clauses, the one naming this exercise first, never the complaint.
             code = str(exercise.get("code") or "")
@@ -1226,6 +1293,8 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
         parts = []
         if item["dropped"]:
             parts.append(tr("without {what}", what=", ".join(item["dropped"])))
+        if item.get("swapped"):
+            parts.append(tr("swapped {what}", what=", ".join(item["swapped"])))
         if item["adjusted"]:
             parts.append(tr("take care with {what}", what=", ".join(item["adjusted"])))
         said = fit(list(item.get("said") or []), 2 * SAID_MAX)

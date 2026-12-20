@@ -485,8 +485,9 @@ Next to the shape above:
   week keeps for them); without it the week has no test and the plan names the missing key.
 - Season method `[race_sim]` (#290 F26): `long_share` (the long sessions within
   `within_days` days after a race simulation, a multisport session the athlete or the AI
-  coach planned, shrink to this share of their minutes). Without it the plan names the
-  missing key and leaves the long sessions as they are.
+  coach planned, shrink to this share of their minutes) and `test_free_days` (no test that
+  many days after one, #784). Without `long_share` the plan names the missing key and leaves
+  the long sessions as they are.
 - `[races.B]`/`[races.C]` `easy_days_before`/`easy_days_after`: no long session, key,
   brick, test or other hard session on those days; a long session in a B/C race week is the
   race week's easier one (#290 F22).
@@ -503,17 +504,19 @@ Next to the shape above:
   without `up_to_minutes` holds for longer races). That many days after a B or C race hold
   no test, key or hard session. Without it only `easy_days_after` holds and the plan names
   the key.
-- B races steer the rhythm (#730), all in `[races.B]` (a method may override each key):
-  `recovery_week_over_minutes`: a B race that takes longer (goal time, else distance at
-  `[race_length] minutes_per_km`) makes the week after its week a recovery week in the
-  rhythm, at `[builder] recovery_share` of the load week before it, and the rhythm counts
-  again from there (a recovery week right behind it goes back to a load week);
+- B and C races steer the rhythm (#730, #783), in `[races.B]` and `[races.C]` (a method may
+  override each key): `recovery_week_over_minutes`: a race that takes longer (goal time, else
+  distance at `[race_length] minutes_per_km`) makes the week after its week a recovery week
+  in the rhythm, at `[builder] recovery_share` of the load week before it, and the rhythm
+  counts again from there (a recovery week right behind it goes back to a load week);
   `recovery_week_long_share`: the long session of that week keeps this share of the longest
-  long session of its sport so far; `sharpen_per_sport`: the B race's week has at most this
-  many sharpening sessions (key, hard or test) per sport, the others become their easier
-  template or go; `heavy_strength_days`: no hard strength session this many days before the
-  race. Without a key the week stays as it was and the plan names the key. The plan audit
-  checks both (`rhythm.after_b_race`, `week.b_race_shape`).
+  long session of its sport so far; `recovery_strength = false`: no strength in the
+  `recovery_days` after the race (it goes, named). Only for B: `sharpen_per_sport`: the B
+  race's week has at most this many sharpening sessions (key, hard or test) per sport, the
+  others become their easier template or go; `heavy_strength_days`: no hard strength session
+  this many days before the race. Without a key the week stays as it was and the plan names
+  the key. The plan audit checks it (`rhythm.after_race`, `race.recovery`,
+  `week.b_race_shape`).
 - One endurance session of a sport a day: a second one moved there joins the first; the long
   one keeps the other's minutes up to the KB's maximum and the other goes, named (#290 F23).
 - `[addons.bricks]` has `day` and `phases` (standard phases); the brick fills the `brick` role.

@@ -18,6 +18,7 @@ from vibesynergy.portal.api import (
     SLEEP_METRICS,
     TRAINING_SPORTS,
     PlanSessionChange,
+    PlanWeekHoursChoice,
     PortalKit,
     _date,
 )
@@ -132,6 +133,33 @@ def register(kit: PortalKit) -> None:
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
+    @router.post("/plan/week/hours-choice")
+    def plan_week_hours_choice(body: PlanWeekHoursChoice, http: Request) -> dict[str, Any]:
+        """The athlete's choice on a week whose hours target and feasible hours differ (#679
+        P04): ``target`` moves the target to what the week can hold (one revision with undo),
+        ``keep`` leaves the week as it is and remembers that for that week."""
+        from vibesynergy.portal import prefs
+        from vibesynergy.query import horizon, plan_model, plan_week_choice
+
+        _own_plan_leads()
+        day = today()
+        done = plan_week_choice.choose(
+            engine,
+            settings.data_dir,
+            monday=_date(body.monday),
+            choice=body.choice,
+            today=day,
+            horizon_end=horizon.window(settings.data_dir, day)[1],
+            language=kb_language.for_request(http, settings),
+        )
+        if body.choice == "keep":
+            kept = dict(prefs.load(settings.data_dir).get("plan_hours_kept") or {})
+            kept[done["monday"]] = done["kept"]
+            prefs.save(settings.data_dir, {"plan_hours_kept": kept})
+        else:
+            plan_model.mirror_soon(rt.jobs)
+        return envelope(done)
+
     @router.get("/plan/group-trainings")
     def plan_group_trainings(start: str | None = None, end: str | None = None) -> dict[str, Any]:
         """RunSynergy group trainings matched to "Training geven" sessions, with the
@@ -217,6 +245,18 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import plan_model
 
         data["plan_source"] = plan_model.source(engine)  # always vibesynergy (#111)
+        # Weeks whose hours target is not what their sessions can hold, for the week view's
+        # one quiet line (#679 P04); only the chosen week is read.
+        from vibesynergy.query import plan_week_choice
+
+        if chosen is not None:
+            wanted = [w for w in data["plan"]["weeks"] if w["start"] == str(chosen)]
+            plan_week_choice.annotate(
+                engine,
+                settings.data_dir,
+                wanted,
+                prefs.load(settings.data_dir).get("plan_hours_kept"),
+            )
         # The coming days' sessions can be moved and skipped while VibeSynergy leads (#247).
         data["plan_editable"] = plan_model.current_plan_id(engine) is not None
         # RunSynergy workouts that wait for a yes, with their day (#113).
