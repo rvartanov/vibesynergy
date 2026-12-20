@@ -1535,7 +1535,9 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
 - **Notes**: on any article you add a note (free text, explicit Save), change it or remove
   it. Each note shows its author and date; every change is logged with an Undo, and your AI
   coach reads an article together with its notes. A note adds to an article and never
-  overrides a method or a safety rule.
+  overrides a method or a safety rule. When your AI coach judges that a note departs from a
+  rule, the note carries a quiet icon with the text "Departs from rule X" (the rule links to
+  its text); the rule still applies.
 - **Custom articles**: "New custom article" in Methods, Workouts and Articles (title, text,
   sources, explicit Save), or "Ask your AI coach to draft it" with a few words about what
   it is for. A custom article is yours: you can edit, archive and bring it back; it carries

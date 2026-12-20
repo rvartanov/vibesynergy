@@ -5314,6 +5314,8 @@
  "What changed in the knowledge base, with undo, and what waits for you.": "Wat er in de kennisbank veranderde, met ongedaan maken, en wat op je wacht.",
  "Custom article": "Eigen artikel",
  "Has notes: {count}": "Heeft notities: {count}",
+ "Departs from rule {rules}": "Wijkt af van regel {rules}",
+ "Departs from rule {rules}": "Wijkt af van regel {rules}",
  "Show archived": "Toon gearchiveerde",
  "Read the article": "Lees het artikel",
  "No archived articles here.": "Hier zijn geen gearchiveerde artikelen.",

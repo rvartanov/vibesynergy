@@ -1249,6 +1249,8 @@ kb_note = Table(
     # was, so a downgrade puts it back exactly.
     Column("origin", JSON),
     Column("version", Integer, nullable=False, server_default="1"),
+    # Rule ids (a JSON list) the AI coach says this note departs from; null when none (#331).
+    Column("departs_from", JSON),
     Index("ix_kb_note_article_id", "article_id"),
 )
 # One grounded knowledge-base change applied without approval (#236): asked for by the

@@ -15,13 +15,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import knowledge, text_diff
-from vibesynergy.store.schema import kb_article, kb_change, kb_note
+from vibesynergy.store.schema import kb_article, kb_change, kb_note, kb_rule
 
 NOTE_MAX = 4000
 KIND = "note"
@@ -45,6 +45,28 @@ def _text(value: str | None) -> str:
     return out
 
 
+def _departs(conn: Connection, value: list[str] | None) -> list[str] | None:
+    """The rule ids the AI coach says a note departs from, as stored (their own spelling).
+
+    Code only checks that each id is a rule that exists; whether a note really departs from
+    it is the coach's judgement. No ids gives None."""
+    if value is None:
+        return None
+    if isinstance(value, str) or not isinstance(value, list | tuple):
+        raise ValueError("departs_from is a list of rule ids")
+    out: list[str] = []
+    for raw in value:
+        wanted = knowledge._rule_id(raw if isinstance(raw, str) else None)
+        found = conn.execute(
+            select(kb_rule.c.id).where(func.upper(kb_rule.c.id) == wanted.upper())
+        ).scalar()
+        if found is None:
+            raise ValueError(f"no rule {wanted}")
+        if found not in out:
+            out.append(found)
+    return out or None
+
+
 def _view(row: Mapping[Any, Any], slug: str | None = None) -> dict[str, Any]:
     out = {
         "id": row["id"],
@@ -52,6 +74,7 @@ def _view(row: Mapping[Any, Any], slug: str | None = None) -> dict[str, Any]:
         "author": row["author"],
         "created_at": knowledge._iso(row["created_at"]),
         "updated_at": knowledge._iso(row["updated_at"]),
+        "departs_from": list(row["departs_from"] or []),
     }
     if slug is not None:
         out["article"] = slug
@@ -95,6 +118,11 @@ def context_lines(conn: Connection, article_id: str) -> list[str]:
     """One line per live note for the AI coach: author, date and text."""
     return [
         f"- {note['author']}, {str(note['created_at'])[:10]}: {' '.join(note['text'].split())}"
+        + (
+            f" (marked as departing from {', '.join(note['departs_from'])})"
+            if note["departs_from"]
+            else ""
+        )
         for note in notes_of(conn, article_id)
     ]
 
@@ -135,6 +163,8 @@ def _log(
     after: str | None,
     reason: str | None,
     version: int,
+    departs_before: list[str] | None = None,
+    departs_after: list[str] | None = None,
 ) -> int:
     """The change-log row and the feed entry of one note change."""
     now = utc_now()
@@ -146,6 +176,16 @@ def _log(
             "lines": text_diff.lines(before or "", after or "", context=0),
         }
     ]
+    if departs_before != departs_after:
+        diff.append(
+            {
+                "field": "departs_from",
+                "type": "text",
+                "lines": text_diff.lines(
+                    "\n".join(departs_before or []), "\n".join(departs_after or []), context=0
+                ),
+            }
+        )
     change_id = conn.execute(
         kb_change.insert()
         .values(
@@ -157,7 +197,15 @@ def _log(
             created_at=now,
             author=author,
             reason=(reason or REASONS[op]).strip()[:2000],
-            grounds={"note": {"op": op, "before": before, "after": after}},
+            grounds={
+                "note": {
+                    "op": op,
+                    "before": before,
+                    "after": after,
+                    "departs_before": departs_before,
+                    "departs_after": departs_after,
+                }
+            },
             base_version=version - 1,
             version=version,
             diff=diff,
@@ -192,13 +240,21 @@ def _update(conn: Connection, note_id: str, version: int, **values: Any) -> int:
 
 
 def add_note(
-    engine: Engine, slug: str, text: str, *, author: str, reason: str | None = None
+    engine: Engine,
+    slug: str,
+    text: str,
+    *,
+    author: str,
+    reason: str | None = None,
+    departs_from: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Add a note to an article (any article in use or not, shipped or the athlete's own)."""
+    """Add a note to an article (any article in use or not, shipped or the athlete's own).
+    ``departs_from``: the rule ids the AI coach says the note departs from (shown on the note)."""
     author = knowledge._author(author)
     body = _text(text)
     with engine.begin() as conn:
         article = knowledge._article_by_slug(conn, knowledge._slug(slug))
+        departs = _departs(conn, departs_from)
         now = utc_now()
         note_id = new_id("kbnote")
         conn.execute(
@@ -209,6 +265,7 @@ def add_note(
                 author=author,
                 created_at=now,
                 updated_at=now,
+                departs_from=departs,
             )
         )
         row = _note(conn, note_id)
@@ -222,29 +279,41 @@ def add_note(
             before=None,
             after=body,
             reason=reason,
+            departs_after=departs,
         )
     return {**_view(row, article["slug"]), "change": change}
 
 
 def edit_note(
-    engine: Engine, note_id: str, text: str, *, author: str, reason: str | None = None
+    engine: Engine,
+    note_id: str,
+    text: str | None = None,
+    *,
+    author: str,
+    reason: str | None = None,
+    departs_from: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Change the text of a live note; the author of the change is logged, the note keeps its
-    first author."""
+    """Change the text of a live note and/or the rules it departs from; the author of the
+    change is logged, the note keeps its first author. ``text`` None keeps the text;
+    ``departs_from`` None keeps the marker and an empty list clears it."""
     author = knowledge._author(author)
-    body = _text(text)
+    if text is None and departs_from is None:
+        raise ValueError("give the new text or departs_from")
     with engine.begin() as conn:
         row = _note(conn, note_id)
         if row["deleted_at"] is not None:
             raise LookupError(f"no note {note_id}")
-        if row["text"] == body:
+        body = row["text"] if text is None else _text(text)
+        old_departs = list(row["departs_from"] or []) or None
+        departs = old_departs if departs_from is None else _departs(conn, departs_from)
+        if row["text"] == body and old_departs == departs:
             raise ValueError("this changes nothing: the note already says this")
         article = (
             conn.execute(select(kb_article).where(kb_article.c.id == row["article_id"]))
             .mappings()
             .one()
         )
-        version = _update(conn, row["id"], row["version"], text=body)
+        version = _update(conn, row["id"], row["version"], text=body, departs_from=departs)
         change = _log(
             conn,
             op="edit",
@@ -255,6 +324,8 @@ def edit_note(
             before=row["text"],
             after=body,
             reason=reason,
+            departs_before=old_departs,
+            departs_after=departs,
         )
         updated = _note(conn, row["id"])
     return {**_view(updated, article["slug"]), "change": change}
@@ -310,6 +381,8 @@ def revert(engine: Engine, change: Mapping[Any, Any], *, author: str) -> dict[st
             values = {"deleted_at": now}
         elif op == "edit":
             values = {"text": state["before"]}
+            if "departs_before" in state:  # older log entries have none
+                values["departs_from"] = state["departs_before"]
         else:
             values = {"deleted_at": None}
         version = _update(conn, change["target"], change["version"], **values)

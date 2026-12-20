@@ -327,13 +327,18 @@ favicon of the connector's site instead, is up to the app.
   own instructions (`coach-prompts`, `coach-loop`) and the workout method keep their approval flow
   (`vibesynergy_kb_propose_change`, the athlete approves) until the portal has its own place for them.
   `vibesynergy_kb_notes(article)` (`read`) lists the notes of one article (its slug), or of every
-  article in use that has any. `vibesynergy_kb_note_add(article, text, reason)`,
-  `vibesynergy_kb_note_edit(note_id, text, reason)` and `vibesynergy_kb_note_remove(note_id,
+  article in use that has any. `vibesynergy_kb_note_add(article, text, reason, departs_from)`,
+  `vibesynergy_kb_note_edit(note_id, text, reason, departs_from)` and `vibesynergy_kb_note_remove(note_id,
   reason)` (`coach.write`, open to every role) apply at once: author and date are kept, the
   change is in the log (`vibesynergy_changes`, kind `note`) with an undo and comments, like every
   other knowledge-base change. A note supplements an article for this athlete; it never
   overrides a method or a safety rule. `vibesynergy_kb_get` returns an article with its
-  `notes` (`id`, `text`, `author`, `created_at`, `updated_at`) and a `notes_note` that says so;
+  `notes` (`id`, `text`, `author`, `created_at`, `updated_at`, `departs_from`) and a `notes_note`
+  that says so. `departs_from` is a list of rule ids (for example `["HRV-2"]`): the AI coach sets it
+  when it judges that a note departs from a method or safety rule, and the article shows the note
+  with "Departs from rule X". Code never judges that itself; it only checks that each id is a rule
+  that exists. On edit, `text` may be left out, `departs_from` left out keeps the marker and an
+  empty list clears it, and an undo restores both;
   the handbook's article index carries one line per note (`notes`: author, date, text), and the
   AI coach's private routines read their prompt notes after the article text. The public activity
   insight receives no KB notes in its prompt or article reads. The change log keeps note history,

@@ -92,7 +92,10 @@ def register(kit: ToolKit) -> None:
 
     @tool(WRITE, "coach.write")
     def vibesynergy_kb_note_add(
-        article: str, text: str, reason: str | None = None
+        article: str,
+        text: str,
+        reason: str | None = None,
+        departs_from: list[str] | None = None,
     ) -> dict[str, Any]:
         """Add a note to an article, shipped or the athlete's own. Shipped articles are
         read-only, so this is how the athlete's wishes and your findings go with them: for
@@ -100,11 +103,21 @@ def register(kit: ToolKit) -> None:
         and plain. A note supplements the article: it does not override a method or a safety
         rule. It applies at once, is logged with author and date and can be undone (answer
         ``change`` is the log entry; the athlete can comment on it with
-        ``vibesynergy_change_comment``)."""
+        ``vibesynergy_change_comment``).
+
+        ``departs_from``: rule ids (for example ``["HRV-2"]``) when your note departs from a
+        method or safety rule. Judging that is yours, not the code's: the article then shows
+        the note with "Departs from rule X". Leave it out when the note stays within the
+        rules; a note that departs from a rule never overrides it."""
         try:
             return envelope(
                 knowledge_notes.add_note(
-                    engine, article, text, author=current_author(), reason=reason
+                    engine,
+                    article,
+                    text,
+                    author=current_author(),
+                    reason=reason,
+                    departs_from=departs_from,
                 )
             )
         except (LookupError, ValueError) as exc:
@@ -112,14 +125,24 @@ def register(kit: ToolKit) -> None:
 
     @tool(WRITE, "coach.write")
     def vibesynergy_kb_note_edit(
-        note_id: str, text: str, reason: str | None = None
+        note_id: str,
+        text: str | None = None,
+        reason: str | None = None,
+        departs_from: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Replace the text of a note (its id is in ``vibesynergy_kb_notes``). Applies at once,
-        is logged and can be undone."""
+        """Replace the text of a note (its id is in ``vibesynergy_kb_notes``) and/or set the
+        rules it departs from. Applies at once, is logged and can be undone. Without ``text``
+        the text stays. ``departs_from``: rule ids your note departs from (shown in the article
+        as "Departs from rule X"); an empty list clears the marker; left out it stays."""
         try:
             return envelope(
                 knowledge_notes.edit_note(
-                    engine, note_id, text, author=current_author(), reason=reason
+                    engine,
+                    note_id,
+                    text,
+                    author=current_author(),
+                    reason=reason,
+                    departs_from=departs_from,
                 )
             )
         except (LookupError, ValueError) as exc:
