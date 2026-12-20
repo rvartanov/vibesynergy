@@ -67,7 +67,7 @@ Garmin's login.
 | entity | `activities` (summary + splits, typed splits, HR/power time in zone, weather, gear, exercise sets; workout steps for a structured workout and rounds for HIIT, boxing and cardio classes, asked once per new or changed activity), `activity_files` (original download zip, fetched once) | activityId |
 | daily | `wellness_files` (monitoring FIT zip; days ≥ 3 days old are fetched once; today skipped), `user_summary`, `heart_rate`, `rhr`, `sleep`, `hrv`, `stress`, `body_battery_events`, `respiration`, `spo2`, `steps`, `floors`, `intensity_minutes`, `all_day_events`, `lifestyle_logging`, `hydration`, `training_readiness`, `morning_training_readiness`, `training_status`, `max_metrics`, `fitness_age`; off by default: `nutrition_food_log`, `nutrition_meals`, `menstrual` | date |
 | range (per month) | `body_composition`, `weigh_ins`, `blood_pressure`, `body_battery`, `endurance_score`, `hill_score`, `race_predictions`, `running_tolerance`, `lactate_threshold`, `scheduled_workouts`, `sleep_summary`, `hrv_range`, `max_metrics_range`, `weekly_steps`, `weekly_stress`, `weekly_intensity_minutes`, `device_solar` | `YYYY-MM` |
-| snapshot | `profile`, `heart_rate_zones`\*, `power_zones`\*, `cycling_ftp`\*, `critical_swim_speed`\*, `lactate_threshold_latest`\*, `devices`, `gear`, `personal_records`, `badges`, `challenges` (including available and non-completed badge challenges), `goals`, `workouts`, `training_plans`, `activity_types`; off by default: `pregnancy` | `current` |
+| snapshot | `profile`, `heart_rate_zones`\*, `power_zones`\*, `cycling_ftp`\*, `critical_swim_speed`\*, `lactate_threshold_latest`\*, `devices`, `gear`, `personal_records`, `badges`, `challenges` (including available and non-completed badge challenges), `goals`, `workouts`, `training_plans`, `activity_types`, `courses`\* (saved courses, favourites and each route, once a day), `gear_details`\* (the v2 gear list and each piece of gear's record, once a day); off by default: `pregnancy` | `current` |
 
 Garmin's monthly `scheduled_workouts` response can temporarily omit every
 `fbtAdaptiveWorkout` for a still active training plan. The raw response is archived, but
@@ -141,7 +141,7 @@ version.
 | `heart_rate` | wellness Parquet `hr.sample` (every 2 min, from the API; complements the FIT files, which arrive days later) |
 | `stress` | wellness Parquet `stress.sample` (every 3 min; "not measured" values dropped) and `bodybattery.sample` |
 
-Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), SpO2 and respiration intraday, weigh-in sources, devices, gear,
+Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), SpO2 and respiration intraday, weigh-in sources, devices, gear,
 badges, personal records, goals and `device_solar` (no daily measurement), and datasets
 whose values already come from a mapped one: `rhr` and `body_battery` (the daily summary),
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`
