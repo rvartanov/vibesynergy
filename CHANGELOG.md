@@ -204,6 +204,7 @@ The short "What changed" the portal shows after an update is in
 - A planned swim now takes as long as its steps take at your own CSS pace (your confirmed CSS threshold, else a reference pace), so swim sessions and week hours are no longer too short for a slower swimmer (#781).
 - A knowledge-base note can now say which rule it departs from: your AI coach sets `departs_from` (rule ids) with `vibesynergy_kb_note_add` and `vibesynergy_kb_note_edit`, and the article shows the note with a quiet icon and "Departs from rule X". The rule still applies (#331; adds a `kb_note` column, migration 0111).
 - A replan keeps your swims as they are but works out their minutes at your own CSS pace (also in `vibesynergy_workout_rerender`, which lists such a swim with `retimed`), and a race in the days just before the first rebuilt week now counts in the starting point: an A race brings its recovery weeks, a long B or C race makes that week a recovery week (follow-up of #781 and #783).
+- Plan consistency (part of #789): a stored week without per-sport targets counts only the sessions that count toward its hours (the same rule as the week check), the RunSynergy link's list of group trainings leaves out dates you removed from the plan, and the Friel method article describes its strength phases as its rules do.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

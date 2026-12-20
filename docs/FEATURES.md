@@ -161,7 +161,7 @@ Details: [SOURCES.md](SOURCES.md).
   "Training geven" session already in the plan takes it). A change or cancellation in
   RunSynergy updates or removes the event and its workout; its title, time, kind and repeat
   are RunSynergy's and it is not deleted in VibeSynergy (#424 phase b), while your notes and
-  your version of its workout stay yours. A training never makes a second event: not when
+  your version of its workout stay yours. A date you took out of the plan (a skipped date of the series) is left out of the link's own list of trainings too. A training never makes a second event: not when
   both ways in report it, and not when you already made an event of that kind on that day
   (it is linked, never converted). In the group's workout the easy part between blocks (a
   jog, dribble, walk or DL1 between pyramid blocks, in a repeat, or what is left of a clock

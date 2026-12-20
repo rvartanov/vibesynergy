@@ -87,7 +87,11 @@ def calendar_role(links: dict[str, Any] | None) -> str | None:
 
 
 def group_trainings(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
-    """Every RunSynergy training in the window, in date order, with his role in it."""
+    """Every RunSynergy training in the window, in date order, with his role in it. One he
+    took out of the plan (deleted event, skipped date) is left out (#789)."""
+    from vibesynergy.query import runsynergy_events
+
+    gone = runsynergy_events.dropped(engine)
     with engine.connect() as conn:
         rows = conn.execute(
             select(planned_item)
@@ -101,6 +105,9 @@ def group_trainings(engine: Engine, start: date, end: date) -> list[dict[str, An
         out = []
         for row in rows:
             extra = dict(row["extra"] or {})
+            club = " ".join(str(extra.get("club") or "").casefold().split())
+            if (role_of(extra), club, row["date"].isoformat()) in gone:
+                continue
             out.append(
                 {
                     "date": row["date"].isoformat(),
