@@ -301,10 +301,11 @@ def register(kit: ToolKit) -> None:
         a complaint, which starts, is followed and ends. Per limit: text (his own words, the
         source), reading (what VibeSynergy understood: sports paused, suggested_sports (a
         pause read from his words that waits for his confirmation and does nothing yet),
-        exercises with code or label_contains, action exclude, adjust (take care: his words
-        go on that exercise's step) or allow, and said (his instruction), until, review_on,
-        kind advised or preference, note), read_by (parser or ai), understood (the reading
-        in words), status (active or ended, never deleted), past_until and review_due, and
+        exercises with code or label_contains, action exclude (with instead: the exercise he
+        does in its place, {code, label}, which the strength sessions then use), adjust (take
+        care: his words go on that exercise's step) or allow, and said (his instruction), until,
+        review_on, kind advised or preference, note), read_by (parser or ai), understood (the
+        reading in words), status (active or ended, never deleted), past_until and review_due, and
         history (old and new text and reading, author, when, the plan revision it caused).
         A limit narrows what a method offers; it never loosens a safety rule."""
         return envelope({"limits": limits.listing(engine, today(), include_ended=include_ended)})

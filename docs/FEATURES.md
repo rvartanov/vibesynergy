@@ -1491,7 +1491,9 @@ Details: [SOURCES.md](SOURCES.md).
   is only a suggestion until you tap **Confirm the pause**. The plan follows at once as a
   normal plan revision with log and Undo (Undo also takes the limit back): strength,
   mobility and core workouts leave out excluded exercises and say so in the workout, an
-  exercise to take care with carries your words on its own step, a workout with no exercise
+  exercise to take care with carries your words on its own step, an excluded exercise
+  with a substitute you named (a machine press instead of push-ups) is replaced by it, with
+  the same sets and reps, and the workout says what was swapped (#787), a workout with no exercise
   left is dropped with a note, a limit with nothing to read (no exercise, no sport) puts its
   own words as a reminder ("Adjusted for your limit: keep this in mind: …") on every
   strength, core and swim workout while it is in force and until it ends (#736; its review
