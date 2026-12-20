@@ -1040,6 +1040,13 @@ Details: [SOURCES.md](SOURCES.md).
   and intervals.icu are removed as for any skipped session. Past sessions stay as history; an
   event that comes back is added again by the next sync; a removal you undid stays undone.
   The plan check `fixed.event_exists` flags a session tied to an event that does not exist.
+- **Days in a row with endurance training** (#785): the season method's `[rest] max_streak_days`
+  is the most days in a row with running, cycling or swimming. Where a week would go past it, the
+  builder makes the shortest day of easy sessions of that run optional, with the reason in the
+  session's notes (it stays in the plan; skip it when tired) and says so in the revision. Fixed
+  moments, key, long and test sessions do not move; a run without such a day stays and is
+  named. The plan check `rest.streak` reads the longest run in a built or a stored plan; a session
+  marked optional does not count.
 - **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one

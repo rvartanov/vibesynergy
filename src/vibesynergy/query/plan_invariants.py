@@ -203,6 +203,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A session with intervals has a warm-up before and a cool-down after its main set."),
         _inv("workout.adds_up", ERROR, "workout",
              "The steps add up to the planned minutes, and the name states the same length."),
+        _inv("rest.streak", WARNING, "season",
+             "No longer run of days in a row with endurance training than the KB's "
+             "rest.max_streak_days; a session marked optional does not count."),
         _inv("swim.zone_pace", ERROR, "workout",
              "A swim's planned minutes are its distances at the pace of each step's zone plus "
              "the rests."),
@@ -1225,6 +1228,47 @@ def _swim_continuous(ctx, case, season, plan, kb) -> list[Failure]:
             )
         ]
     return []
+
+
+def endurance_streaks(season: dict[str, Any]) -> list[tuple[date, int]]:
+    """The runs of days in a row with endurance training, as (first day, days): a session
+    marked optional does not count (#785)."""
+    days = sorted(
+        {
+            date.fromisoformat(s["date"])
+            for w in season["weeks"]
+            for s in w["sessions"]
+            if s["sport"] in ENDURANCE and not s.get("optional")
+        }
+    )
+    runs: list[tuple[date, int]] = []
+    for day in days:
+        if runs and runs[-1][0] + timedelta(days=runs[-1][1]) == day:
+            runs[-1] = (runs[-1][0], runs[-1][1] + 1)
+        else:
+            runs.append((day, 1))
+    return runs
+
+
+def _rest_streak(ctx, case, season, plan, kb) -> list[Failure]:
+    """A run of days in a row with endurance training is at most the KB's
+    ``[rest] max_streak_days`` (#785); the builder gives the weeks a day without it, or marks
+    the shortest easy sessions of the run optional."""
+    from vibesynergy.query import season_method
+
+    limit = season_method.number(kb, "rest", "max_streak_days") if isinstance(kb, dict) else None
+    if limit is None:
+        return []
+    return [
+        _fail(
+            "rest.streak",
+            case,
+            first.isoformat(),
+            f"{n} days in a row with endurance training, KB allows {limit:.0f}",
+        )
+        for first, n in endurance_streaks(season)
+        if n > limit
+    ]
 
 
 def _brick_grows(ctx, case, season, plan, kb) -> list[Failure]:
@@ -2553,6 +2597,7 @@ SEASON_CHECKS = (
     _long_reaches_max,
     _swim_css_set,
     _swim_continuous,
+    _rest_streak,
     _brick_grows,
     _recent_floor,
     _long_grows,

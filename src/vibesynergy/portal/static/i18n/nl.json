@@ -5651,6 +5651,7 @@
  "{name} is planned in {week} for an event that is no longer in the calendar.": "{name} staat in {week} gepland voor een afspraak die niet meer in de agenda staat.",
  "about the season the builder made, not about a stored plan": "over het seizoen dat de schemabouwer maakte, niet over een opgeslagen schema",
  "The swim {session} on {day} takes {a} min at its zone paces; the plan gives it {b} min.": "De zwemtraining {session} op {day} duurt {a} min op de tempo's van haar zones; het schema geeft {b} min.",
+ "{n} days in a row with endurance training from {day}; the knowledge base allows {max}.": "{n} dagen op rij met duurtraining vanaf {day}; de kennisbank staat er {max} toe.",
  "resumed": "hervat",
  "queued": "in de wachtrij",
  "VibeSynergy: filling {name} {status}": "VibeSynergy: {name} aanvullen {status}",

@@ -54,6 +54,10 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   `continuous_m` (per afstand de doorlopende zwem in meters die een opbouw- of piekweek
   minstens heeft) en `pattern.swim` (de zwemrijen van opbouw en piek voor zo'n wedstrijd: de
   lange zwemtraining is één doorlopend stuk, `swim_continuous`).
+- `[rest]` (#785): `max_streak_days`, het hoogste aantal dagen op rij met duurtraining
+  (hardlopen, fietsen, zwemmen). Een langere reeks krijgt een dag vrij: de kortste rustige training
+  van de reeks wordt optioneel, met de reden erbij; een vaste training of een sleutelsessie
+  verschuift niet. De controle `rest.streak` leest hetzelfde maximum, ook in een opgeslagen schema.
 - `[recent]`: verder bouwen op de recente training (#251, het vinkje "Bouw verder op je
   recente training"). Een recente A-race geeft eerst zijn `races.A.recovery_weeks`.
   `lookback_weeks` (hele weken vóór deze week waarover het gemiddelde van de gedane uren per
@@ -318,6 +322,11 @@ continuous_m = { middle = 1500, full = 2500, "3800m" = 2500, "5k" = 2500 }
 [open_water.pattern.swim]
 build = [[0, "swim_technique", 0.25], [1, "swim_continuous", 0.45], [2, "swim_css", 0.3]]
 peak = [[0, "swim_technique", 0.25], [1, "swim_continuous", 0.45], [2, "swim_css", 0.3]]
+
+# Hoeveel dagen op rij met duurtraining (#785). Interpretatie van VS, te controleren: een week
+# houdt een dag zonder duurtraining; een schema met meer dan 7 dagen op rij krijgt een dag vrij.
+[rest]
+max_streak_days = 7
 
 [recent]
 lookback_weeks = 4
