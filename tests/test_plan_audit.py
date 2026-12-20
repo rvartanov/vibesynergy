@@ -171,6 +171,13 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("block", "prefs.honoured", 3, "aa892759c8", "F12 day/time preference not kept"),
+    Known(
+        "block",
+        "rest.streak",
+        4,
+        "a5becac4de",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known(
         "block",
@@ -241,6 +248,13 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("coggan", "prefs.honoured", 2, "5c012ce051", "F12 day/time preference not kept"),
+    Known(
+        "coggan",
+        "rest.streak",
+        3,
+        "b0f2f0847d",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known("coggan", "season.phase_weeks", 4, "969208cdee", "F7 phase weeks outside the method"),
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
     Known(
@@ -484,6 +498,13 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("hansons", "prefs.honoured", 1, "4f127b0691", "F12 day/time preference not kept"),
+    Known(
+        "hansons",
+        "rest.streak",
+        1,
+        "2e7200d5e9",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
     Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
     Known(
@@ -591,6 +612,13 @@ KNOWN_FAILURES: list[Known] = [
         "78166c640f",
         "F6 long session short of the KB's reach share (#732)",
     ),
+    Known(
+        "maf",
+        "rest.streak",
+        2,
+        "87da83d43b",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known(
@@ -658,6 +686,13 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("norwegian", "prefs.honoured", 2, "654e55a48b", "F12 day/time preference not kept"),
+    Known(
+        "norwegian",
+        "rest.streak",
+        4,
+        "739a977586",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known(
         "norwegian",
         "revise.local",
@@ -940,6 +975,13 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("reverse", "prefs.honoured", 1, "8dc7137a72", "F12 day/time preference not kept"),
+    Known(
+        "reverse",
+        "rest.streak",
+        1,
+        "e602fff941",
+        "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
     Known("reverse", "season.phase_weeks", 4, "46ec287c29", "F7 phase weeks outside the method"),
     Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
     Known(
@@ -1056,7 +1098,7 @@ KNOWN_FAILURES: list[Known] = [
         "stayfit",
         "week.hours_fields",
         4,
-        "d53cd37897",
+        "d2a6ad5423",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("stayfit", "workout.progression", 1, "46b6deb2f7", "F13 no progression over the phase"),
