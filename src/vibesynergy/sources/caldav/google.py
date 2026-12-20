@@ -3,10 +3,9 @@
 The user enters their own Google OAuth client (id and secret) once in the portal; both are
 stored encrypted, as are the tokens. This sign-in only reads calendars, so it asks for the
 narrowest scope, ``calendar.readonly`` ("see and download any calendar you can access").
-The Garmin mirror refuses this account rather than requesting a broader scope. Google's
-CalDAV guide doesn't list scopes; if Google's CalDAV endpoint refuses this scope for an
-account, the discovery error says so and the broader ``calendar`` scope is the fallback
-(change SCOPE; that fallback is not used by the mirror).
+The Garmin mirror refuses this account rather than requesting a broader scope. If Google's
+CalDAV endpoint refuses this scope for an account, the discovery error says so; there is no
+automatic fallback to the broader ``calendar`` scope, so the sign-in never gains write access.
 
 CalDAV requests then use ``Authorization: Bearer`` against Google's CalDAV
 address (``discovery.PRESETS["google"]["url"]``). Access tokens are

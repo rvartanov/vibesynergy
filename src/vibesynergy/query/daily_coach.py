@@ -45,24 +45,6 @@ SUBJECT = 1
 CONTEXT_DAYS = 14
 RECOVERY = assessments.METRICS
 
-# Rule names stored on review rows. ``safety_floor.evaluate`` decides the level and may
-# add dashboard rules (hrv_rhr, deep_fatigue, acwr_high, tsb_deep, rhr_up) beside these.
-# Sick is refuse (rest), matching the dashboard's red day.
-SAFETY_RULES = {
-    "affects_movement": "refuse",
-    "pain_7": "refuse",
-    # #328: high, short, movement-specific pain: its sports refuse, the day is flag.
-    "pain_scoped": "flag",
-    "pain_worsening": "flag",
-    "red_flag_note": "refuse",
-    "injury_warning": "flag",
-    "sick": "refuse",
-    "short_sleep": "flag",
-    "low_readiness": "flag",
-    "low_hrv": "flag",
-    "sore": "flag",
-    "load_spike": "flag",
-}
 _SAFETY_LEVELS = ("ok", "ease", "flag", "refuse")
 
 

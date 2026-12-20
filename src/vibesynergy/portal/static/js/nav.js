@@ -264,8 +264,6 @@ export function limitTo(pages) {
   allowed = new Set(pages);
 }
 
-export const shareLimited = () => allowed !== null;
-
 /** Whether a share link may show this page (owner: always). */
 export function shareShows(shares) {
   return !allowed || shares.some((id) => allowed.has(id));

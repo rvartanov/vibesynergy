@@ -103,9 +103,7 @@ _.UI_STRINGS  # the i18n catalogue guard reads the OAuth page's strings
 # Remove these in a follow-up (with the tests that only test them), then drop them here.
 
 _.OPTIONAL  # coach_runner/model.py
-_.SAFETY_RULES  # query/daily_coach.py
 _.AUDIENCES  # releases.py
-_.SHADOW  # query/plan_model.py
 _.Purpose  # query/session_purpose.py
 _.ACTIONS  # query/workout_media.py
 _.media_transfer  # store/schema.py: the upload transfer table, used by media PR 3 (#624)

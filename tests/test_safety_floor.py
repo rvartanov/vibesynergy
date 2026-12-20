@@ -98,15 +98,6 @@ def test_sick_is_refuse_and_the_dashboard_is_red():
     assert coach["level"] == "refuse"
 
 
-def test_stored_rule_names_stay_on_the_coach():
-    """Review rows keep the old rule names. Sick is now rest, with the dashboard."""
-    names = daily_coach.SAFETY_RULES
-    assert names["sick"] == "refuse"
-    assert names["sore"] == "flag"
-    assert names["short_sleep"] == "flag"
-    assert names["pain_7"] == "refuse"
-
-
 def test_null_soreness_does_not_fire():
     for checkin in ({"mood": 3}, {"note": "x"}, {}, {"soreness": None, "mood": 3}, None):
         floor = safety_floor.evaluate({"checkin": checkin, "injuries": [], "tags": []})

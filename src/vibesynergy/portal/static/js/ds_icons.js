@@ -73,18 +73,3 @@ export function iconSvg(name, { size = 20, className = "ds-i" } = {}) {
   return `<svg class="${className}" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-
-/** Status chip: icon + label. `t` is the catalog lookup (createI18n().t); `text` overrides the label. */
-export function statusChipHtml(type, t, text) {
-  const def = MESSAGE_TYPES[type];
-  if (!def) throw new Error(`unknown message type: ${type}`);
-  return `<span class="ds-status ds-status--${type}">${iconSvg(def.icon, { size: 16 })}${esc(text ?? t(def.label))}</span>`;
-}
-
-/** Sport chip: icon + sport name. Accepts a SPORTS key or a source type ("TrailRun"). */
-export function sportChipHtml(type, t, text) {
-  const sport = SPORTS[type] ? type : sportOf(type);
-  const def = SPORTS[sport];
-  return `<span class="ds-sport ds-sport--${sport}">${iconSvg(def.icon, { size: 16 })}${esc(text ?? t(def.label))}</span>`;
-}
