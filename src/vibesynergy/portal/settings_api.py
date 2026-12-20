@@ -21,7 +21,7 @@ from urllib.parse import urlencode, urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from vibesynergy import alerts, bugs, dropfolder, mailer
+from vibesynergy import alerts, bugs, dropfolder, i18n, mailer
 from vibesynergy.api import oauth as mcp_oauth
 from vibesynergy.core import config_edit, public_address
 from vibesynergy.core.config import (
@@ -160,6 +160,7 @@ def _start_garmin_login(settings, email: str, password: str) -> str:
 
 
 TEST_TEXT = "This is a test from VibeSynergy's alerts. If you can read this, alerts reach you."
+TEST_SUBJECT = "VibeSynergy: test alert"
 
 
 class ResetRequest(BaseModel):
@@ -915,7 +916,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         to = alerts.recipient(on_disk, rt.engine)
         if to:
             try:
-                mailer.send(on_disk, to, "VibeSynergy: test alert", TEST_TEXT)
+                tr = i18n.for_settings(on_disk)
+                mailer.send(on_disk, to, tr(TEST_SUBJECT), tr(TEST_TEXT))
                 sent.append("email")
             except mailer.MailError as exc:
                 errors.append(f"email: {exc}")
@@ -967,7 +969,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def push_test() -> dict[str, Any]:
         from vibesynergy import webpush
 
-        sent = webpush.send_all(rt, "VibeSynergy", TEST_TEXT, url="/#/settings/alerts")
+        tr = i18n.for_settings(rt.settings)
+        sent = webpush.send_all(rt, "VibeSynergy", tr(TEST_TEXT), url="/#/settings/alerts")
         if not sent:
             raise ValueError("No device took the test notification. Turn push on again.")
         return {"data": {"sent": sent}}
