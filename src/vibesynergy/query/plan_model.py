@@ -2024,7 +2024,7 @@ def mirror(
     return result
 
 
-def _hours_details(engine: Engine, data_dir: Any, plan_id: str) -> dict[str, dict[str, Any]]:
+def hours_details(engine: Engine, data_dir: Any, plan_id: str) -> dict[str, dict[str, Any]]:
     """Per week (Monday) the week's hours as separate fields (#679 P04), derived from the
     stored plan and the knowledge base; empty when the plan cannot be read that way."""
     from vibesynergy.query import plan_checks
@@ -2051,7 +2051,7 @@ def view(
     AI coach skipped by hand stays, marked ``skipped``. ``include_superseded`` lists them
     all, marked ``superseded``."""
     plan_id = plan_id or current_plan_id(engine) or ""
-    details = _hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
+    details = hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
     with engine.connect() as conn:
         row = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         sessions = [

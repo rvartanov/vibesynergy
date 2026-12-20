@@ -21,6 +21,7 @@ import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
+import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_line.js";
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
@@ -269,7 +270,7 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null }) {
+export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null, hoursNotice = null }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -314,8 +315,17 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
   // sentence and bars on top.
   const inNote = below && (bars || sentence) ? `${sentence}${bars}${legend}${canEdit ? progressLinkHtml() : ""}` : "";
   const weekBar = weekBarHtml(start, data, planWeek, { always: Boolean(inNote), below: inNote, done: inNote ? done : "", open: moreOpen });
+  // One quiet line under the week header when the hours target is not what the week can hold
+  // (#679 P04); the athlete's own calendar only, not the compact tile and not a shared view.
+  const hoursLine = below && canEdit
+    ? hoursLineHtml(planWeek?.hours_detail, {
+      freeDay: days.some((d) => d.date >= today && !dayItems(d, data, { today }).length),
+      coach: Boolean(talk?.coach_chat),
+      notice: hoursNotice,
+    })
+    : "";
   const top = below
-    ? `${weekBar}${talkHtml}${watch}${group}`
+    ? `${weekBar}${hoursLine}${talkHtml}${watch}${group}`
     : `${weekBar}${sentence}${talkHtml}${bars}${watch}${group}`;
   return `<div class="week-view${compact ? " is-compact" : ""}${wide ? " is-wide" : ""}${stacked ? " is-stacked" : ""}" data-week-view>
     <div class="wv-summary">
@@ -334,12 +344,42 @@ export function progressLinkHtml() {
 /** Draw the week into `host` and redraw it when a sport row filters it. */
 export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
   let filter = options.filter || "";
+  let hoursNotice = null;
   if (options.talk) bindWeekTalk(host);
   const draw = () => {
     const moreOpen = Boolean(host.querySelector("[data-week-text]")?.open);
-    host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen });
+    host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen, hoursNotice });
     onDraw(host);
   };
+  // The hours line's choices (#679 P04): the week's data is read again after a change.
+  const reload = async (focus) => {
+    Object.assign(week, await loadWeek(week.start));
+    draw();
+    (host.querySelector(focus) || host.querySelector("details[data-week-text] > summary"))?.focus();
+  };
+  host.addEventListener("click", async (event) => {
+    const off = event.target.closest("[data-hours-off]");
+    if (off && host.contains(off)) return; // greyed: its reason is next to it
+    const pick = event.target.closest("[data-hours-choice]");
+    const back = event.target.closest("[data-hours-undo]");
+    if (!host.contains(pick || back)) return;
+    const detail = (week.planning?.plan?.weeks || []).find((w) => w.start === week.start)?.hours_detail;
+    if (back) {
+      await undo(back.dataset.hoursUndo);
+      hoursNotice = null;
+      await reload("[data-hours-line] button");
+      return;
+    }
+    const choice = pick.dataset.hoursChoice;
+    if (choice.startsWith("fit-")) {
+      const { askChat } = await import("./chat.js");
+      await askChat(pick, { text: fitRequest(choice, week.start, detail) });
+      return;
+    }
+    const done = (await choose(week.start, choice)).data;
+    hoursNotice = choice === "target" ? { text: doneText(detail, done.target_min), revision: done.revision } : null;
+    await reload("[data-hours-line] button");
+  });
   host.addEventListener("click", (event) => {
     const button = event.target.closest("[data-wv-filter]");
     if (!button || !host.contains(button)) return;

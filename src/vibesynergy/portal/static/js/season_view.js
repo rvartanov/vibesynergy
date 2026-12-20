@@ -10,6 +10,7 @@ import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { bindDrafts, draftsHtml, loadDrafts } from "./plan_preview.js";
+import { hoursInfoHtml } from "./plan_hours_line.js";
 
 const KINDS = {
   load: N("Load week"),
@@ -56,9 +57,11 @@ function diffHtml(weeks) {
   if (!weeks?.length) return `<p class="sub">${esc(t("No week changed."))}</p>`;
   const rows = weeks.map((w) => {
     const name = w.week != null ? t("Week {n}", { n: w.week }) : t("Week of {date}", { date: shortDate(w.monday) });
+    // After the change the week can still hold less or more than its target (#679 P04).
+    const hoursInfo = hoursInfoHtml(w.hours_detail?.after);
     const week = w.before || w.after
-      ? `<p>${esc(t("Before"))}: ${esc(stateText(w.before))}<br>${esc(t("After"))}: ${esc(stateText(w.after))}</p>`
-      : "";
+      ? `<p>${esc(t("Before"))}: ${esc(stateText(w.before))}<br>${esc(t("After"))}: ${esc(stateText(w.after))}</p>${hoursInfo}`
+      : hoursInfo;
     const more = [...(w.targets || []).map(targetText), ...sessionLines(w)];
     return `<li><b>${esc(name)}</b> <span class="sub">${esc(shortDate(w.monday))}</span>${week}${more.length ? `<ul>${more.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</li>`;
   }).join("");

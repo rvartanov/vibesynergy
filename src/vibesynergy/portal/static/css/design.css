@@ -1493,6 +1493,20 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-talk { margin: 0; }
+/* The week's "target vs. feasible" line (#679 P04): quiet, one line of words, the choices in
+   one row of three (a column at 340px and below), details in a native disclosure. */
+.wv-hours { display: grid; gap: var(--space-2, 8px); margin: 0; min-width: 0; }
+.wv-hours-text { display: flex; gap: 6px; align-items: flex-start; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.wv-hours[data-state="done"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wv-hours-ic { flex: none; margin-top: 3px; color: var(--muted); }
+.wv-hours-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2, 8px); align-items: start; }
+.wv-hours-choices .btn { width: 100%; min-height: 44px; }
+.wv-hours-off { display: grid; gap: 2px; min-width: 0; }
+.wv-hours-off > button { color: var(--muted); cursor: not-allowed; }
+.wv-hours-details > summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; }
+.wv-hours-list { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 var(--space-2, 8px); }
+.wv-hours-list dd { margin: 0; }
+@media (max-width: 340px) { .wv-hours-choices { grid-template-columns: minmax(0, 1fr); } }
 .week-view.is-stacked .wv-summary { margin-bottom: var(--space-2, 8px); }
 .zones-talk { margin: 0 0 var(--space-2, 8px); }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
