@@ -102,7 +102,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "week.race_load": (),
     "race.long_session": (),
     "race.recovery": (),
-    "rhythm.after_b_race": (),
+    "rhythm.after_race": (),
     "week.b_race_shape": (),
     "day.endurance_once": (),
     "day.one_hard": (),
@@ -152,7 +152,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "race.week_load",
         "race.long_session",
         "race.recovery",
-        "rhythm.after_b_race",
+        "rhythm.after_race",
         "week.b_race_shape",
         "day.endurance_once",
         "day.one_hard",
@@ -966,6 +966,11 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
     ],
     "hard.race_counts": [
         (
+            r"^(?P<n>\d+) hard days with tests, method (?P<limit>\d+)$",
+            "{week} holds {n} hard days when its hard tests count as hard days; the method "
+            "plans at most {limit}.",
+        ),
+        (
             r"^(?P<n>\d+) hard days with tests and races, method (?P<limit>\d+)$",
             "{week} holds {n} hard days when its tests and races count as hard days, as the "
             "method counts them; the method plans at most {limit}.",
@@ -1064,20 +1069,25 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
     ],
     "race.recovery": [
         (
+            r"^(?P<name>.+) \(strength\) after a race$",
+            "{session} on {day} is strength training within the recovery days after a B or C "
+            "race; the knowledge base keeps those days free of it.",
+        ),
+        (
             r"^(?P<name>.+) \((?P<role>[^)]*)\) after a race$",
             "{session} on {day} is a demanding session within the recovery days the knowledge "
             "base gives after a B or C race.",
-        )
+        ),
     ],
-    "rhythm.after_b_race": [
+    "rhythm.after_race": [
         (
-            r"^a (?P<kind>\w+) week after a (?P<m>\d+)-min B race$",
-            "In {week} a {kind} week follows a B race of about {m} min; the knowledge base "
-            "makes the week after a long B race a recovery week.",
+            r"^a (?P<kind>\w+) week after a (?P<m>\d+)-min (?P<p>[BC]) race$",
+            "In {week} a {kind} week follows a {p} race of about {m} min; the knowledge base "
+            "makes the week after a long {p} race a recovery week.",
         ),
         (
-            r"^(?P<name>.+) is (?P<m>\d+) min after a B race, at most (?P<cap>\d+)$",
-            "{session} on {day} is {m} min, in the recovery week after a long B race; the "
+            r"^(?P<name>.+) is (?P<m>\d+) min after a (?P<p>[BC]) race, at most (?P<cap>\d+)$",
+            "{session} on {day} is {m} min, in the recovery week after a long {p} race; the "
             "knowledge base caps it at {cap} min.",
         ),
     ],
@@ -1310,7 +1320,7 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "week.race_load": ("season", ("races", "C")),
     "race.long_session": ("season", ("race_length",)),
     "race.recovery": ("season", ("races",)),
-    "rhythm.after_b_race": ("season", ("races", "B")),
+    "rhythm.after_race": ("season", ("races",)),
     "week.b_race_shape": ("season", ("races", "B")),
     "intensity.split": ("method", ("intensity",)),
     "days.rest": ("setting", ("training_days",)),
@@ -1481,7 +1491,7 @@ DAY_LEVEL = frozenset(
         "race.easy_days",
         "race.long_session",
         "race.recovery",
-        "rhythm.after_b_race",
+        "rhythm.after_race",
         "week.b_race_shape",
         "day.endurance_once",
         "day.one_hard",
@@ -1616,7 +1626,7 @@ RACE_CHECKS = (
     "race.week_load",
     "test.near_race",
     "week.race_load",
-    "rhythm.after_b_race",
+    "rhythm.after_race",
     "week.b_race_shape",
 )
 

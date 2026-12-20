@@ -36,8 +36,9 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   them the build names the missing rule and starts from the settings alone.
   ``test_fresh_weeks`` is also the least weeks between two tests of a sport (#290 F21).
 - ``[race_sim]``: what follows a race simulation (#290 F26): ``long_share`` (the long
-  sessions within ``within_days`` days after it keep this share of their minutes). Without
-  it the plan names the missing rule and the long sessions stay as they are.
+  sessions within ``within_days`` days after it keep this share of their minutes;
+  ``test_free_days``: that many days after it hold no test, #784). Without ``long_share`` the
+  plan names the missing rule and the long sessions stay as they are.
 - ``[blocks]``: race blocks for a B or C race in another sport (#254, ``race_blocks``):
   ``max_borrow_share``, ``taper_share``, ``hard_gap_days``, ``[blocks.priority.<P>]``
   ``sharpen``, ``[blocks.propose]`` ``c_within_days`` and per sport its ``method``,
