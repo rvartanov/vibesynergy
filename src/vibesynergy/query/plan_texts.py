@@ -324,6 +324,225 @@ def _relocated(flag: dict[str, Any]) -> str | None:
     )
 
 
+# --- preferences, long sessions, blocks, hours and the starting point (#273, third slice) ----
+
+DAY_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+WISH = {"swim_days": "swimming", "long_run_days": "long run", "long_ride_days": "long ride"}
+PREF_WHY = {
+    "rest": "a rest day",
+    "blocked": "a race or a day you cannot train",
+    "fixed": "a fixed moment",
+    "sport": "another session of that sport on that day",
+    "hard_days": "the hard-day rule",
+    "other": "the week pattern",
+}
+CONFLICT_SPORT = {"run": "running", "ride": "cycling", "swim": "swimming"}
+CONFLICT = {
+    "long_rest": "a day before the long session is a rest day ({days}); the rest day comes first",
+    "swim_rest": "a swim day is a rest day ({days}); the rest day comes first",
+}
+BLOCK_SPORT = {"run": "running block", "ride": "cycling block", "swim": "swimming block"}
+
+
+def _days(days: list[int], joiner: str) -> str:
+    return joiner.join(DAY_SHORT[d] for d in sorted(days))
+
+
+def _wish(key: str, days: list[int]) -> str:
+    return f"{WISH.get(key, key)} on {_days(days, ' or ')}"
+
+
+def _preferences(flag: dict[str, Any]) -> str | None:
+    met, total, wishes = flag["met"], flag["total"], flag["wishes"]
+    order = ["swim_days", "long_run_days", "long_ride_days"]
+    keys = sorted(total, key=lambda k: order.index(k) if k in order else len(order))
+    parts = []
+    for key in keys:
+        n, ok = total[key], met.get(key, 0)
+        when = f"all {n} weeks" if ok == n else f"{ok} of {n} weeks"
+        parts.append(f"{_wish(key, wishes[key])}: {when}")
+    return "Your preferences in the plan: " + "; ".join(parts) + "."
+
+
+def _preference(flag: dict[str, Any]) -> str | None:
+    key, why, weeks = flag["preference"], flag["why"], flag["weeks"]
+    if "days" not in flag or not weeks:
+        return None
+    where = f"; those weeks on {_days(flag['to'], ', ')}" if flag.get("to") else ""
+    return (
+        f"Preference not met: {_wish(key, flag['days'])} ({PREF_WHY.get(why, why)}){where}. "
+        f"Weeks of {_weeks(weeks)}."
+    )
+
+
+def _conflict(flag: dict[str, Any]) -> str | None:
+    found = flag.get("conflicts")
+    if not found:
+        return None
+    parts = [
+        f"{CONFLICT_SPORT.get(c['sport'], c['sport'])}: "
+        + CONFLICT[c["kind"]].format(days=_days(c["days"], ", "))
+        for c in found
+    ]
+    return "Your day choices contradict each other: " + "; ".join(parts) + "."
+
+
+def _long_start(flag: dict[str, Any]) -> str | None:
+    if "hours" not in flag:
+        return None
+    name = SPORT.get(flag["sport"], flag["sport"])
+    reasons = []
+    if flag.get("limit") is not None:
+        reasons.append(f"the method keeps it to at most {flag['limit']:.0f} minutes in this phase")
+    if flag["hours"]:
+        reasons.append(f"your hours for {name} do not allow more that week")
+    return (
+        f"Your long {name} session was about {flag['now']:.0f} minutes in recent weeks. The "
+        f"plan starts at {flag['planned']} minutes: {' and '.join(reasons)}."
+    )
+
+
+def _grow(flag: dict[str, Any]) -> str | None:
+    if "target" not in flag:
+        return None
+    name = SPORT.get(flag["sport"], flag["sport"])
+    weeks = flag["weeks"]
+    why = (
+        "it does not grow faster per week than the step in the knowledge base"
+        if flag["why"] == "step"
+        else f"your hours for {name} do not allow more"
+    )
+    return (
+        f"The long {name} session stays below the knowledge base's build in "
+        f"{_count(len(weeks), 'week', 'weeks')} (for example {flag['minutes']} where "
+        f"{flag['target']:.0f} minutes is set): {why}. Weeks of {_weeks(weeks)}."
+    )
+
+
+def _race_sim(flag: dict[str, Any]) -> str | None:
+    if "share" not in flag:
+        return None
+    return (
+        f"After a race simulation the long session soon after is {flag['share']:.0%} of its "
+        f"length (knowledge base): {_weeks(flag['days'])}."
+    )
+
+
+def _block_plan(flag: dict[str, Any]) -> str | None:
+    race, b = flag.get("race") or {}, flag.get("block")
+    if not b or not race.get("title"):
+        return None
+    name = f"{race['title']} ({race['priority']})"
+    bits = [f"{name}: {BLOCK_SPORT[b['sport']]} from week {b['from_week']}"]
+    if b["sessions_sharpen"]:
+        bits.append(f"{b['sessions_before']}→{b['sessions_sharpen']} sessions")
+        minutes = round(b["long_to_minutes"] or 0)
+        bits.append(f"long session up to {minutes // 60}h{minutes % 60:02d}")
+    else:
+        bits.append(f"{b['sessions_before']} sessions per week")
+    if b["taper_weeks"]:
+        bits.append(f"{_count(int(b['taper_weeks']), 'week', 'weeks')} taper")
+    if b["borrowed_hours"]:
+        bits.append(f"borrows up to {b['borrowed_hours']:g} h per week")
+    return ", ".join(bits)
+
+
+def _hours_cap(flag: dict[str, Any]) -> str | None:
+    from vibesynergy.query import plan_week_hours
+
+    if "covers" not in flag:
+        return None
+    high = flag.get("max")
+    what = (
+        "endurance only" if flag["covers"] == plan_week_hours.COVERS_ENDURANCE else "all training"
+    )
+    if flag.get("why") == "minima":
+        over = flag["over"]
+        return (
+            f"Your maximum of {high:g} hours per week ({what}) does not fit in "
+            f"{_count(len(over), 'week', 'weeks')}: the sessions together are at least as long "
+            f"as the knowledge base asks per session (week of {_weeks(over)}). Those weeks are "
+            "above it; raise your maximum or choose fewer sessions if you do not want that."
+        )
+    if flag.get("why") != "agreed":
+        return None
+    shown, over = flag["weeks"], flag["over"]
+    limit = (
+        f"Your maximum of {high:g} hours per week ({what})" if high is not None else "Your hours"
+    )
+    return (
+        f"{limit} was not applied in the weeks you approved or changed yourself "
+        f"({len(shown)}: week of {_weeks(shown)}); {len(over)} of them are above your maximum. "
+        "Those weeks stay as they are. If you want them to follow your setting, say so: your "
+        "coach can build them again (vibesynergy_plan_replan_apply with release_agreed; your "
+        "own edits to single sessions stay). Otherwise they stay as they are."
+    )
+
+
+def _hours(hours: float) -> str:
+    return f"{hours:.1f}".removesuffix(".0")
+
+
+def _start_week(item: dict[str, Any]) -> str:
+    if item.get("week"):
+        return f"week {item['week']}"
+    return f"the week of {format_user_date(date.fromisoformat(item['monday']))}"
+
+
+def _recent(flag: dict[str, Any]) -> str | None:
+    if flag.get("reason") == "no_history":
+        return "No recent training found to build on: the plan starts at your chosen hours."
+    info = flag.get("info")
+    if not info or not info.get("first"):
+        return None
+    split = " · ".join(f"{SPORT.get(s, s)} {_hours(h)}" for s, h in info["sports"].items() if h > 0)
+    out = f"Last {info['weeks']} weeks averaged {_hours(info['average'])} h"
+    out += f" ({split})" if split else ""
+    first = info["first"]
+    out += f"; starts {_start_week(first)} at {_hours(first['hours'])} h"
+    recovery = info.get("next_recovery")
+    if recovery and recovery["monday"] == first["monday"]:
+        out += " (a recovery week)"
+    elif recovery and recovery.get("week"):
+        out += f", recovery week {recovery['week']} follows your rhythm"
+    elif recovery:
+        out += f", the recovery week in {_start_week(recovery)} follows your rhythm"
+    extra = []
+    if info.get("race_recovery_weeks"):
+        weeks = _count(int(info["race_recovery_weeks"]), "recovery week", "recovery weeks")
+        extra.append(f"first {weeks} after your race")
+    if info.get("injuries"):
+        extra.append("with an open injury the first weeks do not build up faster")
+    if info.get("held"):
+        extra.append("you are tired, so the first week does not build")
+    if info.get("missed"):
+        counted = "counts" if info.get("missed_counted") else "does not count"
+        extra.append(
+            f"{_count(int(info['missed']), 'missed week', 'missed weeks')} {counted} in the average"
+        )
+    longest = " · ".join(
+        f"{SPORT.get(s, s)} {m} min" for s, m in (info.get("longest") or {}).items()
+    )
+    if longest:
+        extra.append(f"your longest session now: {longest}")
+    if extra:
+        out += "; " + "; ".join(extra)
+    return f"Starting point: {out}."
+
+
+_EXTRA = {
+    "preferences": _preferences,
+    "preference": _preference,
+    "preference_conflict": _conflict,
+    "long_start": _long_start,
+    "grow": _grow,
+    "race_sim": _race_sim,
+    "block_plan": _block_plan,
+    "hours_cap": _hours_cap,
+    "recent": _recent,
+}
+
+
 def text(flag: dict[str, Any], language: str) -> str | None:
     """The flag's sentence in ``language``: the stored Dutch text for ``nl`` (and whenever
     English cannot be built from the flag's values), else the English one."""
@@ -350,6 +569,8 @@ def text(flag: dict[str, Any], language: str) -> str | None:
             built = _method(flag)
         elif kind == "block":
             built = _block(flag)
+        elif kind in _EXTRA:
+            built = _EXTRA[kind](flag)
         else:
             built = None
     except (KeyError, TypeError, ValueError):

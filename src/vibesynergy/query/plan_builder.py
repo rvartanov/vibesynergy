@@ -3713,6 +3713,8 @@ class LongSessions:
                     "weeks": [found["week"]],
                     "now": round(found["now"]),
                     "planned": found["minutes"],
+                    "limit": found["limit"],
+                    "hours": found["hours"],
                     "text": f"Je lange sessie {name} was de laatste weken ongeveer "
                     f"{found['now']:.0f} minuten. Het schema begint op {found['minutes']} "
                     f"minuten: {why}.",
@@ -3733,6 +3735,9 @@ class LongSessions:
                     "kind": "grow",
                     "sport": sport,
                     "weeks": [r["week"] for r in rows],
+                    "minutes": worst["minutes"],
+                    "target": worst["target"],
+                    "why": "step" if all(r["why"] == "step" for r in rows) else "hours",
                     "text": f"De lange sessie {name} blijft in {len(rows)} weken onder de "
                     f"opbouw uit de kennisbank (bijvoorbeeld {worst['minutes']} waar "
                     f"{worst['target']:.0f} minuten staat): {why}. Weken van {days}.",
@@ -5899,14 +5904,28 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     notes += race_blocks.finish_notes(blocks["blocks"], current)
     for b in blocks["blocks"]:
         b["text"] = race_blocks.summary_text(b)
-        notes.append({"kind": "block_plan", "race": b["race"], "text": b["text"]})
+        notes.append(
+            {
+                "kind": "block_plan",
+                "race": b["race"],
+                "block": {k: b.get(k) for k in race_blocks.SUMMARY_KEYS},
+                "text": b["text"],
+            }
+        )
     cap_note = hours_cap_built(weeks, current)
     if cap_note is not None:
         notes.append(cap_note)
     if start_point is not None:
         start_point = recent_start.finish(start_point, weeks)
         if start_point.get("used"):
-            notes.insert(0, {"kind": "recent", "text": f"Startpunt: {start_point['text']}"})
+            notes.insert(
+                0,
+                {
+                    "kind": "recent",
+                    "info": {k: start_point.get(k) for k in recent_start.LINE_KEYS},
+                    "text": f"Startpunt: {start_point['text']}",
+                },
+            )
     return {
         "race_date": race.isoformat(),
         "end_date": (frame_end(frame) or race).isoformat(),
@@ -6297,6 +6316,8 @@ def hours_cap_built(weeks: list[dict[str, Any]], current: dict[str, Any]) -> dic
         "why": "minima",
         "weeks": over,
         "over": over,
+        "max": high,
+        "covers": covers,
         "text": (
             f"Je maximum van {high:g} uur per week ({what}) past niet in {len(over)} weken: "
             "de sessies zijn samen minstens zo lang als de kennisbank per sessie vraagt "
@@ -6329,6 +6350,8 @@ def hours_cap_note(
         "why": "agreed",
         "weeks": [m.isoformat() for m in shown],
         "over": [m.isoformat() for m in over],
+        "max": high,
+        "covers": covers,
         "text": (
             f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
             f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
@@ -6400,6 +6423,8 @@ def _simulation_notes(eased: list[tuple[str, str]], rule: dict[str, Any] | None)
         {
             "kind": "race_sim",
             "weeks": sorted({w for w, _ in eased}),
+            "share": rule["long_share"],
+            "days": [d for _, d in eased],
             "text": f"Na een racesimulatie is de lange sessie kort daarna "
             f"{rule['long_share']:.0%} van haar lengte (kennisbank): {days}.",
         }
