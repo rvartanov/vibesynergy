@@ -67,6 +67,45 @@ KEY = {"per_week": "number per week", "minutes": "length", "placement": "timing"
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 LIGHT = {"mobility": "Mobility", "core": "Core and stability"}
 LIGHT_KEYS = ("per_week", "minutes", "placement")
+NO_SAY = "The knowledge base does not say "
+# The race rules the builder reads and what it does without them (``RACE_RULE_TEXT``).
+RACE_RULE = {
+    "long_share": NO_SAY + "how much of the long session stays in the week of a {p} race: "
+    "those long sessions stay as they are.",
+    "recovery_days": NO_SAY + "how many days after a {p} race bring no test or hard session: "
+    "only the easy days after the race apply.",
+    "minutes_per_km": "The knowledge base has no pace per sport to estimate the length of a "
+    "race without a goal time: such a race does not count as a long session and gets the "
+    "shortest recovery.",
+    "recovery_week_over_minutes": NO_SAY + "from what length a {p} race is followed by a "
+    "recovery week: the week after stays a normal week.",
+    "recovery_week_long_share": NO_SAY + "how much of the long session stays in the recovery "
+    "week after a {p} race: that long session stays as it is.",
+    "sharpen_per_sport": NO_SAY + "how many sharp sessions per sport fit in the week of a {p} "
+    "race: that week keeps them as they are.",
+    "heavy_strength_days": NO_SAY + "how many days before a {p} race there is no heavy "
+    "strength: the strength training stays as it is.",
+    "race_load_share": NO_SAY + "how much of a {p} race's own time counts in the hours of "
+    "its week: those hours stay as they are.",
+}
+TEST_RULE = {
+    "recent.test_fresh_weeks": NO_SAY + "how long a new threshold counts between two tests "
+    "of a sport: the plan only keeps the method's spacing.",
+    "tests.race_buffer_days": NO_SAY + "how many days around a race have no test: a test can "
+    "be close to a race.",
+    "tests.per_recovery_week": NO_SAY + "how many tests a recovery week may have: the method "
+    "decides that alone.",
+    "tests.retest_weeks": NO_SAY + "after how many weeks a sport with training at a share of "
+    "its threshold is tested again: such a retest is not planned.",
+    "hard_days.recovery_tests": "The method counts a test as a hard day and allows no hard day "
+    "in a recovery week; the knowledge base does not say how many tests a recovery week may "
+    "have: recovery weeks therefore have no test.",
+}
+BLOCK_WHAT = {
+    "weeks": "the weeks until the race",
+    "hours": "your hours per week",
+    "hard_days": "the hard days of your method",
+}
 
 
 def _weeks(days: list[str]) -> str:
@@ -135,7 +174,116 @@ def _setting(flag: dict[str, Any]) -> str | None:
             f"Your chosen minimum of {flag.get('chosen'):g} h is above what you trained in "
             f"recent weeks: the plan starts at {flag.get('used'):g} h and builds from there."
         )
+    if setting:
+        return (
+            f"Your chosen setting {setting} ({flag.get('chosen')}) did not fit: "
+            f"{flag.get('used')} instead."
+        )
     return None
+
+
+def _rule_missing(flag: dict[str, Any]) -> str | None:
+    """A knowledge-base rule that is missing, and what the plan does without it. Only the
+    rules the builder wrote a sentence for; the others have no text to translate."""
+    rule = str(flag.get("rule") or "")
+    parts = rule.split(".")
+    if not flag.get("text") or not rule:
+        return None
+    if rule in TEST_RULE:
+        return TEST_RULE[rule]
+    if rule == "limits":
+        return (
+            "The knowledge base has no limits per session yet ([limits]): no maximum or "
+            "minimum per training; the hours follow the week pattern."
+        )
+    if rule == "race_sim.long_share":
+        return (
+            "After a race simulation a long session follows later that week; the knowledge "
+            "base does not say how much shorter it is: it stays as it is."
+        )
+    if rule in ("mobility", "core") or parts[:2] in (
+        ["mobility", "rotation"],
+        ["core", "rotation"],
+    ):
+        name = "Mobility" if parts[0] == "mobility" else "Core and stability"
+        what = "mobility" if parts[0] == "mobility" else "core"
+        return (
+            f"{name} is on, but the training method does not have the rule {rule} yet: no "
+            f"{what} sessions."
+        )
+    if len(parts) == 5 and parts[0] == "limits" and parts[2:] == ["long", "grow", "step"]:
+        sport = SPORT.get(parts[1], parts[1])
+        return (
+            f"The knowledge base gives no step per week for the long {sport}"
+            f" session ({rule}): it follows your hours and the build of the last weeks, with no "
+            "limit on the step from week to week."
+        )
+    if parts[0] == "limits" and len(parts) >= 3:
+        if parts[-1] in ("key1", "key2", "key3"):
+            return (
+                f"The knowledge base has no limit for {rule} (or for the key sessions "
+                f"together, {rule.rsplit('.', 1)[0]}.key): that key session keeps its own "
+                "length, at most as long as the longest session of that sport in that week."
+            )
+        return (
+            f"The knowledge base has no limit for {rule}: that session takes over the hours "
+            "that other sessions of that sport have above their maximum."
+        )
+    if parts[-1] in RACE_RULE and parts[0] in ("races", "race_length", "race_sim"):
+        return RACE_RULE[parts[-1]].format(p=parts[1] if len(parts) == 3 else "")
+    return None
+
+
+def _recent_floor(flag: dict[str, Any]) -> str | None:
+    sports = flag.get("sports")
+    if not sports:
+        return None
+    names = ", ".join(SPORT.get(str(x), str(x)) for x in sports)
+    return (
+        f"The first weeks keep {names} below your recent average: your hours do not allow more "
+        "without bringing another sport below its own average."
+    )
+
+
+def _method(flag: dict[str, Any]) -> str | None:
+    missing = flag.get("missing")
+    if not missing or "name" not in flag:
+        return None
+    return (
+        f"The method {flag['name']} lacks in the knowledge base: "
+        f"{', '.join(sorted(missing)[:6])}; those sessions are not in the plan."
+    )
+
+
+def _block(flag: dict[str, Any]) -> str | None:
+    race = flag.get("race") or {}
+    if not race.get("title") or not race.get("priority"):
+        return None
+    name = f"{race['title']} ({race['priority']})"
+    reason = flag.get("reason")
+    if reason == "sport":
+        return (
+            f"{name} is a {race.get('sport')}: the plan makes no block of its own for it; the "
+            "race gets its easy days."
+        )
+    if reason == "distance":
+        return (
+            f"{race['title']} has no distance: add one and the race gets its block. For now "
+            "only the easy days around the race."
+        )
+    if reason == "accepted":
+        return (
+            f"{name}: the block does not fully fit your hours or weeks; you accept that risk, "
+            "the plan builds the whole block."
+        )
+    reasons = flag.get("reasons") or []
+    if not reasons or any(r not in BLOCK_WHAT for r in reasons):
+        return None
+    return (
+        f"{name}: {' and '.join(BLOCK_WHAT[r] for r in reasons)} are too tight for the whole "
+        "block. The plan builds what fits; choose what you want: the goal 'finish', the race "
+        "to C, more hours or accepting the risk."
+    )
 
 
 def _incomplete(flag: dict[str, Any]) -> str | None:
@@ -194,6 +342,14 @@ def text(flag: dict[str, Any], language: str) -> str | None:
             built = _limits(flag)
         elif kind == "relocated":
             built = _relocated(flag)
+        elif kind == "kb_rule_missing":
+            built = _rule_missing(flag)
+        elif kind == "recent_floor":
+            built = _recent_floor(flag)
+        elif kind == "method":
+            built = _method(flag)
+        elif kind == "block":
+            built = _block(flag)
         else:
             built = None
     except (KeyError, TypeError, ValueError):

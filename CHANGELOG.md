@@ -191,6 +191,7 @@ The short "What changed" the portal shows after an update is in
 - A session a plan change took out (an event that ended, a rebuild, a revision, a sync) no longer shows as "skipped" in the calendar, the plan page and the plan model, also for ones stored earlier; only what you (or an AI coach on your word) skipped does. The change stays in the revision log (#767).
 - AI coach text no longer uses internal names such as "floor is flag": the coach's safety inputs carry the plain meaning of each level and rule in the athlete's language, the coach rules and protocol say never to use internal names, a summary with one is refused, the continuity check flags stored ones, and plan notes no longer show knowledge-base setting keys (#766).
 - A plan change that reaches past the plan horizon now says how many weeks, sessions and days it touches beyond it, counted apart (part of #679).
+- More of the plan builder's texts follow your language from Settings → System (part of #273): the missing-rule lines of the knowledge base (race, test, limit, mobility and core rules), the race block warnings, the missing-method line, the "not used any more" line in the preview and the lines of a new revision's log entry. Dutch is unchanged. Preferences, week notes, session names and workout texts are still Dutch.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

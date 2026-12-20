@@ -5887,6 +5887,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "kind": "method",
                 "rule": "method",
                 "missing": sorted(lacking),
+                "name": plan.name() if plan else "",
                 "text": f"De methode {plan.name() if plan else ''} mist in de kennisbank: "
                 f"{', '.join(sorted(lacking)[:6])}; die sessies staan niet in het schema.",
             }
@@ -6452,6 +6453,9 @@ def apply(
     )
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
+    from vibesynergy.query import plan_changes
+
+    language = plan_changes.plan_language(data_dir)
     if into_revision is not None and not dry_run:
         out = plan_revision.amend(
             engine,
@@ -6464,6 +6468,7 @@ def apply(
             targets=found["targets"],
             sessions=found["sessions"],
             notes=season["notes"],
+            language=language,
         )
         out["kept"] = found["kept"]
         out["released"] = found["released"]
@@ -6482,6 +6487,7 @@ def apply(
         notes=season["notes"],
         plan_id=plan_id,
         dry_run=dry_run,
+        language=language,
     )
     out["kept"] = found["kept"]
     out["released"] = found["released"]

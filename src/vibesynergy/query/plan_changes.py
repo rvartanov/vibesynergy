@@ -516,7 +516,7 @@ def _race_windows(
 
 
 def _unused_preferences(
-    before: dict[str, Any], after: dict[str, Any] | None
+    before: dict[str, Any], after: dict[str, Any] | None, language: str = "nl"
 ) -> list[dict[str, Any]]:
     """The stored choices the builder no longer uses (#335, #339), as one warning: ``keys``,
     and ``removed`` when this change leaves them out (the builder form's save does)."""
@@ -526,6 +526,21 @@ def _unused_preferences(
     if not keys:
         return []
     left = plan_builder.unused(after if after is not None else before)
+    if language == "en":
+        return [
+            {
+                "kind": "preferences_unused",
+                "keys": keys,
+                "removed": not left,
+                "text": "No longer used in the plan builder: "
+                + plan_preferences.unused_text(keys, language)
+                + (
+                    "; this change removes them."
+                    if not left
+                    else "; the plan ignores them and saving next time removes them."
+                ),
+            }
+        ]
     return [
         {
             "kind": "preferences_unused",
@@ -568,7 +583,13 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
                 }
             )
         elif kind == "kb_rule_missing":
-            out.append({"kind": kind, "rule": flag.get("rule"), "text": flag.get("text")})
+            out.append(
+                {
+                    "kind": kind,
+                    "rule": flag.get("rule"),
+                    "text": plan_texts.text(flag, language),
+                }
+            )
         elif kind in (
             "mobility",
             "core",
@@ -589,6 +610,7 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
                     k: flag.get(k)
                     for k in ("kind", "text", "reason", "reasons", "race", "key", "choices")
                 }
+                | {"text": plan_texts.text(flag, language)}
             )
     return out
 
@@ -729,7 +751,7 @@ def preview(
     if all(event_edit(engine, e) for e in checked):
         return out  # events only (#424): the plan stays as it is
     before = plan_builder.chosen_settings(data_dir)
-    out["warnings"] = _unused_preferences(before, chosen)
+    out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir))
     before_races = races.rows(engine, today, since=today)
     with plan_builder.pending(chosen), races.pending(rows):
         after_races = races.rows(engine, today, since=today)
@@ -763,7 +785,7 @@ def preview(
     out["start_point"] = (done.get("season") or {}).get("start_point")
     _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
-    out["warnings"] = _unused_preferences(before, chosen) + _warnings(
+    out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
         done["flags"], plan_language(data_dir)
     )
     _choice_edits(out["warnings"], now, rows)

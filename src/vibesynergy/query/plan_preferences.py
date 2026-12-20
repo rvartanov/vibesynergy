@@ -552,13 +552,36 @@ UNUSED_LABEL = {
 }
 
 
-def unused_text(keys: list[str]) -> str:
+UNUSED_LABEL_EN = {
+    "run_days": "run days",
+    "ride_days": "ride days",
+    "brick_days": "brick",
+    "key_run_days": "key running sessions",
+    "key_ride_days": "key cycling sessions",
+    "key_swim_days": "key swimming sessions",
+    "test_days": "test day",
+    "open_water_days": "open water",
+    "easy_days": "days that stay easy",
+    "hard_days": "hard days",
+    "max_per_day": "at most sessions per day",
+    "doubles": "two sessions on one day",
+    "strength_place": "strength days",
+    "mobility": "mobility: how often and when",
+    "core": "core: how often and when",
+}
+
+
+def unused_text(keys: list[str], language: str = "nl") -> str:
     """The choices no longer used in words: "sleutelsessies lopen, dagdeel". The keys of
-    mobility and core (``mobility.per_week``) are one name each."""
+    mobility and core (``mobility.per_week``) are one name each. ``language``: ``en`` for
+    English, anything else Dutch (#273)."""
+    labels, time = (
+        (UNUSED_LABEL_EN, "time of day") if language == "en" else (UNUSED_LABEL, "dagdeel")
+    )
     named = list(dict.fromkeys(k.split(".", 1)[0] for k in keys))
-    words = [UNUSED_LABEL[k] for k in named if k in UNUSED_LABEL]
+    words = [labels[k] for k in named if k in labels]
     if any(k in UNUSED_TIME_KEYS for k in keys):
-        words.append("dagdeel")
+        words.append(time)
     return ", ".join(words)
 
 
