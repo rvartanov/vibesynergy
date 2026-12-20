@@ -194,6 +194,41 @@ def wanted(engine: Engine, chosen: set[str], today: date) -> list[Training]:
     return sorted(kept, key=lambda t: (t.day, t.start or "", t.key))
 
 
+def dropped(engine: Engine) -> set[tuple[str, str, str]]:
+    """The trainings he took out of the plan by hand, as ``(role, club key, ISO date)``: a
+    deleted one-off event, a deleted weekly series (from its first date on), a deleted date
+    of a series and a date he skipped himself (``exdates`` the sync did not set). What the
+    sync removed itself (cancelled or gone in RunSynergy) is not in it. The link's own lists
+    leave these out, so they follow the plan (#789)."""
+    out: set[tuple[str, str, str]] = set()
+    rows = _rows(engine)
+    for r in rows:
+        info = link_of(r) or {}
+        role, club = str(info.get("role") or ""), str(info.get("club") or "")
+        if not role or info.get("removed"):
+            continue
+        rule = r.get("repeat") or {}
+        if info.get("series") is not None and rule:
+            mine = {d for d in rule.get("exdates") or [] if d not in (info.get("exdates") or [])}
+            out |= {(role, club, d) for d in mine}
+            if r["deleted_at"] is not None:
+                every = race_series.dates(
+                    {**rule, "exdates": []}, r["date"], r["date"], r["date"] + timedelta(days=400)
+                )
+                out |= {(role, club, d.isoformat()) for d in every}
+        elif r["deleted_at"] is not None and info.get("key") is not None:
+            out.add((role, club, r["date"].isoformat()))
+    series = {str(r["id"]): r for r in rows if r.get("repeat") and link_of(r) is not None}
+    for r in rows:  # a date of a series that has an own row, deleted
+        found = series.get(str(r.get("series_id") or ""))
+        if found is not None and r["deleted_at"] is not None and r.get("occurrence"):
+            info = link_of(found) or {}
+            out.add(
+                (str(info.get("role") or ""), str(info.get("club") or ""), str(r["occurrence"]))
+            )
+    return out
+
+
 def _horizon(engine: Engine) -> date | None:
     """The last day RunSynergy gave any training for: beyond it nothing is known."""
     with engine.connect() as conn:

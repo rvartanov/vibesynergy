@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select, update
 from test_runsynergy import TUESDAY, _calendar, _event, _put
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import (
     group_training,
@@ -558,3 +559,43 @@ def test_english_texts_for_the_runner_and_the_placeholder() -> None:
     assert runsynergy_events.reason(runsynergy_events.REASON_GONE, "nl") == (
         runsynergy_events.REASON_GONE
     )
+
+
+# -- the link's own lists follow the plan (#789) ------------------------------------------------
+
+
+def test_a_date_he_skipped_leaves_the_links_list(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    window = (date(2026, 11, 16), date(2026, 12, 6))
+    assert [t["date"] for t in runsynergy.group_trainings(runtime.engine, *window)] == list(days)
+    (series,) = _events(runtime)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(calendar_item)
+            .where(calendar_item.c.id == series["id"])
+            .values(repeat={**series["repeat"], "exdates": ["2026-11-24"]})
+        )
+    listed = runsynergy.group_trainings(runtime.engine, *window)
+    assert [t["date"] for t in listed] == ["2026-11-17", "2026-12-01"]
+    # A date RunSynergy cancelled is the sync's own skip: the list still shows it as cancelled.
+    _sync(runtime, *(_tuesday(d) for d in days), cancelled=("2026-12-01",))
+    shown = {t["date"]: t["cancelled"] for t in runsynergy.group_trainings(runtime.engine, *window)}
+    assert shown["2026-12-01"] is True
+
+
+def test_a_deleted_event_leaves_the_links_list(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    window = (date(2026, 11, 16), date(2026, 11, 30))
+    assert len(runsynergy.group_trainings(runtime.engine, *window)) == 1
+    (event,) = _events(runtime)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(calendar_item)
+            .where(calendar_item.c.id == event["id"])
+            .values(deleted_at=utc_now())
+        )
+    assert runsynergy.group_trainings(runtime.engine, *window) == []
