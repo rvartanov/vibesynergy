@@ -1164,7 +1164,7 @@ _WORDS = {
         "cap": "onder je {name}-hartslag",
         "width": "tot {width:g} slagen eronder",
         "css": "CSS-tempo",
-        "css_off": "CSS {offset:+g} s/100 m",
+        "css_off": "CSS {offset} s/100 m",
         "lactate": "lactaat {range} mmol/L",
     },
     "en": {
@@ -1174,10 +1174,27 @@ _WORDS = {
         "cap": "under your {name} heart rate",
         "width": "up to {width:g} beats below",
         "css": "CSS pace",
-        "css_off": "CSS {offset:+g} s/100 m",
+        "css_off": "CSS {offset} s/100 m",
         "lactate": "lactate {range} mmol/L",
     },
 }
+
+
+def swim_zone_offsets(zone: Any) -> str | None:
+    """The pace of a swim step's zone as seconds per 100 m slower than the CSS pace in use,
+    ``+6-14``, from the zone edges (``thresholds.SWIM_PACE_PCT``): the one source for what
+    a step asks and what its text says (#782). None for a zone without two edges."""
+    from vibesynergy.query import thresholds, workout_model
+
+    if not isinstance(zone, list) or len(zone) != 1 or not isinstance(zone[0], (int, float)):
+        return None
+    edges = [1 / p for p in thresholds.SWIM_PACE_PCT]  # slow to fast
+    number = int(zone[0])
+    if not 2 <= number <= len(edges):
+        return None
+    css = workout_model.swim_css()
+    low, high = (round((edges[number - 1] - 1) * css), round((edges[number - 2] - 1) * css))
+    return f"{low:+g}-{high:g}"
 
 
 def _range(value: list[float]) -> str:
@@ -1207,7 +1224,13 @@ def annotation(entry: dict[str, Any], lang: str = "nl") -> str:
         out.append(said)
     if entry.get("css_offset"):
         offset = entry["css_offset"][0]
-        out.append(words["css"] if not offset else words["css_off"].format(offset=offset))
+        zone = swim_zone_offsets(entry.get("pace_zone")) if offset else None
+        if zone is not None:  # the step's own zone is the one source of the pace (#782)
+            out.append(words["css_off"].format(offset=zone))
+        else:
+            out.append(
+                words["css"] if not offset else words["css_off"].format(offset=f"{offset:+g}")
+            )
     if entry.get("lactate"):
         out.append(words["lactate"].format(range=_range(entry["lactate"])))
     if entry.get("rpe"):

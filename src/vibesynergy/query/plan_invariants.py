@@ -206,6 +206,9 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("swim.zone_pace", ERROR, "workout",
              "A swim's planned minutes are its distances at the pace of each step's zone plus "
              "the rests."),
+        _inv("swim.text_pace", ERROR, "workout",
+             "A swim step's text that gives a pace against CSS (CSS +6 s/100 m) lies within the "
+             "pace of the step's own zone."),
         _inv("workout.reps_sane", ERROR, "workout",
              "Repeats and work:rest stay within the template's scale and its own ratio."),
         _inv("workout.targets", ERROR, "workout",
@@ -2679,6 +2682,7 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         )
     if sport == "swim":
         out += _swim_zone_pace(case, s, parsed.steps, where)
+        out += _swim_text_pace(case, parsed.steps, where)
     stated = plan_lint.name_minutes(s.get("name"))
     if re.search(r"\d[.,]\d+\s*'", s.get("name") or ""):
         stated = None  # "8x2.5'": a part, which plan_lint.name_minutes reads as 5'
@@ -2773,6 +2777,42 @@ def _swim_zone_pace(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], w
             )
         ]
     return []
+
+
+_CSS_TEXT = re.compile(r"CSS\s*\+(\d+)(?:\s*-\s*(\d+))?\s*s/100\s*m")
+
+
+def _swim_text_pace(case: Any, steps: list[dict[str, Any]], where: str) -> list[Failure]:
+    """A swim step whose text says ``CSS +6 s/100 m`` has a zone whose pace holds that
+    (#782): text and target are one pace. The zone's edges are those of ``thresholds``."""
+    from vibesynergy.query import thresholds, workout_model
+
+    edges = [1 / p for p in thresholds.SWIM_PACE_PCT]
+    css = workout_model.swim_css()
+    out: list[Failure] = []
+    for step, _times in _leaves(steps):
+        target = step.get("target") or {}
+        found = _CSS_TEXT.search(step.get("cue") or "")
+        if not found or target.get("type") != "pace_zone":
+            continue
+        zone = round((float(target["low"]) + float(target["high"])) / 2)
+        if not 2 <= zone <= len(edges):
+            continue
+        low = (edges[zone - 1] - 1) * css
+        high = (edges[zone - 2] - 1) * css
+        said = [int(found.group(1)), int(found.group(2) or found.group(1))]
+        if said[0] < low - 1 or said[1] > high + 1:
+            out.append(
+                _fail(
+                    "swim.text_pace",
+                    case,
+                    where,
+                    f"text says CSS +{found.group(1)}"
+                    + (f"-{found.group(2)}" if found.group(2) else "")
+                    + f" s, zone {zone} is +{low:.0f}-{high:.0f} s",
+                )
+            )
+    return out
 
 
 def _level(step: dict[str, Any]) -> float:
