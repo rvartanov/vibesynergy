@@ -4,7 +4,7 @@ The week after a B race that takes longer than the season method's
 ``[races.B] recovery_week_over_minutes`` is a recovery week in the rhythm, with its long
 session capped at ``recovery_week_long_share`` of the longest one so far. A B race's own week
 has at most ``sharpen_per_sport`` sharpening sessions per sport and no hard strength in the
-``heavy_strength_days`` before the race. The plan audit's invariants ``rhythm.after_b_race``
+``heavy_strength_days`` before the race. The plan audit's invariants ``rhythm.after_race``
 and ``week.b_race_shape`` check both.
 
 Synthetic data only: made-up races, settings and plans."""
@@ -59,7 +59,7 @@ def test_the_week_after_a_long_b_race_is_a_recovery_week_with_a_capped_long_sess
     season = _draft(kb)
     after = _week_after(season)
     assert after["kind"] == "recovery"
-    assert after["after_b_race"] is True
+    assert after["after_race"] == "B"
     longest = max(
         s["minutes"]
         for w in season["weeks"]
@@ -70,9 +70,9 @@ def test_the_week_after_a_long_b_race_is_a_recovery_week_with_a_capped_long_sess
     for s in after["sessions"]:
         if s.get("role") == "long" and s["sport"] == "ride":
             assert s["minutes"] <= longest * 0.5 + 5, s
-    assert any(n.get("kind") == "b_race_rhythm" for n in season["notes"])
+    assert any(n.get("kind") == "race_rhythm" for n in season["notes"])
     case = _case(_race(B_RACE, "ride", LONG_RACE_KM, "B"))
-    assert not plan_invariants._after_b_race(None, case, season, None, _rules(kb))
+    assert not plan_invariants._after_race(None, case, season, None, _rules(kb))
     # The rhythm counts again from that week: two recovery weeks never follow each other.
     kinds = [w["kind"] for w in season["weeks"]]
     assert ("recovery", "recovery") not in list(pairwise(kinds))
@@ -84,8 +84,8 @@ def test_a_short_b_race_does_not_change_the_week_after(kb) -> None:  # noqa: F81
     _settings(kb, rhythm="3:1")
     _b_half(kb)
     season = _draft(kb)
-    assert not _week_after(season).get("after_b_race")
-    assert not [n for n in season["notes"] if n.get("kind") == "b_race_rhythm"]
+    assert not _week_after(season).get("after_race")
+    assert not [n for n in season["notes"] if n.get("kind") == "race_rhythm"]
 
 
 def test_without_the_rule_the_week_stays_and_the_rule_is_named(kb) -> None:  # noqa: F811
@@ -93,7 +93,7 @@ def test_without_the_rule_the_week_stays_and_the_rule_is_named(kb) -> None:  # n
     _settings(kb, rhythm="3:1")
     _long_ride(kb)
     season = _draft(kb)
-    assert not _week_after(season).get("after_b_race")
+    assert not _week_after(season).get("after_race")
     rules = {n.get("rule") for n in season["notes"]}
     assert "races.B.recovery_week_over_minutes" in rules
     assert "races.B.sharpen_per_sport" in rules
@@ -186,14 +186,14 @@ def test_the_invariants_fail_on_a_plan_that_ignores_a_long_b_race() -> None:
         [_session(start + timedelta(days=33), "ride", "long", 240, "easy")],
     )
     season = {"weeks": [before, race_week, after]}
-    found = plan_invariants._after_b_race(None, case, season, None, rules)
-    assert [f.invariant for f in found] == ["rhythm.after_b_race"]
+    found = plan_invariants._after_race(None, case, season, None, rules)
+    assert [f.invariant for f in found] == ["rhythm.after_race"]
     assert "load week after a 242-min B race" in found[0].seen
     shape = plan_invariants._b_race_shape(None, case, season, None, rules)
     assert {f.invariant for f in shape} == {"week.b_race_shape"}
     assert len(shape) == 2  # the strength three days before the race, two key rides
     # A recovery week whose long ride is not capped fails too; a capped one passes.
     after["kind"] = "recovery"
-    assert "at most 90" in plan_invariants._after_b_race(None, case, season, None, rules)[0].seen
+    assert "at most 90" in plan_invariants._after_race(None, case, season, None, rules)[0].seen
     after["sessions"][0]["minutes"] = 90
-    assert not plan_invariants._after_b_race(None, case, season, None, rules)
+    assert not plan_invariants._after_race(None, case, season, None, rules)

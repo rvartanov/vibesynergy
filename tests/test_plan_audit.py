@@ -148,7 +148,7 @@ KNOWN_FAILURES: list[Known] = [
         "8998d99d38",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("8020", "week.complete", 7, "ff1036aaf9", "F3 pattern sessions dropped"),
+    Known("8020", "week.complete", 8, "7e7f51d669", "F3 pattern sessions dropped"),
     Known("8020", "week.hours", 8, "20109075ee", "F3 week hours off the target"),
     Known(
         "8020",
@@ -166,7 +166,7 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
     Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
-    Known("block", "intensity.split", 21, "81eb346eb1", "F11 top intensity outside the tolerance"),
+    Known("block", "intensity.split", 20, "d39cc92f28", "F11 top intensity outside the tolerance"),
     Known(
         "block", "long.reaches_distance", 1, "67e41a7eb1", "F6 long sessions short of the KB target"
     ),
@@ -225,7 +225,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the day before a test or hard session",
     ),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
-    Known("coggan", "intensity.split", 19, "8b978cb4d7", "F11 top intensity outside the tolerance"),
+    Known("coggan", "intensity.split", 18, "8feef9456b", "F11 top intensity outside the tolerance"),
     Known(
         "coggan",
         "long.race_practice",
@@ -253,8 +253,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "coggan",
         "strength.dose",
-        9,
-        "8f01a2b4e8",
+        10,
+        "47477f8c4e",
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known(
@@ -267,8 +267,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "coggan",
         "swim.css_set",
-        8,
-        "b83041713f",
+        9,
+        "dcae1b636c",
         "#761: fewer key sessions fit once a hard day holds one hard session",
     ),
     Known(
@@ -310,13 +310,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "prefs.honoured", 1, "faa2498f23", "F12 day/time preference not kept"),
     Known(
         "css",
-        "race.week_load",
-        1,
-        "4dac6ea69e",
-        "#738: the new swim pattern changes the failing cases",
-    ),
-    Known(
-        "css",
         "revise.local",
         1,
         "d74e26c7aa",
@@ -330,7 +323,14 @@ KNOWN_FAILURES: list[Known] = [
         "b16c46294e",
         "#738: the method's own long swim is not continuous before an open-water race",
     ),
-    Known("css", "week.complete", 2, "0f1cf0e83a", "F3 pattern sessions dropped"),
+    Known(
+        "css",
+        "swim.css_set",
+        1,
+        "8864b71891",
+        "#783/#784: new case after the race-recovery and hard-day changes (named)",
+    ),
+    Known("css", "week.complete", 3, "b40fb2e901", "F3 pattern sessions dropped"),
     Known("css", "week.hours", 6, "d7597d8ca3", "F3 week hours off the target"),
     Known(
         "css",
@@ -381,7 +381,7 @@ KNOWN_FAILURES: list[Known] = [
         "01c4d3294d",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("daniels", "week.complete", 3, "c2310f8c74", "F3 pattern sessions dropped"),
+    Known("daniels", "week.complete", 4, "855fd99704", "F3 pattern sessions dropped"),
     Known("daniels", "week.hours", 11, "442f156f26", "F3 week hours off the target"),
     Known(
         "daniels",
@@ -528,7 +528,7 @@ KNOWN_FAILURES: list[Known] = [
         "lydiard", "input.named", 3, "eb6a5e2ce9", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "lydiard", "intensity.split", 14, "726840fb71", "F11 top intensity outside the tolerance"
+        "lydiard", "intensity.split", 15, "d11c3831dd", "F11 top intensity outside the tolerance"
     ),
     Known(
         "lydiard",
@@ -584,7 +584,7 @@ KNOWN_FAILURES: list[Known] = [
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
-        "lydiard", "workout.adds_up", 21, "96bea21aa2", "F14 name states the effort, not the length"
+        "lydiard", "workout.adds_up", 20, "f22634deef", "F14 name states the effort, not the length"
     ),
     Known("lydiard", "workout.variety", 4, "a94d97ee86", "F13 identical key sessions"),
     Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
@@ -631,8 +631,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "maf",
         "week.complete",
-        5,
-        "2378e0fd9d",
+        6,
+        "3985f4015d",
         "#761: fewer key sessions fit once a hard day holds one hard session",
     ),
     Known("maf", "week.hours", 8, "79854ec6e6", "F3 week hours off the target"),
@@ -708,7 +708,7 @@ KNOWN_FAILURES: list[Known] = [
         "994520e86a",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("norwegian", "week.complete", 18, "55113f8691", "F3 pattern sessions dropped"),
+    Known("norwegian", "week.complete", 19, "504b1ef654", "F3 pattern sessions dropped"),
     Known("norwegian", "week.hours", 4, "01a3900bba", "F3 week hours off the target"),
     Known(
         "norwegian",
@@ -729,7 +729,7 @@ KNOWN_FAILURES: list[Known] = [
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pfitzinger", "intensity.split", 13, "468953c819", "F11 top intensity outside the tolerance"
+        "pfitzinger", "intensity.split", 12, "8b29f62cb8", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pfitzinger",
@@ -750,12 +750,8 @@ KNOWN_FAILURES: list[Known] = [
         "prefs.honoured",
         1,
         "e7f7e3986d",
-        (
-            "F12 day/time preference not kept (#730: the "
-            "recovery week after a long B race keeps the "
-            "method's test, which takes the preferred long-run "
-            "day; named)"
-        ),
+        "F12 day/time preference not kept (#730: the recovery week after a long B race keeps "
+        "the method's test, which takes the preferred long-run day; named)",
     ),
     Known(
         "pfitzinger", "season.phase_weeks", 12, "d706f317a2", "F7 phase weeks outside the method"
@@ -842,8 +838,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "polarised",
         "strength.dose",
-        3,
-        "6da51deea2",
+        4,
+        "01f4f47b28",
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known(
@@ -882,7 +878,7 @@ KNOWN_FAILURES: list[Known] = [
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pyramidal", "intensity.split", 26, "5911b4d34f", "F11 top intensity outside the tolerance"
+        "pyramidal", "intensity.split", 25, "3f6838e711", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pyramidal",
@@ -942,7 +938,7 @@ KNOWN_FAILURES: list[Known] = [
         "c1a328fcf1",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("pyramidal", "week.complete", 9, "0262701dbd", "F3 pattern sessions dropped"),
+    Known("pyramidal", "week.complete", 10, "993cf278fc", "F3 pattern sessions dropped"),
     Known("pyramidal", "week.hours", 10, "46381a1c85", "F3 week hours off the target"),
     Known(
         "pyramidal",
@@ -963,7 +959,7 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
     ),
-    Known("reverse", "intensity.split", 7, "d85d140282", "F11 top intensity outside the tolerance"),
+    Known("reverse", "intensity.split", 8, "1c050d61ff", "F11 top intensity outside the tolerance"),
     Known(
         "reverse",
         "long.reaches_distance",
@@ -984,8 +980,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "reverse",
         "strength.dose",
-        2,
-        "45809d0e66",
+        3,
+        "c4d2e034c8",
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known(
@@ -1079,8 +1075,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "stayfit",
         "week.complete",
-        9,
-        "d2e5d3c925",
+        10,
+        "3ab6ab90eb",
         "#735: a retest the builder had no room for, named",
     ),
     Known("stayfit", "week.hours", 17, "706148b59a", "F3 week hours off the target"),

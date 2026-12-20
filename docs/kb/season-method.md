@@ -23,12 +23,14 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   `race_load_max_share` (#734: de eigen geschatte tijd van de race telt, met dit deel, mee in
   de uren van haar week, zodat de andere trainingen de rest krijgen; hooguit
   `race_load_max_share` van de uren van de week).
-  Alleen voor `[races.B]` (#730): `recovery_week_over_minutes` (een B-race die langer duurt maakt
-  de week erna een herstelweek in het ritme; de uren zijn `recovery_share` van de laadweek ervoor),
-  `recovery_week_long_share` (de lange training van die herstelweek houdt dit deel van de langste
-  lange training van die sport tot dan toe), `sharpen_per_sport` (in de raceweek hooguit zoveel
-  scherpe sessies per sport: sleutel-, harde sessies en tests; de rest wordt zijn lichtere sjabloon
-  of vervalt) en `heavy_strength_days` (zoveel dagen voor de race geen zware krachttraining).
+  Voor `[races.B]` en `[races.C]` (#730, #783): `recovery_week_over_minutes` (een race die langer
+  duurt maakt de week erna een herstelweek in het ritme; de uren zijn `recovery_share` van de
+  laadweek ervoor), `recovery_week_long_share` (de lange training van die herstelweek houdt dit
+  deel van de langste lange training van die sport tot dan toe) en `recovery_strength` (`false`:
+  in de hersteldagen van `recovery_days` geen krachttraining; die vervalt en het schema zegt dat).
+  Alleen voor `[races.B]` (#730): `sharpen_per_sport` (in de raceweek hooguit zoveel scherpe
+  sessies per sport: sleutel-, harde sessies en tests; de rest wordt zijn lichtere sjabloon of
+  vervalt) en `heavy_strength_days` (zoveel dagen voor de race geen zware krachttraining).
 - `[race_length]`: `minutes_per_km` per sport, om te schatten hoe lang een race zonder
   doeltijd duurt. Een B- of C-race die minstens zo lang duurt als de lange training van die
   sport in die week is de lange training van die week; de hersteldagen gaan naar de lengte.
@@ -136,7 +138,7 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   (zoveel weken uitstel accepteert de controle `test.retest_due`).
 - `[race_sim]` (#290): wat volgt op een wedstrijdsimulatie, een multisporttraining die de
   atleet of de AI-coach inplant. De lange trainingen tot `within_days` dagen erna houden
-  `long_share` van hun minuten. Zonder deze regel blijven ze zoals ze zijn en noemt het
+  `long_share` van hun minuten; `test_free_days`: zoveel dagen erna geen test. Zonder deze regel blijven ze zoals ze zijn en noemt het
   schema de ontbrekende regel. `test_fresh_weeks` in `[recent]` is ook de minste afstand in
   weken tussen twee testen van een sport (#290).
 - `[triggers.<id>]`: wanneer het schema vanzelf herzien wordt (#259), naast races en
@@ -207,6 +209,9 @@ recovery_week_over_minutes = 150
 recovery_week_long_share = 0.5
 sharpen_per_sport = 1
 heavy_strength_days = 6
+# #783. Interpretatie: in de hersteldagen na een B-race geen krachttraining (dezelfde dagen als
+# `recovery_days`: geen test, sleutel- of harde training).
+recovery_strength = false
 
 [races.C]
 taper_weeks = 0
@@ -229,6 +234,12 @@ recovery_days = [
 # `race_load_max_share` van die uren.
 race_load_share = 1.0
 race_load_max_share = 0.8
+# #783. Interpretatie: na een C-race van meer dan 150 min (een trail, een lange tocht) is de week
+# erna een herstelweek met de lange training op de helft van de langste tot dan toe, net als na
+# een B-race; in de hersteldagen geen krachttraining.
+recovery_week_over_minutes = 150
+recovery_week_long_share = 0.5
+recovery_strength = false
 
 [race_length]
 # #290 F31/F32: hoe lang een race zonder doeltijd duurt, in minuten per km per sport.
@@ -600,6 +611,9 @@ by_distance."5k" = { max = { default = 130, recovery = 75, taper = 75, race = 30
 # kortere lange training", in lijn met de easy_days_after van een C-wedstrijd.
 long_share = 0.7
 within_days = 1
+# #784. Interpretatie: na een wedstrijdsimulatie (een zware dag) 3 dagen geen test; geen bron met een
+# getal, gekozen in lijn met de 3 hersteldagen na een B-race van 75 tot 150 minuten.
+test_free_days = 3
 
 [triggers.partial_week]
 action = "tune"
