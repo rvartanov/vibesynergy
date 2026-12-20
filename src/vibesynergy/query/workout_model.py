@@ -35,6 +35,22 @@ _SECTIONS = {
 # the pace the plan used for every swim step before. A step without a zone counts as zone 2.
 SWIM_CSS_S_PER_100 = 120.0
 SWIM_DEFAULT_ZONE = 2
+# The athlete's own CSS pace (s/100 m), when one is confirmed (#781): swim times follow it, so
+# a slower swimmer's session is as long as its steps take. Set when the method loads.
+_athlete_css: float | None = None
+
+
+def set_athlete_css(value: float | None) -> None:
+    """Use the athlete's CSS pace (seconds per 100 m) for swim times; None: the reference."""
+    global _athlete_css
+    _athlete_css = float(value) if value and value > 0 else None
+
+
+def swim_css() -> float:
+    """The CSS pace swim times are worked out from: the athlete's, else the reference."""
+    return _athlete_css or SWIM_CSS_S_PER_100
+
+
 SWIM_HUNDRED_M = 100  # the unit of a continuous swim's length (`hundreds`, #738)
 _REPEAT = re.compile(r"^(?P<head>[A-Za-z][A-Za-z ]*?)?\s*(?P<n>\d+)x\s*$")
 _DURATION = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
@@ -289,7 +305,7 @@ def swim_zone_factor(zone: float) -> float:
 
 def swim_step_seconds(step: dict[str, Any], css: float | None = None) -> float:
     """Planned seconds of one swim step: its distance at its pace zone's pace, else its
-    own duration. ``css``: the CSS pace in seconds per 100 m (the reference one by default)."""
+    own duration. ``css``: the CSS pace in seconds per 100 m (the athlete's, else the reference)."""
     if step.get("duration_s") or not step.get("distance_m"):
         return float(step.get("duration_s") or 0)
     target = step.get("target") or {}
@@ -297,7 +313,7 @@ def swim_step_seconds(step: dict[str, Any], css: float | None = None) -> float:
         zone = (float(target["low"]) + float(target["high"])) / 2
     else:
         zone = SWIM_DEFAULT_ZONE
-    pace = (css or SWIM_CSS_S_PER_100) * swim_zone_factor(zone)
+    pace = (css or swim_css()) * swim_zone_factor(zone)
     return float(step["distance_m"]) * pace / 100
 
 

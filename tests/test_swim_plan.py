@@ -110,3 +110,36 @@ def test_a_pool_distance_keeps_repeats_in_its_long_swim(runtime) -> None:
     swims = _swims(season, "build", "peak")
     assert "swim_continuous" not in {s["template"] for s in swims}
     assert {"swim_css", "swim_long"} <= {s["template"] for s in swims}
+
+
+@pytest.fixture
+def _reference_css():
+    yield
+    workout_model.set_athlete_css(None)
+
+
+def test_swim_times_follow_the_athletes_css_pace(runtime, _reference_css) -> None:
+    """#781: a slower swimmer's session is as long as its steps take at their zone paces."""
+    steps = _steps("- 500mtr Z1 Pace\n- 400mtr Z2 Pace\n- 20s intensity=rest")
+    reference = workout_model.swim_seconds(steps)
+    thresholds.set_value(runtime.engine, sport="swim", metric="css", value=147)
+    workout_method.load(runtime.engine)
+    assert workout_model.swim_css() == 147
+    slower = workout_model.swim_seconds(steps)
+    assert slower == pytest.approx((reference - 20) * 147 / 120 + 20, abs=2)
+    # The library sizes and renders on that pace: the minutes are the steps' own.
+    done = workout_library.render("swim_endurance", "nl", workout_method.load(runtime.engine))
+    assert done["seconds"] == workout_model.swim_seconds(_steps(done["text"]))
+    # Without a confirmed CSS the reference pace is used again.
+    workout_method.load(None)
+    assert workout_model.swim_css() == workout_model.SWIM_CSS_S_PER_100
+
+
+def test_a_season_swim_adds_up_at_the_athletes_css(runtime, _reference_css) -> None:
+    thresholds.set_value(runtime.engine, sport="swim", metric="css", value=147)
+    season = _season(runtime, "triathlon", "full")
+    swims = _swims(season, "build", "peak")
+    assert swims
+    for s in swims:
+        steps = workout_model.parse_intervals(s["description"]).steps
+        assert abs(workout_model.swim_seconds(steps) / 60 - s["minutes"]) <= 1

@@ -2740,7 +2740,7 @@ def _structure(
 def _swim_zone_pace(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str):
     """A swim's minutes against its steps worked out apart from ``workout_model``: each
     distance at the pace of its zone (the middle of the zone's edges in % of CSS speed,
-    ``thresholds.SWIM_PACE_PCT``) from the reference CSS pace, plus the timed steps."""
+    ``thresholds.SWIM_PACE_PCT``) from the CSS pace in use, plus the timed steps."""
     from vibesynergy.query import thresholds, workout_model
 
     edges = [1 / p for p in thresholds.SWIM_PACE_PCT]
@@ -2755,7 +2755,7 @@ def _swim_zone_pace(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], w
             share = edges[-1] - (edges[-2] - edges[-1]) / 2
         else:
             share = (edges[z - 2] + edges[z - 1]) / 2
-        return workout_model.SWIM_CSS_S_PER_100 * share
+        return workout_model.swim_css() * share
 
     total = 0.0
     for step, times in _leaves(steps):
