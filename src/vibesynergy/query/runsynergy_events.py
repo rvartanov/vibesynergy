@@ -81,6 +81,22 @@ REASON_CHANGE = "Training gewijzigd in RunSynergy"
 REASON_CANCEL = "Training afgelast in RunSynergy"
 REASON_GONE = "Training staat niet meer in RunSynergy"
 REASON_WORKOUT = "Groepsschema uit RunSynergy"
+# The same reasons in English, for an athlete who chose English (#273).
+REASONS_EN = {
+    REASON_ADD: "Training from RunSynergy",
+    REASON_LINK: "Linked to the training in RunSynergy",
+    REASON_CHANGE: "Training changed in RunSynergy",
+    REASON_CANCEL: "Training cancelled in RunSynergy",
+    REASON_GONE: "Training is no longer in RunSynergy",
+    REASON_WORKOUT: "Group schedule from RunSynergy",
+}
+
+
+def reason(text: str, language: str) -> str:
+    """A reason in the athlete's language: Dutch as written, else English."""
+    return REASONS_EN.get(text, text) if language == "en" else text
+
+
 ONE_OFF_FIELDS = ("name", "date", "start_time", "duration_min", "session", "url")
 SERIES_FIELDS = ("name", "start_time", "duration_min", "session", "until")
 
@@ -118,13 +134,13 @@ class Training:
     def minutes(self) -> int:
         return group_training.minutes_of(self.extra) or DEFAULT_MINUTES
 
-    def workout(self, easy: group_training.Easy | None = None) -> str | None:
+    def workout(self, easy: group_training.Easy | None = None, language: str = "nl") -> str | None:
         """The workout text once the group schedule has content; None before that."""
         if not group_training.has_content(self.extra):
             return None
         if self.role == "coach":
-            return group_training.build(self.extra, easy)[0]
-        return group_training.build_runner(self.extra, easy)
+            return group_training.build(self.extra, easy, language)[0]
+        return group_training.build_runner(self.extra, easy, language)
 
 
 # Reading -------------------------------------------------------------------------------------
@@ -323,13 +339,19 @@ def _free_slot(engine: Engine, day: date) -> str:
     return next(s for s in ("event", *(f"event-{n}" for n in range(2, 20))) if s not in taken)
 
 
-def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None) -> bool:
+def _fill(
+    engine: Engine,
+    info: dict[str, Any],
+    t: Training,
+    plan_id: str | None,
+    language: str = "nl",
+) -> bool:
     """Write the training's workout for its date, or bring it up to date. Returns whether
     the link's bookkeeping changed. Nothing before the content is there (the placeholder),
     nothing without a plan VibeSynergy leads, and never over his own hand."""
     from vibesynergy.query import plan_model
 
-    text = t.workout(group_training.easy_check(engine))
+    text = t.workout(group_training.easy_check(engine), language)
     if text is None or plan_id is None:
         return False
     dates = info.setdefault("dates", {})
@@ -362,7 +384,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
             name=name or _session_name(t),
             sport=current["sport"],
             description=text,
-            reason=REASON_WORKOUT,
+            reason=reason(REASON_WORKOUT, language),
             author=AUTHOR,
             plan_id=current["plan_id"],
             slot=current["slot"],
@@ -382,7 +404,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
             name=plan_lint.with_minutes(target["name"] or "", t.minutes),
             sport=target["sport"],
             description=text,
-            reason=REASON_WORKOUT,
+            reason=reason(REASON_WORKOUT, language),
             author=AUTHOR,
             plan_id=plan_id,
             slot=target["slot"],
@@ -406,7 +428,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
         name=_session_name(t),
         sport=PLAN_SPORT,
         description=text,
-        reason=REASON_WORKOUT,
+        reason=reason(REASON_WORKOUT, language),
         author=AUTHOR,
         plan_id=plan_id,
         slot=_free_slot(engine, t.day),
@@ -451,10 +473,11 @@ def _unfill(
 class _Run:
     """One reconcile: what is there, what it did."""
 
-    def __init__(self, engine: Engine, today: date) -> None:
+    def __init__(self, engine: Engine, today: date, language: str = "nl") -> None:
         from vibesynergy.query import plan_model
 
         self.engine = engine
+        self.language = language
         self.today = today
         self.plan_id = plan_model.leading_plan(engine)
         self.done: Counter[str] = Counter()
@@ -494,7 +517,7 @@ class _Run:
             out = race_events.add(
                 self.engine,
                 {**values, "kind": kind, "sport": SPORT},
-                reason=REASON_ADD,
+                reason=reason(REASON_ADD, self.language),
                 author=AUTHOR,
                 expect="event",
                 origin=ORIGIN,
@@ -573,7 +596,7 @@ def _one_off(run: _Run, t: Training, by_key: dict[str, dict[str, Any]]) -> str |
             return row["id"]  # he deleted it: it stays deleted
     if t.cancelled:
         if row is not None:
-            run.remove(row, link_of(row) or {}, REASON_CANCEL)
+            run.remove(row, link_of(row) or {}, reason(REASON_CANCEL, run.language))
         return row["id"] if row is not None else None
     new = _one_off_values(t)
     if row is None:
@@ -596,7 +619,7 @@ def _one_off(run: _Run, t: Training, by_key: dict[str, dict[str, Any]]) -> str |
                 "seen": new,
                 "dates": {},
             }
-            run.change(own["id"], blanks, REASON_LINK)
+            run.change(own["id"], blanks, reason(REASON_LINK, run.language))
             _set_link(run.engine, own["id"], info)
             run.done["linked"] += 1
             run.refresh()
@@ -613,14 +636,16 @@ def _one_off(run: _Run, t: Training, by_key: dict[str, dict[str, Any]]) -> str |
         moved = patch.get("date")
         if moved and info.get("dates"):
             for iso in list(info["dates"]):
-                _unfill(run.engine, info, date.fromisoformat(iso), REASON_CHANGE)
-        run.change(row["id"], patch, REASON_CHANGE)
+                _unfill(
+                    run.engine, info, date.fromisoformat(iso), reason(REASON_CHANGE, run.language)
+                )
+        run.change(row["id"], patch, reason(REASON_CHANGE, run.language))
         info.update(key=t.key, seen=new)
         _set_link(run.engine, row["id"], info)
         run.refresh()
         row = run.row(row["id"])
     info = link_of(row) or {}
-    if row["date"] == t.day and _fill(run.engine, info, t, run.plan_id):
+    if row["date"] == t.day and _fill(run.engine, info, t, run.plan_id, run.language):
         _set_link(run.engine, row["id"], info)
         run.done["workouts"] += 1
         run.refresh()
@@ -706,7 +731,7 @@ def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> se
             for k in ("start_time", "duration_min", "session")
             if own.get(k) in (None, "") and new[k] is not None
         }
-        run.change(own["id"], blanks, REASON_LINK)
+        run.change(own["id"], blanks, reason(REASON_LINK, run.language))
         info = {"series": key, "club": first.club_key, "role": first.role, "seen": new}
         _set_link(run.engine, own["id"], info)
         run.done["linked"] += 1
@@ -728,7 +753,7 @@ def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> se
         patch = _patch(_plain(found, SERIES_FIELDS), info.get("seen") or {}, new, SERIES_FIELDS)
         if "until" in patch:
             patch["repeat"] = {**(found.get("repeat") or {}), "until": patch.pop("until")}
-        run.change(found["id"], patch, REASON_CHANGE)
+        run.change(found["id"], patch, reason(REASON_CHANGE, run.language))
         info["seen"] = new
         _set_link(run.engine, found["id"], info)
         run.refresh()
@@ -750,13 +775,17 @@ def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> se
     mine = {d for d in rule.get("exdates") or [] if d not in before}
     exdates = sorted(mine | set(synced) | {d for d in before if d < from_day.isoformat()})
     if exdates != sorted(rule.get("exdates") or []):
-        run.change(found["id"], {"repeat": {**rule, "exdates": exdates}}, REASON_CHANGE)
+        run.change(
+            found["id"],
+            {"repeat": {**rule, "exdates": exdates}},
+            reason(REASON_CHANGE, run.language),
+        )
     info["exdates"] = synced
     for t in series_dates:
         if t.cancelled or t.day.isoformat() in mine:
-            if _unfill(run.engine, info, t.day, REASON_CANCEL, skip=False):
+            if _unfill(run.engine, info, t.day, reason(REASON_CANCEL, run.language), skip=False):
                 run.done["workouts"] += 1
-        elif _fill(run.engine, info, t, run.plan_id):
+        elif _fill(run.engine, info, t, run.plan_id, run.language):
             run.done["workouts"] += 1
     _set_link(run.engine, found["id"], info)
     run.refresh()
@@ -802,7 +831,10 @@ def reconcile(engine: Engine, today: date, settings: Any = None) -> dict[str, in
     chosen = runsynergy.roles(engine)
     if chosen is None:
         return {}
-    run = _Run(engine, today)
+    from vibesynergy.query import kb_language
+
+    language = kb_language.resolve_language(settings) if settings is not None else "nl"
+    run = _Run(engine, today, language)
     trainings = wanted(engine, chosen, today)
     groups: dict[str, list[Training]] = {}
     for t in trainings:
@@ -846,17 +878,23 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                 continue  # RunSynergy gave too little ahead to tell
             for iso in list(info.get("dates") or {}):
                 if iso >= run.today.isoformat():
-                    _unfill(run.engine, info, date.fromisoformat(iso), REASON_GONE, skip=False)
+                    _unfill(
+                        run.engine,
+                        info,
+                        date.fromisoformat(iso),
+                        reason(REASON_GONE, run.language),
+                        skip=False,
+                    )
             _set_link(run.engine, row["id"], info)
             run.refresh()
             if row["date"] >= run.today:
-                run.remove(run.row(row["id"]), info, REASON_GONE)
+                run.remove(run.row(row["id"]), info, reason(REASON_GONE, run.language))
             else:
                 rule = {**row["repeat"], "until": (run.today - timedelta(days=1)).isoformat()}
-                run.change(row["id"], {"repeat": rule}, REASON_GONE)
+                run.change(row["id"], {"repeat": rule}, reason(REASON_GONE, run.language))
             continue
         if row["date"] < run.today:
             continue
         if ticked and (horizon is None or row["date"] > horizon):
             continue  # beyond what RunSynergy gives: unknown, not gone
-        run.remove(row, info, REASON_GONE)
+        run.remove(row, info, reason(REASON_GONE, run.language))
