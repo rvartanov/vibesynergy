@@ -3172,6 +3172,8 @@ def _segments(
                 "line_hours": total,
                 "race": (priority, name, day) if i == n - 1 else None,
             }
+            if i == 0 and first is not None and first.get("after_race"):
+                week["after_race"] = first["after_race"]  # a long race just before (#793)
             if plan is not None:
                 pid, week_kind = own[i]
                 share = (plan.week_kinds.get(week_kind or "") or {}).get("hours_share")
@@ -6195,6 +6197,41 @@ def _restamped(
     return out
 
 
+def _retimed(
+    protected: list[dict[str, Any]], done: set[str], first: date, only: frozenset[str] | None
+) -> list[dict[str, Any]]:
+    """The kept planned swims from ``first`` on whose stored minutes are not what their steps
+    take at the athlete's CSS now, written again with their own content (#793)."""
+    from vibesynergy.query import plan_model, workout_rerender
+
+    if only is not None:
+        return []
+    out: list[dict[str, Any]] = []
+    for row in protected:
+        if (
+            row["status"] != "planned"
+            or row["date"] < first
+            or row["id"] in done
+            or workout_rerender.retimed(row) is None
+        ):
+            continue
+        workout = row.get("workout") or {}
+        out.append(
+            {
+                "id": row["id"],
+                "date": row["date"],
+                "name": row["name"],
+                "sport": row["sport"],
+                "description": plan_model.session_text(row),
+                "slot": row.get("slot"),
+                "template": workout.get("template"),
+                "layer": workout.get("layer"),
+                "origin": workout.get("origin"),
+            }
+        )
+    return out
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -6298,6 +6335,8 @@ def merge(
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
     out["sessions"].extend(_restamped(engine, protected, wanted, first, only))
+    # A kept swim keeps its content; its planned minutes follow the athlete's CSS (#793).
+    out["sessions"].extend(_retimed(protected, {s["id"] for s in out["sessions"]}, first, only))
     ids: set[str] = set()
     sims = _simulation_days(protected)
     rule = season.get("race_sim")

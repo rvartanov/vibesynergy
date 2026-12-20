@@ -1657,7 +1657,8 @@ change to the knowledge-base article `workout-method`.
   method; a name the AI coach gave stays.
 - `dry_run` true returns `changes` (per session `session_id`, `date`, `name`, `before`
   `{name, text}`, `description`, `template`, `built_with`: the method version it was built
-  with), `unchanged`, `not_from_a_template` and the method `version`. `dry_run` false writes
+  with), and for a swim whose minutes differ from its steps at the athlete's CSS pace `retimed`
+  (`minutes_before`, `minutes_after`; the content stays), `unchanged`, `not_from_a_template` and the method `version`. `dry_run` false writes
   each change as a `vibesynergy_plan_session_set` with its `session_id`: the athlete's own
   agent writes, the primary AI coach needs `approval_id`, otherwise each change is a plan
   proposal the athlete approves. The mirror takes the changes to intervals.icu, Zwift and
