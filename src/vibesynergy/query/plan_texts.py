@@ -419,6 +419,15 @@ def _grow(flag: dict[str, Any]) -> str | None:
     )
 
 
+def _race_sim_test(flag: dict[str, Any]) -> str | None:
+    if "days" not in flag or "after" not in flag:
+        return None
+    return (
+        f"A test within {flag['after']} days after a race simulation is left out "
+        f"(knowledge base): {_weeks(flag['days'])}."
+    )
+
+
 def _race_sim(flag: dict[str, Any]) -> str | None:
     if "share" not in flag:
         return None
@@ -537,6 +546,7 @@ _EXTRA = {
     "long_start": _long_start,
     "grow": _grow,
     "race_sim": _race_sim,
+    "race_sim_test": _race_sim_test,
     "block_plan": _block_plan,
     "hours_cap": _hours_cap,
     "recent": _recent,

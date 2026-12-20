@@ -159,9 +159,10 @@ INVARIANTS: dict[str, Invariant] = dict(
              "least as long (the race is the long session)."),
         _inv("race.recovery", ERROR, "week",
              "No test and no key or hard session in the KB's recovery days after a B or C race."),
-        _inv("rhythm.after_b_race", ERROR, "week",
-             "The week after a B race that takes longer than the KB's recovery_week_over_minutes "
-             "is a recovery week, and its long session is capped (recovery_week_long_share)."),
+        _inv("rhythm.after_race", ERROR, "week",
+             "The week after a B or C race that takes longer than the KB's "
+             "recovery_week_over_minutes is a recovery week, and its long session is capped "
+             "(recovery_week_long_share)."),
         _inv("week.b_race_shape", ERROR, "week",
              "A B race's week has at most the KB's sharpen_per_sport sharpening sessions per "
              "sport and no hard strength in the heavy_strength_days before the race."),
@@ -981,10 +982,23 @@ def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
                     w["start"],
                     f"{len(mine)} strength sessions in {w['phase']}, the method gives "
                     f"{len(templates)}",
-                    named=_named(season, "hours", "strength", week=w["start"]),
+                    named=_named(season, "hours", "strength", week=w["start"])
+                    or _strength_named(season, w["start"]),
                 )
             )
     return out
+
+
+def _strength_named(season: dict[str, Any], week: str) -> bool:
+    """Whether the plan says it left strength out of that week for the recovery days after a
+    race (#783)."""
+    return any(
+        n.get("kind") == "incomplete"
+        and n.get("why") == "recovery"
+        and n.get("role") == "strength"
+        and week in (n.get("weeks") or [])
+        for n in season.get("notes") or []
+    )
 
 
 def _strength_stop(ctx, case, season, plan, kb) -> list[Failure]:
@@ -1389,6 +1403,20 @@ def _hard_sessions(plan: Any, w: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _pinned_hard(w: dict[str, Any]) -> dict[date, str]:
+    """The days of a week that a test (a hard one) or the athlete's own hard moment (a group
+    session with intensity) makes hard, and which of the two it is (#784)."""
+    out: dict[date, str] = {}
+    for s in w["sessions"]:
+        if s.get("load") != "hard" or s["sport"] in LIGHT:
+            continue
+        if s.get("role") == "test":
+            out.setdefault(_day(s), "test")
+        elif s.get("fixed"):
+            out.setdefault(_day(s), "moment")
+    return out
+
+
 def _hard(ctx, case, season, plan, kb) -> list[Failure]:
     from vibesynergy.query import plan_builder
 
@@ -1406,36 +1434,41 @@ def _hard(ctx, case, season, plan, kb) -> list[Failure]:
                 _fail("hard.per_week", case, w["start"], f"{len(days)} hard days, method {limit}")
             )
         gap = 0 if w.get("week_kind") and limit > 2 else plan.min_gap_days
-        for a, b in pairwise(days):
-            if (b - a).days < gap:
+        # A hard test and the athlete's own hard moment are hard days too (#784): the
+        # method's gap holds between them and the builder's own hard days.
+        pinned = _pinned_hard(w)
+        marked = sorted(
+            [(d, "own") for d in days if d not in pinned] + [(d, k) for d, k in pinned.items()]
+        )
+        for (a, ka), (b, kb_) in pairwise(marked):
+            if (b - a).days < gap and "own" in (ka, kb_):
                 out.append(
                     _fail("hard.spacing", case, w["start"], f"{a} and {b}: under {gap} days")
                 )
                 break
-        if rules.get("race_counts"):
-            # A hard test and a race are hard days; an easy test (a MAF test) is not. A
-            # recovery week may hold the method's ``recovery_tests`` (#290 F9).
-            extra = {
-                _day(s)
-                for s in w["sessions"]
-                if s.get("role") == "test" and s.get("load") == "hard"
-            }
-            races = {date.fromisoformat(r["date"]) for r in w["races"]}
-            total = len(set(days) | extra | races)
-            room = plan_builder.test_room(plan, w, 0)[0]
-            if room is not None and days and room > limit:
-                room = limit  # the extra room is for tests only
-            # A race is the athlete's: it may fill the week, but nothing else on top.
-            most = max(room if room is not None else limit, len(races))
-            if total > most:
-                out.append(
-                    _fail(
-                        "hard.race_counts",
-                        case,
-                        w["start"],
-                        f"{total} hard days with tests and races, method {limit}",
-                    )
+        counts = bool(rules.get("race_counts"))
+        # A hard test is a hard day, and with ``race_counts`` so is a race; an easy test (a
+        # MAF test) is not. A recovery week may hold the method's ``recovery_tests`` (#290 F9).
+        extra = {
+            _day(s) for s in w["sessions"] if s.get("role") == "test" and s.get("load") == "hard"
+        }
+        races = {date.fromisoformat(r["date"]) for r in w["races"]} if counts else set()
+        total = len(set(days) | extra | races)
+        room = plan_builder.test_room(plan, w, 0)[0]
+        if room is not None and days and room > limit:
+            room = limit  # the extra room is for tests only
+        # A race is the athlete's: it may fill the week, but nothing else on top.
+        most = max(room if room is not None else limit, len(races))
+        if total > most:
+            what = "tests and races" if counts else "tests"
+            out.append(
+                _fail(
+                    "hard.race_counts",
+                    case,
+                    w["start"],
+                    f"{total} hard days with {what}, method {limit}",
                 )
+            )
     return out
 
 
@@ -1853,15 +1886,27 @@ def _race_recovery(ctx, case, season, plan, kb) -> list[Failure]:
         ):
             seen = f"{s['name']} ({role}) after a race"
             out.append(_fail("race.recovery", case, s["date"], seen))
+    # No strength in those days when the KB says so (#783).
+    gym: set[date] = set()
+    for r in _case_races(case):
+        if plan_builder.recovery_strength_off(kb, r.get("priority")):
+            n = plan_builder.recovery_days(r, kb, set()) or 0
+            gym |= {r["date"] + timedelta(days=k) for k in range(1, n + 1)}
+    for _w, s in _sessions(season):
+        if s["sport"] == "strength" and not s.get("fixed") and _day(s) in gym:
+            out.append(
+                _fail("race.recovery", case, s["date"], f"{s['name']} (strength) after a race")
+            )
     return out
 
 
-def _b_races(season: dict[str, Any], case: Any):
-    """(race, its week, the week after) for each B race of the case that has a week in
-    the season and is not the one that closes it (that week is the race week itself)."""
+def _b_races(season: dict[str, Any], case: Any, priorities: tuple[str, ...] = ("B",)):
+    """(race, its week, the week after) for each race of those priorities in the case that
+    has a week in the season and is not the one that closes it (that week is the race week
+    itself)."""
     weeks = {w["start"]: w for w in season["weeks"]}
     for r in _case_races(case):
-        if r.get("priority") != "B":
+        if r.get("priority") not in priorities:
             continue
         monday = r["date"] - timedelta(days=r["date"].weekday())
         week = weeks.get(monday.isoformat())
@@ -1870,31 +1915,30 @@ def _b_races(season: dict[str, Any], case: Any):
         yield r, week, weeks.get((monday + timedelta(days=7)).isoformat())
 
 
-def _after_b_race(ctx, case, season, plan, kb) -> list[Failure]:
-    """After a B race that takes longer than ``[races.B] recovery_week_over_minutes`` the next
-    week is a recovery week in the rhythm (a taper or race week is one already), and its long
-    session of a sport is at most ``recovery_week_long_share`` of the longest long session of
-    that sport before it (#730)."""
+def _after_race(ctx, case, season, plan, kb) -> list[Failure]:
+    """After a B or C race that takes longer than ``[races.<P>] recovery_week_over_minutes``
+    the next week is a recovery week in the rhythm (a taper or race week is one already), and
+    its long session of a sport is at most ``recovery_week_long_share`` of the longest long
+    session of that sport before it (#730, #783)."""
     from vibesynergy.query import plan_builder, season_method
 
-    over = season_method.number(kb, "races", "B", "recovery_week_over_minutes")
-    share = season_method.number(kb, "races", "B", "recovery_week_long_share")
-    if over is None:
-        return []
     out = []
-    for r, _week, after in _b_races(season, case):
+    for r, _week, after in _b_races(season, case, ("B", "C")):
+        priority = r["priority"]
+        over = season_method.number(kb, "races", priority, "recovery_week_over_minutes")
+        share = season_method.number(kb, "races", priority, "recovery_week_long_share")
         minutes = plan_builder.race_minutes(r, kb)
-        if minutes is None or minutes <= over or after is None:
+        if over is None or minutes is None or minutes <= over or after is None:
             continue
         if after["kind"] in ("taper", "race"):
             continue
         if after["kind"] != "recovery":
             out.append(
                 _fail(
-                    "rhythm.after_b_race",
+                    "rhythm.after_race",
                     case,
                     after["start"],
-                    f"a {after['kind']} week after a {minutes:.0f}-min B race",
+                    f"a {after['kind']} week after a {minutes:.0f}-min {priority} race",
                 )
             )
             continue
@@ -1917,10 +1961,11 @@ def _after_b_race(ctx, case, season, plan, kb) -> list[Failure]:
             ):
                 out.append(
                     _fail(
-                        "rhythm.after_b_race",
+                        "rhythm.after_race",
                         case,
                         s["date"],
-                        f"{s['name']} is {s['minutes']} min after a B race, at most {cap:.0f}",
+                        f"{s['name']} is {s['minutes']} min after a {priority} race, "
+                        f"at most {cap:.0f}",
                     )
                 )
     return out
@@ -2005,6 +2050,11 @@ def _one_hard(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     for w in season["weeks"]:
         per_day = Counter(s["date"] for s in _hard_day_sessions(w))
+        # The athlete's own hard moment makes its day a hard one: a session of the plan on it
+        # is a second hard one (#784).
+        for day, kind in _pinned_hard(w).items():
+            if kind == "moment" and day.isoformat() in per_day:
+                per_day[day.isoformat()] += 1
         for day, n in sorted(per_day.items()):
             if n > 1:
                 out.append(_fail("day.one_hard", case, day, f"{n} hard sessions"))
@@ -2518,7 +2568,7 @@ SEASON_CHECKS = (
     _race_own_load,
     _race_long_session,
     _race_recovery,
-    _after_b_race,
+    _after_race,
     _b_race_shape,
     _endurance_once,
     _one_hard,
