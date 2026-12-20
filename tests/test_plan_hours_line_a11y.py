@@ -238,12 +238,13 @@ def test_a_week_that_agrees_shows_no_line(runtime):
 def test_a_revision_row_shows_the_same_line_without_the_choices(runtime):
     from datetime import timedelta
 
-    from playwright.sync_api import sync_playwright
     from test_replan_task import _next_monday, _season, _today
 
     from vibesynergy.query import plan_revision
 
     chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
     _season(runtime)
     today = _today(runtime)
     monday = _next_monday(today) + timedelta(weeks=3)

@@ -37,7 +37,7 @@ function detailsHtml(detail) {
     [t("Counted"), minutes(detail.counted_min)],
     [t("Not counted"), minutes(detail.non_counting_min)],
   ];
-  return `<details class="wv-hours-details"><summary class="sub">${esc(t("Details"))}</summary>
+  return `<details class="wv-hours-details" name="wv-hours-details"><summary class="sub">${esc(t("Details"))}</summary>
     <dl class="wv-hours-list">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>
     <p class="sub">${esc(reasonText(detail))}</p></details>`;
 }
