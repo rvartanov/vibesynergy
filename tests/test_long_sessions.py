@@ -286,11 +286,11 @@ def test_a_full_distance_triathlon_gets_a_long_swim_near_the_race_distance(kb) -
     assert peak
     for w in peak:
         (long,) = _role(w, "swim", "long")
-        assert long["template"] == "swim_long"
+        # Before an open-water race the long swim is one continuous swim (#782).
+        assert long["template"] == "swim_continuous"
         assert 0.85 * 3800 <= _metres(long) <= 1.15 * 3800, (w["start"], _metres(long))
         # The session says what to swim: every step is written out.
-        assert f"{long['params']['reps']}x" in long["description"]
-        assert "400mtr" in long["description"]
+        assert f"{long['params']['hundreds'] / 10:g}km" in long["description"]
     assert _metres(_role(peak[-1], "swim", "long")[0]) >= 0.9 * 3800
     # Three swims a week in build and peak, two in the base.
     for w in _load(season, "build", "peak"):
