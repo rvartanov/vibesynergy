@@ -705,8 +705,7 @@ def run(
     }
     try:
         record["rev"] = target
-        record["previous"] = {k: v for k, v in release_evidence().items() if k != "packages"}
-        record["previous"]["kept"] = keep_previous(settings, info)
+        record["previous"] = _previous_evidence(settings, info)
         # ``uv tool upgrade`` would put back the revision pinned in the uv receipt, so the
         # wanted revision is installed explicitly.
         note(f"Installing {target[:12]}")
@@ -830,13 +829,16 @@ def _reinstall(
     kept = _kept_set(settings, commit) if settings is not None else None
     out = None
     if kept is not None:
-        with tempfile.TemporaryDirectory() as folder:
-            copy = Path(folder) / "constraints.txt"
-            copy.write_bytes(kept.read_bytes())
-            out = _run(
-                [uv, "tool", "install", "--force", "-c", str(copy), f"git+{url}@{commit}"],
-                timeout=900,
-            )
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                copy = Path(folder) / "constraints.txt"
+                copy.write_bytes(kept.read_bytes())
+                out = _run(
+                    [uv, "tool", "install", "--force", "-c", str(copy), f"git+{url}@{commit}"],
+                    timeout=900,
+                )
+        except OSError:
+            out = None  # an unreadable kept set never stands in the way of the rollback
         if out is None or out.returncode != 0:
             note("The kept dependency set did not install; the previous commit is resolved fresh.")
             out = None
@@ -888,9 +890,12 @@ def package_set() -> tuple[str, ...]:
     while the process runs."""
     found: set[str] = set()
     for dist in metadata.distributions():
-        name = dist.metadata["Name"]
-        if name and name.lower().replace("_", "-") != "vibesynergy":
-            found.add(f"{name.lower().replace('_', '-')}=={dist.version}")
+        try:
+            name, version = dist.metadata["Name"], dist.version
+        except (AttributeError, KeyError, TypeError, OSError):
+            continue  # a damaged entry: left out, never a reason to fail
+        if name and version and name.lower().replace("_", "-") != "vibesynergy":
+            found.add(f"{name.lower().replace('_', '-')}=={version}")
     return tuple(sorted(found))
 
 
@@ -915,6 +920,20 @@ def release_evidence() -> dict[str, Any]:
     }
 
 
+def _previous_evidence(settings: Any, info: dict[str, Any]) -> dict[str, Any]:
+    """What runs before the update, for the record, and whether its dependency set was kept.
+    Evidence is never a reason to fail an update, so nothing raised here gets out."""
+    try:
+        previous = {k: v for k, v in release_evidence().items() if k != "packages"}
+    except Exception:
+        previous = {}
+    try:
+        previous["kept"] = keep_previous(settings, info)
+    except Exception:
+        previous["kept"] = False
+    return previous
+
+
 PREVIOUS = "previous-package"  # folder in the data dir: the set the last install ran with
 
 
@@ -931,7 +950,7 @@ def keep_previous(settings: Any, info: dict[str, Any]) -> bool:
             **release_evidence(),
             "commit": info["commit"],  # the install being replaced, as the uv receipt names it
             "at": utc_now().isoformat(),
-            "url": info.get("url"),
+            "url": _URL_USERINFO.sub("", str(info.get("url") or "")) or None,
         }
         for name, content in (
             ("constraints.txt", "\n".join(package_set()) + "\n"),

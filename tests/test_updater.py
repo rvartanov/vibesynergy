@@ -929,3 +929,38 @@ def test_a_failing_kept_set_falls_back_to_the_plain_commit(runtime, monkeypatch,
 def test_without_a_known_commit_nothing_is_kept(runtime, monkeypatch, tmp_path) -> None:
     assert not updater.keep_previous(runtime.settings, {"commit": None})
     assert not (runtime.settings.data_dir / updater.PREVIOUS).exists()
+
+
+def test_an_unreadable_kept_set_does_not_stop_the_rollback(runtime, monkeypatch, tmp_path) -> None:
+    _tool(monkeypatch, tmp_path)
+    info = {"kind": "tool", "url": "https://github.com/o/r", "commit": OLD}
+    assert updater.keep_previous(runtime.settings, info)
+    kept = runtime.settings.data_dir / updater.PREVIOUS / "constraints.txt"
+    kept.unlink()
+    kept.mkdir()  # reading it now fails
+    monkeypatch.setattr(updater, "_kept_set", lambda settings, commit: kept)
+    calls = []
+
+    def run(args, timeout=30):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    assert updater._reinstall("/bin/uv", info, lambda t: None, runtime.settings)
+    assert calls == [["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{OLD}"]]
+
+
+def test_failing_evidence_never_fails_the_update(runtime, monkeypatch) -> None:
+    def broken():
+        raise ValueError("no metadata")
+
+    monkeypatch.setattr(updater, "release_evidence", broken)
+    assert updater._previous_evidence(runtime.settings, {"commit": OLD}) == {"kept": False}
+
+
+def test_the_kept_record_holds_no_credentials_from_the_url(runtime, monkeypatch, tmp_path) -> None:
+    _tool(monkeypatch, tmp_path)
+    info = {"kind": "tool", "url": "https://user:secret@example.test/o/r", "commit": OLD}
+    assert updater.keep_previous(runtime.settings, info)
+    kept = json.loads((runtime.settings.data_dir / updater.PREVIOUS / "release.json").read_text())
+    assert kept["url"] == "https://example.test/o/r"
