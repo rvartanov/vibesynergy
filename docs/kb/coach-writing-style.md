@@ -26,6 +26,16 @@ Kopnamen in de taal van de atleet (Nederlands: Totalen, Per dag, Let op, Daarna;
 Totals, Per day, Watch out, Next). De dagen onder `### ` zijn Ma, Di, Wo, Do, Vr, Za, Zo (Engels:
 Mon, Tue, Wed, Thu, Fri, Sat, Sun).
 
+## Klopt met het plan
+
+Een weeknotitie beschrijft de week zoals de geplande sessies hem nu hebben: de dagen, de
+namen, de duren en de uren. Staat een sessie niet in de week, dan staat ze ook niet in de
+notitie, ook niet als opener of extra training. Dat geldt het strengst in een wedstrijdweek:
+noem alleen geplande sessies, met hun geplande duur, en geen limiet die afwijkt van wat er
+gepland staat (een groepstraining van 60 min is geen "maximaal 30 min zelf lopen"). Een
+herstelweek beschrijft herstel, geen opbouwwerk. Verandert een sessie, dan schrijf je de
+notitie van die week opnieuw, ook na een wijziging met de hand.
+
 ## De opmaak
 
 Alleen deze kleine set; alles wat daarbuiten valt (tabellen, links, afbeeldingen, HTML) schrijf

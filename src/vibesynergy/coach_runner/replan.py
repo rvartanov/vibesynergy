@@ -818,6 +818,54 @@ def queue_stale_notes(
     return queue_now(rt, revision=revision, now=now)
 
 
+class NoteWatch:
+    """Weeks whose note a plan change left behind (#788); ``queued`` says what was done."""
+
+    def __init__(self, rt, before: dict[str, tuple[Any, ...]]) -> None:
+        self.rt = rt
+        self.before = before
+        self.weeks: list[str] = []
+        self.queued: dict[str, Any] | None = None
+
+    def finish(self, revision: int | None = None) -> list[str]:
+        """Compare the plan with how it was and queue the AI coach's rewrite of every note
+        that no longer fits its week. Never fails the change itself."""
+        from vibesynergy.query import plan_revision
+
+        try:
+            after = plan_revision.note_state(self.rt.engine)
+            self.weeks = plan_revision.stale_between(self.before, after)
+            if self.weeks:
+                self.queued = queue_stale_notes(self.rt, revision=revision, weeks=self.weeks)
+        except Exception:
+            log.warning("queueing the week-note rewrite failed", exc_info=True)
+        return self.weeks
+
+    def merge_into(self, out: dict[str, Any]) -> dict[str, Any]:
+        """Add what was found to a tool's result (``stale_notes``, ``queued``)."""
+        if self.weeks:
+            known = {str(w) for w in out.get("stale_notes") or []}
+            out["stale_notes"] = sorted(known | set(self.weeks))
+            if self.queued is not None and "queued" not in out:
+                out["queued"] = self.queued
+        return out
+
+
+def watch_notes(rt) -> NoteWatch | None:
+    """Start watching the week notes before a plan change: any change that alters a week's
+    hours or sessions and not its note (a hand edit, a fine-tuning step, a revert, a concept)
+    makes the AI coach rewrite that note (#788). None without a runtime."""
+    from vibesynergy.query import plan_revision
+
+    if rt is None or getattr(rt, "engine", None) is None:
+        return None
+    try:
+        return NoteWatch(rt, plan_revision.note_state(rt.engine))
+    except Exception:
+        log.warning("reading the week notes failed", exc_info=True)
+        return None
+
+
 def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -> None:
     """Write down that a replan was queued (audit)."""
     _audit(
@@ -1368,7 +1416,9 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "week_note_stale): die notitie beschrijft een andere week. Schrijf elke van die "
             "notities opnieuw met vibesynergy_revision_tune (weeks: monday en note), in de "
             "opzet van coach-writing-style, met de uren en de race-prioriteit zoals de week "
-            "ze nu heeft. Gebruik alleen wat in het plan staat. De plancontrole "
+            "ze nu heeft. Gebruik alleen wat in het plan staat: in een wedstrijdweek alleen "
+            "geplande sessies met hun geplande duur, geen extra sessie en geen andere limiet; "
+            "een herstelweek beschrijft herstel. De plancontrole "
             "week.note_matches laat zien welke notities nog niet kloppen."
         )
     rerender = prepared.get("rerender") or {}
@@ -1702,6 +1752,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
                 author=str(item.get("author") or "mcp"),
                 reason=str(item.get("reason") or ""),
                 data_dir=rt.settings.data_dir,
+                rt=rt,
             )
             out["tools"].append({"name": item.get("name"), "done": True})
         except (LookupError, ValueError) as exc:  # the plan moved on: named, not retried

@@ -1312,6 +1312,22 @@ def register(kit: ToolKit) -> None:
                         + [i["monday"] for i in target_items],
                     ),
                 }
+                # A week this call changed whose note stays as it was (#788): said here, so
+                # the same run rewrites it.
+                stale = sorted(
+                    {
+                        str(w)
+                        for flag in found.get("flags") or []
+                        if flag.get("kind") == "week_note_stale"
+                        for w in flag.get("weeks") or []
+                    }
+                )
+                if stale:
+                    out["stale_notes"] = stale
+                    out["note"] = (
+                        "The weeks' notes no longer fit their sessions or hours (stale_notes): "
+                        "rewrite each from the planned sessions with weeks (monday and note)."
+                    )
                 # No mirror here: the run queues one mirror of the whole revision when it
                 # ends (``replan.after_run``, #229 phase 4).
             answered = []

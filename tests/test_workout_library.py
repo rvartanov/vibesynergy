@@ -165,3 +165,9 @@ def test_render_refuses_a_step_without_a_length() -> None:
     method = workout_method.from_body(body, version=1)
     with pytest.raises(ValueError, match="length"):
         wl.render("run_long", "nl", method, minutes=60)
+
+
+def test_a_brick_name_shows_whole_minutes() -> None:
+    """#788: a brick sized to a fractional length is named in whole minutes."""
+    assert wl.render("run_brick", "nl", minutes=22.5)["name"] == "Brickloop Z2 23'"
+    assert wl.render("run_brick", "en", minutes=22.4)["name"].endswith("22'")
