@@ -750,7 +750,8 @@ KNOWN_FAILURES: list[Known] = [
         "prefs.honoured",
         1,
         "e7f7e3986d",
-        "F12 day/time preference not kept (#730: the recovery week after a long B race keeps the method's test, which takes the preferred long-run day; named)",
+        "F12 day/time preference not kept (#730: the recovery week after a long B race keeps "
+        "the method's test, which takes the preferred long-run day; named)",
     ),
     Known(
         "pfitzinger", "season.phase_weeks", 12, "d706f317a2", "F7 phase weeks outside the method"
