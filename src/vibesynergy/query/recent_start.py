@@ -291,7 +291,7 @@ def start_point(
             "gekozen uren."
         )
         info = {"on": True, "used": False, "reason": "no_history", "weeks": n, "text": text}
-        return None, info, [{"kind": "recent", "text": text}]
+        return None, info, [{"kind": "recent", "reason": "no_history", "text": text}]
     per_sport = {
         s: round(sum(done.get(m, {}).get(s, 0.0) for m in averaged) / len(averaged), 2)
         for s in COUNTED
@@ -452,6 +452,22 @@ def _week_text(item: dict[str, Any]) -> str:
         return f"week {item['week']}"
     day = date.fromisoformat(item["monday"])
     return f"de week van {format_user_date(day)}"
+
+
+# What ``line`` is written from; the revision stores it with the line (#273).
+LINE_KEYS = (
+    "weeks",
+    "average",
+    "sports",
+    "first",
+    "next_recovery",
+    "race_recovery_weeks",
+    "injuries",
+    "held",
+    "missed",
+    "missed_counted",
+    "longest",
+)
 
 
 def line(info: dict[str, Any]) -> str:

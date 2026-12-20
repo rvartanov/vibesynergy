@@ -291,3 +291,173 @@ def test_the_entry_text_and_unused_preferences_follow_the_language():
         "mobility: how often and when; this change removes them."
     )
     assert set(plan_preferences.UNUSED_LABEL) == set(plan_preferences.UNUSED_LABEL_EN)
+
+
+# --- preferences, long sessions, blocks, hours and the starting point (#273, third slice) ---
+
+
+def _third_flags() -> list[dict[str, Any]]:
+    from vibesynergy.query import race_blocks, recent_start
+
+    prefs = {"long_run_days": [5, 6], "swim_days": [1]}
+    tally = plan_preferences.Tally()
+    tally.week(
+        "2026-03-02",
+        [
+            {"date": "2026-03-07", "pref": {"key": "long_run_days", "days": [5, 6]}},
+            {"date": "2026-03-04", "pref": {"key": "swim_days", "days": [1]}, "pref_why": "rest"},
+        ],
+        prefs,
+    )
+    flags = tally.notes(prefs)
+    flags += plan_preferences.conflict_notes(prefs, ("run", "swim"), [1, 5])
+    flags += [
+        {
+            "kind": "long_start",
+            "sport": "run",
+            "weeks": ["2026-03-02"],
+            "now": 95.2,
+            "planned": 80,
+            "limit": 85.0,
+            "hours": True,
+            "text": "Nederlands.",
+        },
+        {
+            "kind": "grow",
+            "sport": "ride",
+            "weeks": ["2026-03-02", "2026-03-09"],
+            "minutes": 100,
+            "target": 115.0,
+            "why": "step",
+            "text": "Nederlands.",
+        },
+        *plan_builder._simulation_notes(  # pyright: ignore[reportPrivateUsage]
+            [("2026-03-02", "2026-03-06")], {"long_share": 0.8}
+        ),
+    ]
+    race = {"title": "Test Marathon", "priority": "B"}
+    block = {
+        "sport": "run",
+        "from_week": 18,
+        "sessions_before": 2,
+        "sessions_sharpen": 3,
+        "long_to_minutes": 105,
+        "taper_weeks": 1,
+        "borrowed_hours": 1.5,
+    }
+    flags.append(
+        {
+            "kind": "block_plan",
+            "race": race,
+            "block": {k: block.get(k) for k in race_blocks.SUMMARY_KEYS},
+            "text": race_blocks.summary_text({**block, "race": race}),
+        }
+    )
+    info = {
+        "weeks": 4,
+        "average": 8.5,
+        "sports": {"run": 3.0, "ride": 5.5},
+        "first": {"monday": "2026-03-02", "week": 6, "hours": 9.0},
+        "next_recovery": {"monday": "2026-03-23", "week": None},
+        "race_recovery_weeks": 2,
+        "injuries": True,
+        "held": True,
+        "missed": 1,
+        "missed_counted": False,
+        "longest": {"run": 95},
+    }
+    flags.append(
+        {"kind": "recent", "info": {k: info.get(k) for k in recent_start.LINE_KEYS}, "text": "x"}
+    )
+    flags.append({"kind": "recent", "reason": "no_history", "text": "Nederlands."})
+    caps = {"max": 8.0, "covers": "endurance", "weeks": ["2026-03-02"], "over": ["2026-03-02"]}
+    flags.append({"kind": "hours_cap", "why": "minima", **caps, "text": "Nederlands."})
+    flags.append({"kind": "hours_cap", "why": "agreed", **caps, "text": "Nederlands."})
+    return flags
+
+
+def test_third_slice_dutch_is_what_is_stored():
+    flags = _third_flags()
+    for flag in flags:
+        assert plan_texts.text(flag, "nl") == flag["text"]
+        assert plan_texts.text(flag, "auto") == flag["text"]
+    assert flags[0]["text"].startswith("Je voorkeuren in het schema: zwemmen op di: 0 van 1 weken")
+
+
+def test_third_slice_in_english():
+    flags = _third_flags()
+    texts = [plan_texts.text(f, "en") for f in flags]
+    for flag, text in zip(flags, texts, strict=True):
+        assert text and text != flag["text"], flag["kind"]
+        _no_dutch(text)
+    assert texts[0] == (
+        "Your preferences in the plan: swimming on Tue: 0 of 1 weeks; "
+        "long run on Sat or Sun: all 1 weeks."
+    )
+    assert texts[1] == (
+        "Preference not met: swimming on Tue (a rest day); those weeks on Wed. Weeks of 02-03-2026."
+    )
+    assert texts[2] == (
+        "Your day choices contradict each other: running: a day before the long session is a "
+        "rest day (Sat); the rest day comes first; swimming: a swim day is a rest day (Tue); "
+        "the rest day comes first."
+    )
+    assert texts[3] == (
+        "Your long running session was about 95 minutes in recent weeks. The plan starts at 80 "
+        "minutes: the method keeps it to at most 85 minutes in this phase and your hours for "
+        "running do not allow more that week."
+    )
+    assert texts[4] == (
+        "The long cycling session stays below the knowledge base's build in 2 weeks (for "
+        "example 100 where 115 minutes is set): it does not grow faster per week than the "
+        "step in the knowledge base. Weeks of 02-03-2026, 09-03-2026."
+    )
+    assert texts[5] == (
+        "After a race simulation the long session soon after is 80% of its length "
+        "(knowledge base): 06-03-2026."
+    )
+    assert texts[6] == (
+        "Test Marathon (B): running block from week 18, 2→3 sessions, long session up to "
+        "1h45, 1 week taper, borrows up to 1.5 h per week"
+    )
+    assert texts[7] == (
+        "Starting point: Last 4 weeks averaged 8.5 h (running 3 · cycling 5.5); starts week 6 at "
+        "9 h, "
+        "the recovery week in the week of 23-03-2026 follows your rhythm; first 2 recovery "
+        "weeks after your race; with an open injury the first weeks do not build up faster; "
+        "you are tired, so the first week does not build; 1 missed week does not count in the "
+        "average; your longest session now: running 95 min."
+    )
+    assert texts[8] == "No recent training found to build on: the plan starts at your chosen hours."
+    assert texts[9].startswith("Your maximum of 8 hours per week (endurance only) does not fit")
+    assert texts[10].startswith("Your maximum of 8 hours per week (endurance only) was not")
+
+
+def test_third_slice_old_flags_keep_the_stored_text():
+    for kind in (
+        "preferences",
+        "preference",
+        "preference_conflict",
+        "long_start",
+        "grow",
+        "race_sim",
+        "block_plan",
+        "hours_cap",
+        "recent",
+    ):
+        assert plan_texts.text({"kind": kind, "text": "Oud."}, "en") == "Oud."
+
+
+def test_the_fine_tuning_lines_and_the_interrupted_mark_follow_the_language(tmp_path):
+    from vibesynergy.query import plan_revision
+
+    assert plan_revision._coach_label("en") == "AI coach"  # pyright: ignore[reportPrivateUsage]
+    assert plan_revision._coach_label("nl") == "AI-coach"  # pyright: ignore[reportPrivateUsage]
+    flags = [{"kind": "interrupted"}, {"kind": "block_plan", "text": "x", "race": {}}]
+    assert (
+        plan_revision._entry_text("Reden", flags, "en")
+        .split("\n")[1]
+        .startswith(  # pyright: ignore
+            "Interrupted: a newer change came first"
+        )
+    )

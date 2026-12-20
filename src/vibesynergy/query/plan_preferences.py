@@ -654,6 +654,7 @@ class Tally:
                 "text": "Je voorkeuren in het schema: " + "; ".join(parts) + ".",
                 "met": dict(self.met),
                 "total": dict(self.total),
+                "wishes": {k: sorted(prefs.get(k) or []) for k in self.total},
             }
         )
         for (key, why), rows in sorted(self.missed.items(), key=lambda x: _key_order(x[0][0])):
@@ -668,6 +669,8 @@ class Tally:
                     "preference": key,
                     "why": why,
                     "weeks": starts,
+                    "days": sorted(prefs.get(key) or []),
+                    "to": sorted(to),
                     "text": f"Voorkeur niet gehaald: {wish_text(key, prefs)} "
                     f"({WHY.get(why, why)}){where}. Weken van {weeks}.",
                 }

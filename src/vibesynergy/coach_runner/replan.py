@@ -1215,6 +1215,7 @@ def _rerender(
                 today=today,
                 horizon_end=horizon_end,
                 sessions=items,
+                language=_plan_language(rt.settings.data_dir),
             )
             out["revision"] = int(revision)
         else:
@@ -1638,6 +1639,13 @@ def cancelled(rt, run_key: str) -> bool:
     return isinstance(doc, dict) and bool(run_key) and doc.get("run_key") == run_key
 
 
+def _plan_language(data_dir: Any) -> str:
+    """The language of the plan's texts: the athlete's choice, else Dutch (#273)."""
+    from vibesynergy.query import plan_changes
+
+    return plan_changes.plan_language(data_dir)
+
+
 def interrupted(rt, run_id: int, run_key: str, prepared: dict[str, Any]) -> None:
     """The run stopped for a newer change: its revision's entry says so, and the next
     revision (``release``) is told what was left untuned."""
@@ -1646,7 +1654,9 @@ def interrupted(rt, run_id: int, run_key: str, prepared: dict[str, Any]) -> None
     revision = prepared.get("revision")
     if revision:
         try:
-            plan_revision.mark_interrupted(rt.engine, int(revision))
+            plan_revision.mark_interrupted(
+                rt.engine, int(revision), _plan_language(rt.settings.data_dir)
+            )
         except (LookupError, ValueError):
             log.warning("marking revision %s as interrupted failed", revision, exc_info=True)
     with _LOCK:
