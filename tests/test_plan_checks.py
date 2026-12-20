@@ -641,6 +641,8 @@ def test_weeks_carry_their_hours_fields_in_the_draft_the_view_and_the_diff(kb) -
         for w in season["weeks"]:
             counted = sum(s["minutes"] for s in w["sessions"] if plan_week_hours.counts(s))
             assert w["hours_detail"]["counted_min"] == counted
+            if not w["sports"]:  # the hours of a week without targets count what counts (#789)
+                assert abs(w["hours"] * 60 - counted) <= 0.6
         # The view derives the same fields from the stored plan.
         first = date.fromisoformat(season["weeks"][0]["start"])
         last = date.fromisoformat(season["weeks"][-1]["start"])
