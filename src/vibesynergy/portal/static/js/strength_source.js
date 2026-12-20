@@ -28,8 +28,6 @@ const CHIPS = {
   basic: N("No history yet"),
 };
 
-export const SOURCE_IDS = Object.keys(SOURCES);
-
 /** The source in plain words, or "" for a source this version does not know. */
 export function sourceText(source) {
   return SOURCES[source] ? t(SOURCES[source]) : "";

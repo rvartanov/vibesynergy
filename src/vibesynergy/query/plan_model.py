@@ -46,7 +46,6 @@ from vibesynergy.store.schema import (
 )
 
 SUBJECT = 1
-SHADOW = "shadow"  # before #111: the model followed intervals.icu (0053 made these lead)
 LEADING = "leading"  # VibeSynergy leads; intervals.icu is a one-way mirror
 log = logging.getLogger(__name__)
 

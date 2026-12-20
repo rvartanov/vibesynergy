@@ -29,11 +29,6 @@ function label(field, value) {
   return t(names[value - 1] || "");
 }
 
-// The word for an RPE (1-10) or Feel (1-5) value, in the UI language.
-export function effortLabel(field, value) {
-  return label(field, value);
-}
-
 function sourceText(source) {
   return source === "vibesynergy" ? "VibeSynergy" : sourceName(source);
 }
