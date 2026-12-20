@@ -95,6 +95,15 @@ http://127.0.0.1:8447.
   what is missing; the new version stays installed, so restart the service by hand and check
   `/version` (it shows the commit and the database revision). The record is in `deploy.json`
   and `reports/update-*.log`.
+  Every update also leaves release evidence: `deploy.json` names the version, commit and a
+  fingerprint of the installed dependency set (`release`) next to what ran before
+  (`previous`), and `reports/releases.jsonl` keeps one line per update (it is never
+  overwritten). `vibesynergy version --details` (or `--json`) shows the same for the running
+  install, and `/version` carries the dependency fingerprint as `packages_digest`; equal
+  fingerprints mean equal dependency versions. Before an update replaces the install, the
+  exact dependency set that ran is kept in `previous-package/` of the data folder (one
+  generation); a rollback after a failed update installs the previous commit with those
+  versions instead of resolving them again, and falls back to the plain commit if that fails.
 
 ## C. From source (developers)
 

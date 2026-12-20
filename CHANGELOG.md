@@ -195,6 +195,7 @@ The short "What changed" the portal shows after an update is in
 - The rest of the plan builder's warnings follow your language from Settings → System (part of #273): your day and time preferences and where they landed, the long-session start and build lines, the race simulation, race block and hours-limit lines, the starting point of a build on recent training, and the "AI coach" lines and the "interrupted" mark of a revision's entry. Dutch stays as it was.
 - Housekeeping (part of [#688](https://github.com/rvartanov/vibesynergy/issues/688)): unused code and strings removed from the portal and the query layer; no change in behaviour.
 - The alert about a finished or stuck history fill and the test alert (mail and push) follow your language from Settings → System (part of #273); Dutch is unchanged when Dutch is chosen.
+- Release evidence (part of [#677](https://github.com/rvartanov/vibesynergy/issues/677)): every update records the version, commit and a fingerprint of the installed dependency set (`deploy.json`, one line per update in `reports/releases.jsonl`, `vibesynergy version --details`, `/version`), and keeps the dependency set it replaces so a rollback restores the same versions.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

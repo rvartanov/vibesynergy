@@ -17,6 +17,7 @@ How VibeSynergy was installed decides both:
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from importlib import metadata
 from pathlib import Path
@@ -704,6 +705,7 @@ def run(
     }
     try:
         record["rev"] = target
+        record["previous"] = _previous_evidence(settings, info)
         # ``uv tool upgrade`` would put back the revision pinned in the uv receipt, so the
         # wanted revision is installed explicitly.
         note(f"Installing {target[:12]}")
@@ -737,7 +739,7 @@ def run(
                     900,
                 )
             if pin is None or pin.returncode != 0:
-                record["rolled_back"] = _reinstall(uv, info, note)
+                record["rolled_back"] = _reinstall(uv, info, note, settings)
                 raise RuntimeError(
                     f"installing the tested dependency versions failed: "
                     f"{safe_tail(pin.stderr if pin else '', 500)}"
@@ -748,7 +750,7 @@ def run(
         try:
             backup = backup_database(settings.db_path, settings.data_dir / "backups")
         except (OSError, sqlite3.Error) as exc:
-            record["rolled_back"] = _reinstall(uv, info, note)
+            record["rolled_back"] = _reinstall(uv, info, note, settings)
             raise RuntimeError(f"the database could not be backed up: {exc}") from exc
         record["backup"] = str(backup)
         note(f"Database backed up to {backup}")
@@ -765,13 +767,14 @@ def run(
             except RestoreRefused as exc:
                 record["restore_refused"] = exc.tables or [exc.reason]
                 note(str(exc))
-            record["rolled_back"] = _reinstall(uv, info, note)
+            record["rolled_back"] = _reinstall(uv, info, note, settings)
             raise RuntimeError(f"db upgrade failed (the backup is {backup}): {output}")
         record["migrated"] = True
         record["states"]["installed"] = record["states"]["migrated"] = True
         note("Database up to date")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
+        record["release"] = _new_release(str(command))
         if after is not None:
             note(safe_tail(after.stdout, 200) or "new version installed")
         problem = _restart_and_verify(settings, record, restart, note)
@@ -814,13 +817,35 @@ def check_rev(rev: str) -> str:
     return rev
 
 
-def _reinstall(uv: str, info: dict[str, Any], note: Callable[[str], None]) -> bool:
-    """Install the commit that ran before the update again."""
+def _reinstall(
+    uv: str, info: dict[str, Any], note: Callable[[str], None], settings: Any = None
+) -> bool:
+    """Install the commit that ran before the update again, with the dependency versions it
+    ran with when those were kept (``keep_previous``)."""
     commit, url = info.get("commit"), info.get("url")
     if not commit or not url:
         note("The previous version could not be put back by itself: its commit is unknown.")
         return False
-    out = _run([uv, "tool", "install", "--force", f"git+{url}@{commit}"], timeout=900)
+    kept = _kept_set(settings, commit) if settings is not None else None
+    out = None
+    if kept is not None:
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                copy = Path(folder) / "constraints.txt"
+                copy.write_bytes(kept.read_bytes())
+                out = _run(
+                    [uv, "tool", "install", "--force", "-c", str(copy), f"git+{url}@{commit}"],
+                    timeout=900,
+                )
+        except OSError:
+            out = None  # an unreadable kept set never stands in the way of the rollback
+        if out is None or out.returncode != 0:
+            note("The kept dependency set did not install; the previous commit is resolved fresh.")
+            out = None
+        else:
+            note("The kept dependency versions are used")
+    if out is None:
+        out = _run([uv, "tool", "install", "--force", f"git+{url}@{commit}"], timeout=900)
     if out is None or out.returncode != 0:
         note(
             f"Putting the previous version back failed: {safe_tail(out.stderr if out else '', 300)}"
@@ -828,6 +853,20 @@ def _reinstall(uv: str, info: dict[str, Any], note: Callable[[str], None]) -> bo
         return False
     note(f"The previous version ({commit[:7]}) is installed again")
     return True
+
+
+def _new_release(command: str) -> dict[str, Any] | None:
+    """Version, commit and dependency fingerprint of the install that just happened, asked of
+    the new code (this process still runs the old one)."""
+    out = _run([command, "version", "--json"], timeout=60)
+    if out is None or out.returncode != 0:
+        return None
+    try:
+        value = json.loads(out.stdout)
+    except ValueError:
+        return None
+    keys = ("version", "commit", "packages", "packages_digest")
+    return {k: value[k] for k in keys if k in value} if isinstance(value, dict) else None
 
 
 def _new_commit() -> str | None:
@@ -844,6 +883,125 @@ def _new_commit() -> str | None:
     return None
 
 
+@functools.cache
+def package_set() -> tuple[str, ...]:
+    """Every installed package of this environment as ``name==version``, sorted, without
+    VibeSynergy itself: the dependency set that actually runs (#677 S01). Cannot change
+    while the process runs."""
+    found: set[str] = set()
+    for dist in metadata.distributions():
+        try:
+            name, version = dist.metadata["Name"], dist.version
+        except (AttributeError, KeyError, TypeError, OSError):
+            continue  # a damaged entry: left out, never a reason to fail
+        if name and version and name.lower().replace("_", "-") != "vibesynergy":
+            found.add(f"{name.lower().replace('_', '-')}=={version}")
+    return tuple(sorted(found))
+
+
+def packages_digest(packages: Iterable[str] | None = None) -> str:
+    """A short fingerprint of a dependency set: equal sets give the same text, so two installs
+    (or an install and the tested set) can be compared at a glance."""
+    lines = package_set() if packages is None else tuple(sorted(packages))
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
+
+
+def release_evidence() -> dict[str, Any]:
+    """What this install is, for the release record: version, commit, and the dependency set
+    by count and fingerprint (no package names beyond what ``uv.lock`` already publishes)."""
+    from vibesynergy.query import about
+
+    build = about.build()
+    return {
+        "version": build["version"],
+        "commit": build["commit"],
+        "packages": len(package_set()),
+        "packages_digest": packages_digest(),
+    }
+
+
+def _previous_evidence(settings: Any, info: dict[str, Any]) -> dict[str, Any]:
+    """What runs before the update, for the record, and whether its dependency set was kept.
+    Evidence is never a reason to fail an update, so nothing raised here gets out."""
+    try:
+        previous = {k: v for k, v in release_evidence().items() if k != "packages"}
+    except Exception:
+        previous = {}
+    try:
+        previous["kept"] = keep_previous(settings, info)
+    except Exception:
+        previous["kept"] = False
+    return previous
+
+
+PREVIOUS = "previous-package"  # folder in the data dir: the set the last install ran with
+
+
+def keep_previous(settings: Any, info: dict[str, Any]) -> bool:
+    """Keep what is about to be replaced, so a rollback restores the same versions and not a
+    fresh resolution (#677 S01): the exact dependency set and the commit, one generation.
+    Never fatal: without it a rollback installs the previous commit as before."""
+    if not info.get("commit"):
+        return False
+    folder = settings.data_dir / PREVIOUS
+    try:
+        _private_folder(folder)
+        evidence = {
+            **release_evidence(),
+            "commit": info["commit"],  # the install being replaced, as the uv receipt names it
+            "at": utc_now().isoformat(),
+            "url": _URL_USERINFO.sub("", str(info.get("url") or "")) or None,
+        }
+        for name, content in (
+            ("constraints.txt", "\n".join(package_set()) + "\n"),
+            ("release.json", json.dumps(evidence, indent=2)),
+        ):
+            tmp = folder / f"{name}.tmp"
+            fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(content)
+            os.replace(tmp, folder / name)
+    except OSError:
+        return False
+    return True
+
+
+def _kept_set(settings: Any, commit: str) -> Path | None:
+    """The kept dependency set, when it belongs to ``commit``."""
+    folder = settings.data_dir / PREVIOUS
+    try:
+        meta = json.loads((folder / "release.json").read_text())
+    except (OSError, ValueError):
+        return None
+    pins = folder / "constraints.txt"
+    return pins if meta.get("commit") == commit and pins.is_file() else None
+
+
+def _append_history(reports: Path, record: dict[str, Any]) -> None:
+    """One line per update in ``reports/releases.jsonl``, kept (``deploy.json`` holds only the
+    last): when, result, what ran before and what runs now, and the dependency fingerprints."""
+    release = record.get("release") or {}
+    previous = record.get("previous") or {}
+    line = {
+        "at": record.get("at"),
+        "result": record.get("result"),
+        "rev": record.get("rev"),
+        "version": release.get("version"),
+        "commit": record.get("commit"),
+        "packages_digest": release.get("packages_digest"),
+        "previous_version": previous.get("version"),
+        "previous_commit": previous.get("commit"),
+        "previous_packages_digest": previous.get("packages_digest"),
+        "rolled_back": record.get("rolled_back"),
+    }
+    try:
+        fd = os.open(reports / "releases.jsonl", os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a") as handle:
+            handle.write(json.dumps(line) + "\n")
+    except OSError:
+        pass  # evidence is never a reason to fail an update
+
+
 def _write(settings: Any, record: dict[str, Any], lines: list[str]) -> None:
     reports = settings.data_dir / "reports"
     _private_folder(reports)
@@ -852,6 +1010,7 @@ def _write(settings: Any, record: dict[str, Any], lines: list[str]) -> None:
     fd = os.open(log, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write("\n".join(lines) + "\n")
+    _append_history(reports, record)
     target = settings.data_dir / "deploy.json"
     tmp = target.with_suffix(".tmp")
     fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)

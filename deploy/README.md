@@ -16,7 +16,7 @@ the uv receipt pins another one), backs up the database (`backups/before-update-
 newest three are kept), applies the migrations with the new code and restarts the user
 service (without `--restart` or without a running user service it says to restart it:
 `systemctl --user restart vibesynergy.service`), with a log in `reports/update-*.log`.
-If `db upgrade` fails (or the backup cannot be made), `update` reinstalls the previous build,
+If `db upgrade` fails (or the backup cannot be made), `update` reinstalls the previous build (with the dependency versions it ran with),
 puts the pre-upgrade backup back when the migration changed the schema halfway (and nothing
 else wrote meanwhile; otherwise it says what to restore by hand), leaves the service as it
 was, prints `Rolled back to <short sha>` and exits non-zero. Migrations are also run in CI on
