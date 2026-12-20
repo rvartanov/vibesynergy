@@ -537,7 +537,7 @@ def register(kit: PortalKit) -> None:
             checked = plan_changes.check_all(engine, edits)
             if not any(plan_changes.reshapes(engine, e) for e in checked):
                 return envelope({"reshapes": False})
-            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
+            found = plan_changes.preview_with_token(engine, rt.settings.data_dir, today(), edits)
         except (LookupError, ValueError) as exc:
             return _change_error(exc)
         return envelope({"reshapes": True, **found})
@@ -559,6 +559,7 @@ def register(kit: PortalKit) -> None:
                 today=today(),
                 reason="changed in the portal",
                 when=request.when,
+                seen=request.token,
             )
         except plan_changes.RevisionRunning as exc:
             # Nothing saved: the athlete chooses wait, interrupt or draft (#267).
@@ -568,6 +569,10 @@ def register(kit: PortalKit) -> None:
             )
         except (LookupError, ValueError) as exc:
             return _change_error(exc)
+        if done.get("changed"):
+            # The plan moved since the preview: nothing was saved, the drafts stay, and the
+            # athlete sees what would change now and confirms again.
+            return envelope({**done, "drafts": plan_changes.drafts(engine)})
         plan_changes.discard(engine, request.drafts)
         return envelope({**done, "drafts": plan_changes.drafts(engine)})
 

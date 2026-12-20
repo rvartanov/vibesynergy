@@ -323,6 +323,60 @@ def test_the_portal_previews_drafts_and_carries_out(rt) -> None:
     assert today_in(rt.settings.timezone)
 
 
+def test_carrying_out_is_bound_to_the_preview_the_athlete_saw(rt) -> None:
+    """The preview carries a token; carrying out sends it back. The same state carries out;
+    a plan that moved in between (a second window) writes nothing and shows the new preview."""
+    _season(rt)
+    client = _client(rt)
+    edit = {"subject": "settings", "settings": {"rest_days": [2]}}
+    first = client.post("/api/plan/preview", json={"edits": [edit]}, headers=HEADERS).json()["data"]
+    again = client.post("/api/plan/preview", json={"edits": [edit]}, headers=HEADERS).json()["data"]
+    assert first["token"] and first["token"] == again["token"]  # the same state, the same token
+    # Window A changes something the preview rests on (a setting) and carries it out.
+    other = {"subject": "settings", "settings": {"hours_max": 7}}
+    assert (
+        client.post("/api/plan/changes", json={"edits": [other]}, headers=HEADERS).status_code
+        == 200
+    )
+    before = _snapshot(rt)
+    # Window B confirms the old preview.
+    stale = client.post(
+        "/api/plan/changes", json={"edits": [edit], "token": first["token"]}, headers=HEADERS
+    )
+    assert stale.status_code == 200, stale.text
+    body = stale.json()["data"]
+    assert body["changed"] is True and body["saved"] == [] and body["revision"] is None
+    assert body["preview"]["token"] and body["preview"]["token"] != first["token"]
+    assert _snapshot(rt) == before  # nothing was written
+    assert "training_days" not in prefs.load(rt.settings.data_dir)["plan_builder"]
+    # Confirming what is shown now carries it out.
+    done = client.post(
+        "/api/plan/changes",
+        json={"edits": [edit], "token": body["preview"]["token"]},
+        headers=HEADERS,
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["data"].get("changed") is None and done.json()["data"]["revision"]
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["training_days"] == [0, 1, 3, 4, 5, 6]
+
+
+def test_the_replan_apply_checks_the_token_of_its_preview(rt) -> None:
+    _season(rt)
+    shown = _mcp(rt, "oa-own", "vibesynergy_plan_replan_preview")
+    token = shown["data"]["token"]
+    assert token
+    revisions = plan_revision.latest(rt.engine, 10)
+    moved = prefs.load(rt.settings.data_dir)["plan_builder"]
+    prefs.save(rt.settings.data_dir, {"plan_builder": {**moved, "hours_max": 7}})
+    held = _mcp(
+        rt, "oa-own", "vibesynergy_plan_replan_apply", reason="rebuild", preview_token=token
+    )
+    data = held["data"]
+    assert data["written"] is False and data["changed"] is True
+    assert data["preview"]["token"] != token
+    assert plan_revision.latest(rt.engine, 10) == revisions
+
+
 def test_a_race_edit_through_the_portal_needs_no_preview_for_its_name(rt) -> None:
     race_day = _season(rt)
     ident = add_race(

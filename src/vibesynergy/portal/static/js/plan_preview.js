@@ -414,6 +414,16 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       }
       busy = false;
     };
+    // The plan moved since the preview (a second tab, a sync, the AI coach): nothing was
+    // saved; show what would change now and let the athlete confirm that (#809).
+    const moved = (reply) => {
+      if (!reply?.data?.changed) return false;
+      shown = reply.data.preview;
+      el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
+      status(t("The plan changed since you looked. This is what would change now; carry it out again if that is fine."));
+      el.querySelector("#plan-preview-title").focus();
+      return true;
+    };
     // A revision is running: the choices, in place of the dialog's own buttons.
     const running = (p) => {
       const box = el.querySelector("[data-preview-running]");
@@ -451,8 +461,9 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
           busy = false;
           return finish({ action: "draft", reply: reply?.data });
         }
-        const reply = await post("plan/changes", { edits: current, drafts, when: choice });
+        const reply = await post("plan/changes", { edits: current, drafts, when: choice, token: shown.token });
         busy = false;
+        if (moved(reply)) return;
         refreshRevisionStatus();
         finish({ action: choice === "interrupt" ? "interrupting" : "queued", reply: reply.data });
       } catch (error) {
@@ -490,9 +501,10 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       status(apply ? t("Carrying out…") : t("Saving the draft…"));
       try {
         const reply = apply
-          ? await post("plan/changes", { edits: current, drafts })
+          ? await post("plan/changes", { edits: current, drafts, token: shown.token })
           : await post("plan/drafts", { edit: current[0], ...(draftId ? { id: draftId } : {}) });
         busy = false;
+        if (apply && moved(reply)) return;
         if (apply) refreshRevisionStatus();
         finish({ action: apply ? "applied" : "draft", reply: reply.data });
       } catch (error) {

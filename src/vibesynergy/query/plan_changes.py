@@ -40,6 +40,8 @@ An edit is one of:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import secrets
 from datetime import date, timedelta
 from typing import Any
@@ -795,6 +797,58 @@ def preview(
     return out
 
 
+# --- binding a carried-out change to the preview the athlete saw ----------------------------------
+
+
+def base_version(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
+    """What a preview rests on besides the edits: the plan, its newest revision, the builder
+    settings and the races. A second tab, a sync or the AI coach that changes one of them
+    changes this."""
+    from vibesynergy.query import plan_model, plan_revision, races
+
+    newest = plan_revision.latest(engine, 1)
+    from vibesynergy.query import plan_builder
+
+    return {
+        "plan": plan_model.current_plan_id(engine),
+        "revision": newest[0]["id"] if newest else None,
+        "settings": plan_builder.chosen_settings(data_dir),
+        "races": races.rows(engine, today, since=today),
+    }
+
+
+def token(engine: Engine, data_dir: Any, today: date, inputs: Any, found: dict[str, Any]) -> str:
+    """A digest of the input edits, the plan's base version and the resulting change list: a
+    preview carries it, and carrying the change out sends it back (``commit``), so the
+    athlete confirms what was shown and nothing else."""
+    body = {
+        "inputs": inputs,
+        "base": base_version(engine, data_dir, today),
+        "result": found,
+    }
+    text = json.dumps(body, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def preview_with_token(
+    engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """``preview`` and its ``token``."""
+    found = preview(engine, data_dir, today, edits)
+    return {**found, "token": token(engine, data_dir, today, edits, found)}
+
+
+def stale(
+    engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]], seen: str | None
+) -> dict[str, Any] | None:
+    """None when the preview the athlete saw (``seen``, its token) is still what the edits
+    would do (or no token was sent); else the new preview with its token."""
+    if not seen:
+        return None
+    now = preview_with_token(engine, data_dir, today, edits)
+    return None if now["token"] == seen else now
+
+
 # --- saving and carrying out --------------------------------------------------------------------
 
 
@@ -1139,6 +1193,7 @@ def commit(
     reason: str,
     when: str | None = None,
     interrupted: dict[str, Any] | None = None,
+    seen: str | None = None,
 ) -> dict[str, Any]:
     """Doorvoeren: save the edits, then ``follow`` (the engine at once, the replan queued
     without the quiet wait). ``author`` writes the races (``portal``); ``builder_author``
@@ -1149,7 +1204,12 @@ def commit(
     as the next revision when that one ends, so the running revision never takes them in
     halfway; ``interrupt`` also stops its AI coach's fine-tuning (the builder's part
     stands), so this one runs next from the combined state. ``interrupted``: the revision
-    it interrupted, for the AI coach (``replan.release``)."""
+    it interrupted, for the AI coach (``replan.release``).
+
+    ``seen``: the token of the preview the athlete looked at. It is compared with a fresh
+    one right here, before anything is written; on a difference nothing is saved and the
+    answer is ``changed`` with the new preview and its token, for the athlete to confirm
+    again. Without it the change is carried out as before."""
     from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model, race_events
 
@@ -1158,6 +1218,9 @@ def commit(
     check_choices(engine, rt.settings.data_dir, today, checked)
     if when is not None and when not in WHEN:
         raise ChangeError(f"when is one of {', '.join(WHEN)}")
+    fresh = stale(engine, rt.settings.data_dir, today, edits, seen)
+    if fresh is not None:
+        return {"changed": True, "saved": [], "revision": None, "preview": fresh}
     running = replan.running(rt)
     if running is not None and when is None:
         raise RevisionRunning(running)
