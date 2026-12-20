@@ -698,7 +698,9 @@ def register(kit: ToolKit) -> None:
         core] it pauses, "suggested_sports": [...], "exercises": [{"code": a Garmin exercise
         code or category such as PLYO, SQUAT or LUNGE/WALKING_LUNGE, or "label_contains":
         words in the method's exercise label, "label", "action": "exclude", "adjust" or
-        "allow", "said": his words for it}], "until": YYYY-MM-DD or null, "review_on",
+        "allow", "said": his words for it, "instead": {"code": CATEGORY/NAME, "label"} only
+        with exclude: the exercise he does in its place, e.g. a machine press for push-ups}],
+        "until": YYYY-MM-DD or null, "review_on",
         "kind": "advised", "preference" or null, "temporary", "note"}. Per limit the most
         specific rule wins per exercise ("SQUAT exclude" with "SQUAT/GOBLET_SQUAT allow"
         keeps the goblet squat). The text stays the source. Rights as for

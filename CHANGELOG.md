@@ -199,6 +199,7 @@ The short "What changed" the portal shows after an update is in
 - Garmin courses (with their routes) and gear details are archived once a day, only as a history of changes, for later use; health snapshots and ECG are not collected (part of #125).
 - The week view shows one quiet line under the week header when the hours target is not what the week can hold, with three choices (the change that fits, move the target with undo, leave it) and the numbers behind "Details" (part of [#679](https://github.com/rvartanov/vibesynergy/issues/679), P04).
 - Group trainings from RunSynergy: VibeSynergy's own words in the workout (intro, warm-up and cool-down cues, part names) and the change reasons follow the language chosen in Settings → System; the group's schedule stays as the trainer wrote it (part of #273, #779).
+- Strength, mobility and core workouts use the exercise substitute a limit names (a machine press instead of push-ups): it replaces the excluded exercise when the workout is built and when it is re-rendered, and the limit line says what was swapped ([#787](https://github.com/rvartanov/vibesynergy/issues/787)).
 - A planned swim now takes as long as its steps take at your own CSS pace (your confirmed CSS threshold, else a reference pace), so swim sessions and week hours are no longer too short for a slower swimmer (#781).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

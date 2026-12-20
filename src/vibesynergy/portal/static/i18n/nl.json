@@ -4233,6 +4233,8 @@
  "advised": "geadviseerd",
  "your own preference": "je eigen voorkeur",
  "without {what}": "zonder {what}",
+ "swapped {what}": "vervangen: {what}",
+ "{what} instead of {other}": "{what} in plaats van {other}",
  "Adjusted for your limit: {what}.": "Aangepast voor je beperking: {what}.",
  "Limit added: {limit}": "Beperking toegevoegd: {limit}",
  "Limit changed: {limit}": "Beperking gewijzigd: {limit}",
