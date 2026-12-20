@@ -39,15 +39,21 @@ RIDE = "Warmup\n- 10m 50-60%\n\nMain set\n- 40m 65-75%\n\nCooldown\n- 10m 50-60%
 YES = "Ja, doe maar, zet hem op donderdag"
 
 
+_DAY: list[date] = []
+
+
 @pytest.fixture
 def rt(runtime):
+    # One calendar day for the whole test: a run that crosses local midnight must not compare
+    # dates computed on either side of it.
+    _DAY[:] = [today_in(runtime.settings.timezone)]
     roles.set_role(runtime.engine, ADVISOR, roles.ADVISORY)
     roles.set_role(runtime.engine, OWN_AGENT, roles.OWN)
     return runtime
 
 
 def _today(rt) -> date:
-    return today_in(rt.settings.timezone)
+    return _DAY[0]
 
 
 def _call(rt, tool: str, client: str = ADVISOR, scopes=SUGGEST, **arguments):

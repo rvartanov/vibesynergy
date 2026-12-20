@@ -5683,5 +5683,13 @@
  "Shorten the sessions of the week of {date}, so they fit my hours target of {target}.": "Maak de sessies van de week van {date} korter, zodat ze bij mijn urendoel van {target} passen.",
  "Target of this week is now {target} (was {was}).": "Het doel van deze week is nu {target} (was {was}).",
  "The plan changed since you looked. This is what would change now; carry it out again if that is fine.": "Het schema is veranderd sinds je keek. Dit is wat er nu zou veranderen; voer het opnieuw door als dat goed is.",
- "Counted": "Meegeteld"
+ "Counted": "Meegeteld",
+ "{field} must be yes or no (true or false).": "{field} moet ja of nee zijn (true of false).",
+ "{field} must be a positive number of kilometres.": "{field} moet een positief aantal kilometers zijn.",
+ "{field} must be a number of hours.": "{field} moet een aantal uren zijn.",
+ "{field} must be a whole number of weeks.": "{field} moet een heel aantal weken zijn.",
+ "Weekly hours: the minimum cannot be above the maximum.": "Uren per week: het minimum kan niet boven het maximum liggen.",
+ "Choose one goal: an existing race or a new one, not both.": "Kies één doel: een bestaande wedstrijd of een nieuwe, niet allebei.",
+ "The race is too close to build a plan for: the plan starts next Monday and no full week is left before it.": "De wedstrijd is te dichtbij voor een plan: het plan begint volgende maandag en er is geen volle week meer ervoor.",
+ "The race is more than two years away. A plan covers at most {weeks} weeks: choose a race within two years.": "De wedstrijd ligt meer dan twee jaar ver weg. Een plan beslaat hooguit {weeks} weken: kies een wedstrijd binnen twee jaar."
 }
