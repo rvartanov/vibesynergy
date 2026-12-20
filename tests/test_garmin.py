@@ -856,3 +856,53 @@ def test_stamina_isolates_a_sport_without_a_curve(garmin) -> None:
     stored = rt.raw.load(next(rt.raw.current_ids("garmin", "stamina"))).json()
     assert stored["running"] == {"sport": "running"}
     assert "cycling" not in stored and "no cycling curve" in stored["errors"]["cycling"]
+
+
+def test_courses_and_gear_details_are_archived_daily_without_mapping(garmin) -> None:
+    from vibesynergy.sources.garmin.datasets import BY_NAME
+
+    rt, fake = garmin
+    fake.get_courses = lambda: [{"courseId": 11, "courseName": "Synthetic loop"}, {"x": 1}]
+    fake.get_course_favorites = lambda: [{"courseId": 11}]
+    fake.get_course = lambda course_id: {"courseId": course_id, "geoPoints": [{"lat": 0.0}]}
+    fake.get_gear_list = lambda start, limit: (
+        [{"uuid": "aaaaaaaa-0000-0000-0000-000000000001"}] if start == 0 else []
+    )
+    fake.get_gear_details = lambda uuid: {"uuid": uuid, "displayName": "Synthetic shoes"}
+    for name in ("courses", "gear_details"):
+        spec = BY_NAME[name].spec
+        assert spec.default_enabled and spec.keep_history and spec.min_age_minutes == 24 * 60
+    assert not {"courses", "gear_details"} & set(rt.registry.get("garmin").mappers())
+    results = rt.sync.sync("garmin", ["courses", "gear_details"], Window(DAY, DAY))
+    assert {r.dataset: r.error for r in results if r.error} == {}
+    load = lambda name: rt.raw.load(next(rt.raw.current_ids("garmin", name))).json()  # noqa: E731
+    courses = load("courses")
+    assert courses["favorites"] == [{"courseId": 11}] and "errors" not in courses
+    assert courses["details"]["11"]["geoPoints"] == [{"lat": 0.0}]
+    gear = load("gear_details")
+    uuid = "aaaaaaaa-0000-0000-0000-000000000001"
+    assert gear["details"][uuid]["displayName"] == "Synthetic shoes"
+
+
+def test_a_failing_course_stays_on_that_course_and_a_rate_limit_stops() -> None:
+    from garminconnect import GarminConnectConnectionError, GarminConnectTooManyRequestsError
+
+    from vibesynergy.sources.garmin.datasets import _courses, _gear_details
+
+    def course(course_id):
+        if course_id == 2:
+            raise GarminConnectConnectionError("gone")
+        return {"courseId": course_id}
+
+    api = SimpleNamespace(
+        get_courses=lambda: [{"courseId": 1}, {"courseId": 2}],
+        get_course_favorites=lambda: (_ for _ in ()).throw(GarminConnectConnectionError("down")),
+        get_course=course,
+        get_gear_list=lambda start, limit: [{"uuid": "u-1"}],
+        get_gear_details=lambda uuid: (_ for _ in ()).throw(GarminConnectTooManyRequestsError("x")),
+    )
+    result = _courses(api)
+    assert set(result["details"]) == {"1"} and "favorites" not in result
+    assert set(result["errors"]) == {"favorites", "course:2"}
+    with pytest.raises(GarminConnectTooManyRequestsError):
+        _gear_details(api)
