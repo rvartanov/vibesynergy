@@ -198,6 +198,7 @@ The short "What changed" the portal shows after an update is in
 - Release evidence (part of [#677](https://github.com/rvartanov/vibesynergy/issues/677)): every update records the version, commit and a fingerprint of the installed dependency set (`deploy.json`, one line per update in `reports/releases.jsonl`, `vibesynergy version --details`, `/version`), and keeps the dependency set it replaces so a rollback restores the same versions.
 - Garmin courses (with their routes) and gear details are archived once a day, only as a history of changes, for later use; health snapshots and ECG are not collected (part of #125).
 - The week view shows one quiet line under the week header when the hours target is not what the week can hold, with three choices (the change that fits, move the target with undo, leave it) and the numbers behind "Details" (part of [#679](https://github.com/rvartanov/vibesynergy/issues/679), P04).
+- Strength, mobility and core workouts use the exercise substitute a limit names (a machine press instead of push-ups): it replaces the excluded exercise when the workout is built and when it is re-rendered, and the limit line says what was swapped ([#787](https://github.com/rvartanov/vibesynergy/issues/787)).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
