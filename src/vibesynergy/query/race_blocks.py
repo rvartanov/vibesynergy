@@ -471,6 +471,18 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
     return out
 
 
+# What ``summary_text`` is written from; the revision stores it with the line (#273).
+SUMMARY_KEYS = (
+    "sport",
+    "from_week",
+    "sessions_before",
+    "sessions_sharpen",
+    "long_to_minutes",
+    "taper_weeks",
+    "borrowed_hours",
+)
+
+
 def summary_text(b: dict[str, Any]) -> str:
     """The block in one Dutch line for the revision's notes and the AI coach (the portal
     writes its own from the fields): "Halve marathon (B): loopblok vanaf week 18, 2→3

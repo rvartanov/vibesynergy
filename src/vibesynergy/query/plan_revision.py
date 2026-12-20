@@ -1111,6 +1111,11 @@ def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[st
         )
 
 
+def _coach_label(language: str) -> str:
+    """The prefix of a fine-tuning line in the revision's entry (#273)."""
+    return "AI coach" if language == "en" else "AI-coach"
+
+
 def _note_key(flag: dict[str, Any]) -> tuple[Any, ...]:
     return (flag.get("kind"), flag.get("setting"), flag.get("rule"), flag.get("text"))
 
@@ -1216,7 +1221,7 @@ def amend(
             .values(changes=merged, flags=found, tuning=tuning)
         )
         lines = [_entry_text(revision["reason"], found, language)]
-        lines += [f"AI-coach: {t['reason']}" for t in tuning]
+        lines += [f"{_coach_label(language)}: {t['reason']}" for t in tuning]
         _update_feed(
             conn,
             revision,
@@ -1232,10 +1237,10 @@ def amend(
     return out
 
 
-def mark_interrupted(engine: Engine, revision_id: int) -> bool:
+def mark_interrupted(engine: Engine, revision_id: int, language: str = "nl") -> bool:
     """A newer change interrupted the AI coach's fine-tuning of this revision (#267): its
     flags and its feed entry say so. What was applied stays, and one undo still reverts the
-    whole revision. False when it already said so."""
+    whole revision. False when it already said so. ``language``: the athlete's (#273)."""
     with engine.begin() as conn:
         row = (
             conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
@@ -1251,8 +1256,8 @@ def mark_interrupted(engine: Engine, revision_id: int) -> bool:
         conn.execute(
             update(plan_revision).where(plan_revision.c.id == int(revision_id)).values(flags=found)
         )
-        lines = [_entry_text(row["reason"], found)]
-        lines += [f"AI-coach: {t['reason']}" for t in row["tuning"] or []]
+        lines = [_entry_text(row["reason"], found, language)]
+        lines += [f"{_coach_label(language)}: {t['reason']}" for t in row["tuning"] or []]
         _update_feed(conn, dict(row), "\n".join(lines), {"flags": found, "interrupted": True})
     return True
 
