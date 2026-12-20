@@ -260,6 +260,58 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
     return out
 
 
+class InputError(ValueError):
+    """Input the builder refuses, with a sentence the athlete can read in their language: the
+    English ``text`` is the catalogue key (``i18n.Translator``); the portal writes it in the
+    language of the request, chat and MCP read the English."""
+
+    def __init__(self, text: str, **values: Any) -> None:
+        from vibesynergy.i18n import ENGLISH
+
+        super().__init__(str(ENGLISH(text, **values)))
+        self.text = text
+        self.values = values
+
+
+_TRUE = ("true", "yes", "ja", "on", "1")
+_FALSE = ("false", "no", "nee", "off", "0")
+
+
+def _flag(field: str, value: Any) -> bool:
+    """A yes or no: a real boolean, 0 or 1, or the words true/false, yes/no, ja/nee, on/off;
+    never the truthiness of text (``bool("false")`` is True)."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        word = value.strip().lower()
+        if word in _TRUE:
+            return True
+        if word in _FALSE:
+            return False
+    raise InputError("{field} must be yes or no (true or false).", field=field)
+
+
+def _finite(value: Any) -> float | None:
+    """A real, finite number (not a boolean), or None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def check_hours_order(settings: dict[str, Any]) -> None:
+    """The weekly hours the other way round (minimum above maximum) are refused; checked on
+    the settings as they would be after a change, so also a partial change over stored ones."""
+    low, high = _finite(settings.get("hours_min")), _finite(settings.get("hours_max"))
+    if low is not None and high is not None and low > high:
+        raise InputError("Weekly hours: the minimum cannot be above the maximum.")
+
+
 def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     """The stored settings, checked; unknown keys or values are refused.
 
@@ -286,6 +338,8 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
                     raise ValueError("plan_builder.goal: no race, or a race; not both")
                 out[key] = {"none": True}
                 continue
+            if item.get("race") and item.get("new"):
+                raise InputError("Choose one goal: an existing race or a new one, not both.")
             if item.get("race"):
                 goal["race"] = str(item["race"])[:200]
             new = item.get("new")
@@ -311,9 +365,25 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
         elif key == "custom":
             if not isinstance(item, dict):
                 raise ValueError("plan_builder.custom: distances in km")
-            out[key] = {
-                k: float(v) for k, v in item.items() if k in ("swim_km", "bike_km", "run_km") and v
-            }
+            distances: dict[str, float] = {}
+            zero = ""
+            for k, v in item.items():
+                if k not in ("swim_km", "bike_km", "run_km") or v is None:
+                    continue
+                km = _finite(v)
+                if km is None or km < 0:
+                    raise InputError(
+                        "{field} must be a positive number of kilometres.", field=f"custom.{k}"
+                    )
+                if km:  # 0: that leg is not part of the race
+                    distances[k] = km
+                else:
+                    zero = k
+            if item and not distances and zero:
+                raise InputError(
+                    "{field} must be a positive number of kilometres.", field=f"custom.{zero}"
+                )
+            out[key] = distances
         elif key == "method":
             if not isinstance(item, str) or not METHOD_ID.match(item):
                 raise ValueError("plan_builder.method: a method id (method-<id> in the KB)")
@@ -343,7 +413,9 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
                 raise ValueError("plan_builder.race_blocks: each choice is finish or accept")
             out[key] = {str(k)[:200]: v for k, v in item.items()}
         elif key in ("hours_min", "hours_max"):
-            hours = float(item)
+            hours = _finite(item)
+            if hours is None:
+                raise InputError("{field} must be a number of hours.", field=key)
             if not 1 <= hours <= 40:
                 raise ValueError(f"plan_builder.{key}: 1 to 40 hours")
             out[key] = hours
@@ -358,7 +430,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
                 raise ValueError(f"plan_builder.rhythm: one of {', '.join(RHYTHMS)}")
             out[key] = item
         elif key in ("doubles", "strength", "tests", "recent"):
-            out[key] = bool(item)  # ``doubles``: no longer used (#339)
+            out[key] = _flag(key, item)  # ``doubles``: no longer used (#339)
         elif key == "strength_place":
             out[key] = _strength_place_setting(item)  # no longer used (#339)
         elif key == "training_days":
@@ -384,7 +456,10 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
         elif key == "core":
             out[key] = _light_setting("core", item, CORE_PLACEMENTS)
         elif key == "taper_weeks":
-            weeks = int(item)
+            number = _finite(item)
+            if number is None or number != int(number):
+                raise InputError("{field} must be a whole number of weeks.", field=key)
+            weeks = int(number)
             if not 1 <= weeks <= 4:
                 raise ValueError("plan_builder.taper_weeks: 1 to 4")
             out[key] = weeks
@@ -400,6 +475,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     if "preferences" in out:
         # The choices of before #290 F19 go to the per-sport days (unknown sport: all three).
         out = _migrated(out)
+    check_hours_order(out)
     if sport and "distance" in out and out["distance"] not in SPORTS[sport]["distances"]:
         raise ValueError("plan_builder.distance does not fit the sport")
     if sport and "type" in out and out["type"] not in SPORTS[sport]["types"]:
@@ -408,6 +484,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
 
 
 MAX_FIXED = 10
+MAX_PLAN_WEEKS = 104  # two years: the longest plan the builder makes
 # At least two training days a week (before #339: at most five rest days). An input limit.
 MIN_TRAINING_DAYS = 2
 # Choices no longer used since #339: two sessions on one day (the method decides) and where
@@ -448,7 +525,9 @@ def unused(chosen: dict[str, Any] | None) -> list[str]:
 def merge_settings(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """A change over the stored settings (top-level keys); a key set to None goes."""
     out = {**stored, **change}
-    return {k: v for k, v in out.items() if v is not None}
+    out = {k: v for k, v in out.items() if v is not None}
+    check_hours_order(out)
+    return out
 
 
 def _mobility_setting(item: Any) -> dict[str, Any]:
@@ -466,7 +545,7 @@ def _light_setting(name: str, item: Any, placements: tuple[str, ...]) -> dict[st
     out: dict[str, Any] = {}
     for key, value in item.items():
         if key == "on":
-            out[key] = bool(value)
+            out[key] = _flag(f"{name}.on", value)
         elif key in ("per_week", "minutes"):
             low, high = (1, 7) if key == "per_week" else (5, 90)
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
@@ -5420,9 +5499,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     if (current.get("goal") or {}).get("none"):
         # A plan without a race (#339, #287) is made by the AI coach from the method's
         # article; this builder only builds towards a race.
-        raise ValueError("no main race: ask the AI coach in the chat for a plan without a race")
+        raise InputError("no main race: ask the AI coach in the chat for a plan without a race")
     if race is None or race <= today:
-        raise ValueError("choose a race in the future first")
+        raise InputError("choose a race in the future first")
     goal = current.get("goal") or {}
     goal_name = (goal.get("new") or {}).get("name") or next(
         (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
@@ -5465,7 +5544,17 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     )
     frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb, begin, plan)
     notes = method_notes + recent_notes + notes
-    frame = frame[:104]  # two years at most
+    if not frame:
+        raise InputError(
+            "The race is too close to build a plan for: the plan starts next Monday and no "
+            "full week is left before it."
+        )
+    if len(frame) > MAX_PLAN_WEEKS:
+        raise InputError(
+            "The race is more than two years away. A plan covers at most {weeks} weeks: "
+            "choose a race within two years.",
+            weeks=MAX_PLAN_WEEKS,
+        )
     segment = 0
     for i, w in enumerate(frame):
         after = frame[i + 1] if i + 1 < len(frame) else None
