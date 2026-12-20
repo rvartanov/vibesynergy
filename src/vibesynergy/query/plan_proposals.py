@@ -311,7 +311,30 @@ def execute(
     """Carry out one plan tool call in VibeSynergy's plan. Raises ``ValueError`` with a
     message for whoever asked. ``data_dir``: where the builder settings live (for
     ``vibesynergy_plan_settings_set``). ``rt``: the runtime, for a limit (#332), whose
-    plan follows through the revision path."""
+    plan follows through the revision path, and for the week notes: a call that changes a
+    week's sessions or hours and not its note has the AI coach rewrite that note (#788)."""
+    watch = None
+    if rt is not None and tool != REPLAN_TOOL and tool not in RACE_TOOLS:
+        from vibesynergy.coach_runner import replan
+
+        watch = replan.watch_notes(rt)
+    out = _execute(engine, tool, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt)
+    if watch is not None and isinstance(out, dict):
+        watch.finish(out.get("revision") if isinstance(out.get("revision"), int) else None)
+        watch.merge_into(out)
+    return out
+
+
+def _execute(
+    engine: Engine,
+    tool: str,
+    arguments: dict[str, Any],
+    *,
+    author: str,
+    reason: str,
+    data_dir: Any = None,
+    rt: Any = None,
+) -> dict[str, Any]:
     from vibesynergy.query import limits, plan_model
 
     if tool in limits.TOOLS:

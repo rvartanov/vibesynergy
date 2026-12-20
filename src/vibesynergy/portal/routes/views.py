@@ -90,11 +90,13 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/session/move")
     def plan_session_move(request: PlanSessionChange) -> dict[str, Any]:
         """Move a planned session from the calendar while VibeSynergy leads."""
+        from vibesynergy.coach_runner import replan
         from vibesynergy.query import plan_model
 
         _own_plan_leads()
         if not request.date:
             raise ValueError("date is required")
+        watch = replan.watch_notes(rt)
         out = plan_model.move_session(
             engine,
             session_id=request.session_id,
@@ -102,27 +104,37 @@ def register(kit: PortalKit) -> None:
             reason="moved in the calendar",
             author="portal",
         )
+        if watch is not None:
+            watch.finish()
+            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
     @router.post("/plan/session/skip")
     def plan_session_skip(request: PlanSessionChange) -> dict[str, Any]:
         """Take a planned session out of the plan from the calendar."""
+        from vibesynergy.coach_runner import replan
         from vibesynergy.query import plan_model
 
         _own_plan_leads()
+        watch = replan.watch_notes(rt)
         out = plan_model.skip_session(
             engine, session_id=request.session_id, reason="skipped in the calendar", author="portal"
         )
+        if watch is not None:
+            watch.finish()
+            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
     @router.post("/plan/session/put-back")
     def plan_session_put_back(request: PlanSessionChange) -> dict[str, Any]:
         """Put a skipped session back in the plan as it was before the skip (#330)."""
+        from vibesynergy.coach_runner import replan
         from vibesynergy.query import plan_model
 
         _own_plan_leads()
+        watch = replan.watch_notes(rt)
         out = plan_model.put_back_session(
             engine,
             session_id=request.session_id,
@@ -130,6 +142,9 @@ def register(kit: PortalKit) -> None:
             author="portal",
             today=today(),
         )
+        if watch is not None:
+            watch.finish()
+            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
@@ -143,6 +158,9 @@ def register(kit: PortalKit) -> None:
 
         _own_plan_leads()
         day = today()
+        from vibesynergy.coach_runner import replan
+
+        watch = replan.watch_notes(rt)
         done = plan_week_choice.choose(
             engine,
             settings.data_dir,
@@ -152,6 +170,9 @@ def register(kit: PortalKit) -> None:
             horizon_end=horizon.window(settings.data_dir, day)[1],
             language=kb_language.for_request(http, settings),
         )
+        if watch is not None:
+            watch.finish(done.get("revision") if isinstance(done.get("revision"), int) else None)
+            watch.merge_into(done)
         if body.choice == "keep":
             kept = dict(prefs.load(settings.data_dir).get("plan_hours_kept") or {})
             kept[done["monday"]] = done["kept"]

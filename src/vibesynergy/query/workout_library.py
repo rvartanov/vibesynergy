@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from vibesynergy.query import garmin_strength, gear_line, workout_method
@@ -450,10 +451,24 @@ def without_length(steps: Steps) -> list[dict[str, Any]]:
     ] + [s for s in steps if s["kind"] == "repeat" and int(s.get("times") or 0) < 1]
 
 
+def _half_up(x: float) -> int:
+    """A length rounded to whole minutes, a half up (22.5 is 23, not Python's even 22)."""
+    return int(Decimal(str(x)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _whole_minutes(values: dict[str, Any]) -> dict[str, Any]:
+    """Minute parameters (``minutes``, ``work_min``, ...) as whole minutes in a name (#788): a
+    brick run sized to 22.5 min is "22'" or "23'", never "22.5'"."""
+    return {
+        k: _half_up(x) if "min" in k and isinstance(x, float) and not isinstance(x, bool) else x
+        for k, x in values.items()
+    }
+
+
 def _name(v: Values, lang: str, values: dict[str, Any]) -> str:
     text = v.text("name", lang) or v.id
     try:
-        return text.format(**values)
+        return text.format(**_whole_minutes(values))
     except (KeyError, IndexError, ValueError):
         return text
 

@@ -1026,7 +1026,11 @@ Details: [SOURCES.md](SOURCES.md).
   its week and shows it as outdated when the total hours it states, or the priority it gives a
   race, differ from the week's.
   After a rebuild (`vibesynergy_plan_replan_apply`) the stale weeks are queued for the AI
-  coach's rewrite at once (`stale_notes` in the answer).
+  coach's rewrite at once (`stale_notes` in the answer). Every other change to a week's
+  sessions or hours does the same (#788): a session you move, skip or put back, a week's
+  hours choice, a concept the AI coach submits and a revert; a fine-tuning step of the AI coach
+  names the weeks whose note it still has to rewrite. A race-week note names only planned
+  sessions with their planned length, and the name of a brick run shows whole minutes.
 - **A rebuilt week's hours follow its sessions** (#755): when the sessions of a week cannot
   hold its hours target (each at the knowledge base's maximum), the week's hours are lowered to
   what they hold and the entry says so (`limits`); the weeks' hours and sessions then agree. A

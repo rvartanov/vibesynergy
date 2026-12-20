@@ -347,6 +347,9 @@ def register(kit: ToolKit) -> None:
                     "note": "A plan revision is running: submit again when it ends.",
                 }
             )
+        from vibesynergy.coach_runner import replan
+
+        watch = replan.watch_notes(rt)
         out = _call(
             plan_concepts.submit,
             engine,
@@ -360,6 +363,9 @@ def register(kit: ToolKit) -> None:
             audit=audit,
             request_ref=request_ref,
         )
+        if watch is not None and out.get("revision"):
+            watch.finish(out["revision"])  # a week's note that no longer fits (#788)
+            watch.merge_into(out)
         proposals: list[dict[str, Any]] = []
         for name, arguments in out.pop("held_calls"):
             try:

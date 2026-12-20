@@ -109,3 +109,78 @@ def test_the_week_note_cause_is_clear(kind) -> None:
     from vibesynergy.query import plan_revision
 
     assert kind in plan_revision.CLEAR_CAUSES
+
+
+# --- #788: every change to a week reaches its note --------------------------------------------
+
+
+def _noted_week(rt) -> date:
+    """A plan whose second week has a note; returns that week's Monday."""
+    from test_replan_task import _next_monday
+
+    today = _today(rt)
+    plan_model.create_plan(
+        rt.engine,
+        name="Season",
+        start=today,
+        end=today + timedelta(days=7 * 6),
+        reason="new season",
+        author="athlete",
+    )
+    monday = _next_monday(today)
+    plan_model.set_week(
+        rt.engine, week=2, note="# Week\n\nAlleen rustig.", reason="made-up", author="coach"
+    )
+    return monday
+
+
+def test_a_hand_edit_queues_the_rewrite_of_the_weeks_note(replan_rt) -> None:  # noqa: F811
+    from vibesynergy.query import plan_proposals
+
+    monday = _noted_week(replan_rt)
+    out = plan_proposals.execute(
+        replan_rt.engine,
+        "vibesynergy_plan_session_set",
+        {
+            "date": (monday + timedelta(days=2)).isoformat(),
+            "name": "Easy run",
+            "sport": "Run",
+            "description": "Main set\n- 30m Z2 HR",
+        },
+        author="athlete",
+        reason="made-up",
+        rt=replan_rt,
+    )
+    assert out["stale_notes"] == [monday.isoformat()]
+    pending = replan.state(replan_rt)["pending"]["changes"]
+    assert pending["week_notes"] == {"weeks": [monday.isoformat()]}
+
+
+def test_a_week_whose_note_changes_with_it_is_not_stale(replan_rt) -> None:  # noqa: F811
+    from vibesynergy.query import plan_proposals
+
+    monday = _noted_week(replan_rt)
+    out = plan_proposals.execute(
+        replan_rt.engine,
+        "vibesynergy_plan_week_set",
+        {"week": 2, "note": "# Week\n\nNieuw."},
+        author="coach",
+        reason="made-up",
+        rt=replan_rt,
+    )
+    assert "stale_notes" not in out
+    assert "week_notes" not in (replan.state(replan_rt).get("pending") or {}).get("changes", {})
+    assert monday
+
+
+def test_stale_between_needs_a_note_that_stayed() -> None:
+    from vibesynergy.query import plan_revision
+
+    before = {"a": ("note", 5.0, ()), "b": ("note", 5.0, ()), "c": ("", 5.0, ())}
+    after = {
+        "a": ("note", 5.0, (("2031-01-07", "Run", "run", "x"),)),
+        "b": ("new note", 6.0, ()),
+        "c": ("", 6.0, ()),
+        "d": ("note", 1.0, ()),
+    }
+    assert plan_revision.stale_between(before, after) == ["a"]

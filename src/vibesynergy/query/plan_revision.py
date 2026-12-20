@@ -470,6 +470,55 @@ def stale_notes(
     return sorted(m for m in touched if m not in rewritten and note_of(m))
 
 
+def note_state(engine: Engine, plan_id: str | None = None) -> dict[str, tuple[Any, ...]]:
+    """Per Monday of a week with a note: the note, the hours and the planned sessions (their
+    day, name, sport and text), for ``stale_between`` (#788)."""
+    plan_id = plan_id or plan_model.current_plan_id(engine)
+    if not plan_id:
+        return {}
+    with engine.connect() as conn:
+        weeks = _weeks(conn, plan_id)
+        rows = conn.execute(
+            select(
+                plan_session.c.date,
+                plan_session.c.name,
+                plan_session.c.sport,
+                plan_session.c.description,
+            )
+            .where(plan_session.c.plan_id == plan_id, plan_session.c.status == "planned")
+            .order_by(plan_session.c.date, plan_session.c.id)
+        ).all()
+    sessions: dict[str, list[tuple[Any, ...]]] = {}
+    for day, name, sport, text in rows:
+        week = sessions.setdefault(_monday(day).isoformat(), [])
+        week.append((day.isoformat(), name, sport, text))
+    return {
+        m.isoformat(): (
+            str(w.get("note") or "").strip(),
+            w.get("hours"),
+            tuple(sessions.get(m.isoformat(), ())),
+        )
+        for m, w in weeks.items()
+        if str(w.get("note") or "").strip() or m.isoformat() in sessions
+    }
+
+
+def stale_between(
+    before: dict[str, tuple[Any, ...]], after: dict[str, tuple[Any, ...]]
+) -> list[str]:
+    """The Mondays of weeks that have a note whose hours or sessions changed from ``before``
+    to ``after`` while the note stayed as it was (#788): any change to the plan counts, a
+    hand edit, a fine-tuning step or a revert as much as a rebuild."""
+    out = []
+    for monday, (note, hours, sessions) in after.items():
+        old = before.get(monday)
+        if not note or old is None or old[0] != note:
+            continue
+        if old[1] != hours or old[2] != sessions:
+            out.append(monday)
+    return sorted(out)
+
+
 def setting_text(flag: dict[str, Any]) -> str:
     """What a chosen setting that did not fit says in the entry (the plan's language), so the
     athlete sees the setting and what was done instead (#229: settings are hard input)."""
