@@ -1218,8 +1218,8 @@ cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 [swim_steady]
 structure = "swim_sets"
 name = { nl = "Zwemmen steady {reps}x{metres}", en = "Swim steady {reps}x{metres}" }
-purpose = { nl = "Aerobe duur net onder CSS (CSS + 6 s/100 m).", en = "Aerobic endurance just below CSS (CSS + 6 s/100 m)." }
-cue = { nl = "Middel = ongeveer 6 seconden per 100 m trager dan je CSS.", en = "Moderate = about 6 seconds per 100 m slower than your CSS." }
+purpose = { nl = "Aerobe duur net onder CSS (zone 3: 6 tot 14 % trager dan je CSS-tempo).", en = "Aerobic endurance just below CSS (zone 3: 6 to 14 % slower than your CSS pace)." }
+cue = { nl = "Middel = 6 tot 14 % trager dan je CSS-tempo.", en = "Moderate = 6 to 14 % slower than your CSS pace." }
 phases = ["base", "build", "peak"]
 load = "moderate"
 params = { reps = 4, metres = 400 }
@@ -1228,7 +1228,7 @@ easier = "swim_technique"
 
 [swim_steady.steps]
 warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
-work = { css_offset = [6], pace_zone = [2], cue = "Middel" }   # Swim Smooth: steady = CSS + 6 s/100 m
+work = { css_offset = [6], pace_zone = [3], cue = "Middel" }   # Swim Smooth: steady = CSS + 6 s/100 m; zone 3 (6 tot 14 % trager dan CSS) is het tempo van de stap, de cue volgt de zone (#782)
 rest = { seconds = 20 }
 cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 
