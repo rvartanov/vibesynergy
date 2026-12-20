@@ -13,6 +13,7 @@ from test_import import RIDE, export_zip
 
 from vibesynergy import dropfolder, history
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity, daily_metric, job
@@ -522,3 +523,39 @@ def test_old_unfinished_uploads_are_cleaned(runtime, monkeypatch) -> None:
     for upload_id in (kept, old):
         with pytest.raises(ValueError, match="unknown upload"):
             uploads.status(runtime.settings, upload_id)
+
+
+FILL = {
+    "name": "demo",
+    "status": "stuck",
+    "message": "queued",
+    "last_error": "no network",
+}
+
+
+def test_the_history_alert_follows_the_chosen_language(runtime, monkeypatch) -> None:
+    sent = []
+    monkeypatch.setattr(
+        "vibesynergy.alerts.deliver", lambda rt, subject, body: sent.append((subject, body))
+    )
+    history._notify(runtime, FILL)  # no choice: English, as before
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    history._notify(runtime, FILL)
+    assert sent == [
+        ("VibeSynergy: filling demo stuck", "queued\nLast error: no network"),
+        ("VibeSynergy: demo aanvullen vastgelopen", "in de wachtrij\nLaatste fout: no network"),
+    ]
+
+
+def test_the_test_notification_follows_the_chosen_language(client, monkeypatch) -> None:
+    rt, http = client
+    sent = []
+    monkeypatch.setattr(
+        "vibesynergy.webpush.send_all", lambda rt, title, body, **kw: sent.append(body) or 1
+    )
+    write = {**WRITE, "x-vibesynergy": "portal"}
+    assert http.post("/api/push/test", headers=write).status_code == 200
+    prefs.save(rt.settings.data_dir, {"language": "nl"})
+    assert http.post("/api/push/test", headers=write).status_code == 200
+    assert sent[0].startswith("This is a test from VibeSynergy")
+    assert sent[1].startswith("Dit is een test van de meldingen van VibeSynergy")
