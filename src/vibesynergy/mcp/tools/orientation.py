@@ -1046,8 +1046,10 @@ def register(kit: ToolKit) -> None:
         rests_on (the knowledge-base rule, its value and reason, or the athlete's setting).
         not_checked lists each invariant that did not run, or ran on part of the plan, with
         what it lacks (a stored plan keeps no session roles for hand-written sessions, for
-        instance). The plan writes return the findings for the weeks they touched as
-        findings; call this for the whole picture."""
+        instance). coverage counts the rules: checked, partly, not_checked and
+        not_applicable, with a statement: no finding is no approval for the rules not
+        checked, so say how many were not checked. The plan writes return the findings for the
+        weeks they touched as findings; call this for the whole picture."""
         from vibesynergy.query import plan_checks
 
         weeks = None
