@@ -130,9 +130,9 @@ def test_swim_times_follow_the_athletes_css_pace(runtime, _reference_css) -> Non
     # The library sizes and renders on that pace: the minutes are the steps' own.
     done = workout_library.render("swim_endurance", "nl", workout_method.load(runtime.engine))
     assert done["seconds"] == workout_model.swim_seconds(_steps(done["text"]))
-    # Without a confirmed CSS the reference pace is used again.
+    # Reading the method without a database does not touch the pace in use (#800).
     workout_method.load(None)
-    assert workout_model.swim_css() == workout_model.SWIM_CSS_S_PER_100
+    assert workout_model.swim_css() == 147
 
 
 def test_a_season_swim_adds_up_at_the_athletes_css(runtime, _reference_css) -> None:

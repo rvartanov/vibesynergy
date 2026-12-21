@@ -16,6 +16,9 @@ every workout in the live plan (tests use anonymised copies).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,19 +39,30 @@ _SECTIONS = {
 SWIM_CSS_S_PER_100 = 120.0
 SWIM_DEFAULT_ZONE = 2
 # The athlete's own CSS pace (s/100 m), when one is confirmed (#781): swim times follow it, so
-# a slower swimmer's session is as long as its steps take. Set when the method loads.
-_athlete_css: float | None = None
+# a slower swimmer's session is as long as its steps take. It is set when the method loads
+# with a database, held per context (a request, a thread or a task), so two requests never
+# read each other's pace (#800), and read without a database it changes nothing.
+_athlete_css: ContextVar[float | None] = ContextVar("athlete_css", default=None)
 
 
 def set_athlete_css(value: float | None) -> None:
     """Use the athlete's CSS pace (seconds per 100 m) for swim times; None: the reference."""
-    global _athlete_css
-    _athlete_css = float(value) if value and value > 0 else None
+    _athlete_css.set(float(value) if value and value > 0 else None)
+
+
+@contextmanager
+def athlete_css(value: float | None) -> Iterator[None]:
+    """Swim times follow ``value`` (seconds per 100 m; None: the reference) inside the block."""
+    token = _athlete_css.set(float(value) if value and value > 0 else None)
+    try:
+        yield
+    finally:
+        _athlete_css.reset(token)
 
 
 def swim_css() -> float:
     """The CSS pace swim times are worked out from: the athlete's, else the reference."""
-    return _athlete_css or SWIM_CSS_S_PER_100
+    return _athlete_css.get() or SWIM_CSS_S_PER_100
 
 
 SWIM_HUNDRED_M = 100  # the unit of a continuous swim's length (`hundreds`, #738)
