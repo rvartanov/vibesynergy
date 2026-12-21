@@ -236,7 +236,13 @@ export async function render(view, ctx) {
     newBox.querySelector("input[name=name]")?.focus();
   };
   // Back with something typed in a new workout: it is still there.
-  if (newBox && sessionStorage.getItem(draftKey("vs-workout-draft:"))) openNew();
+  let typed = null;
+  try {
+    typed = sessionStorage.getItem(draftKey("vs-workout-draft:"));
+  } catch {
+    typed = null; // storage blocked: nothing was kept
+  }
+  if (newBox && typed) openNew();
   root.addEventListener("submit", (event) => {
     if (!event.target.matches(".wk-ask-form")) return;
     event.preventDefault();
