@@ -591,8 +591,8 @@ file = "kb/race-formats.md"
 file_en = "kb/en/race-formats.md"
 title = "Wedstrijdformaten: afstanden per sport en onderdelen van een multisportwedstrijd"
 topic = "season-method"
-used_for = "Gebruikt door het toevoegen van wedstrijden (query/race_formats.py): de standaardafstanden per sport en de onderdelen van een multisportwedstrijd."
-read_by = ["query/race_formats.py"]
+used_for = "Gebruikt door het toevoegen van wedstrijden (query/race_formats.py): de standaardafstanden per sport en de onderdelen van een multisportwedstrijd; en door het schemabouwer-formulier (query/plan_custom_distance.py): de afstandsklassen waarop een eigen afstand wordt afgebeeld."
+read_by = ["query/race_formats.py", "query/plan_custom_distance.py"]
 grade = "C"
 
 [[article]]

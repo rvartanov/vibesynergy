@@ -23,6 +23,15 @@ atleet kan ze daarna aanpassen ("Eigen afstand"). Een formaat zonder standaardaf
 - `[formats.<formaat>.standards.<naam>]`: een standaardafstand. `distances_m` geeft per
   onderdeel de afstand in meters, in de volgorde van `legs` (een wissel: 0).
 - `[legs] add`: de onderdelen die "Onderdeel toevoegen" aanbiedt.
+- `[plan_bands.<sport>]`: de afstandsklassen van het schemabouwer-formulier (`run`, `ride`,
+  `swim`, `triathlon`), van kort naar lang. Een eigen afstand ("custom") krijgt de opbouw van
+  de klasse waar de ingevulde kilometers het dichtst bij liggen. `by` is het onderdeel dat de
+  klasse bepaalt (een triathlon: `ride`, de fietsafstand). Per klasse: `distance` (de naam van
+  de afstand in de bouwer), `upto_km` (tot en met hoeveel kilometer van dat onderdeel de klasse
+  loopt) en `ref_km` (de standaardkilometers per onderdeel: `run`, `ride`, `swim`). De lange
+  sessies van het onderdeel schalen mee met de ingevulde kilometers ten opzichte van `ref_km`
+  (tussen `scale_min` en `scale_max`, standaard 0,5 en 1,5), nooit boven het maximum van de
+  methode. Boven de laatste `upto_km` ondersteunt de bouwer het doel niet en zegt dat.
 
 ## Waarden
 Afstanden van World Triathlon (triathlon, duathlon, aquathlon) en de gangbare
@@ -80,6 +89,45 @@ legs = ["run", "swim", "run", "swim", "run"]
 
 [formats.other]
 legs = ["run", "ride"]
+
+[plan_bands.run]
+by = "run"
+scale_min = 0.5
+scale_max = 1.5
+bands = [
+  { distance = "5k", upto_km = 7.5, ref_km = { run = 5 } },
+  { distance = "10k", upto_km = 15.5, ref_km = { run = 10 } },
+  { distance = "half", upto_km = 31.5, ref_km = { run = 21.1 } },
+  { distance = "marathon", upto_km = 46.4, ref_km = { run = 42.2 } },
+  { distance = "ultra", upto_km = 330, ref_km = { run = 100 } },
+]
+
+[plan_bands.ride]
+by = "ride"
+bands = [
+  { distance = "time_trial", upto_km = 70, ref_km = { ride = 40 } },
+  { distance = "road_race", upto_km = 130, ref_km = { ride = 100 } },
+  { distance = "gran_fondo", upto_km = 400, ref_km = { ride = 160 } },
+]
+
+[plan_bands.swim]
+by = "swim"
+bands = [
+  { distance = "750m", upto_km = 1.1, ref_km = { swim = 0.75 } },
+  { distance = "1500m", upto_km = 2.65, ref_km = { swim = 1.5 } },
+  { distance = "3800m", upto_km = 4.4, ref_km = { swim = 3.8 } },
+  { distance = "5k", upto_km = 7.5, ref_km = { swim = 5 } },
+]
+
+[plan_bands.triathlon]
+by = "ride"
+bands = [
+  { distance = "super_sprint", upto_km = 15, ref_km = { swim = 0.4, ride = 10, run = 2.5 } },
+  { distance = "sprint", upto_km = 30, ref_km = { swim = 0.75, ride = 20, run = 5 } },
+  { distance = "olympic", upto_km = 65, ref_km = { swim = 1.5, ride = 40, run = 10 } },
+  { distance = "middle", upto_km = 135, ref_km = { swim = 1.9, ride = 90, run = 21.1 } },
+  { distance = "full", upto_km = 250, ref_km = { swim = 3.8, ride = 180, run = 42.2 } },
+]
 
 [legs]
 add = ["swim", "ride", "run", "rowing", "transition", "other"]

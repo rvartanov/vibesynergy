@@ -94,6 +94,14 @@ class Race:
     week: int
 
 
+CUSTOM_KM = {
+    "run": {"run_km": 15.0},
+    "ride": {"bike_km": 120.0},
+    "swim": {"swim_km": 2.0},
+    "triathlon": {"swim_km": 1.5, "bike_km": 40.0, "run_km": 10.0},
+}
+
+
 @dataclass(frozen=True)
 class Case:
     """One builder input for a made-up athlete."""
@@ -151,7 +159,8 @@ class Case:
         if self.hours_covers != "all":
             out["hours_covers"] = self.hours_covers  # the default stays out: ids stay as they were
         if self.distance == "custom":
-            out["custom"] = {"run_km": 15.0} if self.sport == "run" else {}
+            # The kilometres of a custom distance pick its band (#802), each within one.
+            out["custom"] = CUSTOM_KM[self.sport]
         if self.rhythm is not None:
             out["rhythm"] = self.rhythm
         if self.taper is not None:
@@ -188,9 +197,14 @@ class Case:
     @property
     def id(self) -> str:
         """A stable id: the method, sport and distance, and a hash of the whole input."""
+        settings = self.settings()
+        if "custom" in settings:
+            # The kilometres of a custom distance are fixed per sport (#802); the id stays what
+            # it was before them, so the known failures keep their ids.
+            settings["custom"] = {"run_km": 15.0} if self.sport == "run" else {}
         raw = json.dumps(
             {
-                "settings": self.settings(),
+                "settings": settings,
                 "races": [r.__dict__ for r in self.races],
                 **({"limit": self.limit} if self.limit else {}),
             },

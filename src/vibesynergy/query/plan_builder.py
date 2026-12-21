@@ -3759,6 +3759,7 @@ def grow_target(
     distance: str | None,
     frame: list[dict[str, Any]],
     index: int,
+    scale: float = 1.0,
 ) -> float | None:
     """The minutes a session of this sport and role has at least in week ``index`` (#285),
     from ``grow`` in its limits: ``{ weeks = 8, from = 0.8, to = 1.0 }``. In the last
@@ -3812,7 +3813,7 @@ def grow_target(
     if top is None or index not in mine:
         return None
     done = mine.index(index) / (len(mine) - 1) if len(mine) > 1 else 1.0
-    return top * (low + (high - low) * done)
+    return min(top, top * (low + (high - low) * done) * scale)
 
 
 class LongSessions:
@@ -3834,8 +3835,10 @@ class LongSessions:
         frame: list[dict[str, Any]],
         plan: Any,
         now: dict[str, float] | None = None,
+        scale: dict[str, float] | None = None,
     ) -> None:
         self.table, self.distance, self.frame, self.plan = table, distance, frame, plan
+        self.scale = scale or {}  # per sport: a custom distance against its band (#802)
         self.now = {k: float(v) for k, v in (now or {}).items() if v}
         self.prev: dict[tuple[str, str], float] = {}
         self._targets: dict[tuple[str, str], list[float | None]] = {}
@@ -3851,7 +3854,14 @@ class LongSessions:
         if key not in self._targets:
             self._targets[key] = [
                 grow_target(
-                    self.table, sport, role, week_keys(w, self.plan), self.distance, self.frame, i
+                    self.table,
+                    sport,
+                    role,
+                    week_keys(w, self.plan),
+                    self.distance,
+                    self.frame,
+                    i,
+                    self.scale.get(sport, 1.0) if role == "long" else 1.0,
                 )
                 for i, w in enumerate(self.frame)
             ]
@@ -5708,9 +5718,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     pattern trains. Nothing is written."""
     from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import (
+        plan_custom_distance,
         plan_methods,
         plan_preferences,
         race_blocks,
+        race_formats,
         recent_start,
         season_method,
         workout_method,
@@ -5719,6 +5731,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
 
     info = settings(engine, data_dir, today)
     current = info["settings"]
+    custom = None
+    if current.get("distance") == "custom":
+        # The kilometres of a custom distance pick its band (#802); a goal beyond them is refused.
+        custom = plan_custom_distance.resolve(
+            race_formats.load(engine), str(current.get("sport")), current.get("custom")
+        )
+        current = {**current, "distance": custom.distance}
     race = _race_date(current, info["races"])
     if (current.get("goal") or {}).get("none"):
         # A plan without a race (#339, #287) is made by the AI coach from the method's
@@ -5769,6 +5788,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     )
     frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb, begin, plan)
     notes = method_notes + recent_notes + notes
+    notes.insert(0, goal_note(current, custom, plan))
     if not frame:
         raise InputError(
             "The race is too close to build a plan for: the plan starts next Monday and no "
@@ -5865,7 +5885,14 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     notes += plan_preferences.conflict_notes(prefs, tuple(split), rest_days(current))
     across, strength_counts = _hard_rule(plan)
     # The long sessions start from what the athlete does now and grow in steps (#290 F20).
-    longs = LongSessions(limit_rules, distance, frame, plan, (begin or {}).get("longest"))
+    longs = LongSessions(
+        limit_rules,
+        distance,
+        frame,
+        plan,
+        (begin or {}).get("longest"),
+        custom.scale if custom is not None else None,
+    )
     # Tests (#290 F9, F18, F21): the weeks between two tests of a sport, counted from the
     # athlete's last real test too, and the method's last days without strength.
     gaps: dict[str, int] = {}
@@ -6502,6 +6529,32 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             # The training method that drove the season (#253): None for the builder of before.
             "plan_method": {"id": plan.id, "version": plan.defn.version} if plan else None,
         },
+    }
+
+
+def goal_note(current: dict[str, Any], custom: Any, plan: Any) -> dict[str, Any]:
+    """The goal properties that steer the build (#802): sport, distance (a custom distance as
+    the standard distance its kilometres map to), type and method. Several distances can share
+    one build-up; this line says which properties the plan was made from."""
+    sport = SPORT_TEXT.get(str(current.get("sport")), str(current.get("sport")))
+    text = f"Dit schema volgt je doel: sport {sport}, afstand {current.get('distance')}"
+    if custom is not None:
+        kms = " + ".join(
+            f"{custom.km[leg]:g}" for leg in ("swim", "ride", "run") if leg in custom.km
+        )
+        text += f" (de dichtstbijzijnde klasse bij jouw {kms} km)"
+    if current.get("type"):
+        text += f", type {current['type']}"
+    if plan is not None:
+        text += f", methode {plan.name()}"
+    return {
+        "kind": "goal_build",
+        "sport": current.get("sport"),
+        "distance": current.get("distance"),
+        "type": current.get("type"),
+        "method": plan.id if plan is not None else None,
+        "custom_km": dict(custom.km) if custom is not None else None,
+        "text": text + ".",
     }
 
 
