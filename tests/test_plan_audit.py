@@ -1108,6 +1108,9 @@ KNOWN_FAILURES: list[Known] = [
 # The knowledge base's own findings on the seed texts: (invariant, where). Evidence grades
 # that differ between article and block, a triathlon method without a pattern for each of
 # its sports, and method keys the builder does not read.
+# Owner and end date of these exceptions (#811); the weekly full run fails once it has passed.
+KNOWN_KB_OWNER = "knowledge base"
+KNOWN_KB_ENDS = "2027-03-31"
 KNOWN_KB: set[tuple[str, str]] = {
     ("kb.evidence_grade", "method-8020"),
     ("kb.evidence_grade", "method-block"),
