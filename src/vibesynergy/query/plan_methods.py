@@ -65,6 +65,9 @@ ROLE_FALLBACK = {
 }
 RHYTHMS = ("3:1", "2:1", "none", "block")
 CYCLE = {"3:1": 4, "2:1": 3}
+# What ``[intensity_check]`` divides by: every step of the planned sessions, only their work
+# steps, or the planned sessions themselves (#811).
+DENOMINATORS = ("planned", "work", "sessions")
 ADDONS = (
     "strength",
     "core",
@@ -385,6 +388,16 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
         for key in ("intensity", "hard_days", "pattern"):
             if not _dict(data.get(key)):
                 missing.append(key)
+        check = _dict(data.get("intensity_check"))
+        if check:
+            if not isinstance(check.get("top"), str):
+                missing.append("intensity_check.top")
+            if check.get("unit", "time") not in ("time", "sessions"):
+                problems.append("intensity_check.unit")
+            if check.get("denominator", "planned") not in DENOMINATORS:
+                problems.append("intensity_check.denominator")
+            if not all(_number(v) for v in _dict(check.get("from")).values()):
+                problems.append("intensity_check.from")
         if not _dict(_dict(data.get("hard_days")).get("per_week")) and _dict(data.get("hard_days")):
             missing.append("hard_days.per_week")
     if "sport" in kinds:

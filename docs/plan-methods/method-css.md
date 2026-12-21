@@ -91,6 +91,11 @@ count = "sessions"
 base = { easy = 0.34, steady = 0.33, css = 0.33 }    # Swim Smooth: 3 sessies, één van elk
 build = { easy = 0.34, steady = 0.33, css = 0.33 }
 tolerance = 0.1
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "css"                            # the class that is checked: its key in the split tables
+unit = "sessions"                              # time or sessions
+denominator = "sessions"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { base = 1, build = 1, recovery = 0, taper = 1, race = 0 }

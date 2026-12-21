@@ -90,6 +90,11 @@ hills = { z1 = 0.80, z2 = 0.12, z3 = 0.08 }
 anaerobic = { z1 = 0.78, z2 = 0.10, z3 = 0.12 }
 coordination = { z1 = 0.80, z2 = 0.10, z3 = 0.10 }
 tolerance = 0.05
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "z3"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { aerobic = 0, hills = 3, anaerobic = 2, coordination = 2, recovery = 0, taper = 1, race = 0 }

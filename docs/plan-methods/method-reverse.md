@@ -87,6 +87,11 @@ count = "time"
 intensity = { z1 = 0.75, z2 = 0.10, z3 = 0.15 }
 volume = { z1 = 0.80, z2 = 0.17, z3 = 0.03 }   # racetempo (z2) voor de lange afstand
 tolerance = 0.05
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "z3"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { intensity = 2, volume = 2, recovery = 0, taper = 1, race = 0 }
