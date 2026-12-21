@@ -1044,12 +1044,12 @@ def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _strength_named(season: dict[str, Any], week: str) -> bool:
-    """Whether the plan says it left strength out of that week for the recovery days after a
-    race (#783) or because the week could not hold it, even up to the athlete's maximum
-    (#810)."""
+    """Whether the plan says it left strength out of that week for a B race's week, for the
+    recovery days after a race (#783) or because the week could not hold it, even up to the
+    athlete's maximum (#810)."""
     return any(
         n.get("kind") == "incomplete"
-        and n.get("why") in ("recovery", "hours")
+        and n.get("why") in ("recovery", "hours", "race")
         and n.get("role") == "strength"
         and week in (n.get("weeks") or [])
         for n in season.get("notes") or []

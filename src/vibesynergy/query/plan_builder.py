@@ -2217,6 +2217,7 @@ def _sessions(
     grow: Grow | None = None,
     avoid: set[int] | frozenset[int] = frozenset(),
     room: float = 0.0,
+    fill: bool = False,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
     brick, a swim without a share) count against the week's hours; the endurance sessions
@@ -2241,7 +2242,8 @@ def _sessions(
     it reaches the athlete's maximum (#810): strength is reserved first and only left out
     when the week's required parts and it do not fit within that maximum (a test goes as
     before), and the shared sessions keep their minimum within it; the week's hours then
-    follow its sessions (``_raise_to_minima``)."""
+    follow its sessions (``_raise_to_minima``). ``fill``: a week without a race, whose
+    shared sessions take the hours the pattern's shares leave over (``_top_up``, #810)."""
     counted = counted or {}
     from vibesynergy.query import workout_library
 
@@ -2377,6 +2379,15 @@ def _sessions(
         if got <= left + 5 or factor <= 0.05:
             break
         factor *= left / got
+    if fill and factor >= 1.0:
+        over_fixed = {
+            sport: minutes.get(sport, 0) - spent([r for r in out if r["sport"] == sport])
+            for sport in {spec[1] for spec in shared_specs}
+        }
+        free = left - sum(r["minutes"] for r in shared_rows)
+        for i, extra in _top_up(shared_specs, shared_rows, caps, held, over_fixed, free):
+            row = rendered(shared_specs[i], {"minutes": shared_rows[i]["minutes"] + extra})
+            shared_rows[i] = row
     if info is not None:
         # What the sessions could not take at all (their own lengths, the KB's maximum, the
         # long session's step): the week's hours follow its sessions down (#810). Minutes a
@@ -2396,6 +2407,51 @@ def _sessions(
                     info.setdefault("missing", set()).add(f"limits.{spec[1]}.{spec[4]}")
     out += _counted_out(shared_rows, counted, render, [t is not None for t in least])
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
+
+
+def _top_up(
+    specs: list[Spec],
+    rows: list[dict[str, Any]],
+    caps: list[Any],
+    held: set[int],
+    over_fixed: dict[str, float],
+    free: float,
+) -> list[tuple[int, int]]:
+    """(row, extra minutes) that take a week up to its hours when the pattern's shares add up
+    to less (#810): the shared sessions that are no key, long or brick session, in
+    proportion, each up to the KB's maximum, in whole fives. First each sport within what it
+    has after its sessions of a set length (``over_fixed``), then what the week's ``free``
+    minutes still leave goes to any sport with room."""
+    minutes = [r["minutes"] for r in rows]
+
+    def share(mine: list[int], spare: float) -> float:
+        total = sum(minutes[i] for i in mine)
+        used = 0
+        if spare < 5 or not total:
+            return used
+        for i in mine:
+            extra = spare * rows[i]["minutes"] / total
+            high = caps[i][1] if caps[i] is not None else None
+            if high is not None:
+                extra = min(extra, high - minutes[i])
+            extra = max(int(extra // 5) * 5, 0)
+            minutes[i] += extra
+            used += extra
+        return used
+
+    open_rows = [
+        i for i, spec in enumerate(specs) if i not in held and spec[4] not in ("long", "brick")
+    ]
+    for sport in sorted(over_fixed):
+        has = sum(m for m, spec in zip(minutes, specs, strict=True) if spec[1] == sport)
+        mine = [i for i in open_rows if specs[i][1] == sport]
+        free -= share(mine, min(over_fixed[sport] - has, free))
+    share(open_rows, free)
+    return [
+        (i, m - row["minutes"])
+        for i, (m, row) in enumerate(zip(minutes, rows, strict=True))
+        if m > row["minutes"]
+    ]
 
 
 def _stepped(
@@ -5731,6 +5787,95 @@ def _after_race_longs(
     return out
 
 
+LIGHT_SPORTS = ("strength", "mobility", "core")  # no part of a day's endurance load
+
+
+def _fit_b_race_weeks(
+    weeks: list[dict[str, Any]],
+    limits_of: dict[str, Any],
+    moments: list[dict[str, Any]],
+    current: dict[str, Any],
+) -> None:
+    """A B race's week loses volume and does not crowd a day (#290 F30, #810): while the
+    sessions before the race are more than the week's hours, or a day holds more minutes or
+    key sessions than a normal load day of the phase, a session goes, named. Filler and easy
+    sessions go first, then the others, strength and the light ones last; never a fixed
+    moment."""
+    covers = plan_week_hours.covers_of(current)
+    normal: dict[str, tuple[int, int]] = {}
+    for w in weeks:
+        if w["races"] or w["kind"] != "load":
+            continue
+        minutes: Counter = Counter()
+        keys: Counter = Counter()
+        for s in w["sessions"]:
+            if not s.get("fixed") and s["sport"] not in LIGHT_SPORTS:
+                minutes[s["date"]] += s["minutes"]
+                keys[s["date"]] += s.get("role") in KEY_ROLES
+        most = normal.get(w["phase"], (0, 0))
+        normal[w["phase"]] = (
+            max(most[0], max(minutes.values(), default=0)),
+            max(most[1], max(keys.values(), default=0)),
+        )
+
+    def rank(s: dict[str, Any]) -> int:
+        if s["sport"] in ("mobility", "core"):
+            return 4
+        if s["sport"] == "strength":
+            return 3
+        return {None: 0, "easy": 0, "steady": 1}.get(s.get("role"), 2)
+
+    for w in weeks:
+        races = [r["date"] for r in w["races"] if r.get("priority") == "B"]
+        if not races:
+            continue
+        first = min(races)
+        sessions = list(w["sessions"])
+
+        def drop(
+            found: list[dict[str, Any]],
+            w: dict[str, Any] = w,
+            sessions: list[dict[str, Any]] = sessions,
+        ) -> bool:
+            mine = [s for s in found if not s.get("fixed") and not s.get("was")]
+            if not mine:
+                return False
+            gone = min(mine, key=lambda s: (rank(s), s["minutes"]))
+            sessions.remove(gone)
+            why = "hours" if gone["sport"] == "strength" else "race"
+            kind = "dropped" if gone["sport"] == "strength" else "race_dropped"
+            w["checks"] = [*w["checks"], _problem(gone, kind, why)]
+            return True
+
+        while True:
+            before = [
+                s
+                for s in sessions
+                if s["date"] < first and plan_week_hours.counts(s, moments, covers)
+            ]
+            if sum(s["minutes"] for s in before) <= w["hours"] * 60 + 5 * max(len(before), 1):
+                break
+            if not drop(before):
+                break
+        most = normal.get(w["phase"])
+        for day in sorted({s["date"] for s in sessions}):
+            while most is not None:
+                mine = [
+                    s
+                    for s in sessions
+                    if s["date"] == day and not s.get("fixed") and s["sport"] not in LIGHT_SPORTS
+                ]
+                heavy = sum(s["minutes"] for s in mine) > most[0] + 5
+                many = sum(s.get("role") in KEY_ROLES and not s.get("eased_for") for s in mine)
+                if not (heavy or many > max(most[1], 1)) or len(mine) < 2 or not drop(mine):
+                    break
+        if len(sessions) < len(w["sessions"]):
+            w["sessions"] = sessions
+            w["hours_detail"] = plan_week_hours.week_hours(
+                w["hours"], sessions, limits_of.get(w["start"]), moments, covers
+            )
+
+
 def _problem(s: dict[str, Any], kind: str, why: str) -> dict[str, Any]:
     return {
         "kind": kind,
@@ -5771,6 +5916,7 @@ def _build_week(
     grow: Grow | None = None,
     avoid: set[int] | frozenset[int] = frozenset(),
     room: float = 0.0,
+    fill: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270) and the fixed moments (the strength days are the
@@ -5793,6 +5939,7 @@ def _build_week(
         grow,
         avoid,
         room,
+        fill,
     )
     if block:
         found = sorted(
@@ -6024,6 +6171,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     relocated = 0
     below: dict[str, list[tuple[str, float]]] = {}
     above: list[tuple[str, float]] = []  # weeks raised to their sessions' minimum (#810)
+    limits_of: dict[str, Any] = {}  # per built week its session limits (_fit_b_race_weeks)
     limits_missing: set[str] = set()
     # The athlete's day preferences (#270, #335): soft, named when not met.
     prefs = plan_preferences.stored(current)
@@ -6260,7 +6408,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             if w["kind"] == "load" and not in_week and not week_races
             else 0.0
         )
-        sessions, effect = _build_week(*args, *lay, None, arrange, grow, avoid, room)
+        fill = not in_week and not week_races and w["kind"] != "race"
+        sessions, effect = _build_week(*args, *lay, None, arrange, grow, avoid, room, fill)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
         # A group session on a race day is not counted: the race is that day's session and its
@@ -6277,7 +6426,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             if sport in minutes and extra - on_race[sport] > 0
         }
         if counted:
-            sessions, effect = _build_week(*args, *lay, counted, arrange, grow, avoid, room)
+            sessions, effect = _build_week(*args, *lay, counted, arrange, grow, avoid, room, fill)
         info = effect["info"]
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
@@ -6448,6 +6597,30 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 else c
                 for c in checks
             ]
+        if b_week:
+            # Strength a B race's week takes out (#290 F30) is named with that reason (#810).
+            wanted = sum(spec[1] == "strength" or "strength" in spec[2] for spec in week_specs)
+            have = sum(s["sport"] == "strength" for s in kept)
+            named_gone = sum(
+                c.get("count", 1)
+                for c in checks
+                if c["sport"] == "strength"
+                and c["kind"] != "missing"
+                and c.get("why")
+                and c["kind"] in ("dropped", "race_dropped")
+            )
+            if wanted - have - named_gone > 0:
+                checks = [
+                    c for c in checks if not (c["kind"] == "missing" and c["sport"] == "strength")
+                ] + [
+                    {
+                        "kind": "dropped",
+                        "sport": "strength",
+                        "role": "strength",
+                        "count": wanted - have - named_gone,
+                        "why": "race",
+                    }
+                ]
         limit_cut: dict[str, int] = {}
         if limit_rows:
             # After the week's checks: a session a limit leaves out is not "missing".
@@ -6553,6 +6726,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 built["week_kind"] = w["week_kind"]
             built["intensity"] = plan.intensity(w["method_phase"], w["phase"], w["kind"])
         weeks.append(built)
+        limits_of[built["start"]] = limit
         if prefs:
             tally.week(monday.isoformat(), kept, prefs)
     if mobility and short:
@@ -6592,6 +6766,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 ),
             }
         )
+    _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current)
     notes += completeness_notes(weeks, relocated, below)
     if above:
         notes.append(minima_note(above))

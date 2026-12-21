@@ -128,3 +128,51 @@ def test_a_week_below_its_hours_follows_only_what_its_sessions_cannot_take() -> 
     assert not plan_builder._short_of_target(
         {"target_min": 130.0, "counted_min": 120.0}, sessions, unspent=10.0
     )
+
+
+def test_the_shares_left_over_fill_the_easy_sessions_up_to_their_maximum() -> None:
+    specs = [
+        (1, "run", "easy", 0.3, "easy"),
+        (3, "run", "tempo", 0.2, "key1"),
+        (5, "run", "long", 0.3, "long"),
+        (2, "ride", "easy", 0.2, "easy"),
+    ]
+    rows = [{"minutes": m} for m in (40, 45, 90, 60)]
+    caps = [(20, 60), None, None, (30, 75)]
+    got = dict(plan_builder._top_up(specs, rows, caps, {1}, {"run": 200, "ride": 60}, 60.0))
+    # The easy run takes its sport's spare up to its maximum; what is left goes to the ride.
+    assert got == {0: 20, 3: 15}
+
+
+def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
+    def session(day: str, sport: str, minutes: int, role: str | None = None) -> dict:
+        return {"date": day, "sport": sport, "minutes": minutes, "role": role, "name": sport}
+
+    load = {
+        "start": "2027-01-04",
+        "phase": "build",
+        "kind": "load",
+        "races": [],
+        "sessions": [session("2027-01-05", "swim", 45, "key1")],
+    }
+    race = {
+        "start": "2027-01-11",
+        "phase": "build",
+        "kind": "load",
+        "hours": 1.5,
+        "races": [{"date": "2027-01-17", "priority": "B"}],
+        "checks": [],
+        "sessions": [
+            session("2027-01-12", "swim", 45, "key1"),
+            session("2027-01-12", "run", 25),
+            session("2027-01-13", "swim", 40, "easy"),
+            session("2027-01-14", "swim", 40, "steady"),
+        ],
+    }
+    plan_builder._fit_b_race_weeks([load, race], {}, [], {})
+    # The easy ones go first, until the days before the race hold the week's 90 minutes.
+    assert [(s["date"], s["minutes"]) for s in race["sessions"]] == [
+        ("2027-01-12", 45),
+        ("2027-01-14", 40),
+    ]
+    assert [(c["kind"], c["why"]) for c in race["checks"]] == [("race_dropped", "race")] * 2
