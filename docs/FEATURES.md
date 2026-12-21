@@ -1495,8 +1495,15 @@ Details: [SOURCES.md](SOURCES.md).
   library** on the item sheet of a workout on a date (a plan workout, or an item with its own
   workout) keeps that workout as one of your own, logged with an Undo; the date's workout is
   unchanged. Your AI coach can put an own workout on a date with
-  `vibesynergy_plan_session_set` (`template_id` `own:<slug>`). Building from parts of other
-  workouts and asking the AI coach for a workout follow.
+  `vibesynergy_plan_session_set` (`template_id` `own:<slug>`).
+  **New workout** opens the same form empty. While editing or making one, **Add from another
+  workout** lists the steps and repeat blocks of a chosen workout; the ticked ones are added at
+  the end (not for strength, core and mobility, which are made of exercises). With an AI coach
+  set up, **Ask the AI coach** (on a workout: Shorter, Easier or Another sport and your own
+  words; at the top: your own words) opens the chat with the "Make or adjust a workout"
+  function: the coach saves the result as a workout of your own (a ready one is never changed),
+  applied at once with an entry to undo in the knowledge base changes, and you can reply to
+  refine it.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving

@@ -2005,3 +2005,36 @@ def test_race_prompt_is_seeded_and_names_the_ai_coach(rt):
     body = knowledge.get_article(rt.engine, "coach-prompt-race-chat")["body_md"]
     assert "AI-coach" in body
     assert "vibesynergy_plan_check" in body and "Ongedaan maken" in body
+
+
+def test_the_workout_function_saves_an_own_workout_and_takes_a_reply(rt):
+    """From the library's "Ask the AI coach": the turn carries the workout prompt and the
+    write tool, what it saves is listed as a change with its undo page, and the athlete's
+    reply revises the same workout."""
+    from vibesynergy.query import own_workouts
+
+    enable(rt)
+    save = {"name": "Made up easy", "purpose": "Synthetic.", "sport": "run", "text": "- 30m free"}
+    model = FakeModel(tool_use("chat_workout_save", save, 1), said("Staat in je bibliotheek."))
+    form = {"function": "workout", "answers": {"workout_id": "run_easy", "change": "shorter"}}
+    user, answer = chat.send(rt, "Korter graag", None, form=form, client=model, background=False)
+    assert "id run_easy" in user["form"]["words"] and "korter" in user["form"]["words"]
+    first = model.requests[0]
+    assert first["system"][-1]["text"].startswith('<function id="workout">')
+    assert chat.WORKOUT_TOOL in {t["name"] for t in first["tools"]}
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    assert answer["tools"][0]["ok"] and answer["tools"][0]["undo"] == {"link": "#/kb/changes"}
+    [made] = own_workouts.listing(rt.engine)
+    reply = FakeModel(
+        tool_use("chat_workout_save", {**save, "text": "- 20m free", "workout_id": made["id"]}, 1),
+        said("Nog korter gemaakt."),
+    )
+    chat.send(rt, "Nog korter", None, client=reply, background=False)
+    [found] = own_workouts.listing(rt.engine)
+    assert found["id"] == made["id"] and found["seconds"] == 1200
+
+
+def test_only_the_workout_function_offers_the_workout_write(rt):
+    names = [d["name"] for d in chat.local_definitions(functions.DIARY)]
+    assert chat.WORKOUT_TOOL not in names
+    assert chat.WORKOUT_TOOL in [d["name"] for d in chat.local_definitions(functions.WORKOUT)]

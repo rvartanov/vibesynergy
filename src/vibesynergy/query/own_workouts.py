@@ -51,6 +51,8 @@ ID_PREFIX = "own:"
 REASON_COPY = "Copied from the workout library."
 REASON_EDIT = "Edited in the workout library."
 REASON_SAVE = "Saved to the workout library from a planned workout."
+REASON_NEW = "Made in the workout library."
+REASON_COACH = "Written by the AI coach at your request."
 STEP_KINDS = ("warmup", "work", "recovery", "rest", "cooldown")
 TARGET_TYPES = ("pct_ftp", "pct_lthr", "pct_pace", "hr_zone", "pace_zone")
 TIMES_MAX = 99
@@ -286,14 +288,27 @@ def copy(
         text = _read(_rows(engine, source["slug"])[0]["body_md"])["text"]  # type: ignore[index]
     else:
         text = workout_library.render(workout_id, lang, method)["text"]
-    author = knowledge._author(author)
-    title = " ".join(source["name"].split())[: kb_wiki.TITLE_MAX] or "Workout"
-    body = body_for(
-        sport=source["sport"],
-        purpose=source["purpose"],
-        text=text,
-        copied_from=None if source["own"] else workout_id,
+    slug, change_id = _create(
+        engine,
+        " ".join(source["name"].split())[: kb_wiki.TITLE_MAX] or "Workout",
+        body_for(
+            sport=source["sport"],
+            purpose=source["purpose"],
+            text=text,
+            copied_from=None if source["own"] else workout_id,
+        ),
+        author=knowledge._author(author),
+        reason=REASON_COPY,
+        op="copy",
     )
+    return {"workout": detail(engine, ID_PREFIX + slug, lang, method), "change_id": change_id}
+
+
+def _create(
+    engine: Engine, title: str, body: str, *, author: str, reason: str, op: str
+) -> tuple[str, int]:
+    """A new own workout article with its change-log row (undoing it archives the article,
+    ``knowledge.revert_change``): ``(slug, change_id)``."""
     with engine.connect() as conn:
         slug = kb_wiki._slug_for(conn, title)
     saved = knowledge.upsert_article(
@@ -307,25 +322,19 @@ def copy(
         status=knowledge.ACTIVE,
         layer=kb_seeds.PRIVATE,
     )
-    change_id = _log_new(engine, slug, title, body, int(saved["version"]), author)
-    return {"workout": detail(engine, ID_PREFIX + slug, lang, method), "change_id": change_id}
-
-
-def _log_new(engine: Engine, slug: str, title: str, body: str, version: int, author: str) -> int:
-    """The change-log row and the feed entry of a new own workout; undoing it archives the
-    article (``knowledge.revert_change``)."""
-    return _log(
+    change_id = _log(
         engine,
         slug,
         title,
         before=None,
         body=body,
         base_version=0,
-        version=version,
+        version=int(saved["version"]),
         author=author,
-        reason=REASON_COPY,
-        op="copy",
+        reason=reason,
+        op=op,
     )
+    return slug, change_id
 
 
 def _log(
@@ -486,6 +495,8 @@ def preview(
 
 
 def _text_of(engine: Engine, workout_id: str) -> str:
+    if not workout_id:  # a new workout: nothing to keep yet
+        return ""
     found = _rows(engine, _slug_of(workout_id)) if is_own(workout_id) else []
     values = _read(found[0]["body_md"]) if found else None
     if values is None:
@@ -507,9 +518,22 @@ def save(
     author: str,
 ) -> dict[str, Any]:
     """Save an edit of an own workout: a new version of its article, applied at once and
-    logged with an undo. A shipped workout is read-only. ``change_id`` is None when nothing
-    changed. Raises ``knowledge.KnowledgeError`` (``stale``, ``shipped_read_only``),
+    logged with an undo. An empty ``workout_id`` makes a new own workout from the steps
+    (``expected_version`` is not used). A shipped workout is read-only. ``change_id`` is None
+    when nothing changed. Raises ``knowledge.KnowledgeError`` (``stale``, ``shipped_read_only``),
     ``LookupError`` and ``ValueError``."""
+    if not workout_id:
+        title, purpose_text, sport_name = _fields(name, purpose, sport)
+        body = body_for(sport=sport_name, purpose=purpose_text, text=_write_steps(steps or [], ""))
+        slug, change_id = _create(
+            engine,
+            title,
+            body,
+            author=knowledge._author(author),
+            reason=REASON_NEW,
+            op="new",
+        )
+        return {"workout": detail(engine, ID_PREFIX + slug, lang, method), "change_id": change_id}
     if not is_own(workout_id):
         raise knowledge.KnowledgeError(
             "a shipped workout is read-only; copy it first", code="shipped_read_only"
@@ -526,31 +550,94 @@ def save(
     body = body_for(
         sport=sport_name, purpose=purpose_text, text=written, copied_from=values["copied_from"]
     )
-    author = knowledge._author(author)
-    slug = row["slug"]
+    change_id = _update(
+        engine, row, title, body, author=knowledge._author(author), reason=REASON_EDIT, op="edit"
+    )
+    return {"workout": detail(engine, workout_id, lang, method), "change_id": change_id}
+
+
+def _update(
+    engine: Engine, row: Any, title: str, body: str, *, author: str, reason: str, op: str
+) -> int | None:
+    """A new version of an own workout with its change-log row; None when nothing changed."""
     saved = knowledge.upsert_article(
         engine,
-        slug=slug,
+        slug=row["slug"],
         author=author,
         title=title,
         body_md=body,
         status=knowledge.ACTIVE,
     )
-    change_id = None
-    if int(saved["version"]) != int(row["version"]):
-        change_id = _log(
-            engine,
-            slug,
-            title,
-            before={"title": row["title"], "body_md": row["body_md"]},
-            body=body,
-            base_version=int(row["version"]),
-            version=int(saved["version"]),
-            author=author,
-            reason=REASON_EDIT,
-            op="edit",
+    if int(saved["version"]) == int(row["version"]):
+        return None
+    return _log(
+        engine,
+        row["slug"],
+        title,
+        before={"title": row["title"], "body_md": row["body_md"]},
+        body=body,
+        base_version=int(row["version"]),
+        version=int(saved["version"]),
+        author=author,
+        reason=reason,
+        op=op,
+    )
+
+
+def write(
+    engine: Engine,
+    *,
+    name: str,
+    purpose: str,
+    sport: str,
+    text: str,
+    author: str,
+    workout_id: str | None = None,
+) -> dict[str, Any]:
+    """The AI coach's workout, in the workout model's text form (steps, repeat blocks, a
+    ``[garmin]`` block): a new own workout, or a new version of the own one ``workout_id``
+    names. A shipped id is never changed: it becomes the new one's ``copied_from``. Applied at
+    once, logged with an undo. Only what cannot be read back is refused (ValueError)."""
+    title, purpose_text, sport_name = _fields(name, purpose, sport)
+    text = (text or "").strip()
+    workout = workout_model.parse_intervals(text)
+    if workout.unparsed:
+        raise ValueError("these lines are not a step: " + "; ".join(workout.unparsed[:5]))
+    try:
+        garmin_strength.parse_block(text)
+    except garmin_strength.BlockError as exc:
+        raise ValueError(str(exc)) from exc
+    if not workout.steps and not workout.garmin_block:
+        raise ValueError("a workout needs at least one step or a [garmin] block")
+    author = knowledge._author(author)
+    change_id: int | None
+    if is_own(workout_id):
+        found = _rows(engine, _slug_of(str(workout_id)))
+        values = _read(found[0]["body_md"]) if found else None
+        if not found or values is None:
+            raise ValueError(f"unknown own workout {workout_id!r}")
+        body = body_for(
+            sport=sport_name, purpose=purpose_text, text=text, copied_from=values["copied_from"]
         )
-    return {"workout": detail(engine, workout_id, lang, method), "change_id": change_id}
+        slug, made = found[0]["slug"], False
+        change_id = _update(
+            engine, found[0], title, body, author=author, reason=REASON_COACH, op="coach"
+        )
+    else:
+        body = body_for(
+            sport=sport_name, purpose=purpose_text, text=text, copied_from=workout_id or None
+        )
+        slug, change_id = _create(
+            engine, title, body, author=author, reason=REASON_COACH, op="coach"
+        )
+        made = True
+    return {
+        "id": ID_PREFIX + slug,
+        "name": title,
+        "sport": sport_name,
+        "new": made,
+        "change_id": change_id,
+    }
 
 
 def _session_sport(plan_sport: str | None, text: str) -> str:
@@ -597,29 +684,7 @@ def from_session(
     sport = _session_sport(row["sport"], text)
     author = knowledge._author(author)
     body = body_for(sport=sport, purpose="", text=text)
-    with engine.connect() as conn:
-        slug = kb_wiki._slug_for(conn, title)
-    saved = knowledge.upsert_article(
-        engine,
-        slug=slug,
-        author=author,
-        title=title,
-        body_md=body,
-        topic=TOPIC,
-        evidence_grade="D",
-        status=knowledge.ACTIVE,
-        layer=kb_seeds.PRIVATE,
-    )
-    change_id = _log(
-        engine,
-        slug,
-        title,
-        before=None,
-        body=body,
-        base_version=0,
-        version=int(saved["version"]),
-        author=author,
-        reason=REASON_SAVE,
-        op="from_session",
+    slug, change_id = _create(
+        engine, title, body, author=author, reason=REASON_SAVE, op="from_session"
     )
     return {"workout": detail(engine, ID_PREFIX + slug, lang, method), "change_id": change_id}
