@@ -262,6 +262,14 @@ def test_a_new_workout_from_parts_and_asking_the_coach(runtime, monkeypatch) -> 
                 route.fulfill(status=409, json={"error": "off"})
 
             page.route("**/api/chat/messages", stop)
+            # What is typed is still there after a reload.
+            ask.locator("textarea").fill("Made up wish")
+            page.reload()
+            row.wait_for()
+            row.evaluate("e => { e.open = true; }")
+            ask.locator("textarea").wait_for()
+            assert ask.locator("textarea").input_value() == "Made up wish", where
+            ask.locator("textarea").fill("")
             ask.locator("label.item-pick", has_text="Shorter").click()
             with page.expect_response("**/api/chat/messages"):
                 ask.get_by_role("button", name="Ask").click()

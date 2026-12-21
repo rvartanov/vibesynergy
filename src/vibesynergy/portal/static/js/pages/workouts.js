@@ -115,7 +115,38 @@ function askHtml(id, label) {
     <p class="wk-actions"><button class="btn primary" type="submit">${esc(t("Ask"))}</button></p></form></details>`;
 }
 
-async function sendAsk(form) {
+// What you typed in an ask form is kept for when you come back, until it is sent.
+const askKey = (id) => draftKey(`vs-workout-ask:${id}`);
+
+function keepAsk(form) {
+  const words = form.elements.request.value;
+  const wish = form.querySelector("[name=wish]:checked")?.value || "";
+  try {
+    const key = askKey(form.closest("[data-ask]").dataset.ask);
+    if (words || wish) sessionStorage.setItem(key, JSON.stringify({ words, wish }));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // storage full or blocked: the form still works
+  }
+}
+
+function restoreAsks(host) {
+  for (const box of host.querySelectorAll("[data-ask]")) {
+    let kept = null;
+    try {
+      kept = JSON.parse(sessionStorage.getItem(askKey(box.dataset.ask)) || "null");
+    } catch {
+      kept = null;
+    }
+    if (!kept) continue;
+    box.querySelector("[name=request]").value = kept.words || "";
+    const wish = [...box.querySelectorAll("[name=wish]")].find((input) => input.value === kept.wish);
+    if (wish) wish.checked = true;
+    box.open = true;
+  }
+}
+
+async function sendAsk(form, onClosed) {
   const box = form.closest("[data-ask]");
   const words = form.elements.request.value.trim();
   const wish = form.querySelector("[name=wish]:checked")?.value || "";
@@ -135,7 +166,11 @@ async function sendAsk(form) {
   if (words) answers.request = words;
   const { askChat } = await import("../chat.js");
   const text = words || t("Adjust this workout: {wish}.", { wish: t(WISHES.find(([value]) => value === wish)[1]).toLowerCase() });
-  if (await askChat(form.querySelector("[type=submit]"), { text, form: { function: "workout", answers } })) form.reset();
+  if (!(await askChat(form.querySelector("[type=submit]"), { text, form: { function: "workout", answers } }))) return;
+  form.reset();
+  keepAsk(form);
+  // The coach saves in the chat: draw the library again when it closes.
+  document.querySelector("dialog.chat-dialog[open]")?.addEventListener("close", onClosed, { once: true });
 }
 
 function detailHtml(found, { owner, coach }) {
@@ -246,8 +281,16 @@ export async function render(view, ctx) {
   root.addEventListener("submit", (event) => {
     if (!event.target.matches(".wk-ask-form")) return;
     event.preventDefault();
-    sendAsk(event.target);
+    sendAsk(event.target, () => {
+      // Not over an open editor: what is typed there stays on screen.
+      if (root.isConnected && !root.querySelector("form.wk-edit")) again();
+    });
   });
+  root.addEventListener("input", (event) => {
+    const form = event.target.closest(".wk-ask-form");
+    if (form) keepAsk(form);
+  });
+  restoreAsks(root);
   const profileOf = new Map(all.map((w) => [w.id, w]));
   root.addEventListener("toggle", (event) => {
     const row = event.target.closest?.("details[data-workout]");
@@ -302,6 +345,7 @@ async function loadDetail(row, env, { editing = false } = {}) {
     const { data } = await get("workouts/one", { id: row.dataset.workout, lang: language() });
     if (!editing) {
       body.innerHTML = detailHtml(data, env);
+      restoreAsks(body);
       return;
     }
     mountEditor(body, data, {
