@@ -27,8 +27,9 @@ retried with growing gaps, at most ``MAX_TRIES`` times. Strava's rate limit ends
 Attempts are kept in the ``publication`` secret store (no description text).
 
 On the workout page (#114) this switch is "new workouts: public" (on) or "only me" (off,
-the default). Unticking Publish on a workout records it as ``only_me``: the run leaves it
-alone from then on (``keep_private``); ``will_publish`` tells the page the tick is on.
+the default). Unticking Publish on a workout, or removing its section with a tool, records it
+as ``only_me``: the run leaves it alone on every place (``keep_private``) until it is
+published by hand again (``allow``); ``will_publish`` tells the page the tick is on.
 
 The coach's public insight (``publication_insight``) usually arrives later, with the
 evening routine or the run publishing starts (#114). Each run therefore also looks at
@@ -174,13 +175,7 @@ def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
             .mappings()
             .all()
         )
-        published = set(
-            conn.execute(
-                select(publication_ledger.c.source, publication_ledger.c.source_id).where(
-                    publication_ledger.c.state != "pending"
-                )
-            ).all()
-        )
+        ledger = _ledger_rows(conn)
         gone = source_removed.removed(conn, [r for row in rows for r in row["sources"] or []])
     chosen = publication.targets(rt)
     tried = attempts(rt)
@@ -188,15 +183,22 @@ def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
     for row in rows:
         refs = [r for r in row["sources"] or [] if r not in gone]  # live copies only (#151)
         first = _first(rt, row["group_id"], refs, chosen)
-        if first is None or first in published:
+        if first is None:
             continue
         destination, source_id = first
+        there = ledger.get(first)
+        if there is not None:
+            if there.state != "pending":
+                continue
+            copies = _copies(rt, row["group_id"], refs, chosen)
+            if _interrupted_update(there, [ledger[c] for c in copies if c in ledger]):
+                continue  # refresh_candidates finishes it
         strava = publication_format.copies(rt, row["group_id"], refs, "strava")
         garmin = publication_format.copies(rt, row["group_id"], refs, "garmin")
         if not garmin and not _no_garmin_coming(row, now):
             continue
         seen = tried.get(attempt_key(destination, source_id)) or {}
-        if seen.get("state") in DONE:
+        if _finished(seen, there):
             continue
         retry_at = seen.get("retry_at")
         if retry_at and datetime.fromisoformat(retry_at) > now:
@@ -227,6 +229,23 @@ def _has_insight_line(owned: str) -> bool:
         for line in owned.splitlines()
         for labels in publication_format.LABELS.values()
     )
+
+
+def _ledger_rows(conn) -> dict[tuple[str, str], Any]:
+    return {(row.source, row.source_id): row for row in conn.execute(select(publication_ledger))}
+
+
+def _copies(rt, group: str, refs: list[str], chosen: list[str]) -> list[tuple[str, str]]:
+    """The workout's one copy on each chosen place that has exactly one."""
+    return [(d, s) for d in chosen if (s := _copy(rt, group, refs, d)) is not None]
+
+
+def _finished(seen: dict[str, Any], there) -> bool:
+    """No more attempts. "published" cannot be about a write that is still open."""
+    state = seen.get("state")
+    if state == "published" and there is not None and there.state == "pending":
+        return False
+    return state in DONE
 
 
 def _interrupted_update(row, rows_there: list) -> bool:
@@ -278,35 +297,25 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             .mappings()
             .all()
         )
-        ledger = {
-            (row.source, row.source_id): row
-            for row in conn.execute(
-                select(
-                    publication_ledger.c.source,
-                    publication_ledger.c.source_id,
-                    publication_ledger.c.owned_block,
-                    publication_ledger.c.base_description,
-                    publication_ledger.c.state,
-                ).where(publication_ledger.c.state.in_(("verified", "pending")))
-            )
-        }
+        ledger = _ledger_rows(conn)
         gone = source_removed.removed(conn, [r for row in rows for r in row["sources"] or []])
     chosen = publication.targets(rt)
     tried = attempts(rt)
     out = []
     for row in rows:
         refs = [r for r in row["sources"] or [] if r not in gone]
-        copies = [(d, s) for d in chosen if (s := _copy(rt, row["group_id"], refs, d)) is not None]
+        copies = _copies(rt, row["group_id"], refs, chosen)
+        if any((tried.get(attempt_key(*copy)) or {}).get("state") == KEPT for copy in copies):
+            continue  # only me: no place is touched, also not by way of another one
         rows_there = [ledger[copy] for copy in copies if copy in ledger]
-        private = any((tried.get(attempt_key(*copy)) or {}).get("state") == KEPT for copy in copies)
         insight = None
         first = True  # the first place of this workout also brings the others along
         for destination, source_id in copies:
             there = ledger.get((destination, source_id))
-            if there is None:
+            if there is None or there.state not in ("verified", "pending"):
                 continue
             interrupted = there.state == "pending"
-            if interrupted and (private or not _interrupted_update(there, rows_there)):
+            if interrupted and not _interrupted_update(there, rows_there):
                 continue
             owned = there.owned_block or ""
             if insight is None:
@@ -320,8 +329,7 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             key = attempt_key(destination, source_id)
             seen = tried.get(f"insight:{key}") or {}
             if seen.get("entry") == entry:
-                # "published" cannot be about a write that is still open.
-                if seen.get("state") in DONE and not (interrupted and seen["state"] == "published"):
+                if _finished(seen, there):
                     continue
                 retry_at = seen.get("retry_at")
                 if retry_at and datetime.fromisoformat(retry_at) > now:
@@ -508,6 +516,7 @@ def _publish_fresh(rt, candidate: dict, item: dict, lang: str, client, *, others
             language=lang,
             client=client,
             others=others,
+            automatic=True,
         )
     except publication.Stale:
         item = publication.preview(rt, group, destination, language=lang, client=client)
@@ -521,6 +530,7 @@ def _publish_fresh(rt, candidate: dict, item: dict, lang: str, client, *, others
             language=lang,
             client=client,
             others=others,
+            automatic=True,
         )
 
 
@@ -653,6 +663,21 @@ def will_publish(
 def keep_private(rt, destination: str, source_id: str, *, now: datetime | None = None) -> None:
     """The athlete unticked Publish (#114): the automatic run never publishes it again."""
     _record(rt, attempt_key(destination, source_id), now or datetime.now(UTC), state=KEPT)
+
+
+def keep_group_private(rt, sources: list[tuple[str, str]]) -> None:
+    """The section was removed by hand: no automatic run puts it back on any place."""
+    for destination, source_id in sources:
+        keep_private(rt, destination, source_id)
+
+
+def allow(rt, sources: list[tuple[str, str]]) -> None:
+    """Published by hand (again): the automatic run may follow this workout once more."""
+    tried = attempts(rt)
+    for destination, source_id in sources:
+        key = attempt_key(destination, source_id)
+        if (tried.get(key) or {}).get("state") == KEPT:
+            _record(rt, key, datetime.now(UTC), state="allowed", tries=0, retry_at=None, error=None)
 
 
 def status(rt) -> dict[str, Any]:

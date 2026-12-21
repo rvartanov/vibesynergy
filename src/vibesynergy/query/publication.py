@@ -518,6 +518,17 @@ def targets(rt) -> list[str]:
     return publication_targets(current_publication(rt.settings.config_path))
 
 
+def sources(rt, activity_id: str) -> list[tuple[str, str]]:
+    """The workout's one copy per platform, whatever is chosen under "Publish to"."""
+    out = []
+    for destination in ("strava", "garmin"):
+        try:
+            out.append((destination, _source_id(rt, activity_id, destination)))
+        except Conflict:
+            continue
+    return out
+
+
 def group_lock(rt, group: str):
     """Serializes the work on one workout across platforms: publishing to every target,
     removing it, and a text-sync check (taken before, never inside, the per-platform
@@ -535,8 +546,10 @@ def publish(
     client=None,
     others: bool = True,
     restore: bool = False,
+    automatic: bool = False,
 ) -> dict:
-    """User-triggered only. A retry verifies an interrupted write before writing again.
+    """A retry verifies an interrupted write before writing again. By hand, unless
+    ``automatic`` (the scheduled run): publishing by hand undoes an earlier "only me".
 
     VibeSynergy is the source (#175): after a verified publication on ``destination`` the
     same section goes to the other places under "Publish to" (``targets``) that have a copy
@@ -546,7 +559,11 @@ def publish(
     activities from its own import. With the text sync on, the name, the public text and
     the gear are then kept the same everywhere (``text_sync.after_publish``).
     """
+    from vibesynergy.query import publication_auto
+
     group = views.resolve_activity(rt.engine, activity_id)
+    if not automatic:
+        publication_auto.allow(rt, sources(rt, group))
     with group_lock(rt, group):
         result = _publish(
             rt,
@@ -712,7 +729,10 @@ def unpublish(
 
     The section is then removed from the other platform as well, wherever VibeSynergy put it
     (``result["others"]``); every platform keeps its own text."""
+    from vibesynergy.query import publication_auto
+
     group = views.resolve_activity(rt.engine, activity_id)
+    publication_auto.keep_group_private(rt, sources(rt, group))
     with group_lock(rt, group):
         result = _unpublish(
             rt, activity_id, destination, expected_version, language=language, client=client

@@ -10,7 +10,7 @@ from test_publication_auto import NOW, switch_on
 from test_publication_insight import write as write_insight
 from test_publication_targets import FakeGarmin, FakeStrava
 
-from vibesynergy.query import publication, publication_auto, publication_plugins
+from vibesynergy.query import publication, publication_auto, publication_plugins, workout_page
 
 LATER = NOW + timedelta(minutes=31)
 
@@ -178,3 +178,101 @@ def test_a_workout_made_private_is_not_picked_up_again(runtime, fakes, monkeypat
     publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
     publication_auto.keep_private(runtime, "strava", "2", now=NOW)
     assert not publication_auto.due(runtime, now=NOW + timedelta(hours=3))
+
+
+def insight(runtime, key, text):
+    write_insight(runtime, key, activity_id="garmin:1", public_insight=text)
+
+
+def interrupt_update(runtime, monkeypatch, fake):
+    """Published everywhere, then the update with the first insight fails on ``fake``."""
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    insight(runtime, "one", "First sentence.")
+    outage(monkeypatch, fake)
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
+    recover(monkeypatch, fake)
+
+
+def run_on(runtime):
+    for hours in range(1, 13):
+        publication_auto.run(runtime, now=NOW + timedelta(hours=hours))
+
+
+def test_only_me_holds_on_every_place_after_an_interrupted_update(runtime, fakes, monkeypatch):
+    strava, garmin = fakes
+    interrupt_update(runtime, monkeypatch, strava)
+    assert state(runtime, "garmin", "1") == "verified"
+    with pytest.raises(publication.Conflict):  # nothing verified to remove there yet
+        workout_page.set_published(runtime, "strava:2", False)
+    insight(runtime, "two", "Second sentence.")
+    before = len(strava.writes), len(garmin.writes)
+    run_on(runtime)
+    assert (len(strava.writes), len(garmin.writes)) == before
+
+
+def test_a_section_removed_with_a_tool_does_not_come_back(runtime, fakes, monkeypatch):
+    strava, garmin = fakes
+    interrupt_update(runtime, monkeypatch, garmin)
+    lang = publication_auto.language(runtime)
+    item = publication.preview(runtime, "strava:2", "strava", language=lang)
+    publication.unpublish(runtime, "strava:2", "strava", item["preview_version"], language=lang)
+    before = len(strava.writes), len(garmin.writes)
+    run_on(runtime)
+    assert (len(strava.writes), len(garmin.writes)) == before
+    assert strava.text == "Strava words"
+
+
+def test_ticked_again_the_workout_is_followed_again(runtime, fakes, monkeypatch):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    workout_page.set_published(runtime, "strava:2", False)
+    outage(monkeypatch, strava)
+    with pytest.raises(OSError):
+        workout_page.set_published(runtime, "strava:2", True)
+    assert state(runtime) == "pending"
+    recover(monkeypatch, strava)
+    run_on(runtime)
+    assert state(runtime) == "verified"
+    insight(runtime, "one", "First sentence.")
+    run_on(runtime)
+    assert "First sentence." in strava.text
+
+
+def test_an_interrupted_update_has_one_retry_budget(runtime, fakes, monkeypatch):
+    strava, _ = fakes
+    switch_on(runtime)
+    workout_page.set_published(runtime, "strava:2", True)
+    insight(runtime, "one", "First sentence.")
+    calls = []
+
+    def broken(*_):
+        calls.append(1)
+        raise OSError("HTTP 502")
+
+    monkeypatch.setattr(strava, "write", broken)
+    for hours in range(1, 40):
+        publication_auto.run(runtime, now=NOW + timedelta(hours=hours))
+    assert len(calls) == publication_auto.MAX_TRIES
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_putting_a_section_back_survives_an_outage(runtime, fakes, monkeypatch, by_hand):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    strava.text = "Strava words"  # another app saved over the section
+    insight(runtime, "one", "First sentence.")
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
+    outage(monkeypatch, strava)
+    with pytest.raises(OSError):
+        workout_page.restore_section(runtime, "strava:2", "strava")
+    assert state(runtime) == "pending"
+    recover(monkeypatch, strava)
+    if by_hand:
+        workout_page.restore_section(runtime, "strava:2", "strava")
+    else:
+        run_on(runtime)
+    assert state(runtime) == "verified"
+    assert strava.text.count(DEFAULT_OPENER) == 1 and "First sentence." in strava.text
