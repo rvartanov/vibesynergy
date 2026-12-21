@@ -39,6 +39,7 @@ WHY = {
     "off": "a day you cannot train",
     "event": "an event: a hard day or the easy day after it",
     "rest": "a rest day",
+    "hours": "too few hours, even up to your maximum",
 }
 PROBLEM = {
     "eased": "The {what} did not fit anywhere else ({why}): the lighter version is in.",
@@ -316,6 +317,19 @@ def _limits(flag: dict[str, Any]) -> str | None:
     )
 
 
+def _minima(flag: dict[str, Any]) -> str | None:
+    weeks, added = flag.get("weeks"), flag.get("added")
+    if not weeks or not isinstance(added, (int, float)):
+        return None
+    return (
+        f"Your method needs more time than your hours target in "
+        f"{_count(len(weeks), 'week', 'weeks')}: its sessions are longer together, even each at "
+        "the knowledge base's minimum. Those weeks get the hours their sessions need, up to "
+        f"{added:.1f} h more ({_weeks(weeks)}). Rather keep to your hours? Choose fewer "
+        "sessions or another method."
+    )
+
+
 def _relocated(flag: dict[str, Any]) -> str | None:
     count = flag.get("count")
     if not isinstance(count, int):
@@ -573,6 +587,8 @@ def text(flag: dict[str, Any], language: str) -> str | None:
             built = _incomplete(flag)
         elif kind == "limits":
             built = _limits(flag)
+        elif kind == "minima":
+            built = _minima(flag)
         elif kind == "relocated":
             built = _relocated(flag)
         elif kind == "kb_rule_missing":

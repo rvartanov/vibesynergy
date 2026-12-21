@@ -215,6 +215,7 @@ The short "What changed" the portal shows after an update is in
 - The Norwegian method's double threshold day now reaches the plan: its morning and afternoon threshold sessions on one day stay as they are, with their time of day, instead of the second one being eased to an easy run. The pair counts as one hard day (#805).
 - A rebuild of your plan keeps a planned multisport (a swim, ride and run on one day) whole: when you changed one part, the other parts stay too instead of one being replaced, and no loose session of the same sport is added. The plan check names a multisport with a missing or doubled part (#806).
 - The plan builder no longer builds a plan from a method that cannot fill the goal (#801). A method for one sport (CSS swimming, Daniels, Lydiard, Hansons, Pfitzinger) is not offered for a whole triathlon, a sport method chosen for a sport it has no sessions for is refused, and so is a method id the knowledge base does not have; the form, preview, chat and MCP give the same answer as the draft.
+- The plan builder builds each week from its hours: strength stays in the week up to your maximum hours instead of being dropped first, a week whose required sessions need more time than its hours gets that time (named in the plan), and a week whose sessions cannot fill its hours is lowered to what they hold, so a week's hours and its sessions agree (#810).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

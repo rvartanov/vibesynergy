@@ -1036,6 +1036,14 @@ Details: [SOURCES.md](SOURCES.md).
   hold its hours target (each at the knowledge base's maximum), the week's hours are lowered to
   what they hold and the entry says so (`limits`); the weeks' hours and sessions then agree. A
   fixed coaching moment counts the slot length you set, not the steps of the group workout.
+- **A week is built from its hours budget** (#810): strength is reserved before the sports
+  divide the week, up to your maximum hours; it only goes when the week cannot hold it even
+  there, and the entry names that reason. A week whose required sessions, each at the
+  knowledge base's minimum (the long session at its step of the build-up), take more than its
+  hours gets the hours its sessions need, named in one line of the entry (`minima`); a week
+  whose sessions cannot take its hours (their own length, their maximum, the long session's
+  step) is lowered to what they hold (`limits`). The method's own hours stay in
+  `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method.
 - **A session leaves the plan when its event is gone** (#751): a planned session tied to a
   calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
   is taken out of the plan from tomorrow on when the event is deleted, its series ended or
