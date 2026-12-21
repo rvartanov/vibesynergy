@@ -37,8 +37,6 @@ ENDURANCE = ("run", "ride", "swim")
 
 # Invariants that never run on a stored plan, with why (English; the catalog has the Dutch).
 NOT_FOR_STORED: dict[str, str] = {
-    "swim.css_set": "about the season the builder made, not about a stored plan",
-    "long.race_practice": "about the season the builder made, not about a stored plan",
     "kb.pattern_covers_sports": "about the knowledge base itself, not about a plan",
     "kb.evidence_grade": "about the knowledge base itself, not about a plan",
     "kb.unread_keys": "about the knowledge base itself, not about a plan",
@@ -58,10 +56,6 @@ NOT_FOR_STORED: dict[str, str] = {
     "replan.from_day": "about applying a builder draft, not about a stored plan",
     "replan.idempotent": "about applying a builder draft, not about a stored plan",
     "replan.revert_exact": "about applying a builder draft, not about a stored plan",
-    "week.hours_fields": "the plan tools give a stored week's hours fields (hours_detail)",
-    "strength.dose": "a stored plan does not keep the method's strength rule",
-    "strength.stop": "a stored plan does not keep the method's strength rule",
-    "strength.after_key": "a stored plan does not keep the method's strength rule",
     "limit.reaches_sessions": "a limit is not part of a stored plan; the builder's draft shows it",
     "block.sized": "a stored session does not keep that it belongs to a race block",
     "sport.recent_floor": "a stored plan does not keep the recent average it was built from",
@@ -75,7 +69,13 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "season.taper": ("method", "hours"),
     "season.ramp": (),
     "swim.continuous": (),
+    "swim.css_set": (),
+    "strength.dose": ("method", "method_phase"),
+    "strength.stop": ("method",),
+    "strength.after_key": ("method", "method_phase", "week_kind"),
+    "long.race_practice": ("method", "method_phase", "week_kind"),
     "week.hours": (),
+    "week.hours_fields": (),
     "week.hours_cap": ("hours",),
     "week.hours_agree": ("hours",),
     "week.note_matches": (),
@@ -162,6 +162,8 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "prefs.key_day",
         "workout.progression",
         "workout.variety",
+        "strength.after_key",
+        "long.race_practice",
     ),
     "load": (
         "hard.per_week",
@@ -178,7 +180,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "workout.structure",
         "workout.intensity",
     ),
-    "template": ("workout.reps_sane", "workout.texts"),
+    "template": ("workout.reps_sane", "workout.texts", "swim.css_set"),
 }
 
 # The plan-wide inputs, in plain words (English; the catalog has the Dutch).
@@ -224,6 +226,7 @@ class StoredCase:
     race_date: date | None
     races: tuple[Any, ...] = ()
     expect: tuple[str, ...] = ()
+    strength: bool = True  # the builder setting: the method places strength
 
     def settings(self) -> dict[str, Any]:
         return dict(self.chosen)
@@ -245,6 +248,9 @@ class StoredPlan:
     week_numbers: dict[str, int] = field(default_factory=dict)  # monday -> plan week n
     engine: Any = None
     races: list[dict[str, Any]] = field(default_factory=list)  # with ``proposed``
+    # Mondays of the weeks that hold a session no longer planned (done, skipped, moved away):
+    # the stored plan keeps only the planned ones, so a count over the week is short.
+    closed_weeks: set[str] = field(default_factory=set)
 
 
 def _number(value: Any) -> float | None:
@@ -453,6 +459,14 @@ def stored(
                 .order_by(plan_session.c.date, plan_session.c.id)
             ).mappings()
         ]
+        closed = {
+            (d - timedelta(days=d.weekday())).isoformat()
+            for (d,) in conn.execute(
+                select(plan_session.c.date).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.status != "planned"
+                )
+            )
+        }
     if overlay:
         from vibesynergy.query import plan_revision
 
@@ -489,6 +503,7 @@ def stored(
         fixed=tuple(fixed_events.moments(engine, start, last)),
         chosen=chosen,
         season_races=tuple({**r, "date": r["date"]} for r in races if r["priority"] in ("B", "C")),
+        strength=chosen.get("strength") is not False,
         start=start,
         race_date=goal_day,
     )
@@ -619,6 +634,7 @@ def stored(
         week_numbers=numbers,
         engine=engine,
         races=races,
+        closed_weeks=closed,
     )
 
 
@@ -861,6 +877,45 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             r"^(?P<planned>\d+) min planned for (?P<target>\d+) min$",
             "The sessions of {week} add up to {planned} min; the week's hours say {target} "
             "min.",
+        )
+    ],
+    "week.hours_fields": [
+        (
+            rf"^(?P<counted>{_N}) min counted for (?P<target>{_N}) min, no reason",
+            "The sessions of {week} count {counted} min while its hours say {target} min, and "
+            "the plan gives no reason; the week can hold more or less than that.",
+        ),
+        (
+            r"^recorded .* but the sessions give",
+            "The hours fields recorded for {week} differ from what its sessions give.",
+        ),
+    ],
+    "strength.dose": [
+        (
+            r"^(?P<n>\d+) strength sessions in (?P<p>\S+), the method gives (?P<want>\d+)$",
+            "{week} has {n} strength sessions; the method gives {want} in this phase.",
+        )
+    ],
+    "strength.stop": [
+        (
+            r"^strength (?P<n>\d+) days before the A race$",
+            "There is a strength session {n} days before the A race; the method stops strength "
+            "before it.",
+        )
+    ],
+    "strength.after_key": [
+        (
+            r"^(?P<on>\d+) of (?P<n>\d+) strength sessions on a key session's day, "
+            r"(?P<possible>\d+) possible$",
+            "In {week} {on} of {n} strength sessions are on a key session's day, while "
+            "{possible} could be; the method puts strength on the hard days.",
+        )
+    ],
+    "swim.css_set": [
+        (
+            r"^no CSS-pace set in any swim week$",
+            "No swim in the build or peak weeks is a CSS-pace set; the method wants one among "
+            "them.",
         )
     ],
     "week.hours_agree": [
@@ -1369,6 +1424,7 @@ NO_HOURS_TEXT = "the week has no hours per sport set; its planned sessions stand
 NO_KIND_TEXT = "the plan has no phase or kind for the week; the week and season checks pass it by"
 HOURS_CHECKS = (
     "week.hours",
+    "week.hours_fields",
     "week.hours_cap",
     "week.hours_agree",
     "season.ramp",
@@ -1594,6 +1650,7 @@ def plan_findings(
         date for date, n in stored_plan.week_numbers.items() if n in stored_plan.weeks_without_hours
     }
     out: list[dict[str, Any]] = []
+    spans = {i: _span_unread(stored_plan, i) for i in SEASON_SPAN}
     en, nl = i18n.Translator("en"), i18n.Translator("nl")
     for failure, also in raw:
         if failure.invariant not in ok:
@@ -1604,6 +1661,10 @@ def plan_findings(
             continue  # the week's hours are its sessions: nothing to compare
         if weeks is not None and not _in_range(place, weeks):
             continue
+        if failure.invariant in WEEK_COUNTS and place.get("monday") in stored_plan.closed_weeks:
+            continue  # a count over a week that holds done sessions: named under not_checked
+        if failure.invariant in SEASON_SPAN and spans.get(failure.invariant):
+            continue  # the build and peak weeks are not all read: named under not_checked
         if _blurred(stored_plan, failure, place):
             continue  # it rests on a role that is not known: named under not_checked
         if _week_level(failure.invariant) and place.get("week") in stored_plan.weeks_without_kind:
@@ -1632,17 +1693,42 @@ def plan_findings(
             finding["rests_on"] = rule
         out.append(finding)
     out.sort(key=lambda f: (f["where"].get("week") or 0, f["where"].get("date") or "", f["id"]))
+    not_checked = (
+        _not_checked(stored_plan, ok, weeks) + _season_unread(stored_plan, ok, spans)
+        + _proposed(stored_plan, ok) + errors
+    )  # fmt: skip
     return {
         "plan_id": stored_plan.plan_id,
         "weeks": list(weeks) if weeks else None,
         "findings": out,
         "counts": {s: sum(1 for f in out if f["severity"] == s) for s in SEVERITIES},
         "checked": sorted(ok),
-        "not_checked": _not_checked(stored_plan, ok, weeks) + _proposed(stored_plan, ok) + errors,
+        "not_checked": not_checked,
+        "coverage": _coverage(ok, not_checked, out),
         "note": NOTE,
     }
 
 
+# Counts over a week: a week that holds a session already done or skipped is short of it in
+# the stored plan, which keeps the planned sessions only.
+WEEK_COUNTS = ("strength.dose", "strength.after_key")
+# Judged over the build and peak weeks together: unread when one of them holds a done or
+# skipped session, or a session whose template or role is not known.
+SEASON_SPAN = ("swim.css_set", "long.race_practice")
+CLOSED_TEXT = (
+    "a week with a session already done or skipped is not judged: the stored plan keeps only "
+    "the sessions still planned, so a count over the week would be short"
+)
+SPAN_TEXT = (
+    "the build and peak weeks are not all read: one holds a session already done or skipped, "
+    "or a session whose template or role is not known"
+)
+NOT_APPLICABLE_PREFIX = "about "
+STATEMENT = (
+    "{checked} rules ran on this plan, {partly} of them on part of it; {not_checked} were not "
+    "checked and {not_applicable} do not apply to a stored plan. No finding is no approval "
+    "for the rules not checked."
+)
 ERROR_TEXT = "this check stopped with an error on this plan, so it did not run"
 PROPOSED_TEXT = (
     "these races have no priority set; the checks used the priority VibeSynergy proposes"
@@ -1660,6 +1746,76 @@ RACE_CHECKS = (
     "rhythm.after_race",
     "week.b_race_shape",
 )
+
+
+def _span_unread(stored_plan: StoredPlan, invariant: str) -> bool:
+    """Whether the build and peak load weeks cannot all be read for a season-wide check."""
+    # The CSS set reads the swims' template only; a race-pace long run reads role and template.
+    kinds = ("template",) if invariant == "swim.css_set" else ("role", "template")
+    unknown = {s["session_id"] for k in kinds for s in stored_plan.unknown.get(k, [])}
+    sport = "swim" if invariant == "swim.css_set" else None
+    for w in stored_plan.season["weeks"]:
+        if w["kind"] != "load" or w["phase"] not in ("build", "peak"):
+            continue
+        if w["start"] in stored_plan.closed_weeks:
+            return True
+        if any(
+            s["id"] in unknown and (sport is None or s["sport"] == sport) for s in w["sessions"]
+        ):
+            return True
+    return False
+
+
+def _season_unread(
+    stored_plan: StoredPlan, ok: set[str], spans: dict[str, bool]
+) -> list[dict[str, Any]]:
+    """The checks over a week or over the build and peak weeks that a stored plan cannot
+    read in full, as not_checked items."""
+    out: list[dict[str, Any]] = []
+    closed = [
+        n for monday, n in stored_plan.week_numbers.items() if monday in stored_plan.closed_weeks
+    ]
+    ids = [i for i in WEEK_COUNTS if i in ok]
+    if closed and ids:
+        out.append({"ids": ids, "weeks": sorted(closed), "partly": True, "why": _both(CLOSED_TEXT)})
+    unread = [i for i in SEASON_SPAN if i in ok and spans.get(i)]
+    if unread:
+        out.append({"ids": unread, "why": _both(SPAN_TEXT)})
+    return out
+
+
+def _coverage(ok: set[str], not_checked: list[dict[str, Any]], found: list[dict[str, Any]]):
+    """How much of the rule set ran: zero findings is no approval while rules were not
+    checked. A rule is checked, checked in part, not checked, or not applicable to a stored
+    plan (it is about the knowledge base or the builder's run)."""
+    from vibesynergy.query import plan_invariants
+
+    partly: set[str] = set()
+    whole: set[str] = set()
+    for item in not_checked:
+        ids = set(item.get("ids", []))
+        if item.get("partly"):
+            partly |= ids
+        else:
+            whole |= ids
+    not_applicable = {
+        i for i, why in NOT_FOR_STORED.items() if why.startswith(NOT_APPLICABLE_PREFIX)
+    }
+    whole = (whole - not_applicable) & set(plan_invariants.INVARIANTS)
+    ran = ok - whole
+    counts = {
+        "rules": len(plan_invariants.INVARIANTS),
+        "checked": len(ran),
+        "partly": len(partly & ok),
+        "not_checked": len(whole),
+        "not_applicable": len(not_applicable),
+    }
+    values = {k: counts[k] for k in ("checked", "partly", "not_checked", "not_applicable")}
+    statement = {
+        "en": str(i18n.Translator("en")(STATEMENT, **values)),
+        "nl": str(i18n.Translator("nl")(STATEMENT, **values)),
+    }
+    return {**counts, "findings": len(found), "statement": statement}
 
 
 def _error(check: str, exc: Exception) -> dict[str, Any]:
