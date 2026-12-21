@@ -28,6 +28,7 @@
 import { get, meta as loadMeta, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
+import { workoutHtml } from "./workout_text.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { addDays, clockOfMinutes, distance, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
@@ -178,6 +179,18 @@ function raceBlockHtml(v) {
     </div>`;
 }
 
+/** The linked workout's steps, with an explicit-Save editor for its name and steps. */
+function linkedWorkoutHtml(session) {
+  return `<div class="item-workout-text" data-workout-steps>${workoutHtml(session.description || "")}</div>
+      <div class="item-row"><button class="btn small" type="button" data-workout-edit aria-expanded="false" aria-controls="item-wedit">${esc(t("Edit the workout"))}</button></div>
+      <div class="item-more" id="item-wedit" data-workout-editor hidden>
+        <div class="item-row"><label class="item-k" for="item-wedit-name">${esc(t("Workout name"))}</label><input id="item-wedit-name" data-wedit-name maxlength="200" autocomplete="off" value="${esc(session.name || "")}"></div>
+        <div class="item-row"><label class="item-k" for="item-wedit-steps">${esc(t("Steps"))}</label><textarea id="item-wedit-steps" data-wedit-steps rows="8" maxlength="8000" spellcheck="false">${esc(session.description || "")}</textarea></div>
+        <div class="item-row"><button class="btn primary small" type="button" data-wedit-save>${esc(t("Save workout"))}</button> <button class="btn small" type="button" data-wedit-cancel>${esc(t("Cancel"))}</button></div>
+        <p class="item-eff item-pad" role="status" data-wedit-said hidden></p>
+      </div>`;
+}
+
 function workoutBlockHtml(v, { fromSource = false } = {}) {
   const session = v.session;
   const remove = session ? `<button class="btn small danger" type="button" data-workout-remove>${esc(fromSource ? t("Delete workout") : t("Remove workout"))}</button>` : "";
@@ -187,6 +200,7 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
         <span class="item-v item-todo" data-workout-todo hidden>${esc(t("Workout still to add"))}</span>
         <button class="btn small" type="button" data-workout-add aria-describedby="item-workout-label" aria-expanded="false">${esc(session ? t("Change") : t("Add"))}</button></div>
       ${remove ? `<div class="item-row">${remove}</div>` : ""}
+      ${session?.session_id ? linkedWorkoutHtml(session) : ""}
       ${session?.session_id ? libraryBoxHtml(session.session_id) : ""}
       ${fromSource && session ? `<p class="item-eff item-pad">${esc(t("Delete the workout and it is not on your watch. You can have it made again later."))}</p>` : ""}
       <div class="item-choose" data-workout-choose role="group" aria-label="${esc(t("Add a workout to this item"))}" hidden>
@@ -962,6 +976,34 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     }
   }
 
+  // The linked workout's name and steps, saved on their own (explicit Save): the same path
+  // as "Make one", which rewrites the linked session in place and keeps its link.
+  async function saveLinkedWorkout(button) {
+    const box = form.querySelector("[data-workout-editor]");
+    const said = box.querySelector("[data-wedit-said]");
+    const description = box.querySelector("[data-wedit-steps]").value;
+    const name = box.querySelector("[data-wedit-name]").value.trim();
+    const show = (text, bad = false) => {
+      said.textContent = text;
+      said.hidden = !text;
+      said.setAttribute("role", bad ? "alert" : "status");
+    };
+    if (!description.trim()) return show(t("The workout needs its steps."), true);
+    button.disabled = true;
+    try {
+      await post(`races/${encodeURIComponent(item.id)}/workout`, { name, description });
+      const fresh = (await get(`races/${encodeURIComponent(item.id)}`)).data.session || {};
+      form.querySelector("[data-workout-steps]").innerHTML = workoutHtml(fresh.description || description);
+      box.querySelector("[data-wedit-steps]").value = fresh.description || description;
+      box.querySelector("[data-wedit-name]").value = fresh.name || name;
+      show(t("Workout saved. It goes to your watch with the plan."));
+    } catch (error) {
+      show(t("The workout was not saved: {why}", { why: serverProblem(error) }), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function remove(scope = null) {
     if (isOccurrence(item.id) && !scope) return askScope(true);
     try {
@@ -1014,6 +1056,18 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       (form.elements.name || dialog.querySelector("[data-item-close]")).focus();
     }
     else if (button.matches("[data-item-delete]")) await remove();
+    else if (button.matches("[data-workout-edit]")) {
+      const box = form.querySelector("[data-workout-editor]");
+      box.hidden = !box.hidden;
+      button.setAttribute("aria-expanded", String(!box.hidden));
+      if (!box.hidden) box.querySelector("[data-wedit-name]").focus();
+    } else if (button.matches("[data-wedit-cancel]")) {
+      const box = form.querySelector("[data-workout-editor]");
+      box.hidden = true;
+      const opener = form.querySelector("[data-workout-edit]");
+      opener.setAttribute("aria-expanded", "false");
+      opener.focus();
+    } else if (button.matches("[data-wedit-save]")) await saveLinkedWorkout(button);
     else if (button.matches("[data-workout-add]")) {
       const box = form.querySelector("[data-workout-choose]");
       box.hidden = !box.hidden;

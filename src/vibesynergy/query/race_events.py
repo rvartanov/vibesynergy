@@ -702,6 +702,20 @@ def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict
     return out
 
 
+def workout_text(engine: Engine, session_id: str) -> str:
+    """The steps of a linked planned session as intervals.icu text (empty when it is gone)."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session
+
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_session).where(plan_session.c.id == session_id))
+            .mappings()
+            .first()
+        )
+    return plan_model.session_text(dict(row)) if row else ""
+
+
 def get(engine: Engine, ident: str) -> dict[str, Any] | None:
     """A race or event by its id. An occurrence id (``<series>@<date>``) gives that date of
     a repeating event: the row of it changed on its own, else the series' values on it."""

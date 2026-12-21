@@ -290,3 +290,45 @@ def test_a_series_date_keeps_its_link_through_a_change_of_its_own(runtime) -> No
     assert found["workout_id"] == made["session_id"]
     with runtime.engine.connect() as conn:
         assert conn.execute(select(plan_session.c.id)).all() == [(made["session_id"],)]
+
+
+def test_two_events_of_one_sport_on_one_day_each_get_their_own_workout(runtime) -> None:
+    day = _plan(runtime)
+    idents = [
+        race_events.add(
+            runtime.engine,
+            {
+                "name": name,
+                "date": day.isoformat(),
+                "kind": "group_training",
+                "session": {"sport": "run", "duration_min": 30},
+            },
+            reason="r",
+            author="user",
+        )["race"]["id"]
+        for name in ("Morning run", "Evening run")
+    ]
+    # One by steps, one the way "Make one" does it (a line and the minutes).
+    first = race_events.make_workout(
+        runtime.engine, idents[0], name="", description=RUN, author="portal"
+    )
+    second = race_events.make_workout(
+        runtime.engine, idents[1], name="", description="Easy run", author="portal", minutes=30
+    )
+    assert first["session_id"] != second["session_id"]
+    with runtime.engine.connect() as conn:
+        slots = dict(conn.execute(select(plan_session.c.id, plan_session.c.slot)).all())
+    assert set(slots) == {first["session_id"], second["session_id"]}
+    assert len(set(slots.values())) == 2
+    shown = {
+        str(r["source_id"]): r["session"]
+        for r in races.event_rows(runtime.engine, day, day, today=day)
+    }
+    assert shown[idents[0]]["session_id"] == first["session_id"]
+    assert shown[idents[1]]["session_id"] == second["session_id"]
+    # Each is rewritten in place: no third session appears.
+    race_events.make_workout(
+        runtime.engine, idents[1], name="Evening easy", description=RUN, author="portal"
+    )
+    with runtime.engine.connect() as conn:
+        assert len(conn.execute(select(plan_session.c.id)).all()) == 2

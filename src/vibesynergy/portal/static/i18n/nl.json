@@ -5719,5 +5719,11 @@
  "The race is more than two years away. A plan covers at most {weeks} weeks: choose a race within two years.": "De wedstrijd ligt meer dan twee jaar ver weg. Een plan beslaat hooguit {weeks} weken: kies een wedstrijd binnen twee jaar.",
  "The method {method} is not in the knowledge base; choose another method.": "De methode {method} staat niet in de kennisbank; kies een andere methode.",
  "The method {method} cannot fill {sport}; choose another sport method.": "De methode {method} kan {sport} niet invullen; kies een andere sportmethode.",
- "{method} cannot plan this whole goal: it has no sessions for {sports}. Choose another method.": "{method} kan dit hele doel niet plannen: er zijn geen sessies voor {sports}. Kies een andere methode."
+ "{method} cannot plan this whole goal: it has no sessions for {sports}. Choose another method.": "{method} kan dit hele doel niet plannen: er zijn geen sessies voor {sports}. Kies een andere methode.",
+ "Edit the workout": "Workout bewerken",
+ "Workout name": "Naam van de workout",
+ "Save workout": "Workout opslaan",
+ "The workout needs its steps.": "De workout heeft stappen nodig.",
+ "Workout saved. It goes to your watch with the plan.": "Workout opgeslagen. Hij gaat met het plan naar je horloge.",
+ "The workout was not saved: {why}": "De workout is niet opgeslagen: {why}"
 }
