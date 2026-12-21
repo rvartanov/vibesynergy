@@ -419,3 +419,59 @@ def test_wide_panel_leaves_the_calendar_usable(runtime):
         page.wait_for_selector(SHEET, state="detached")
         assert not errors, errors
         browser.close()
+
+
+def test_linked_workout_opens_and_is_edited_from_the_event(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    day = _today(runtime) + timedelta(days=3)
+    ident = _add(
+        runtime,
+        kind="group_training",
+        name="Groepsloop",
+        date=day,
+        start_time="19:00",
+        session={"sport": "run", "duration_min": 30},
+    )
+    race_events.make_workout(
+        runtime.engine,
+        ident,
+        name="Rustige duurloop",
+        description="Warmup\n- 10m 50-60%\n\nMain set\n- 15m 65-75%\n\nCooldown\n- 5m 50-60%",
+        author="test",
+    )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        row = page.locator(f".wv-day[data-day='{day.isoformat()}'] > details")
+        row.wait_for(state="attached")
+        page.wait_for_load_state("networkidle")
+        row.evaluate("(d) => { d.open = true; }")
+        row.locator(f".wv-items [data-item-open='{ident}']").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        # The steps show, not only the name.
+        assert sheet.locator("[data-workout-steps]").inner_text().strip()
+        assert sheet.locator("[data-workout-editor]").is_hidden()
+        sheet.locator("[data-workout-edit]").click()
+        name = sheet.locator("[data-wedit-name]")
+        assert name.input_value() == "Rustige duurloop"
+        steps = sheet.locator("[data-wedit-steps]")
+        steps.fill("Warmup\n- 10m 50-60%\n\nMain set\n- 20m 65-75%\n\nCooldown\n- 5m 50-60%")
+        name.fill("Duurloop 35")
+        _clean(page)
+        # Nothing is saved until Save.
+        assert race_events.workout_text(runtime.engine, _linked(runtime, ident)).count("15m") == 1
+        sheet.locator("[data-wedit-save]").click()
+        sheet.locator("[data-wedit-said]", has_text="opgeslagen").wait_for()
+        stored = race_events.workout_text(runtime.engine, _linked(runtime, ident))
+        assert "20m" in stored and "15m" not in stored
+        assert not errors, errors
+        browser.close()
+
+
+def _linked(runtime, ident: str) -> str:
+    return _rows(runtime)[ident]["workout_id"]

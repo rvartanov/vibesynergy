@@ -532,6 +532,11 @@ def register(kit: PortalKit) -> None:
         states = race_events.session_states(engine, [found])
         if race_id in states:
             item["session"] = states[race_id]
+            if states[race_id].get("session_id"):
+                # The linked workout's steps, for the sheet to show and edit (#424).
+                item["session"]["description"] = race_events.workout_text(
+                    engine, states[race_id]["session_id"]
+                )
         if (found.get("kind") or "race") != "race":
             # What the date turned out to be (#451): its estimate, or what was measured.
             from vibesynergy.query import races

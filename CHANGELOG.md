@@ -224,6 +224,7 @@ The short "What changed" the portal shows after an update is in
 - The plan builder now uses the kilometres of a custom distance (#802): they pick the build-up of the nearest standard distance of the sport (bands in the `race-formats` article; a triathlon by its bike leg) and scale the long sessions, within the method's limits. A distance beyond the largest band is refused with a clear message, and the plan's summary names the goal properties (sport, distance, type, method) the build follows.
 - Custom distance: replan and the plan checks read the distance band the kilometres map to, like the season builder (#830).
 - The plan builder now plans the long brick pairs of a full-distance triathlon (#829, BRICK-2): in the last weeks before the A race the long ride becomes a brick ride of 4 to 5.5 hours with race-pace blocks and no cool-down, the brick run of 30 to 45 minutes follows it the same day, and the ride's text carries the fuelling cue (FUEL-2). The long ride still grows in the knowledge base's weekly step; when it cannot reach the pair's ride on your hours, the plan says so instead of jumping.
+- The item sheet of an event shows the steps of its made workout and lets you edit its name and steps in place with an explicit Save; two events of one sport on one day each keep their own workout (#836).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
