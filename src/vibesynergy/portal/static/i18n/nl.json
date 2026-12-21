@@ -4395,6 +4395,7 @@
  "{session} on {day} is hard strength training {d} days before a B race; the knowledge base keeps those days free of it.": "{session} op {day} is zware krachttraining {d} dagen voor een B-wedstrijd; de kennisbank houdt die dagen daarvan vrij.",
  "In {week} the B race week holds {n} sharpening sessions of one sport ({sport_label}); the knowledge base allows fewer.": "In {week} heeft de B-raceweek {n} scherpe sessies van één sport ({sport_label}); de kennisbank staat er minder toe.",
  "{day} holds {n} endurance sessions of one sport ({sport_label}); the method plans one a day.": "{day} heeft {n} duursessies van één sport ({sport_label}); de methode plant er één per dag.",
+ "{day} has a multisport with parts {parts}: a part is missing or doubled, and the group is one workout.": "{day} heeft een multisport met onderdelen {parts}: een onderdeel ontbreekt of staat dubbel, en de groep is één training.",
  "{day} holds {n} hard sessions; the method counts one hard session a day.": "{day} heeft {n} zware sessies; de methode telt één zware sessie per dag.",
  "In {week} an easy {sport_label} session ({a}) and a hard one ({b}) are planned at overlapping targets; the easy one stays below the hard one.": "In {week} staan een rustige {sport_label}-sessie ({a}) en een zware ({b}) op overlappende doelen; de rustige blijft onder de zware.",
  "None of the {n} long {sport_label} sessions in build and peak practises the race pace and fuelling of the race distance; the method has a long session for it.": "Geen van de {n} lange {sport_label}-sessies in opbouw en piek oefent het racetempo en de voeding van de wedstrijdafstand; de methode heeft er een lange sessie voor.",
@@ -5697,5 +5698,8 @@
  "Weekly hours: the minimum cannot be above the maximum.": "Uren per week: het minimum kan niet boven het maximum liggen.",
  "Choose one goal: an existing race or a new one, not both.": "Kies één doel: een bestaande wedstrijd of een nieuwe, niet allebei.",
  "The race is too close to build a plan for: the plan starts next Monday and no full week is left before it.": "De wedstrijd is te dichtbij voor een plan: het plan begint volgende maandag en er is geen volle week meer ervoor.",
- "The race is more than two years away. A plan covers at most {weeks} weeks: choose a race within two years.": "De wedstrijd ligt meer dan twee jaar ver weg. Een plan beslaat hooguit {weeks} weken: kies een wedstrijd binnen twee jaar."
+ "The race is more than two years away. A plan covers at most {weeks} weeks: choose a race within two years.": "De wedstrijd ligt meer dan twee jaar ver weg. Een plan beslaat hooguit {weeks} weken: kies een wedstrijd binnen twee jaar.",
+ "The method {method} is not in the knowledge base; choose another method.": "De methode {method} staat niet in de kennisbank; kies een andere methode.",
+ "The method {method} cannot fill {sport}; choose another sport method.": "De methode {method} kan {sport} niet invullen; kies een andere sportmethode.",
+ "{method} cannot plan this whole goal: it has no sessions for {sports}. Choose another method.": "{method} kan dit hele doel niet plannen: er zijn geen sessies voor {sports}. Kies een andere methode."
 }

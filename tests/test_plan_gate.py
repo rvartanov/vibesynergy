@@ -134,6 +134,18 @@ def install(runtime, monkeypatch):
         body_md=BODY,
         author="athlete",
     )
+    # The sport methods reverse names (#801): without them it plans no whole triathlon and the
+    # gate has no case to run.
+    for other in plan_audit.repo_articles():
+        if other["slug"] in ("method-pyramidal", "method-coggan", "method-css"):
+            knowledge.upsert_article(
+                runtime.engine,
+                slug=other["slug"],
+                title=other["slug"],
+                topic="plan-methods",
+                body_md=other["body_md"],
+                author="athlete",
+            )
     roles.set_role(runtime.engine, "own-agent", roles.OWN)
     monkeypatch.setattr(plan_gate, "TIMEOUT", 0.0)
     return runtime

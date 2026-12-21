@@ -39,6 +39,7 @@ WHY = {
     "off": "a day you cannot train",
     "event": "an event: a hard day or the easy day after it",
     "rest": "a rest day",
+    "hours": "too few hours, even up to your maximum",
 }
 PROBLEM = {
     "eased": "The {what} did not fit anywhere else ({why}): the lighter version is in.",
@@ -316,6 +317,19 @@ def _limits(flag: dict[str, Any]) -> str | None:
     )
 
 
+def _minima(flag: dict[str, Any]) -> str | None:
+    weeks, added = flag.get("weeks"), flag.get("added")
+    if not weeks or not isinstance(added, (int, float)):
+        return None
+    return (
+        f"Your method needs more time than your hours target in "
+        f"{_count(len(weeks), 'week', 'weeks')}: its sessions are longer together, even each at "
+        "the knowledge base's minimum. Those weeks get the hours their sessions need, up to "
+        f"{added:.1f} h more ({_weeks(weeks)}). Rather keep to your hours? Choose fewer "
+        "sessions or another method."
+    )
+
+
 def _relocated(flag: dict[str, Any]) -> str | None:
     count = flag.get("count")
     if not isinstance(count, int):
@@ -460,6 +474,23 @@ def _block_plan(flag: dict[str, Any]) -> str | None:
     return ", ".join(bits)
 
 
+def _beyond_window(flag: dict[str, Any]) -> str | None:
+    from vibesynergy.core.user_datetime import format_user_date
+
+    if "until" not in flag or "first" not in flag:
+        return None
+    until = format_user_date(date.fromisoformat(flag["until"]))
+    first = format_user_date(date.fromisoformat(flag["first"]))
+    return (
+        f"After {until} your plan stays as it is. The build would still lay out "
+        f"{_count(flag['sessions'], 'session', 'sessions')} and "
+        f"{_count(flag['weeks'], 'week', 'weeks')} differently there (first: {first}), for "
+        "example through the build-up of the long sessions, the spacing of tests or your hours "
+        "maximum. That was not applied. If you want it, say so: the plan is then rebuilt from "
+        "that day (vibesynergy_plan_replan_apply with from_date)."
+    )
+
+
 def _hours_cap(flag: dict[str, Any]) -> str | None:
     from vibesynergy.query import plan_week_hours
 
@@ -553,6 +584,7 @@ _EXTRA = {
     "race_sim_test": _race_sim_test,
     "block_plan": _block_plan,
     "hours_cap": _hours_cap,
+    "beyond_window": _beyond_window,
     "recent": _recent,
 }
 
@@ -573,6 +605,8 @@ def text(flag: dict[str, Any], language: str) -> str | None:
             built = _incomplete(flag)
         elif kind == "limits":
             built = _limits(flag)
+        elif kind == "minima":
+            built = _minima(flag)
         elif kind == "relocated":
             built = _relocated(flag)
         elif kind == "kb_rule_missing":

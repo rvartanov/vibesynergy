@@ -725,7 +725,8 @@ Details: [SOURCES.md](SOURCES.md).
   the workout method's `[garmin_swim]` table, without it the step has only its text), never a
   speed in km/h, distances in metres in a 25 m pool and rests as a rest at the wall;
   a triathlon, duathlon or brick is one session per sport linked by slot (`ms1-swim`,
-  `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A
+  `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A rebuild or replan keeps
+  such a group whole: when one part is yours (or past, or agreed), all its parts stay. A
   Garmin calendar workout or event that is not VibeSynergy's own (Garmin Coach's "Basis",
   "Drempel", one added by hand in Garmin) is not shown: not on the start page, the day view,
   the planning page, in the AI apps or to the AI coach, and it never counts as planned
@@ -819,6 +820,12 @@ Details: [SOURCES.md](SOURCES.md).
   plan changes (`vibesynergy_plan_session_set` and the other plan tools) and its race and
   setting changes wait for a running revision (`queued_behind_revision`) and are carried
   out when it ends; after a restart the scheduler carries out what was left waiting.
+- **A small change stays small** (#807): a replan with `to_date` (a B or C race, for
+  example) changes only the weeks from its first affected day to that day. Later sessions
+  stay exactly as stored, the long-session growth, the test spacing and the hours cap are
+  recomputed inside that window only, and what the build would otherwise have changed after it
+  is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
+  not applied. Say so and the plan is rebuilt from that day on.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season once a day, at the time of the evening report, with all of the day's
@@ -1040,6 +1047,14 @@ Details: [SOURCES.md](SOURCES.md).
   hold its hours target (each at the knowledge base's maximum), the week's hours are lowered to
   what they hold and the entry says so (`limits`); the weeks' hours and sessions then agree. A
   fixed coaching moment counts the slot length you set, not the steps of the group workout.
+- **A week is built from its hours budget** (#810): strength is reserved before the sports
+  divide the week, up to your maximum hours; it only goes when the week cannot hold it even
+  there, and the entry names that reason. A week whose required sessions, each at the
+  knowledge base's minimum (the long session at its step of the build-up), take more than its
+  hours gets the hours its sessions need, named in one line of the entry (`minima`); a week
+  whose sessions cannot take its hours (their own length, their maximum, the long session's
+  step) is lowered to what they hold (`limits`). The method's own hours stay in
+  `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method.
 - **A session leaves the plan when its event is gone** (#751): a planned session tied to a
   calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
   is taken out of the plan from tomorrow on when the event is deleted, its series ended or
@@ -1181,7 +1196,10 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
-  The checks include one hard session a day (`day.one_hard`), pacing that does not overlap
+  The checks include one hard session a day (`day.one_hard`; a method whose core is a double
+  day, such as the Norwegian threshold pair with a morning and an evening session, counts that
+  pair once), a planned multisport with its parts in order and none missing
+  (`multisport.whole`), pacing that does not overlap
   between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
   own seasons, a race-pace long session before a race the method has one for
   (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from
@@ -1376,7 +1394,9 @@ Details: [SOURCES.md](SOURCES.md).
   builder choice from `plan-builder-help`; seeds in `docs/plan-methods`.
 - **Mixed-sport seasons** (#254): the A race's sport and the chosen method set the season's
   backbone; each sport has its sport method (the main method's default, the KB's suggestion
-  or the athlete's choice). A B or C race in another sport gets a race block of that sport
+  or the athlete's choice). A method plans a goal only when a method fills every sport of it
+  (`[roles.<sport>]`): a swim method is no triathlon method, and the form, preview, MCP and
+  draft refuse a method or sport method that leaves a sport empty (#801). A B or C race in another sport gets a race block of that sport
   (`race_blocks`): a maintenance dose all season, sharpening weeks before a B race (the long
   session building up, a specific session a week), then the B/C taper and easy days. The
   dose per distance, the block's length, how much of a week's hours it may borrow and the

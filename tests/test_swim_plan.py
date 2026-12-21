@@ -145,7 +145,7 @@ def test_a_season_swim_adds_up_at_the_athletes_css(runtime, _reference_css) -> N
         assert abs(workout_model.swim_seconds(steps) / 60 - s["minutes"]) <= 1
 
 
-@pytest.mark.parametrize("method", ["friel", "css", "8020"])
+@pytest.mark.parametrize("method", ["friel", "8020"])
 def test_a_training_method_gets_the_continuous_long_swim_too(runtime, method: str) -> None:
     """#782: the continuous swim before a full-distance race is the swim of every training
     method, not only of the builder's own pattern; the plan check reads it back."""

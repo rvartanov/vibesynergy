@@ -42,11 +42,16 @@ def kb(runtime):
     return runtime
 
 
-def _expected(race_sport: str | None, sport: str, distance: str, defn: Any, none: bool) -> bool:
+def _expected(
+    race_sport: str | None, sport: str, distance: str, defn: Any, none: bool, defs: dict[str, Any]
+) -> bool:
     allowed = plan_builder.RACE_PLAN_SPORTS.get(str(race_sport or ""))
     if not none and allowed and sport not in allowed:
         return False
     if not defn.fits(sport, distance):
+        return False
+    # A method plans a goal only when a method fills every sport of it (#801).
+    if plan_methods.season_gaps(defn, defs, {"sport": sport, "distance": distance})["gaps"]:
         return False
     return not none or defn.no_race
 
@@ -69,7 +74,7 @@ def test_every_combination_of_race_sport_and_method_is_judged_consistently(kb) -
                             "method": ident,
                         }
                         found = plan_builder.choice_problems(kb.engine, chosen, races)
-                        want = _expected(race_sport, sport, distance, defn, none)
+                        want = _expected(race_sport, sport, distance, defn, none, defs)
                         assert (not found) is want, (race_sport, none, sport, distance, ident)
                         seen[want] += 1
     # Both kinds occur: the check is not trivially true or false.

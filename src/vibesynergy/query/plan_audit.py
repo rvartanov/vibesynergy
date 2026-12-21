@@ -213,15 +213,19 @@ def season_methods(defs: dict[str, Any]) -> list[str]:
     return sorted(i for i, d in defs.items() if "season" in d.kinds and d.complete)
 
 
-def declared(defn: Any) -> list[tuple[str, str]]:
+def declared(defn: Any, defs: dict[str, Any] | None = None) -> list[tuple[str, str]]:
     """Every (builder sport, distance) the method declares; a sport without a distance
-    list has all the builder's distances of that sport."""
-    from vibesynergy.query import plan_builder
+    list has all the builder's distances of that sport. With ``defs`` (the KB methods) only
+    the sports the method can plan as a whole goal (#801): a swim method declares a
+    triathlon only as a sport method, which no season is built from."""
+    from vibesynergy.query import plan_builder, plan_methods
 
     out: list[tuple[str, str]] = []
     distances = _dict(defn.method.get("distances"))
     for sport in defn.method.get("sports") or []:
         if sport not in plan_builder.SPORTS:
+            continue
+        if defs is not None and plan_methods.season_gaps(defn, defs, {"sport": sport})["gaps"]:
             continue
         found = distances.get(sport)
         names = found if isinstance(found, list) else plan_builder.SPORTS[sport]["distances"]
@@ -394,7 +398,7 @@ def base_cases(defs: dict[str, Any]) -> list[Case]:
     """Every season method with every sport and distance it declares, at its defaults."""
     out: list[Case] = []
     for ident in season_methods(defs):
-        spots = declared(defs[ident])
+        spots = declared(defs[ident], defs)
         for i in range(len(spots)):
             case = _resolve(defs[ident], method_defaults(defs[ident]), spots[i : i + 1])
             out.append(replace(case, revise=i == 0))
@@ -410,7 +414,7 @@ def edge_cases(defs: dict[str, Any], kinds: tuple[str, ...] = EDGES) -> list[Cas
     out: list[Case] = []
     for ident in season_methods(defs):
         defn = defs[ident]
-        spots = declared(defn)
+        spots = declared(defn, defs)
         if not spots:
             continue
         base = _resolve(defn, method_defaults(defn), spots[:1])
@@ -480,7 +484,7 @@ def _rows_to_cases(defs: dict[str, Any], rows: list[dict[str, str]]) -> list[Cas
     out = []
     for row in rows:
         defn = defs[row.pop("method")]
-        spots = declared(defn)
+        spots = declared(defn, defs)
         if spots:
             out.append(_resolve(defn, row, spots))
     return out
@@ -848,6 +852,8 @@ def build(rt: Any, case: Case) -> tuple[dict[str, Any] | None, str | None, str |
     with with_races(rt.engine, case), plan_builder.pending(settings):
         try:
             return plan_builder.draft(rt.engine, rt.settings.data_dir, TODAY), None, None
+        except plan_builder.InputError as exc:
+            return None, str(exc), None  # a clear refusal of this input, as ``validate``'s
         except Exception as exc:
             return None, None, f"{type(exc).__name__}: {exc}"
 

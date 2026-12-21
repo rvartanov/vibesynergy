@@ -233,6 +233,78 @@ def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+# What a goal sport is made of: the plan sports a plan for it must fill with sessions. A goal
+# in one sport is that sport.
+GOAL_SPORTS = {"triathlon": ("swim", "ride", "run")}
+
+
+def goal_sports(sport: str | None) -> tuple[str, ...]:
+    """The plan sports a plan for this goal sport must fill (a triathlon: swim, ride, run)."""
+    if sport in GOAL_SPORTS:
+        return GOAL_SPORTS[str(sport)]
+    return (sport,) if sport in PLAN_SPORTS else ()
+
+
+def fills(defn: Definition, plan_sport: str, sport: str | None, distance: str | None) -> bool:
+    """Whether a method has the roles to fill one plan sport (``[roles.<sport>]``, with its
+    variants for this goal): the one answer to "which sport can this method fill"."""
+    roles = _dict(resolved(defn, sport, distance).get("roles"))
+    return bool(_dict(roles.get(plan_sport)))
+
+
+def filler(
+    defn: Definition,
+    plan_sport: str,
+    chosen: dict[str, Any],
+    sport: str | None,
+    distance: str | None,
+) -> str:
+    """The id of the method that fills a plan sport of a season: the athlete's choice, else
+    the one the method names (``[method] sport_methods``), else the method itself."""
+    named = _dict(_dict(resolved(defn, sport, distance).get("method")).get("sport_methods"))
+    wanted = chosen.get(plan_sport) or named.get(plan_sport)
+    return defn.id if not wanted or wanted == "self" else str(wanted)
+
+
+def season_gaps(
+    defn: Definition,
+    found: dict[str, Definition],
+    current: dict[str, Any],
+    standing_in: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Where a season method cannot fill what the goal needs (#801), from the articles alone:
+    ``mixes`` the sport methods chosen for a sport they have no roles for or that are not in
+    the knowledge base (``[(sport, method)]``), and ``gaps`` the sports of the goal no method
+    fills, so the method cannot plan the whole goal (a swim method for a triathlon). One check
+    for the builder, its preview, the form and MCP. ``standing_in``: per sport the method the
+    builder uses instead of a sport method that is not usable."""
+    sport, distance = current.get("sport"), current.get("distance")
+    chosen = {k: v for k, v in _dict(current.get("sport_methods")).items() if isinstance(v, str)}
+    mixes: list[tuple[str, str]] = []
+    for plan_sport, wanted in chosen.items():
+        if wanted in ("self", defn.id):
+            continue
+        other = found.get(wanted)
+        if (
+            other is None
+            or "sport" not in other.kinds
+            or not fills(other, plan_sport, sport, distance)
+        ):
+            mixes.append((plan_sport, wanted))
+    gaps = []
+    mixed = {x for x, _ in mixes}  # named already, not a gap too
+    for plan_sport in goal_sports(sport):
+        if plan_sport in mixed:
+            continue
+        ident = (standing_in or {}).get(plan_sport) or filler(
+            defn, plan_sport, chosen, sport, distance
+        )
+        other = defn if ident == defn.id else found.get(ident)
+        if other is None or not fills(other, plan_sport, sport, distance):
+            gaps.append(plan_sport)
+    return {"mixes": mixes, "gaps": gaps}
+
+
 def _deep(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     out = dict(base)
     for key, value in over.items():
@@ -536,7 +608,13 @@ def offered(
     for ident in sorted(found, key=lambda i: (i != BUILTIN, found[i].name())):
         defn = found[ident]
         missing = usable(defn, workout)
-        fits = defn.fits(sport, distance) if defn.method else False
+        # The sports it can plan as a whole goal (#801): a swim method is no triathlon method.
+        whole = [
+            x
+            for x in defn.method.get("sports") or []
+            if x in BUILDER_SPORTS and not season_gaps(defn, found, {"sport": x})["gaps"]
+        ]
+        fits = defn.fits(sport, distance) and sport in whole if defn.method else False
         out.append(
             {
                 "id": ident,
@@ -547,7 +625,7 @@ def offered(
                 "offered": fits and not missing and "season" in defn.kinds,
                 "builtin": False,
                 # What it fits, so the builder can filter while the athlete changes the sport.
-                "sports": [x for x in defn.method.get("sports") or [] if x in BUILDER_SPORTS],
+                "sports": whole,
                 "distances": _dict(defn.method.get("distances")),
                 # Works without a main race (#339, #287).
                 "no_race": defn.no_race,
@@ -569,6 +647,40 @@ def offered(
                 "no_race": False,
             },
         )
+    return out
+
+
+def option_defaults(info: dict[str, Any]) -> dict[str, Any]:
+    """The six options a method fills in (#804): rhythm, taper weeks, strength, tests, mobility
+    and core, from the method's ``defaults``, its rhythms and its add-on modes (``card_info``'s
+    fields). The one place that decides them: the builder completes a request that leaves
+    options out with them (``plan_builder.settings``), and the portal form takes them from
+    ``method_info[id].completed`` when a method is picked, so both give the same plan.
+    An option the method says nothing about is not in the result."""
+    found = _dict(info.get("defaults"))
+    addons = _dict(info.get("addons"))
+    rhythms = [r for r in info.get("rhythms") or [] if r in RHYTHMS]
+    out: dict[str, Any] = {}
+    if rhythms:
+        out["rhythm"] = found.get("rhythm") if found.get("rhythm") in rhythms else rhythms[0]
+    taper = found.get("taper_weeks")
+    if isinstance(taper, (int, float)) and not isinstance(taper, bool) and taper == taper:
+        out["taper_weeks"] = int(taper)
+    for key in ("strength", "tests"):
+        if isinstance(found.get(key), bool):
+            out[key] = found[key]
+    for key in ("mobility", "core"):
+        if isinstance(found.get(key), bool):
+            out[key] = {"on": found[key]}
+    for key in ("strength", "tests", "mobility", "core"):
+        if _dict(addons.get(key)).get("mode") == "excludes":
+            out[key] = {"on": False} if key in ("mobility", "core") else False
+    # A tick the method recommends or includes, without a default of its own, starts ticked.
+    for key in ("strength", "mobility", "core"):
+        mode = _dict(addons.get(key)).get("mode")
+        if isinstance(found.get(key), bool) or mode not in ("includes", "recommends"):
+            continue
+        out[key] = {"on": True} if key in ("mobility", "core") else True
     return out
 
 
@@ -594,7 +706,7 @@ def card_info(
         }
     rhythm = _dict(_dict(data.get("season")).get("rhythm"))
     taper = _dict(_dict(data.get("races")).get("A")).get("taper_weeks")
-    return {
+    out = {
         "id": defn.id,
         "name": defn.name(lang),
         "card": sections if sections else [],
@@ -612,6 +724,8 @@ def card_info(
         "slug": PREFIX + defn.id,
         "version": defn.version,
     }
+    out["completed"] = option_defaults(out)  # what the method fills in (#804)
+    return out
 
 
 def conflicts(defn: Definition, current: dict[str, Any]) -> list[dict[str, Any]]:
@@ -806,6 +920,22 @@ class SeasonPlan:
                     return _rows_of(rows)
         return None
 
+    def times(self, sport: str, keys: list[str]) -> dict[tuple[int, str], str]:
+        """The time of day the pattern gives its rows (``slot = "am"`` or ``"pm"``), per
+        ``(day, role)``, from the same table ``pattern`` reads. A row without a slot has none."""
+        for source in (self.data, self._sport_tables(sport)):
+            table = _dict(_dict(source.get("pattern")).get(sport))
+            for key in keys:
+                rows = table.get(key)
+                if isinstance(rows, list):
+                    return _times_of(rows)
+        return {}
+
+    def double_core(self) -> bool:
+        """Whether two sessions on one day are the method's core (``[addons.doubles] mode =
+        "includes"``): its pattern's slotted pair is then one hard day, not two (#805)."""
+        return self.addon_mode("doubles") == "includes"
+
     def alternatives(self, sport: str, role: str | None) -> list[int]:
         """The weekdays the method names for a role when its pattern day is not free
         (``[pattern.<sport>.alternatives]``, ``key1 = [3, 4]``; #268), in order of
@@ -863,6 +993,22 @@ class SeasonPlan:
         if isinstance(applies, list) and sport not in applies:
             return None
         return addon
+
+
+SLOT_TIMES = {"am": "morning", "pm": "evening"}
+
+
+def _times_of(rows: list[Any]) -> dict[tuple[int, str], str]:
+    """``{ day, role, slot = "am" }`` rows as ``{(day, role): "morning"}``; a row of the same
+    day and role twice keeps its first."""
+    out: dict[tuple[int, str], str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        day, role, slot = row.get("day"), row.get("role"), row.get("slot")
+        if isinstance(day, int) and isinstance(role, str) and slot in SLOT_TIMES:
+            out.setdefault((day, role), SLOT_TIMES[slot])
+    return out
 
 
 def _rows_of(rows: list[Any]) -> list[tuple[int, str, float | None]] | None:

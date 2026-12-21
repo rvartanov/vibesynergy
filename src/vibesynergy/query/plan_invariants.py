@@ -168,6 +168,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "sport and no hard strength in the heavy_strength_days before the race."),
         _inv("day.endurance_once", ERROR, "week",
              "No day has two endurance sessions (easy, long) of one sport."),
+        _inv("multisport.whole", WARNING, "week",
+             "A planned multisport (slots ms1-, ms2-, ...) on a day has its parts in order, "
+             "each once, with none missing (#806)."),
         _inv("day.one_hard", ERROR, "week",
              "No day has two hard sessions (key, hard or test), whatever their sport (#740)."),
         _inv("pacing.consistent", ERROR, "week",
@@ -997,10 +1000,11 @@ def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
 
 def _strength_named(season: dict[str, Any], week: str) -> bool:
     """Whether the plan says it left strength out of that week for the recovery days after a
-    race (#783)."""
+    race (#783) or because the week could not hold it, even up to the athlete's maximum
+    (#810)."""
     return any(
         n.get("kind") == "incomplete"
-        and n.get("why") == "recovery"
+        and n.get("why") in ("recovery", "hours")
         and n.get("role") == "strength"
         and week in (n.get("weeks") or [])
         for n in season.get("notes") or []
@@ -2077,6 +2081,25 @@ def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _multisport_whole(ctx, case, season, plan, kb) -> list[Failure]:
+    """A planned multisport is one workout (#806): its parts on a day are numbered 1, 2, ...
+    each once. A part that is gone (replaced, skipped) leaves a hole; a part twice is a double."""
+    from vibesynergy.query import multisport
+
+    out = []
+    for w in season["weeks"]:
+        groups: dict[tuple[str, str], list[int]] = {}
+        for s in w["sessions"]:
+            part = multisport.slot_part(s.get("slot"))
+            if part is not None:
+                groups.setdefault((s["date"], part[0]), []).append(part[1])
+        for (day, _group), orders in sorted(groups.items()):
+            if sorted(orders) != list(range(1, len(orders) + 1)):
+                parts = ",".join(str(o) for o in sorted(orders))
+                out.append(_fail("multisport.whole", case, day, f"parts {parts}"))
+    return out
+
+
 def _hard_day_sessions(w: dict[str, Any]) -> list[dict[str, Any]]:
     """The sessions of a week that make a day a hard one: key, hard or test, not the athlete's
     own fixed moments and not light ones (strength, mobility, core)."""
@@ -2096,7 +2119,12 @@ def _one_hard(ctx, case, season, plan, kb) -> list[Failure]:
     two days' load on one."""
     out = []
     for w in season["weeks"]:
-        per_day = Counter(s["date"] for s in _hard_day_sessions(w))
+        hard = _hard_day_sessions(w)
+        # The method's double day (#805) is one hard day: its pair counts once per sport.
+        per_day = Counter(s["date"] for s in hard if not s.get("double"))
+        per_day.update(
+            day for day, _sport in {(s["date"], s["sport"]) for s in hard if s.get("double")}
+        )
         # The athlete's own hard moment makes its day a hard one: a session of the plan on it
         # is a second hard one (#784).
         for day, kind in _pinned_hard(w).items():
@@ -2619,6 +2647,7 @@ SEASON_CHECKS = (
     _after_race,
     _b_race_shape,
     _endurance_once,
+    _multisport_whole,
     _one_hard,
     _pacing_consistent,
     _race_practice,
@@ -3092,7 +3121,13 @@ def _changed_days(result: dict[str, Any]) -> list[date]:
 def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]:
     """Build, apply, re-apply, a C race and an unavailable day, and their undo, in a scratch
     database (``rt`` is a copy; this writes to it)."""
-    from vibesynergy.query import plan_builder, plan_model, plan_revision, season_method
+    from vibesynergy.query import (
+        plan_builder,
+        plan_changes,
+        plan_model,
+        plan_revision,
+        season_method,
+    )
     from vibesynergy.query.plan_audit import TODAY, with_races
     from vibesynergy.store.schema import plan_session
 
@@ -3108,9 +3143,15 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
     )
     horizon = case.race_date + timedelta(days=7)
 
-    def apply(reason: str) -> dict[str, Any]:
+    def apply(reason: str, until: date | None = None) -> dict[str, Any]:
         return plan_builder.apply(
-            engine, data_dir, TODAY, reason=reason, author="athlete", horizon_end=horizon
+            engine,
+            data_dir,
+            TODAY,
+            reason=reason,
+            author="athlete",
+            horizon_end=horizon,
+            until=until,
         )
 
     with with_races(engine, case), plan_builder.pending(case.settings()):
@@ -3150,7 +3191,11 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
             week = weeks // 2
             day = case.start + timedelta(days=7 * week + 5)
             _add(engine, "audit-c", "Parkside race", day, "C", "race", case)
-            changed = apply("audit C race")
+            state = {"date": day.isoformat(), "priority": "C", "kind": "race"}
+            until = plan_changes.window_end(
+                engine, settings=False, states=[state], last=case.race_date
+            )
+            changed = apply("audit C race", until)
             after = season_method.number(ctx_kb(engine), "races", "C", "easy_days_after") or 0
             taper = season_method.number(ctx_kb(engine), "races", "C", "taper_weeks") or 0
             low = case.start + timedelta(days=7 * (week - int(taper)))
@@ -3434,8 +3479,8 @@ def check_kb(ctx: Context, engine: Any) -> list[Failure]:
     for ident, defn in sorted(ctx.defs.items()):
         if "season" not in defn.kinds or not defn.complete:
             continue
-        for sport in sorted({s for s, _ in declared(defn)}):
-            distance = next(d for s, d in declared(defn) if s == sport)
+        for sport in sorted({s for s, _ in declared(defn, ctx.defs)}):
+            distance = next(d for s, d in declared(defn, ctx.defs) if s == sport)
             settings = {"method": ident, "sport": sport, "distance": distance}
             plan, _ = plan_methods.season_plan(engine, settings, ctx.workout)
             if plan is None:
