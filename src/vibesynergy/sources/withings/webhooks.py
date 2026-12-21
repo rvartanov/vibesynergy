@@ -80,11 +80,23 @@ def subscribe(
     revoked. ``new_token``: the secret path token is replaced too (when it leaked): every
     callback with the old token is revoked first, then the new address is subscribed."""
     outcome: dict[str, str] = {}
-    earlier = _listed(client, store, outcome)  # found by the token in use now
     if new_token:
+        # The callbacks are found by the token in use; it changes only once every one of
+        # them is gone, so a failure part-way leaves nothing unreachable (run it again).
+        earlier = _own_callbacks(client, store)  # a failing list stops it here
+        current = callback_url(settings, store)
+        for appli, old in earlier:
+            result = _revoke(client, appli, old)
+            outcome[_label(appli, old, current)] = result
+            if result != "removed":
+                outcome["new token"] = "not set: a callback with the old token is still there"
+                return outcome
         store.set(WEBHOOK, {"token": pysecrets.token_urlsafe(32)})
+        earlier = []
+    else:
+        earlier = _listed(client, store, outcome)  # earlier public addresses of this install
     url = callback_url(settings, store)
-    for appli, old in earlier:  # earlier public addresses (or the old token) of this install
+    for appli, old in earlier:
         if old != url:
             outcome[_label(appli, old, url)] = _revoke(client, appli, old)
     for appli, label in APPLIS.items():

@@ -5,10 +5,12 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+import pytest
+
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.sources import oauth
 from vibesynergy.sources.withings import webhooks as hooks
-from vibesynergy.sources.withings.client import WithingsClient
+from vibesynergy.sources.withings.client import WithingsClient, WithingsError
 
 NOW = "https://now.example.test"
 OLD = "https://old.example.test"
@@ -113,3 +115,11 @@ def test_subscribe_with_a_new_token_revokes_the_old_token_everywhere(settings, t
     assert not any(u.endswith("/tok") for _, u in fake.subs)
     assert {u for _, u in fake.subs} == {f"{NOW}{PATH}/{token}"}
     assert len(fake.subs) == len(hooks.APPLIS)
+
+
+def test_a_new_token_is_not_set_while_old_callbacks_remain(settings, tmp_path) -> None:
+    client, s, store, fake = _setup(settings, tmp_path, [(1, f"{OLD}{PATH}/tok")])
+    fake.list_fails = True
+    with pytest.raises(WithingsError):
+        hooks.subscribe(client, s, store, new_token=True)
+    assert (store.get(hooks.WEBHOOK) or {})["token"] == "tok"
