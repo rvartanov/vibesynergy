@@ -99,3 +99,65 @@ def count(season: dict[str, Any], r: dict[str, Any]) -> tuple[int, str | None]:
     if not blocked:
         return valid, None if valid else "no_run"
     return valid, blocked.most_common(1)[0][0]
+
+
+class Planner:
+    """Which weeks of a season get a long brick pair (BRICK-2, #829). The candidate weeks are
+    the load weeks without a race that reach into the rule's window; ``count_min`` of them,
+    the last one and the ones a few weeks before it, get a pair. A week that cannot hold one
+    (no long ride on a free day, a fixed or hard moment that day) passes its turn to the next
+    candidate."""
+
+    def __init__(self, r: dict[str, Any], race: date, weeks: list[dict[str, Any]], busy: set[date]):
+        self.rule = r
+        first = race - timedelta(weeks=int(r["last_weeks"]))
+        last = race - timedelta(days=int(r["days_before_race"]))
+        self.first, self.last = first, last
+        self.candidates = [
+            w["monday"]
+            for w in weeks
+            if w["kind"] == "load"
+            and w["monday"] + timedelta(days=6) >= first
+            and w["monday"] <= last
+            and not any(w["monday"] <= d <= w["monday"] + timedelta(days=6) for d in busy)
+        ]
+        n = int(r["count_min"])
+        spots = len(self.candidates)
+        # The last candidate and the ones before it, a few weeks apart: the long ride has the
+        # build-up weeks before the first pair (``LongSessions``).
+        gap = max(2, (spots - 1) // max(n, 1))
+        self.targets = {self.candidates[spots - 1 - i * gap] for i in range(n) if i * gap < spots}
+        self.need = len(self.targets)
+        self.made_n = 0
+        self.short: list[str] = []  # weeks whose long ride could not grow to the pair's ride
+
+    def wants(self, monday: date) -> bool:
+        """Whether this week should hold a pair: it is a target, or too few candidates are
+        left for the pairs still needed."""
+        if self.need <= 0 or monday not in self.candidates:
+            return False
+        left = len(self.candidates) - self.candidates.index(monday)
+        return monday in self.targets or left <= self.need
+
+    def made(self) -> None:
+        self.need -= 1
+        self.made_n += 1
+
+    def in_window(self, day: date) -> bool:
+        return self.first <= day <= self.last
+
+    def note(self) -> dict[str, Any]:
+        """The season's line when fewer pairs than the rule asks are planned (#829)."""
+        r = self.rule
+        why = (
+            "de lange rit kan in de stappen van de kennisbank niet op tijd groeien naar "
+            f"{r['ride_min'] / 60:g} uur"
+            if self.short
+            else "er is geen vrije dag met een lange rit in het venster"
+        )
+        return {
+            "kind": "brick_pair",
+            "rule": "brick_pair",
+            "weeks": list(self.short),
+            "text": f"Minder dan {r['count_min']:.0f} lange bricks (rit plus loop) gepland: {why}.",
+        }

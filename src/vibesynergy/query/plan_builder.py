@@ -3924,6 +3924,12 @@ class LongSessions:
             ]
         return self._targets[key]
 
+    def raise_target(self, sport: str, role: str, index: int, minutes: float) -> None:
+        """The week's target is at least ``minutes`` (a brick pair's ride, #829): the weeks
+        before it then build up to it in the KB's steps."""
+        found = self.targets(sport, role)
+        found[index] = max(found[index] or 0.0, minutes)
+
     def bounds(self, sport: str, role: str | None, index: int) -> tuple[float | None, float | None]:
         """(least, most) minutes of a session of this sport and role in week ``index``."""
         if not role:
@@ -4388,6 +4394,71 @@ STREAK_REASON = (
     "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te herstellen."
 )
 STREAK_ROLES = ("easy", "steady", "recovery")
+
+
+def _brick_pair_week(
+    monday: date,
+    sessions: list[dict[str, Any]],
+    rule: dict[str, Any],
+    planner: Any,
+    method: Any,
+    reach: float | None,
+) -> list[dict[str, Any]]:
+    """The week's long ride and brick run as one BRICK-2 pair (#829) when the planner wants one
+    this week: the long ride becomes the rule's ride template (race-pace blocks, no cool-down
+    spin) of ``ride_min`` to ``ride_max`` minutes, and the run of ``run_min`` to ``run_max``
+    minutes follows it the same day. The week stays as it is when the day does not fit: no
+    long ride of the builder's own, a fixed or hard session of another sport on that day, a day
+    outside the rule's window, or a long ride that cannot reach the pair's ride in the KB's step
+    (``reach``: the longest long ride so far plus the step; the next candidate week then takes
+    the turn)."""
+    from vibesynergy.query import workout_library
+
+    ride = next(
+        (
+            s
+            for s in sessions
+            if s["sport"] == "ride"
+            and s.get("role") == "long"
+            and not (s.get("fixed") or s.get("eased_for") or s.get("optional") or s.get("was"))
+        ),
+        None,
+    )
+    template = rule["ride_templates"][0]
+    if ride is None or not workout_library.sizable(template, method):
+        return sessions
+    day = date.fromisoformat(ride["date"])
+    if not planner.in_window(day):
+        return sessions
+    if ride["minutes"] < rule["ride_min"] and (reach is None or reach < rule["ride_min"]):
+        # The long ride cannot grow to the pair's ride in the KB's weekly step from the longest
+        # one so far: a jump is not planned, the entry names it (``planner.short``).
+        planner.short.append(monday.isoformat())
+        return sessions
+    others = [s for s in sessions if s["date"] == ride["date"] and s is not ride]
+    run = next((s for s in others if s["sport"] == "run" and s.get("role") == "brick"), None)
+    if any(s.get("fixed") or _day_hard(s) for s in others):
+        return sessions
+    index = (day - monday).days
+    minutes = min(max(ride["minutes"], rule["ride_min"]), rule["ride_max"])
+    done = _render(monday, index, "ride", template, {"minutes": minutes}, method)
+    keep = ("template", "name", "minutes", "description", "params", "load", "easier")
+    new_ride = {**ride, **{k: done[k] for k in keep}}
+    run_template = run["template"] if run else "run_brick"
+    if run is None and not workout_library.sizable(run_template, method):
+        return sessions
+    run_minutes = min(
+        max(run["minutes"] if run else rule["run_min"], rule["run_min"]), rule["run_max"]
+    )
+    made = _render(monday, index, "run", run_template, {"minutes": run_minutes}, method)
+    new_run = {**(run or {}), **made, "role": "brick"}
+    out = []
+    for s in sessions:
+        out.append(new_ride if s is ride else new_run if s is run else s)
+        if s is ride and run is None:
+            out.append(new_run)
+    planner.made()
+    return out
 
 
 def _optional_streak(
@@ -5792,8 +5863,8 @@ def _season(
 
 def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -> dict[str, Any]:
     """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday."""
-    from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import (
+        brick_pairs,
         plan_custom_distance,
         plan_methods,
         plan_preferences,
@@ -5803,6 +5874,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         season_method,
         workout_method,
     )
+    from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import races as own_races
 
     info = settings(engine, data_dir, today)
@@ -6024,6 +6096,17 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         if buffer_days
         else set()
     )
+    # The long brick pairs of a full-distance triathlon (BRICK-2, #829).
+    pair_rule = (
+        brick_pairs.rule(kb, str(current.get("distance")))
+        if current.get("sport") == "triathlon" and current.get("distance")
+        else None
+    )
+    pairs = brick_pairs.Planner(pair_rule, race, frame, race_days - {race}) if pair_rule else None
+    if pairs is not None and pair_rule is not None:
+        for i, w in enumerate(frame):
+            if w["monday"] in pairs.targets:
+                longs.raise_target("ride", "long", i, pair_rule["ride_min"])
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -6301,6 +6384,17 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             race_days & week_days,
         )
         problems += long_run
+        if pair_rule is not None and pairs is not None and pairs.wants(monday):
+            step = grow_step(_limit_node(longs.table, "ride", "long", longs.distance))
+            before = longs.prev.get(("ride", "long"))
+            kept = _brick_pair_week(
+                monday,
+                kept,
+                pair_rule,
+                pairs,
+                method,
+                before + step if before is not None and step is not None else None,
+            )
         if mobility:
             # Each fixed moment the method counts as mobility stands for one session (#249).
             wanted = max(mobility["per_week"] - effect["mobility"], 0)
@@ -6503,6 +6597,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         notes.append(minima_note(above))
     notes += athlete_limits.season_notes(limit_rows, limit_counts)
     notes += longs.notes()
+    if pairs is not None and pair_rule is not None and pairs.made_n < pair_rule["count_min"]:
+        notes.append(pairs.note())
     if floor_short:
         names = ", ".join(SPORT_TEXT.get(x, x) for x in sorted(floor_short))
         notes.append(
