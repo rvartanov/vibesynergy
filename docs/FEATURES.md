@@ -2161,8 +2161,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   place under **Publish to**, below the text that is already there; unticking removes the
   block everywhere again. The name and your texts are not sent by it. Settings → Publishing
   and sync → **New workouts**: *public* (published by themselves, the tick starts on) or *only
-  me* (the default: nothing goes out until you tick it). Unticking a workout that would be
-  published by itself keeps it to you.
+  me* (the default: nothing goes out until you tick it). Unticking a workout, or having an AI
+  app remove its block, keeps it to you on every place until you publish it again. When Strava
+  or Garmin is down during a publication, VibeSynergy tries again by itself, a limited number
+  of times, with the insight of that moment; a description you changed meanwhile is left for
+  you to review.
 - **Publish workouts** (#175, Settings → **Publishing and sync**): your workouts are
   VibeSynergy's, and publishing one writes it out. **Publish to**: Strava, Garmin or both (both
   by default; Garmin without Strava works too). Each place keeps its own text above

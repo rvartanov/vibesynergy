@@ -286,6 +286,7 @@ def set_published(
                 rt, group, destination, item["preview_version"], language=language, client=client
             )
         elif item["state"] == "ready":
+            publication_auto.allow(rt, publication.sources(rt, group))
             result = {
                 "state": "verified",
                 "destination": destination,
@@ -331,7 +332,8 @@ def restore_section(
             "no_destination", "Connect a matching Garmin or Strava activity before publishing"
         )
     ledger = publication._ledger(rt, destination, source_id)
-    if not ledger or ledger["state"] != "verified":
+    # "pending": an earlier try to put it back got no answer.
+    if not ledger or ledger["state"] not in ("verified", "pending"):
         raise NotPublishable("not_published", "This workout is not published there")
     try:
         item = publication.preview(
@@ -339,8 +341,9 @@ def restore_section(
         )
         if item["state"] != "ready":
             raise NotPublishable("no_figures", "This activity has no figures to publish yet")
+        publication_auto.reviewed(rt, destination, source_id)
         result: dict[str, Any] = {"state": "verified", "destination": destination}
-        if not item["already_published"]:
+        if not item["already_published"] or ledger["state"] == "pending":
             result = publication.publish(
                 rt,
                 group,
@@ -354,5 +357,4 @@ def restore_section(
         raise
     except publication.Conflict as exc:
         raise NotPublishable("section_changed", str(exc)) from exc
-    publication_auto.reviewed(rt, destination, source_id)
     return {"result": result, "publish": publish_state(rt, group)}

@@ -243,6 +243,20 @@ def _compose(current: str, owned: str, previous: dict | None, *, restore: bool =
     return f"{current}\n\n{owned}" if current else owned
 
 
+def _compose_interrupted(current: str, owned: str, pending: dict) -> str:
+    """The description for a section that changed (new insight, other figures) after a write
+    without an answer, such as a provider outage. ``current`` is one of the two texts the
+    ledger knows: the intended one (the write landed; its section is replaced) or the one from
+    before it (the section that was verified there, if any, is replaced)."""
+    if publication_format.same_text(current, pending["description"]):
+        return _compose(current, owned, pending)
+    blocks = publication_format.find_blocks(current)
+    if len(blocks) != 1:
+        return _compose(current, owned, None)
+    before = publication_format.block_text(current, blocks[0])
+    return _compose(current, owned, {**pending, "owned_block": before})
+
+
 def preview(
     rt,
     activity_id: str,
@@ -338,15 +352,18 @@ def preview(
         labels=labels,
     )
     owned = publication_format.wrap_owned(body or "")
-    if previous and previous["state"] == "pending":
-        if owned != previous["owned_block"]:
-            raise Conflict("The description changed during a pending write; review before retrying")
+    same_write = bool(
+        previous and previous["state"] == "pending" and owned == previous["owned_block"]
+    )
+    if previous and same_write:
         # A provider that only rewrote newlines still holds the intended text.
         description = (
             current
             if publication_format.same_text(current, previous["description"])
             else previous["description"]
         )
+    elif previous and previous["state"] == "pending":
+        description = _compose_interrupted(current, owned, previous)
     else:
         description = _compose(current, owned, previous, restore=restore)
     if publication_format.same_text(description, current):
@@ -360,7 +377,7 @@ def preview(
             "block": block_id,
         }
     )
-    if previous and previous["state"] == "pending":
+    if previous and same_write:
         version = previous["preview_version"]
     return {
         "state": "ready",
@@ -501,6 +518,17 @@ def targets(rt) -> list[str]:
     return publication_targets(current_publication(rt.settings.config_path))
 
 
+def sources(rt, activity_id: str) -> list[tuple[str, str]]:
+    """The workout's one copy per platform, whatever is chosen under "Publish to"."""
+    out = []
+    for destination in ("strava", "garmin"):
+        try:
+            out.append((destination, _source_id(rt, activity_id, destination)))
+        except Conflict:
+            continue
+    return out
+
+
 def group_lock(rt, group: str):
     """Serializes the work on one workout across platforms: publishing to every target,
     removing it, and a text-sync check (taken before, never inside, the per-platform
@@ -518,8 +546,10 @@ def publish(
     client=None,
     others: bool = True,
     restore: bool = False,
+    automatic: bool = False,
 ) -> dict:
-    """User-triggered only. A retry verifies an interrupted write before writing again.
+    """A retry verifies an interrupted write before writing again. By hand, unless
+    ``automatic`` (the scheduled run): publishing by hand undoes an earlier "only me".
 
     VibeSynergy is the source (#175): after a verified publication on ``destination`` the
     same section goes to the other places under "Publish to" (``targets``) that have a copy
@@ -529,17 +559,30 @@ def publish(
     activities from its own import. With the text sync on, the name, the public text and
     the gear are then kept the same everywhere (``text_sync.after_publish``).
     """
+    from vibesynergy.query import publication_auto
+
     group = views.resolve_activity(rt.engine, activity_id)
     with group_lock(rt, group):
-        result = _publish(
-            rt,
-            activity_id,
-            destination,
-            expected_version,
-            language=language,
-            client=client,
-            restore=restore,
-        )
+        if automatic and publication_auto.is_private(rt, sources(rt, group)):
+            raise Conflict("The workout was set to only me in the meantime")
+        before = _ledger(rt, destination, _source_id(rt, group, destination))
+        try:
+            result = _publish(
+                rt,
+                activity_id,
+                destination,
+                expected_version,
+                language=language,
+                client=client,
+                restore=restore,
+            )
+        except Exception:
+            left = _ledger(rt, destination, _source_id(rt, group, destination))
+            if not automatic and left and left != before:  # the write started: it may be finished
+                publication_auto.allow(rt, sources(rt, group))
+            raise
+        if not automatic:
+            publication_auto.allow(rt, sources(rt, group))
         if others and destination in targets(rt):
             done = _publish_others(rt, activity_id, destination, language)
             if done:
@@ -695,11 +738,20 @@ def unpublish(
 
     The section is then removed from the other platform as well, wherever VibeSynergy put it
     (``result["others"]``); every platform keeps its own text."""
+    from vibesynergy.query import publication_auto
+
     group = views.resolve_activity(rt.engine, activity_id)
     with group_lock(rt, group):
-        result = _unpublish(
-            rt, activity_id, destination, expected_version, language=language, client=client
-        )
+        try:
+            result = _unpublish(
+                rt, activity_id, destination, expected_version, language=language, client=client
+            )
+        except Exception:
+            left = _ledger(rt, destination, _source_id(rt, group, destination))
+            if left and left["state"] != "verified":  # still there and verified: nothing changed
+                publication_auto.keep_group_private(rt, sources(rt, group))
+            raise
+        publication_auto.keep_group_private(rt, sources(rt, group))
         others: dict[str, dict] = {}
         for other in ("strava", "garmin"):
             if other == destination:
