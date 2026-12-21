@@ -106,6 +106,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "week.b_race_shape": (),
     "day.endurance_once": (),
     "rest.streak": (),
+    "multisport.whole": (),
     "day.one_hard": (),
     "pacing.consistent": (),
     "intensity.split": ("method", "method_phase"),
@@ -157,6 +158,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "rhythm.after_race",
         "week.b_race_shape",
         "day.endurance_once",
+        "multisport.whole",
         "day.one_hard",
         "prefs.honoured",
         "prefs.key_day",
@@ -174,6 +176,7 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "race.recovery",
         "week.b_race_shape",
         "day.endurance_once",
+        "multisport.whole",
         "day.one_hard",
         "pacing.consistent",
         "intensity.split",
@@ -707,6 +710,7 @@ def _session(
             "load": moment.get("load") if moment else None,
         }
     out["sport"] = sport_family or (row.get("sport") or "").lower()
+    out["slot"] = row.get("slot")  # a planned multisport's part (#806)
     if stamp is None:
         out.update(template=None, params={}, load=None, role=None)
         unknown["template"].append(where)
@@ -1174,6 +1178,13 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "one a day.",
         )
     ],
+    "multisport.whole": [
+        (
+            r"^parts (?P<parts>[\d,]+)$",
+            "{day} has a multisport with parts {parts}: a part is missing or doubled, and the "
+            "group is one workout.",
+        )
+    ],
     "day.one_hard": [
         (
             r"^(?P<n>\d+) hard sessions$",
@@ -1581,6 +1592,7 @@ DAY_LEVEL = frozenset(
         "rhythm.after_race",
         "week.b_race_shape",
         "day.endurance_once",
+        "multisport.whole",
         "day.one_hard",
         "pacing.consistent",
         "days.rest",
