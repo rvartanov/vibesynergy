@@ -15,6 +15,7 @@ The short "What changed" the portal shows after an update is in
 - A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
 - `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
 - Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
+- The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
 
 ## Unreleased
 
