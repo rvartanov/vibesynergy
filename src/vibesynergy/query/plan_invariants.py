@@ -168,6 +168,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "sport and no hard strength in the heavy_strength_days before the race."),
         _inv("day.endurance_once", ERROR, "week",
              "No day has two endurance sessions (easy, long) of one sport."),
+        _inv("multisport.whole", WARNING, "week",
+             "A planned multisport (slots ms1-, ms2-, ...) on a day has its parts in order, "
+             "each once, with none missing (#806)."),
         _inv("day.one_hard", ERROR, "week",
              "No day has two hard sessions (key, hard or test), whatever their sport (#740)."),
         _inv("pacing.consistent", ERROR, "week",
@@ -2077,6 +2080,25 @@ def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _multisport_whole(ctx, case, season, plan, kb) -> list[Failure]:
+    """A planned multisport is one workout (#806): its parts on a day are numbered 1, 2, ...
+    each once. A part that is gone (replaced, skipped) leaves a hole; a part twice is a double."""
+    from vibesynergy.query import multisport
+
+    out = []
+    for w in season["weeks"]:
+        groups: dict[tuple[str, str], list[int]] = {}
+        for s in w["sessions"]:
+            part = multisport.slot_part(s.get("slot"))
+            if part is not None:
+                groups.setdefault((s["date"], part[0]), []).append(part[1])
+        for (day, _group), orders in sorted(groups.items()):
+            if sorted(orders) != list(range(1, len(orders) + 1)):
+                parts = ",".join(str(o) for o in sorted(orders))
+                out.append(_fail("multisport.whole", case, day, f"parts {parts}"))
+    return out
+
+
 def _hard_day_sessions(w: dict[str, Any]) -> list[dict[str, Any]]:
     """The sessions of a week that make a day a hard one: key, hard or test, not the athlete's
     own fixed moments and not light ones (strength, mobility, core)."""
@@ -2624,6 +2646,7 @@ SEASON_CHECKS = (
     _after_race,
     _b_race_shape,
     _endurance_once,
+    _multisport_whole,
     _one_hard,
     _pacing_consistent,
     _race_practice,

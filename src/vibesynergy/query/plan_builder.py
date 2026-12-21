@@ -6448,6 +6448,27 @@ def _sport_family(sport: str | None) -> str | None:
     return family(sport) or (sport or "").lower() or None
 
 
+def _whole_groups(
+    protected: list[dict[str, Any]], replaceable: dict[str, dict[str, Any]]
+) -> list[tuple[dict[str, Any], str]]:
+    """The replaceable parts of a planned multisport (#806, ``multisport.slot_part``) with a
+    protected part on the same day, each with the reason ``multisport``: the group is one
+    workout, so a rebuild replaces all of it or none."""
+    from vibesynergy.query import multisport
+
+    held = set()
+    for row in protected:
+        part = multisport.slot_part(row.get("slot"))
+        if part is not None and row["status"] == "planned":
+            held.add((row["date"], part[0]))
+    out = []
+    for row in replaceable.values():
+        part = multisport.slot_part(row.get("slot"))
+        if part is not None and (row["date"], part[0]) in held:
+            out.append((row, "multisport"))
+    return out
+
+
 def _row_family(sport: str | None, slot: str | None) -> str | None:
     """A plan session's sport family; a core session (#250) is its own family, though its
     intervals.icu type is WeightTraining."""
@@ -6670,6 +6691,12 @@ def merge(
                 kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})
         elif row["status"] == "planned":
             replaceable[row["id"]] = row
+    # A planned multisport is one workout (#806): when any part is protected the whole group
+    # stays, so no part is replaced and the group keeps no hole.
+    for row, why in _whole_groups(protected, replaceable):
+        protected.append(row)
+        del replaceable[row["id"]]
+        kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})
     taken = {
         (r["date"], _row_family(r["sport"], r.get("slot")))
         for r in protected
