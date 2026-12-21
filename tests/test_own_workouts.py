@@ -521,3 +521,40 @@ def test_plan_session_set_takes_an_own_workout_as_template(runtime) -> None:
         {"reason": "r", "date": start.isoformat(), "template_id": "own:nothing"},
     )
     assert missing.is_error
+
+
+def test_a_new_workout_is_made_by_its_first_save_with_an_undo(runtime) -> None:
+    method = workout_method.load(runtime.engine)
+    steps = [
+        {"kind": "warmup", "duration_s": 600},
+        {"kind": "repeat", "times": 3, "steps": [{"kind": "work", "duration_s": 240}]},
+    ]
+    assert own_workouts.preview(runtime.engine, "", "run", steps, method)["seconds"] == 1320
+    done = own_workouts.save(
+        runtime.engine,
+        "",
+        "en",
+        method,
+        name="Made up parts",
+        purpose="",
+        sport="run",
+        steps=steps,
+        expected_version=0,
+        author="user",
+    )
+    assert done["workout"]["own"] and done["workout"]["name"] == "Made up parts"
+    knowledge.revert_change(runtime.engine, done["change_id"], author="user")
+    assert own_workouts.listing(runtime.engine) == []
+
+
+def test_the_coach_writes_a_new_workout_and_revises_it_but_never_a_shipped_one(runtime) -> None:
+    fields = {"name": "Short made up", "purpose": "Synthetic.", "sport": "run", "author": "coach"}
+    made = own_workouts.write(runtime.engine, text=TEXT, workout_id="run_easy", **fields)
+    assert made["new"] and made["id"].startswith("own:")
+    again = own_workouts.write(runtime.engine, text="- 20m free", workout_id=made["id"], **fields)
+    assert again["id"] == made["id"] and not again["new"] and again["change_id"]
+    assert own_workouts.render(runtime.engine, made["id"])["seconds"] == 1200
+    for bad in ("", "just some words", "[garmin]\nnot an exercise"):
+        with pytest.raises(ValueError):
+            own_workouts.write(runtime.engine, text=bad, **fields)
+    assert len(own_workouts.listing(runtime.engine)) == 1

@@ -851,6 +851,14 @@ input.garmin-mark {
 .wk-edit-tools .btn.small { min-width: 44px; min-height: 44px; }
 .wk-edit .field input, .wk-edit .field select { max-width: 100%; min-height: 44px; }
 .wk-reason { margin: 0 0 var(--space-2); }
+.wk-from summary, .wk-ask summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.wk-from select { width: 100%; min-height: 44px; text-overflow: ellipsis; }
+.wk-parts, .wk-wishes { margin: 0 0 var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-m); min-width: 0; }
+.wk-part-pick { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+.wk-part-pick .wk-check { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; }
+.wk-part-pick .wk-steps { min-width: 0; margin: 0; }
+.wk-wishes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wk-ask textarea { width: 100%; box-sizing: border-box; }
 [data-library-box][hidden] { display: none; }
 [data-library-said] a { text-decoration: underline; }
 .item-link { margin-left: var(--space-2); }
