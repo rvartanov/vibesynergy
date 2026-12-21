@@ -102,3 +102,14 @@ def test_a_failing_list_does_not_stop_subscribe_or_unsubscribe(settings, tmp_pat
     assert outcome.pop("earlier addresses").startswith("not checked")
     assert set(outcome.values()) == {"removed"} and fake.subs == []
     assert "tok" not in str(outcome)
+
+
+def test_subscribe_with_a_new_token_revokes_the_old_token_everywhere(settings, tmp_path) -> None:
+    subs = [(1, f"{OLD}{PATH}/tok"), (16, f"{NOW}{PATH}/tok")]
+    client, s, store, fake = _setup(settings, tmp_path, subs)
+    hooks.subscribe(client, s, store, new_token=True)
+    token = (store.get(hooks.WEBHOOK) or {})["token"]
+    assert token != "tok"
+    assert not any(u.endswith("/tok") for _, u in fake.subs)
+    assert {u for _, u in fake.subs} == {f"{NOW}{PATH}/{token}"}
+    assert len(fake.subs) == len(hooks.APPLIS)

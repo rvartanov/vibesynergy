@@ -73,10 +73,18 @@ def _label(appli: int, url: str, current: str) -> str:
     return name if url == current else f"{name} ({urlsplit(url).netloc})"
 
 
-def subscribe(client: WithingsClient, settings: Settings, store: SecretStore) -> dict[str, str]:
-    url = callback_url(settings, store)
+def subscribe(
+    client: WithingsClient, settings: Settings, store: SecretStore, *, new_token: bool = False
+) -> dict[str, str]:
+    """Subscribe the current address; callbacks of this install on earlier addresses are
+    revoked. ``new_token``: the secret path token is replaced too (when it leaked): every
+    callback with the old token is revoked first, then the new address is subscribed."""
     outcome: dict[str, str] = {}
-    for appli, old in _listed(client, store, outcome):  # earlier public addresses of this install
+    earlier = _listed(client, store, outcome)  # found by the token in use now
+    if new_token:
+        store.set(WEBHOOK, {"token": pysecrets.token_urlsafe(32)})
+    url = callback_url(settings, store)
+    for appli, old in earlier:  # earlier public addresses (or the old token) of this install
         if old != url:
             outcome[_label(appli, old, url)] = _revoke(client, appli, old)
     for appli, label in APPLIS.items():
