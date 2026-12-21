@@ -300,6 +300,18 @@ base  = { z1 = 0.80, z2 = 0.15, z3 = 0.05 }
 build = { z1 = 0.80, z2 = 0.05, z3 = 0.15 }
 tolerance = 0.05
 
+[intensity_check]                          # optional: how the plan audit reads the split above (#811)
+top = "z3"                                 # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions (default: count above)
+denominator = "planned"                    # planned: every step of the planned sessions; work: only
+                                           # work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this;
+                                           # steps without a target take their session's label;
+                                           # fixed moments stay out of the share and are shown apart
+
+[variety]                                  # optional (#811)
+repeat = true                              # the method repeats its key sessions on purpose
+
 [hard_days]                                # R for kind season
 per_week = { base = 1, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }
 min_gap_h = 48

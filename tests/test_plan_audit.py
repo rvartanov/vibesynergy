@@ -133,7 +133,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("8020", "prefs.honoured", 2, "89b2e6f5b0", "F12 day/time preference not kept"),
-    Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
     Known(
         "8020",
         "test.retest_due",
@@ -159,7 +158,6 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
     Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
-    Known("block", "intensity.split", 20, "d39cc92f28", "F11 top intensity outside the tolerance"),
     Known(
         "block", "long.reaches_distance", 1, "67e41a7eb1", "F6 long sessions short of the KB target"
     ),
@@ -178,7 +176,6 @@ KNOWN_FAILURES: list[Known] = [
         "a5becac4de",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("block", "season.phase_weeks", 5, "2d846cca73", "F7 phase weeks outside the method"),
     Known(
         "block",
         "session.limits",
@@ -219,17 +216,17 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "workout.progression", 3, "12f8a93440", "F13 no progression over the phase"),
     Known(
         "coggan",
-        "hard.before_race",
-        5,
-        "0450493997",
-        "#735: a retest the day before a test or hard session",
-    ),
-    Known(
-        "coggan",
         "brick.grows",
         1,
         "146b9d03d2",
         "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
+    Known(
+        "coggan",
+        "hard.before_race",
+        5,
+        "0450493997",
+        "#735: a retest the day before a test or hard session",
     ),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
     Known("coggan", "intensity.split", 18, "8feef9456b", "F11 top intensity outside the tolerance"),
@@ -262,7 +259,6 @@ KNOWN_FAILURES: list[Known] = [
         "b0f2f0847d",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("coggan", "season.phase_weeks", 4, "969208cdee", "F7 phase weeks outside the method"),
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
     Known(
         "coggan",
@@ -295,7 +291,7 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
     Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
-    Known("css", "intensity.split", 15, "c3b7522d37", "F11 top intensity outside the tolerance"),
+    Known("css", "intensity.split", 2, "4c93ad5e62", "F11 top intensity outside the tolerance"),
     Known(
         "css", "long.reaches_distance", 1, "60e7b6724a", "F6 long sessions short of the KB target"
     ),
@@ -307,7 +303,6 @@ KNOWN_FAILURES: list[Known] = [
         "f50686e490",
         "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known("css", "season.phase_weeks", 3, "5b14d9b1cf", "F7 phase weeks outside the method"),
     Known(
         "css",
         "swim.css_set",
@@ -342,7 +337,6 @@ KNOWN_FAILURES: list[Known] = [
         "b1871cfa82",
         "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known("daniels", "season.phase_weeks", 2, "70c11d2fcc", "F7 phase weeks outside the method"),
     Known("daniels", "session.limits", 1, "f5e16b573e", "F12 day preference not kept"),
     Known(
         "daniels",
@@ -412,7 +406,6 @@ KNOWN_FAILURES: list[Known] = [
         "7d99fb72d2",
         "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known("friel", "season.phase_weeks", 5, "5d8db3f61e", "F7 phase weeks outside the method"),
     Known(
         "friel",
         "strength.dose",
@@ -478,11 +471,10 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "hansons",
         "long.reaches_max",
-        4,
-        "625bd5028f",
+        5,
+        "8f444fe82a",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known("hansons", "prefs.honoured", 1, "4f127b0691", "F12 day/time preference not kept"),
     Known(
         "hansons",
         "rest.streak",
@@ -490,7 +482,6 @@ KNOWN_FAILURES: list[Known] = [
         "2e7200d5e9",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("hansons", "season.phase_weeks", 5, "e2401868cb", "F7 phase weeks outside the method"),
     Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
     Known(
         "hansons",
@@ -529,7 +520,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long sessions short of the KB target",
     ),
     Known("lydiard", "prefs.honoured", 3, "9e34e5c473", "F12 day/time preference not kept"),
-    Known("lydiard", "season.phase_weeks", 16, "5ed30a463e", "F7 phase weeks outside the method"),
     Known(
         "lydiard",
         "session.limits",
@@ -603,7 +593,6 @@ KNOWN_FAILURES: list[Known] = [
         "87da83d43b",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("maf", "season.phase_weeks", 5, "331ca04569", "F7 phase weeks outside the method"),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
     Known(
         "maf",
@@ -646,7 +635,7 @@ KNOWN_FAILURES: list[Known] = [
         "norwegian", "input.named", 3, "ec44ea04e4", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "norwegian", "intensity.split", 25, "270ffbf889", "F11 top intensity outside the tolerance"
+        "norwegian", "intensity.split", 1, "10d6440940", "F11 top intensity outside the tolerance"
     ),
     Known(
         "norwegian",
@@ -677,7 +666,6 @@ KNOWN_FAILURES: list[Known] = [
         "739a977586",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
     Known(
         "norwegian",
         "swim.css_set",
@@ -708,7 +696,6 @@ KNOWN_FAILURES: list[Known] = [
         "39791e9d7b",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("norwegian", "workout.variety", 24, "16b5f66811", "F13 identical key sessions"),
     Known(
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
@@ -728,17 +715,6 @@ KNOWN_FAILURES: list[Known] = [
         2,
         "9aaa5f925e",
         "F6 long session short of the KB's reach share (#732)",
-    ),
-    Known(
-        "pfitzinger",
-        "prefs.honoured",
-        1,
-        "e7f7e3986d",
-        "F12 day/time preference not kept (#730: the recovery week after a long B race keeps "
-        "the method's test, which takes the preferred long-run day; named)",
-    ),
-    Known(
-        "pfitzinger", "season.phase_weeks", 11, "09cb9b18d4", "F7 phase weeks outside the method"
     ),
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known(
@@ -783,10 +759,17 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("pfitzinger", "workout.variety", 2, "62a48030e6", "F13 identical key sessions"),
     Known(
+        "polarised",
+        "brick.grows",
+        1,
+        "ea4b43da37",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
+    Known(
         "polarised", "input.named", 3, "6427e06dea", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "polarised", "intensity.split", 30, "55061d4d7f", "F11 top intensity outside the tolerance"
+        "polarised", "intensity.split", 12, "896d1e77c5", "F11 top intensity outside the tolerance"
     ),
     Known(
         "polarised",
@@ -809,15 +792,7 @@ KNOWN_FAILURES: list[Known] = [
         "60bafce930",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known(
-        "polarised",
-        "brick.grows",
-        1,
-        "ea4b43da37",
-        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
-    ),
-    Known("polarised", "prefs.honoured", 4, "eab828551f", "F12 day/time preference not kept"),
-    Known("polarised", "season.phase_weeks", 5, "1609f702d6", "F7 phase weeks outside the method"),
+    Known("polarised", "prefs.honoured", 2, "3e38434049", "F12 day/time preference not kept"),
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
     Known(
         "polarised",
@@ -857,7 +832,13 @@ KNOWN_FAILURES: list[Known] = [
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
-    Known("polarised", "workout.variety", 27, "797e28b40b", "F13 identical key sessions"),
+    Known(
+        "pyramidal",
+        "brick.grows",
+        3,
+        "0429be39af",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
@@ -885,15 +866,7 @@ KNOWN_FAILURES: list[Known] = [
         "055f9b4d65",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known(
-        "pyramidal",
-        "brick.grows",
-        3,
-        "0429be39af",
-        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
-    ),
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
-    Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
     Known(
         "pyramidal",
         "strength.after_key",
@@ -934,14 +907,14 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "workout.progression", 3, "22b8347e1c", "F13 no progression over the phase"),
     Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
-        "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
-    ),
-    Known(
         "reverse",
         "brick.grows",
         1,
         "9c42e68961",
         "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
+    Known(
+        "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
     ),
     Known("reverse", "intensity.split", 8, "1c050d61ff", "F11 top intensity outside the tolerance"),
     Known(
@@ -966,7 +939,6 @@ KNOWN_FAILURES: list[Known] = [
         "e602fff941",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("reverse", "season.phase_weeks", 4, "46ec287c29", "F7 phase weeks outside the method"),
     Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
     Known(
         "reverse",
@@ -1014,6 +986,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("reverse", "workout.variety", 15, "ef5c08c300", "F13 identical key sessions"),
     Known(
+        "stayfit",
+        "brick.grows",
+        3,
+        "c79b6bd8d1",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
+    Known(
         "stayfit", "input.named", 3, "d429e35745", "F2 hours/taper outside the method, not named"
     ),
     Known(
@@ -1040,15 +1019,7 @@ KNOWN_FAILURES: list[Known] = [
         "b58f33ce96",
         "F6 long session short of the KB's reach share (#732)",
     ),
-    Known(
-        "stayfit",
-        "brick.grows",
-        3,
-        "c79b6bd8d1",
-        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
-    ),
-    Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
-    Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),
+    Known("stayfit", "prefs.honoured", 1, "2ec3aae4a5", "F12 day/time preference not kept"),
     Known(
         "stayfit",
         "strength.dose",

@@ -1174,6 +1174,14 @@ Details: [SOURCES.md](SOURCES.md).
   severity rather than by count. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+  The checks measure what the method defines: the intensity split reads the method's own
+  `[intensity_check]` (top class, unit, denominator and the targets that count; fixed moments
+  are shown apart, since their intensity is unknown), the variety check looks at whether a key
+  session's work progresses from week to week (a method may repeat its key sessions with
+  `[variety] repeat`), the phase weeks check passes when the builder kept the method's weeks
+  band or the plan's notes say which phases do not fit the season, and the preference check
+  lets a hard limit of the week (rest day, race, fixed moment) win without a finding and names
+  the method rule when a preference gave way (#811).
 - **A week's hours as separate fields** (#679): every plan week keeps its hours target, the
   feasible range (what its sessions can hold within the knowledge base's limits), the counted
   minutes, the non-counting minutes (core, mobility, fixed moments not chosen to count) and,

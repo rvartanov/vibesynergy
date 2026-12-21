@@ -94,6 +94,13 @@ base  = { z1 = 0.78, z2 = 0.20, z3 = 0.02 }
 build = { z1 = 0.75, z2 = 0.20, z3 = 0.05 }
 taper = { z1 = 0.75, z2 = 0.20, z3 = 0.05 }
 tolerance = 0.05
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "z3"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 5, pct_lthr = 100, pct_ftp = 100 }   # above LT2 (its sub-threshold work is z2); a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
+[variety]                                 # the plan audit (#811)
+repeat = true                            # dezelfde drempelsessies elke week; de vooruitgang zit in tempo en herstel, niet in de opzet
 
 [hard_days]
 # Een dubbele drempeldag telt als één harde dag; de VO2max/heuvelsessie als tweede.

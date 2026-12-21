@@ -229,6 +229,10 @@ def test_friel_with_todays_values_builds_the_same_season_as_before(
     # Not the weeks where the builder of before stacks two hard sessions on one day: the
     # method's hard days hold one a day (#761), so Friel's week moves one of them.
     stacked = {w["start"] for w in before["weeks"] if _stacked_hard(w)}
+    # Nor the weeks where a phase moved: the legacy builder splits base and build by their
+    # shares only, Friel's article also keeps each phase to its own weeks band (#811).
+    was = {w["start"]: w["phase"] for w in before["weeks"]}
+    stacked |= {w["start"] for w in after["weeks"] if was.get(w["start"]) != w["phase"]}
     assert not [w for w in after["weeks"] if _stacked_hard(w)]
     assert [r for r in _without_strength_days(after) if r[0] not in stacked] == [
         r for r in _without_strength_days(before) if r[0] not in stacked

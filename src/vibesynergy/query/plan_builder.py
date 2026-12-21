@@ -1786,6 +1786,61 @@ def _alloc(phases: list[dict[str, Any]], weeks: int) -> dict[str, int]:
     return out
 
 
+def _fit_band(phases: list[dict[str, Any]], counts: dict[str, int]) -> dict[str, int]:
+    """The weeks of the phases kept inside the method's own band (``weeks = [low, high]``,
+    #811): the share gives the first count; a phase outside its band moves to it, and the
+    weeks that frees or takes go to the other phases with room, the biggest share first. When
+    the bands cannot hold the season (too short or too long), the counts stay as the shares
+    gave them and ``_band_notes`` says so."""
+    bands: dict[str, tuple[int, float]] = {}
+    for p in phases:
+        found = p.get("weeks")
+        if isinstance(found, list) and len(found) == 2 and all(isinstance(v, int) for v in found):
+            bands[p["id"]] = (found[0], found[1])
+        else:
+            bands[p["id"]] = (0, float("inf"))
+    out = {pid: int(min(max(counts.get(pid, 0), bands[pid][0]), bands[pid][1])) for pid in bands}
+    diff = sum(counts.get(pid, 0) for pid in bands) - sum(out.values())
+    order = sorted(phases, key=lambda p: -float(p.get("share") or 0))
+    while diff:
+        step = 1 if diff > 0 else -1
+        room = [
+            p["id"]
+            for p in order
+            if (out[p["id"]] < bands[p["id"]][1] if step > 0 else out[p["id"]] > bands[p["id"]][0])
+        ]
+        if not room:
+            return counts
+        out[room[0]] += step
+        diff -= step
+    return out
+
+
+def _band_notes(frame: list[dict[str, Any]], plan: Any) -> list[dict[str, Any]]:
+    """The note that says why a phase is outside its method band: the season is too short or too
+    long for the bands together (#811). One note, naming the phases."""
+    counts = Counter(w.get("method_phase") for w in frame)
+    out_of: list[str] = []
+    ids: list[str] = []
+    for p in plan.phases:
+        found = p.get("weeks")
+        if not (isinstance(found, list) and len(found) == 2) or p["maps_to"] in ("taper", "race"):
+            continue
+        if "share" in p and not found[0] <= counts.get(p["id"], 0) <= found[1]:
+            out_of.append(f"{p['id']} {counts.get(p['id'], 0)} (methode {found[0]}-{found[1]})")
+            ids.append(p["id"])
+    if not out_of:
+        return []
+    return [
+        {
+            "kind": "method",
+            "phases": ids,
+            "text": f"{plan.name()}: het seizoen heeft {len(frame)} weken en de fasen passen niet "
+            f"allemaal in de weken van de methode: {', '.join(out_of)}.",
+        }
+    ]
+
+
 def _layout_phases(
     n: int, taper: int, rhythm: str, plan: Any, begin: dict[str, Any] | None = None
 ) -> list[tuple[str, str, str | None]]:
@@ -1823,6 +1878,8 @@ def _layout_phases(
         if not others:
             base_total = rest
         counts = {**_alloc(base, base_total), **_alloc(others, rest - base_total)}
+    if begin is None:
+        counts = _fit_band(flex, counts)
     cycle = plan_methods.CYCLE.get(rhythm)
     recovery_in = set(plan.rhythm.get("recovery_in") or [])
     offset, going = (begin["position"], begin.get("phase")) if begin else (0, None)
@@ -5816,6 +5873,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     f"{len(frame)}: de fasen zijn korter.",
                 }
             )
+        else:
+            notes += _band_notes(frame, plan)
     tested: dict[str, int] = {}
     streak = 0  # days in a row with endurance training at the end of the week before (#785)
     lacking: set[str] = set()
