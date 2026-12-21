@@ -16,6 +16,7 @@ The short "What changed" the portal shows after an update is in
 - `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
 - Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
 - Plan builder: in a week without a race the easy and steady sessions take the hours that were left open; the week of a B race gets lighter (named) when it holds more than its hours or one day is heavier than a normal training day, and strength it takes out is named (#810).
+- Key sessions now build up over the load weeks of a phase instead of repeating the same work (#789): the steps per workout (reps, block length or minutes) are in the `[progression]` table of the season method, and the last step falls in the phase's last load week.
 
 ## Unreleased
 
