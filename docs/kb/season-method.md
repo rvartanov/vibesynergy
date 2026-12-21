@@ -565,6 +565,22 @@ max = 45
 # 1,0 keer in de laatste piekweek. Interpretatie van VS, te controleren.
 grow = { phases = ["build", "peak"], from = 0.6, to = 1.0 }
 
+# De lange brick van een hele triatlon (BRICK-2, #786): 2 tot 3 paren van een lange rit
+# (4 tot 5,5 uur, met racetempo-blokken en zonder cooling down, sjabloon ride_brick) en
+# direct daarna een loop van 30 tot 45 minuten, in de laatste 10 weken; het laatste paar
+# uiterlijk 14 dagen voor de A-wedstrijd. De planbouwer maakt dit paar nog niet: de
+# plancontrole telt alleen geldige paren. Interpretatie van VS, te controleren.
+[brick_pair.full]
+last_weeks = 10
+count_min = 2
+count_max = 3
+ride_min = 240
+ride_max = 330
+run_min = 30
+run_max = 45
+days_before_race = 14
+ride_templates = ["ride_brick"]
+
 # Sleutelsessies (#290): key1, key2 en key3 zonder eigen tabel. Een sleutelsessie houdt de
 # lengte van haar structuur; minuten die elders niet passen gaan naar de rustige en lange
 # sessies, nooit naar een sleutelsessie. Interpretatie van VS, te controleren.

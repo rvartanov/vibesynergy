@@ -106,6 +106,13 @@ def _found(outcomes: list[Any]) -> dict[str, list[str]]:
 # and invariant; the note starts with the cause (F1, F2, ...) as the phase A findings group
 # them. Remove or update a line when a fix lands.
 KNOWN_FAILURES: list[Known] = [
+    Known(
+        "8020",
+        "brick.grows",
+        1,
+        "ec97ac5b0a",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known("8020", "input.named", 3, "47793848eb", "F2 hours/taper outside the method, not named"),
     Known("8020", "intensity.split", 29, "1ffd4404f4", "F11 top intensity outside the tolerance"),
     Known(
@@ -216,6 +223,13 @@ KNOWN_FAILURES: list[Known] = [
         5,
         "0450493997",
         "#735: a retest the day before a test or hard session",
+    ),
+    Known(
+        "coggan",
+        "brick.grows",
+        1,
+        "146b9d03d2",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
     ),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
     Known("coggan", "intensity.split", 18, "8feef9456b", "F11 top intensity outside the tolerance"),
@@ -365,6 +379,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("daniels", "workout.progression", 1, "f5e16b573e", "F13 no progression over the phase"),
     Known("daniels", "workout.variety", 1, "f5e16b573e", "F13 identical key sessions"),
+    Known(
+        "friel",
+        "brick.grows",
+        3,
+        "167c546137",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known("friel", "input.named", 3, "4f3b736d4b", "F2 hours/taper outside the method, not named"),
     Known("friel", "intensity.split", 11, "dd22c95424", "F11 top intensity outside the tolerance"),
     Known(
@@ -550,6 +571,13 @@ KNOWN_FAILURES: list[Known] = [
         "lydiard", "workout.adds_up", 14, "14b2a58151", "F14 name states the effort, not the length"
     ),
     Known("lydiard", "workout.variety", 4, "99ef435092", "F13 identical key sessions"),
+    Known(
+        "maf",
+        "brick.grows",
+        2,
+        "8f410cce60",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
     Known(
         "maf",
@@ -781,6 +809,13 @@ KNOWN_FAILURES: list[Known] = [
         "60bafce930",
         "F6 long session short of the KB's reach share (#732)",
     ),
+    Known(
+        "polarised",
+        "brick.grows",
+        1,
+        "ea4b43da37",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known("polarised", "prefs.honoured", 4, "eab828551f", "F12 day/time preference not kept"),
     Known("polarised", "season.phase_weeks", 5, "1609f702d6", "F7 phase weeks outside the method"),
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
@@ -850,6 +885,13 @@ KNOWN_FAILURES: list[Known] = [
         "055f9b4d65",
         "F6 long session short of the KB's reach share (#732)",
     ),
+    Known(
+        "pyramidal",
+        "brick.grows",
+        3,
+        "0429be39af",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
+    ),
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
     Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
     Known(
@@ -893,6 +935,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
     Known(
         "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
+    ),
+    Known(
+        "reverse",
+        "brick.grows",
+        1,
+        "9c42e68961",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
     ),
     Known("reverse", "intensity.split", 8, "1c050d61ff", "F11 top intensity outside the tolerance"),
     Known(
@@ -990,6 +1039,13 @@ KNOWN_FAILURES: list[Known] = [
         5,
         "b58f33ce96",
         "F6 long session short of the KB's reach share (#732)",
+    ),
+    Known(
+        "stayfit",
+        "brick.grows",
+        3,
+        "c79b6bd8d1",
+        "#786: the builder plans no long ride and run pair (BRICK-2), so none is valid",
     ),
     Known("stayfit", "prefs.honoured", 3, "83b2abc889", "F12 day/time preference not kept"),
     Known("stayfit", "season.phase_weeks", 5, "3fb5bb0dcc", "F7 phase weeks outside the method"),

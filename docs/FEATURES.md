@@ -1205,7 +1205,12 @@ Details: [SOURCES.md](SOURCES.md).
   The checks include one hard session a day (`day.one_hard`; a method whose core is a double
   day, such as the Norwegian threshold pair with a morning and an evening session, counts that
   pair once), a planned multisport with its parts in order and none missing
-  (`multisport.whole`), pacing that does not overlap
+  (`multisport.whole`), a planned race simulation that takes its sport, terrain and
+  intensity band from the race profile of the knowledge base, with a reason in its text when a
+  band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
+  bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
+  counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
+  missing one), pacing that does not overlap
   between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
   own seasons, a race-pace long session before a race the method has one for
   (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from
