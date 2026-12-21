@@ -1039,7 +1039,7 @@ def article(engine: Engine | None) -> dict[str, Any] | None:
 def load(engine: Engine | None) -> Method:
     """The method in use now: the active article over the seed, else the seed; plus the
     templates of the training methods in the knowledge base (``plan_methods``, #253)."""
-    _use_athlete_css(engine)
+    use_athlete_css(engine)
     found = article(engine)
     if found is None:
         method = seed_method()
@@ -1048,18 +1048,25 @@ def load(engine: Engine | None) -> Method:
     return with_plan_methods(engine, method)
 
 
-def _use_athlete_css(engine: Engine | None) -> None:
-    """Swim times follow the athlete's confirmed CSS pace (#781); none: the reference."""
-    from vibesynergy.query import thresholds, workout_model
+def athlete_css(engine: Engine) -> float | None:
+    """The athlete's confirmed CSS pace (s/100 m), None when there is none (#781)."""
+    from vibesynergy.query import thresholds
 
-    css = None
+    try:
+        row = thresholds.current_values(engine).get("swim", {}).get("css")
+        return thresholds.stored_value(row) if row else None
+    except Exception:  # a store without thresholds yet: the reference pace
+        return None
+
+
+def use_athlete_css(engine: Engine | None) -> None:
+    """Swim times follow the athlete's confirmed CSS pace (#781) in this context. Without a
+    database nothing changes: reading the library's metadata must not reset the pace of a
+    build that is under way (#800)."""
+    from vibesynergy.query import workout_model
+
     if engine is not None:
-        try:
-            row = thresholds.current_values(engine).get("swim", {}).get("css")
-            css = thresholds.stored_value(row) if row else None
-        except Exception:  # a store without thresholds yet: the reference pace
-            css = None
-    workout_model.set_athlete_css(css)
+        workout_model.set_athlete_css(athlete_css(engine))
 
 
 def with_plan_methods(engine: Engine | None, method: Method) -> Method:
