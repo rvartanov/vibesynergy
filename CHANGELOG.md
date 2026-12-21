@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 - The knowledge base follows your language (#273). The 15 training methods with their cards, the plan builder's help lines and add-on reasons, and three reference articles (form zones, on-track threshold, swim data) now have English text next to the Dutch; the portal and `vibesynergy_kb_get` (also with a `language` argument) return the text in your language from Settings → System, and say "only in Dutch" when an article has no English text yet. Your AI coach writes in that language too. The articles still to translate are listed in `docs/kb/README.md`.
 - The publication block now opens with `<*VibeSynergy*>` (compound names are written in CamelCase in public texts). Blocks published with the earlier spelling `<*Vibesynergy*>` are recognised in any letter case and replaced in place, never duplicated.
 - A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
+- `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
 
 ## Unreleased
 
