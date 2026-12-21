@@ -1741,6 +1741,12 @@ distances are positive, finite kilometres; `goal` is one of `race`, `new` or `no
 leaves no full week to prepare, or more than 104 weeks ahead, is answered with that reason
 instead of an empty or cut plan.
 
+Options you leave out are completed by the training method (#804): rhythm, `taper_weeks`,
+`strength`, `tests`, `mobility` and `core` take the method's own default (its `defaults`, its
+rhythms and its add-on modes), the same values the portal form fills in when a method is picked
+(`method_info[id].completed` in the builder's choices). What you chose or stored stays; a
+partial change keeps the stored value of every option it does not name.
+
 The choices must fit each other (#339), checked when the change touches `goal`, `sport`,
 `distance`, `type` or `method`: the main race's sport sets the plan's sport (a trail race
 also the type `trail`), the method's `[method] sports` and `distances` must hold the sport

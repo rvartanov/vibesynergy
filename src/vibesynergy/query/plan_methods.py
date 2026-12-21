@@ -572,6 +572,40 @@ def offered(
     return out
 
 
+def option_defaults(info: dict[str, Any]) -> dict[str, Any]:
+    """The six options a method fills in (#804): rhythm, taper weeks, strength, tests, mobility
+    and core, from the method's ``defaults``, its rhythms and its add-on modes (``card_info``'s
+    fields). The one place that decides them: the builder completes a request that leaves
+    options out with them (``plan_builder.settings``), and the portal form takes them from
+    ``method_info[id].completed`` when a method is picked, so both give the same plan.
+    An option the method says nothing about is not in the result."""
+    found = _dict(info.get("defaults"))
+    addons = _dict(info.get("addons"))
+    rhythms = [r for r in info.get("rhythms") or [] if r in RHYTHMS]
+    out: dict[str, Any] = {}
+    if rhythms:
+        out["rhythm"] = found.get("rhythm") if found.get("rhythm") in rhythms else rhythms[0]
+    taper = found.get("taper_weeks")
+    if isinstance(taper, (int, float)) and not isinstance(taper, bool) and taper == taper:
+        out["taper_weeks"] = int(taper)
+    for key in ("strength", "tests"):
+        if isinstance(found.get(key), bool):
+            out[key] = found[key]
+    for key in ("mobility", "core"):
+        if isinstance(found.get(key), bool):
+            out[key] = {"on": found[key]}
+    for key in ("strength", "tests", "mobility", "core"):
+        if _dict(addons.get(key)).get("mode") == "excludes":
+            out[key] = {"on": False} if key in ("mobility", "core") else False
+    # A tick the method recommends or includes, without a default of its own, starts ticked.
+    for key in ("strength", "mobility", "core"):
+        mode = _dict(addons.get(key)).get("mode")
+        if isinstance(found.get(key), bool) or mode not in ("includes", "recommends"):
+            continue
+        out[key] = {"on": True} if key in ("mobility", "core") else True
+    return out
+
+
 def card_info(
     defn: Definition, sport: str | None, distance: str | None, lang: str = "nl"
 ) -> dict[str, Any]:
@@ -594,7 +628,7 @@ def card_info(
         }
     rhythm = _dict(_dict(data.get("season")).get("rhythm"))
     taper = _dict(_dict(data.get("races")).get("A")).get("taper_weeks")
-    return {
+    out = {
         "id": defn.id,
         "name": defn.name(lang),
         "card": sections if sections else [],
@@ -612,6 +646,8 @@ def card_info(
         "slug": PREFIX + defn.id,
         "version": defn.version,
     }
+    out["completed"] = option_defaults(out)  # what the method fills in (#804)
+    return out
 
 
 def conflicts(defn: Definition, current: dict[str, Any]) -> list[dict[str, Any]]:

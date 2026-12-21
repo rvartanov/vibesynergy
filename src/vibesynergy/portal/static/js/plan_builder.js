@@ -216,24 +216,11 @@ function addonCheck(s, c, key, name, text) {
   return `<label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${name}"${s[name] && !excluded ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(text)}${sub}</span></label>`;
 }
 
-// Choosing a method fills in its defaults (#253).
+// Choosing a method fills in its defaults (#253). The server decides which (#804,
+// `method_info[id].completed`: rhythm, taper weeks, strength, tests, mobility, core); the
+// page only applies them, so the form and a request that leaves them out give the same plan.
 function withMethodDefaults(settings, c) {
-  const info = methodInfo(c, settings.method);
-  const d = info.defaults || {};
-  const out = { ...settings };
-  if (info.rhythms?.length) out.rhythm = info.rhythms.includes(d.rhythm) ? d.rhythm : info.rhythms[0];
-  if (Number.isFinite(Number(d.taper_weeks))) out.taper_weeks = Number(d.taper_weeks);
-  for (const key of ["strength", "tests"]) if (typeof d[key] === "boolean") out[key] = d[key];
-  for (const key of ["mobility", "core"]) if (typeof d[key] === "boolean") out[key] = { on: d[key] };
-  for (const key of ["strength", "tests"]) if (info.addons?.[key]?.mode === "excludes") out[key] = false;
-  for (const key of ["mobility", "core"]) if (info.addons?.[key]?.mode === "excludes") out[key] = { on: false };
-  // A tick the method recommends or includes, without a default of its own, starts ticked.
-  for (const key of ["strength", "mobility", "core"]) {
-    if (typeof d[key] === "boolean" || !["includes", "recommends"].includes(info.addons?.[key]?.mode)) continue;
-    if (key === "strength") out.strength = true;
-    else out[key] = { on: true };
-  }
-  return out;
+  return { ...settings, ...(methodInfo(c, settings.method).completed || {}) };
 }
 
 function options(values, current) {

@@ -1495,6 +1495,24 @@ def event_moments(engine: Any, today: date) -> list[dict[str, Any]]:
     return fixed_events.moments(engine, today, today + timedelta(days=MOMENT_DAYS), today)
 
 
+def complete_options(
+    current: dict[str, Any], chosen: dict[str, Any], info: dict[str, Any] | None
+) -> None:
+    """Complete a request (#804): an option the athlete did not choose (``chosen``: stored or
+    in the request) takes the method's value (``plan_methods.option_defaults``, also what the
+    portal fills in when a method is picked), so a new plan, a request that leaves options
+    out (chat, MCP) and the form give the same plan. A deliberate method switch in the form
+    takes the new method's values for all six options (``method_info[id].completed``); in a
+    partial change the stored choices stay. Edits ``current`` in place."""
+    from vibesynergy.query import plan_methods
+
+    if not info:
+        return
+    for key, value in plan_methods.option_defaults(info).items():
+        if key not in chosen:
+            current[key] = value
+
+
 def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
     from vibesynergy.query import plan_preferences, training_plan, workout_method
@@ -1517,6 +1535,7 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
         for r in training_plan.overview(engine, today)["races"]
     ]
     methods = method_choices(engine, current, method, lang)
+    complete_options(current, chosen, methods["method_info"].get(current.get("method")))
     season = season_races(engine, current, today, method)
     return {
         "settings": current,
