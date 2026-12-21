@@ -233,6 +233,78 @@ def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+# What a goal sport is made of: the plan sports a plan for it must fill with sessions. A goal
+# in one sport is that sport.
+GOAL_SPORTS = {"triathlon": ("swim", "ride", "run")}
+
+
+def goal_sports(sport: str | None) -> tuple[str, ...]:
+    """The plan sports a plan for this goal sport must fill (a triathlon: swim, ride, run)."""
+    if sport in GOAL_SPORTS:
+        return GOAL_SPORTS[str(sport)]
+    return (sport,) if sport in PLAN_SPORTS else ()
+
+
+def fills(defn: Definition, plan_sport: str, sport: str | None, distance: str | None) -> bool:
+    """Whether a method has the roles to fill one plan sport (``[roles.<sport>]``, with its
+    variants for this goal): the one answer to "which sport can this method fill"."""
+    roles = _dict(resolved(defn, sport, distance).get("roles"))
+    return bool(_dict(roles.get(plan_sport)))
+
+
+def filler(
+    defn: Definition,
+    plan_sport: str,
+    chosen: dict[str, Any],
+    sport: str | None,
+    distance: str | None,
+) -> str:
+    """The id of the method that fills a plan sport of a season: the athlete's choice, else
+    the one the method names (``[method] sport_methods``), else the method itself."""
+    named = _dict(_dict(resolved(defn, sport, distance).get("method")).get("sport_methods"))
+    wanted = chosen.get(plan_sport) or named.get(plan_sport)
+    return defn.id if not wanted or wanted == "self" else str(wanted)
+
+
+def season_gaps(
+    defn: Definition,
+    found: dict[str, Definition],
+    current: dict[str, Any],
+    standing_in: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Where a season method cannot fill what the goal needs (#801), from the articles alone:
+    ``mixes`` the sport methods chosen for a sport they have no roles for or that are not in
+    the knowledge base (``[(sport, method)]``), and ``gaps`` the sports of the goal no method
+    fills, so the method cannot plan the whole goal (a swim method for a triathlon). One check
+    for the builder, its preview, the form and MCP. ``standing_in``: per sport the method the
+    builder uses instead of a sport method that is not usable."""
+    sport, distance = current.get("sport"), current.get("distance")
+    chosen = {k: v for k, v in _dict(current.get("sport_methods")).items() if isinstance(v, str)}
+    mixes: list[tuple[str, str]] = []
+    for plan_sport, wanted in chosen.items():
+        if wanted in ("self", defn.id):
+            continue
+        other = found.get(wanted)
+        if (
+            other is None
+            or "sport" not in other.kinds
+            or not fills(other, plan_sport, sport, distance)
+        ):
+            mixes.append((plan_sport, wanted))
+    gaps = []
+    mixed = {x for x, _ in mixes}  # named already, not a gap too
+    for plan_sport in goal_sports(sport):
+        if plan_sport in mixed:
+            continue
+        ident = (standing_in or {}).get(plan_sport) or filler(
+            defn, plan_sport, chosen, sport, distance
+        )
+        other = defn if ident == defn.id else found.get(ident)
+        if other is None or not fills(other, plan_sport, sport, distance):
+            gaps.append(plan_sport)
+    return {"mixes": mixes, "gaps": gaps}
+
+
 def _deep(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     out = dict(base)
     for key, value in over.items():
@@ -536,7 +608,13 @@ def offered(
     for ident in sorted(found, key=lambda i: (i != BUILTIN, found[i].name())):
         defn = found[ident]
         missing = usable(defn, workout)
-        fits = defn.fits(sport, distance) if defn.method else False
+        # The sports it can plan as a whole goal (#801): a swim method is no triathlon method.
+        whole = [
+            x
+            for x in defn.method.get("sports") or []
+            if x in BUILDER_SPORTS and not season_gaps(defn, found, {"sport": x})["gaps"]
+        ]
+        fits = defn.fits(sport, distance) and sport in whole if defn.method else False
         out.append(
             {
                 "id": ident,
@@ -547,7 +625,7 @@ def offered(
                 "offered": fits and not missing and "season" in defn.kinds,
                 "builtin": False,
                 # What it fits, so the builder can filter while the athlete changes the sport.
-                "sports": [x for x in defn.method.get("sports") or [] if x in BUILDER_SPORTS],
+                "sports": whole,
                 "distances": _dict(defn.method.get("distances")),
                 # Works without a main race (#339, #287).
                 "no_race": defn.no_race,

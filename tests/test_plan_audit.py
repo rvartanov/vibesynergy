@@ -296,18 +296,18 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
     Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
-    Known("css", "intensity.split", 21, "47712b13ec", "F11 top intensity outside the tolerance"),
+    Known("css", "intensity.split", 15, "c3b7522d37", "F11 top intensity outside the tolerance"),
     Known(
-        "css", "long.reaches_distance", 4, "b759ac928b", "F6 long sessions short of the KB target"
+        "css", "long.reaches_distance", 1, "60e7b6724a", "F6 long sessions short of the KB target"
     ),
+    Known("css", "prefs.honoured", 2, "4c93ad5e62", "F12 day/time preference not kept"),
     Known(
         "css",
-        "long.reaches_max",
-        3,
-        "10392ebe4a",
-        "F6 long session short of the KB's reach share (#732)",
+        "race.week_load",
+        1,
+        "f50686e490",
+        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known("css", "prefs.honoured", 1, "faa2498f23", "F12 day/time preference not kept"),
     Known(
         "css",
         "revise.local",
@@ -315,32 +315,32 @@ KNOWN_FAILURES: list[Known] = [
         "d74e26c7aa",
         "#735: a race's test buffer moves later tests, outside the local window",
     ),
-    Known("css", "season.phase_weeks", 3, "ff1717bc4f", "F7 phase weeks outside the method"),
-    Known(
-        "css",
-        "swim.continuous",
-        1,
-        "ef43afc555",
-        "#738: the method's own long swim is not continuous before an open-water race",
-    ),
+    Known("css", "season.phase_weeks", 3, "5b14d9b1cf", "F7 phase weeks outside the method"),
     Known(
         "css",
         "swim.css_set",
-        2,
-        "841a6b5887",
+        1,
+        "ecbe42eb2c",
         "#783/#784: new case after the race-recovery and hard-day changes (named)",
     ),
-    Known("css", "week.complete", 3, "22caf24e0a", "F3 pattern sessions dropped"),
-    Known("css", "week.hours", 7, "fac93dba5b", "F3 week hours off the target"),
+    Known("css", "week.complete", 2, "648a1417fa", "F3 pattern sessions dropped"),
+    Known("css", "week.hours", 6, "585e6331b8", "F3 week hours off the target"),
+    Known(
+        "css",
+        "week.hours_cap",
+        1,
+        "ecbe42eb2c",
+        "#731: above the maximum, named in the revision (hours_cap flag)",
+    ),
     Known(
         "css",
         "week.hours_fields",
-        7,
-        "8409826ff4",
+        6,
+        "0d62578ed1",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
-    Known("css", "workout.variety", 18, "5cf3816c8f", "F13 identical key sessions"),
+    Known("css", "workout.variety", 11, "d1f1de453b", "F13 identical key sessions"),
     Known(
         "daniels", "input.named", 3, "6e6df1035f", "F2 hours/taper outside the method, not named"
     ),
@@ -353,20 +353,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "daniels",
-        "long.reaches_distance",
-        3,
-        "9d6780ba3a",
-        "F6 long sessions short of the KB target",
+        "race.week_load",
+        1,
+        "b1871cfa82",
+        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
-    Known(
-        "daniels",
-        "long.reaches_max",
-        3,
-        "9d6780ba3a",
-        "F6 long session short of the KB's reach share (#732)",
-    ),
-    Known("daniels", "season.phase_weeks", 2, "634f9c0dec", "F7 phase weeks outside the method"),
-    Known("daniels", "session.limits", 1, "63771c438a", "F12 day preference not kept"),
+    Known("daniels", "season.phase_weeks", 2, "70c11d2fcc", "F7 phase weeks outside the method"),
+    Known("daniels", "session.limits", 1, "f5e16b573e", "F12 day preference not kept"),
     Known(
         "daniels",
         "strength.dose",
@@ -378,11 +371,11 @@ KNOWN_FAILURES: list[Known] = [
         "daniels",
         "test.retest_due",
         2,
-        "01c4d3294d",
+        "2959987c19",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("daniels", "week.complete", 4, "855fd99704", "F3 pattern sessions dropped"),
-    Known("daniels", "week.hours", 11, "442f156f26", "F3 week hours off the target"),
+    Known("daniels", "week.complete", 5, "f707534ccf", "F3 pattern sessions dropped"),
+    Known("daniels", "week.hours", 4, "787e089369", "F3 week hours off the target"),
     Known(
         "daniels",
         "week.hours_cap",
@@ -393,14 +386,15 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "daniels",
         "week.hours_fields",
-        10,
-        "6b286c8b63",
+        3,
+        "83a9b52d1d",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
-        "daniels", "workout.adds_up", 19, "ff2798f224", "F14 name states the effort, not the length"
+        "daniels", "workout.adds_up", 13, "17204d6288", "F14 name states the effort, not the length"
     ),
-    Known("daniels", "workout.variety", 1, "03416bf8d5", "F13 identical key sessions"),
+    Known("daniels", "workout.progression", 1, "f5e16b573e", "F13 no progression over the phase"),
+    Known("daniels", "workout.variety", 1, "f5e16b573e", "F13 identical key sessions"),
     Known("friel", "input.named", 3, "4f3b736d4b", "F2 hours/taper outside the method, not named"),
     Known("friel", "intensity.split", 11, "dd22c95424", "F11 top intensity outside the tolerance"),
     Known(
@@ -515,7 +509,7 @@ KNOWN_FAILURES: list[Known] = [
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known("hansons", "week.complete", 6, "54c4e41480", "F3 pattern sessions dropped"),
-    Known("hansons", "week.hours", 3, "6086fa90e9", "F3 week hours off the target"),
+    Known("hansons", "week.hours", 2, "04d8695140", "F3 week hours off the target"),
     Known(
         "hansons",
         "week.hours_cap",
@@ -526,8 +520,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "hansons",
         "week.hours_fields",
-        2,
-        "c8a0b58419",
+        1,
+        "2e7200d5e9",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("hansons", "workout.variety", 2, "a80d9e5dd0", "F13 identical key sessions"),
@@ -535,36 +529,36 @@ KNOWN_FAILURES: list[Known] = [
         "lydiard", "input.named", 3, "eb6a5e2ce9", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "lydiard", "intensity.split", 15, "d11c3831dd", "F11 top intensity outside the tolerance"
+        "lydiard", "intensity.split", 15, "50450b6a11", "F11 top intensity outside the tolerance"
     ),
     Known(
         "lydiard",
         "long.race_practice",
-        1,
-        "c099ee9e81",
+        3,
+        "8db4b90a9e",
         "#740: no race-pace long session among the long sessions of build and peak",
     ),
     Known(
         "lydiard",
         "long.reaches_distance",
-        3,
-        "bc850062ea",
+        1,
+        "7714d86921",
         "F6 long sessions short of the KB target",
     ),
+    Known("lydiard", "prefs.honoured", 3, "9e34e5c473", "F12 day/time preference not kept"),
+    Known("lydiard", "season.phase_weeks", 16, "5ed30a463e", "F7 phase weeks outside the method"),
     Known(
         "lydiard",
-        "long.reaches_max",
-        3,
-        "bc850062ea",
-        "F6 long session short of the KB's reach share (#732)",
+        "session.limits",
+        1,
+        "7714d86921",
+        "#734: a session below its minimum in a week where a race's own time came off (named)",
     ),
-    Known("lydiard", "prefs.honoured", 3, "2e531b4a96", "F12 day/time preference not kept"),
-    Known("lydiard", "season.phase_weeks", 23, "384dea2b24", "F7 phase weeks outside the method"),
     Known(
         "lydiard",
         "strength.dose",
         2,
-        "3ec49ba902",
+        "6f4be97d1d",
         "F37 strength dropped in a week (short hours), not named (#737)",
     ),
     Known(
@@ -574,8 +568,8 @@ KNOWN_FAILURES: list[Known] = [
         "c4250da50a",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("lydiard", "week.complete", 21, "d628d4b7cf", "F3 pattern sessions dropped"),
-    Known("lydiard", "week.hours", 12, "280121291f", "F3 week hours off the target"),
+    Known("lydiard", "week.complete", 16, "363afbbcca", "F3 pattern sessions dropped"),
+    Known("lydiard", "week.hours", 4, "2cfd16d856", "F3 week hours off the target"),
     Known(
         "lydiard",
         "week.hours_cap",
@@ -586,14 +580,14 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "lydiard",
         "week.hours_fields",
-        11,
-        "ecf60ebf82",
+        3,
+        "6094a966a8",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
-        "lydiard", "workout.adds_up", 20, "f22634deef", "F14 name states the effort, not the length"
+        "lydiard", "workout.adds_up", 14, "14b2a58151", "F14 name states the effort, not the length"
     ),
-    Known("lydiard", "workout.variety", 4, "a94d97ee86", "F13 identical key sessions"),
+    Known("lydiard", "workout.variety", 4, "99ef435092", "F13 identical key sessions"),
     Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
     Known(
         "maf",
@@ -736,7 +730,7 @@ KNOWN_FAILURES: list[Known] = [
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pfitzinger", "intensity.split", 12, "8b29f62cb8", "F11 top intensity outside the tolerance"
+        "pfitzinger", "intensity.split", 11, "f596c2d2d0", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pfitzinger",
@@ -761,7 +755,7 @@ KNOWN_FAILURES: list[Known] = [
         "the method's test, which takes the preferred long-run day; named)",
     ),
     Known(
-        "pfitzinger", "season.phase_weeks", 12, "d706f317a2", "F7 phase weeks outside the method"
+        "pfitzinger", "season.phase_weeks", 11, "09cb9b18d4", "F7 phase weeks outside the method"
     ),
     Known("pfitzinger", "session.limits", 1, "9bc3aa1946", "F12 day preference not kept"),
     Known(
@@ -779,7 +773,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("pfitzinger", "week.complete", 5, "f905202c84", "F3 pattern sessions dropped"),
-    Known("pfitzinger", "week.hours", 6, "3882110044", "F3 week hours off the target"),
+    Known("pfitzinger", "week.hours", 5, "2ada7bd0dd", "F3 week hours off the target"),
     Known(
         "pfitzinger",
         "week.hours_cap",
@@ -790,21 +784,21 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pfitzinger",
         "week.hours_fields",
-        5,
-        "a52e9a35b9",
+        4,
+        "b4c5925ae7",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
         "pfitzinger",
         "workout.adds_up",
-        2,
-        "4003ec2de8",
+        1,
+        "0278f19cf3",
         "F14 name states the effort, not the length",
     ),
     Known(
         "pfitzinger", "workout.progression", 1, "9bc3aa1946", "F13 no progression over the phase"
     ),
-    Known("pfitzinger", "workout.variety", 3, "d90bb641fa", "F13 identical key sessions"),
+    Known("pfitzinger", "workout.variety", 2, "62a48030e6", "F13 identical key sessions"),
     Known(
         "polarised", "input.named", 3, "6427e06dea", "F2 hours/taper outside the method, not named"
     ),
@@ -1120,9 +1114,6 @@ KNOWN_KB: set[tuple[str, str]] = {
     ("kb.evidence_grade", "method-pfitzinger"),
     ("kb.evidence_grade", "method-polarised"),
     ("kb.evidence_grade", "method-pyramidal"),
-    ("kb.pattern_covers_sports", "method-css triathlon"),
-    ("kb.pattern_covers_sports", "method-daniels triathlon"),
-    ("kb.pattern_covers_sports", "method-lydiard triathlon"),
     ("kb.unread_keys", "method-8020"),
     ("kb.unread_keys", "method-block"),
     ("kb.unread_keys", "method-daniels"),
@@ -1205,7 +1196,7 @@ def test_the_matrix_is_reproducible_and_covers_every_declared_option() -> None:
     assert len({c.id for c in FAST}) == len(FAST)
     for method in METHODS:
         mine = {(c.sport, c.distance) for c in FAST if c.method == method and not c.expect}
-        assert set(plan_audit.declared(DEFS[method])) <= mine
+        assert set(plan_audit.declared(DEFS[method], DEFS)) <= mine
     levels = [dict(c.levels) for c in FAST if c.levels and "edge" not in dict(c.levels)]
     names = sorted(plan_audit.LEVELS)
     for i, a in enumerate(names):

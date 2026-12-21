@@ -1125,7 +1125,7 @@ RACE_PLAN_SPORTS: dict[str, tuple[str, ...]] = {
 }
 RACE_TYPES = {"trail": "trail"}
 # The settings whose combination is checked (#339): main race, sport, distance, type, method.
-CHAIN = ("goal", "sport", "distance", "type", "method")
+CHAIN = ("goal", "sport", "distance", "type", "method", "sport_methods")
 
 
 def choice_problems(
@@ -1164,10 +1164,12 @@ def choice_problems(
         if wanted and chosen.get("type") not in (None, wanted) and sport in (allowed or ()):
             out.append({"kind": "type", "text": f"the main race is {kind}: the type is {wanted}"})
     method = chosen.get("method")
-    if defs is not None:  # the methods read once by the caller (#417)
-        defn = defs.get(method) if method else None
-    else:
-        defn = plan_methods.get(engine, method) if method else None
+    if defs is None and method:
+        defs = plan_methods.definitions(engine)
+    defn = defs.get(method) if defs is not None and method else None
+    if method and defn is None and defs and method != plan_methods.BUILTIN:
+        # An id the knowledge base does not have builds no plan (#801).
+        out.append({"kind": "method", "text": f"method {method} is not in the knowledge base"})
     # A distance that is not one of the sport's (a race without a usable distance left an
     # older sport's distance) is not known: the method is judged on the sport (#417).
     known = distance if distance in (SPORTS.get(str(sport), {}).get("distances") or ()) else None
@@ -1178,6 +1180,26 @@ def choice_problems(
                 "text": f"method {method} does not fit {sport} {distance or ''}".strip(),
             }
         )
+    elif defn is not None and defn.method and defs is not None:
+        # The method names a sport the goal has, but not all of them (a swim method for a
+        # triathlon), or a sport method that cannot fill its sport (#801).
+        found = plan_methods.season_gaps(defn, defs, {**chosen, "distance": known})
+        if found["gaps"]:
+            out.append(
+                {
+                    "kind": "method",
+                    "gaps": found["gaps"],
+                    "text": f"method {method} cannot plan a whole {sport}: no sessions for "
+                    + ", ".join(found["gaps"]),
+                }
+            )
+        for plan_sport, other in found["mixes"]:
+            out.append(
+                {
+                    "kind": "sport_methods",
+                    "text": f"method {other} cannot fill {plan_sport}: choose another sport method",
+                }
+            )
     if goal.get("none") and not (defn is not None and defn.no_race):
         out.append(
             {
@@ -5498,6 +5520,42 @@ def _build_week(
     return placed, {**effect, "info": info}
 
 
+def _refuse_unfit(
+    engine: Any, current: dict[str, Any], plan: Any, notes: list[dict[str, Any]]
+) -> None:
+    """Refuse a method that cannot fill the goal (#801), the same way in every entry point
+    (the form, preview and MCP check it as ``choice_problems``; the draft and the audit end
+    here): an id the knowledge base does not have, a sport method that cannot fill its sport,
+    and a goal with a sport no method fills (a swim method for a triathlon)."""
+    from vibesynergy.query import plan_methods
+
+    ident = current.get("method") or plan_methods.BUILTIN
+    if plan is None:
+        if ident != plan_methods.BUILTIN and plan_methods.get(engine, ident) is None:
+            raise InputError(
+                "The method {method} is not in the knowledge base; choose another method.",
+                method=ident,
+            )
+        return
+    standing_in = {k: m.id for k, m in plan.sport_methods.items()}
+    found = plan_methods.season_gaps(
+        plan.defn, plan_methods.definitions(engine), current, standing_in
+    )
+    for plan_sport, other in found["mixes"]:
+        raise InputError(
+            "The method {method} cannot fill {sport}; choose another sport method.",
+            method=other,
+            sport=plan_sport,
+        )
+    if found["gaps"]:
+        raise InputError(
+            "{method} cannot plan this whole goal: it has no sessions for {sports}. "
+            "Choose another method.",
+            method=plan.name(),
+            sports=", ".join(found["gaps"]),
+        )
+
+
 def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written."""
@@ -5553,6 +5611,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     # The training method from the KB drives the season (#253); None: the builder of before
     # (Friel without its article, or a method that is not complete, named in the notes).
     plan, method_notes = plan_methods.season_plan(engine, with_blocks, method)
+    _refuse_unfit(engine, current, plan, method_notes)
     if plan is not None:
         kb = method_kb(kb, plan)
     split = _split(current, kb, plan)
