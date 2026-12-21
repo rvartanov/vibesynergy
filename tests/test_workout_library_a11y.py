@@ -223,3 +223,81 @@ def test_a_strength_workout_opens_its_exercises_to_their_explanation(runtime) ->
         _clean(page, "375px strength open")
         assert not errors, errors
         browser.close()
+
+
+def test_a_new_workout_from_parts_and_asking_the_coach(runtime, monkeypatch) -> None:
+    """**New workout** takes ticked parts of another workout and is saved; "Ask the AI coach"
+    sends a wish for one workout. Axe clean, nothing sideways at 375 and 320 px."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.coach_runner import chat
+
+    monkeypatch.setattr(chat, "configured", lambda cfg: True)
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width in (375, 320):
+            where = f"{width}px"
+            context = browser.new_context(viewport={"width": width, "height": 800})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+            _open(page, base, "#/workouts")
+
+            # Ask the AI coach: nothing to send says so; a wish opens the chat request.
+            row = _row(page, "My synthetic run")
+            row.locator("summary").first.click()
+            ask = row.locator("details.wk-ask")
+            ask.locator("summary").click()
+            ask.get_by_role("button", name="Ask").click()
+            assert "Choose a wish" in ask.locator("[data-ask-said]").inner_text(), where
+            _clean(page, where + " ask")
+            sent: list[dict] = []
+
+            def stop(route, request, sent=sent):
+                sent.append(request.post_data_json)
+                route.fulfill(status=409, json={"error": "off"})
+
+            page.route("**/api/chat/messages", stop)
+            # What is typed is still there after a reload.
+            ask.locator("textarea").fill("Made up wish")
+            page.reload()
+            row.wait_for()
+            row.evaluate("e => { e.open = true; }")
+            ask.locator("textarea").wait_for()
+            assert ask.locator("textarea").input_value() == "Made up wish", where
+            ask.locator("textarea").fill("")
+            ask.locator("label.item-pick", has_text="Shorter").click()
+            with page.expect_response("**/api/chat/messages"):
+                ask.get_by_role("button", name="Ask").click()
+            assert sent[0]["form"] == {
+                "function": "workout",
+                "answers": {"workout_id": "own:my-synthetic-run", "change": "shorter"},
+            }, where
+            page.evaluate("() => document.querySelector('dialog.chat-dialog[open]')?.close()")
+            page.reload()
+            page.locator("#view details.wk-row").first.wait_for()
+
+            page.get_by_role("button", name="New workout").click()
+            editor = page.locator("#view [data-new-box] form.wk-edit")
+            editor.wait_for()
+            editor.locator("input[name=name]").fill(f"Made from parts {width}")
+            editor.locator("details.wk-from summary").click()
+            editor.locator("[data-from-workout]").select_option("own:my-synthetic-run")
+            editor.locator(".wk-part-pick").first.wait_for()
+            assert editor.locator(".wk-part-pick").count() == 3, where
+            _clean(page, where + " parts")
+            editor.get_by_role("checkbox").nth(1).check()
+            editor.get_by_role("button", name="Add the ticked parts").click()
+            editor.locator(".wk-edit-repeat").wait_for()
+            _clean(page, where + " added")
+            editor.get_by_role("button", name="Save").click()
+            page.locator("#view [data-flash]:not([hidden])").wait_for()
+            made = _row(page, f"Made from parts {width}")
+            made.locator(".wk-repeat").wait_for()
+            assert not errors, errors
+            context.close()
+        browser.close()

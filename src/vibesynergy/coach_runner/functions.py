@@ -1192,8 +1192,60 @@ RACE = Function(
     request="Let's adjust my plan to this race change.",
 )
 
+# --- Make or adjust a workout of the library (#443) ---------------------------------------
+
+WORKOUT_CHANGES = {"shorter": "Shorter", "easier": "Easier", "other_sport": "Another sport"}
+WORKOUT_CHANGE_WORDS = {"shorter": "korter", "easier": "lichter", "other_sport": "andere sport"}
+
+
+def workout_form(rt, today: date) -> dict[str, Any]:
+    """The workouts of Training → Workouts to start from, and a few ready wishes."""
+    from vibesynergy.query import own_workouts, workout_method
+
+    found = own_workouts.library(rt.engine, "nl", workout_method.load(rt.engine))
+    return {
+        "options": {
+            "workout_id": [{"value": w["id"], "name": w["name"]} for w in found["workouts"]],
+            "change": [{"value": key, "label": label} for key, label in WORKOUT_CHANGES.items()],
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def workout_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    workout = _option(form, "workout_id", answers.get("workout_id"))
+    if workout:
+        parts.append(f"workout uit de bibliotheek: {workout['name']} (id {workout['value']})")
+    if answers.get("change"):
+        parts.append(f"wens: {WORKOUT_CHANGE_WORDS[answers['change']]}")
+    return "; ".join(parts)
+
+
+WORKOUT = Function(
+    id="workout",
+    title="Make or adjust a workout",
+    goal=(
+        "Op verzoek van de atleet een eigen workout voor de bibliotheek maken of aanpassen, "
+        "met log en ongedaan maken."
+    ),
+    prompt="workout-chat",
+    fields=(
+        Field("workout_id", "one", "Which workout?", "Choose one to start from, or none."),
+        Field("change", "one", "What should change?", "Choose what fits."),
+        Field("request", "text", "Anything to add?", "Describe the workout you want."),
+    ),
+    form=workout_form,
+    describe=workout_describe,
+    context=("safety", "recovery", "week"),
+    tools=frozenset(),
+    checks=(),
+    preview="",
+    request="Make me a workout.",
+)
+
 FUNCTIONS: dict[str, Function] = {
-    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY, RACE)
+    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY, RACE, WORKOUT)
 }
 
 

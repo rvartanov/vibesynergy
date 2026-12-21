@@ -27,6 +27,7 @@ const OLDER_AT = 40;
 
 // What the AI coach is doing, per tool, in plain words (first match wins).
 const DOING = [
+  [/^chat_workout_save$/, N("Saving the workout")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_plan_settings_set$/, N("Changing your plan settings")],
@@ -73,7 +74,7 @@ function noteText(note) {
   return NOTES[note] ? t(NOTES[note]) : "";
 }
 
-const FUNCTION_TITLES = { plan: N("Make my plan"), daily: N("Today's advice"), session: N("Change a planned session"), activity: N("Feedback on an activity"), week: N("Review the week"), threshold: N("Plan a threshold test"), diary: N("Talk about a diary note"), race: N("Adjust the plan to a race change") };
+const FUNCTION_TITLES = { plan: N("Make my plan"), daily: N("Today's advice"), session: N("Change a planned session"), activity: N("Feedback on an activity"), week: N("Review the week"), threshold: N("Plan a threshold test"), diary: N("Talk about a diary note"), race: N("Adjust the plan to a race change"), workout: N("Make or adjust a workout") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
