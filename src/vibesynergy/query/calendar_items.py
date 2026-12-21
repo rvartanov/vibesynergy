@@ -30,6 +30,7 @@ from vibesynergy.query import (
     race_events,
     race_series,
     races,
+    workout_method,
     workout_model,
 )
 from vibesynergy.query.plan import family
@@ -242,6 +243,7 @@ def items(
     when ``data_dir`` is given). A plan item also has ``plan_week``."""
     if end < start:
         raise ValueError("end before start")
+    workout_method.use_athlete_css(engine)  # a stored-less swim is sized at the athlete's CSS
     if (end - start).days + 1 > MAX_DAYS:
         raise ValueError(f"at most {MAX_DAYS} days")
     plan_id = plan_model.leading_plan(engine)
@@ -270,6 +272,7 @@ def item(engine: Engine, ident: str, today: date, data_dir: Any = None) -> dict[
     """One item by its id: ``plan:<session id>`` for a planned session no item points to
     (None when it is no longer planned, or an item links it: then that item is the one to
     open), else a race or event (one date of a repeating one as ``<series>@<date>``)."""
+    workout_method.use_athlete_css(engine)
     session_id = session_of(ident)
     if session_id is None:
         found = race_events.get(engine, ident)
