@@ -10,6 +10,7 @@ from test_publication_auto import NOW, switch_on
 from test_publication_insight import write as write_insight
 from test_publication_targets import FakeGarmin, FakeStrava
 
+from vibesynergy.core import config_edit
 from vibesynergy.query import publication, publication_auto, publication_plugins, workout_page
 
 LATER = NOW + timedelta(minutes=31)
@@ -330,3 +331,35 @@ def test_a_refused_removal_changes_nothing(runtime, fakes):
     insight(runtime, "one", "First sentence.")
     run_on(runtime)
     assert "First sentence." in strava.text
+
+
+def test_a_refused_publication_does_not_undo_only_me(runtime, fakes):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    workout_page.set_published(runtime, "strava:2", False)
+    with pytest.raises(publication.Conflict):
+        publication.publish(runtime, "strava:2", "strava", "old-version")
+    run_on(runtime)
+    assert strava.text == "Strava words"
+
+
+def test_an_interrupted_restore_is_finished_with_one_place_and_the_switch_off(
+    runtime, fakes, monkeypatch
+):
+    strava, _ = fakes
+    config_edit.apply_changes(
+        runtime.settings.config_path, {"publication": {"targets": ["strava"]}}
+    )
+    workout_page.set_published(runtime, "strava:2", True)
+    strava.text = "Strava words"
+    insight(runtime, "one", "First sentence.")
+    publication_auto.run(runtime, now=NOW)
+    outage(monkeypatch, strava)
+    with pytest.raises(OSError):
+        workout_page.restore_section(runtime, "strava:2", "strava")
+    publication_auto.run(runtime, now=NOW + timedelta(hours=1))
+    assert state(runtime) == "pending"
+    recover(monkeypatch, strava)
+    run_on(runtime)
+    assert state(runtime) == "verified" and "First sentence." in strava.text

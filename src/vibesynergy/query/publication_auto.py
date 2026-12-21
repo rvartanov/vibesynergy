@@ -192,7 +192,8 @@ def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
             if there.state != "pending":
                 continue
             copies = _copies(rt, row["group_id"], refs, chosen)
-            if _interrupted_update(there, [ledger[c] for c in copies if c in ledger]):
+            rows_there = [ledger[copy] for copy in copies if copy in ledger]
+            if _interrupted_update(there, rows_there, tried):
                 continue  # refresh_candidates finishes it
         strava = publication_format.copies(rt, row["group_id"], refs, "strava")
         garmin = publication_format.copies(rt, row["group_id"], refs, "garmin")
@@ -272,14 +273,19 @@ def _finished(seen: dict[str, Any], there) -> bool:
     return state in DONE
 
 
-def _interrupted_update(row, rows_there: list) -> bool:
+def _interrupted_update(row, rows_there: list, tried: dict) -> bool:
     """A write without an answer on a workout that is published already: the section was on
-    this copy before, or it is on another place. A first publication that was interrupted
-    belongs to ``candidates`` (or to the athlete, who published it by hand)."""
+    this copy before (or was being put back, ``reviewed``), or it is on another place. A first
+    publication that was interrupted belongs to ``candidates`` (or to the athlete, who published it by hand)."""
     from vibesynergy.query import publication_format
 
-    return bool(publication_format.find_blocks(row.base_description or "")) or any(
-        other.state == "verified" for other in rows_there
+    restoring = (tried.get(f"insight:{attempt_key(row.source, row.source_id)}") or {}).get(
+        "restoring"
+    )
+    return (
+        bool(restoring)
+        or bool(publication_format.find_blocks(row.base_description or ""))
+        or any(other.state == "verified" for other in rows_there)
     )
 
 
@@ -339,7 +345,7 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             if there is None or there.state not in ("verified", "pending"):
                 continue
             interrupted = there.state == "pending"
-            if interrupted and not _interrupted_update(there, rows_there):
+            if interrupted and not _interrupted_update(there, rows_there, tried):
                 continue
             owned = there.owned_block or ""
             if insight is None:
@@ -574,7 +580,9 @@ def reviewed(rt, destination: str, source_id: str, *, now: datetime | None = Non
     again."""
     key = f"insight:{attempt_key(destination, source_id)}"
     if (attempts(rt).get(key) or {}).get("state") == "needs_review":
-        _record(rt, key, now or datetime.now(UTC), state="restored", error=None, tries=0)
+        _record(
+            rt, key, now or datetime.now(UTC), state="restored", error=None, tries=0, restoring=True
+        )
 
 
 def _publish_new(rt, found: list, summary: dict, lang: str, now: datetime, client) -> None:

@@ -562,20 +562,27 @@ def publish(
     from vibesynergy.query import publication_auto
 
     group = views.resolve_activity(rt.engine, activity_id)
-    if not automatic:
-        publication_auto.allow(rt, sources(rt, group))
     with group_lock(rt, group):
         if automatic and publication_auto.is_private(rt, sources(rt, group)):
             raise Conflict("The workout was set to only me in the meantime")
-        result = _publish(
-            rt,
-            activity_id,
-            destination,
-            expected_version,
-            language=language,
-            client=client,
-            restore=restore,
-        )
+        before = _ledger(rt, destination, _source_id(rt, group, destination))
+        try:
+            result = _publish(
+                rt,
+                activity_id,
+                destination,
+                expected_version,
+                language=language,
+                client=client,
+                restore=restore,
+            )
+        except Exception:
+            left = _ledger(rt, destination, _source_id(rt, group, destination))
+            if not automatic and left and left != before:  # the write started: it may be finished
+                publication_auto.allow(rt, sources(rt, group))
+            raise
+        if not automatic:
+            publication_auto.allow(rt, sources(rt, group))
         if others and destination in targets(rt):
             done = _publish_others(rt, activity_id, destination, language)
             if done:
