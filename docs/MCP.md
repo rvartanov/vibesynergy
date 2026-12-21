@@ -2235,7 +2235,8 @@ strength, core and mobility). It shows in Training → Workouts with the "own" m
 never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` takes
 `template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
 workout, the session records the template id; `template_params` do not apply, and a method
-change does not rebuild it). The athlete edits an own workout in Training → Workouts, which
+change does not rebuild it). The built-in chat's "workout" function writes them with its own
+chat tool `chat_workout_save` (not an MCP tool). The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

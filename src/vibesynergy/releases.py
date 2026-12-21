@@ -1816,6 +1816,18 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_plan_session_set takes an own workout (template_id own:<slug>) as "
         "template, like a ready workout.",
     ),
+    Item(
+        "443-build-from-parts",
+        "you",
+        "Make a new workout in Training → Workouts, or edit your own, and add steps and "
+        "repeat blocks from other workouts.",
+    ),
+    Item(
+        "443-coach-workout",
+        "you",
+        "Ask your AI coach in Training → Workouts for a workout, or for a shorter, easier or "
+        "other-sport version of one: it is saved in your library with an Undo.",
+    ),
 )
 
 VERSION = RELEASES[0].version

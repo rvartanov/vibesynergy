@@ -3,12 +3,15 @@
 // own. A workout opens as its steps and repeat blocks; behind it are "Use on a date" (the item
 // sheet with this workout attached) and "Copy" (a shipped workout becomes one of your own, a
 // private knowledge-base article, logged with Undo). The values (cadence, zones, minutes) are
-// the workout method's, never typed here; the sport profile of the method says which fields a
+// the workout method's, never typed here. "New workout" opens an empty editor, and "Ask the AI
+// coach" sends a few preset wishes and your own words to the chat (the "workout" function),
+// where the answer can be replied to; the sport profile of the method says which fields a
 // step of a sport can have, and one that does not fit is greyed with its reason.
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { calIcon } from "../calendar_icons.js";
 import { openItemSheet } from "../calendar_item.js";
+import { draftKey } from "../session_state.js";
 import { itemSportOf, templateFits } from "../calendar_sport.js";
 import { distance, esc, hoursMinutes, clock, inputText, inputUnit, isNum, number } from "../format.js";
 import { N, language, t } from "../i18n.js";
@@ -97,7 +100,45 @@ function profileHtml(found) {
   return `<details class="wk-profile"><summary>${esc(t("What a step can have in {sport}", { sport: sportLabel(found.sport).toLowerCase() }))}</summary><p class="sub">${esc(names)}</p></details>`;
 }
 
-function detailHtml(found, { owner }) {
+const WISHES = [["shorter", N("Shorter")], ["easier", N("Easier")], ["other_sport", N("Another sport")]];
+const NEW_SPORT = "run";
+
+// Free text plus a few presets for the AI coach. `id` is the workout to start from, "" for none.
+function askHtml(id, label) {
+  const wishes = id
+    ? `<fieldset class="wk-wishes"><legend>${esc(t("What should change?"))}</legend>${WISHES.map(([value, name]) => `<label class="item-pick"><input type="radio" name="wish" value="${value}"><span>${esc(t(name))}</span></label>`).join("")}</fieldset>`
+    : "";
+  const uid = `wk-ask-${id || "new"}`;
+  return `<details class="wk-ask" data-ask="${esc(id)}"><summary>${esc(label)}</summary><form class="wk-ask-form">
+    ${wishes}<div class="field"><label for="${esc(uid)}">${esc(id ? t("Anything to add?") : t("Describe the workout you want."))}</label><textarea id="${esc(uid)}" name="request" rows="3" maxlength="1000"></textarea></div>
+    <p class="sub" role="status" data-ask-said hidden></p>
+    <p class="wk-actions"><button class="btn primary" type="submit">${esc(t("Ask"))}</button></p></form></details>`;
+}
+
+async function sendAsk(form) {
+  const box = form.closest("[data-ask]");
+  const words = form.elements.request.value.trim();
+  const wish = form.querySelector("[name=wish]:checked")?.value || "";
+  const said = form.querySelector("[data-ask-said]");
+  const say = (text) => {
+    said.textContent = text;
+    said.hidden = !text;
+  };
+  if (!words && !wish) {
+    say(box.dataset.ask ? t("Choose a wish or say it in your own words.") : t("Describe the workout you want."));
+    return;
+  }
+  say("");
+  const answers = {};
+  if (box.dataset.ask) answers.workout_id = box.dataset.ask;
+  if (wish) answers.change = wish;
+  if (words) answers.request = words;
+  const { askChat } = await import("../chat.js");
+  const text = words || t("Adjust this workout: {wish}.", { wish: t(WISHES.find(([value]) => value === wish)[1]).toLowerCase() });
+  if (await askChat(form.querySelector("[type=submit]"), { text, form: { function: "workout", answers } })) form.reset();
+}
+
+function detailHtml(found, { owner, coach }) {
   const sport = found.sport;
   const off = (found.off || []).map(field).join(", ");
   const structure = found.steps.length
@@ -112,6 +153,7 @@ function detailHtml(found, { owner }) {
     ${off ? `<p class="sub wk-off-note">${esc(t("Greyed, not used in {sport}: {fields}.", { fields: off, sport: sportLabel(sport).toLowerCase() }))}</p>` : ""}
     ${profileHtml(found)}
     ${owner ? `<p class="wk-actions"><button class="btn primary" type="button" data-use="${esc(found.id)}">${esc(t("Use on a date"))}</button> <button class="btn" type="button" data-copy="${esc(found.id)}">${esc(t("Copy"))}</button>${found.own ? ` <button class="btn" type="button" data-edit="${esc(found.id)}">${esc(t("Edit"))}</button>` : ""}</p>` : ""}
+    ${coach ? askHtml(found.id, t("Ask the AI coach")) : ""}
     ${found.own && found.slug ? `<p class="sub"><a href="#/kb/article/${encodeURIComponent(found.slug)}">${esc(t("Read the article"))}</a></p>` : ""}`;
 }
 
@@ -140,6 +182,7 @@ export async function render(view, ctx) {
   const { stale, query } = ctx;
   document.title = `${t("Workouts")} · ${t("Training")} · VibeSynergy`;
   const owner = !ctx.meta?.data?.share;
+  const coach = owner && Boolean(ctx.meta?.data?.coach_chat);
   const { data } = await get("workouts", { lang: language() });
   if (stale()) return;
   const wanted = query?.get?.("sport") || "";
@@ -154,6 +197,9 @@ export async function render(view, ctx) {
       <p class="sub">${esc(t("The sessions your plan and calendar pick from. Open one to see its steps."))}</p>
       ${wanted ? `<p class="sub"><a href="#/workouts">${esc(t("Show all sports"))}</a></p>` : ""}</div></div>
     ${flashHtml()}
+    ${owner ? `<p class="wk-actions"><button class="btn primary" type="button" data-new>${esc(t("New workout"))}</button></p>
+    ${coach ? askHtml("", t("Ask the AI coach for a workout")) : ""}
+    <section class="card" data-new-box hidden></section>` : ""}
     ${groups || `<p class="empty">${esc(t("Nothing here yet."))}</p>`}
     <p class="sub">${esc(t("The method behind them and the exercises are in the Knowledge base."))} <a href="#/kb/workouts">${esc(t("Open the Workouts articles"))}</a></p></div>`;
   const root = view.querySelector(".wk-page");
@@ -161,12 +207,47 @@ export async function render(view, ctx) {
   const flashBox = root.querySelector("[data-flash]");
   if (!flashBox.hidden) flashBox.focus();
   const again = () => render(view, ctx);
+  // The workouts whose parts the editor can add: those made of steps.
+  const sources = (self) => data.workouts.filter((w) => w.id !== self && !["strength", "mobility", "core"].includes(w.sport));
+  const saved = async (done) => {
+    flash = done.change_id
+      ? { text: t("Saved “{name}”.", { name: done.workout.name }), change: done.change_id }
+      : { text: t("Nothing changed.") };
+    opened = done.workout.id;
+    await again();
+    opened = null;
+  };
+  const env = { owner, coach, profiles: data.profiles, sources, saved, again };
+  const newBox = root.querySelector("[data-new-box]");
+  const openNew = () => {
+    newBox.hidden = false;
+    const sport = SPORTS[wanted] ? wanted : NEW_SPORT;
+    mountEditor(newBox, { id: "", version: 0, name: "", purpose: "", sport, steps: [], exercises: [] }, {
+      profiles: data.profiles,
+      stepsHtml,
+      sources: sources(""),
+      onCancel: () => {
+        newBox.hidden = true;
+        newBox.innerHTML = "";
+        root.querySelector("[data-new]").focus();
+      },
+      onSaved: saved,
+    });
+    newBox.querySelector("input[name=name]")?.focus();
+  };
+  // Back with something typed in a new workout: it is still there.
+  if (newBox && sessionStorage.getItem(draftKey("vs-workout-draft:"))) openNew();
+  root.addEventListener("submit", (event) => {
+    if (!event.target.matches(".wk-ask-form")) return;
+    event.preventDefault();
+    sendAsk(event.target);
+  });
   const profileOf = new Map(all.map((w) => [w.id, w]));
   root.addEventListener("toggle", (event) => {
     const row = event.target.closest?.("details[data-workout]");
-    if (row && row.open && !row.dataset.loaded) loadDetail(row, owner, data.profiles, again);
+    if (row && row.open && !row.dataset.loaded) loadDetail(row, env);
   }, true);
-  for (const row of root.querySelectorAll("details[open][data-workout]")) loadDetail(row, owner, data.profiles, again);
+  for (const row of root.querySelectorAll("details[open][data-workout]")) loadDetail(row, env);
   root.querySelector("[data-undo]")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -183,9 +264,11 @@ export async function render(view, ctx) {
     const use = event.target.closest("[data-use]");
     const copy = event.target.closest("[data-copy]");
     const edit = event.target.closest("[data-edit]");
-    if (edit) {
+    if (event.target.closest("[data-new]")) {
+      openNew();
+    } else if (edit) {
       const row = edit.closest("details[data-workout]");
-      await loadDetail(row, owner, data.profiles, again, { editing: true });
+      await loadDetail(row, env, { editing: true });
     } else if (use) {
       const item = profileOf.get(use.dataset.use);
       await openItemSheet({ kind: "workout", useWorkout: { id: use.dataset.use, sport: itemSportOf(item?.sport) }, opener: use });
@@ -205,28 +288,22 @@ export async function render(view, ctx) {
   });
 }
 
-async function loadDetail(row, owner, profiles, again, { editing = false } = {}) {
+async function loadDetail(row, env, { editing = false } = {}) {
   row.dataset.loaded = "1";
   const body = row.querySelector("[data-body]");
   body.textContent = t("Loading…");
   try {
     const { data } = await get("workouts/one", { id: row.dataset.workout, lang: language() });
     if (!editing) {
-      body.innerHTML = detailHtml(data, { owner });
+      body.innerHTML = detailHtml(data, env);
       return;
     }
     mountEditor(body, data, {
-      profiles,
+      profiles: env.profiles,
       stepsHtml,
-      onCancel: () => loadDetail(row, owner, profiles, again),
-      onSaved: async (done) => {
-        flash = done.change_id
-          ? { text: t("Saved “{name}”.", { name: done.workout.name }), change: done.change_id }
-          : { text: t("Nothing changed.") };
-        opened = done.workout.id;
-        await again();
-        opened = null;
-      },
+      sources: env.sources(data.id),
+      onCancel: () => loadDetail(row, env),
+      onSaved: env.saved,
     });
     body.querySelector("input[name=name]")?.focus();
   } catch {

@@ -3,10 +3,11 @@
 // when a field is left (never while typing, and a focused field is never drawn again). Typed
 // fields have an explicit Save; what is typed is kept for when you come back. A field the
 // sport's profile does not have is greyed with its reason and stays usable: the profile
-// informs, it never blocks. A save is applied at once, logged in the knowledge base with an
+// informs, it never blocks. Parts (steps and repeat blocks) of other workouts can be added.
+// An empty `found.id` is a new workout: its first save makes it. A save is applied at once, logged in the knowledge base with an
 // Undo (the page shows it); the values (cadence, zones) are the method's, typed here only by you.
 import { draftKey } from "./session_state.js";
-import { post } from "./api.js";
+import { get, post } from "./api.js";
 import { esc, fromInput, inputText, inputUnit } from "./format.js";
 import { language, N, t } from "./i18n.js";
 import { STEP_KIND, field, offReason, sportLabel } from "./workout_labels.js";
@@ -201,9 +202,9 @@ const find = (list, id) => {
 /**
  * Open the editor in `body` for the own workout `found` (from /api/workouts/one). `profiles` maps
  * a sport to its fields; `stepsHtml(tree, sport)` draws the preview; `onSaved(done)` and
- * `onCancel()` hand the page back. Returns nothing; the form is its own state.
+ * `onCancel()` hand the page back. `sources` are the workouts whose parts can be added. Returns nothing; the form is its own state.
  */
-export function mountEditor(body, found, { profiles, stepsHtml, onSaved, onCancel }) {
+export function mountEditor(body, found, { profiles, stepsHtml, sources = [], onSaved, onCancel }) {
   const key = draftKey(`${DRAFT_KEY}${found.id}`);
   let draft = null;
   try {
@@ -225,6 +226,9 @@ export function mountEditor(body, found, { profiles, stepsHtml, onSaved, onCance
     ${hasSteps ? `<h3 id="${uid}-steps">${esc(t("Steps"))}</h3>
     <ol class="wk-steps wk-edit-steps" data-steps aria-labelledby="${uid}-steps"></ol>
     <p class="wk-actions"><button class="btn" type="button" data-add>${esc(t("Add a step"))}</button> <button class="btn" type="button" data-add-repeat>${esc(t("Add a repeat block"))}</button></p>
+    ${sources.length ? `<details class="wk-from" data-from><summary>${esc(t("Add from another workout"))}</summary>
+      <div class="field"><label for="${uid}-from">${esc(t("Workout"))}</label><select id="${uid}-from" data-from-workout>${option("", t("Choose a workout"), "")}${sources.map((w) => option(w.id, `${w.name} · ${sportLabel(w.sport)}`, "")).join("")}</select></div>
+      <div data-from-parts aria-live="polite"></div></details>` : ""}
     <p class="sub wk-off-note" data-off role="status" hidden></p>
     <section aria-labelledby="${uid}-preview"><h3 id="${uid}-preview">${esc(t("Preview"))}</h3><div data-preview aria-live="polite"></div></section>`
       : `<p class="sub">${esc(t("The exercises of this workout are edited in its article."))} <a href="#/kb/article/${encodeURIComponent(found.slug)}">${esc(t("Read the article"))}</a></p>`}
@@ -331,7 +335,33 @@ export function mountEditor(body, found, { profiles, stepsHtml, onSaved, onCance
   }
   draw();
 
-  form.addEventListener("input", () => {
+  // Another workout's steps and repeat blocks, each with a tick, added at the end.
+  const from = form.querySelector("[data-from]");
+  let parts = [];
+  let chosen = 0;
+  async function showParts(select) {
+    const box = from.querySelector("[data-from-parts]");
+    const mine = ++chosen;
+    parts = [];
+    box.innerHTML = "";
+    if (!select.value) return;
+    box.innerHTML = `<p class="sub">${esc(t("Loading…"))}</p>`;
+    try {
+      const { data } = await get("workouts/one", { id: select.value, lang: language() });
+      if (mine !== chosen) return;
+      parts = data.steps;
+      box.innerHTML = parts.length
+        ? `<fieldset class="wk-parts"><legend>${esc(t("Parts to add"))}</legend>${parts.map((part, i) => `<div class="wk-part-pick"><label class="wk-check"><input type="checkbox" data-part="${i}" aria-describedby="${uid}-part${i}"> ${esc(t("Part {n}", { n: i + 1 }))}</label><ol class="wk-steps" id="${uid}-part${i}">${stepsHtml([part], data.sport)}</ol></div>`).join("")}</fieldset>
+          <p class="wk-actions"><button class="btn" type="button" data-add-parts>${esc(t("Add the ticked parts"))}</button></p>`
+        : `<p class="sub">${esc(t("This workout has no steps to add."))}</p>`;
+    } catch {
+      if (mine === chosen) box.innerHTML = `<p class="sub">${esc(t("Couldn't load this workout. Try again."))}</p>`;
+    }
+  }
+  from?.querySelector("[data-from-workout]").addEventListener("change", (event) => showParts(event.target));
+
+  form.addEventListener("input", (event) => {
+    if (event.target.closest("[data-from]")) return; // picking is not typing: nothing to keep
     say("");
     persist();
   });
@@ -366,7 +396,19 @@ export function mountEditor(body, found, { profiles, stepsHtml, onSaved, onCance
     const item = button.closest("[data-step]");
     const id = item ? Number(item.dataset.step) : null;
     let focus = null;
-    if (button.matches("[data-add]")) {
+    if (button.matches("[data-add-parts]")) {
+      const picked = [...from.querySelectorAll("[data-part]:checked")].map((box) => stateOf(parts[Number(box.dataset.part)], sportNow()));
+      if (!picked.length) {
+        say(t("Tick at least one part."));
+        return;
+      }
+      say("");
+      list.push(...picked);
+      focus = `[data-step="${picked[0].id}"] select, [data-step="${picked[0].id}"] input`;
+      from.open = false;
+      from.querySelector("[data-from-workout]").value = "";
+      from.querySelector("[data-from-parts]").innerHTML = "";
+    } else if (button.matches("[data-add]")) {
       const step = newStep();
       list.push(step);
       focus = `[data-step="${step.id}"] [data-f="kind"]`;

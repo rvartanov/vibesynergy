@@ -263,6 +263,31 @@ LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
 PLAN_TOOL = "chat_plan_model"
 PLAN_TASK = "plan_chat"
 SUMMARY_TASK = "chat_summary"
+# The "workout" function's own write (#443): an own workout of Training → Workouts.
+WORKOUT_TOOL = "chat_workout_save"
+WORKOUT_DEFINITION: dict[str, Any] = {
+    "name": WORKOUT_TOOL,
+    "description": (
+        "Save a workout in the athlete's library (Training → Workouts), applied at once with "
+        "an undo. Without workout_id, or with a shipped id, it is a new own workout; with "
+        "own:<slug> that workout gets a new version (use that to revise your own answer). "
+        "text is the intervals.icu step form that vibesynergy_workout_library returns "
+        "(sections, '3x' repeat blocks, '- 4m Z4 HR 90-95rpm'), with a [garmin] block for "
+        "strength, core and mobility. Coaching values come from the workout method."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "purpose": {"type": "string"},
+            "sport": {"type": "string"},
+            "text": {"type": "string"},
+            "workout_id": {"type": "string"},
+        },
+        "required": ["name", "purpose", "sport", "text"],
+        "additionalProperties": False,
+    },
+}
 # The ways a turn can end that leave a plan being built unfinished: the note then says how
 # far it got (``plan_partial``), with the reason after it.
 UNFINISHED = frozenset({chat_q.LIMIT, chat_q.BUDGET, chat_q.FAILED})
@@ -367,6 +392,7 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
     if active is None:
         return [start]
     return [
+        *([WORKOUT_DEFINITION] if active.id == "workout" else []),
         start,
         {
             "name": FUNCTION_RESULT,
@@ -392,6 +418,41 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
             "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     ]
+
+
+def save_workout(
+    rt, fn: functions.Function, args: dict[str, Any], item: dict[str, Any]
+) -> tuple[str, bool]:
+    """``chat_workout_save``: only in the "workout" function. ``item`` gets what was changed
+    and where it is undone, as for every write of the chat (#423)."""
+    from vibesynergy.query import own_workouts
+
+    if fn.id != "workout":
+        return "Only the workout function saves a workout.", True
+    try:
+        done = own_workouts.write(
+            rt.engine,
+            name=str(args.get("name") or ""),
+            purpose=str(args.get("purpose") or ""),
+            sport=str(args.get("sport") or ""),
+            text=str(args.get("text") or ""),
+            workout_id=str(args.get("workout_id") or "") or None,
+            author="coach",
+        )
+    except ValueError as exc:
+        return str(exc), True
+    if done["change_id"] is None:
+        return json.dumps({"id": done["id"], "changed": False}), False
+    item["write"] = True
+    item["link"] = "#/kb/changes"
+    item["undo"] = {"link": item["link"]}
+    item["what"] = {
+        "kind": "knowledge",
+        "action": "add" if done["new"] else "change",
+        "key": f"knowledge:workout:{done['id']}",
+        "name": done["name"],
+    }
+    return json.dumps({"id": done["id"], "name": done["name"], "page": "#/workouts"}), False
 
 
 def plan_definitions(task: str) -> list[dict[str, Any]]:
@@ -1447,6 +1508,8 @@ def turn(
         if fn is None:
             return "No function is active: start one with chat_function_start.", True
         live["worked"] = True
+        if name == WORKOUT_TOOL:
+            return save_workout(rt, fn, args, item)
         if name == FUNCTION_END:
             chat_q.end_function(rt.engine, session["id"])
             live["fn"] = None
@@ -1668,7 +1731,7 @@ def turn(
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
                 calls += 1
-                if name in LOCAL_TOOLS or name == PLAN_TOOL:
+                if name in LOCAL_TOOLS or name in (PLAN_TOOL, WORKOUT_TOOL):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
                     item["ok"] = not is_error
