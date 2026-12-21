@@ -396,6 +396,8 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
    `vibesynergy webhooks subscribe strava`. Withings: update the callback URL of your Withings
    app, then `vibesynergy webhooks subscribe withings`; it also removes the notifications that still
    point at the old address (`vibesynergy webhooks unsubscribe withings` removes all of them).
+   Add `--new-token` when the secret token in the callback URL leaked: the callbacks with the
+   old token are removed and the new URL is subscribed.
 6. Passkeys belong to a host name; add a passkey on the new host (a passkey made on a parent
    domain named in `[portal] passkey_rp_id` keeps working).
 7. Share links and the calendar feed keep their path and secret, so only the host changes:

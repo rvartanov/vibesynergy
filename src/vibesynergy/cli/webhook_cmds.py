@@ -3,6 +3,10 @@ Registered when cli/main.py imports it."""
 
 from __future__ import annotations
 
+from typing import Annotated
+
+import typer
+
 from vibesynergy.cli.main import (
     ConfigOpt,
     _fail,
@@ -13,7 +17,18 @@ from vibesynergy.cli.main import (
 
 
 @webhooks_app.command("subscribe")
-def webhooks_subscribe(source: str, config: ConfigOpt = None) -> None:
+def webhooks_subscribe(
+    source: str,
+    config: ConfigOpt = None,
+    new_token: Annotated[
+        bool,
+        typer.Option(
+            "--new-token",
+            help="Withings: replace the secret token in the callback URL (when it leaked); "
+            "the callbacks with the old token are removed.",
+        ),
+    ] = False,
+) -> None:
     """Register for instant updates (`vibesynergy serve` must be running and reachable)."""
     rt = _runtime(config)
     src = rt.registry.get(source, require_enabled=False)
@@ -22,9 +37,11 @@ def webhooks_subscribe(source: str, config: ConfigOpt = None) -> None:
             from vibesynergy.sources.withings import webhooks
 
             for label, outcome in webhooks.subscribe(
-                src.client, rt.settings, src.ctx.secrets
+                src.client, rt.settings, src.ctx.secrets, new_token=new_token
             ).items():
                 console.print(f"{label}: {outcome}")
+        elif new_token:
+            _fail("--new-token is only for withings")
         elif source == "strava":
             from vibesynergy.sources.strava import webhooks
 
