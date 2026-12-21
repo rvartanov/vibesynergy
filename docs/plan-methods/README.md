@@ -177,7 +177,9 @@ Sessions grow to the distance, and the hours per sport come from the knowledge b
   reaches before the taper: the build-up ends at least there, and the plan audit
   (`long.reaches_max`) checks it. The brick run grows with the phase: `grow` with `phases`
   (no `weeks`) in `[limits.run.brick]` sizes it from `from` to `to` times its `max` over the
-  load weeks of those phases (`brick.grows` in the audit). With the KB's `[recent] sport_floor`
+  load weeks of those phases (`brick.grows` in the audit). `[brick_pair.<distance>]` holds the long brick of a full
+  triathlon as a ride+run pair (BRICK-2): window, count, ride and run minutes, last day before
+  the race and the ride templates; `brick.grows` counts only valid pairs. With the KB's `[recent] sport_floor`
   and `sport_floor_weeks`, a sport gets at least that share of its recent weekly minutes in the
   first load weeks, taking the minutes from sports above their own floor; what the hours cannot
   give is named (`recent_floor`, audited as `sport.recent_floor`).

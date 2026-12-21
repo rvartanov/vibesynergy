@@ -10,6 +10,7 @@ A multisport race is made of legs: swimming, cycling, running, rowing, a transit
 - `[formats.<format>]`: `legs` are the legs in their order (`swim`, `ride`, `run`, `rowing`, `transition`, `other`).
 - `[formats.<format>.standards.<name>]`: a standard distance. `distances_m` gives the distance per leg in metres, in the order of `legs` (a transition: 0).
 - `[legs] add`: the legs that "Add leg" offers.
+- `[profile.<format>.<standard>]`: the race profile (#786). `terrain` gives per leg the terrain (`road`, `mtb`, `gravel`, `trail`, `open_water`, `pool`); `sim` gives per leg the band of a race simulation (`unit = "ftp"`, `low` and `high` as a share of FTP). A simulation takes sport, terrain and intensity from this profile; when a band differs, the session text says why. `[terrain_words.<leg>]` are the words a session text uses to name a terrain, `[reason_words]` `any` the words that introduce a reason. The plan builder does not make a simulation; the plan check `race_sim.matches_race` compares a planned simulation with this profile.
 
 ## Values
 Distances from World Triathlon (triathlon, duathlon, aquathlon) and the usual road distances; not coaching values.
