@@ -565,6 +565,8 @@ def publish(
     if not automatic:
         publication_auto.allow(rt, sources(rt, group))
     with group_lock(rt, group):
+        if automatic and publication_auto.is_private(rt, sources(rt, group)):
+            raise Conflict("The workout was set to only me in the meantime")
         result = _publish(
             rt,
             activity_id,
@@ -732,11 +734,17 @@ def unpublish(
     from vibesynergy.query import publication_auto
 
     group = views.resolve_activity(rt.engine, activity_id)
-    publication_auto.keep_group_private(rt, sources(rt, group))
     with group_lock(rt, group):
-        result = _unpublish(
-            rt, activity_id, destination, expected_version, language=language, client=client
-        )
+        try:
+            result = _unpublish(
+                rt, activity_id, destination, expected_version, language=language, client=client
+            )
+        except Exception:
+            left = _ledger(rt, destination, _source_id(rt, group, destination))
+            if left and left["state"] != "verified":  # still there and verified: nothing changed
+                publication_auto.keep_group_private(rt, sources(rt, group))
+            raise
+        publication_auto.keep_group_private(rt, sources(rt, group))
         others: dict[str, dict] = {}
         for other in ("strava", "garmin"):
             if other == destination:

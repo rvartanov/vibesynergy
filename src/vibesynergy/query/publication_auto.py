@@ -79,6 +79,7 @@ KEEP = timedelta(days=14)
 STATE = "auto"
 # Unticked on the workout page (#114): the automatic run leaves this activity alone.
 KEPT = "only_me"
+ALLOWED = "allowed"  # published by hand again after that
 DONE = ("published", "needs_review", "gave_up", KEPT)
 
 
@@ -240,6 +241,29 @@ def _copies(rt, group: str, refs: list[str], chosen: list[str]) -> list[tuple[st
     return [(d, s) for d in chosen if (s := _copy(rt, group, refs, d)) is not None]
 
 
+def _private(tried: dict, ledger: dict, copies: list[tuple[str, str]]) -> bool:
+    """Only me, on any place, and not published since (a workout ticked again before
+    ``allow`` existed still has the old record)."""
+    marks = [tried.get(attempt_key(*copy)) or {} for copy in copies]
+    kept = [datetime.fromisoformat(seen["at"]) for seen in marks if seen.get("state") == KEPT]
+    if not kept:
+        return False
+    since_then = [
+        ledger[copy]
+        for copy in copies
+        if copy in ledger
+        and ledger[copy].state == "verified"
+        and _aware(ledger[copy].updated_at) > max(kept)
+    ]
+    return not since_then
+
+
+def is_private(rt, sources: list[tuple[str, str]]) -> bool:
+    with rt.engine.connect() as conn:
+        ledger = _ledger_rows(conn)
+    return _private(attempts(rt), ledger, sources)
+
+
 def _finished(seen: dict[str, Any], there) -> bool:
     """No more attempts. "published" cannot be about a write that is still open."""
     state = seen.get("state")
@@ -305,7 +329,7 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
     for row in rows:
         refs = [r for r in row["sources"] or [] if r not in gone]
         copies = _copies(rt, row["group_id"], refs, chosen)
-        if any((tried.get(attempt_key(*copy)) or {}).get("state") == KEPT for copy in copies):
+        if _private(tried, ledger, copies):
             continue  # only me: no place is touched, also not by way of another one
         rows_there = [ledger[copy] for copy in copies if copy in ledger]
         insight = None
@@ -368,6 +392,8 @@ def _record(rt, key: str, now: datetime, **values: Any) -> None:
             if _aware(datetime.fromisoformat(entry.get("at") or now.isoformat())) >= cutoff
         }
         previous = state.get(key) or {}
+        if previous.get("state") == KEPT and values.get("state") not in (KEPT, ALLOWED):
+            return  # unticked while a run was busy: its outcome never undoes that
         state[key] = {**previous, **values, "at": now.isoformat()}
         store.set(STATE, state)
 
@@ -677,7 +703,7 @@ def allow(rt, sources: list[tuple[str, str]]) -> None:
     for destination, source_id in sources:
         key = attempt_key(destination, source_id)
         if (tried.get(key) or {}).get("state") == KEPT:
-            _record(rt, key, datetime.now(UTC), state="allowed", tries=0, retry_at=None, error=None)
+            _record(rt, key, datetime.now(UTC), state=ALLOWED, tries=0, retry_at=None, error=None)
 
 
 def status(rt) -> dict[str, Any]:

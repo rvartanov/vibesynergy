@@ -276,3 +276,57 @@ def test_putting_a_section_back_survives_an_outage(runtime, fakes, monkeypatch, 
         run_on(runtime)
     assert state(runtime) == "verified"
     assert strava.text.count(DEFAULT_OPENER) == 1 and "First sentence." in strava.text
+
+
+def test_unticking_while_the_run_is_writing_wins(runtime, fakes, monkeypatch):
+    strava, _ = fakes
+    switch_on(runtime)
+
+    def broken(*_):
+        publication_auto.keep_private(runtime, "strava", "2")
+        raise OSError("HTTP 502")
+
+    monkeypatch.setattr(strava, "write", broken)
+    publication_auto.run(runtime, now=NOW)
+    recover(monkeypatch, strava)
+    run_on(runtime)
+    assert strava.writes == [] and strava.text == "Strava words"
+
+
+def test_unticking_between_the_preview_and_the_write_wins(runtime, fakes, monkeypatch):
+    strava, garmin = fakes
+    switch_on(runtime)
+    real = publication.preview
+
+    def unticked(*args, **kwargs):
+        item = real(*args, **kwargs)
+        publication_auto.keep_private(runtime, "strava", "2")
+        return item
+
+    monkeypatch.setattr(publication, "preview", unticked)
+    publication_auto.run(runtime, now=NOW)
+    monkeypatch.setattr(publication, "preview", real)
+    run_on(runtime)
+    assert strava.writes == [] and garmin.writes == []
+
+
+def test_an_old_only_me_record_does_not_freeze_a_published_workout(runtime, fakes):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.keep_private(runtime, "strava", "2", now=NOW)
+    item = publication.preview(runtime, "strava:2", "strava")
+    publication._publish(runtime, "strava:2", "strava", item["preview_version"])
+    insight(runtime, "one", "First sentence.")
+    run_on(runtime)
+    assert "First sentence." in strava.text
+
+
+def test_a_refused_removal_changes_nothing(runtime, fakes):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    with pytest.raises(publication.Conflict):
+        publication.unpublish(runtime, "strava:2", "strava", "old-version")
+    insight(runtime, "one", "First sentence.")
+    run_on(runtime)
+    assert "First sentence." in strava.text
