@@ -230,6 +230,7 @@ The short "What changed" the portal shows after an update is in
 - The item sheet of an event shows the steps of its made workout and lets you edit its name and steps in place with an explicit Save; two events of one sport on one day each keep their own workout (#836).
 - A workout whose publication was interrupted because Strava or Garmin was briefly down is now finished by itself, with the AI-coach insight of that moment; before, it stayed unpublished for good. A workout you unticked, or whose section an AI app removed, stays private on every place until you publish it again (#843).
 - Training → Workouts: **New workout**, steps and repeat blocks added from other workouts while editing, and **Ask the AI coach** (your words, or shorter, easier or another sport) to have a workout made or adjusted and saved as your own, with Undo; you can reply to refine it (#443).
+- The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

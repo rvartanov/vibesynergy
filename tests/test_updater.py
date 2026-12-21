@@ -9,6 +9,7 @@ import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -964,3 +965,22 @@ def test_the_kept_record_holds_no_credentials_from_the_url(runtime, monkeypatch,
     assert updater.keep_previous(runtime.settings, info)
     kept = json.loads((runtime.settings.data_dir / updater.PREVIOUS / "release.json").read_text())
     assert kept["url"] == "https://example.test/o/r"
+
+
+def test_old_update_logs_are_removed_and_other_records_stay(tmp_path) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    names = [f"update-20260101-0000{n:02d}.log" for n in range(updater.KEEP_UPDATE_LOGS + 5)]
+    others = ["autodeploy-20250101.log", "releases.jsonl", "update-notes.log"]
+    for name in names + others:
+        (reports / name).write_text("x\n")
+
+    updater._write(SimpleNamespace(data_dir=tmp_path), {"result": "ok"}, ["2026 done"])
+
+    logs = sorted(p.name for p in reports.glob("update-2*.log"))
+    assert len(logs) == updater.KEEP_UPDATE_LOGS
+    assert logs[:-1] == names[-(updater.KEEP_UPDATE_LOGS - 1) :]  # the oldest went
+    assert (reports / logs[-1]).read_text() == "2026 done\n"
+    assert (reports / logs[-1]).stat().st_mode & 0o777 == 0o600
+    assert reports.stat().st_mode & 0o777 == 0o700
+    assert all((reports / name).exists() for name in others)

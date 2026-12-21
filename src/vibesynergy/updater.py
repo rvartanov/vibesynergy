@@ -1002,6 +1002,20 @@ def _append_history(reports: Path, record: dict[str, Any]) -> None:
         pass  # evidence is never a reason to fail an update
 
 
+KEEP_UPDATE_LOGS = 20
+
+
+def _prune_logs(reports: Path) -> None:
+    """Keep the newest update logs (#677 S04). Only the files ``update`` writes itself: the
+    release history and other scripts' logs stay. Never a reason to fail an update."""
+    stamped = f"update-{'[0-9]' * 8}-{'[0-9]' * 6}.log"  # the name sorts by time
+    for old in sorted(reports.glob(stamped), reverse=True)[KEEP_UPDATE_LOGS:]:
+        try:
+            old.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def _write(settings: Any, record: dict[str, Any], lines: list[str]) -> None:
     reports = settings.data_dir / "reports"
     _private_folder(reports)
@@ -1010,6 +1024,7 @@ def _write(settings: Any, record: dict[str, Any], lines: list[str]) -> None:
     fd = os.open(log, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write("\n".join(lines) + "\n")
+    _prune_logs(reports)
     _append_history(reports, record)
     target = settings.data_dir / "deploy.json"
     tmp = target.with_suffix(".tmp")

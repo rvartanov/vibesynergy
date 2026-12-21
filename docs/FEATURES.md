@@ -60,7 +60,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   `vibesynergy update` (`--check`; `--rev <commit|tag>` installs that revision instead of the newest `main`; it never pushes, tags or releases). An update waits for a running AI coach answer or report
   (#422; `--no-wait`, `--force`); one cut off anyway keeps what it made and a plan goes on by
   itself after the restart. Each update backs up the database right before the migrations and logs what
-  it did; a failed migration puts the backup back only when nothing else wrote to the database
+  it did (the newest 20 update logs are kept); a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. An update reports
   "ok" only after the restarted service has shown the new commit and database revision (and a
   start after the restart); otherwise the record says which of installed, migrated, started and
