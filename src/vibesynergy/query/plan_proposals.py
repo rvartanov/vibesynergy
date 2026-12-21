@@ -230,6 +230,9 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
     # A race's A/B/C priority (#229): a race change like the others, named by its
     # calendar row (source and source_id).
     "vibesynergy_race_set_priority": ("priority", "race"),
+    # The workout of an event: made from steps or a ready workout, or a planned session
+    # attached; a second training of one kind on a day gets its own session.
+    "vibesynergy_event_workout": ("workout", None),
 }
 
 
@@ -272,6 +275,8 @@ def _execute_race(
             expect=expect,
             scope=a.get("scope"),
         )
+    if action == "workout":
+        return _event_workout(engine, a, author=author)
     if action == "delete":
         return race_events.delete(
             engine,
@@ -296,6 +301,40 @@ def _execute_race(
         except LookupError as exc:
             raise race_events.RaceError(str(exc)) from exc
     return race_events.revert(engine, int(a.get("audit_id") or 0), reason=reason, author=author)
+
+
+def _event_workout(engine: Engine, a: dict[str, Any], *, author: str) -> dict[str, Any]:
+    from vibesynergy.query import race_events
+
+    ident = str(a.get("race_id") or "")
+    if a.get("session_id"):
+        return race_events.attach_workout(engine, ident, str(a["session_id"]))
+    name, description, minutes = a.get("name") or "", a.get("description") or "", a.get("minutes")
+    sport = a.get("sport")
+    template = a.get("template_id")
+    if template:
+        from vibesynergy.query import own_workouts, workout_library, workout_method
+
+        lang = str(a.get("lang")) if a.get("lang") in ("nl", "en") else "nl"
+        try:
+            if own_workouts.is_own(template):
+                ready = own_workouts.render(engine, template, lang)
+            else:
+                ready = workout_library.render(template, lang, workout_method.load(engine))
+        except ValueError as exc:
+            raise race_events.RaceError(str(exc)) from exc
+        name, description, minutes = name or ready["name"], ready["text"], None
+        if ready["sport"] in race_events.SESSION_SPORTS:
+            sport = ready["sport"]
+    return race_events.make_workout(
+        engine,
+        ident,
+        name=name,
+        description=description,
+        author=author,
+        sport=sport,
+        minutes=minutes,
+    )
 
 
 def execute(
@@ -566,6 +605,8 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         }
         if action == "add" and expect == "race":
             values["kind"] = "race"
+        if action == "workout":
+            values = {"race_id": arguments.get("race_id"), "name": arguments.get("name")}
         if action == "revert":
             values = {"audit_id": arguments.get("audit_id")}
         return race_events.describe(engine, action, values)

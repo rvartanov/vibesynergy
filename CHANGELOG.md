@@ -14,6 +14,7 @@ The short "What changed" the portal shows after an update is in
 - The publication block now opens with `<*VibeSynergy*>` (compound names are written in CamelCase in public texts). Blocks published with the earlier spelling `<*Vibesynergy*>` are recognised in any letter case and replaced in place, never duplicated.
 - A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
 - `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
+- Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
 
 ## Unreleased
 
