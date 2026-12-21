@@ -815,6 +815,12 @@ Details: [SOURCES.md](SOURCES.md).
   plan changes (`vibesynergy_plan_session_set` and the other plan tools) and its race and
   setting changes wait for a running revision (`queued_behind_revision`) and are carried
   out when it ends; after a restart the scheduler carries out what was left waiting.
+- **A small change stays small** (#807): a replan with `to_date` (a B or C race, for
+  example) changes only the weeks from its first affected day to that day. Later sessions
+  stay exactly as stored, the long-session growth, the test spacing and the hours cap are
+  recomputed inside that window only, and what the build would otherwise have changed after it
+  is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
+  not applied. Say so and the plan is rebuilt from that day on.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season once a day, at the time of the evening report, with all of the day's

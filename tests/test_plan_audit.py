@@ -126,13 +126,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("8020", "prefs.honoured", 2, "89b2e6f5b0", "F12 day/time preference not kept"),
-    Known(
-        "8020",
-        "revise.local",
-        1,
-        "985404fd37",
-        "#735: a race's test buffer moves later tests, outside the local window",
-    ),
     Known("8020", "season.phase_weeks", 3, "c94387c343", "F7 phase weeks outside the method"),
     Known(
         "8020",
@@ -307,13 +300,6 @@ KNOWN_FAILURES: list[Known] = [
         1,
         "f50686e490",
         "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
-    ),
-    Known(
-        "css",
-        "revise.local",
-        1,
-        "d74e26c7aa",
-        "#735: a race's test buffer moves later tests, outside the local window",
     ),
     Known("css", "season.phase_weeks", 3, "5b14d9b1cf", "F7 phase weeks outside the method"),
     Known(
@@ -687,13 +673,6 @@ KNOWN_FAILURES: list[Known] = [
         "739a977586",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known(
-        "norwegian",
-        "revise.local",
-        1,
-        "5b73e17517",
-        "#735: a race's test buffer moves later tests, outside the local window",
-    ),
     Known("norwegian", "season.phase_weeks", 4, "b96627dc3c", "F7 phase weeks outside the method"),
     Known(
         "norwegian",
@@ -827,13 +806,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("polarised", "prefs.honoured", 4, "eab828551f", "F12 day/time preference not kept"),
-    Known(
-        "polarised",
-        "revise.local",
-        1,
-        "5da94e06fd",
-        "#735: a race's test buffer moves later tests, outside the local window",
-    ),
     Known("polarised", "season.phase_weeks", 5, "1609f702d6", "F7 phase weeks outside the method"),
     Known("polarised", "session.limits", 1, "8f5c43ec1f", "F12 day preference not kept"),
     Known(
@@ -903,13 +875,6 @@ KNOWN_FAILURES: list[Known] = [
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
-    Known(
-        "pyramidal",
-        "revise.local",
-        1,
-        "b9c070b428",
-        "#735: a race's test buffer moves later tests, outside the local window",
-    ),
     Known("pyramidal", "season.phase_weeks", 5, "279f83f9ae", "F7 phase weeks outside the method"),
     Known(
         "pyramidal",
