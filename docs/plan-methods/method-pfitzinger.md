@@ -88,6 +88,11 @@ endurance = { z1 = 0.88, z2 = 0.10, z3 = 0.02 }
 lt_endurance = { z1 = 0.85, z2 = 0.13, z3 = 0.02 }
 race_prep = { z1 = 0.83, z2 = 0.10, z3 = 0.07 }
 tolerance = 0.05
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "z3"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { endurance = 1, lt_endurance = 2, race_prep = 2, recovery = 1, taper = 1, race = 0 }

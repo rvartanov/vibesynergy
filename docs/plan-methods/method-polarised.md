@@ -90,6 +90,13 @@ base  = { z1 = 0.90, z2 = 0.0, z3 = 0.10 }   # interpretatie: één harde sessie
 build = { z1 = 0.80, z2 = 0.0, z3 = 0.20 }   # Seiler 2010
 peak  = { z1 = 0.80, z2 = 0.0, z3 = 0.20 }
 tolerance = 0.05
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "z3"                            # the class that is checked: its key in the split tables
+unit = "sessions"                              # time or sessions
+denominator = "sessions"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
+[variety]                                 # the plan audit (#811)
+repeat = true                            # Seiler: de harde sessie (bijv. 4×4) blijft dezelfde; de vooruitgang zit in tempo en vermogen
 
 [hard_days]
 per_week = { base = 1, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }

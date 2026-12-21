@@ -92,6 +92,11 @@ build = { L1_L2 = 0.78, L3_SS = 0.10, L4_plus = 0.12 }
 peak  = { L1_L2 = 0.80, L3_SS = 0.08, L4_plus = 0.12 }
 tolerance = 0.05
 note = { nl = "In VS telt de KB-regel TID-1 (≥ 80 % onder LT1) als ondergrens voor wie > 8 u traint; bij weinig uren mag sweetspot een groter deel zijn.", en = "In VS the KB rule TID-1 (≥ 80% below LT1) counts as the lower limit for anyone training > 8 h; with few hours sweet spot may be a larger share." }
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "L4_plus"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 4, pct_lthr = 95, pct_ftp = 91 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { base = 2, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }

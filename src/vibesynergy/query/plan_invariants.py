@@ -512,7 +512,12 @@ def _phase_weeks(ctx, case, season, plan, kb) -> list[Failure]:
         if not (isinstance(bounds, list) and len(bounds) == 2) or p["maps_to"] == "taper":
             continue
         n = counts.get(p["id"], 0)
-        if not bounds[0] <= n <= bounds[1]:
+        explained = any(
+            p["id"] in (note.get("phases") or [])
+            for note in season.get("notes") or []
+            if note.get("kind") == "method"
+        )  # the plan says why this phase is outside the band (#811)
+        if not bounds[0] <= n <= bounds[1] and not explained:
             named = _named(season, "method", "setting")
             out.append(
                 _fail(
@@ -2237,54 +2242,93 @@ def _race_practice(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 # The top intensity class per model (kb-shape: "Intensity keys per model").
-_TOP = {"3zone": "z3", "coggan_ftp": "L4_plus", "8020_7zone": "moderate_high", "css": "css"}
+
+
+def _in_top(step: dict[str, Any], load: Any, bounds: dict[str, Any]) -> bool:
+    """Whether a work step is in the method's top class: its target reaching the method's
+    bound for that kind of target (``[intensity_check.from]``). A step whose target the method
+    gives no bound for, or that has none, takes its session's label: a ``hard`` session's work
+    is the top class."""
+    target = step.get("target") or {}
+    kind = target.get("type")
+    bound = bounds.get(kind) if isinstance(kind, str) else None
+    reach = target.get("high", target.get("low"))
+    if isinstance(bound, (int, float)) and isinstance(reach, (int, float)):
+        return reach >= bound
+    return load == "hard"
 
 
 def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
-    """Per method phase over its load weeks: the share of the top intensity class. The KB
-    has no table that maps a step's target to the method's zones, so the class comes from
-    the template's load in the workout method: the work of a ``hard`` session is the top
-    class; warm-up, cool-down and recovery steps are never. Only the top class is checked:
-    a ``moderate`` session (a long run in Friel's base) may be low or middle."""
+    """Per method phase over its load weeks: the share of the method's top class, measured as
+    the method says (``[intensity_check]`` of its article, #811): which class, the unit (time or
+    sessions), the denominator, and from which target a work step is in the top class. Warm-up,
+    cool-down, recovery and rest are never top. Fixed moments are not planned by the builder and
+    their intensity is not known: they stay out of the share and are shown apart. Only the top
+    class is checked: a ``moderate`` session (a long run in Friel's base) may be low or middle."""
     if plan is None:
         return []
     table = plan.data.get("intensity") or {}
-    model, count = table.get("model"), table.get("count") or "time"
-    tolerance = table.get("tolerance")
-    top = _TOP.get(str(model))
-    if top is None or not isinstance(tolerance, (int, float)):
+    check = plan.data.get("intensity_check") or {}
+    top, tolerance = check.get("top"), table.get("tolerance")
+    if not isinstance(top, str) or not isinstance(tolerance, (int, float)):
         return []
+    unit = check.get("unit") or table.get("count") or "time"
+    denominator = check.get("denominator") or ("sessions" if unit == "sessions" else "planned")
+    bounds = check.get("from") or {}
     per_phase: dict[str, dict[str, float]] = {}
     for w in season["weeks"]:
         if w["kind"] != "load" or not w.get("intensity"):
             continue
-        tally = per_phase.setdefault(w["method_phase"], {"top": 0.0, "rest": 0.0})
+        tally = per_phase.setdefault(
+            w["method_phase"], {"top": 0.0, "rest": 0.0, "fixed": 0.0, "weeks": 0.0}
+        )
+        tally["weeks"] += 1
         for s in w["sessions"]:
-            if s.get("fixed") or s["sport"] not in ENDURANCE:
+            if s["sport"] not in ENDURANCE:
                 continue
-            hard = s.get("load") == "hard"
-            if count == "sessions":
-                tally["top" if hard else "rest"] += 1.0
+            if s.get("fixed"):
+                tally["fixed"] += float(s.get("minutes") or 0)
                 continue
-            for step, times in _leaves(_steps(s).steps):
-                cls = "top" if hard and step.get("kind") == "work" else "rest"
+            load = s.get("load")
+            leaves = _leaves(_steps(s).steps)
+            if unit == "sessions":
+                hit = any(
+                    step.get("kind") == "work" and _in_top(step, load, bounds) for step, _ in leaves
+                )
+                tally["top" if hit else "rest"] += 1.0
+                continue
+            for step, times in leaves:
+                work = step.get("kind") == "work"
+                if denominator == "work" and not work:
+                    continue
+                cls = "top" if work and _in_top(step, load, bounds) else "rest"
                 tally[cls] += _seconds(step, s["sport"]) * times
     out = []
     for phase, tally in per_phase.items():
-        total = sum(tally.values())
+        total = tally["top"] + tally["rest"]
         split = (plan.intensity(phase, plan.maps_to(phase), "load") or {}).get("split") or {}
         want = split.get(top)
         if not total or not isinstance(want, (int, float)):
             continue
         got = tally["top"] / total
-        if abs(got - want) > tolerance:
+        # What the fixed moments could add is unknown: the share is a range, and only a method
+        # share outside it (and the tolerance) is a deviation. Per week a split in sessions
+        # cannot be finer than one session.
+        fixed = tally["fixed"] * (1.0 if unit == "sessions" else 60.0)
+        low, high = tally["top"] / (total + fixed), (tally["top"] + fixed) / (total + fixed)
+        allowed = tolerance
+        if unit == "sessions":
+            allowed = max(tolerance, tally["weeks"] / total)
+        gap = max(low - want, want - high, 0.0)
+        if gap > allowed:
+            apart = f"; {tally['fixed']:.0f} min fixed, not counted" if tally["fixed"] else ""
             out.append(
                 _fail(
                     "intensity.split",
                     case,
                     phase,
-                    f"{top} {got:.0%} of {count}, method {want:.0%} ± {tolerance:.0%}",
-                    deviation=abs(got - want),
+                    f"{top} {got:.0%} of {unit}, method {want:.0%} ± {allowed:.0%}{apart}",
+                    deviation=gap,
                 )
             )
     return out
@@ -2417,26 +2461,52 @@ def _event_exists(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+# Why a day preference was not met (``plan_preferences`` ``why``): a hard limit of the athlete's
+# own week (a rest day, a race or a day not available, a fixed moment) wins over a preference;
+# anything else is a soft one (the method's spacing and hard-day rules, the week's pattern).
+HARD_LIMITS = ("rest", "blocked", "fixed")
+
+
 def _prefs(ctx, case, season, plan, kb) -> list[Failure]:
+    """A session off its preferred days is fine when a hard limit of the athlete's week kept it
+    there and the plan's notes say so. When a soft limit (the method's own rules) made the
+    preference give way, that is a warning naming it. No note for that week and preference is
+    an error (#811)."""
     from vibesynergy.query import plan_preferences
 
     prefs = plan_preferences.stored(case.settings())
     if not prefs:
         return []
+    notes = [n for n in season.get("notes") or [] if n.get("kind") == "preference"]
     named = _named(season, "preference", "preferences")
-    for _w, s in _sessions(season):
+    out: list[Failure] = []
+    done: set[str] = set()
+    for w, s in _sessions(season):
         found = plan_preferences.wanted(s, prefs)
-        if found and _day(s).weekday() not in found[0]:
-            return [
+        if not found or _day(s).weekday() in found[0]:
+            continue
+        key = found[1]
+        mine = [
+            n for n in notes if n.get("preference") == key and w["start"] in (n.get("weeks") or [])
+        ]
+        why = str(mine[0].get("why")) if mine else None
+        if why in HARD_LIMITS or key in done:
+            continue
+        done.add(key)
+        text = f"{s['name']} not on {key} {found[0]}"
+        if why is not None:
+            out.append(
                 _fail(
                     "prefs.honoured",
                     case,
                     s["date"],
-                    f"{s['name']} not on {found[1]} {found[0]}",
-                    named,
+                    f"{text}; gave way to {why}",
+                    severity=WARNING,
                 )
-            ]
-    return []
+            )
+        else:
+            out.append(_fail("prefs.honoured", case, s["date"], text, named))
+    return out
 
 
 def _key_day(ctx, case, season, plan, kb) -> list[Failure]:
@@ -2577,30 +2647,44 @@ def _progression(ctx, case, season, plan, kb) -> list[Failure]:
     return []
 
 
+def _work_signature(s: dict[str, Any]) -> tuple[Any, ...]:
+    """What a key session asks of the athlete: its work time and the targets of its work steps.
+    Progression is a change in it from week to week; wording and warm-up do not count."""
+    targets = sorted(
+        (str(t.get("type")), t.get("low"), t.get("high"))
+        for step, _times in _leaves(_steps(s).steps)
+        if step.get("kind") == "work" and (t := step.get("target") or {})
+    )
+    return (round(_work_seconds(s)), tuple(targets))
+
+
 def _variety(ctx, case, season, plan, kb) -> list[Failure]:
+    """A key session that asks the same work in every load week of a phase longer than the
+    method's cycle does not progress (#811). A method that repeats its key sessions on purpose
+    says so (``[variety] repeat = true``); the check then has nothing to say."""
     from vibesynergy.query import plan_methods
 
-    if plan is None:
+    if plan is None or (plan.data.get("variety") or {}).get("repeat") is True:
         return []
     cycle = plan_methods.CYCLE.get(plan.rhythm_for(case.rhythm)) or 0
     if not cycle:
         return []
-    series: dict[tuple[str, str, str], list[str]] = {}
+    series: dict[tuple[str, str, str], list[tuple[Any, ...]]] = {}
     for w in season["weeks"]:
         if w["kind"] != "load":
             continue
         for s in w["sessions"]:
             if s.get("role") in KEY_ROLES and not s.get("eased_for"):
                 key = (w.get("method_phase") or w["phase"], s["sport"], s["role"])
-                series.setdefault(key, []).append(s.get("description") or "")
-    for (phase, sport, role), texts in series.items():
-        if len(texts) > cycle and len(set(texts)) == 1:
+                series.setdefault(key, []).append(_work_signature(s))
+    for (phase, sport, role), signs in series.items():
+        if len(signs) > cycle and len(set(signs)) == 1:
             return [
                 _fail(
                     "workout.variety",
                     case,
                     phase,
-                    f"{sport} {role} the same in all {len(texts)} load weeks",
+                    f"{sport} {role} asks the same work in all {len(signs)} load weeks",
                 )
             ]
     return []

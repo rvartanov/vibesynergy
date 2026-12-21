@@ -89,6 +89,11 @@ general  = { low = 0.80, moderate_high = 0.20, avoid = ["X", "Y"] }
 specific = { low = 0.80, moderate_high = 0.20, avoid = ["Y"] }
 taper    = { low = 0.80, moderate_high = 0.20, avoid = ["X", "Y"] }
 tolerance = 0.10
+[intensity_check]                          # how the plan audit reads the split above (#811)
+top = "moderate_high"                            # the class that is checked: its key in the split tables
+unit = "time"                              # time or sessions
+denominator = "planned"                      # planned: every step of the planned sessions; work: only work steps; sessions: the planned sessions
+from = { hr_zone = 3, pct_lthr = 85, pct_ftp = 76 }   # a work step is top when its target reaches this (swim steps and steps without a target take the session label); fixed moments are shown apart
 
 [hard_days]
 per_week = { general = 2, specific = 2, recovery = 1, taper = 1, race = 0 }

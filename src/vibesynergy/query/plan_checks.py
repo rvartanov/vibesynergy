@@ -1212,7 +1212,7 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
     "intensity.split": [
         (
             r"^(?P<top>\S+) (?P<got>\d+)% of (?P<count>\w+), method (?P<want>\d+)% ± "
-            r"(?P<tol>\d+)%$",
+            r"(?P<tol>\d+)%(?:; (?P<fixed>\d+) min fixed, not counted)?$",
             "In the phase {phase} the hardest intensity takes {got}% of the {count_label}; "
             "the method aims for {want}% (± {tol}%).",
         )
@@ -1258,7 +1258,12 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
         (
             r"^(?P<name>.+) not on (?P<key>\w+) \[(?P<days>[\d, ]*)\]$",
             "{session} is on {day}, not on the days the athlete prefers for it ({days}).",
-        )
+        ),
+        (
+            r"^(?P<name>.+) not on (?P<key>\w+) \[(?P<days>[\d, ]*)\]; gave way to (?P<why>\w+)$",
+            "{session} is on {day}, not on the days the athlete prefers for it ({days}); "
+            "the preference gave way to the method's rules.",
+        ),
     ],
     "prefs.key_day": [
         (
@@ -1380,8 +1385,9 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
     ],
     "workout.variety": [
         (
-            r"^(?P<sport>\w+) (?P<role>\w+) the same in all (?P<n>\d+) load weeks$",
-            "The {label} of the phase {phase} is the very same in all {n} load weeks.",
+            r"^(?P<sport>\w+) (?P<role>\w+) asks the same work in all (?P<n>\d+) load weeks$",
+            "The {label} of the phase {phase} asks the very same work in all {n} load weeks: "
+            "it does not progress.",
         )
     ],
 }  # fmt: skip
