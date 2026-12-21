@@ -662,7 +662,7 @@ KNOWN_FAILURES: list[Known] = [
         "norwegian", "input.named", 3, "ec44ea04e4", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "norwegian", "intensity.split", 24, "bf2869f4d8", "F11 top intensity outside the tolerance"
+        "norwegian", "intensity.split", 25, "270ffbf889", "F11 top intensity outside the tolerance"
     ),
     Known(
         "norwegian",
@@ -715,7 +715,7 @@ KNOWN_FAILURES: list[Known] = [
         "994520e86a",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("norwegian", "week.complete", 19, "504b1ef654", "F3 pattern sessions dropped"),
+    Known("norwegian", "week.complete", 16, "d4263e8930", "F3 pattern sessions dropped"),
     Known("norwegian", "week.hours", 4, "01a3900bba", "F3 week hours off the target"),
     Known(
         "norwegian",

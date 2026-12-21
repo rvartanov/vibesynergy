@@ -91,3 +91,55 @@ def test_a_session_eased_to_a_long_template_is_not_read_back_as_a_second_long_on
     easy = [{"date": "2026-11-11", "minutes": 40}, {"date": "2026-11-12", "minutes": 30}]
     plan_checks._assign(easy, ["easy"])  # pyright: ignore[reportPrivateUsage]
     assert [s["role"] for s in easy] == ["easy", "easy"]
+
+
+def test_the_methods_double_day_is_one_hard_day() -> None:
+    """#805: a pair the method's pattern gives a time of day each stays whole."""
+    am = _s("run", "key1", "hard", time="morning", double=True)
+    pm = _s("run", "key2", "hard", time="evening", double=True)
+    out = plan_builder._one_hard_a_day([am, pm], None)  # pyright: ignore[reportPrivateUsage]
+    assert out == [am, pm]
+    # A third hard session of another sport still gives way to it.
+    swim = _s("swim", "key1", "hard")
+    out = plan_builder._one_hard_a_day([am, pm, swim], None)  # pyright: ignore[reportPrivateUsage]
+    assert _moved(out) == [("swim", "key1")]
+
+
+def test_a_second_run_without_a_pair_marker_still_moves() -> None:
+    out = plan_builder._one_hard_a_day(  # pyright: ignore[reportPrivateUsage]
+        [_s("run", "key1", "hard"), _s("run", "key2", "hard", time="evening")], None
+    )
+    assert _moved(out) == [("run", "key2")]
+
+
+def test_slot_times_mark_a_declared_double_day() -> None:
+    class Plan:
+        def __init__(self, core: bool) -> None:
+            self.core = core
+
+        def times(self, sport: str, keys: list[str]) -> dict[tuple[int, str], str]:
+            return {(1, "key1"): "morning", (1, "key2"): "evening"}
+
+        def double_core(self) -> bool:
+            return self.core
+
+    week = {"method_phase": "build", "phase": "build", "kind": "load"}
+    from datetime import date
+
+    monday = date(2026, 11, 9)
+    sessions = [
+        {**_s("run", "key1", "hard"), "date": "2026-11-10"},
+        {**_s("run", "key2", "hard"), "date": "2026-11-10"},
+        {**_s("run", "easy", "easy"), "date": "2026-11-11"},
+    ]
+    slotted = plan_builder._slot_times(sessions, week, Plan(True), monday)  # pyright: ignore[reportPrivateUsage]
+    assert [(s.get("time"), s.get("double")) for s in slotted] == [
+        ("morning", True),
+        ("evening", True),
+        (None, None),
+    ]
+    single = plan_builder._slot_times(sessions, week, Plan(False), monday)  # pyright: ignore[reportPrivateUsage]
+    assert [(s.get("time"), s.get("double")) for s in single][:2] == [
+        ("morning", None),
+        ("evening", None),
+    ]
