@@ -384,6 +384,36 @@ def first_day(
     return max(min(days), today + timedelta(days=1))
 
 
+def window_end(
+    engine: Engine,
+    *,
+    settings: bool,
+    states: list[dict[str, Any]],
+    last: date | None,
+) -> date | None:
+    """The last day of the change window (#807), the pair of ``first_day``: for a B or C race
+    that does not anchor the season, the Sunday of the week of its latest date (old or new)
+    plus the easy days after it that the KB season method gives that priority. None where
+    the whole season rebuilds (settings, an anchoring race) or there is no race change. The
+    builder leaves every later session as stored."""
+    from vibesynergy.query import season_method
+
+    if settings or not states:
+        return None
+    kb = season_method.load(engine)
+    ends: list[date] = []
+    for info in states:
+        day = date.fromisoformat(info["date"])
+        if info["kind"] != RACE or info.get("priority") not in ("B", "C"):
+            return None
+        if info.get("priority") == "A" or last is None or day >= last:
+            return None
+        reach = int(season_method.number(kb, "races", info["priority"], "easy_days_after") or 0)
+        end = day + timedelta(days=reach)
+        ends.append(end + timedelta(days=6 - end.weekday()))
+    return max(ends)
+
+
 def _last_race(engine: Engine, today: date) -> date | None:
     from vibesynergy.query import races
 
@@ -599,6 +629,7 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
             "relocated",
             "preferences",
             "preference",
+            "beyond_window",
         ) and flag.get("text"):
             # Complete weeks (#268): what moved, what could not be placed, the limits; the
             # day and time preferences (#270): where they landed and what was not met.

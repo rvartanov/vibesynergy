@@ -55,6 +55,16 @@ def first_day(today: date, from_day: date | None) -> date:
     return from_day
 
 
+def last_day(first: date, to_day: date | None) -> date | None:
+    """The last day of a local replan (#807): ``to_day``, never before ``first``; None builds
+    on to the end of the season. Sessions after it stay as stored."""
+    if to_day is None:
+        return None
+    if to_day < first:
+        raise ValueError("to_date is before the day the replan starts from")
+    return to_day
+
+
 def cause(reason: str, request: str | None = None) -> dict[str, Any]:
     """The revision's cause: the reason given, as a disruption."""
     text = " ".join((reason or "").split())
@@ -76,17 +86,22 @@ def preview(
     *,
     from_day: date | None = None,
     release_agreed: bool = False,
+    to_day: date | None = None,
 ) -> dict[str, Any]:
     """What a replan from ``from_day`` would do to the season plan: a dry run of the one
-    engine, nothing written. ``error`` says why there is nothing to show (no plan, no race)."""
+    engine, nothing written. ``to_day`` (#807): a local replan; later sessions stay as stored
+    and what the build would change there is named. ``error`` says why there is nothing to
+    show (no plan, no race)."""
     from vibesynergy.query import horizon, plan_builder, plan_changes, plan_model
 
     first = first_day(today, from_day)
+    until = last_day(first, to_day)
     horizon_end = horizon.window(data_dir, today)[1]
     out: dict[str, Any] = {
         "plan": plan_model.current_plan_id(engine) is not None,
         "error": None,
         "from_day": first.isoformat(),
+        "to_day": until.isoformat() if until else None,
         "horizon_end": horizon_end.isoformat(),
         "release_agreed": release_agreed,
         "released": [],
@@ -112,6 +127,7 @@ def preview(
             horizon_end=horizon_end,
             dry_run=True,
             release_agreed=release_agreed,
+            until=until,
         )
     except ValueError as exc:  # no race chosen: nothing to build
         out["error"] = str(exc)
@@ -144,12 +160,15 @@ def apply(
     from_day: date | None = None,
     request: str | None = None,
     release_agreed: bool = False,
+    to_day: date | None = None,
 ) -> dict[str, Any]:
-    """Run the engine from ``from_day`` for real: one plan revision with the reason as its
-    cause, its notice and its undo. Raises ``ValueError`` (no plan, no race, a past day)."""
+    """Run the engine from ``from_day`` (to ``to_day`` when given, #807) for real: one plan
+    revision with the reason as its cause, its notice and its undo. Raises ``ValueError`` (no
+    plan, no race, a past day)."""
     from vibesynergy.query import horizon, plan_builder, plan_changes
 
     first = first_day(today, from_day)
+    until = last_day(first, to_day)
     done = plan_builder.apply(
         engine,
         data_dir,
@@ -160,12 +179,14 @@ def apply(
         from_day=first,
         horizon_end=horizon.window(data_dir, today)[1],
         release_agreed=release_agreed,
+        until=until,
     )
     out: dict[str, Any] = {
         "written": True,
         "revision": done.get("revision"),
         "version": done.get("version"),
         "from_day": first.isoformat(),
+        "to_day": until.isoformat() if until else None,
         "counts": done.get("counts"),
         "warnings": plan_changes._warnings(done.get("flags") or []),  # pyright: ignore[reportPrivateUsage]
         "kept": (done.get("kept") or [])[:LIST_KEPT],

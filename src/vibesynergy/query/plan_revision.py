@@ -703,6 +703,7 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             "block",
             "block_plan",
             "hours_cap",
+            "beyond_window",
         ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race

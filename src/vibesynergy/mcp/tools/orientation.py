@@ -1091,7 +1091,7 @@ def register(kit: ToolKit) -> None:
 
     @tool(READ, "read")
     def vibesynergy_plan_replan_preview(
-        from_date: str | None = None, release_agreed: bool = False
+        from_date: str | None = None, release_agreed: bool = False, to_date: str | None = None
     ) -> dict[str, Any]:
         """What the plan builder's replan would do, before anyone runs it (#643): the same
         deterministic step the built-in AI coach's replan task starts with, as a dry run
@@ -1105,7 +1105,10 @@ def register(kit: ToolKit) -> None:
         false): also rebuild the weeks that are agreed only because a plan revision was applied
         (a settings change does not reach them, the revision's hours_cap flag says so); the
         athlete's own single-session edits stay. released lists the agreed weeks that would
-        change. Run it for real with vibesynergy_plan_replan_apply."""
+        change. to_date (#807): a local replan, for a small change such as a B or C race: the
+        sessions after that day stay exactly as stored, and what the build would have changed
+        there is named in the warnings, not applied. Run it for real with
+        vibesynergy_plan_replan_apply."""
         from vibesynergy.query import plan_replan
 
         try:
@@ -1116,6 +1119,7 @@ def register(kit: ToolKit) -> None:
                     today(),
                     from_day=_date(from_date) if from_date else None,
                     release_agreed=release_agreed,
+                    to_day=_date(to_date) if to_date else None,
                 )
             )
         except ValueError as exc:
@@ -1128,6 +1132,7 @@ def register(kit: ToolKit) -> None:
         approval_id: str | None = None,
         due_key: str | None = None,
         release_agreed: bool = False,
+        to_date: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         athlete_confirmed: bool = False,
@@ -1154,8 +1159,9 @@ def register(kit: ToolKit) -> None:
         idempotency_key of a coach.due of task replan (vibesynergy_events) that you are
         answering: the run is logged (owner mcp agent), the pending changes are taken and the
         built-in AI coach does not replan that batch again; sent again with the same due_key
-        nothing is built twice (replay true, the earlier revision). While another revision
-        runs the call waits for it (queued_behind_revision). A reason is required."""
+        nothing is built twice (replay true, the earlier revision). to_date (#807): a local
+        replan, the sessions after that day stay as stored (preview it first). While another
+        revision runs the call waits for it (queued_behind_revision). A reason is required."""
         if not (reason or "").strip():
             raise ToolError("a reason is required")
         from vibesynergy.query import plan_changes
@@ -1169,6 +1175,8 @@ def register(kit: ToolKit) -> None:
             arguments["from_date"] = _date(from_date).isoformat()
         if release_agreed:
             arguments["release_agreed"] = True
+        if to_date:
+            arguments["to_date"] = _date(to_date).isoformat()
         if request:
             arguments["request"] = request
         if (due_key or "").strip():
