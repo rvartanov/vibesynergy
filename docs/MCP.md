@@ -1868,8 +1868,12 @@ athlete: no finding blocks, refuses or changes anything.
 - Params: `revision_id` (only the weeks that revision touched), `from_week` and `to_week`
   (a range of plan weeks); neither: the whole plan.
 - Returns: `plan_id`, `weeks` (the range checked), `findings`, `counts` (per severity),
-  `checked` (the invariants that ran), `not_checked` and a `note`; with `revision_id` also
-  `revision` (`id`, `status`).
+  `checked` (the invariants that ran), `not_checked`, `coverage` and a `note`; with
+  `revision_id` also `revision` (`id`, `status`).
+- `coverage`: how much of the rule set ran: `rules` (all), `checked`, `partly`,
+  `not_checked`, `not_applicable` (rules about the knowledge base or the builder's own run),
+  `findings` and a `statement` (`en`, `nl`). No finding is no approval for the rules not
+  checked: quote the numbers.
 - Per finding: `id` (the invariant), `where` (`week`, `monday`, and for a session `date`,
   `session_id`, `name`; `also_on`: other days with the same session text), `found` (what was
   found in plain words, `en` and `nl`), `seen` (the raw line), `check` (the invariant in one
@@ -1880,7 +1884,11 @@ athlete: no finding blocks, refuses or changes anything.
   lacks. A check is skipped rather than guessed: a stored session keeps no role when it was
   written by hand, a week without a stored kind is not checked as a load or recovery week,
   and checks about the builder's own run (`season.builds`, `season.deterministic`,
-  `input.named`, `revise.*`, `kb.*`, `block.sized`) never run on a stored plan. Every item
+  `input.named`, `revise.*`, `kb.*`) never run on a stored plan; `block.sized`,
+  `limit.reaches_sessions` and `sport.recent_floor` need what a stored plan does not keep.
+  The hours fields, the strength dose, stop and placement, the CSS set and the race-pace
+  long run do run on a stored plan, but not over a week (or the build and peak weeks) that
+  holds a done or skipped session, because the stored plan keeps only the planned ones. Every item
   has `ids` (the invariants, or for an error the check that raised) and `why` (`en`, `nl`),
   and where it applies `missing` (what the plan lacks), `partly` (it ran on the rest of the
   plan), `sessions`, `weeks` or `races` (a race without a set priority: the race checks used

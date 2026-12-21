@@ -317,6 +317,7 @@ def test_every_finding_text_has_a_dutch_one_with_the_same_placeholders() -> None
     texts += list(plan_checks.NOT_FOR_STORED.values()) + list(plan_checks.NEED_TEXT.values())
     texts += list(plan_checks.SESSION_TEXT.values())
     texts += [plan_checks.ADDS_UP_NOTE, plan_checks.NO_HOURS_TEXT, plan_checks.NO_KIND_TEXT]
+    texts += [plan_checks.CLOSED_TEXT, plan_checks.SPAN_TEXT, plan_checks.STATEMENT]
     placeholder = re.compile(r"\{(\w+)\}")
     for text in texts:
         assert text in nl, text
@@ -747,3 +748,96 @@ def test_the_race_distance_follows_the_kilometres_before_title_words() -> None:
     assert plan_builder.race_distance("triathlon", None, "Half Test") == "middle"
     assert plan_builder.race_distance("triathlon", None, "Test Ironman") == "full"
     assert plan_builder.race_distance("triathlon", 51.5, "Test Olympic") == "olympic"
+
+
+# --- what runs on a stored plan, and what the answer says about the rest (#808) -------------
+
+STRENGTH = _pick("coggan", strength="method", races="none")  # strength in every load week
+
+
+def test_the_rules_a_stored_plan_can_judge_run_on_it(kb) -> None:
+    """The hours fields, the strength rules, the CSS set and the race-pace long run are no
+    longer left out: they are checked, and nothing says they were skipped."""
+    case = CASES["triathlon"]
+    with applied(kb, case) as (rt, _season):
+        found = plan_checks.plan_findings(_read(rt, case))
+    ran = {
+        "week.hours_fields",
+        "strength.dose",
+        "strength.stop",
+        "strength.after_key",
+        "swim.css_set",
+        "long.race_practice",
+    }
+    assert ran <= set(found["checked"])
+    named = {i for item in found["not_checked"] if not item.get("partly") for i in item["ids"]}
+    assert not ran & named
+
+
+def test_a_stored_plan_finds_what_its_draft_finds_for_the_strength_dose(kb) -> None:
+    """A strength session removed from a future load week is found as it would be in a draft."""
+    case = STRENGTH
+    with applied(kb, case) as (rt, _season):
+        before = plan_checks.plan_findings(_read(rt, case))
+        week = next(
+            w
+            for w in _read(rt, case).season["weeks"]
+            if w["kind"] == "load" and any(s["sport"] == "strength" for s in w["sessions"])
+        )
+        victim = next(s for s in week["sessions"] if s["sport"] == "strength")
+        from sqlalchemy import delete
+
+        from vibesynergy.store.schema import plan_session
+
+        with rt.engine.begin() as conn:
+            conn.execute(delete(plan_session).where(plan_session.c.id == victim["id"]))
+        after = plan_checks.plan_findings(_read(rt, case))
+    dose = lambda f: {x["where"].get("monday") for x in f["findings"] if x["id"] == "strength.dose"}  # noqa: E731
+    assert week["start"] in dose(after) - dose(before)
+
+
+def test_a_week_with_a_done_session_is_not_judged_on_its_count(kb) -> None:
+    """The stored plan keeps the planned sessions only: a week that holds a done one would
+    look short, so it is named under not_checked, not reported as a finding."""
+    case = STRENGTH
+    with applied(kb, case) as (rt, _season):
+        stored = _read(rt, case)
+        week = next(
+            w
+            for w in stored.season["weeks"]
+            if w["kind"] == "load" and any(s["sport"] == "strength" for s in w["sessions"])
+        )
+        victim = next(s for s in week["sessions"] if s["sport"] == "strength")
+        from sqlalchemy import update
+
+        from vibesynergy.store.schema import plan_session
+
+        with rt.engine.begin() as conn:
+            conn.execute(
+                update(plan_session).where(plan_session.c.id == victim["id"]).values(status="done")
+            )
+        found = plan_checks.plan_findings(_read(rt, case))
+    assert week["start"] not in {
+        f["where"].get("monday") for f in found["findings"] if f["id"] == "strength.dose"
+    }
+    item = next(i for i in found["not_checked"] if "strength.dose" in i["ids"])
+    assert item["partly"] and week["n"] in item["weeks"]
+    assert item["why"]["nl"] != item["why"]["en"]
+
+
+def test_the_answer_counts_the_rules_that_were_not_checked(kb) -> None:
+    """Zero findings is never shown as approval: the answer says how many rules ran, ran in
+    part, were not checked or do not apply, in both languages."""
+    case = CASES["polarised"]
+    with applied(kb, case) as (rt, _season):
+        found = plan_checks.plan_findings(
+            plan_checks.stored(rt.engine, rt.settings.data_dir, chosen={})
+        )
+    cover = found["coverage"]
+    assert cover["rules"] == len(plan_invariants.INVARIANTS)
+    assert cover["not_checked"] > 0 and cover["not_applicable"] > 0
+    assert cover["checked"] + cover["not_checked"] + cover["not_applicable"] == cover["rules"]
+    for lang in ("en", "nl"):
+        assert str(cover["not_checked"]) in cover["statement"][lang]
+        assert "{" not in cover["statement"][lang]
+    assert cover["statement"]["nl"] != cover["statement"]["en"]
