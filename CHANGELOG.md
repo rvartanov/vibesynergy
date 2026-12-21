@@ -214,6 +214,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: the default options are decided in one place (#804). An option you did not choose (rhythm, taper weeks, strength, tests, mobility, core) takes the training method's own default, in the portal form, in chat and over MCP alike, so the same request gives the same plan (before, a request that left them out got the builder's own 3:1, two taper weeks and strength and tests on, other than the form for 9 of the 15 methods). Choices you made or stored stay.
 - The Norwegian method's double threshold day now reaches the plan: its morning and afternoon threshold sessions on one day stay as they are, with their time of day, instead of the second one being eased to an easy run. The pair counts as one hard day (#805).
 - A rebuild of your plan keeps a planned multisport (a swim, ride and run on one day) whole: when you changed one part, the other parts stay too instead of one being replaced, and no loose session of the same sport is added. The plan check names a multisport with a missing or doubled part (#806).
+- The plan builder no longer builds a plan from a method that cannot fill the goal (#801). A method for one sport (CSS swimming, Daniels, Lydiard, Hansons, Pfitzinger) is not offered for a whole triathlon, a sport method chosen for a sport it has no sessions for is refused, and so is a method id the knowledge base does not have; the form, preview, chat and MCP give the same answer as the draft.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -3462,8 +3462,8 @@ def check_kb(ctx: Context, engine: Any) -> list[Failure]:
     for ident, defn in sorted(ctx.defs.items()):
         if "season" not in defn.kinds or not defn.complete:
             continue
-        for sport in sorted({s for s, _ in declared(defn)}):
-            distance = next(d for s, d in declared(defn) if s == sport)
+        for sport in sorted({s for s, _ in declared(defn, ctx.defs)}):
+            distance = next(d for s, d in declared(defn, ctx.defs) if s == sport)
             settings = {"method": ident, "sport": sport, "distance": distance}
             plan, _ = plan_methods.season_plan(engine, settings, ctx.workout)
             if plan is None:

@@ -1375,7 +1375,9 @@ Details: [SOURCES.md](SOURCES.md).
   builder choice from `plan-builder-help`; seeds in `docs/plan-methods`.
 - **Mixed-sport seasons** (#254): the A race's sport and the chosen method set the season's
   backbone; each sport has its sport method (the main method's default, the KB's suggestion
-  or the athlete's choice). A B or C race in another sport gets a race block of that sport
+  or the athlete's choice). A method plans a goal only when a method fills every sport of it
+  (`[roles.<sport>]`): a swim method is no triathlon method, and the form, preview, MCP and
+  draft refuse a method or sport method that leaves a sport empty (#801). A B or C race in another sport gets a race block of that sport
   (`race_blocks`): a maintenance dose all season, sharpening weeks before a B race (the long
   session building up, a specific session a week), then the B/C taper and easy days. The
   dose per distance, the block's length, how much of a week's hours it may borrow and the

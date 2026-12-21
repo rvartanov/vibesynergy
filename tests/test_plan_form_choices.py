@@ -146,10 +146,11 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_with_the_reason(rt):
     built = PLAN.form(rt, DAY)
     found = functions.fit(PLAN, built, {"goal": races["triathlon"]}, DAY)
     greyed = found["states"]["method"]
-    assert greyed["hansons"]["text"] == "Not made for a triathlon."
-    assert greyed["pfitzinger"]["text"] == "Not made for a triathlon."
-    # Generous: every method that names the triathlon stays open, and so does the AI coach.
-    for ident in ("friel", "8020", "polarised", "pyramidal", "coggan", "css", "daniels"):
+    # A method for one sport plans no whole triathlon (#801), whether or not it names it.
+    for ident in ("hansons", "pfitzinger", "css", "daniels", "lydiard"):
+        assert greyed[ident]["text"] == "Not made for a triathlon.", ident
+    # Generous: every method that plans the triathlon whole stays open, and so does the AI coach.
+    for ident in ("friel", "8020", "polarised", "pyramidal", "coggan"):
         assert ident not in greyed, ident
     assert functions.COACH_CHOOSES not in greyed
     # A run race: the triathlon-only methods would be greyed for running instead.

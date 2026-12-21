@@ -32,6 +32,12 @@ card as a language section (`docs/kb/en/method-<id>.md`, see `docs/kb/README.md`
 - `kind = ["season", "sport"]`: both (Friel, polarised, 80/20, ...).
 - A season method names its default sport methods in `sport_methods`; the athlete can
   change them per sport. `"self"` = the method's own `[roles]`.
+- Which goals a method plans as a whole season and which sport it fills both follow from the
+  article: a method fills a sport when it has `[roles.<sport>]` for it (itself, or through the
+  method `sport_methods` names for that sport). A goal in several sports (a triathlon) needs
+  every one of its sports filled; a method that leaves one empty is not offered for that goal,
+  and the builder, preview, form and MCP refuse it. A sport method chosen for a sport it has no
+  roles for, and a method id the knowledge base does not have, are refused the same way.
 - A sport method used under another season method: the season method's phases map to the
   sport method's phases through each phase's `maps_to` (always one of the standard phases
   `base`, `build`, `peak`, `recovery`, `taper`, `race`), so a role lookup always works.
