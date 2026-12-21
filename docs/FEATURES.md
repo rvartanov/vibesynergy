@@ -771,6 +771,12 @@ Details: [SOURCES.md](SOURCES.md).
   counted like a session (#110), so a put-back loop stops. A revision that touches today or
   tomorrow (a session, or the phase, hours or targets of their week) is a change for the
   daily advice (`revision`), which waits while a replan is queued or running.
+- **A custom distance steers the plan** (#802): the kilometres of a custom distance map to the
+  build-up of the nearest standard distance of the sport (the bands are data in the knowledge-base
+  article `race-formats`, `[plan_bands]`; a triathlon is read by its bike leg), and the long
+  sessions of each leg scale with the entered kilometres, never above the method's limits. A
+  distance beyond the largest band is refused with a plain sentence. The first line of the
+  plan's summary names the goal properties the build follows (sport, distance, type, method).
 - **Preview before your own plan change** (#245): saving a change of the plan builder
   settings, or adding, changing (date, priority, distance, sport, kind) or deleting a race or
   event, first shows what it would do to the season plan: a dry run of the same engine with

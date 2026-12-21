@@ -334,10 +334,41 @@ class Context:
             self.plans[key] = plan
         return self.plans[key]
 
+    def resolved(self, case: Any) -> Any:
+        """The case as the builder reads it: a custom distance as its band (#802), with the
+        scale of each sport's long sessions. Another case is returned as it is."""
+        from vibesynergy.query import plan_custom_distance, race_formats
+
+        if case.distance != "custom":
+            return case
+        try:
+            band = plan_custom_distance.resolve(
+                race_formats.load(self.engine), case.sport, case.settings().get("custom")
+            )
+        except ValueError:
+            return case
+        return _Resolved(case, band)
+
     def season_kb(self, plan: Any) -> dict[str, Any]:
         from vibesynergy.query import plan_builder
 
         return plan_builder.method_kb(self.kb, plan) if plan is not None else self.kb
+
+
+class _Resolved:
+    """A case whose custom distance is read as its band; everything else (its id too) is the
+    case's own."""
+
+    def __init__(self, case: Any, band: Any) -> None:
+        self._case = case
+        self.distance = band.distance
+        self.long_scale = band.scale
+
+    def settings(self) -> dict[str, Any]:
+        return {**self._case.settings(), "distance": self.distance}
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._case, name)
 
 
 def crash(case: Any, error: str) -> Failure:
@@ -423,6 +454,7 @@ def _races(season: dict[str, Any], case: Any) -> list[tuple[date, str]]:
 def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[Failure]:
     """Every season, week and workout invariant for one built case."""
     out: list[Failure] = []
+    case = ctx.resolved(case)
     if again is not None and _plain(season) != _plain(again):
         out.append(_fail("season.deterministic", case, "", "two builds differ"))
     plan = ctx.plan(case)
@@ -946,6 +978,12 @@ def _limits(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _scale(case: Any, sport: str) -> float:
+    """How much longer or shorter the long sessions of a sport are than its band's (a custom
+    distance, #802)."""
+    return getattr(case, "long_scale", {}).get(sport, 1.0)
+
+
 def _top(node: dict[str, Any], keys: list[str]) -> float | None:
     """The most a session may have in a load week: the largest ``max`` over the load keys."""
     value = node.get("max")
@@ -1124,7 +1162,7 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
             top = _top(node, [*keys, "base", "build", "peak"])
             if top is None:
                 continue
-            want = top * float(rule["to"])
+            want = min(top, top * float(rule["to"]) * _scale(case, sport))
             got = max(
                 (s["minutes"] for w in loads for s in w["sessions"]
                  if _family(s) == sport and s.get("role") == role),
@@ -1170,7 +1208,7 @@ def _long_reaches_max(ctx, case, season, plan, kb) -> list[Failure]:
         top = _top(node, [*keys, "base", "build", "peak"])
         if top is None:
             continue
-        want = top * float(reach)
+        want = min(top, top * float(reach) * _scale(case, sport))
         got = max(
             (_long_minutes(w, sport) or 0 for w in loads),
             default=0,
@@ -1455,7 +1493,7 @@ def _long_grows(ctx, case, season, plan, kb) -> list[Failure]:
                 )
             before = (w["segment"], max(minutes, before[1] if before else 0))
             want = plan_builder.grow_target(
-                table, sport, "long", _keys(w, plan), case.distance, frame, i
+                table, sport, "long", _keys(w, plan), case.distance, frame, i, _scale(case, sport)
             )
             if want is not None and minutes < want - ROUND_MIN:
                 named = _named(season, "grow", "limits", week=w["start"]) or any(

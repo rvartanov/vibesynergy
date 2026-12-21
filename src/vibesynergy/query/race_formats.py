@@ -60,7 +60,49 @@ def parse(body_md: str) -> dict[str, Any]:
                 standards[str(name)] = [float(m or 0) for m in found]
         formats[fmt] = {"legs": legs, "standards": standards}
     add = [leg for leg in (raw.get("legs") or {}).get("add") or [] if leg in item_sports.LEG_SPORTS]
-    return {"sports": sports, "formats": formats, "leg_sports": add}
+    return {
+        "sports": sports,
+        "formats": formats,
+        "leg_sports": add,
+        "plan_bands": _bands(raw.get("plan_bands")),
+    }
+
+
+def _bands(raw: Any) -> dict[str, Any]:
+    """``[plan_bands.<sport>]`` in a checked shape (#802): per builder sport ``by`` (the leg
+    that decides), ``bands`` (``distance``, ``upto_km``, ``ref_km`` per leg; ascending) and
+    the ``scale`` limits. A band or table in another shape is left out."""
+    out: dict[str, Any] = {}
+    for sport, table in (raw or {}).items() if isinstance(raw, dict) else ():
+        if not isinstance(table, dict) or table.get("by") not in LEGS:
+            continue
+        rows: list[dict[str, Any]] = []
+        for band in table.get("bands") or []:
+            refs = band.get("ref_km") if isinstance(band, dict) else None
+            if not isinstance(refs, dict) or not isinstance(band.get("distance"), str):
+                continue
+            ref = {k: _km(v) for k, v in refs.items() if k in LEGS}
+            upto = _km(band.get("upto_km"))
+            if upto is None or table["by"] not in ref or any(v is None for v in ref.values()):
+                continue
+            rows.append({"distance": band["distance"], "upto_km": upto, "ref_km": ref})
+        if rows and [r["upto_km"] for r in rows] == sorted(r["upto_km"] for r in rows):
+            low, high = _km(table.get("scale_min")), _km(table.get("scale_max"))
+            out[str(sport)] = {
+                "by": table["by"],
+                "bands": rows,
+                "scale": (low or 0.5, high or 1.5),
+            }
+    return out
+
+
+LEGS = ("swim", "ride", "run")
+
+
+def _km(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return float(value)
 
 
 def _seed_body() -> str | None:
@@ -88,7 +130,7 @@ def load(engine: Engine | None) -> dict[str, Any]:
         return {**parse(row["body_md"]), "_version": row["version"]}
     body = _seed_body()
     if body is None:
-        return {"sports": {}, "formats": {}, "leg_sports": [], "_version": None}
+        return {"sports": {}, "formats": {}, "leg_sports": [], "plan_bands": {}, "_version": None}
     return {**parse(body), "_version": "seed"}
 
 
