@@ -1,0 +1,148 @@
+"""#824: three gaps of a replan, built on synthetic plans.
+
+1. The rhythm continues from the weeks that stay before ``from_day`` (a kept recovery week
+   counts), not from next Monday.
+2. A fixed moment keeps its set length in the rebuilt weeks.
+3. A planned multisport is kept or rebuilt whole when some parts carry a hand edit."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import sqlalchemy as sa
+from test_recent_start import TODAY, _kb, _plan, _settings, _trained
+
+from vibesynergy.query import plan_builder, plan_model
+from vibesynergy.store.schema import plan_session
+
+NEXT_MONDAY = TODAY + timedelta(days=7)
+
+
+def _kinds(season: dict, n: int) -> list[str]:
+    return [w["kind"] for w in season["weeks"][:n]]
+
+
+def _week(rt, n: int, kind: str) -> None:
+    plan_model.set_week(
+        rt.engine,
+        week=n,
+        phase="base",
+        kind=kind,
+        hours={"run": 4.0, "ride": 4.0},
+        reason="season layer",
+        author="athlete",
+    )
+
+
+def _stored(rt, kept: list[str]) -> None:
+    """Stored: a recovery week, this week (load 1), then the ``kept`` kinds from next Monday."""
+    _plan(rt, [("base", "recovery"), ("base", "load")])
+    for n, kind in enumerate(kept, start=3):
+        _week(rt, n, kind)
+
+
+def test_the_rhythm_continues_from_a_kept_recovery_week(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "recovery"])  # next Monday load, the week after it recovery
+    from_day = NEXT_MONDAY + timedelta(days=14)
+    season = plan_builder._season(  # pyright: ignore[reportPrivateUsage]
+        runtime.engine, runtime.settings.data_dir, TODAY, from_day
+    )
+    assert season["weeks"][0]["start"] == from_day.isoformat()
+    # After the kept recovery week a new block starts: three load weeks, then a recovery week.
+    assert _kinds(season, 4) == ["load", "load", "load", "recovery"]
+
+
+def test_without_from_day_the_season_starts_next_monday(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "recovery"])
+    season = plan_builder._season(  # pyright: ignore[reportPrivateUsage]
+        runtime.engine, runtime.settings.data_dir, TODAY
+    )
+    assert season["weeks"][0]["start"] == NEXT_MONDAY.isoformat()
+    assert _kinds(season, 3) == ["load", "load", "recovery"]  # load week 1 was this week
+
+
+def test_a_from_day_before_next_monday_leaves_the_start_alone(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "recovery"])
+    season = plan_builder._season(  # pyright: ignore[reportPrivateUsage]
+        runtime.engine, runtime.settings.data_dir, TODAY, TODAY + timedelta(days=2)
+    )
+    assert season["weeks"][0]["start"] == NEXT_MONDAY.isoformat()
+
+
+# --- 2: a rebuilt fixed moment keeps its set length ------------------------------------------
+
+
+def test_a_rebuilt_fixed_moment_is_written_at_its_set_length() -> None:
+    moment = {
+        "kind": "coaching",
+        "name": "Run group",
+        "minutes": 60,
+        "time": "evening",
+        "load": "easy",
+        "counts_toward_hours": True,
+        "day": 3,
+        "frequency": "weekly",
+    }
+    session = plan_builder._moment_session(  # pyright: ignore[reportPrivateUsage]
+        moment, "2026-11-12", None
+    )
+    assert session["minutes"] == 60 and session["fixed"] is True
+
+
+# --- 3: a planned multisport is kept whole ---------------------------------------------------
+
+
+def test_a_group_with_hand_edits_on_parts_one_and_three_is_kept_whole(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "load", "load", "recovery"])
+    plan_id = plan_model.current_plan_id(runtime.engine)
+    day = NEXT_MONDAY + timedelta(days=7 * 2 + 5)
+    parts = [
+        ("ms1-swim", "Swim", None),
+        ("ms2-ride", "Ride", {"id": "ride_endurance", "params": {"minutes": 90}}),
+        ("ms3-run", "Run", None),
+    ]
+    for slot, sport, template in parts:
+        plan_model.set_session(
+            runtime.engine,
+            session_id=None,
+            day=day,
+            slot=slot,
+            sport=sport,
+            description="Main set\n- 20m free",
+            name=f"Custom {sport}",
+            author="athlete",
+            reason="test",
+            template=template,
+        )
+    from vibesynergy.query import plan_replan
+
+    for release in (False, True):
+        plan_replan.apply(
+            runtime.engine,
+            runtime.settings.data_dir,
+            TODAY,
+            reason="test",
+            author="athlete",
+            from_day=NEXT_MONDAY + timedelta(days=7),
+            release_agreed=release,
+        )
+        with runtime.engine.connect() as conn:
+            rows = conn.execute(
+                sa.select(plan_session.c.slot, plan_session.c.status).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.date == day
+                )
+            ).all()
+        planned = sorted(slot for slot, status in rows if status == "planned")
+        assert planned == ["ms1-swim", "ms2-ride", "ms3-run"]

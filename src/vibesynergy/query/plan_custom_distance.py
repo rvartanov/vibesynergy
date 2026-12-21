@@ -72,5 +72,24 @@ def resolve(formats: dict[str, Any], sport: str, custom: Any) -> Band:
     return Band(band["distance"], km, band["ref_km"], scale)
 
 
+def read(
+    formats: dict[str, Any], settings: dict[str, Any], *, strict: bool = True
+) -> tuple[dict[str, Any], Band | None]:
+    """The one place that reads builder settings through the band of a custom distance (#830):
+    the builder, replan and the plan checks all call it. Returns the settings with
+    ``distance`` set to the band's standard distance, and the band; settings of a standard
+    distance come back as they are, with no band. ``strict=False`` (a check of a stored plan)
+    keeps the settings as they are when the band cannot be read; strict raises as ``resolve``."""
+    if settings.get("distance") != "custom":
+        return settings, None
+    try:
+        band = resolve(formats, str(settings.get("sport")), settings.get("custom"))
+    except ValueError:
+        if strict:
+            raise
+        return settings, None
+    return {**settings, "distance": band.distance}, band
+
+
 def _fmt(value: float) -> str:
     return f"{value:g}"

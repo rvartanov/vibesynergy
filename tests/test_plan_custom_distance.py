@@ -13,6 +13,7 @@ from test_plan_audit import SYNTHETIC
 from vibesynergy.query import (
     plan_audit,
     plan_builder,
+    plan_checks,
     plan_custom_distance,
     plan_methods,
     race_formats,
@@ -142,3 +143,45 @@ def test_a_custom_distance_without_its_deciding_leg_is_refused(audit) -> None:
     formats = race_formats.load(audit.engine)
     with pytest.raises(plan_builder.InputError, match="bike_km"):
         plan_custom_distance.resolve(formats, "triathlon", {"run_km": 10})
+
+
+# --- #830: replan and the plan checks read the same band ----------------------------------
+
+
+def test_read_maps_a_custom_distance_to_its_band(audit) -> None:
+    formats = race_formats.load(audit.engine)
+    settings = {"sport": "run", "distance": "custom", "custom": {"run_km": 12}, "hours_max": 6}
+    read, band = plan_custom_distance.read(formats, settings)
+    assert (read["distance"], band.distance) == ("10k", "10k")
+    assert read["custom"] == settings["custom"] and settings["distance"] == "custom"
+    assert band.scale == {"run": pytest.approx(1.2)}
+
+
+def test_read_leaves_a_standard_distance_alone(audit) -> None:
+    formats = race_formats.load(audit.engine)
+    settings = {"sport": "run", "distance": "half"}
+    assert plan_custom_distance.read(formats, settings) == (settings, None)
+
+
+def test_read_refuses_strictly_and_keeps_the_settings_when_lenient(audit) -> None:
+    formats = race_formats.load(audit.engine)
+    settings = {"sport": "run", "distance": "custom", "custom": {"run_km": 500}}
+    with pytest.raises(plan_builder.InputError):
+        plan_custom_distance.read(formats, settings)
+    assert plan_custom_distance.read(formats, settings, strict=False) == (settings, None)
+
+
+def test_the_plan_checks_read_the_band_of_a_stored_plan(audit) -> None:
+    from test_plan_checks import CASES, applied
+
+    case = CASES["polarised"]
+    custom = {**case.settings(), "distance": "custom", "custom": {"run_km": 12}}
+    assert case.sport == "run"
+    with applied(audit, case) as (rt, _season):
+        found = plan_checks.stored(rt.engine, rt.settings.data_dir, chosen=custom)
+        assert found.case.distance == "10k"
+        assert found.case.long_scale == {"run": pytest.approx(1.2)}
+        # A goal beyond the bands is left as it is: the checks inform, they do not refuse.
+        beyond = {**custom, "custom": {"run_km": 500}}
+        left = plan_checks.stored(rt.engine, rt.settings.data_dir, chosen=beyond)
+        assert left.case.distance == "custom" and left.case.long_scale == {}

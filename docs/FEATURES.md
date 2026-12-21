@@ -776,7 +776,9 @@ Details: [SOURCES.md](SOURCES.md).
   article `race-formats`, `[plan_bands]`; a triathlon is read by its bike leg), and the long
   sessions of each leg scale with the entered kilometres, never above the method's limits. A
   distance beyond the largest band is refused with a plain sentence. The first line of the
-  plan's summary names the goal properties the build follows (sport, distance, type, method).
+  plan's summary names the goal properties the build follows (sport, distance, type, method). The
+  replan and the plan checks read the same band, through one helper, so a stored plan is checked
+  against the limits of that band.
 - **Preview before your own plan change** (#245): saving a change of the plan builder
   settings, or adding, changing (date, priority, distance, sport, kind) or deleting a race or
   event, first shows what it would do to the season plan: a dry run of the same engine with
@@ -1441,7 +1443,8 @@ Details: [SOURCES.md](SOURCES.md).
   week no more than the ramp above the one before; the rhythm goes on (after a recovery week
   load week 1, in load week 2 of a 3:1 load week 3, also over the change from base to
   build); the base and build weeks already done
-  count, so a revision does not restart base; after a recent A race (also one in the days before the first new week) its recovery weeks come
+  count, so a revision does not restart base; a replan from a later date goes on from the weeks
+  before it that stay as stored; after a recent A race (also one in the days before the first new week) its recovery weeks come
   first, and a long B or C race in that week makes it a recovery week; an open injury holds the first block, low form holds the first week, a sport tested
   recently gets no new test yet, and a missed week (too little of its planned hours) counts
   as the method says. Agreements and hand edits stay protected. Every value (weeks to look
