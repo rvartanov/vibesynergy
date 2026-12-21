@@ -725,7 +725,8 @@ Details: [SOURCES.md](SOURCES.md).
   the workout method's `[garmin_swim]` table, without it the step has only its text), never a
   speed in km/h, distances in metres in a 25 m pool and rests as a rest at the wall;
   a triathlon, duathlon or brick is one session per sport linked by slot (`ms1-swim`,
-  `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A
+  `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A rebuild or replan keeps
+  such a group whole: when one part is yours (or past, or agreed), all its parts stay. A
   Garmin calendar workout or event that is not VibeSynergy's own (Garmin Coach's "Basis",
   "Drempel", one added by hand in Garmin) is not shown: not on the start page, the day view,
   the planning page, in the AI apps or to the AI coach, and it never counts as planned
@@ -1178,7 +1179,8 @@ Details: [SOURCES.md](SOURCES.md).
   skipped and listed as not checked, never guessed.
   The checks include one hard session a day (`day.one_hard`; a method whose core is a double
   day, such as the Norwegian threshold pair with a morning and an evening session, counts that
-  pair once), pacing that does not overlap
+  pair once), a planned multisport with its parts in order and none missing
+  (`multisport.whole`), pacing that does not overlap
   between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
   own seasons, a race-pace long session before a race the method has one for
   (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from
