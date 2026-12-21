@@ -1829,7 +1829,9 @@ unless `release_agreed` is set.
   agreed weeks that would change), `counts`, `sessions` (added, moved, changed, removed),
   `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),
   `warnings` (a chosen setting that did not fit, a missing KB rule, a race block that does
-  not fit), `start_point`, `blocks` and `error` (no plan, no race).
+  not fit), `start_point`, `blocks` and `error` (no plan, no race), and `token`: a digest of
+  the params, the plan's base version (newest revision, builder settings, races) and this
+  result. Send it as `preview_token` to `vibesynergy_plan_replan_apply`.
 
 #### `vibesynergy_plan_replan_apply` *(scope `plan.write`)*
 Run the same replan for real, as one plan revision (cause: the given reason, a notice and one
@@ -1851,8 +1853,11 @@ one revision with undo and his request in the notice. Without them the same call
 `approval_id`, or is stored as a proposal (`written: false`) that the athlete accepts under
 Waiting for you, which reads "the weeks you agreed to included". The athlete's own agent
 writes at once. A chat agreement (`athlete_confirmed`) never applies it (`held_because: tool`).
-- Params: `reason` (required), `from_date`, `to_date` (as in the preview), `release_agreed`,
-  `requested_by_athlete`,
+- Params: `reason` (required), `preview_token` (the `token` of the preview with the same
+  `from_date`, `to_date` and `release_agreed`: when the plan, the settings or the races
+  changed since, nothing is written and the answer is `written: false`, `changed: true` and
+  the new `preview` with its token; without it the replan runs as before), `from_date`,
+  `to_date` (as in the preview), `release_agreed`, `requested_by_athlete`,
   `request_ref`, `approval_id`, `due_key` (the `idempotency_key` of
   the `coach.due` of task `replan` being answered: the run is logged as "mcp agent" at no
   cost, its pending changes are taken and the built-in coach does not replan that batch

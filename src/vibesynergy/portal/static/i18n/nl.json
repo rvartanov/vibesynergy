@@ -5689,6 +5689,7 @@
  "Add a training day to the week of {date}, so my hours target of {target} fits.": "Zet een trainingsdag erbij in de week van {date}, zodat mijn urendoel van {target} past.",
  "Shorten the sessions of the week of {date}, so they fit my hours target of {target}.": "Maak de sessies van de week van {date} korter, zodat ze bij mijn urendoel van {target} passen.",
  "Target of this week is now {target} (was {was}).": "Het doel van deze week is nu {target} (was {was}).",
+ "The plan changed since you looked. This is what would change now; carry it out again if that is fine.": "Het schema is veranderd sinds je keek. Dit is wat er nu zou veranderen; voer het opnieuw door als dat goed is.",
  "Counted": "Meegeteld",
  "{field} must be yes or no (true or false).": "{field} moet ja of nee zijn (true of false).",
  "{field} must be a positive number of kilometres.": "{field} moet een positief aantal kilometers zijn.",

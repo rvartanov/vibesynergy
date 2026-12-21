@@ -165,6 +165,8 @@ class PlanChangeRequest(BaseModel):
     drafts: list[int] = Field(default_factory=list, max_length=50)
     # While a revision runs (#267): "after" waits for it, "interrupt" stops its fine-tuning.
     when: Literal["after", "interrupt"] | None = None
+    # The token of the preview the athlete looked at: carrying out checks it is still true.
+    token: str | None = Field(default=None, max_length=64)
 
 
 class PlanDraftRequest(BaseModel):

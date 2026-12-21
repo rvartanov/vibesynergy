@@ -1112,18 +1112,30 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import plan_replan
 
         try:
-            return envelope(
-                plan_replan.preview(
-                    engine,
-                    rt.settings.data_dir,
-                    today(),
-                    from_day=_date(from_date) if from_date else None,
-                    release_agreed=release_agreed,
-                    to_day=_date(to_date) if to_date else None,
-                )
+            found = plan_replan.preview(
+                engine,
+                rt.settings.data_dir,
+                today(),
+                from_day=_date(from_date) if from_date else None,
+                release_agreed=release_agreed,
+                to_day=_date(to_date) if to_date else None,
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
+        token = _replan_token(from_date, release_agreed, to_date, found)
+        return envelope({**found, "token": token})
+
+    def _replan_token(
+        from_date: str | None, release_agreed: bool, to_date: str | None, found: dict[str, Any]
+    ) -> str:
+        from vibesynergy.query import plan_changes
+
+        inputs = {
+            "from_date": from_date or None,
+            "release_agreed": bool(release_agreed),
+            "to_date": to_date or None,
+        }
+        return plan_changes.token(engine, rt.settings.data_dir, today(), inputs, found)
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_replan_apply(
@@ -1138,6 +1150,7 @@ def register(kit: ToolKit) -> None:
         athlete_confirmed: bool = False,
         confirmation: str | None = None,
         idempotency_key: str | None = None,
+        preview_token: str | None = None,
     ) -> dict[str, Any]:
         """Run the plan builder's replan (#643): the deterministic step the
         built-in AI coach's replan task starts with, from from_date (default next Monday) as one
@@ -1161,10 +1174,38 @@ def register(kit: ToolKit) -> None:
         built-in AI coach does not replan that batch again; sent again with the same due_key
         nothing is built twice (replay true, the earlier revision). to_date (#807): a local
         replan, the sessions after that day stay as stored (preview it first). While another
-        revision runs the call waits for it (queued_behind_revision). A reason is required."""
+        revision runs the call waits for it (queued_behind_revision). preview_token: the token
+        of vibesynergy_plan_replan_preview with the same from_date, to_date and
+        release_agreed; when the plan, the settings or the races changed since, nothing is
+        written (written false, changed true) and the answer is the new preview with a new
+        token to confirm. A reason is required."""
         if not (reason or "").strip():
             raise ToolError("a reason is required")
-        from vibesynergy.query import plan_changes
+        from vibesynergy.query import plan_changes, plan_replan
+
+        if (preview_token or "").strip():
+            try:
+                now = plan_replan.preview(
+                    engine,
+                    rt.settings.data_dir,
+                    today(),
+                    from_day=_date(from_date) if from_date else None,
+                    release_agreed=release_agreed,
+                    to_day=_date(to_date) if to_date else None,
+                )
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            fresh = _replan_token(from_date, release_agreed, to_date, now)
+            if fresh != (preview_token or "").strip():
+                return envelope(
+                    {
+                        "written": False,
+                        "changed": True,
+                        "note": "The plan changed since you looked: nothing was written. "
+                        "This is what would change now; send its token to confirm.",
+                        "preview": {**now, "token": fresh},
+                    }
+                )
 
         try:
             request = plan_changes.request_text(engine, requested_by_athlete, request_ref)

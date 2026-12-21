@@ -792,6 +792,11 @@ Details: [SOURCES.md](SOURCES.md).
   comment on a revision) is carried out at once with a notice quoting his request
   (`requested_by_athlete` with `request_ref`); `vibesynergy_plan_settings_set` writes the
   builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
+  Carrying out is bound to the preview the athlete saw: the preview carries a `token` (a
+  digest of the edits, the plan's base version and the resulting changes), `POST
+  /api/plan/changes` sends it back and the server compares it with a fresh one before it
+  writes. When the plan moved in between (a second window, a sync, the AI coach) nothing is
+  written and the dialog shows what would change now, to confirm again.
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
