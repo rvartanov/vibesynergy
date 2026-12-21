@@ -341,11 +341,10 @@ class Context:
 
         if case.distance != "custom":
             return case
-        try:
-            band = plan_custom_distance.resolve(
-                race_formats.load(self.engine), case.sport, case.settings().get("custom")
-            )
-        except ValueError:
+        _, band = plan_custom_distance.read(
+            race_formats.load(self.engine), case.settings(), strict=False
+        )
+        if band is None:
             return case
         return _Resolved(case, band)
 

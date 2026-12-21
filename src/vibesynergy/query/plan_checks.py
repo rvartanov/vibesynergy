@@ -231,6 +231,7 @@ class StoredCase:
     races: tuple[Any, ...] = ()
     expect: tuple[str, ...] = ()
     strength: bool = True  # the builder setting: the method places strength
+    long_scale: dict[str, float] = field(default_factory=dict)  # a custom distance's band (#830)
 
     def settings(self) -> dict[str, Any]:
         return dict(self.chosen)
@@ -428,9 +429,11 @@ def stored(
     from vibesynergy.query import (
         fixed_events,
         plan_builder,
+        plan_custom_distance,
         plan_invariants,
         plan_model,
         plan_week_hours,
+        race_formats,
         season_method,
         workout_method,
         workout_rerender,
@@ -493,11 +496,13 @@ def stored(
     last = max(mondays) + timedelta(days=6) if mondays else head["end"] or start
     kb = ctx.kb
     races, goal_day = _season_races(engine, chosen, start, max(last, head["end"] or last), kb)
+    # A custom distance is read as its band, as the builder reads it (#830).
+    read, band = plan_custom_distance.read(race_formats.load(engine), chosen, strict=False)
     case = StoredCase(
         id=str(plan_id),
         method=chosen.get("method") if has_settings else None,
         sport=str(chosen.get("sport") or ""),
-        distance=str(chosen.get("distance") or ""),
+        distance=str(read.get("distance") or ""),
         hours=(hours_min, hours_max if hours_max is not None else float("inf")),
         rhythm=chosen.get("rhythm") if isinstance(chosen.get("rhythm"), str) else None,
         taper=chosen.get("taper_weeks") if isinstance(chosen.get("taper_weeks"), int) else None,
@@ -505,11 +510,12 @@ def stored(
         # Fixed moments are events since #424 (``fixed_events.moments``), read with or
         # without builder settings (#450).
         fixed=tuple(fixed_events.moments(engine, start, last)),
-        chosen=chosen,
+        chosen=read,
         season_races=tuple({**r, "date": r["date"]} for r in races if r["priority"] in ("B", "C")),
         strength=chosen.get("strength") is not False,
         start=start,
         race_date=goal_day,
+        long_scale=band.scale if band is not None else {},
     )
     season_plan = ctx.plan(case) if has_settings else None
     if season_plan is None:

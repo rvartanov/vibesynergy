@@ -5788,13 +5788,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
 
     info = settings(engine, data_dir, today)
     current = info["settings"]
-    custom = None
-    if current.get("distance") == "custom":
-        # The kilometres of a custom distance pick its band (#802); a goal beyond them is refused.
-        custom = plan_custom_distance.resolve(
-            race_formats.load(engine), str(current.get("sport")), current.get("custom")
-        )
-        current = {**current, "distance": custom.distance}
+    # The kilometres of a custom distance pick its band (#802); a goal beyond them is refused.
+    current, custom = plan_custom_distance.read(race_formats.load(engine), current)
     race = _race_date(current, info["races"])
     if (current.get("goal") or {}).get("none"):
         # A plan without a race (#339, #287) is made by the AI coach from the method's
