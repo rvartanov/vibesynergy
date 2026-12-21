@@ -2891,6 +2891,45 @@ def _fixed_hard(s: dict[str, Any]) -> bool:
     )
 
 
+def _slot_times(
+    sessions: list[dict[str, Any]], week: dict[str, Any], plan: Any, monday: date
+) -> list[dict[str, Any]]:
+    """The time of day the method's pattern gives a session (``slot = "am"``, #805) as its
+    ``time``; with ``[addons.doubles] mode = "includes"`` two sessions of one sport on one day
+    that both have one are the method's double day (``double``): one hard day, not two."""
+    phase_id, std, kind = week["method_phase"], week["phase"], week["kind"]
+    wanted = (kind if kind != "load" else None, week.get("week_kind"), phase_id, std)
+    keys = [k for k in wanted if k]
+    found: dict[str, dict[tuple[int, str], str]] = {}
+    out = []
+    for s in sessions:
+        if s.get("fixed") or s.get("block") or s.get("was") or not s.get("role"):
+            out.append(s)
+            continue
+        times = found.get(s["sport"])
+        if times is None:
+            times = found[s["sport"]] = plan.times(s["sport"], keys)
+        day = (date.fromisoformat(s["date"]) - monday).days
+        when = times.get((day, s["role"]))
+        out.append({**s, "time": when} if when else s)
+    if not plan.double_core():
+        return out
+    pairs = Counter((s["date"], s["sport"]) for s in out if s.get("time") and not s.get("fixed"))
+    return [
+        {**s, "double": True}
+        if s.get("time") and not s.get("fixed") and pairs[(s["date"], s["sport"])] > 1
+        else s
+        for s in out
+    ]
+
+
+def _same_double(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether two sessions are the pair of one double day (#805)."""
+    return bool(
+        a.get("double") and b.get("double") and a["date"] == b["date"] and a["sport"] == b["sport"]
+    )
+
+
 def _one_hard_a_day(
     sessions: list[dict[str, Any]], method: Any, *, across: bool = True
 ) -> list[dict[str, Any]]:
@@ -2921,7 +2960,9 @@ def _one_hard_a_day(
                 _ROLE_ORDER.get(s.get("role") or "", 9),
             )
         )
-        move |= {id(s) for s in same[1:]}
+        # The method's own double day (#805) stays whole: its pair is one hard day.
+        mates = [s for s in same[1:] if s.get("double") and _same_double(s, same[0])]
+        move |= {id(s) for s in same[1:] if not any(s is m for m in mates)}
     out = []
     for s in sessions:
         if id(s) in move:
@@ -5942,6 +5983,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
         if plan is not None:
+            sessions = _slot_times(sessions, w, plan, monday)
             sessions = _hard_days(sessions, w, plan, method, tests, week_races)
             sessions = _one_hard_a_day(sessions, method, across=_hard_rule(plan)[0])
             if b_week:
@@ -6688,6 +6730,10 @@ def merge(
                 )
                 if s.get("optional"):
                     stamp["optional"] = True  # the week's day off in a long run (#785)
+                if s.get("time"):
+                    stamp["time"] = s["time"]  # the pattern's time of day (#805)
+                if s.get("double"):
+                    stamp["double"] = True  # the method's double day, one hard day (#805)
                 if s.get("block"):
                     # A race block's session (#254) is no pattern session of the week: the
                     # stored plan keeps that, so a check reads it as the draft does (#408).

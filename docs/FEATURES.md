@@ -1176,7 +1176,9 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
-  The checks include one hard session a day (`day.one_hard`), pacing that does not overlap
+  The checks include one hard session a day (`day.one_hard`; a method whose core is a double
+  day, such as the Norwegian threshold pair with a morning and an evening session, counts that
+  pair once), pacing that does not overlap
   between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
   own seasons, a race-pace long session before a race the method has one for
   (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from

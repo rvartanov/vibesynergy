@@ -325,7 +325,7 @@ key1 = "run_strides"
 
 [pattern.run]                              # R for kind season: per sport, per phase id or kind
 # rows: [weekday, role-or-template, share] or an inline table for extra fields:
-# { day = 1, role = "key1", share = 0.3, slot = "am" }  (slot: am/pm for doubles)
+# { day = 1, role = "key1", share = 0.3, slot = "am" }  (slot: am/pm, the time of day of a double; with `[addons.doubles] mode = "includes"` the pair is one hard day)
 # weekday 0 = Monday; share = part of that sport's hours; no share = template's own length.
 base = [[1, "key1"], [2, "easy", 0.3], [6, "long", 0.45]]
 
@@ -545,11 +545,14 @@ Next to the shape above:
   the hard one before a moderate one, then the key sessions in order; the other goes to
   another day that fits, else it becomes its `easier` template (or goes), named in the entry.
   With `across_sports = false` this holds per sport. The KB has no key for a hard double (a
-  key brick), so none is allowed.
+  key brick), so none is allowed, with one exception: a method with `[addons.doubles] mode =
+  "includes"` whose pattern gives two rows of one sport and day a `slot` (`am`, `pm`) has that
+  pair as one hard day, the method's double day. The rows keep their time of day (morning,
+  evening) into the plan, and a third hard session of another sport still gives way to it.
 - Read but not acted on by the builder (the method is still offered): `season.extend`,
   `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
   rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI
-  coach, not checked against the sessions), `needs`, pattern `slot` (am/pm),
+  coach, not checked against the sessions), `needs`,
   `stop_days_before_A` of add-ons other than strength, the `[adjust]` keys beyond `rules`, `missed_key` and
   `ease_to`.
 
