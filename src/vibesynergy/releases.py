@@ -1930,9 +1930,10 @@ def stamp_changelog(text: str, version: str, day: date) -> str:
     ``## Unreleased`` above it for the next pull requests. A release without lines (only
     changes behind the scenes) says so."""
     heading = "## Unreleased\n"
-    if heading not in text:
+    found = re.search(f"^{heading}", text, re.MULTILINE)
+    if not found:
         raise ValueError("CHANGELOG.md has no '## Unreleased' section")
-    before, after = text.split(heading, 1)
+    before, after = text[: found.start()], text[found.end() :]
     body = after.lstrip("\n")
     empty = not body or body.startswith("## ")
     lines = "Small fixes behind the scenes.\n\n" if empty else ""

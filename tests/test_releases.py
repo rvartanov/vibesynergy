@@ -152,6 +152,26 @@ def test_stamped_changelog() -> None:
     )
 
 
+def test_the_changelog_heading_is_a_whole_line() -> None:
+    intro = "# Changelog\n\nAdd a line under ## Unreleased\nas `## Unreleased` says.\n\n"
+    text = intro + "## Unreleased\n\n- New thing (#141).\n"
+    out = releases.stamp_changelog(text, "0.1.0-beta.0.2", date(2026, 11, 23))
+    assert out == intro + (
+        "## Unreleased\n\n## 0.1.0-beta.0.2 – 23-11-2026\n\n- New thing (#141).\n"
+    )
+    with pytest.raises(ValueError, match="no '## Unreleased' section"):
+        releases.stamp_changelog(intro, "0.1.0-beta.0.2", date(2026, 11, 23))
+
+
+def test_no_changelog_line_sits_above_the_first_heading() -> None:
+    """A line in the intro is in no version: the release never picks it up."""
+    lines = (ROOT / "CHANGELOG.md").read_text().splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("## "))
+    assert lines[first] == "## Unreleased"
+    stray = [line for line in lines[:first] if line.lstrip().startswith(("- ", "* "))]
+    assert not stray, f"move these to the end of the Unreleased section: {stray}"
+
+
 GIT = [
     "git",
     "-c",
