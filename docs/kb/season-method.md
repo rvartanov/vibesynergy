@@ -568,8 +568,8 @@ grow = { phases = ["build", "peak"], from = 0.6, to = 1.0 }
 # De lange brick van een hele triatlon (BRICK-2, #786): 2 tot 3 paren van een lange rit
 # (4 tot 5,5 uur, met racetempo-blokken en zonder cooling down, sjabloon ride_brick) en
 # direct daarna een loop van 30 tot 45 minuten, in de laatste 10 weken; het laatste paar
-# uiterlijk 14 dagen voor de A-wedstrijd. De planbouwer maakt dit paar nog niet: de
-# plancontrole telt alleen geldige paren. Interpretatie van VS, te controleren.
+# uiterlijk 14 dagen voor de A-wedstrijd. De planbouwer maakt het paar van de lange rit van
+# de laatste weken; de plancontrole telt alleen geldige paren. Interpretatie van VS, te controleren.
 [brick_pair.full]
 last_weeks = 10
 count_min = 2

@@ -1218,7 +1218,11 @@ Details: [SOURCES.md](SOURCES.md).
   band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
   bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
   counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
-  missing one), pacing that does not overlap
+  missing one; the builder plans such pairs itself: the long ride of the last weeks becomes a
+  brick ride with race-pace blocks and no cool-down, the brick run follows it the same day,
+  and the fuelling cue (FUEL-2) is in the ride's text; when the long ride cannot grow to the
+  pair's ride in the knowledge base's weekly step, the plan says so instead of jumping),
+  pacing that does not overlap
   between an easy and a hard session of one sport (`pacing.consistent`) and, for the builder's
   own seasons, a race-pace long session before a race the method has one for
   (`long.race_practice`). A triathlon's distance comes from its kilometres first, then from

@@ -232,14 +232,17 @@ cooldown = { minutes = 10, ftp_pct = [55] }
 [ride_brick]
 name = { nl = "Lange rit Z2 {minutes}' (brick)", en = "Long ride Z2 {minutes}' (brick)" }
 purpose = { nl = "De rit van een brick: Z2 tot het eind, geen cooling down (BRICK-4).", en = "The ride of a brick: Z2 to the end, no cool-down (BRICK-4)." }
-cue = { nl = "Geen cooling down: blijf tot het eind in Z2 en ga direct door naar de brickloop. Drink elk kwartier.", en = "No cool-down: stay in Z2 to the end and go straight into the brick run. Drink every 15 minutes." }
+cue = { nl = "Geen cooling down: ga direct door naar de brickloop. Eet en drink zoals in de race, op racetempo (FUEL-2), en noteer hoe je maag het doet.", en = "No cool-down: go straight into the brick run. Eat and drink as in the race, at race rate (FUEL-2), and log how your stomach copes." }
 phases = ["base", "build", "peak"]
 load = "easy"
-params = { minutes = 105 }
+params = { minutes = 105, reps = 2, work_min = 30 }   # racetempo-blokken alleen in een lange rit (BRICK-2); lengtes interpretatie
+kb_rules = ["BRICK-2", "FUEL-2"]
 
 [ride_brick.steps]
 warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [80, 95] }
 work = { ftp_pct = [62, 72], cadence = [80, 95], cue = "cadans 80-95 (eigen keuze binnen die band)", min_minutes = 10 }
+race = { ftp_pct = [65, 75], cadence = [80, 95], cue = "Racetempo, gelijkmatig" }   # evenwichtig IM-vermogen, IF 0,65-0,75 (PACE-1)
+recovery = { minutes = 10, ftp_pct = [55, 65], cadence = [80, 95] }
 
 [ride_force]
 name = { nl = "Kracht op de fiets {reps}x{work_min}'", en = "Force on the bike {reps}x{work_min}'" }

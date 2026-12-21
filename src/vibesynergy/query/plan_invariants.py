@@ -1347,6 +1347,7 @@ def _brick_grows(ctx, case, season, plan, kb) -> list[Failure]:
                     season["weeks"][-1]["start"] if season["weeks"] else "",
                     f"{valid} valid ride+run pairs, KB asks {pair['count_min']:.0f}, "
                     f"blocked by {blocker}",
+                    _named(season, "brick_pair"),
                 )
             )
         elif valid > pair["count_max"]:

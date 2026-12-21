@@ -148,3 +148,46 @@ def test_brick_grows_fails_without_a_pair_and_names_why(kb) -> None:
     )
     pair = [f for f in found if "valid ride+run pairs" in f.seen]
     assert len(pair) == 1 and pair[0].severity == "error" and "blocked by" in pair[0].seen
+
+
+def _weeks(n: int) -> list[dict]:
+    from datetime import date, timedelta
+
+    first = date(2027, 4, 5)  # a Monday, 11 weeks before the race of the pair tests
+    return [
+        {"monday": first + timedelta(weeks=i), "kind": "recovery" if i % 4 == 3 else "load"}
+        for i in range(n)
+    ]
+
+
+def test_the_planner_picks_the_last_load_weeks_of_the_window() -> None:
+    from datetime import date
+
+    plan = brick_pairs.Planner(RULE, date(2027, 6, 20), _weeks(11), set())
+    mondays = sorted(plan.targets)
+    assert len(mondays) == 2 and all(m <= date(2027, 6, 6) for m in mondays)
+    assert mondays[-1] == max(plan.candidates)
+    assert plan.wants(mondays[0]) and not plan.wants(date(2027, 4, 5))
+    plan.made()
+    plan.made()
+    assert not plan.wants(mondays[0])
+
+
+def test_a_week_with_another_race_is_no_candidate() -> None:
+    from datetime import date
+
+    busy = {date(2027, 5, 15)}
+    plan = brick_pairs.Planner(RULE, date(2027, 6, 20), _weeks(11), busy)
+    assert date(2027, 5, 10) not in plan.candidates
+
+
+def test_a_long_brick_ride_has_race_pace_blocks_and_no_cool_down() -> None:
+    from vibesynergy.query import workout_library as wl
+
+    out = wl.render("ride_brick", "en", None, minutes=270)
+    assert out["seconds"] == 270 * 60
+    assert "cooldown" not in out["text"].lower().split("\n\n", 1)[-1]
+    assert out["text"].count("Racetempo") == 2
+    assert "FUEL-2" in out["text"]
+    short = wl.render("ride_brick", "en", None, minutes=105)
+    assert "Racetempo" not in short["text"]

@@ -98,12 +98,27 @@ def _ride_endurance(v: Values, minutes: float) -> Steps:
     return [v.step("warmup"), v.step("work", minutes=main), v.step("cooldown")]
 
 
-def _ride_brick(v: Values, minutes: float) -> Steps:
+def _ride_brick(v: Values, minutes: float, reps: float = 0, work_min: float = 0) -> Steps:
     """The ride of a brick (BRICK-4): a warm-up, then the main set to the end and no
-    cool-down, so the run starts straight off the bike's effort."""
+    cool-down, so the run starts straight off the bike's effort. A long brick ride (BRICK-2)
+    has ``reps`` race-pace blocks of ``work_min`` minutes in its main set, with the method's
+    ``recovery`` step between them; the last block runs to the end. Without the method's
+    ``race`` step, or when the blocks are more than half of the main set, it is the plain
+    main set."""
     main = _main_minutes(v, minutes, "warmup")
     if main is None:
         return _one_step(v, minutes)
+    reps = int(reps)
+    if reps >= 1 and work_min > 0 and v.entry("race") and v.entry("recovery"):
+        blocks = reps * work_min + (reps - 1) * v.minutes("recovery")
+        first = main - blocks
+        if blocks + blocks <= main and first >= v.floor("work"):
+            out = [v.step("warmup"), v.step("work", minutes=first)]
+            for i in range(reps):
+                out.append(v.step("race", "work", minutes=work_min))
+                if i < reps - 1:
+                    out.append(v.step("recovery"))
+            return out
     return [v.step("warmup"), v.step("work", minutes=main)]
 
 
