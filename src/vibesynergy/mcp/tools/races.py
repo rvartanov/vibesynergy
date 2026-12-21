@@ -647,6 +647,47 @@ def register(kit: ToolKit) -> None:
         )
 
     @tool(WRITE, "plan.write")
+    def vibesynergy_event_workout(
+        reason: str,
+        race_id: str,
+        description: str | None = None,
+        name: str | None = None,
+        template_id: str | None = None,
+        minutes: int | None = None,
+        sport: Sport | None = None,
+        session_id: str | None = None,
+        approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Give an event (or one date of a repeating one, id series@date) its workout, or
+        replace the one it has: description is intervals.icu step text (or with minutes one
+        line on what it is, one timed step), or template_id from
+        vibesynergy_workout_library (own:<slug> for an own workout); or session_id attaches a
+        planned session of that day that no other item has. The workout is a planned session
+        of its own linked to the event (shown and edited from the event), delivered to
+        intervals.icu and the watch like every planned session; two events of one sport on
+        one day each get their own. A sport or minutes other than the event's change its
+        workout first (that date only). Approval as for vibesynergy_race_update. A reason is
+        required."""
+        return _write(
+            "vibesynergy_event_workout",
+            {
+                "race_id": race_id,
+                "description": description,
+                "name": name,
+                "template_id": template_id,
+                "minutes": minutes,
+                "sport": sport,
+                "session_id": session_id,
+            },
+            reason,
+            approval_id,
+            requested_by_athlete,
+            request_ref,
+        )
+
+    @tool(WRITE, "plan.write")
     def vibesynergy_race_delete(
         reason: str,
         race_id: str,

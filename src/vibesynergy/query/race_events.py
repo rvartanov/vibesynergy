@@ -429,7 +429,9 @@ def _same_sport(mine: str | None, theirs: str | None) -> bool:
 
 
 def _duplicate(conn: Any, row: dict[str, Any], exclude: str | None) -> dict[str, Any] | None:
-    """A race or event VibeSynergy already has: same date, name and sport."""
+    """A race or event VibeSynergy already has: same date, name and sport, and the same
+    start time when both have one (two trainings of one kind on a day at other times are
+    two items)."""
     series, _ = race_series.split_id(exclude or "")
     for other in conn.execute(
         select(calendar_item).where(
@@ -439,6 +441,9 @@ def _duplicate(conn: Any, row: dict[str, Any], exclude: str | None) -> dict[str,
         if other["id"] == exclude or (exclude and series in (other["id"], other["series_id"])):
             continue  # itself, or its own series and the dates of it changed on their own
         if _key(other["name"]) == _key(row["name"]) and (other["sport"] or None) == row["sport"]:
+            mine, theirs = row.get("start_time"), other.get("start_time")
+            if mine and theirs and mine != theirs:
+                continue
             return dict(other)
     return None
 
@@ -1573,6 +1578,10 @@ def describe(engine: Engine, action: str, arguments: dict[str, Any]) -> dict[str
     if found is not None:
         scope = _scope(arguments.get("scope"), found[0]["name"])
     noun = "race" if (current.get("kind") or RACE) == RACE else "event"
+    if action == "workout":
+        if not current.get("session"):
+            raise RaceError("this event carries no workout")
+        return {**_summary("event_change", current), "workout": arguments.get("name") or True}
     if action == "delete":
         out = _summary(f"{noun}_delete", current)
     else:
@@ -1605,6 +1614,46 @@ def upcoming_events(engine: Engine, today: date) -> list[dict[str, Any]]:
 
 
 # Making the workout of an event (#424) -------------------------------------------------
+
+
+def attach_workout(engine: Engine, ident: str, session_id: str) -> dict[str, Any]:
+    """Link a planned session already in the plan VibeSynergy leads as the workout of an
+    event (or of one date of a repeating one): same day, the event carries a workout, and
+    the session is not another item's workout. It is then delivered as that event's."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session
+
+    current = get(engine, ident)
+    if current is None or current.get("deleted_at") is not None:
+        raise RaceError(f"there is no race or event {ident!r}")
+    if current.get("repeat"):
+        raise RaceError("a repeating event gets its workout per date: use the date's id")
+    if not current.get("session"):
+        raise RaceError("this event carries no workout")
+    plan_id = plan_model.leading_plan(engine)
+    with engine.begin() as conn:
+        row = (
+            conn.execute(
+                select(plan_session.c.id, plan_session.c.date, plan_session.c.status).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.id == session_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None or row["status"] != "planned":
+            raise RaceError(f"there is no planned session {session_id!r} in the plan")
+        if row["date"] != current["date"]:
+            raise RaceError("the session is on another day than the event")
+        for other_id, other_link in conn.execute(
+            select(calendar_item.c.id, calendar_item.c.workout_id).where(
+                calendar_item.c.workout_id == session_id, calendar_item.c.deleted_at.is_(None)
+            )
+        ):
+            if other_id != current["id"] and other_link:
+                raise RaceError(f"that session is already the workout of {other_id!r}")
+        link_workout(conn, str(current["id"]), session_id)
+    return {"session_id": session_id, "date": current["date"].isoformat()}
 
 
 def make_workout(

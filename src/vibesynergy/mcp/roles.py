@@ -185,6 +185,7 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_race_update": PLAN,
     "vibesynergy_race_delete": PLAN,
     "vibesynergy_race_revert": PLAN,
+    "vibesynergy_event_workout": PLAN,
     # A race's priority is a race change too (#229): audited, and a proposal unless approved.
     "vibesynergy_race_set_priority": PLAN,
     # The plan builder settings (#245): the athlete's own agent, or the primary AI coach on

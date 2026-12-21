@@ -576,7 +576,14 @@ favicon of the connector's site instead, is up to the app.
     `repeat`). `vibesynergy_race_revert(reason, audit_id)` undoes one write: an add is
     deleted, a delete comes back, a change gets its earlier values; it is refused when the
     race changed after it.
-  - All five writes are `plan.write` plan tools (`plan.propose` makes a proposal): the
+  - `vibesynergy_event_workout(reason, race_id, description | template_id | session_id, …)`
+    gives an event (or one date of a repeating one) its workout or replaces it: step text
+    (or a line with `minutes`), a ready workout from `vibesynergy_workout_library`, or a
+    planned session of that day that no other item has. The workout is a planned session of
+    its own linked to the event and delivered to intervals.icu and the watch; two events of
+    one sport on one day each get their own. Two events with the same name and sport on one
+    day are two items when their start times differ.
+  - All these writes are `plan.write` plan tools (`plan.propose` makes a proposal): the
     athlete's own agent writes at once (his request is approved); the primary AI coach needs
     `approval_id`, else its change is stored as a proposal (`summary.action` `race_add`,
     `race_change`, `race_delete`, `event_add`, …) that the athlete approves under Waiting
@@ -2451,7 +2458,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 158 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 159 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
