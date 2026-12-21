@@ -5775,8 +5775,23 @@ def _season(
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
-    next Monday, the season starts in its week, so the rhythm and the phases continue from the
-    weeks before it that stay as stored (``recent_start`` walks back from there)."""
+    next Monday and the build goes on from the recent training, the season starts in its week,
+    so the rhythm and the phases continue from the weeks before it that stay as stored
+    (``recent_start`` walks back from there). Without recent training the build is the same
+    from any day, so a replan changes nothing it need not."""
+    found = _season_at(engine, data_dir, today, None)
+    if from_day is None or not (found.get("start_point") or {}).get("used"):
+        return found
+    start = date.fromisoformat(found["start"])
+    if _monday(from_day) <= start or not found["weeks"]:
+        return found
+    if _monday(from_day) > date.fromisoformat(found["weeks"][-1]["start"]):
+        return found
+    return _season_at(engine, data_dir, today, _monday(from_day))
+
+
+def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -> dict[str, Any]:
+    """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday."""
     from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import (
         plan_custom_distance,
@@ -5811,8 +5826,8 @@ def _season(
         (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
     )
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
-    if from_day is not None and _monday(from_day) <= _monday(race):
-        start = max(start, _monday(from_day))
+    if begin_at is not None:
+        start = max(start, begin_at)
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
     method = workout_method.load(engine)
