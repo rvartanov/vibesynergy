@@ -2602,7 +2602,15 @@ Only VibeSynergy's section is written there: the name and the public text are th
 sync's (#175).
 `vibesynergy_activity_unpublish(id, destination, preview_version, language="en")` removes
 only the checked VibeSynergy section after an explicit call and verifies provider read-back,
-and removes it from the other platform too where VibeSynergy put it (`others`).
+and removes it from the other platform too where VibeSynergy put it (`others`). The workout is
+then "only me": no automatic run publishes or updates it on any platform until it is published
+again with `vibesynergy_activity_publish` or the Publish tick. A refused call that leaves the
+section verified in place changes nothing.
+
+A write that gets no answer (the provider is down) stays `pending`. The automatic run finishes
+it with growing gaps and at most five tries: an update or a copy to the other platform always,
+a first publication when new workouts are public. It uses the insight and figures of that
+moment. A description changed outside VibeSynergy meanwhile is left for review.
 
 VibeSynergy does not write activity descriptions to intervals.icu (#114, #160):
 intervals.icu passes a description on to the linked Strava activity, where it would replace
