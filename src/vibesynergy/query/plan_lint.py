@@ -46,6 +46,8 @@ HEAVY_KG = 20.0  # an empty Olympic bar: from here on a set is barbell work
 # Minutes in a name: 45', 45 min, 1u15, 1u. "6x3'" and "20' test" are parts, not the total.
 _MINUTES = re.compile(r"(?<![x\u00d7\d])(\d{1,3})\s*(?:'|\u2019|\u2032|\s?min\b)", re.IGNORECASE)
 _HOURS = re.compile(r"\b(\d)u(\d{2})?\b", re.IGNORECASE)
+# "Tijdrit 20'" is a test under another name: the minutes are the effort, not the session.
+_TIME_TRIAL = re.compile(r"(?:tijdrit|time trial) \d+\s*['\u2019\u2032]", re.IGNORECASE)
 
 # What a text may refer to, and how to recognise that session on the same day.
 _REFERENCES: dict[str, tuple[re.Pattern, tuple[str, ...], tuple[str, ...]]] = {
@@ -87,7 +89,7 @@ def _finding(
 def name_minutes(name: str | None) -> int | None:
     """The total length a session name states, in minutes, or None."""
     text = name or ""
-    if "test" in text.casefold():
+    if "test" in text.casefold() or _TIME_TRIAL.match(text):
         return None  # "Looptest 30'", "FTP-test 20'": the test part, not the session
     if (hours := _HOURS.search(text)) is not None:
         return int(hours.group(1)) * 60 + int(hours.group(2) or 0)

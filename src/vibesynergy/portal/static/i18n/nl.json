@@ -4430,6 +4430,7 @@
  "{session} on {day} has intervals without a cool-down after them.": "{session} op {day} heeft intervallen zonder cooling-down erna.",
  "The steps of {session} on {day} add up to {a} min; the plan gives it {b} min.": "De stappen van {session} op {day} tellen op tot {a} min; het schema geeft haar {b} min.",
  "The name of {session} on {day} says {a} min; its steps take {b} min.": "De naam van {session} op {day} zegt {a} min; de stappen duren {b} min.",
+ "The name of {session} on {day} says {a} m; its steps add up to {b} m.": "De naam van {session} op {day} zegt {a} m; de stappen tellen op tot {b} m.",
  "{session} on {day} has {n} repeats; its template scales from {lo} to {hi}.": "{session} op {day} heeft {n} herhalingen; het sjabloon schaalt van {lo} tot {hi}.",
  "{session} on {day} has {n} repeats; its template has {r}.": "{session} op {day} heeft {n} herhalingen; het sjabloon heeft er {r}.",
  "{session} on {day} has a work-to-rest ratio of {got}; its template has {ref}.": "{session} op {day} heeft een verhouding werk-rust van {got}; het sjabloon heeft {ref}.",

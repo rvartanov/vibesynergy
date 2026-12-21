@@ -1382,6 +1382,10 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             rf"^name says (?P<a>{_N})', plan (?P<b>\d+)'$",
             "The name of {session} on {day} says {a} min; its steps take {b} min.",
         ),
+        (
+            r"^name says (?P<a>\d+) m, steps (?P<b>\d+) m$",
+            "The name of {session} on {day} says {a} m; its steps add up to {b} m.",
+        ),
     ],
     "rest.streak": [
         (
