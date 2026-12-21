@@ -6742,6 +6742,7 @@ def merge(
     today: date,
     only: frozenset[str] | None = None,
     release_agreed: bool = False,
+    until: date | None = None,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes) and hand edits (a session without a template, or one
@@ -6750,7 +6751,10 @@ def merge(
     the weeks, their targets and every other session stay exactly as they are stored.
     ``release_agreed``: the athlete asked to rebuild the agreed weeks too; the weeks and
     sessions that are agreed only through a plan revision (``agreements``) are built again
-    and listed in ``released``; his own single edits and hand-made sessions stay."""
+    and listed in ``released``; his own single edits and hand-made sessions stay.
+    ``until`` (#807): the last day of the change window (a B or C race, ``window_end``); the
+    weeks after it and their sessions stay exactly as stored, so the carry-over of the build
+    (the long-session path, test spacing, the hours cap) is recomputed inside the window only."""
     from sqlalchemy import select
 
     from vibesynergy.query import sport_types, workout_method, workout_rerender
@@ -6762,7 +6766,12 @@ def merge(
     method = workout_method.load(engine)
     first = max(first, today + timedelta(days=1))
     first_monday = _monday(first)
-    wanted = [w for w in season["weeks"] if date.fromisoformat(w["start"]) >= first_monday]
+    wanted = [
+        w
+        for w in season["weeks"]
+        if date.fromisoformat(w["start"]) >= first_monday
+        and (until is None or date.fromisoformat(w["start"]) <= until)
+    ]
     last = date.fromisoformat(wanted[-1]["start"]) + timedelta(days=6) if wanted else first_monday
     with engine.connect() as conn:
         weeks = {
@@ -7087,6 +7096,73 @@ def _simulation_notes(eased: list[tuple[str, str]], rule: dict[str, Any] | None)
     ]
 
 
+def _beyond_note(
+    engine: Any,
+    plan_id: str,
+    season: dict[str, Any],
+    first: date,
+    today: date,
+    release_agreed: bool,
+    until: date,
+) -> dict[str, Any] | None:
+    """What the build would change after the change window (#807) and does not: the weeks
+    and sessions there stay as stored, and this names them. None when nothing would change."""
+    import copy
+
+    from vibesynergy.core.user_datetime import format_user_date
+    from vibesynergy.query import plan_revision
+
+    full = merge(
+        engine,
+        plan_id,
+        copy.deepcopy(season),
+        first=first,
+        today=today,
+        release_agreed=release_agreed,
+    )
+    changes = plan_revision._diff(  # pyright: ignore[reportPrivateUsage]
+        engine,
+        plan_id,
+        weeks=[w for w in full["weeks"] if w["monday"] > until],
+        targets=[t for t in full["targets"] if t["monday"] > until],
+        sessions=[s for s in full["sessions"] if _session_day(s) > until],
+        today=today,
+    )
+    days = sorted(
+        {
+            date.fromisoformat(str(state["date"])[:10])
+            for item in changes["sessions"]
+            for state in (item.get("before"), item.get("after"))
+            if state and state.get("date")
+        }
+    )
+    if not days and not changes["weeks"]:
+        return None
+    first_day = days[0] if days else date.fromisoformat(changes["weeks"][0]["monday"])
+    return {
+        "kind": "beyond_window",
+        "until": until.isoformat(),
+        "sessions": len(changes["sessions"]),
+        "weeks": len(changes["weeks"]),
+        "first": first_day.isoformat(),
+        "text": (
+            f"Na {format_user_date(until)} blijft je plan zoals het is. De opbouw zou daar nog "
+            f"{len(changes['sessions'])} sessies en {len(changes['weeks'])} weken anders "
+            f"indelen (eerste: {format_user_date(first_day)}), bijvoorbeeld door de opbouw van "
+            "de lange sessies, de afstand tussen testen of je urenmaximum. Dat is niet "
+            "doorgevoerd. Wil je het wel, zeg het: dan wordt het plan vanaf die dag opnieuw "
+            "opgebouwd (vibesynergy_plan_replan_apply met from_date)."
+        ),
+    }
+
+
+def _session_day(item: dict[str, Any]) -> date:
+    """The day of a merged session item; a removal carries only its id, which holds the day."""
+    if item.get("date") is not None:
+        return item["date"]
+    return date.fromisoformat(str(item["id"]).split(":")[-2][:10])
+
+
 # What a revision's result carries of the season it was built from.
 SEASON_KEYS = ("start", "race_date", "end_date", "method", "start_point", "blocks", "block_methods")
 
@@ -7104,6 +7180,7 @@ def apply(
     dry_run: bool = False,
     into_revision: int | None = None,
     release_agreed: bool = False,
+    until: date | None = None,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -7115,7 +7192,9 @@ def apply(
     ``into_revision``: add the changes to that applied revision instead of a new one (a
     settings or race change the athlete asked for inside a replan run: one entry, one
     undo). ``release_agreed``: build the weeks agreed through a plan revision again too
-    (``merge``); the athlete's own edits stay."""
+    (``merge``); the athlete's own edits stay. ``until`` (#807): the last day of a local
+    change (``plan_changes.window_end``); later weeks and sessions stay as stored, and what
+    the build would have changed there is named in a note, not applied."""
     from vibesynergy.query import horizon, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
@@ -7131,7 +7210,12 @@ def apply(
         today=today,
         only=local_slots(cause),
         release_agreed=release_agreed,
+        until=until,
     )
+    if until is not None and local_slots(cause) is None:
+        beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)
+        if beyond is not None:
+            season["notes"].append(beyond)
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
     from vibesynergy.query import plan_changes

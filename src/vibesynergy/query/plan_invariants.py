@@ -3121,7 +3121,13 @@ def _changed_days(result: dict[str, Any]) -> list[date]:
 def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]:
     """Build, apply, re-apply, a C race and an unavailable day, and their undo, in a scratch
     database (``rt`` is a copy; this writes to it)."""
-    from vibesynergy.query import plan_builder, plan_model, plan_revision, season_method
+    from vibesynergy.query import (
+        plan_builder,
+        plan_changes,
+        plan_model,
+        plan_revision,
+        season_method,
+    )
     from vibesynergy.query.plan_audit import TODAY, with_races
     from vibesynergy.store.schema import plan_session
 
@@ -3137,9 +3143,15 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
     )
     horizon = case.race_date + timedelta(days=7)
 
-    def apply(reason: str) -> dict[str, Any]:
+    def apply(reason: str, until: date | None = None) -> dict[str, Any]:
         return plan_builder.apply(
-            engine, data_dir, TODAY, reason=reason, author="athlete", horizon_end=horizon
+            engine,
+            data_dir,
+            TODAY,
+            reason=reason,
+            author="athlete",
+            horizon_end=horizon,
+            until=until,
         )
 
     with with_races(engine, case), plan_builder.pending(case.settings()):
@@ -3179,7 +3191,11 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
             week = weeks // 2
             day = case.start + timedelta(days=7 * week + 5)
             _add(engine, "audit-c", "Parkside race", day, "C", "race", case)
-            changed = apply("audit C race")
+            state = {"date": day.isoformat(), "priority": "C", "kind": "race"}
+            until = plan_changes.window_end(
+                engine, settings=False, states=[state], last=case.race_date
+            )
+            changed = apply("audit C race", until)
             after = season_method.number(ctx_kb(engine), "races", "C", "easy_days_after") or 0
             taper = season_method.number(ctx_kb(engine), "races", "C", "taper_weeks") or 0
             low = case.start + timedelta(days=7 * (week - int(taper)))

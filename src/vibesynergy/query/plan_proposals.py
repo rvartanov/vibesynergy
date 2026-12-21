@@ -381,6 +381,7 @@ def _execute(
             from_day=_day(arguments["from_date"]) if arguments.get("from_date") else None,
             request=arguments.get("request"),
             release_agreed=bool(arguments.get("release_agreed")),
+            to_day=_day(arguments["to_date"]) if arguments.get("to_date") else None,
         )
         if arguments.get("due_key") and rt is not None:
             # The answer to a coach.due of the task replan: logged as the MCP agent's run
