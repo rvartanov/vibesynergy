@@ -5770,9 +5770,13 @@ def _refuse_unfit(
         )
 
 
-def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
+def _season(
+    engine: Any, data_dir: Any, today: date, from_day: date | None = None
+) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
-    pattern trains. Nothing is written."""
+    pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
+    next Monday, the season starts in its week, so the rhythm and the phases continue from the
+    weeks before it that stay as stored (``recent_start`` walks back from there)."""
     from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import (
         plan_custom_distance,
@@ -5807,6 +5811,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
     )
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+    if from_day is not None and _monday(from_day) <= _monday(race):
+        start = max(start, _monday(from_day))
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
     method = workout_method.load(engine)
@@ -7312,7 +7318,7 @@ def apply(
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
-    season = _season(engine, data_dir, today)
+    season = _season(engine, data_dir, today, from_day)
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
         engine,
