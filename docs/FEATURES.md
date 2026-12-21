@@ -1439,7 +1439,8 @@ Details: [SOURCES.md](SOURCES.md).
   week no more than the ramp above the one before; the rhythm goes on (after a recovery week
   load week 1, in load week 2 of a 3:1 load week 3, also over the change from base to
   build); the base and build weeks already done
-  count, so a revision does not restart base; after a recent A race (also one in the days before the first new week) its recovery weeks come
+  count, so a revision does not restart base; a replan from a later date goes on from the weeks
+  before it that stay as stored; after a recent A race (also one in the days before the first new week) its recovery weeks come
   first, and a long B or C race in that week makes it a recovery week; an open injury holds the first block, low form holds the first week, a sport tested
   recently gets no new test yet, and a missed week (too little of its planned hours) counts
   as the method says. Agreements and hand edits stay protected. Every value (weeks to look
