@@ -730,6 +730,9 @@ def session_row(
     it: one sport vocabulary, steps understood, a valid Garmin block, complete on its own.
     ``layer`` ``season`` marks a session the season layer wrote (#229): beyond the plan
     horizon it is not copied to intervals.icu or delivered to Garmin yet."""
+    from vibesynergy.query import workout_method
+
+    workout_method.use_athlete_css(engine)  # a swim's planned time follows the athlete's CSS (#800)
     # One vocabulary (#232): intervals.icu's type, or a clear refusal with the allowed ones.
     sport = sport_types.normalise(sport)
     parsed = workout_model.parse_intervals(description)
@@ -1082,6 +1085,9 @@ def skipped_sessions(
     plan_id = plan_id or leading_plan(engine)
     if not plan_id:
         return []
+    from vibesynergy.query import workout_method
+
+    workout_method.use_athlete_css(engine)
     out = []
     with engine.connect() as conn:
         rows = conn.execute(
