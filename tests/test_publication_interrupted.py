@@ -1,0 +1,180 @@
+"""A provider outage during a write never strands a publication; every provider is synthetic."""
+
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from test_evidence import put
+from test_publication import DEFAULT_OPENER, garmin_activity
+from test_publication_auto import NOW, switch_on
+from test_publication_insight import write as write_insight
+from test_publication_targets import FakeGarmin, FakeStrava
+
+from vibesynergy.query import publication, publication_auto, publication_plugins
+
+LATER = NOW + timedelta(minutes=31)
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    monkeypatch.setattr(publication_plugins, "_weather", lambda *_: None)
+    monkeypatch.setattr(publication_plugins, "_quote", lambda *_: None)
+
+
+@pytest.fixture
+def fakes(runtime, monkeypatch):
+    a = garmin_activity()
+    put(runtime, "garmin", a)
+    put(runtime, "strava", replace(a, source_id="2", name="Strava title"))
+    strava, garmin = FakeStrava(), FakeGarmin()
+    monkeypatch.setattr(
+        publication, "provider", lambda _rt, dest: strava if dest == "strava" else garmin
+    )
+    return strava, garmin
+
+
+def outage(monkeypatch, fake, *, landed=False):
+    """The next writes answer with a 502; ``landed``: the text was saved all the same."""
+    real = type(fake).write
+
+    def broken(source_id, description):
+        if landed:
+            real(fake, source_id, description)
+        raise OSError("HTTP 502")
+
+    monkeypatch.setattr(fake, "write", broken)
+
+
+def recover(monkeypatch, fake):
+    monkeypatch.setattr(fake, "write", type(fake).write.__get__(fake))
+
+
+def state(runtime, destination="strava", source_id="2"):
+    return publication._ledger(runtime, destination, source_id)["state"]
+
+
+def test_a_failed_first_write_is_retried_with_the_insight_written_since(
+    runtime, fakes, monkeypatch
+):
+    strava, garmin = fakes
+    switch_on(runtime)
+    outage(monkeypatch, strava)
+    assert publication_auto.run(runtime, now=NOW)["failed"] == 1
+    assert state(runtime) == "pending" and strava.text == "Strava words"
+    write_insight(
+        runtime, "one", activity_id="garmin:1", public_insight="Even pace from start to finish."
+    )
+    recover(monkeypatch, strava)
+    assert not publication_auto.due(runtime, now=NOW + timedelta(minutes=5))  # keeps the gap
+    assert publication_auto.due(runtime, now=LATER)
+    assert publication_auto.run(runtime, now=LATER)["published"] == 1
+    assert strava.text.startswith(f"Strava words\n\n{DEFAULT_OPENER}")
+    assert strava.text.count(DEFAULT_OPENER) == 1
+    assert "Even pace from start to finish." in strava.text
+    assert "Even pace from start to finish." in garmin.text
+    assert state(runtime) == "verified"
+    assert not publication_auto.due(runtime, now=LATER + timedelta(hours=1))
+
+
+@pytest.mark.parametrize("insight", [None, "Even pace from start to finish."])
+def test_a_write_that_landed_without_an_answer_is_verified(runtime, fakes, monkeypatch, insight):
+    strava, _ = fakes
+    switch_on(runtime)
+    outage(monkeypatch, strava, landed=True)
+    publication_auto.run(runtime, now=NOW)
+    assert state(runtime) == "pending"
+    if insight:
+        write_insight(runtime, "one", activity_id="garmin:1", public_insight=insight)
+    recover(monkeypatch, strava)
+    writes = len(strava.writes)
+    publication_auto.run(runtime, now=LATER)
+    assert state(runtime) == "verified"
+    assert strava.text.count(DEFAULT_OPENER) == 1
+    assert len(strava.writes) == writes + (1 if insight else 0)
+    assert (insight or "") in strava.text
+
+
+def test_an_outage_never_retries_forever(runtime, fakes, monkeypatch):
+    strava, _ = fakes
+    switch_on(runtime)
+    calls = []
+
+    def broken(*_):
+        calls.append(1)
+        raise OSError("HTTP 502")
+
+    monkeypatch.setattr(strava, "write", broken)
+    when = NOW
+    for _ in range(publication_auto.MAX_TRIES + 3):
+        publication_auto.run(runtime, now=when)
+        when += timedelta(hours=3)
+    assert len(calls) == publication_auto.MAX_TRIES
+    assert not publication_auto.due(runtime, now=when)
+
+
+@pytest.mark.parametrize("landed", [False, True])
+def test_an_interrupted_insight_update_is_finished(runtime, fakes, monkeypatch, landed):
+    strava, garmin = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    write_insight(runtime, "one", activity_id="garmin:1", public_insight="First sentence.")
+    outage(monkeypatch, strava, landed=landed)
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
+    assert state(runtime) == "pending"
+    write_insight(runtime, "two", activity_id="garmin:1", public_insight="Second sentence.")
+    recover(monkeypatch, strava)
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=40))
+    assert state(runtime) == "verified"
+    for text in (strava.text, garmin.text):
+        assert "Second sentence." in text and "First sentence." not in text
+        assert text.count(DEFAULT_OPENER) == 1
+
+
+def test_the_same_insight_is_retried_after_an_outage(runtime, fakes, monkeypatch):
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    write_insight(runtime, "one", activity_id="garmin:1", public_insight="First sentence.")
+    outage(monkeypatch, strava)
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
+    recover(monkeypatch, strava)
+    assert not publication_auto.due(runtime, now=NOW + timedelta(minutes=10))
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=40))
+    assert state(runtime) == "verified" and "First sentence." in strava.text
+
+
+def test_an_interrupted_write_on_the_other_place_is_finished(runtime, fakes, monkeypatch):
+    _, garmin = fakes
+    switch_on(runtime)
+    outage(monkeypatch, garmin)
+    publication_auto.run(runtime, now=NOW)
+    assert state(runtime) == "verified" and state(runtime, "garmin", "1") == "pending"
+    recover(monkeypatch, garmin)
+    publication_auto.run(runtime, now=LATER)
+    assert state(runtime, "garmin", "1") == "verified" and DEFAULT_OPENER in garmin.text
+
+
+def test_text_changed_by_the_athlete_during_the_outage_stays_for_review(
+    runtime, fakes, monkeypatch
+):
+    strava, _ = fakes
+    switch_on(runtime)
+    outage(monkeypatch, strava)
+    publication_auto.run(runtime, now=NOW)
+    recover(monkeypatch, strava)
+    strava.text = "Mine, edited meanwhile"
+    assert publication_auto.run(runtime, now=LATER)["review"] == 1
+    assert strava.text == "Mine, edited meanwhile"
+    assert not publication_auto.due(runtime, now=LATER + timedelta(hours=3))
+
+
+def test_a_workout_made_private_is_not_picked_up_again(runtime, fakes, monkeypatch):
+    strava, garmin = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    write_insight(runtime, "one", activity_id="garmin:1", public_insight="First sentence.")
+    outage(monkeypatch, strava)
+    outage(monkeypatch, garmin)
+    publication_auto.run(runtime, now=NOW + timedelta(minutes=5))
+    publication_auto.keep_private(runtime, "strava", "2", now=NOW)
+    assert not publication_auto.due(runtime, now=NOW + timedelta(hours=3))

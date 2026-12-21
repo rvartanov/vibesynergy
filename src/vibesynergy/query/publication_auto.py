@@ -16,7 +16,8 @@ else Garmin. A candidate:
   figures come from), or only one Strava copy and still no Garmin copy ``WAIT_FOR_GARMIN``
   after it ended (its block then carries whatever Strava has); with only Garmin chosen: one
   Garmin copy;
-- has no publication ledger row there yet (published by hand, or already done).
+- has no finished publication there yet (published by hand, or already done). A write that
+  got no answer (Strava was down; ledger state ``pending``) is not finished: it is retried.
 
 Each candidate goes through the same guarded path as the Publish button: preview, publish
 with that preview version, read-back and the ledger checkpoint, then the other place under
@@ -37,6 +38,9 @@ rewritten by the AI coach within it, and publishes them again through that same 
 the VibeSynergy block is replaced, the other place under "Publish to" follows, and each
 update gets a
 ``publication.insight`` audit row. This runs whether or not new workouts are public.
+
+An update, or a copy to the other place, that got no answer is finished by these same runs,
+with the insight and figures of that moment.
 
 Every place under "Publish to" is checked on its own (#228): a section that was removed or
 edited on Strava is left for review there (never overwritten), and Garmin still gets the
@@ -171,7 +175,11 @@ def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
             .all()
         )
         published = set(
-            conn.execute(select(publication_ledger.c.source, publication_ledger.c.source_id)).all()
+            conn.execute(
+                select(publication_ledger.c.source, publication_ledger.c.source_id).where(
+                    publication_ledger.c.state != "pending"
+                )
+            ).all()
         )
         gone = source_removed.removed(conn, [r for row in rows for r in row["sources"] or []])
     chosen = publication.targets(rt)
@@ -221,8 +229,28 @@ def _has_insight_line(owned: str) -> bool:
     )
 
 
+def _interrupted_update(row, rows_there: list) -> bool:
+    """A write without an answer on a workout that is published already: the section was on
+    this copy before, or it is on another place. A first publication that was interrupted
+    belongs to ``candidates`` (or to the athlete, who published it by hand)."""
+    from vibesynergy.query import publication_format
+
+    return bool(publication_format.find_blocks(row.base_description or "")) or any(
+        other.state == "verified" for other in rows_there
+    )
+
+
+def _write_open(rt, candidate: dict) -> bool:
+    """The ledger still waits for the outcome of a write, also when the text is there."""
+    from vibesynergy.query import publication
+
+    row = publication._ledger(rt, candidate["destination"], candidate["source_id"])
+    return bool(row and row["state"] == "pending")
+
+
 def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
-    """Published copies whose block lacks the coach's current insight.
+    """Published copies whose block lacks the coach's current insight or whose update was
+    interrupted (``_interrupted_update``).
 
     Every copy with a verified VibeSynergy section on a place under "Publish to" (each on its
     own, #228: Strava left for review does not keep Garmin waiting), however it was published
@@ -250,14 +278,16 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             .mappings()
             .all()
         )
-        verified = {
-            (row.source, row.source_id): row.owned_block
+        ledger = {
+            (row.source, row.source_id): row
             for row in conn.execute(
                 select(
                     publication_ledger.c.source,
                     publication_ledger.c.source_id,
                     publication_ledger.c.owned_block,
-                ).where(publication_ledger.c.state == "verified")
+                    publication_ledger.c.base_description,
+                    publication_ledger.c.state,
+                ).where(publication_ledger.c.state.in_(("verified", "pending")))
             )
         }
         gone = source_removed.removed(conn, [r for row in rows for r in row["sources"] or []])
@@ -266,24 +296,32 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
     out = []
     for row in rows:
         refs = [r for r in row["sources"] or [] if r not in gone]
+        copies = [(d, s) for d in chosen if (s := _copy(rt, row["group_id"], refs, d)) is not None]
+        rows_there = [ledger[copy] for copy in copies if copy in ledger]
+        private = any((tried.get(attempt_key(*copy)) or {}).get("state") == KEPT for copy in copies)
         insight = None
         first = True  # the first place of this workout also brings the others along
-        for destination in chosen:
-            source_id = _copy(rt, row["group_id"], refs, destination)
-            if source_id is None or (destination, source_id) not in verified:
+        for destination, source_id in copies:
+            there = ledger.get((destination, source_id))
+            if there is None:
                 continue
-            owned = verified[(destination, source_id)] or ""
+            interrupted = there.state == "pending"
+            if interrupted and (private or not _interrupted_update(there, rows_there)):
+                continue
+            owned = there.owned_block or ""
             if insight is None:
                 insight = publication_insight.for_activity(rt.engine, row["group_id"]) or {}
-            if insight and insight["text"] in owned:
-                continue
-            if not insight and not _has_insight_line(owned):
-                continue
+            if not interrupted:
+                if insight and insight["text"] in owned:
+                    continue
+                if not insight and not _has_insight_line(owned):
+                    continue
             entry = insight["entry_id"] if insight else None
             key = attempt_key(destination, source_id)
             seen = tried.get(f"insight:{key}") or {}
             if seen.get("entry") == entry:
-                if seen.get("state") in DONE:
+                # "published" cannot be about a write that is still open.
+                if seen.get("state") in DONE and not (interrupted and seen["state"] == "published"):
                     continue
                 retry_at = seen.get("retry_at")
                 if retry_at and datetime.fromisoformat(retry_at) > now:
@@ -382,7 +420,7 @@ def _refresh_insights(rt, summary: dict, lang: str, now: datetime, client) -> No
                 # Brought along by this workout's first place earlier in this run.
                 _record(rt, key, now, entry=candidate["entry_id"], state="published", tries=tries)
                 continue
-            if not item["already_published"]:
+            if not item["already_published"] or _write_open(rt, candidate):
                 result = _publish_fresh(
                     rt, candidate, item, lang, mine, others=candidate.get("others", True)
                 )
@@ -528,7 +566,7 @@ def _publish_new(rt, found: list, summary: dict, lang: str, now: datetime, clien
                 )
                 summary["waiting"] += 1
                 continue
-            if item["already_published"]:
+            if item["already_published"] and not _write_open(rt, candidate):
                 _record(rt, key, now, state="published", tries=tries)
                 continue
             result = _publish_fresh(rt, candidate, item, lang, mine)

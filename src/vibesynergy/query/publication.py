@@ -243,6 +243,20 @@ def _compose(current: str, owned: str, previous: dict | None, *, restore: bool =
     return f"{current}\n\n{owned}" if current else owned
 
 
+def _compose_interrupted(current: str, owned: str, pending: dict) -> str:
+    """The description for a section that changed (new insight, other figures) after a write
+    without an answer, such as a provider outage. ``current`` is one of the two texts the
+    ledger knows: the intended one (the write landed; its section is replaced) or the one from
+    before it (the section that was verified there, if any, is replaced)."""
+    if publication_format.same_text(current, pending["description"]):
+        return _compose(current, owned, pending)
+    blocks = publication_format.find_blocks(current)
+    if len(blocks) != 1:
+        return _compose(current, owned, None)
+    before = publication_format.block_text(current, blocks[0])
+    return _compose(current, owned, {**pending, "owned_block": before})
+
+
 def preview(
     rt,
     activity_id: str,
@@ -338,15 +352,18 @@ def preview(
         labels=labels,
     )
     owned = publication_format.wrap_owned(body or "")
-    if previous and previous["state"] == "pending":
-        if owned != previous["owned_block"]:
-            raise Conflict("The description changed during a pending write; review before retrying")
+    same_write = bool(
+        previous and previous["state"] == "pending" and owned == previous["owned_block"]
+    )
+    if previous and same_write:
         # A provider that only rewrote newlines still holds the intended text.
         description = (
             current
             if publication_format.same_text(current, previous["description"])
             else previous["description"]
         )
+    elif previous and previous["state"] == "pending":
+        description = _compose_interrupted(current, owned, previous)
     else:
         description = _compose(current, owned, previous, restore=restore)
     if publication_format.same_text(description, current):
@@ -360,7 +377,7 @@ def preview(
             "block": block_id,
         }
     )
-    if previous and previous["state"] == "pending":
+    if previous and same_write:
         version = previous["preview_version"]
     return {
         "state": "ready",
