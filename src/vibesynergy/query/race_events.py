@@ -1645,13 +1645,24 @@ def attach_workout(engine: Engine, ident: str, session_id: str) -> dict[str, Any
             raise RaceError(f"there is no planned session {session_id!r} in the plan")
         if row["date"] != current["date"]:
             raise RaceError("the session is on another day than the event")
-        for other_id, other_link in conn.execute(
-            select(calendar_item.c.id, calendar_item.c.workout_id).where(
-                calendar_item.c.workout_id == session_id, calendar_item.c.deleted_at.is_(None)
+        for other in conn.execute(
+            select(calendar_item.c.id, calendar_item.c.workout_id, calendar_item.c.links).where(
+                calendar_item.c.deleted_at.is_(None)
             )
-        ):
-            if other_id != current["id"] and other_link:
-                raise RaceError(f"that session is already the workout of {other_id!r}")
+        ).mappings():
+            dated = race_series.workouts({"links": other["links"] or {}})
+            owners = [str(other["id"])] if other["workout_id"] == session_id else []
+            owners += [f"{other['id']}@{d}" for d, sid in dated.items() if sid == session_id]
+            for owner in owners:
+                if owner != str(current["id"]):
+                    raise RaceError(f"that session is already the workout of {owner!r}")
+    state = session_states(engine, [current]).get(str(current["id"])) or {}
+    if state.get("session_id") and state["session_id"] != session_id:
+        raise RaceError(
+            "this event already has a workout: change that one (description or template_id) "
+            "or remove it first"
+        )
+    with engine.begin() as conn:
         link_workout(conn, str(current["id"]), session_id)
     return {"session_id": session_id, "date": current["date"].isoformat()}
 

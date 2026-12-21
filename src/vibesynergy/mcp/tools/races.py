@@ -656,6 +656,7 @@ def register(kit: ToolKit) -> None:
         minutes: int | None = None,
         sport: Sport | None = None,
         session_id: str | None = None,
+        lang: Literal["nl", "en"] = "nl",
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
@@ -663,7 +664,8 @@ def register(kit: ToolKit) -> None:
         """Give an event (or one date of a repeating one, id series@date) its workout, or
         replace the one it has: description is intervals.icu step text (or with minutes one
         line on what it is, one timed step), or template_id from
-        vibesynergy_workout_library (own:<slug> for an own workout); or session_id attaches a
+        vibesynergy_workout_library (own:<slug> for an own workout; lang: the language of its
+        text); or session_id attaches a
         planned session of that day that no other item has. The workout is a planned session
         of its own linked to the event (shown and edited from the event), delivered to
         intervals.icu and the watch like every planned session; two events of one sport on
@@ -680,6 +682,7 @@ def register(kit: ToolKit) -> None:
                 "minutes": minutes,
                 "sport": sport,
                 "session_id": session_id,
+                "lang": lang,
             },
             reason,
             approval_id,
