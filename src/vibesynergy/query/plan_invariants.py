@@ -118,6 +118,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "KB's open_water.continuous_m for the distance."),
         _inv("brick.grows", ERROR, "season",
              "The brick run grows with the phase as the KB's grow rule asks, or it is named."),
+        _inv("race_sim.matches_race", WARNING, "week",
+             "A planned race simulation takes its sport, terrain and intensity band from the "
+             "KB's race profile of the format, or its text says why a band differs (#786)."),
         _inv("sport.recent_floor", ERROR, "season",
              "A sport's first load weeks are not below the KB's share of its recent average, "
              "unless the entry names why."),
@@ -1280,13 +1283,38 @@ def _rest_streak(ctx, case, season, plan, kb) -> list[Failure]:
 
 def _brick_grows(ctx, case, season, plan, kb) -> list[Failure]:
     """A brick run with a ``grow`` rule has at least the KB's build-up in each load week of
-    its phases; the minutes are the template's, so a shortfall is named or a failure (#732)."""
-    from vibesynergy.query import plan_builder
+    its phases; the minutes are the template's, so a shortfall is named or a failure (#732).
+    With the method's ``[brick_pair.<distance>]`` (BRICK-2) it also holds the valid ride+run
+    pairs the rule asks for; only a valid pair counts, and a short count names what blocks
+    it (#786)."""
+    from vibesynergy.query import brick_pairs, plan_builder
 
     table = plan_builder.limits_table(kb, plan)
     if table is None:
         return []
     out = []
+    pair = brick_pairs.rule(kb, case.distance) if case.sport == "triathlon" else None
+    if pair is not None:
+        valid, blocker = brick_pairs.count(season, pair)
+        if valid < pair["count_min"]:
+            out.append(
+                _fail(
+                    "brick.grows",
+                    case,
+                    season["weeks"][-1]["start"] if season["weeks"] else "",
+                    f"{valid} valid ride+run pairs, KB asks {pair['count_min']:.0f}, "
+                    f"blocked by {blocker}",
+                )
+            )
+        elif valid > pair["count_max"]:
+            out.append(
+                _fail(
+                    "brick.grows",
+                    case,
+                    season["weeks"][-1]["start"] if season["weeks"] else "",
+                    f"{valid} valid ride+run pairs, KB allows {pair['count_max']:.0f}",
+                )
+            )
     frame = _long_frame(season)
     for sport in _sports(case):
         if _reach_nodes(table, case, sport, "brick", plan_builder) is None:
@@ -2100,6 +2128,27 @@ def _multisport_whole(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _race_sim_matches(ctx, case, season, plan, kb) -> list[Failure]:
+    """A planned multisport (a race simulation) of a triathlon takes its sport, terrain and
+    intensity band from the KB's race profile of the format and distance (#786); a band that
+    differs has a reason in the text."""
+    from vibesynergy.query import race_profile
+
+    if case.sport != "triathlon":
+        return []
+    found = race_profile.load(getattr(ctx, "engine", None))
+    profile = race_profile.profile_for(found, "triathlon", case.distance)
+    if profile is None:
+        return []
+    legs = (found.get("legs") or {}).get("triathlon") or []
+    out = []
+    sessions = [s for w in season["weeks"] for s in w["sessions"]]
+    for (day, _group), parts in sorted(race_profile.simulations(sessions).items()):
+        for seen in race_profile.mismatches(parts, profile, found, legs):
+            out.append(_fail("race_sim.matches_race", case, day, seen))
+    return out
+
+
 def _hard_day_sessions(w: dict[str, Any]) -> list[dict[str, Any]]:
     """The sessions of a week that make a day a hard one: key, hard or test, not the athlete's
     own fixed moments and not light ones (strength, mobility, core)."""
@@ -2648,6 +2697,7 @@ SEASON_CHECKS = (
     _b_race_shape,
     _endurance_once,
     _multisport_whole,
+    _race_sim_matches,
     _one_hard,
     _pacing_consistent,
     _race_practice,

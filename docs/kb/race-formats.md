@@ -23,6 +23,14 @@ atleet kan ze daarna aanpassen ("Eigen afstand"). Een formaat zonder standaardaf
 - `[formats.<formaat>.standards.<naam>]`: een standaardafstand. `distances_m` geeft per
   onderdeel de afstand in meters, in de volgorde van `legs` (een wissel: 0).
 - `[legs] add`: de onderdelen die "Onderdeel toevoegen" aanbiedt.
+- `[profile.<formaat>.<standaardafstand>]`: het wedstrijdprofiel (#786). `terrain` geeft per
+  onderdeel het terrein (`road`, `mtb`, `gravel`, `trail`, `open_water`, `pool`); `sim` geeft per
+  onderdeel de band van een wedstrijdsimulatie (`unit = "ftp"`, `low` en `high` als aandeel van
+  de FTP). Een simulatie neemt sport, terrein en intensiteit uit dit profiel; wijkt een band
+  af, dan zegt de tekst van de sessie waarom. `[terrain_words.<onderdeel>]` zijn de woorden
+  waarmee een sessietekst een terrein noemt, `[reason_words]` `any` de woorden die een reden
+  aankondigen. De planbouwer maakt geen simulatie; de plancontrole `race_sim.matches_race`
+  vergelijkt een geplande simulatie met dit profiel.
 
 ## Waarden
 Afstanden van World Triathlon (triathlon, duathlon, aquathlon) en de gangbare
@@ -80,6 +88,32 @@ legs = ["run", "swim", "run", "swim", "run"]
 
 [formats.other]
 legs = ["run", "ride"]
+
+# Wedstrijdprofiel (#786). Interpretatie van VS, te controleren: de band voor de fiets van
+# een hele triatlon is het vermogen voor amateurs, IF ongeveer 0,65-0,75 van FTP, zie
+# evidence-long-course-fuelling-pacing.
+[profile.triathlon.full]
+terrain = { swim = "open_water", ride = "road", run = "road" }
+sim = { ride = { unit = "ftp", low = 0.65, high = 0.75 } }
+
+[profile.triathlon.middle]
+terrain = { swim = "open_water", ride = "road", run = "road" }
+
+[terrain_words.ride]
+road = ["wegrit", "op de weg", "road", "racefiets", "tt-fiets"]
+mtb = ["mtb", "mountainbike", "off-road", "offroad"]
+gravel = ["gravel"]
+
+[terrain_words.run]
+road = ["wegloop", "road run", "asfalt"]
+trail = ["trail", "onverhard"]
+
+[terrain_words.swim]
+open_water = ["open water", "openwater"]
+pool = ["zwembad", "pool"]
+
+[reason_words]
+any = ["omdat", "want", "vanwege", "reden", "zodat", "because", "due to", "since", "so that"]
 
 [legs]
 add = ["swim", "ride", "run", "rowing", "transition", "other"]
