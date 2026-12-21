@@ -776,7 +776,9 @@ Details: [SOURCES.md](SOURCES.md).
   article `race-formats`, `[plan_bands]`; a triathlon is read by its bike leg), and the long
   sessions of each leg scale with the entered kilometres, never above the method's limits. A
   distance beyond the largest band is refused with a plain sentence. The first line of the
-  plan's summary names the goal properties the build follows (sport, distance, type, method).
+  plan's summary names the goal properties the build follows (sport, distance, type, method). The
+  replan and the plan checks read the same band, through one helper, so a stored plan is checked
+  against the limits of that band.
 - **Preview before your own plan change** (#245): saving a change of the plan builder
   settings, or adding, changing (date, priority, distance, sport, kind) or deleting a race or
   event, first shows what it would do to the season plan: a dry run of the same engine with
