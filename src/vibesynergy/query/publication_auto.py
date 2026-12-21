@@ -276,7 +276,8 @@ def _finished(seen: dict[str, Any], there) -> bool:
 def _interrupted_update(row, rows_there: list, tried: dict) -> bool:
     """A write without an answer on a workout that is published already: the section was on
     this copy before (or was being put back, ``reviewed``), or it is on another place. A first
-    publication that was interrupted belongs to ``candidates`` (or to the athlete, who published it by hand)."""
+    publication that was interrupted belongs to ``candidates`` (or to the athlete).
+    """
     from vibesynergy.query import publication_format
 
     restoring = (tried.get(f"insight:{attempt_key(row.source, row.source_id)}") or {}).get(
