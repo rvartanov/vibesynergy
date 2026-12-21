@@ -226,7 +226,7 @@ export function mountEditor(body, found, { profiles, stepsHtml, sources = [], on
     ${hasSteps ? `<h3 id="${uid}-steps">${esc(t("Steps"))}</h3>
     <ol class="wk-steps wk-edit-steps" data-steps aria-labelledby="${uid}-steps"></ol>
     <p class="wk-actions"><button class="btn" type="button" data-add>${esc(t("Add a step"))}</button> <button class="btn" type="button" data-add-repeat>${esc(t("Add a repeat block"))}</button></p>
-    ${sources.length ? `<details class="wk-from" data-from><summary>${esc(t("Add from another workout"))}</summary>
+    ${sources.length ? `<details class="wk-from" name="wk-from" data-from><summary>${esc(t("Add from another workout"))}</summary>
       <div class="field"><label for="${uid}-from">${esc(t("Workout"))}</label><select id="${uid}-from" data-from-workout>${option("", t("Choose a workout"), "")}${sources.map((w) => option(w.id, `${w.name} · ${sportLabel(w.sport)}`, "")).join("")}</select></div>
       <div data-from-parts aria-live="polite"></div></details>` : ""}
     <p class="sub wk-off-note" data-off role="status" hidden></p>

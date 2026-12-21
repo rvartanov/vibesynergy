@@ -109,7 +109,7 @@ function askHtml(id, label) {
     ? `<fieldset class="wk-wishes"><legend>${esc(t("What should change?"))}</legend>${WISHES.map(([value, name]) => `<label class="item-pick"><input type="radio" name="wish" value="${value}"><span>${esc(t(name))}</span></label>`).join("")}</fieldset>`
     : "";
   const uid = `wk-ask-${id || "new"}`;
-  return `<details class="wk-ask" data-ask="${esc(id)}"><summary>${esc(label)}</summary><form class="wk-ask-form">
+  return `<details class="wk-ask" name="wk-ask" data-ask="${esc(id)}"><summary>${esc(label)}</summary><form class="wk-ask-form">
     ${wishes}<div class="field"><label for="${esc(uid)}">${esc(id ? t("Anything to add?") : t("Describe the workout you want."))}</label><textarea id="${esc(uid)}" name="request" rows="3" maxlength="1000"></textarea></div>
     <p class="sub" role="status" data-ask-said hidden></p>
     <p class="wk-actions"><button class="btn primary" type="submit">${esc(t("Ask"))}</button></p></form></details>`;
