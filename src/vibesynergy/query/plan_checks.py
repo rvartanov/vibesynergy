@@ -107,6 +107,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "day.endurance_once": (),
     "rest.streak": (),
     "multisport.whole": (),
+    "race_sim.matches_race": (),
     "day.one_hard": (),
     "pacing.consistent": (),
     "intensity.split": ("method", "method_phase"),
@@ -1006,7 +1007,80 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             r"^(?P<sport>\w+) brick (?P<m>\d+) min, KB build-up asks (?P<want>\d+)$",
             "In {week} the brick run is {m} min; the knowledge base's build-up asks about "
             "{want} min by now.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by too_early$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the brick is before the last weeks of the build-up.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by too_late$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the brick is too close to the race.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by no_ride$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the brick run has no ride the same day.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by no_run$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the long ride has no brick run after it.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by ride_short$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the ride is shorter than the knowledge "
+            "base's long brick ride.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by ride_long$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the ride is longer than the knowledge base's "
+            "long brick ride.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by ride_template$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the ride is not a brick ride with race-pace "
+            "blocks and no cool-down.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by run_short$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the run is shorter than the knowledge base's brick run.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by run_long$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the run is longer than the knowledge base's brick run.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB allows (?P<most>\d+)$",
+            "The plan has {n} long ride and run pairs; the knowledge base allows at most {most}.",
         )
+    ],
+    "race_sim.matches_race": [
+        (
+            r"^sport (?P<sport>\w+) is no leg of the race$",
+            "{day} has a race simulation with a {sport_label} part; that sport is no leg of the "
+            "race in the knowledge base's race profile.",
+        ),
+        (
+            r"^sport (?P<sport>\w+) out of the race order$",
+            "{day} has a race simulation with the {sport_label} part out of the race's order.",
+        ),
+        (
+            r"^terrain (?P<leg>\w+) (?P<said>\w+), race (?P<want>\w+)$",
+            "{day} has a race simulation whose text names {said} terrain for the {leg}; the "
+            "race profile has {want}.",
+        ),
+        (
+            r"^band (?P<leg>\w+) (?P<a>\d+)-(?P<b>\d+), race (?P<c>\d+)-(?P<d>\d+), no reason$",
+            "{day} has a race simulation with the {leg} at {a}-{b}% of FTP; the race profile has "
+            "{c}-{d}% and the text does not say why it differs.",
+        ),
     ],
     "long.step": [
         (
@@ -1603,6 +1677,7 @@ DAY_LEVEL = frozenset(
         "week.b_race_shape",
         "day.endurance_once",
         "multisport.whole",
+        "race_sim.matches_race",
         "day.one_hard",
         "pacing.consistent",
         "days.rest",
