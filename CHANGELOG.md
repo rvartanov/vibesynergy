@@ -15,7 +15,7 @@ The short "What changed" the portal shows after an update is in
 - A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
 - `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
 - Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
-- The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
+- Plan builder: in a week without a race the easy and steady sessions take the hours that were left open; the week of a B race gets lighter (named) when it holds more than its hours or one day is heavier than a normal training day, and strength it takes out is named (#810).
 
 ## Unreleased
 
@@ -228,6 +228,7 @@ The short "What changed" the portal shows after an update is in
 - Custom distance: replan and the plan checks read the distance band the kilometres map to, like the season builder (#830).
 - The plan builder now plans the long brick pairs of a full-distance triathlon (#829, BRICK-2): in the last weeks before the A race the long ride becomes a brick ride of 4 to 5.5 hours with race-pace blocks and no cool-down, the brick run of 30 to 45 minutes follows it the same day, and the ride's text carries the fuelling cue (FUEL-2). The long ride still grows in the knowledge base's weekly step; when it cannot reach the pair's ride on your hours, the plan says so instead of jumping.
 - The item sheet of an event shows the steps of its made workout and lets you edit its name and steps in place with an explicit Save; two events of one sport on one day each keep their own workout (#836).
+- The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

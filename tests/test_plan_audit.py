@@ -191,20 +191,12 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("block", "week.complete", 7, "f9b077f87d", "F3 pattern sessions dropped"),
-    Known("block", "week.hours", 4, "a5becac4de", "F3 week hours off the target"),
     Known(
         "block",
         "week.hours_cap",
         1,
         "69914e4b9e",
         "#731: above the maximum, named in the revision (hours_cap flag)",
-    ),
-    Known(
-        "block",
-        "week.hours_fields",
-        4,
-        "a5becac4de",
-        "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("block", "workout.progression", 3, "12f8a93440", "F13 no progression over the phase"),
     Known(
@@ -291,13 +283,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "prefs.honoured", 2, "4c93ad5e62", "F12 day/time preference not kept"),
     Known(
         "css",
-        "race.week_load",
-        1,
-        "f50686e490",
-        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
-    ),
-    Known(
-        "css",
         "swim.css_set",
         1,
         "ecbe42eb2c",
@@ -323,13 +308,6 @@ KNOWN_FAILURES: list[Known] = [
         "3d4d17c957",
         "#740: no race-pace long session among the long sessions of build and peak",
     ),
-    Known(
-        "daniels",
-        "race.week_load",
-        1,
-        "b1871cfa82",
-        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
-    ),
     Known("daniels", "session.limits", 1, "f5e16b573e", "F12 day preference not kept"),
     Known(
         "daniels",
@@ -346,7 +324,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("daniels", "week.complete", 5, "f707534ccf", "F3 pattern sessions dropped"),
-    Known("daniels", "week.hours", 3, "83a9b52d1d", "F3 week hours off the target"),
+    Known("daniels", "week.hours", 1, "b86fbe1168", "F3 week hours off the target"),
     Known(
         "daniels",
         "week.hours_cap",
@@ -357,8 +335,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "daniels",
         "week.hours_fields",
-        3,
-        "83a9b52d1d",
+        1,
+        "b86fbe1168",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
@@ -391,13 +369,6 @@ KNOWN_FAILURES: list[Known] = [
         1,
         "44fe01a1ee",
         "F6 long session short of the KB's reach share (#732)",
-    ),
-    Known(
-        "friel",
-        "race.week_load",
-        1,
-        "7d99fb72d2",
-        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
     Known(
         "friel",

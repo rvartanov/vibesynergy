@@ -1063,7 +1063,9 @@ Details: [SOURCES.md](SOURCES.md).
   hours gets the hours its sessions need, named in one line of the entry (`minima`); a week
   whose sessions cannot take its hours (their own length, their maximum, the long session's
   step) is lowered to what they hold (`limits`). The method's own hours stay in
-  `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method.
+  `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method. In a
+  week without a race, hours the pattern's shares leave over go to the easy and steady
+  sessions, up to their maximum; key, long and brick sessions keep their length.
 - **A session leaves the plan when its event is gone** (#751): a planned session tied to a
   calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
   is taken out of the plan from tomorrow on when the event is deleted, its series ended or
@@ -1281,7 +1283,9 @@ Details: [SOURCES.md](SOURCES.md).
   warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
-  or goes (named), nothing moves onto the week's other days, and its long sessions keep the
+  or goes (named), nothing moves onto the week's other days, sessions go (named, the easy ones
+  first) while the days before the race hold more than the week's hours or a day holds more
+  than a normal load day of the phase, and its long sessions keep the
   season method's `[races.<P>] long_share` of their minutes. A B or C race that takes at
   least as long as the week's long session of its sport is that week's long session (its
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
