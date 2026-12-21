@@ -727,6 +727,10 @@ def _session(
         # A race block's session (#254): the draft gives it no pattern role, so neither
         # does the stored plan, whatever its template shares with the week's easy sessions.
         out["block"] = stamp["block"]
+    if stamp.get("time"):
+        out["time"] = stamp["time"]  # the pattern's time of day (#805)
+    if stamp.get("double"):
+        out["double"] = True  # the method's double day: one hard day (#805)
     if stamp.get("optional"):
         out["optional"] = True  # the builder marked it optional in a long run of days (#785)
     return out

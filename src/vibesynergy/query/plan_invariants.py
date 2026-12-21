@@ -2118,7 +2118,12 @@ def _one_hard(ctx, case, season, plan, kb) -> list[Failure]:
     two days' load on one."""
     out = []
     for w in season["weeks"]:
-        per_day = Counter(s["date"] for s in _hard_day_sessions(w))
+        hard = _hard_day_sessions(w)
+        # The method's double day (#805) is one hard day: its pair counts once per sport.
+        per_day = Counter(s["date"] for s in hard if not s.get("double"))
+        per_day.update(
+            day for day, _sport in {(s["date"], s["sport"]) for s in hard if s.get("double")}
+        )
         # The athlete's own hard moment makes its day a hard one: a session of the plan on it
         # is a second hard one (#784).
         for day, kind in _pinned_hard(w).items():

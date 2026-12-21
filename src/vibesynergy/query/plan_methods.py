@@ -842,6 +842,22 @@ class SeasonPlan:
                     return _rows_of(rows)
         return None
 
+    def times(self, sport: str, keys: list[str]) -> dict[tuple[int, str], str]:
+        """The time of day the pattern gives its rows (``slot = "am"`` or ``"pm"``), per
+        ``(day, role)``, from the same table ``pattern`` reads. A row without a slot has none."""
+        for source in (self.data, self._sport_tables(sport)):
+            table = _dict(_dict(source.get("pattern")).get(sport))
+            for key in keys:
+                rows = table.get(key)
+                if isinstance(rows, list):
+                    return _times_of(rows)
+        return {}
+
+    def double_core(self) -> bool:
+        """Whether two sessions on one day are the method's core (``[addons.doubles] mode =
+        "includes"``): its pattern's slotted pair is then one hard day, not two (#805)."""
+        return self.addon_mode("doubles") == "includes"
+
     def alternatives(self, sport: str, role: str | None) -> list[int]:
         """The weekdays the method names for a role when its pattern day is not free
         (``[pattern.<sport>.alternatives]``, ``key1 = [3, 4]``; #268), in order of
@@ -899,6 +915,22 @@ class SeasonPlan:
         if isinstance(applies, list) and sport not in applies:
             return None
         return addon
+
+
+SLOT_TIMES = {"am": "morning", "pm": "evening"}
+
+
+def _times_of(rows: list[Any]) -> dict[tuple[int, str], str]:
+    """``{ day, role, slot = "am" }`` rows as ``{(day, role): "morning"}``; a row of the same
+    day and role twice keeps its first."""
+    out: dict[tuple[int, str], str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        day, role, slot = row.get("day"), row.get("role"), row.get("slot")
+        if isinstance(day, int) and isinstance(role, str) and slot in SLOT_TIMES:
+            out.setdefault((day, role), SLOT_TIMES[slot])
+    return out
 
 
 def _rows_of(rows: list[Any]) -> list[tuple[int, str, float | None]] | None:
