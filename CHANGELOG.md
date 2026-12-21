@@ -231,6 +231,7 @@ The short "What changed" the portal shows after an update is in
 - A workout whose publication was interrupted because Strava or Garmin was briefly down is now finished by itself, with the AI-coach insight of that moment; before, it stayed unpublished for good. A workout you unticked, or whose section an AI app removed, stays private on every place until you publish it again (#843).
 - Training → Workouts: **New workout**, steps and repeat blocks added from other workouts while editing, and **Ask the AI coach** (your words, or shorter, easier or another sport) to have a workout made or adjusted and saved as your own, with Undo; you can reply to refine it (#443).
 - The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
+- Mobility sessions have 15 seconds of change-over between exercises, as a rest step on the watch (`change_over_s` in the workout method); `vibesynergy_workout_rerender` rebuilds sessions already planned (#845).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

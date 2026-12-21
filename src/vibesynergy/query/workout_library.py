@@ -199,7 +199,7 @@ def _swim_css_test(v: Values) -> Steps:
     ]
 
 
-def _strength(v: Values, **params: Any) -> list[str]:
+def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
     """The [garmin] lines: the warm-up, then each exercise of the method in order."""
     warmup = v.entry("warmup")
     lines = []
@@ -215,7 +215,8 @@ def _strength(v: Values, **params: Any) -> list[str]:
         else:
             amount = f"time={ex['time']}"
         side = f" side={ex['side']}" if ex.get("side") else ""
-        rest = f" rest={ex['rest_s']:g}s" if ex.get("rest_s") else ""
+        pause = ex.get("rest_s", change_over_s)
+        rest = f" rest={pause:g}s" if pause else ""
         lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{ex.get("label", "")}"')
     return lines
 
@@ -223,9 +224,14 @@ def _strength(v: Values, **params: Any) -> list[str]:
 def _mobility(v: Values, **params: Any) -> list[str]:
     """A mobility session (#126) on Garmin's mobility sport: the warm-up when the method has
     one, then each exercise of the method. The session's length sets the rounds: one round
-    per ``round_minutes``, each exercise its ``"sets"`` that many times."""
+    per ``round_minutes``, each exercise its ``"sets"`` that many times. The method's
+    ``[mobility] change_over_s`` is the rest after a set, for an exercise without its own."""
     rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
-    return [garmin_strength.sport_line(garmin_strength.MOBILITY), *_strength(v, sets=rounds)]
+    change_over = v.settings.get(workout_method.MOBILITY, {}).get("change_over_s", 0)
+    return [
+        garmin_strength.sport_line(garmin_strength.MOBILITY),
+        *_strength(v, change_over, sets=rounds),
+    ]
 
 
 def _core(v: Values, **params: Any) -> list[str]:

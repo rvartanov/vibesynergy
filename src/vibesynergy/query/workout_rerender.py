@@ -153,7 +153,10 @@ def changes(
             made = recognise(row["name"], row["date"], text, older)
         retime = retimed(row)
         known = bool(made) and made.get("id") in workout_library.BY_ID
-        if made and not known and only_limits:  # a template the method defines (swim_steady, #736)
+        # A template the method defines (swim_steady, #736) follows a limit; every mobility
+        # session of the method (#292) follows a method change too (#845).
+        mobility = str((made or {}).get("id")).startswith(workout_method.KB_ONLY_PREFIX + "_")
+        if made and not known and (only_limits or mobility):
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1

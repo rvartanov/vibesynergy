@@ -469,7 +469,7 @@ def _rest_text(seconds: int) -> str:
     return f"{minutes} min" if not rest else f"{minutes}:{rest:02d} min"
 
 
-def _exercise_steps(step: Step, *, last_rest: bool = True, rest_kind: str = "rest") -> list[dict]:
+def _exercise_steps(step: Step, *, last_rest: bool = True) -> list[dict]:
     """The sets of one exercise. ``last_rest`` False: the last set has no timed rest, because
     a lap recovery (a new station) or the end of the workout follows."""
     sides = step.sides or ("",)
@@ -484,7 +484,7 @@ def _exercise_steps(step: Step, *, last_rest: bool = True, rest_kind: str = "res
             entry["weightValue"] = step.weight[0]
             entry["weightUnit"] = dict(_WEIGHT_UNITS[step.weight[1]])
         work.append(entry)
-    rest = [_step(rest_kind, f"Rust {step.rest}s", seconds=step.rest)] if step.rest else []
+    rest = [_step("rest", f"Rust {step.rest}s", seconds=step.rest)] if step.rest else []
     skip = bool(rest) and not last_rest
     if step.sets == 1:
         return work if skip else [*work, *rest]
@@ -516,11 +516,11 @@ def _number(steps: list[dict], start: int = 1) -> int:
     return order
 
 
-def _lap_recovery(rest: int = 0, kind: str = "rest") -> dict:
+def _lap_recovery(rest: int = 0) -> dict:
     """Garmin's "Herstel" step that waits for the lap button. After a set that had a timed
     rest, the rest becomes its text: the minimum before pressing lap."""
     text = f"Herstel minstens {_rest_text(rest)}, dan Lap" if rest else ""
-    step = _step(kind, text)
+    step = _step("rest", text)
     step["endCondition"] = dict(_LAP_BUTTON)
     step.pop("endConditionValue", None)
     return step
@@ -534,8 +534,6 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
     else:
         sport = dict(STRENGTH_SPORT)
     steps: list[dict] = []
-    # Garmin's "rest" step type belongs to strength sets; mobility keeps "recovery".
-    rest_kind = "recovery" if block.sport == MOBILITY else "rest"
     previous: str | None = None
     station: tuple | None = None
     rest_before = 0
@@ -543,14 +541,16 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
         if block.sport in SPORTS and step.kind in ("exercise", TIMED):
             # Mobility and core flow from one exercise to the next on the floor: no
             # lap-button pause between stations; each step's own rest, if the method gives one.
-            steps.extend(_exercise_steps(step, rest_kind=rest_kind))
+            # A mobility session ends on its last exercise, not on a change-over.
+            last = block.sport == MOBILITY and index == len(block.steps) - 1
+            steps.extend(_exercise_steps(step, last_rest=not last))
         elif step.kind == "exercise":
             # Time to walk to the next station and set up: Garmin's own "Herstel" step that
             # waits for the lap button, after the warm-up and between exercises. A
             # warm-up set and a work set of the same exercise are one station: no pause.
             here = (step.category, step.name)
             if previous == "warmup" or (previous == "exercise" and here != station):
-                steps.append(_lap_recovery(rest_before, rest_kind))
+                steps.append(_lap_recovery(rest_before))
             station = here
             # The last set skips its timed rest when a lap recovery or the end comes next:
             # one rest, until lap, with the minimum as its text.
@@ -558,7 +558,7 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
             ends = after is None or (
                 after.kind == "exercise" and (after.category, after.name) != here
             )
-            steps.extend(_exercise_steps(step, last_rest=not ends, rest_kind=rest_kind))
+            steps.extend(_exercise_steps(step, last_rest=not ends))
             rest_before = step.rest if ends else 0
         elif step.kind == "class":
             open_step = _step("interval", step.label)
@@ -602,6 +602,12 @@ def fingerprint(name: str, day: date, block: Block, description: str | None) -> 
             # 4: that rest skipped with Garmin's skipLastRestStep instead of a written-out set;
             # 5: Garmin's "rest" step type between strength sets (#715)
             "transitions": 5,
+            # Mobility rests became Garmin's "rest" step, none after the last exercise.
+            **(
+                {"mobility_rest": 1}
+                if block.sport == MOBILITY and any(step.rest for step in block.steps)
+                else {}
+            ),
             # Classes became one open step (2 Nov 2026): redeliver the timed ones once.
             **({"open": True} if any(step.kind == "class" for step in block.steps) else {}),
         }

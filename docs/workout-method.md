@@ -63,7 +63,9 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   kiest: `per_week` (sessies per week), `minutes` (lengte per sessie), `placement`
   (`after_easy`: na een rustige training; `rest_day`: op een rustdag; `before_run`: vóór
   een loop) en `rotation`: per sport van het plan (`run`, `triathlon`) de sjablonen die de
-  weken om de beurt krijgen.
+  weken om de beurt krijgen. `change_over_s` (optioneel, 0–60): de seconden wisseltijd na elke
+  set van een oefening in een mobiliteitssessie, als ruststap op het horloge; na de laatste
+  oefening geen. Een oefening met een eigen `rest_s` houdt die.
 - Core en stabiliteit (`core_*`, #250): dezelfde vorm als mobiliteit: `name`, `purpose`,
   `cue`, `phases`, `load` (`easy` of `moderate`: core is lichte tot gemiddelde belasting),
   `params = { minutes = … }`, `round_minutes` en `exercises`. `code` is een Garmin-oefening
@@ -670,6 +672,7 @@ warmup = { minutes = 5, cue = "Rustig fietsen of roeien" }
 per_week = 2
 minutes = 15
 placement = "after_easy"
+change_over_s = 15
 rotation = { run = ["mobility_hips", "mobility_ankle", "mobility_general"], triathlon = ["mobility_hips", "mobility_thoracic", "mobility_ankle", "mobility_general"] }
 
 [mobility_hips]

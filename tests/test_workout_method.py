@@ -358,6 +358,24 @@ def test_a_session_records_the_template_and_method_version(runtime) -> None:
     assert "template" not in _stored(runtime, by_hand)["workout"]
 
 
+def test_rerender_rebuilds_a_mobility_session_the_method_defines(runtime) -> None:
+    _plan(runtime)
+    today = date(2026, 11, 21)
+    method = workout_method.load(runtime.engine)
+    built = workout_library.render("mobility_block_lower", "nl", method)
+    session = _session(
+        runtime,
+        today + timedelta(days=2),
+        "m",
+        id="mobility_block_lower",
+        stamp=True,
+        text=built["text"].replace(" rest=15s", ""),
+    )
+    found = workout_rerender.changes(runtime.engine, today, today)
+    assert [c["session_id"] for c in found["changes"]] == [session]
+    assert "rest=15s" in found["changes"][0]["description"]
+
+
 def test_rerender_rebuilds_planned_template_sessions_only(runtime) -> None:
     _plan(runtime)
     today = date(2026, 11, 21)
