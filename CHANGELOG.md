@@ -237,6 +237,7 @@ The short "What changed" the portal shows after an update is in
 - Mobility sessions have 15 seconds of change-over between exercises, as a rest step on the watch (`change_over_s` in the workout method); `vibesynergy_workout_rerender` rebuilds sessions already planned (#845).
 - Plan builder: an easy or steady session no longer disappears from a week without being named; when a fixed moment leaves too little for each, one session takes the minutes left; a week made lighter around a race shows the hours it has; and a long lone session in a B race's week is made shorter (#810).
 - Plan builder: for a custom distance the training methods on offer and the plan's rules now follow the standard distance its kilometres count as, as the built plan already does.
+- Strength, mobility and core workouts sent to Garmin show the rest steps ("Rest 75s", "Rest at least …, then Lap") in the language chosen in Settings → System; a workout already on the watch is not sent again for a language change alone (#273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
