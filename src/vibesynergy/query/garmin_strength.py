@@ -469,7 +469,15 @@ def _rest_text(seconds: int) -> str:
     return f"{minutes} min" if not rest else f"{minutes}:{rest:02d} min"
 
 
-def _exercise_steps(step: Step, *, last_rest: bool = True) -> list[dict]:
+# The words VibeSynergy itself puts on the watch, in the athlete's language (#273). Exercise
+# and step texts are the workout's own.
+WATCH_TEXT = {
+    "nl": {"rest": "Rust {s}s", "lap": "Herstel minstens {rest}, dan Lap"},
+    "en": {"rest": "Rest {s}s", "lap": "Rest at least {rest}, then Lap"},
+}
+
+
+def _exercise_steps(step: Step, *, last_rest: bool = True, lang: str = "nl") -> list[dict]:
     """The sets of one exercise. ``last_rest`` False: the last set has no timed rest, because
     a lap recovery (a new station) or the end of the workout follows."""
     sides = step.sides or ("",)
@@ -484,7 +492,8 @@ def _exercise_steps(step: Step, *, last_rest: bool = True) -> list[dict]:
             entry["weightValue"] = step.weight[0]
             entry["weightUnit"] = dict(_WEIGHT_UNITS[step.weight[1]])
         work.append(entry)
-    rest = [_step("rest", f"Rust {step.rest}s", seconds=step.rest)] if step.rest else []
+    text = WATCH_TEXT[lang]["rest"].format(s=step.rest)
+    rest = [_step("rest", text, seconds=step.rest)] if step.rest else []
     skip = bool(rest) and not last_rest
     if step.sets == 1:
         return work if skip else [*work, *rest]
@@ -516,17 +525,19 @@ def _number(steps: list[dict], start: int = 1) -> int:
     return order
 
 
-def _lap_recovery(rest: int = 0) -> dict:
+def _lap_recovery(rest: int = 0, lang: str = "nl") -> dict:
     """Garmin's "Herstel" step that waits for the lap button. After a set that had a timed
     rest, the rest becomes its text: the minimum before pressing lap."""
-    text = f"Herstel minstens {_rest_text(rest)}, dan Lap" if rest else ""
+    text = WATCH_TEXT[lang]["lap"].format(rest=_rest_text(rest)) if rest else ""
     step = _step("rest", text)
     step["endCondition"] = dict(_LAP_BUTTON)
     step.pop("endConditionValue", None)
     return step
 
 
-def build_workout(name: str, description: str | None, block: Block) -> dict[str, Any]:
+def build_workout(
+    name: str, description: str | None, block: Block, lang: str = "nl"
+) -> dict[str, Any]:
     """Garmin Connect workout JSON for one session."""
     if block.sport in CLASSES or block.sport in SPORTS:
         type_id, type_key = {**CLASSES, **SPORTS}[block.sport]
@@ -543,14 +554,14 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
             # lap-button pause between stations; each step's own rest, if the method gives one.
             # A mobility session ends on its last exercise, not on a change-over.
             last = block.sport == MOBILITY and index == len(block.steps) - 1
-            steps.extend(_exercise_steps(step, last_rest=not last))
+            steps.extend(_exercise_steps(step, last_rest=not last, lang=lang))
         elif step.kind == "exercise":
             # Time to walk to the next station and set up: Garmin's own "Herstel" step that
             # waits for the lap button, after the warm-up and between exercises. A
             # warm-up set and a work set of the same exercise are one station: no pause.
             here = (step.category, step.name)
             if previous == "warmup" or (previous == "exercise" and here != station):
-                steps.append(_lap_recovery(rest_before))
+                steps.append(_lap_recovery(rest_before, lang))
             station = here
             # The last set skips its timed rest when a lap recovery or the end comes next:
             # one rest, until lap, with the minimum as its text.
@@ -558,7 +569,7 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
             ends = after is None or (
                 after.kind == "exercise" and (after.category, after.name) != here
             )
-            steps.extend(_exercise_steps(step, last_rest=not ends))
+            steps.extend(_exercise_steps(step, last_rest=not ends, lang=lang))
             rest_before = step.rest if ends else 0
         elif step.kind == "class":
             open_step = _step("interval", step.label)
@@ -701,10 +712,13 @@ def name_key(name: str | None) -> str:
 
 
 def desired(
-    engine, today: date, lookahead: int = LOOKAHEAD_DAYS, mark: Marks = MARK
+    engine, today: date, lookahead: int = LOOKAHEAD_DAYS, mark: Marks = MARK, lang: str = "nl"
 ) -> dict[str, dict[str, Any]]:
     """Upcoming sessions of VibeSynergy's plan with a valid block, by session id (#232).
-    The content is the plan's own (#111)."""
+    The content is the plan's own (#111).
+
+    ``lang``: the language of VibeSynergy's own words in an upload. It is not part of the
+    fingerprint: a language choice alone never sends a delivered workout again (#273)."""
     from vibesynergy.query import plan_model
 
     out: dict[str, dict[str, Any]] = {}
@@ -724,7 +738,7 @@ def desired(
             "session_id": str(row.id),
             "date": row.date,
             "name": name,
-            "workout": build_workout(name, row.description, block),
+            "workout": build_workout(name, row.description, block, lang),
             "fingerprint": fingerprint(name, row.date, block, row.description),
         }
     return out
@@ -1030,6 +1044,7 @@ def reconcile(
     mark: Marks = MARK,
     rules: Any = None,
     only: str | None = None,
+    lang: str = "nl",
 ) -> dict[str, Any]:
     """Bring Garmin in step with the plan. ``only`` limits the run to one session (#444):
     the others are neither delivered nor withdrawn, and the session is checked against
@@ -1037,7 +1052,7 @@ def reconcile(
     from vibesynergy.query import garmin_endurance, plan_conflict
 
     api = _Lazy(api_factory)
-    wanted = desired(engine, today, lookahead, mark)
+    wanted = desired(engine, today, lookahead, mark, lang)
     # Endurance sports switched on for direct delivery ride the same machinery.
     wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
     if only is not None:
@@ -1183,11 +1198,19 @@ def run(rt, only: str | None = None) -> dict[str, Any]:
     lookahead = prefs.horizon_days(rt.settings.data_dir) - 1
     with SecretStore(rt.settings.secrets_dir, "garmin").lock("calendar-read-write"):
         mark = mark_for(rt.settings.data_dir)
-        from vibesynergy.query import plan_conflict
+        from vibesynergy.query import plan_changes, plan_conflict
 
         rules = plan_conflict.limits(rt.settings)
         return reconcile(
-            rt.engine, lambda: _api(rt), today, sports, lookahead, mark, rules, only=only
+            rt.engine,
+            lambda: _api(rt),
+            today,
+            sports,
+            lookahead,
+            mark,
+            rules,
+            only=only,
+            lang=plan_changes.plan_language(rt.settings.data_dir),
         )
 
 

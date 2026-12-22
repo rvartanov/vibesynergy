@@ -236,6 +236,7 @@ The short "What changed" the portal shows after an update is in
 - Key sessions now build up over the load weeks of a phase instead of repeating the same work (#789): the steps per workout (reps, block length or minutes) are in the `[progression]` table of the season method, and the last step falls in the phase's last load week.
 - Mobility sessions have 15 seconds of change-over between exercises, as a rest step on the watch (`change_over_s` in the workout method); `vibesynergy_workout_rerender` rebuilds sessions already planned (#845).
 - Plan builder: an easy or steady session no longer disappears from a week without being named; when a fixed moment leaves too little for each, one session takes the minutes left; a week made lighter around a race shows the hours it has; and a long lone session in a B race's week is made shorter (#810).
+- Strength, mobility and core workouts sent to Garmin show the rest steps ("Rest 75s", "Rest at least …, then Lap") in the language chosen in Settings → System; a workout already on the watch is not sent again for a language change alone (#273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

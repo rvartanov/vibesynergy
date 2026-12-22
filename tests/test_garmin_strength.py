@@ -937,3 +937,13 @@ def test_garmin_put_backs_count_anew_after_migration_0080(tmp_path) -> None:
         assert kept == 7  # history stays; only the count starts again
     finally:
         engine.dispose()
+
+
+def test_the_watch_words_follow_the_language() -> None:
+    block = gs.parse_block(BLOCK)
+    assert block is not None
+    english = str(gs.build_workout("Strength", None, block, "en"))
+    dutch = str(gs.build_workout("Kracht", None, block))
+    assert "Rust " in dutch or "Herstel minstens" in dutch
+    assert "Rust " not in english and "Herstel minstens" not in english
+    assert "Rest " in english
