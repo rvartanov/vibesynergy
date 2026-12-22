@@ -381,6 +381,7 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     def _oauth_page(body: str) -> str:
         return (
             "<!doctype html><meta charset=utf-8><title>VibeSynergy login</title>"
+            f"{app_icons.favicon_link()}"
             "<body style='font-family:system-ui;max-width:36em;margin:3em auto'>"
             f"{body}</body>"
         )

@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import Engine
 
 from vibesynergy.core import localisation
+from vibesynergy.core.app_icons import favicon_link
 from vibesynergy.i18n import translator
 
 _UNITS = {"W": "W", "bpm": "bpm"}
@@ -75,7 +76,7 @@ def render(info: dict[str, Any], lang: str = "nl") -> str:
     out = [
         "<!doctype html>",
         f'<html lang="{e(lang)}"><head><meta charset="utf-8">',
-        f"<title>{e(title)}</title>",
+        f"<title>{e(title)}</title>{favicon_link()}",
         "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;"
         "padding:0 1rem;color:#111}h1{font-size:1.6rem}h2{margin-top:2rem;font-size:1.2rem;"
         "border-bottom:1px solid}h3{font-size:1rem;margin:1rem 0 .2rem}"
