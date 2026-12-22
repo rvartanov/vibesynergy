@@ -102,14 +102,10 @@ _.UI_STRINGS  # the i18n catalogue guard reads the OAuth page's strings
 # --- Known leftovers: no caller in src, not part of #202 ---------------------------------
 # Remove these in a follow-up (with the tests that only test them), then drop them here.
 
-_.OPTIONAL  # coach_runner/model.py
 _.AUDIENCES  # releases.py
-_.Purpose  # query/session_purpose.py
-_.ACTIONS  # query/workout_media.py
 _.media_transfer  # store/schema.py: the upload transfer table, used by media PR 3 (#624)
 _.media_upload_chunk  # api/app.py: route handler (#624)
 _.TITLE  # query/workout_method.py
-_.PARTS  # sources/runsynergy/feed.py
 _.read_marker  # query/kb_seeds.py: read by tests/test_kb_used_for.py
 _.humour  # query/coach.py: the policy field, read through the payload
 _.strictness  # query/coach.py: the policy field, read through the payload

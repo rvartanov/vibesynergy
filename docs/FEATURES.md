@@ -1071,8 +1071,8 @@ Details: [SOURCES.md](SOURCES.md).
   whose sessions cannot take its hours (their own length, their maximum, the long session's
   step) is lowered to what they hold (`limits`). The method's own hours stay in
   `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method. In a
-  week without a race, hours the pattern's shares leave over go to the easy and steady
-  sessions, up to their maximum; key, long and brick sessions keep their length.
+  week without a race, hours the pattern's shares leave over, or that a session at its
+  maximum or its step cannot take, go to the easy and steady sessions, up to their maximum; key, long and brick sessions keep their length.
   An easy, recovery or steady session that does not fit is named with its week, such as when a
   fixed moment that counts takes a sport's hours; when each share would be too short for a
   workout, one session takes the minutes left. A week lighter around a race next week gets
