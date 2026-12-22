@@ -16,7 +16,8 @@ steps to see it. Leave out real health data, tokens and personal details.
 - Secrets: gitleaks on every pull request and weekly over the full history (`secret-scan.yml`).
 - Dependencies: pip-audit on the locked Python dependencies when the lock changes and weekly
   (`dependency-audit.yml`); Dependabot opens weekly, grouped update pull requests
-  (`.github/dependabot.yml`).
+  (`.github/dependabot.yml`). An advisory without a fixed release, in code VibeSynergy does not
+  use, may be skipped there with a reason and an end date.
 
 ## In scope
 
