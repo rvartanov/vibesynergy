@@ -35,8 +35,9 @@ log = logging.getLogger(__name__)
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
 # body part and latest pattern, #328; 12: the base block ``coach_profile``, #468;
 # 13: training volume in the selected distance unit, #436; 14: the safety floor carries
-# ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766).
-VERSION = 14
+# ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766; 15: the laps of a
+# structured workout name their step, and the evening review gets ``done_laps``, #125).
+VERSION = 15
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -342,6 +343,17 @@ def _today(rt, day, cache):
     out = {k: brief.get(k) for k in keys} | {"race": brief.get("race")}
     out["checkin"] = _checkin(out["checkin"], cache)
     return out
+
+
+def _done_laps(rt, day, cache):
+    """The day's activities that followed a structured workout on the watch, with their laps
+    per step: the day brief's ``done_recent`` (#125)."""
+    keys = ("id", "sport", "distance_m", "duration_s", "laps")
+    return [
+        {k: a.get(k) for k in keys}
+        for a in _brief(rt, day, cache).get("done_recent") or []
+        if a.get("laps") and a.get("date") == str(day)
+    ]
 
 
 def _recovery(rt, day, cache):
@@ -866,7 +878,8 @@ def _effort(rt, group: str) -> dict[str, Any] | None:
 
 def _lap(lap: dict[str, Any]) -> dict[str, Any]:
     units = lap.get("sport_units") or {}
-    extra = lap.get("extra") if isinstance(lap.get("extra"), dict) else {}
+    found = lap.get("extra")
+    extra: dict[str, Any] = found if isinstance(found, dict) else {}
     row = {
         "i": lap.get("lap_index"),
         "duration": units.get("duration"),
@@ -875,6 +888,8 @@ def _lap(lap: dict[str, Any]) -> dict[str, Any]:
         "avg_power": _number(lap.get("avg_power")),
         "pace_or_speed": units.get("pace_or_speed"),
         "intensity": extra.get("intensityType"),
+        # The step of the structured workout on the watch the lap belongs to (#125).
+        "step": extra.get("wktStepIndex"),
     }
     return {k: v for k, v in row.items() if v is not None}
 
@@ -1283,6 +1298,14 @@ BLOCKS: dict[str, Block] = {
         # Version 3 (#170): with ``recent_words`` in the run the check-in note is there.
         Block("today", "Vandaag", 3000, _today, version=3),
         Block("recovery", "Herstel", 1200, _recovery),
+        Block(
+            "done_laps",
+            "Rondes van de gestructureerde trainingen van die dag, per stap van de workout "
+            "(seconden, meters, m/s)",
+            4000,
+            _done_laps,
+            cut=False,
+        ),
         # Version 2 (#153): Garmin workouts and events that are not VibeSynergy's own
         # (Garmin Coach, added by hand) are gone from the guard and the week. Version 3
         # (#229): the window is the plan horizon setting, with ``days`` and ``through``.
@@ -1328,7 +1351,7 @@ BLOCKS: dict[str, Block] = {
             "dan de cijfers",
             ACTIVITY_BUDGET,
             _activity,
-            version=2,
+            version=3,
             cut=False,
         ),
         # #170: the moving context. Fits itself to its budget by compressing older days, so
