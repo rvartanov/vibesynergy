@@ -91,5 +91,15 @@ def read(
     return {**settings, "distance": band.distance}, band
 
 
+def shown(engine: Any, settings: dict[str, Any]) -> dict[str, Any]:
+    """``settings`` as the method offer and the plan's rules judge them: a custom distance
+    as its band, else unchanged (lenient, as ``read``: nothing is refused here)."""
+    if settings.get("distance") != "custom":
+        return settings
+    from vibesynergy.query import race_formats
+
+    return read(race_formats.load(engine), settings, strict=False)[0]
+
+
 def _fmt(value: float) -> str:
     return f"{value:g}"

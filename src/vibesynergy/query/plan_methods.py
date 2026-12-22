@@ -1123,8 +1123,9 @@ def context(engine: Engine | None, current: dict[str, Any]) -> dict[str, Any] | 
     defn = get(engine, current.get("method") or BUILTIN)
     if defn is None or not defn.complete:
         return None
-    from vibesynergy.query import knowledge
+    from vibesynergy.query import knowledge, plan_custom_distance
 
+    current = plan_custom_distance.shown(engine, current)
     data = resolved(defn, current.get("sport"), current.get("distance"))
     adjust = _dict(data.get("adjust"))
     # Only KB rules in use are cited: a rule of an archived article, or one that is not
