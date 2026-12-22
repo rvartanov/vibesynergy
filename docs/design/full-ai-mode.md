@@ -167,7 +167,7 @@ Settings → AI coach, at the top: **Full AI mode**, off by default.
   messages per day, and the cost estimate.
 - In the chat: a quiet icon with an accessible name while the mode is on. A change shows as one
   line with Undo.
-- Coach → Changes made by the AI coach: what, why and when, for the last weeks.
+- On the Coach page, a list of what the AI coach changed: what, why and when, for the last weeks.
 
 No new home or tab. Text in Dutch and English, checked at 375 and 320 pixels.
 
