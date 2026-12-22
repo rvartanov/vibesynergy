@@ -338,7 +338,6 @@ def _plan_horizon(rt, day, cache):
         "days": _horizon_days(rt),
         "through": last.isoformat(),
         "version": found.get("version"),
-        **_plan_review(rt, day, cache),
         "sessions": [
             {
                 **{k: s.get(k) for k in ("date", "sport", "name", "status")},
@@ -350,6 +349,7 @@ def _plan_horizon(rt, day, cache):
             {k: w.get(k) for k in ("monday", "phase", "note")} for w in found.get("weeks") or []
         ],
         "guard": _brief(rt, day, cache).get("horizon"),
+        **_plan_review(rt, day, cache),  # last: a block that is too long is cut at its end
     }
 
 

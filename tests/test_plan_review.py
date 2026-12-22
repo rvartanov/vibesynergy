@@ -408,3 +408,35 @@ def _on(day: date):
     """The portal reads the real clock; the plan here is on a fixed day."""
     real = plan_review_q.open_findings
     return lambda engine, _today: real(engine, day)
+
+
+def test_ignoring_while_a_review_runs_is_kept_and_its_undo_still_works(rt, model, session):
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,), (before,) = refs(rt), notices(rt)
+
+    def busy(_request):
+        plan_review_q.ignore(rt.engine, DAY, ref)
+        plan_review_q.comment(rt.engine, DAY, ref, "Met opzet.")
+        return answer(finding(monday=(DAY - timedelta(days=1)).isoformat(), found="Iets anders."))
+
+    model.script.append(busy)
+    assert runner.run(rt, "plan_review", "later", DAY, trigger="event").status == "done"
+    kept, new = notices(rt)
+    assert kept["ignored"] and kept["comment"] == "Met opzet." and not new["ignored"]
+    # The page that is still open has the old line: the same finding, found at the same time.
+    assert (kept["ref"], kept["at"]) == (ref, before["at"]) and new["ref"] != ref
+    assert plan_review_q.restore(rt.engine, DAY, ref)["found"] == before["found"]
+
+
+def test_a_long_comment_does_not_push_the_plan_out(rt, model, session):
+    from vibesynergy.coach_runner import context
+
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,) = refs(rt)
+    plan_review_q.ignore(rt.engine, DAY, ref)
+    plan_review_q.comment(rt.engine, DAY, ref, "x" * 2000)
+    found = context._plan_horizon(rt, DAY, {"task": "morning"})
+    assert len(found["review"][0]["athlete_says"]) == 300
+    assert list(found).index("sessions") < list(found).index("review")

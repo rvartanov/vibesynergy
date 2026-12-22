@@ -22,6 +22,7 @@ PROBLEM, LOOK = "problem", "look"
 LEVELS = (PROBLEM, LOOK)
 COMMENT_CHARS = 2000
 COACH_FINDINGS = 4  # what the AI coach gets with the plan: the first ones weigh most
+COACH_COMMENT_CHARS = 300
 FORM = ("level", "session_id", "monday", "rule", "found", "fix")
 GONE = "This finding no longer applies."
 
@@ -44,7 +45,8 @@ def last_run(engine: Engine) -> dict[str, Any] | None:
 
 def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
     """The findings of the last review that still hold, each with the session's or week's
-    date, the session's name, when it was found (``at``) and its ``ref``. One the athlete
+    date, the session's name, when it was found (``at``) and its ``ref``, which stays the same
+    when a later review takes an ignored finding along. One the athlete
     ignored has the day of that in ``ignored`` and what he said in ``comment``."""
     from vibesynergy.query import plan_model
 
@@ -97,16 +99,16 @@ def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
                     **item,
                     "date": session.date if session else monday,
                     "name": session.name if session else None,
-                    "at": run["finished_at"].isoformat(),
-                    "ref": f"{run['id']}-{index}",
+                    "at": item.get("at") or run["finished_at"].isoformat(),
+                    "ref": item.get("ref") or f"{run['id']}-{index}",
                 }
             )
     return out
 
 
 def ignored(engine: Engine, today: date) -> list[dict[str, Any]]:
-    """What the athlete ignored and still holds, as it is kept on a run."""
-    keep = (*FORM, "ignored", "comment")
+    """What the athlete ignored and still holds, as the next run keeps it."""
+    keep = (*FORM, "ignored", "comment", "ref", "at")
     return [
         {k: f[k] for k in keep if k in f} for f in open_findings(engine, today) if f.get("ignored")
     ]
@@ -130,7 +132,7 @@ def for_coach(engine: Engine, today: date) -> list[dict[str, Any]]:
         seen["date"] = item["date"].isoformat()
         if item.get("ignored"):
             seen["ignored_by_athlete"] = True
-            seen["athlete_says"] = item.get("comment")
+            seen["athlete_says"] = (item.get("comment") or "")[:COACH_COMMENT_CHARS] or None
         out.append(seen)
     return out
 
@@ -138,14 +140,16 @@ def for_coach(engine: Engine, today: date) -> list[dict[str, Any]]:
 def _write(
     engine: Engine, today: date, ref: str, action: str, change: dict[str, Any]
 ) -> dict[str, Any]:
-    if ref not in {f["ref"] for f in open_findings(engine, today)}:
+    run = last_run(engine)
+    if run is None or ref not in {f["ref"] for f in open_findings(engine, today)}:
         raise LookupError(GONE)
-    run_id, index = (int(part) for part in ref.split("-"))
+    run_id = run["id"]
     with engine.begin() as conn:
         harness = conn.execute(
             select(coach_run.c.harness).where(coach_run.c.id == run_id)
         ).scalar_one()
         findings = [dict(f) for f in harness["findings"]]
+        index = [f.get("ref") or f"{run_id}-{n}" for n, f in enumerate(findings)].index(ref)
         findings[index] = {k: v for k, v in {**findings[index], **change}.items() if v is not None}
         # The form asked for keeps its empty fields; only the athlete's own two can go.
         findings[index] = {**dict.fromkeys(FORM), **findings[index]}

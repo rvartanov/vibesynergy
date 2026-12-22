@@ -205,7 +205,10 @@ def material(rt, day: date, now: datetime) -> dict[str, Any]:
             for w in seen["weeks"]
         ],
         "found_by_checks": _known(rt, day, [w["week"] for w in seen["weeks"]]),
-        "ignored_by_athlete": plan_review_q.ignored(rt.engine, day),
+        "ignored_by_athlete": [
+            {k: v for k, v in f.items() if k not in ("ref", "at")}
+            for f in plan_review_q.ignored(rt.engine, day)
+        ],
         "recent_changes": _reasons(rt, seen["plan_id"], now),
         "rules": [{k: r[k] for k in ("id", "text")} for r in knowledge.rules(rt.engine)["rules"]],
     }
@@ -310,7 +313,8 @@ def run(
     if not error:
         try:
             # What was ignored is kept, so it stays ignored for the review after this one.
-            kept = given["ignored_by_athlete"]
+            # Read now: the athlete may have ignored something while the model was busy.
+            kept = plan_review_q.ignored(rt.engine, for_date)
             harness["findings"] = kept + [
                 f
                 for f in validate(text, given)
