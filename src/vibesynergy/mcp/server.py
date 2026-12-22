@@ -350,6 +350,7 @@ def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import days as tools_days
     from vibesynergy.mcp.tools import diary as tools_diary
     from vibesynergy.mcp.tools import harness as tools_harness
+    from vibesynergy.mcp.tools import issues as tools_issues
     from vibesynergy.mcp.tools import knowledge as tools_knowledge
     from vibesynergy.mcp.tools import media as tools_media
     from vibesynergy.mcp.tools import orientation as tools_orientation
@@ -388,6 +389,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_knowledge.register(kit)
     tools_power.register(kit)
     tools_media.register(kit)
+    tools_issues.register(kit)
 
     # Prompts (they only orchestrate tools; no hidden logic) ------------------------------
 

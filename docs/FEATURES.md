@@ -2133,10 +2133,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 159 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 164 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`, `media.write`, `media.delete`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `issues`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
@@ -2347,5 +2347,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Report a bug** in the footer of every page and under Settings → System: opens GitHub's
   bug form with the version, page, error and browser filled in; you send it from your own
   account.
+- **Drafting through an AI app** (the `issues` permission, off unless you add it): the app
+  looks for an existing issue and prepares a new one or a comment, checked for personal data;
+  you submit it from your own account. Nothing is filed by VibeSynergy.
 - **Bug report and feature request forms** with the information that's needed:
   [REPORTING.md](REPORTING.md). Security problems privately via GitHub.

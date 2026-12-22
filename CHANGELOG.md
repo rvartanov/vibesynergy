@@ -252,10 +252,12 @@ The short "What changed" the portal shows after an update is in
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
 - Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 - Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
+- `/vibesynergy/health` tells its status and parts in the shape other monitoring reads (`pass`, `warn` or `fail`), and answers 503 when a part has stopped, so Docker then marks the container unhealthy. It no longer shows how many jobs there are or how long they run; the portal's data page and `vibesynergy status` do. `ok` stays.
 - The plan builder has "What you can use": untick swim gear you do not have (or have the AI coach mark it away for a period) and the swim drills go without it (#256).
 - Your AI coach sees the laps and workout steps of a recent structured workout in its view of your day, so it can tell how each part went.
 - Chat with the AI coach: a "Texts" function writes the name and public text of an activity, with Undo; a published activity whose texts are synced shows them first (#665).
 - Groundwork for route planning: VibeSynergy can ask a BRouter you host yourself for a loop of a wanted length as GPX (`[routing] url`, off by default; no screen yet) (#315).
+- AI apps: with the new `issues` permission (off until you add it) an app can look up existing issues and draft a bug report, a feature request or a comment, screened for personal data; you submit it from your own GitHub account (#316).
 - Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
