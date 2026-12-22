@@ -6,6 +6,7 @@
 // athlete is never folded away: it stays above the line. Everything is set as text.
 import { km, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
+import { purposeLabel } from "./purpose_mark.js";
 
 // One label per kind (a race and an event count together); the count is shown next to it.
 const KINDS = {
@@ -18,6 +19,7 @@ const KINDS = {
   injury: N("complaints"),
   knowledge: N("knowledge base"),
   zones: N("zones and thresholds"),
+  activity: N("activities"),
   other: N("other changes"),
 };
 const ACTIONS = {
@@ -39,6 +41,10 @@ const FIELDS = {
   goal_time: N("goal time"),
   distance_m: N("distance"),
   kind: N("type"),
+  purpose: N("purpose"),
+  rpe: N("effort (RPE)"),
+  feel: N("feel"),
+  insight: N("public insight"),
 };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,6 +58,8 @@ function el(tag, className, text) {
 function value(field, raw) {
   if (raw === null || raw === undefined || raw === "") return "–";
   if (field === "distance_m") return km(raw);
+  if (field === "purpose") return raw === "auto" ? t("Automatic") : t(purposeLabel(raw));
+  if (field === "insight") return t("being written again");
   return DAY.test(String(raw)) ? userDate(raw) : String(raw);
 }
 
@@ -72,6 +80,8 @@ export function subject(entry) {
       return entry.name || t("A complaint");
     case "knowledge":
       return entry.name || t("A text in the knowledge base");
+    case "activity":
+      return named || t("An activity");
     default:
       return named || t("A change");
   }
@@ -79,7 +89,11 @@ export function subject(entry) {
 
 /** The fields that changed, "date: 05-03-2030 → 06-03-2030", for what is short enough. */
 export function fieldLines(entry) {
-  return (entry.fields || []).map((f) => `${t(FIELDS[f.field] || f.field)}: ${value(f.field, f.from)} → ${value(f.field, f.to)}`);
+  return (entry.fields || []).map((f) => {
+    const label = t(FIELDS[f.field] || f.field);
+    // What it was is not always known (a purpose, an effort): then only the new value.
+    return "from" in f ? `${label}: ${value(f.field, f.from)} → ${value(f.field, f.to)}` : `${label}: ${value(f.field, f.to)}`;
+  });
 }
 
 /** "5 changes made", with a count per kind when there is more than one kind. */

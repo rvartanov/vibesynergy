@@ -246,7 +246,10 @@ Details: [SOURCES.md](SOURCES.md).
   25' Z2) and "Done:" with what was done (sport, distance, time, the main sets from the laps,
   RPE). The content counts, not only the size: the planned steps are compared with the laps,
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
-  judge: "done, not checked".
+  judge: "done, not checked". Two sessions of one sport on a day with two activities of that
+  sport are paired by length when the lengths tell them clearly apart; otherwise both stay
+  "uncertain" until you say what an activity was (its purpose on the activity page, or in
+  the chat with your AI coach).
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
   plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
@@ -1740,7 +1743,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the same thing in one answer are one entry showing the end result. "Undo everything from
   this answer" shows only when every change can be undone there, with one confirmation. A
   change that waits for you stays visible above the line; an answer that changed nothing
-  has no line. A change that cannot be made
+  has no line. Tell it what a done activity was (a training you gave, a race, leisure) or
+  how it felt and it saves the purpose and effort with that activity; say that the public
+  insight of an activity is not right and it passes your correction on, so the insight is
+  written again and the published text follows. A change that cannot be made
   (a day in the past, beyond the plan) it explains; what the safety rules or your targets
   say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat
