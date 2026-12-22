@@ -119,7 +119,7 @@ def insight_guard(
                 + "."
             )
         line = str(arguments.get("public_insight") or "")
-        if publication_insight.PRIVATE.search(line):
+        if publication_insight.private(line, engine):
             return (
                 "public_insight mentions private health, diary or injury details (INS-2). "
                 "Rewrite it about the session only, or leave the insight out."

@@ -1629,8 +1629,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Lab results** (#219): an AI app you give the separate `lab.read` and `lab.write` rights
   stores what you tell it from a lab report (date, test, value, unit, the lab's reference
   range, a note), changes, deletes and undoes it, and reads it back. Your AI coach weighs the
-  latest result that is outside its range. Lab results are never published, shared or sent to
-  another service.
+  latest result that is outside its range without naming the test or its value in what it
+  writes. Lab results are never published, shared or sent to another service, and the public
+  insight line refuses a text that names a lab test.
 
 ## Insight
 

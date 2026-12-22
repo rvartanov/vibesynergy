@@ -17,7 +17,7 @@ from vibesynergy.core.timeutil import today_in
 from vibesynergy.mcp import scopes
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
-from vibesynergy.query import lab_results, sql
+from vibesynergy.query import lab_results, publication_insight, sql
 from vibesynergy.store.schema import audit_log, daily_metric, lab_result_change
 
 TODAY = date(2026, 3, 16)
@@ -158,6 +158,8 @@ def test_only_the_tools_and_the_coach_use_the_results() -> None:
     }
     assert users <= {
         "coach_runner/context.py",
+        # Only to refuse a public line that names a test (``private``).
+        "query/publication_insight.py",
         "mcp/server.py",
         "mcp/tools/lab.py",
         "query/lab_results.py",
@@ -172,3 +174,41 @@ def test_the_coach_gets_a_signal_only_outside_range(runtime) -> None:
     assert context._lab_signal(runtime, TODAY, part) == {}
     _add(runtime.engine, ref_low=50)
     assert context._lab_signal(runtime, TODAY, part)["lab_outside_range"][0]["outside"] == "low"
+
+
+def test_a_public_line_never_names_a_listed_test() -> None:
+    """Every test of the list, by key and by name, is a private word in a public line."""
+    for key, (name, _unit) in lab_results.TESTS.items():
+        for word in (name, key.replace("_", " ")):
+            line = f"Solid session, {word} was fine."
+            assert publication_insight.normalise(line) is None, word
+            with pytest.raises(publication_insight.InsightError):
+                publication_insight.validate(line)
+            with pytest.raises(publication_insight.InsightError):
+                publication_insight.validate_name(f"Run {word}")
+    for line in ("Je bloedwaarden zijn goed.", "Lab results came back fine.", "Labuitslag ok."):
+        assert publication_insight.normalise(line) is None, line
+    for fine in ("Steady tempo, even splits and a strong last lap.", "Label: endurance run."):
+        assert publication_insight.normalise(fine) == fine
+
+
+def test_a_public_line_never_names_a_test_of_the_athletes_own(runtime) -> None:
+    engine = runtime.engine
+    line = "Strong run; the made-up Marker is back to normal."
+    assert publication_insight.validate(line, engine) == line
+    saved = _add(engine, test="Made-up marker", unit="U/L", value=9)
+    lab_results.delete(engine, saved["id"], author="user")  # a deleted one stays private
+    assert lab_results.named_in(engine, line)
+    assert not lab_results.named_in(engine, "A made-up markering on the road.")
+    assert publication_insight.normalise(line, engine) is None
+    with pytest.raises(publication_insight.InsightError):
+        publication_insight.validate(line, engine)
+    with pytest.raises(publication_insight.InsightError):
+        publication_insight.validate_name("Made-up marker run", engine)
+
+
+def test_the_insight_task_gets_no_lab_signal(runtime) -> None:
+    _add(runtime.engine, ref_low=50)
+    block = context._safety(runtime, TODAY, {"task": "insight"})
+    assert set(block) == {"injuries"}
+    assert "41.5" not in json.dumps(block, default=str)

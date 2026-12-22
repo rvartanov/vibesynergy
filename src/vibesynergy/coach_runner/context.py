@@ -245,12 +245,15 @@ def _lab_signal(rt, day, part) -> dict[str, Any]:
     from vibesynergy.query import lab_results
 
     found = part(lambda: lab_results.outside_range(rt.engine, day))
-    if not found:
+    if not found or not isinstance(found, list):
         return {}
     return {
         "lab_outside_range": found,
-        "lab_privacy": "Gezondheidsgegevens: noem testnamen en waarden nooit in publieke of "
-        "gedeelde tekst.",
+        # Advice and messages can be on a shared page and are read by apps without the lab
+        # right, so the names and numbers stay out of everything the coach writes.
+        "lab_privacy": "Gezondheidsgegevens, alleen om mee te wegen: noem testnamen en "
+        "waarden in geen enkele tekst die je schrijft (advies, bericht, notitie, publieke "
+        "regel); zeg hooguit 'je recente labuitslag' en raad waar passend de huisarts aan.",
     }
 
 
@@ -1234,8 +1237,9 @@ BLOCKS: dict[str, Block] = {
             " beperkingen",
             4000,
             _safety,
-            # Version 5 (#332): with the athlete's limits.
-            version=5,
+            # Version 5 (#332): with the athlete's limits. Version 6 (#219): with the lab
+            # results outside their range.
+            version=6,
         ),
         Block("coach_memory", "Coachgeheugen", 2000, _memory),
         Block("coach_profile", "Coachprofiel", 8000, _coach_profile, cut=False),

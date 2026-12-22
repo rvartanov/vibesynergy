@@ -2,6 +2,7 @@
 
 Health data. It lives only in ``lab_result``: it is no daily metric, so nothing that
 publishes, shares or pushes to another service sees it, and the SQL tool cannot read it.
+The public insight line refuses a text that names a test (``publication_insight.private``).
 Over MCP it needs the ``lab.read`` or ``lab.write`` right.
 
 A reference range belongs to the entry, because labs differ. ``outside`` marks a value
@@ -11,6 +12,7 @@ against that range; what it means is for the AI coach and a professional, never 
 from __future__ import annotations
 
 import math
+import re
 from datetime import date
 from typing import Any
 
@@ -342,6 +344,22 @@ def results(
     if custom is not None:
         found = [r for r in found if r["custom_name"].casefold() == custom.casefold()]
     return [view(r) for r in found]
+
+
+def named_in(engine: Engine, text: str) -> bool:
+    """Whether ``text`` names a test of the athlete's own (deleted ones too): the check
+    that keeps it out of a public line. The listed tests are fixed words there."""
+    flat = " ".join(str(text or "").split()).casefold()
+    if not flat:
+        return False
+    with engine.connect() as conn:
+        names = conn.execute(
+            select(lab_result.c.custom_name).where(lab_result.c.custom_name.is_not(None)).distinct()
+        ).scalars()
+        found = [" ".join(str(n).split()).casefold() for n in names]
+    return any(
+        re.search(rf"(?<!\w){re.escape(name)}(?!\w)", flat) for name in found if len(name) > 1
+    )
 
 
 def outside_range(engine: Engine, day: date) -> list[dict[str, Any]]:

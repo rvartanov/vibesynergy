@@ -1405,7 +1405,9 @@ owner adds them, and `read` does not include them.
 Lab results are no metric: they are never published, shared or sent to Strava, Garmin or
 intervals.icu, and `vibesynergy_sql` cannot read them. The audit log keeps the call without
 the values. The AI coach inside VibeSynergy gets the latest result per test that is outside
-its range, as a signal to weigh, never as a block.
+its range, as a signal to weigh, never as a block. `public_insight` and `workout_name` of
+`vibesynergy_coach_write` refuse a text that names a lab test, a listed one or one of the
+athlete's own (INS-2).
 
 #### Photos and videos *(scope `media.read`)*
 Read-only access to the photos and videos of an activity (#114 stored them, #624 offers them
