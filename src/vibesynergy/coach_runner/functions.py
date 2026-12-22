@@ -299,7 +299,9 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     from vibesynergy.query import (
         chat_results,
         plan_builder,
+        plan_custom_distance,
         plan_methods,
+        race_formats,
         training_plan,
         workout_method,
     )
@@ -326,10 +328,12 @@ def plan_form(rt, today: date) -> dict[str, Any]:
         if str(r.get("date") or "") > today.isoformat()
     ]
     defs = plan_methods.definitions(rt.engine)
+    formats = race_formats.load(rt.engine)
+    judged = plan_custom_distance.read(formats, settings, strict=False)[0]
     methods = plan_methods.offered(
         rt.engine,
-        settings.get("sport"),
-        settings.get("distance"),
+        judged.get("sport"),
+        judged.get("distance"),
         workout_method.load(rt.engine),
         defs=defs,
     )
@@ -337,6 +341,7 @@ def plan_form(rt, today: date) -> dict[str, Any]:
         current=settings,
         races=[{"id": k, "sport": v.get("sport")} for k, v in stored_races.items()],
         defs=defs,
+        formats=formats,
         change=lambda answers: chat_results.settings_change(answers, stored, stored_races),
     )
     # Only what the athlete set himself (``chosen``) fills the form: nothing the code picks
