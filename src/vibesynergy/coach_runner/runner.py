@@ -33,6 +33,7 @@ from vibesynergy.coach_runner import (
     contact,
     context,
     contract,
+    full_ai,
     guards,
     handler,
     pricing,
@@ -1064,7 +1065,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             guard=kb_guard() if job == "kb" else None,
             run=under,
             offer=caching.offer_scopes("coach"),
-            only=task_tools.only(caching.family(job)),
+            only=task_tools.only(caching.family(job), starts=full_ai.held_by_runner(cfg.full_ai)),
         )
         replies = coach_replies.unread(rt.engine)
     # The comments on KB changes the run is shown (#236): read once the run went well.

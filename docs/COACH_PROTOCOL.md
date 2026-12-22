@@ -552,6 +552,11 @@ without its own scheduler works like this:
    your answer; the answer is the result. For "texts", `vibesynergy_activity_set_texts` saves a
    name and public text; when saving sends them to Strava or Garmin (the brief says so), put
    them in your answer and save only after a yes.
+   Do you have full AI mode (#844)? Then `vibesynergy_chat_start(text, kind, about,
+   idempotency_key)` starts a message yourself. Silence is the default: only when the athlete
+   has something to do or know now that no advice or report already tells him. Do not repeat
+   an unanswered question; it says what happens without an answer, always the easier option.
+   The daily maximum and the contact window are checked for you; everyone else is refused.
 5. Task `chat_summary`: read the session with `vibesynergy_chat_history(session_id=...)`,
    then write one summary of the earlier summary and every message up to `through` with
    `vibesynergy_chat_summary_write(session_id, through, summary)`: agreements, injuries,

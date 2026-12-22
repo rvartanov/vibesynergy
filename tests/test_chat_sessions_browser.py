@@ -13,6 +13,7 @@ fake, so nothing leaves the test.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
@@ -233,4 +234,41 @@ def test_the_chat_rows_in_the_settings(rt) -> None:
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         assert not errors, errors
+        browser.close()
+
+
+def test_a_push_opens_the_main_chat_at_its_message(rt) -> None:
+    """The link of a message the AI coach started (#844): that message is in view, not the
+    end of the chat."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    ids = []
+    for n in range(12):
+        found = chat_q.coach_started(
+            rt.engine,
+            f"Bericht {n}. " + "Rustig opbouwen en goed eten. " * 12,
+            key=str(n),
+            about=f"topic:{n}",
+            author="client:coach-runner",
+            day=date(2026, 1, 14),
+            limit=99,
+        )
+        ids.append(found["message"]["id"])
+    in_view = """(id) => {
+      const log = document.querySelector("[data-chats-window] [data-chat-log]");
+      const box = log?.querySelector(`[data-chat-id="${id}"]`)?.getBoundingClientRect();
+      const frame = log?.getBoundingClientRect();
+      return Boolean(box) && box.top >= frame.top - 2 && box.top < frame.bottom;
+    }"""
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome, base)
+        page.goto(f"{base}/#/coach/chats/main?message={ids[4]}")
+        page.wait_for_function(in_view, arg=ids[4], timeout=20000)
+        assert not page.evaluate(in_view, ids[-1])
+        page.goto(f"{base}/#/coach/chats/main")
+        page.wait_for_function(in_view, arg=ids[-1], timeout=20000)
+        assert errors == []
         browser.close()

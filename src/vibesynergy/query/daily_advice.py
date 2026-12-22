@@ -630,6 +630,14 @@ def previous_version(
     return None
 
 
+def newest_version(rt, day: date) -> dict[str, Any] | None:
+    """The stored advice that is current for ``day``, or None: the entry alone, without
+    computing the rules."""
+    entries = _entries(rt, day)
+    current = next((v["id"] for v in versions(entries) if v["status"] == "current"), None)
+    return next((e for e in entries if e["id"] == current), None)
+
+
 def version_state(rt, entry_id: int) -> dict[str, Any] | None:
     """Where one stored entry stands in its day thread: ``{"date", "version", "of",
     "status", "current_id", "replaced_by"}``; ``None`` for an entry that is no daily

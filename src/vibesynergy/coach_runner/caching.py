@@ -413,7 +413,7 @@ def due(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
 def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, client=None):
     """One keep-warm call: the family's prefix, ``max_tokens`` 0. Skipped when the prefix
     changed since (nothing warm to keep) or the runner is off or over its limit."""
-    from vibesynergy.coach_runner import catalog, runner, task_tools
+    from vibesynergy.coach_runner import catalog, full_ai, runner, task_tools
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.coach_runner.model import ModelError, request_options
     from vibesynergy.coach_runner.tools import INSIGHT_TOOLS, ToolBox
@@ -431,7 +431,8 @@ def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, clie
     fam = str(payload.get("family") or "coach")
     model_name = str(payload.get("model") or "")
     offer = offer_scopes(fam)
-    box = ToolBox(rt, offer, only=INSIGHT_TOOLS if fam == "insight" else task_tools.only(fam))
+    shown = task_tools.only(fam, starts=full_ai.held_by_runner(cfg.full_ai))
+    box = ToolBox(rt, offer, only=INSIGHT_TOOLS if fam == "insight" else shown)
     local_day = utc_now().astimezone(runner.zone(rt)).date()
     prefix = build_prefix(rt, fam, box.definitions(), local_day)
     row, may_run = runner._claim(rt, KEEP_WARM_JOB, run_key, for_date, KEEP_WARM_TRIGGER)

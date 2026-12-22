@@ -15,8 +15,9 @@ as soon as the mode is off or the holder lost the role.
 gets one alert, the fixed rules give the advice (``daily_advice``), and VibeSynergy never
 starts paid API runs in its place.
 
-``level`` (what the holder may change by itself) and ``messages_per_day`` are stored here but
-give no rights yet: that comes with the later build steps of the design.
+``messages_per_day`` limits the chat messages the holder starts itself (``chat_start``).
+``level`` (what the holder may change by itself) is stored here but gives no rights yet: that
+comes with a later build step of the design.
 """
 
 from __future__ import annotations
@@ -160,6 +161,10 @@ def resolve(rt, saved: Any) -> dict[str, Any]:
 
 def held_by_app(spec: dict[str, Any]) -> bool:
     return bool(spec.get("active")) and spec.get("holder") != roles.RUNNER_CLIENT
+
+
+def held_by_runner(spec: dict[str, Any]) -> bool:
+    return bool(spec.get("active")) and spec.get("holder") == roles.RUNNER_CLIENT
 
 
 def status(rt, cfg, now: datetime | None = None) -> dict[str, Any]:

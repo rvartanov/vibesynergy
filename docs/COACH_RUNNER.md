@@ -1020,7 +1020,7 @@ One AI coach that follows the athlete all day; the design and what is built is i
 
 - **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
   `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
-  `level` and `messages_per_day` have no effect until their build steps land.
+  `level` has no effect until its build step lands.
 - **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
   `coach.write`. It must have the role Primary AI coach; "My own agent" is refused.
 - **While active** the holder handles every task (`handler.of`), over the handler saved per
@@ -1028,6 +1028,16 @@ One AI coach that follows the athlete all day; the design and what is built is i
 - **Away:** a connected holder without a call for 3 hours, or that lost its access. The
   athlete gets one alert inside the contact window and none when it is back; the fixed rules
   give the advice and no API run starts in its place.
+- **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
+  `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
+  the main chat; the push (channels of "Messages from your AI coach") is a fixed line without
+  details and opens the chat at that message. At most `messages_per_day` a local day. A second
+  message about the same subject is refused until the athlete has written again. Outside the
+  contact window the message is stored and one push waits. Asking for `urgent` lets one
+  message a day past the maximum and the window, only when today's stored advice meets the
+  window's own urgent exception. A started message never counts as the answer to a message
+  of the athlete. The AI coach inside VibeSynergy is shown the tool in the day's advice tasks
+  while it holds the mode, so its cached prefix changes when the mode is switched.
 
 ## Prompt caching (#260)
 

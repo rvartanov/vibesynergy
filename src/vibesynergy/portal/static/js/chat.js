@@ -377,7 +377,14 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     }
   }
 
-  async function load() {
+  // A push about one message (#844) opens the chat at its first line; an older message that
+  // is not on the newest page leaves the chat at the end, as always.
+  function showMessage(id) {
+    const node = answerNode(id);
+    if (node) log.scrollTop += node.getBoundingClientRect().top - log.getBoundingClientRect().top;
+  }
+
+  async function load({ at = null } = {}) {
     log.replaceChildren(el("p", "sub", t("Loading…")));
     closeStream();
     try {
@@ -387,6 +394,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       drawState(data);
       drawMessages(data.messages);
       toBottom();
+      if (at) showMessage(at);
       if (data.running) follow(data.running);
       setBusy(Boolean(data.running));
       return data;

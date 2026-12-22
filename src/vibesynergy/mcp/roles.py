@@ -214,6 +214,8 @@ WRITE_POLICY: dict[str, str] = {
     # The AI coach's own voice in the athlete's chat, and its rolling summary (#643).
     "vibesynergy_chat_reply": TRUSTED,
     "vibesynergy_chat_summary_write": TRUSTED,
+    # Only the holder of full AI mode (#844), checked in the handler on every call.
+    "vibesynergy_chat_start": TRUSTED,
     "vibesynergy_activity_publish": TRUSTED,
     "vibesynergy_activity_unpublish": TRUSTED,
 }
@@ -239,6 +241,8 @@ _INSTEAD: dict[str, str] = {
     "vibesynergy_harness_run": "the runs of the primary AI coach are started by the athlete "
     "or the schedule",
     "vibesynergy_chat_reply": "an advisory AI coach does not speak for the AI coach in the "
+    "chat; write your view as a note (vibesynergy_coach_write, entry_type note)",
+    "vibesynergy_chat_start": "an advisory AI coach does not speak for the AI coach in the "
     "chat; write your view as a note (vibesynergy_coach_write, entry_type note)",
     "vibesynergy_chat_summary_write": "the primary AI coach or the athlete's own agent keeps "
     "the chat summary",
