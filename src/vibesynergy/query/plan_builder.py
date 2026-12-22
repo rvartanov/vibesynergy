@@ -872,8 +872,10 @@ def _fixed_name(moment: dict[str, Any], lang: str = "nl") -> str:
 def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
     """A complete workout for a fixed moment and its minutes: the trainer workout for giving
     a training, one open step until stop for a class, the method's template for a sport
-    moment at its load (``[fixed_templates]``), else one timed step with its name."""
+    moment at its load (``[fixed_templates]``) when it can be built at the moment's length,
+    else one timed step with its name."""
     from vibesynergy.query import group_training, workout_library, workout_method
+    from vibesynergy.query.plan_invariants import ROUND_MIN
 
     kind, minutes = moment["kind"], moment["minutes"]
     spec = FIXED_KINDS[kind]
@@ -894,14 +896,12 @@ def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
     templates = (method.settings.get(workout_method.FIXED_TEMPLATES) or {}) if method else {}
     template = (templates.get(spec["family"]) or {}).get(moment["load"])
     if template and method.has(template):
-        params = {}
-        if "minutes" in workout_library.defaults(template, method):
-            params["minutes"] = minutes
         try:
+            params = workout_library.sized(template, minutes, method, over=ROUND_MIN)
             done = workout_library.render(template, lang, method, **params)
         except ValueError:
             done = None
-        if done is not None:
+        if done is not None and abs(round(done["seconds"] / 60) - minutes) <= ROUND_MIN:
             head = words["template"].format(**said)
             return f"{head}\n{done['text']}", round(done["seconds"] / 60)
     text = words["step"].format(**said)

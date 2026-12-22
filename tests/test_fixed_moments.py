@@ -372,6 +372,15 @@ def test_a_sport_moment_uses_the_kb_template_at_its_load(runtime) -> None:
     assert "Rustig, praattempo." in session["description"]
 
 
+def test_a_template_that_cannot_reach_the_moments_length_is_not_used(runtime) -> None:
+    moment = {"day": 2, "kind": "run", "name": "Track", "minutes": 90, "load": "hard"}
+    _settings(runtime, [moment])
+    (session,) = [s for s in _on(_weeks(runtime)[0], 2) if s.get("fixed")]
+    assert session["minutes"] == 90
+    parsed = workout_model.parse_intervals(session["description"])
+    assert not parsed.unparsed and round(workout_model.total_seconds(parsed.steps) / 60) == 90
+
+
 def test_apply_writes_each_kind_and_garmin_gets_its_type(runtime) -> None:
     plan_model.create_plan(
         runtime.engine,
