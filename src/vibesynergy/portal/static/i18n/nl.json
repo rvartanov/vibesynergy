@@ -3507,7 +3507,6 @@
  "Based on your own data: {metric}, {period}.": "Gebaseerd op je eigen data: {metric}, {period}.",
  "Based on your setting: {setting}.": "Gebaseerd op je instelling: {setting}.",
  "… and {count} more changed lines": "… en nog {count} gewijzigde regels",
- "Answer from your AI coach": "Antwoord van je AI-coach",
  "Restore the previous version": "Herstellen",
  "Add a comment": "Commentaar geven",
  "Your comment for your AI coach": "Je commentaar voor je AI-coach",
@@ -5617,7 +5616,6 @@
  "Copied as “{name}”. It is yours now.": "Gekopieerd als “{name}”. Hij is nu van jou.",
  "Couldn't copy. Check your connection and try again.": "Kopiëren lukte niet. Controleer je verbinding en probeer het opnieuw.",
  "Couldn't load this workout. Try again.": "Deze training laden lukte niet. Probeer het opnieuw.",
- "Workout library": "Trainingsbibliotheek",
  "The ready workouts and your own are in Training.": "De kant-en-klare trainingen en je eigen trainingen staan onder Training.",
  "Open the Workouts library": "Open de trainingsbibliotheek",
  "The method behind the workouts and the exercise library.": "De methode achter de trainingen en de oefeningenbibliotheek.",
@@ -5846,7 +5844,6 @@
   "The finding is back.": "De bevinding staat er weer.",
   "This finding no longer applies.": "Deze bevinding geldt niet meer.",
   "The comment is too long.": "Het commentaar is te lang.",
-<<<<<<< HEAD
   "Days that {task} did not come: {n}.": "Dagen dat {task} niet kwam: {n}.",
   "{task}: did not finish {n} of {total} times.": "{task}: {n} van de {total} keer niet afgemaakt.",
   "{task}: did not meet the requirements {n} of {total} times.": "{task}: {n} van de {total} keer niet volgens de eisen.",
@@ -5856,8 +5853,7 @@
   "Coaching rules your AI coach named that are not in use: {n}.": "Coachregels die je AI-coach noemde en die niet in gebruik zijn: {n}.",
   "Your AI coach's predictions of {metric} are further off than before.": "De voorspellingen van je AI-coach voor {metric} zitten er verder naast dan eerst.",
   "Everything ran as it should.": "Alles liep zoals het hoort.",
-  "Weekly check of your AI coach": "Wekelijkse controle van je AI-coach"
-=======
+  "Weekly check of your AI coach": "Wekelijkse controle van je AI-coach",
  "Lab results": "Labuitslagen",
  "Haemoglobin": "Hemoglobine",
  "Haematocrit": "Hematocriet",
@@ -5910,5 +5906,4 @@
  "Give the unit the lab used.": "Geef de eenheid die het lab gebruikt.",
  "The reference range starts above where it ends.": "De referentie begint boven waar ze eindigt.",
  "This result was already there.": "Deze uitslag stond er al."
->>>>>>> origin/main
 }
