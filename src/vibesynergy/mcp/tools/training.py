@@ -433,7 +433,10 @@ def register(kit: ToolKit) -> None:
         your version says so), verdict, recovery, notice and push. advice_tomorrow is
         tomorrow's advice once your evening run wrote it (date, level, headline, advice,
         entry_id, label, stamp, view), the same as the start page's Tomorrow card and the
-        notice; null until then."""
+        notice; null until then. done_recent holds the activities of today and the two days
+        before; one that followed a structured workout on the watch also has laps, each
+        with its step, type (WARMUP, ACTIVE, REST, …), duration, distance, heart rate,
+        power and speed (SI)."""
         from vibesynergy.query import coach_consistency
 
         when = _date(date) if date else today()
