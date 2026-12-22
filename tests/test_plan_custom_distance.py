@@ -16,6 +16,7 @@ from vibesynergy.query import (
     plan_checks,
     plan_custom_distance,
     plan_methods,
+    plan_rules,
     race_formats,
 )
 
@@ -185,3 +186,40 @@ def test_the_plan_checks_read_the_band_of_a_stored_plan(audit) -> None:
         beyond = {**custom, "custom": {"run_km": 500}}
         left = plan_checks.stored(rt.engine, rt.settings.data_dir, chosen=beyond)
         assert left.case.distance == "custom" and left.case.long_scale == {}
+
+
+# --- the method offer and the plan's rules read the band too -------------------------------
+
+
+def _custom(sport: str, km: float, **more) -> dict:
+    return {"sport": sport, "distance": "custom", "custom": {f"{sport}_km": km}, **more}
+
+
+def test_the_method_offer_judges_a_custom_distance_by_its_band(audit) -> None:
+    half = _custom("run", 21)  # the half-marathon band
+    found = plan_builder.method_choices(audit.engine, half, None)
+    assert "pfitzinger" in found["methods"]  # names half and marathon, not custom
+    assert (
+        "pfitzinger"
+        not in plan_builder.method_choices(audit.engine, _custom("run", 8), None)["methods"]
+    )
+    kinds = lambda s: {  # noqa: E731
+        p["kind"] for p in plan_builder.choice_problems(audit.engine, s, [])
+    }
+    assert "method" not in kinds({**half, "method": "pfitzinger"})
+    assert "method" in kinds({**_custom("run", 8), "method": "pfitzinger"})
+
+
+def test_the_plan_rules_read_the_band(audit, monkeypatch) -> None:
+    seen = []
+    real = plan_methods.cited_rules
+    monkeypatch.setattr(
+        plan_methods, "cited_rules", lambda d, s, dist: seen.append(dist) or real(d, s, dist)
+    )
+    plan_rules.rules(audit.engine, plan_audit.TODAY, _custom("run", 21, method="friel"))
+    assert seen == ["half"]
+
+
+def test_a_distance_beyond_the_bands_is_shown_as_it_is(audit) -> None:
+    settings = _custom("run", 500)
+    assert plan_custom_distance.shown(audit.engine, settings) == settings

@@ -34,7 +34,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -153,7 +153,7 @@ const methodName = (c, id) => methodInfo(c, id).name || label(id);
 
 // The methods on offer for this sport, distance and main race (#339, plan_choices.js).
 function offeredMethods(s, c) {
-  return methodsOnOffer(s, c.method_info, c.methods || []);
+  return methodsOnOffer(s, c.method_info, c.methods || [], c.custom_bands);
 }
 
 // What the chosen method says about an option: includes, recommends, allows or excludes.
@@ -188,7 +188,7 @@ function methodCardHtml(s, c) {
 // Methods that would fit but miss part of their article in the knowledge base.
 function missingMethodsHtml(s, c) {
   const ids = offeredMethods(s, c);
-  const not = (c.unavailable || []).filter((m) => !ids.includes(m.id) && fits(m, s.sport, s.distance));
+  const not = (c.unavailable || []).filter((m) => !ids.includes(m.id) && fits(m, s.sport, judgedDistance(s, c.custom_bands)));
   return not.length
     ? `<p class="sub" data-methods-missing>${esc(t("Not available yet, because the knowledge base misses part of it: {list}.", { list: not.map((m) => m.name).join(", ") }))}</p>` : "";
 }
@@ -686,6 +686,7 @@ function choiceContext(s, data) {
     sports: c.sports,
     methods: c.method_info || {},
     fallback: c.methods || [],
+    bands: c.custom_bands || {},
   };
 }
 

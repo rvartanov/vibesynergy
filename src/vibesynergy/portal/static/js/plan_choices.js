@@ -37,14 +37,25 @@ export function fits(info, sport, distance) {
   return !allowed || allowed.includes(distance);
 }
 
+const LEG_FIELDS = { swim: "swim_km", ride: "bike_km", run: "run_km" };
+
+/** The distance the methods are judged by: a custom one as the band its kilometres fall in
+ * (`bands`: the builder's `custom_bands`), as the server reads it; else unchanged. */
+export function judgedDistance(s, bands) {
+  if (s.distance !== "custom") return s.distance;
+  const table = bands?.[s.sport];
+  const km = s.custom?.[LEG_FIELDS[table?.by]];
+  return (km && table.bands.find((b) => km <= b.upto_km)?.distance) || s.distance;
+}
+
 /** The ids of the methods on offer for these settings: complete season methods that fit,
  * and without a main race only those with `no_race`. `methods` is the builder's
  * `method_info` (by id) or, without it, a plain list of ids. */
-export function offeredMethods(s, methods, fallback = []) {
+export function offeredMethods(s, methods, fallback = [], bands = {}) {
   const all = Object.values(methods || {});
   if (!all.length) return s.goal?.none ? [] : [...fallback];
   return all
-    .filter((m) => m.season && !(m.missing || []).length && fits(m, s.sport, s.distance))
+    .filter((m) => m.season && !(m.missing || []).length && fits(m, s.sport, judgedDistance(s, bands)))
     .filter((m) => !s.goal?.none || m.no_race)
     .map((m) => m.id);
 }
@@ -55,7 +66,7 @@ export function offeredMethods(s, methods, fallback = []) {
  * that fits (or the method cleared when none does). Returns `{ settings, changes }`, each
  * change `{ key, from, to }` for the one line that says why.
  */
-export function fitChoices(s, { race = null, raceSports = {}, raceTypes = {}, sports = {}, methods = {}, fallback = [] } = {}) {
+export function fitChoices(s, { race = null, raceSports = {}, raceTypes = {}, sports = {}, methods = {}, fallback = [], bands = {} } = {}) {
   const out = { ...s };
   const changes = [];
   const raceSport = s.goal?.none ? null : race?.sport;
@@ -72,7 +83,7 @@ export function fitChoices(s, { race = null, raceSports = {}, raceTypes = {}, sp
     changes.push({ key: "type", from: out.type, to: types[0] });
     out.type = types[0];
   }
-  const offered = offeredMethods(out, methods, fallback);
+  const offered = offeredMethods(out, methods, fallback, bands);
   if (out.method && !offered.includes(out.method)) {
     changes.push({ key: "method", from: out.method, to: offered[0] || "" });
     out.method = offered[0] || "";

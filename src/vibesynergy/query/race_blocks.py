@@ -155,11 +155,12 @@ def suggested_method(
 ) -> str | None:
     """The sport method VS suggests for a block sport: the one the main method names for it
     (``[method] sport_methods``), else ``[blocks.<sport>] method``."""
-    from vibesynergy.query import plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods
 
     chosen = _dict(current.get("sport_methods")).get(sport)
     if isinstance(chosen, str):
         return chosen
+    current = plan_custom_distance.shown(engine, current)
     main = plan_methods.get(engine, current.get("method") or plan_methods.BUILTIN)
     if main is not None:
         data = plan_methods.resolved(main, current.get("sport"), current.get("distance"))
