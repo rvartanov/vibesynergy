@@ -242,6 +242,7 @@ The short "What changed" the portal shows after an update is in
 - AI coach and plan builder: the shipped knowledge base keeps what installs had added themselves. A fixed sport moment is built from a workout template per sport and load; the advice tasks weigh your own words of the last days; the insight after a workout also covers older workouts it is started for, takes your correction into a rewrite and no longer mentions intervals.icu.
 - A threshold your AI coach proposes now records how it was written (from which AI app and role), like its other entries (#386).
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
+- Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 - A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

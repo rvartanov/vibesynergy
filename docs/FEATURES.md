@@ -1119,7 +1119,9 @@ Details: [SOURCES.md](SOURCES.md).
   fixed moment, the day a session moved from and a lighter version.
 - **Strength periodisation** (#737, STR-1, STR-2): two heavy strength sessions a week in the
   base, one maintenance session in build and peak, none in the last 10 days before an A race,
-  placed after the week's key session. It is the same for every method; a method that deviates
+  placed after the week's key session; it follows a key session that moves for a day
+  preference, a rest day or a fixed moment, and stays off the days around a hard fixed
+  moment. It is the same for every method; a method that deviates
   (the reverse and stay-fit methods) says why in its method card. Where strength goes comes
   from the method, not from a setting.
 - **Choices that follow from each other** (#339): the main race sets the sport (a trail
