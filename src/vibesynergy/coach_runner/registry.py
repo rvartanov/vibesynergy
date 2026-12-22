@@ -361,6 +361,24 @@ TASKS: tuple[Task, ...] = (
         notes="Only when the window has passed and no run of the day exists.",
     ),
     Task(
+        id="plan_review",
+        title="Plan review",
+        # #61: an independent look at the plan, after the morning advice and only when the
+        # plan or the rules changed (coach_runner.plan_review). It reviews, it never coaches.
+        triggers=(Trigger("event", "after the morning advice, when the plan changed"),),
+        contract=Contract(None),
+        prompt="plan-review",
+        chain=(),
+        writes=("findings on the start page",),
+        approval=(),
+        # One call without tools: it can change nothing.
+        scopes=(),
+        requires=(),
+        runs="call",
+        notes="Findings are kept on the run and checked against the plan and the rules it was "
+        "given; one that names neither is dropped.",
+    ),
+    Task(
         id="reply",
         title="Reply to a report",
         triggers=(Trigger("event", "reply"),),

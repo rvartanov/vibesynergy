@@ -782,6 +782,10 @@ def run(
         from vibesynergy.coach_runner import reply_answer
 
         return reply_answer.run(rt, cfg, run_key, for_date, trigger=trigger, client=client)
+    if job == "plan_review":
+        from vibesynergy.coach_runner import plan_review
+
+        return plan_review.run(rt, cfg, run_key, for_date, trigger=trigger, client=client)
     if job not in registry.live():
         # No model call outside the registry (#88): a job without a task has no prompt
         # version, no context chain and no contract, so it does not run.

@@ -312,6 +312,28 @@ def _plan_checks(engine: Engine, today: date, tr: Translator) -> list[dict[str, 
     ]
 
 
+def _plan_review(engine: Engine, today: date) -> list[dict[str, Any]]:
+    """What the independent plan review found and still holds (#61)."""
+    from vibesynergy.query import plan_review
+
+    try:
+        found = plan_review.open_findings(engine, today)
+    except Exception:  # the start page must still answer
+        log.warning("plan review findings failed", exc_info=True)
+        return []
+    return [
+        {
+            "level": "warning" if item["level"] == plan_review.PROBLEM else "info",
+            "area": "plan",
+            # The review's own words, in the athlete's language.
+            "message": f"{_shown_day(item['date'])}{', ' + item['name'] if item['name'] else ''}: "
+            f"{item['found']} {item['fix']}",
+            "link": "#/schedule?view=week",
+        }
+        for item in found
+    ]
+
+
 def _completed(engine: Engine, today: date) -> dict[str, Any]:
     completed = views.activities(engine, Window(today, today), limit=50)
     with engine.connect() as conn:
@@ -382,6 +404,7 @@ def _attention_block(
     from vibesynergy.query import horizon
 
     attention += _plan_checks(engine, today, tr)
+    attention += _plan_review(engine, today)
     guard = horizon.status(engine, today, *(horizon_args or _horizon_args(None)))
     for item in guard["missing"]:
         # Why, in a few words (#232); the Planning page has the details and "Try again".

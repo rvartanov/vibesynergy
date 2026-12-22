@@ -1235,6 +1235,10 @@ Details: [SOURCES.md](SOURCES.md).
   not-counted time and the reason. Nothing shows when target and range agree, for a race week
   or for a week that has passed. A plan revision's per-week before and after (Plan → Build a
   plan) shows the same line and details, without the choices.
+- **Plan review** (#61): choose a model for it under Settings → AI coach → Tasks, and once a day,
+  when the plan changed, a separate AI looks at the coming two weeks and says on the start page
+  what does not fit: a note that says something else than the week, a text written for another
+  day, a change whose reason is gone. It changes nothing.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

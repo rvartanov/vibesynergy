@@ -49,13 +49,14 @@ const DAYS = [
 ];
 // The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
 export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
-const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
+const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
   injury: N("Starts at once when you log pain or an injury for today, and makes a new version of today's advice. Counts toward the updates per day."),
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
   reply: N("Starts when you reply to a report. It writes one short answer in the same thread, without a new version of the advice. Your reply also makes a new version of the advice, which carries out an approval or a change. Each answer counts toward the monthly limit."),
+  plan_review: N("Runs once a day after the morning advice, only when your plan or the rules changed. What it finds is on the start page until you change that session or week. It changes nothing in your plan."),
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
@@ -72,6 +73,7 @@ const PURPOSE = {
   test: N("Reads a test you did and proposes new thresholds."),
   thresholds: N("Checks whether your measured values still fit your thresholds."),
   replan: N("Revises your season plan when what it rests on changes."),
+  plan_review: N("Looks at the coming two weeks of your plan with fresh eyes and says what does not fit."),
   chat: N("Answers you in the chat."),
   plan_chat: N("Builds or reshapes your plan when you ask for it in the chat."),
   chat_summary: N("Keeps a long conversation short."),
@@ -84,7 +86,7 @@ const PURPOSE = {
 // The Tasks page in groups, each task once; a task the server does not know is left out.
 const GROUPS = [
   [N("Daily advice"), ["morning", "advice_gate", "evening", "injury", "checkin", "reply"]],
-  [N("Plan"), ["replan", "test", "thresholds"]],
+  [N("Plan"), ["replan", "plan_review", "test", "thresholds"]],
   [N("Reviews and reports"), ["weekly", "monthly", "block", "race"]],
   [N("Chat"), ["chat", "plan_chat", "chat_summary"]],
   [N("Other"), ["insight", "kb", "catch_up"]],
