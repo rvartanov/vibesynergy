@@ -16,7 +16,7 @@ const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan", "Progress"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Workouts", "Gear"]);
-assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
+assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints", "Lab results"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Log"]);
 // Training has a sixth tab, Workouts (#443, the maintainer's decision of 16-12-2026).
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= (home.id === "training" ? 6 : 5), home.id);
@@ -46,6 +46,7 @@ assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
 assert.equal(spot("diary"), "today/diary");
 assert.equal(spot("injuries"), "health/injuries");
+assert.equal(spot("lab"), "health/lab");
 assert.equal(spot("sleep"), null); // Sleep is part of Recovery & sleep (#462); its old address redirects
 assert.equal(REDIRECTS.sleep("?x=1"), "recovery?x=1&chart=sleep");
 assert.equal(spot("coach"), "coach/coach");
@@ -71,6 +72,7 @@ assert.equal(titleFor("zones", ["bests"]), "Performance");
 assert.equal(titleFor("zones", ["form"]), "Form");
 assert.equal(titleFor("kb", ["sources"]), "Sources");
 assert.equal(titleFor("injuries"), "Complaints");
+assert.equal(titleFor("lab"), "Lab results");
 
 // The AI coach's old settings addresses open its one page, on the row they were (#463).
 assert.equal(coachSettingsRedirect(["coach", "tasks"], ""), "coach/settings?open=tasks");
@@ -108,7 +110,7 @@ assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "
 assert.ok(old.find((g) => g.id === "insight").tabs.find((x) => x.id === "sql").hidden);
 const moved = layout({ homes: ["coach", "today"], tabs: { health: ["injuries", "unknown", "body"] } });
 assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight", "kb"]);
-assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "body", "recovery"]);
+assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "body", "recovery", "lab"]);
 
 // The bar: the current home is marked, and each home opens on its last tab.
 function link(home) {

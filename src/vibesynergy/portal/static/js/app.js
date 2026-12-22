@@ -36,6 +36,7 @@ const PAGE_LOADERS = {
   recovery: () => import("./pages/recovery.js"),
   injuries: () => import("./pages/injuries.js"),
   body: () => import("./pages/body.js"),
+  lab: () => import("./pages/lab.js"),
   correlations: () => import("./pages/correlations.js"),
   sql: () => import("./pages/sql.js"),
   settings: () => import("./pages/settings.js"),
@@ -46,7 +47,7 @@ const PAGE_LOADERS = {
 };
 const CHART_PAGES = new Set([
   "dashboard", "metrics", "sql", "planning", "activity", "body", "correlations",
-  "recovery", "injuries", "zones",
+  "recovery", "injuries", "zones", "lab",
 ]);
 let chartsLoaded = false;
 

@@ -30,6 +30,8 @@ class RunnerChange(BaseModel):
     # {"limited": the tick box, "max_runs": updates per day, "collapse_minutes": the wait, #260}
     advice: dict[str, int | bool] | None = None
     contact: dict[str, Any] | None = None  # the contact window: {"on", "start", "end"}
+    # {"on", "holder", "level", "messages_per_day"} (#844)
+    full_ai: dict[str, Any] | None = None
     caching: dict[str, bool | str] | None = None  # {"keep_warm", "ttl", "local_hints"}, #260
 
 

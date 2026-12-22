@@ -1012,6 +1012,23 @@ blocks are byte for byte the same at every level (a test checks it). Each run ke
 in the run log (`harness.reasoning`) and the cost report groups by task, provider, model
 level and thinking level.
 
+## Full AI mode (#844)
+
+One AI coach that follows the athlete all day; the design and what is built is in
+[design/full-ai-mode.md](design/full-ai-mode.md). Code: `coach_runner/full_ai.py`; tests:
+`tests/test_full_ai.py`. Off by default, and no page shows it yet.
+
+- **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
+  `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
+  `level` and `messages_per_day` have no effect until their build steps land.
+- **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
+  `coach.write`. It must have the role Primary AI coach; "My own agent" is refused.
+- **While active** the holder handles every task (`handler.of`), over the handler saved per
+  task. Off, or without the role, the saved handlers apply again.
+- **Away:** a connected holder without a call for 3 hours, or that lost its access. The
+  athlete gets one alert inside the contact window and none when it is back; the fixed rules
+  give the advice and no API run starts in its place.
+
 ## Prompt caching (#260)
 
 Code: `coach_runner/caching.py`; tests: `tests/test_prompt_caching.py`. Most runs are hours

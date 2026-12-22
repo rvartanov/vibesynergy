@@ -14,6 +14,7 @@ from vibesynergy.coach_runner import (
     JOBS,
     catalog,
     contact,
+    full_ai,
     handler,
     prompts,
     registry,
@@ -96,6 +97,8 @@ def overview(rt) -> dict[str, Any]:
         "audit": harness_audit.latest(rt),
         # When an AI coach may reach the athlete (#119), for every AI coach.
         "contact": contact.state(rt),
+        # Full AI mode (#844): the setting, who has it and whether that AI coach is there.
+        "full_ai": full_ai.status(rt, cfg),
         "timezone": runner.zone(rt).key,
         "jobs": list(JOBS),
         "last_runs": runner.last_runs(rt),

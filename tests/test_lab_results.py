@@ -162,6 +162,8 @@ def test_only_the_tools_and_the_coach_use_the_results() -> None:
         "query/publication_insight.py",
         "mcp/server.py",
         "mcp/tools/lab.py",
+        # The owner's own page; no share link lists its routes (test_lab_portal.py).
+        "portal/routes/lab.py",
         "query/lab_results.py",
         "store/schema.py",
     }
