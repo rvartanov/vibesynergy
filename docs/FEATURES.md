@@ -1191,9 +1191,12 @@ Details: [SOURCES.md](SOURCES.md).
 - **What you can use** (#256): a group of the plan form lists the gear the
   method's swim drills can need (pull buoy, kickboard, fins, snorkel, paddles). Everything
   is ticked until you untick it; a drill that needs an unticked item takes the method's cue
-  without it, and the gear line lists only what the session uses. The AI coach can also mark
+  without it, and the gear line lists only what the session uses. A second group lists what
+  the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without
+  it the workout takes the method's substitute, such as a goblet squat for a back squat, and
+  its notes say what was swapped or left out. The AI coach can also mark
   an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. Greyed with its reason when the plan has no swimming.
+  dates. A group is greyed with its reason when the plan has no swimming or no strength.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

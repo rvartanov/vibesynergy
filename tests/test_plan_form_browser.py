@@ -174,6 +174,52 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
         browser.close()
 
 
+def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) -> None:
+    """What the strength exercises need is a group of its own under What you can use (#256):
+    greyed with its reason without strength training, live once it is chosen."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"none": True},
+            "sport": "run",
+            "distance": "half",
+            "method": "friel",
+            "hours_min": 4.0,
+            "hours_max": 6.0,
+            "strength": False,
+            "equipment": {"off": ["barbell"]},
+        },
+    )
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        open_plan_group(page, "equipment")
+        lifting = page.locator("fieldset.equipment-ticks").filter(has_text="Halterstang")
+        assert lifting.locator("legend").inner_text() == "Kracht"
+        assert lifting.locator('input[value="barbell"]').is_disabled()
+        assert "geen kracht" in lifting.inner_text()
+        assert not lifting.locator('input[value="barbell"]').is_checked()
+        page.locator('[data-chips="req-extras"]').evaluate(
+            "(x) => { x.closest('details').open = true; }"
+        )
+        page.locator('[data-chips="req-extras"] [data-chip-value="strength"]').click()
+        open_plan_group(page, "equipment")
+        assert lifting.locator('input[value="barbell"]').is_enabled()
+        lifting.locator('input[value="pull_up_bar"]').uncheck()
+        assert _summaries(page)["equipment"] == "2 niet beschikbaar"
+        assert not lifting.locator('input[value="barbell"]').is_checked()
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()
+
+
 def test_nothing_announced_on_open_and_one_line_after_an_own_change(runtime, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright

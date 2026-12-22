@@ -233,7 +233,8 @@ def register(kit: ToolKit) -> None:
         """The workout library: ready workouts for run, ride, swim and strength
         (AA, MT-A, MT-B, MS, SM as a [garmin] block without weights: add weight= and src=
         per loaded exercise from vibesynergy_strength_loads), relative targets only (% FTP,
-        % LTHR, zones),
+        % LTHR, zones; what the athlete cannot use today (#256) is swapped, and a session
+        written with template_id follows its own date),
         and mobility (mobility_hips, _ankle, _thoracic, _general; type Yoga, a [garmin]
         block on Garmin's mobility type, load easy) and core and stability (core_anti_rotation,
         _hip_stability, _runner, _swimmer; type WeightTraining, a [garmin] block starting
