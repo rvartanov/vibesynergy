@@ -29,6 +29,7 @@ from typing import Any
 
 from sqlalchemy import Engine, delete, insert, select, update
 
+from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import change_entry, plan_model, season_method
 from vibesynergy.store.schema import (
@@ -987,6 +988,7 @@ def revert(
     author: str,
     today: date,
     reason: str | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """Undo a whole revision ("Herstellen") in one new plan version: each week, target and
     session it touched goes back to its state before. An item changed again since, or a
@@ -1004,7 +1006,9 @@ def revert(
         raise ValueError(f"plan revision {revision_id} is {row['status']}: nothing to undo")
     plan_id = row["plan_id"]
     changes = row["changes"]
-    why = (reason or "").strip() or f"revision {revision_id} undone"
+    why = (reason or "").strip() or i18n.translator(language)(
+        "Plan revision {n} undone", n=revision_id
+    )
     now = utc_now()
     restored: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     kept: list[dict[str, Any]] = []

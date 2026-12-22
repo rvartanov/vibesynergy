@@ -41,7 +41,7 @@ VOCABULARY: tuple[tuple[str, str, frozenset[str] | None], ...] = (
     # Mobility (#126) and core (#250): a mat, a band and a foam roller.
     ("mat", r"mat|matje|yoga[\s-]?mat", frozenset({"mobility", "core"})),
     ("band", r"band|weerstandsband|elastiek|mini[\s-]?band", frozenset({"mobility", "core"})),
-    ("foam roller", r"foam[\s-]?roller|foamroller|schuimroller", None),
+    ("foam roller", r"foam[\s-]?roll(?:er)?|foamroller|schuimroller", None),
 )
 _WORDS = [
     (label, re.compile(rf"(?<![\w-])(?:{words})(?![\w-])", re.IGNORECASE), sports)

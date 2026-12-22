@@ -14,6 +14,10 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - The app's mark now shows on the sign-in and offline pages and as the browser tab icon on every page, and the footer says "Part of MegaVibe" with a link (part of #528).
+- Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
+- A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
+- Sessions the AI coach writes from a workout template, and a RunSynergy group training added to or taken over in the plan, are named and written in the language chosen in Settings → System (#273).
+- A check keeps English out of the Dutch interface and Dutch out of the English one, and the glossary of on-screen words (docs/AI_HARNESS.md) is held to the interface's words (#273).
 - Unused constants removed; nothing changes in use (#688).
 - Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
