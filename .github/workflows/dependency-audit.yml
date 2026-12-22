@@ -33,4 +33,14 @@ jobs:
       # The exact locked set, with hashes, without the project itself.
       - run: uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/requirements.txt"
       # --disable-pip --no-deps: audit the pinned list as is, without resolving or installing.
-      - run: uvx "pip-audit@${PIP_AUDIT_VERSION}" --disable-pip --no-deps --progress-spinner off -r "$RUNNER_TEMP/requirements.txt"
+      # One temporary exception: CVE-2026-137940 in Pillow has no fixed release yet. It is in
+      # PIL.ImageMath, which neither the app nor a dependency uses. From the end date it blocks again.
+      - env:
+          PILLOW_EXCEPTION_ENDS: "2027-02-01"
+        run: |
+          ignore=()
+          if [[ "$(date -u +%F)" < "$PILLOW_EXCEPTION_ENDS" ]]; then
+            ignore=(--ignore-vuln CVE-2026-137940)
+          fi
+          uvx "pip-audit@${PIP_AUDIT_VERSION}" --disable-pip --no-deps --progress-spinner off \
+            "${ignore[@]}" -r "$RUNNER_TEMP/requirements.txt"

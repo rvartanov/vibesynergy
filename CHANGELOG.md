@@ -277,6 +277,8 @@ The short "What changed" the portal shows after an update is in
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
 - Tapping a push notification opens the page it is about. Alert pushes name that page instead of the Inbox, an iPhone or iPad (iOS 18.4 or later) opens it itself, and an app installed on another of the portal's addresses no longer falls back to the start page.
 - Chat with the AI coach: tell it what a done activity was or how it felt and it saves the purpose and effort with that activity, and when a public insight is not right it passes your correction on so the insight is written again. Two sessions of one sport on a day are matched to the two activities by length when that is clear; when it is not, your AI coach sees which activities a session could be and asks.
+- Python dependencies updated to their latest releases.
+- The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
