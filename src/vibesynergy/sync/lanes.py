@@ -13,7 +13,3 @@ def register(name: str, thread: threading.Thread) -> None:
 
 def status() -> dict[str, bool]:
     return {name: thread.is_alive() for name, thread in sorted(_lanes.items())}
-
-
-def all_alive() -> bool:
-    return all(thread.is_alive() for thread in _lanes.values())
