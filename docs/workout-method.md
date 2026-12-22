@@ -558,6 +558,11 @@ pilates = "core"
 core = "core"
 strength = "strength"
 
+[fixed_templates]
+run = { easy = "run_easy", moderate = "run_easy", hard = "run_intervals" }
+ride = { easy = "ride_endurance", moderate = "ride_endurance", hard = "ride_sweetspot" }
+swim = { easy = "swim_technique", moderate = "swim_endurance", hard = "swim_endurance" }
+
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }
 purpose = { nl = "Anatomische adaptatie: pezen en techniek.", en = "Anatomical adaptation: tendons and technique." }

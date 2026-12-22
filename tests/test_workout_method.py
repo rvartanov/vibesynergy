@@ -76,6 +76,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.MOBILITY,
         workout_method.GARMIN_SWIM,  # the swim intensities on a Garmin watch (#244)
         workout_method.FIXED_KINDS,  # what a fixed moment counts as (#249)
+        workout_method.FIXED_TEMPLATES,  # the template of a fixed sport moment (#249)
         workout_method.CORE,  # the builder's core and stability defaults (#250)
         workout_method.RUN_POWER,  # the running power zones (#327)
         workout_method.GROUP_TRAINING,  # the easy words of a group training (#447)
