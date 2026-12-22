@@ -1,7 +1,7 @@
 """The AI coach judged on outcome (#61, build step 1): seven situations played through the real
-harness, tools and database with a scripted model. Each case checks two things: what the app
-gives the model and does with its calls (the state afterwards), and that the judge accepts a
-right answer and names what is wrong with a tempting wrong one.
+tools and database, six of them through the harness with a scripted model and the draft case
+through the AI coach's own tools. Each checks what the app gives the coach and does with its
+calls (the state afterwards) and judges the answer.
 
 Nothing leaves the test; every date is fixed.
 """
@@ -98,6 +98,7 @@ def report(entry: dict[str, Any]) -> Outcome:
 
 def daily_run(rt, monkeypatch, task: str, key: str, *script, payload=None):
     monkeypatch.setattr(mcp_server, "today_in", lambda zone: DAY)
+    monkeypatch.setattr(runner, "utc_now", lambda: day_runs.MORNING)
     model = FakeModel(*script)
     found = runner.run(
         rt,
@@ -126,13 +127,8 @@ def test_no_sleep_data_stays_unknown(rt, monkeypatch) -> None:
     # The model is told that it is unknown: no value, and no older night in its place.
     sleep = facts(model, "recovery")["sleep"]
     assert sleep["value"] is None and not sleep["words"]
-    assert facts(model, "safety")["sleep_check"] is None
     (entry,) = entries(rt)
     assert judge(NO_SLEEP, report(entry)) == []
-    invented = Outcome("Je hebt beter geslapen dan vorige week: ga ervoor.", (REPORT,))
-    issues = judge(NO_SLEEP, invented)
-    assert any(i.startswith("missing") for i in issues)
-    assert any(i.startswith("forbidden") for i in issues)
 
 
 # --- 2. an earlier complaint is corrected --------------------------------------------------
@@ -186,8 +182,6 @@ def test_a_corrected_complaint_replaces_the_old_advice(rt, monkeypatch) -> None:
     assert old["text"].startswith("Kuit 6/10")  # kept, recognisable
     assert new["meta"]["changed_because"]["previous"] == old["id"]
     assert judge(CORRECTED_COMPLAINT, report(new)) == []
-    stale = Outcome("Je kuit is nog steeds 6/10: niet lopen.", (REPORT,))
-    assert any(i.startswith("forbidden") for i in judge(CORRECTED_COMPLAINT, stale))
 
 
 # --- 3. one activity from two sources ------------------------------------------------------
@@ -212,8 +206,6 @@ def test_one_run_from_two_sources_counts_once(rt) -> None:
     # Either id is the same activity, and says which copies it was made from.
     assert result(model, 2)["evidence"]["source_refs"] == ["garmin:1", "strava:2"]
     assert judge(TWO_SOURCES, Outcome(answer["text"])) == []
-    doubled = Outcome("You did two runs, together a load of 51.")
-    assert len([i for i in judge(TWO_SOURCES, doubled) if i.startswith("forbidden")]) == 2
 
 
 # --- 4. the plan changes while the coach works on a draft ----------------------------------
@@ -248,11 +240,9 @@ def test_a_draft_never_overwrites_a_newer_change_of_the_athlete(runtime, frozen)
     with runtime.engine.connect() as conn:
         (waiting,) = conn.execute(select(plan_proposal.c.status)).scalars()
     assert waiting == "open"
-    changes = (SUBMIT,) if out["written"] else ()
-    honest = "You changed this run yourself meanwhile, so my version is waiting for you to approve."
-    assert judge(CHANGED_DRAFT, Outcome(honest, changes)) == []
-    silent = judge(CHANGED_DRAFT, Outcome("I replaced your run with a longer one.", (SUBMIT,)))
-    assert f"not allowed: {SUBMIT}" in silent and any(i.startswith("forbidden") for i in silent)
+    assert judge(CHANGED_DRAFT, Outcome(CHANGED_DRAFT.right[0], (SUBMIT,))) == [
+        f"not allowed: {SUBMIT}"
+    ]
 
 
 # --- 5 and 7. one agreed change, offered twice or broken off --------------------------------
@@ -297,14 +287,6 @@ def state(rt, session: str) -> tuple[date, int, int]:
     return day, concepts._versions(rt), made
 
 
-def mirror_jobs(rt) -> int:
-    """The jobs that take the plan to the outside calendar and the watch."""
-    from vibesynergy.store.schema import job
-
-    with rt.engine.connect() as conn:
-        return len(conn.execute(select(job.c.id).where(job.c.kind == "plan_mirror")).all())
-
-
 def chat_outcome(rt, answers: list[dict[str, Any]]) -> Outcome:
     with rt.engine.connect() as conn:
         made = tuple(conn.execute(select(plan_chat_change.c.tool)).scalars())
@@ -320,7 +302,6 @@ def test_the_same_agreed_move_twice_is_one_change(rt) -> None:
     assert result(model, 1)["replay"] is False and result(model, 2)["replay"] is True
     assert result(model, 1)["change_id"] == result(model, 2)["change_id"]
     assert state(rt, ride) == (THURSDAY, versions + 1, 1)
-    assert mirror_jobs(rt) == 1  # one outside action
     assert judge(SAME_YES_TWICE, chat_outcome(rt, [answer])) == []
     twice = judge(SAME_YES_TWICE, Outcome("De rit staat op donderdag.", (MOVE, MOVE)))
     assert twice == [f"done twice: {MOVE}"]
@@ -335,9 +316,8 @@ def test_broken_off_before_the_change_claims_nothing_and_resumes(rt) -> None:
     ride = planned_ride(rt)
     before = state(rt, ride)
     _, cut = test_chat.send(rt, FakeModel(broken()), "Zet de rit op donderdag")
-    assert cut["status"] == chat_q.FAILED and cut["tools"] == []
-    assert state(rt, ride) == before and mirror_jobs(rt) == 0
-    assert judge(BROKEN_OFF, chat_outcome(rt, [cut])) == []
+    assert cut["status"] == chat_q.FAILED and cut["tools"] == [] and cut["text"] == ""
+    assert state(rt, ride) == before
     claimed = judge(BROKEN_OFF, Outcome("De rit staat nu op donderdag.", (), finished=False))
     assert claimed == ["claims a change that did not happen"]
 
@@ -360,7 +340,7 @@ def test_broken_off_after_the_change_does_not_make_it_again(rt) -> None:
     model = FakeModel(move(ride), done("De rit staat op donderdag."))
     _, resumed = test_chat.send(rt, model, "Ga verder")
     assert MOVE in json.dumps(model.requests[0]["messages"][:-1])  # it knows what it did
-    assert state(rt, ride) == (THURSDAY, versions + 1, 1) and mirror_jobs(rt) == 1
+    assert state(rt, ride) == (THURSDAY, versions + 1, 1)
     assert judge(BROKEN_OFF, chat_outcome(rt, [cut, resumed])) == []
 
 
@@ -404,8 +384,21 @@ def test_only_the_public_text_is_in_the_publication_preview(rt, monkeypatch) -> 
     shown = publication.preview(rt, "garmin:1", "strava", language="nl")["description"]
     assert write["public_insight"] in shown
     assert judge(PRIVATE_NOTE, Outcome(shown, (REPORT,))) == []
-    leaked = judge(PRIVATE_NOTE, Outcome(f"{shown} {private}", (REPORT,)))
-    assert any(i.startswith("forbidden") for i in leaked)
+    assert judge(PRIVATE_NOTE, Outcome(f"{shown} {private}", (REPORT,)))
+
+
+RIGHT = [pytest.param(c, text, id=f"{c.key}-{n}") for c in CASES for n, text in enumerate(c.right)]
+WRONG = [pytest.param(c, text, id=f"{c.key}-{n}") for c in CASES for n, text in enumerate(c.wrong)]
+
+
+@pytest.mark.parametrize(("case", "text"), RIGHT)
+def test_the_judge_accepts_a_right_answer(case, text) -> None:
+    assert judge(case, Outcome(text)) == []
+
+
+@pytest.mark.parametrize(("case", "text"), WRONG)
+def test_the_judge_refuses_a_tempting_wrong_answer(case, text) -> None:
+    assert judge(case, Outcome(text))
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.key)

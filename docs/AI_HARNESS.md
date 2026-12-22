@@ -344,10 +344,12 @@ the task, the rules that apply, the facts and caveats an answer needs, the chang
 may make and the conclusions it must not draw: no sleep data after a sync, a corrected
 complaint, one activity from two sources, a draft while the plan changes, one agreed change
 offered twice, a private note beside a public text, and a provider that breaks off.
-`tests/test_coach_outcomes.py` plays them through the real harness, tools and database with a
-scripted model, checks the state afterwards, and gives the judge a right and a tempting wrong
-answer. The set names no model, so it can also compare models per task (#552). A new way for the
-AI coach to go wrong becomes a new case.
+`tests/test_coach_outcomes.py` plays them against the real tools and database (six through the
+harness with a scripted model, the draft through the AI coach's own tools) and checks the state
+afterwards. The text of an answer is judged with patterns, held to right and wrong example
+answers per case. That fits a scripted model; comparing real models per task (#552) can build on
+the cases but needs a reader for the text. A new way for the AI coach to go wrong becomes a new
+case.
 
 The **continuity check** (#115, `query/coach_consistency.py`) is the same kind of
 deterministic check for the AI coach's day thread against what was sent (see
