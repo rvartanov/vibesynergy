@@ -240,6 +240,7 @@ The short "What changed" the portal shows after an update is in
 - Strength, mobility and core workouts sent to Garmin show the rest steps ("Rest 75s", "Rest at least …, then Lap") in the language chosen in Settings → System; a workout already on the watch is not sent again for a language change alone (#273).
 - The plan builder writes session names, descriptions, fixed moments and swim drill cues in the language chosen in Settings → System (Dutch when it follows the browser). Step cues that the workout method has in one language stay as written (#273).
 - AI coach and plan builder: the shipped knowledge base keeps what installs had added themselves. A fixed sport moment is built from a workout template per sport and load; the advice tasks weigh your own words of the last days; the insight after a workout also covers older workouts it is started for, takes your correction into a rewrite and no longer mentions intervals.icu.
+- A threshold your AI coach proposes now records how it was written (from which AI app and role), like its other entries (#386).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
