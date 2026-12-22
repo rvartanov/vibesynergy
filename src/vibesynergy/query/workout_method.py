@@ -304,7 +304,10 @@ MOBILITY_FIELDS = {
     "minutes": _count(5, 90),
     "placement": lambda v: v in MOBILITY_PLACEMENTS,
     "rotation": _rotation,
+    # The pause between exercises, in seconds; an article may leave it out (then none).
+    "change_over_s": _count(0, 60),
 }
+MOBILITY_OPTIONAL = ("change_over_s",)
 # The [core] table (#250): the same, plus whether a strength session's own core work counts
 # as one of the week's core sessions.
 CORE_FIELDS = {
@@ -626,7 +629,7 @@ def _light_settings(
             out[key] = value
         else:
             problems.append(f"{table}.{key} has the wrong form")
-    lacking = [key for key in fields if key not in out]
+    lacking = [key for key in fields if key not in out and key not in MOBILITY_OPTIONAL]
     if lacking:
         missing += [f"{table}.{key}" for key in lacking]
         return None

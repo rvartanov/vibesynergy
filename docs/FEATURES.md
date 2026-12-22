@@ -1326,7 +1326,9 @@ Details: [SOURCES.md](SOURCES.md).
   and calf, upper back and shoulders for swimming, a general round) come from the workout
   method in the knowledge base only, each complete with its exercises, times or reps, cues
   and a gear line (mat, band, foam roller); without them the builder makes none and says
-  which rule is missing. They reach Garmin as its mobility workout (stretches as exercise
+  which rule is missing. Between the exercises is a change-over of 15 seconds
+  (`change_over_s` in the method), a rest step on the watch; `vibesynergy_workout_rerender`
+  adds it to sessions already planned. They reach Garmin as its mobility workout (stretches as exercise
   steps, a timed step with the text where Garmin has no exercise), intervals.icu as Yoga, and
   the calendar and iCal feed like every session. A mobility or yoga activity counts
   as done for a planned mobility session; Pilates is a sport of its own and sits with core and
