@@ -81,7 +81,7 @@ live yet, and there are no dates.
   more methods, such as time-crunched long distance and ultra running ([#286](https://github.com/rvartanov/vibesynergy/issues/286));
   workouts built around the gear you have ([#256](https://github.com/rvartanov/vibesynergy/issues/256)).
 - **Health:** VibeSynergy's own analysis of sleep and recovery from the raw data
-  ([#322](https://github.com/rvartanov/vibesynergy/issues/322)); lab results and other body
+  ([#322](https://github.com/rvartanov/vibesynergy/issues/322)); other body
   measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
 - **AI coach and apps:** more chats beside the main one, and forms you fill in by talking
   ([#382](https://github.com/rvartanov/vibesynergy/issues/382));
