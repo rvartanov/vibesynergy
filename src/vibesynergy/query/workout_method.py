@@ -143,9 +143,9 @@ SWIM_DRILLS = "swim_drills"
 # The [strength_kit] table (#256): what a strength exercise needs and what takes its place
 # when the athlete cannot use that. ``equipment``: the items to tick off; ``needs``: per
 # Garmin code ``any`` (one of these items will do) and optionally ``instead`` (the exercise in
-# its place, with its own repetitions; it may need something in turn). Without ``instead`` the
-# exercise is left out. An article without the table, or with a part in the wrong form, takes
-# the seed's.
+# its place, with its own repetitions and rest; it may need something in turn). Without
+# ``instead`` the exercise is left out. An article without the table, or with a part in the
+# wrong form, takes the seed's.
 STRENGTH_KIT = "strength_kit"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
@@ -875,7 +875,7 @@ def _swim_drills_settings(
 def _kit_instead(value: Any) -> bool:
     return (
         isinstance(value, dict)
-        and set(value) - {"side"} == {"code", "reps", "label"}
+        and set(value) - {"side", "rest_s"} == {"code", "reps", "label"}
         and all(EXERCISE_FIELDS[k](v) for k, v in value.items())
         and isinstance(value["reps"], int)
     )

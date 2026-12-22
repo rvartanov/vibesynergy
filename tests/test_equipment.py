@@ -94,9 +94,9 @@ def test_a_strength_workout_without_a_barbell_takes_the_methods_substitute() -> 
     without = _strength("strength_ms", {"off": ["barbell"]})
     assert "Fits what you can use" not in full["text"]
     assert "SQUAT/BARBELL_BACK_SQUAT " not in without["text"]
-    # The lighter exercise goes with its own repetitions, and the method's sets and rest.
+    # The lighter exercise goes with its own repetitions and rest, and the method's sets.
     goblet = _line(without["text"], "SQUAT/GOBLET_SQUAT")
-    assert "sets=4 reps=12 rest=180s" in goblet
+    assert "sets=4 reps=12 rest=90s" in goblet
     assert "DEADLIFT/ROMANIAN_DEADLIFT " in without["text"]  # dumbbells do as well
     assert "Fits what you can use: Goblet squat instead of Back squat, heavy" in without["text"]
     assert without["seconds"] == full["seconds"]
@@ -110,7 +110,7 @@ def test_a_substitute_you_cannot_use_either_takes_its_own_and_none_is_twice() ->
     # The goblet squat's and the deadlift's substitutes are in the workout already.
     assert text.count("SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS ") == 1
     assert text.count("HIP_RAISE/SINGLE_LEG_HIP_RAISE ") == 1
-    assert "without Goblet squat, Romanian deadlift, Lat pulldown" in text
+    assert "Prone Y raise instead of Lat pulldown; without Goblet squat, Romanian deadlift" in text
     two_down = _strength("strength_ms", NOTHING)["text"]
     assert "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS " in two_down
 
@@ -168,3 +168,87 @@ def test_an_article_without_the_table_takes_the_seeds() -> None:
     )
     assert broken.settings[workout_method.STRENGTH_KIT] == seed
     assert any(p.startswith("strength_kit.needs") for p in broken.problems)
+
+
+def test_a_limits_own_substitute_also_fits_the_equipment() -> None:
+    from vibesynergy.query import limits
+
+    goblet = {"code": "SQUAT/GOBLET_SQUAT", "label": "Goblet squat"}
+    rule = {"code": "SQUAT/BARBELL_BACK_SQUAT", "action": limits.EXCLUDE, "instead": goblet}
+    rules = [{"id": "l1", "text": "no back squat", "exercises": [rule]}]
+    method = replace(workout_method.load(None), equipment={"off": ["dumbbells"]})
+    text = workout_library.render("strength_ms", "nl", method, limits=rules, on=DAY)["text"]
+    assert "SQUAT/GOBLET_SQUAT " not in text
+    assert "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS " in text
+    assert "Aangepast aan je materiaal: Step-ups kniehoogte in plaats van Goblet squat." in text
+
+
+def test_a_fitted_workout_is_recognised_as_the_templates() -> None:
+    from vibesynergy.query import workout_rerender
+
+    methods = [workout_method.load(None)]
+    for lang in ("nl", "en"):
+        method = replace(methods[0], equipment={"off": ["barbell", "pull_up_bar"]})
+        done = workout_library.render("strength_mt_a", lang, method, on=DAY)
+        found = workout_rerender.recognise(done["name"], DAY, done["text"], methods)
+        assert found and found["id"] == "strength_mt_a" and found["lang"] == lang
+        by_hand = done["text"].replace("SQUAT/GOBLET_SQUAT sets=3", "SQUAT/GOBLET_SQUAT sets=9")
+        assert by_hand != done["text"]
+        assert workout_rerender.recognise(done["name"], DAY, by_hand, methods) is None
+
+
+def test_a_session_moved_or_eased_after_writing_is_written_for_its_new_day() -> None:
+    away = {"away": [{"item": "barbell", "from": "2027-01-04", "to": "2027-01-04"}]}
+    method = replace(workout_method.load(None), equipment=away)
+    monday, tuesday = date(2027, 1, 4), date(2027, 1, 5)
+    made = plan_builder._render(monday, 0, "strength", "strength_ms", {}, method)
+    assert "SQUAT/GOBLET_SQUAT " in made["description"]
+    moved, eased = equipment.refit(
+        [{**made, "date": tuesday.isoformat()}, plan_builder._ease(made, method)], method
+    )
+    assert "SQUAT/BARBELL_BACK_SQUAT " in moved["description"]
+    assert eased["template"] == "strength_sm" and "SQUAT/GOBLET_SQUAT " in eased["description"]
+
+
+def test_the_season_fits_every_session_to_the_day_it_ends_up_on(runtime) -> None:
+    """With a barbell that is away on Mondays and Tuesdays only."""
+    from datetime import timedelta
+
+    from strength_kb import seed_strength
+
+    from vibesynergy.portal import prefs
+
+    seed_strength(runtime)
+    data_dir = runtime.settings.data_dir
+    first = date(2027, 1, 4)  # a Monday
+    away = [
+        {
+            "item": "barbell",
+            "from": (first + timedelta(weeks=w)).isoformat(),
+            "to": (first + timedelta(weeks=w, days=1)).isoformat(),
+        }
+        for w in range(20)
+    ]
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "rhythm": "3:1",
+        "taper_weeks": 2,
+        "strength": True,
+        "equipment": {"away": away},
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    season = plan_builder.draft(runtime.engine, data_dir, date(2027, 1, 1))
+    seen = {True: 0, False: 0}
+    for s in (s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "strength"):
+        off = equipment.unavailable({"away": away}, date.fromisoformat(s["date"]))
+        seen[bool(off)] += 1
+        if off:
+            assert "SQUAT/BARBELL_BACK_SQUAT " not in s["description"], s["date"]
+        else:
+            assert "Aangepast aan je materiaal" not in s["description"], s["date"]
+    assert all(seen.values()), seen

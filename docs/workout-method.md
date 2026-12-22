@@ -138,7 +138,8 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
 - `[strength_kit]` (#256): welk materiaal een krachtoefening nodig heeft. `equipment` zijn de
   items die de atleet kan uitvinken. Per Garmin-code staat in `[strength_kit.needs]` met `any`
   welk materiaal volstaat (één ervan is genoeg) en met `instead` de oefening die ervoor in de
-  plaats komt, met eigen herhalingen; sets en rust blijven die van de training. De vervangers
+  plaats komt, met eigen herhalingen en optioneel eigen rust (`rest_s`); de sets blijven die
+  van de training. De vervangers
   zijn de lichtere varianten uit de oefeningenbibliotheek (`exercises-strength`). Een vervanger
   kan zelf ook materiaal nodig hebben. Zonder `instead`, of als de vervanger al in de training
   zit, valt de oefening weg. Ontbreekt een waarde of klopt ze niet, dan geldt die uit de
@@ -575,21 +576,21 @@ ride = { easy = "ride_endurance", moderate = "ride_endurance", hard = "ride_swee
 swim = { easy = "swim_technique", moderate = "swim_endurance", hard = "swim_endurance" }
 
 # Wat een krachtoefening nodig heeft (#256): één van de items in `any` is genoeg. Kan de
-# atleet geen ervan gebruiken, dan komt `instead` ervoor in de plaats, met eigen herhalingen.
+# atleet geen ervan gebruiken, dan komt `instead` ervoor in de plaats, met eigen herhalingen en rust.
 [strength_kit]
 equipment = ["barbell", "dumbbells", "cable_machine", "pull_up_bar"]
 
 [strength_kit.needs]
-"SQUAT/BARBELL_BACK_SQUAT" = { any = ["barbell"], instead = { code = "SQUAT/GOBLET_SQUAT", reps = 12, label = { nl = "Goblet squat", en = "Goblet squat" } } }
-"SQUAT/GOBLET_SQUAT" = { any = ["dumbbells"], instead = { code = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS", reps = 15, label = { nl = "Step-ups kniehoogte", en = "Step-ups to knee height" } } }
-"DEADLIFT/ROMANIAN_DEADLIFT" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
-"HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
-"LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT" = { any = ["barbell"], instead = { code = "LUNGE/WALKING_LUNGE", reps = 20, label = { nl = "Walking lunge, 10 per been", en = "Walking lunge, 10 per leg" } } }
-"PULL_UP/LAT_PULLDOWN" = { any = ["cable_machine"], instead = { code = "ROW/INVERTED_ROW", reps = 10, label = { nl = "Inverted row", en = "Inverted row" } } }
-"ROW/INVERTED_ROW" = { any = ["barbell"] }
-"LEG_RAISE/HANGING_KNEE_RAISE" = { any = ["pull_up_bar"], instead = { code = "HIP_STABILITY/DEAD_BUG", reps = 10, label = { nl = "Dead bug", en = "Dead bug" } } }
-"CALF_RAISE/STANDING_BARBELL_CALF_RAISE" = { any = ["barbell"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
-"CALF_RAISE/WEIGHTED_SEATED_CALF_RAISE" = { any = ["barbell", "dumbbells"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
+"SQUAT/BARBELL_BACK_SQUAT" = { any = ["barbell"], instead = { code = "SQUAT/GOBLET_SQUAT", reps = 12, rest_s = 90, label = { nl = "Goblet squat", en = "Goblet squat" } } }
+"SQUAT/GOBLET_SQUAT" = { any = ["dumbbells"], instead = { code = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS", reps = 15, rest_s = 60, label = { nl = "Step-ups kniehoogte", en = "Step-ups to knee height" } } }
+"DEADLIFT/ROMANIAN_DEADLIFT" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
+"HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
+"LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT" = { any = ["barbell"], instead = { code = "LUNGE/WALKING_LUNGE", reps = 20, rest_s = 75, label = { nl = "Walking lunge, 10 per been", en = "Walking lunge, 10 per leg" } } }
+"PULL_UP/LAT_PULLDOWN" = { any = ["cable_machine"], instead = { code = "ROW/INVERTED_ROW", reps = 10, rest_s = 75, label = { nl = "Inverted row", en = "Inverted row" } } }
+"ROW/INVERTED_ROW" = { any = ["barbell"], instead = { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", reps = 12, rest_s = 45, label = { nl = "Y-raise op de buik", en = "Prone Y raise" } } }
+"LEG_RAISE/HANGING_KNEE_RAISE" = { any = ["pull_up_bar"], instead = { code = "HIP_STABILITY/DEAD_BUG", reps = 10, rest_s = 30, label = { nl = "Dead bug", en = "Dead bug" } } }
+"CALF_RAISE/STANDING_BARBELL_CALF_RAISE" = { any = ["barbell"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
+"CALF_RAISE/WEIGHTED_SEATED_CALF_RAISE" = { any = ["barbell", "dumbbells"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
 
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }

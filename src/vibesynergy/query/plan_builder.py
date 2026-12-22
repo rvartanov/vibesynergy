@@ -6888,6 +6888,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                         "why": "race",
                     }
                 ]
+        kept = equipment.refit(kept, method)  # for the days they ended up on (#256)
         limit_cut: dict[str, int] = {}
         if limit_rows:
             # After the week's checks: a session a limit leaves out is not "missing".

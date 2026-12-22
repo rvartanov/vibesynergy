@@ -615,14 +615,16 @@ def render(
     if found.id == "swim_technique" and method.equipment:
         method = _with_kit(method, on or user_today())
     data = method.values(found.id)
-    kit_line = ""
+    swaps: list[tuple[Any, Any]] = []
+    off: set[str] = set()
     kit = method.settings.get(workout_method.STRENGTH_KIT)
     if found.sport == "strength" and method.equipment and kit:
         off = equipment.unavailable(method.equipment, on or user_today())
         fitted, swaps = equipment.fit_exercises(data.get("exercises") or [], kit, off)
         if swaps and fitted:
             data = {**data, "exercises": fitted}
-            kit_line = equipment.workout_line(swaps, lang)
+        else:
+            swaps = []
     changed: list[dict[str, Any]] = []
     if limits and (found.garmin is not None or found.sport in ("swim", "core", "strength")):
         from vibesynergy.query import limits as athlete_limits
@@ -633,6 +635,10 @@ def render(
             )
             if changed and not kept:
                 raise EmptiedByLimits(found.id, changed)
+            if changed and off and kit:  # a limit's own substitute can need equipment too
+                fitted, more = equipment.fit_exercises(kept, kit, off)
+                if fitted:
+                    kept, swaps = fitted, swaps + more
             if changed:
                 data = {**data, "exercises": kept}
         if found.sport in athlete_limits.CUE_SPORTS:  # a limit with no reading: its words (#736)
@@ -668,8 +674,8 @@ def render(
             found.sport,
             lang,
         )
-        if kit_line:
-            intro = f"{intro}\n{kit_line}".strip()
+        if swaps:
+            intro = f"{intro}\n{equipment.workout_line(swaps, lang)}".strip()
         if changed:
             from vibesynergy.query import limits as athlete_limits
 
