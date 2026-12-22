@@ -10,7 +10,7 @@ function ignoredHtml(n) {
   return `<p class="actions"><span class="sub">${esc(t("You ignored this."))}</span>
       <button class="btn" type="button" data-review-act="restore">${esc(t("Undo"))}</button></p>
     ${n.comment ? `<p class="sub">${esc(t("Your comment: {text}", { text: n.comment }))}</p>` : ""}
-    <details><summary>${esc(n.comment ? t("Change your comment") : t("Add a comment"))}</summary>
+    <details name="plan-review-comment"><summary>${esc(n.comment ? t("Change your comment") : t("Add a comment"))}</summary>
       <form data-review-comment>
         <label for="${esc(id)}">${esc(t("Your comment for your AI coach"))}</label>
         <textarea id="${esc(id)}" name="text" rows="3" maxlength="2000" required>${esc(n.comment || "")}</textarea>
