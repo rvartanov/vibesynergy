@@ -1,6 +1,6 @@
 # Own sleep and recovery analysis (#322)
 
-Status: proposal, not approved. Phase 1 is research; building is decided on its report.
+Status: proposal, not approved. The research is below; building is decided on it.
 
 ## Purpose
 
@@ -45,3 +45,87 @@ replace it.
 | Which measures first? | Sleep duration, regularity, awake time; overnight HRV and resting heart rate against baseline |
 | Body battery, stress, readiness? | Vendor only for now |
 | Replace or show beside? | Beside; replace only if validation is clearly better |
+
+## Research
+
+### What the store holds
+
+Taken from the Garmin and Withings mappers, the sleep check and the schema; coverage differs
+per install and device.
+
+| Series | Where | Resolution |
+|---|---|---|
+| Sleep start, end, stage totals, score | `sleep_session`, `daily_metric` | per night |
+| Stage timeline | `sleep_stage` | segments |
+| All-day heart rate | wellness Parquet `hr.sample` | 2 min |
+| Sleep heart rate and overnight HRV values | archived sleep payload (`sleepHeartRate`, `hrvData`), read by the sleep check | minutes; HRV per 5 min |
+| Overnight HRV average, 5-min high, Garmin's baseline | `daily_metric` `hrv.*` | per night |
+| Stress and Body Battery | wellness Parquet | 3 min |
+| Respiration, SpO2 | `daily_metric` | per day or night |
+| Withings mat or watch: heart rate, breathing rate, RMSSD | wellness Parquet `sleep.*_sample` | within the night |
+
+**RR intervals (beat to beat) are not available for the night.** Garmin delivers HRV as
+ready-made values (RMSSD per 5 minutes), and the FIT decoder reads no beat intervals. An own
+HRV computation from beats, or own sleep staging from raw signals, is therefore not possible
+on this data. The optional `ecg` and `health_snapshots` datasets are short spot recordings,
+not nights. Movement data is not read.
+
+### What is already computed
+
+- A personal norm per metric over the previous 60 days with a z-score, leaving out sick days
+  and nights the sleep check marks (`query/series.py`), used for HRV, resting heart rate and
+  sleep duration.
+- A count of consecutive days with HRV below that norm.
+- Sleep regularity: the spread of bedtime, wake time and midpoint (`query/views.py`), with an
+  advice line when the bedtime varies a lot.
+
+So the own analysis mostly exists for single nights. What is missing is the multi-night
+average, and a check of whether any of it says more than the vendor's scores.
+
+### Evidence
+
+- **Sleep staging.** Against polysomnography, six wrist devices reach fair to moderate
+  four-stage agreement (kappa 0.21 to 0.53); the Garmin model tested (Vivosmart 4, 25
+  people, an older device) scores 0.21, overestimates sleep by about 38 minutes and detects
+  about 29 % of wake ([Schyvens et al. 2025](https://doi.org/10.1093/sleepadvances/zpaf021)).
+  Stage minutes and time awake are weak numbers to coach on.
+- **Overnight HRV.** Against a chest-strap ECG, Garmin Fenix 6 agrees reasonably but below
+  the ring and band tested (concordance 0.87, mean error about 10 %; 13 adults, 536 nights in
+  total). Its resting heart rate is not comparable, because Garmin's definition does not say
+  which window it uses ([Dial et al. 2025](https://doi.org/10.14814/phy2.70527)).
+- **Using HRV.** A weekly or 7-day average of ln RMSSD against the athlete's own normal range
+  is more useful than one night
+  ([Plews et al. 2013](https://doi.org/10.1007/s40279-013-0071-8)). HRV-guided training gives
+  a small, not significant gain in fitness and performance over a fixed plan (SMD about 0.2),
+  possibly with fewer poor responses (meta-analysis found through PubMed:
+  [Manresa-Rocamora et al. 2021](https://doi.org/10.3390/ijerph181910299)). It supports a
+  cautious signal, not a verdict.
+- **Regularity.** Regular sleep and wake times predict health outcomes, in a large
+  observational cohort more strongly than duration
+  ([Windred et al. 2024](https://doi.org/10.1093/sleep/zsad253)). This is not evidence about
+  training performance.
+- **Composite scores** (readiness, Body Battery, sleep score): the research here found no
+  independent peer-reviewed validation of Garmin's. Their formulas are not published.
+
+### Recommendation per measure
+
+| Measure | Advice | Why |
+|---|---|---|
+| Sleep regularity | Keep the own value that exists | From start and end times alone; transparent |
+| Sleep duration | Keep Garmin's value and the norm; add a 7-night average | Same measurement, steadier signal |
+| Overnight HRV | Keep Garmin's nightly value; add a 7-night ln average against the 60-day range | Published method; no beats to recompute from |
+| Resting heart rate | Keep, compared with the own norm as now | A second definition adds little |
+| Stages, time awake | Vendor only, marked as estimates | Own staging is impossible, and accuracy is low |
+| Sleep score, readiness, Body Battery, stress | Vendor only | An own score would be a second black box |
+
+The AI coach explains and weighs these with the diary and training load; it computes no
+number itself.
+
+**First build step.** The validation script with the two averages it needs, without UI or
+schema change: pure functions in `query/` for the 7-night ln HRV average with its 60-day
+range and the 7-night duration average, leaving out the same days as the existing norm and
+returning "not enough nights" below a minimum (at least 3 of 7, as for weekly HRV averages).
+Range width and minimums are method values and live in the knowledge base. The script
+relates these, the existing single-night values and regularity, and the vendor scores to
+check-ins on an install's own store, and is tested with synthetic data. Surfacing in
+`vibesynergy_recovery` and the portal follows only if that comparison shows added value.
