@@ -270,3 +270,33 @@ def test_who_handles_a_task_is_greyed_until_an_agent_is_connected_then_saves_wit
     assert "handler" not in runner_settings.load(page.rt).tasks["morning"]
     assert pick.input_value() == "builtin"
     assert not page.errors, page.errors
+
+
+def test_advanced_shows_the_weekly_check_in_plain_sentences(settings_page):
+    from vibesynergy.query import harness_audit
+
+    page = settings_page
+    found = {
+        "week": "2026-W45",
+        "from": "2026-11-02",
+        "to": "2026-11-08",
+        "tasks": [],
+        "findings": [
+            {"rule": "task_failed", "task": "morning", "n": 2, "total": 7, "evidence": "ZZZ"},
+            {"rule": "cost_up", "task": "weekly", "cost": 0.031, "before": 0.012},
+            {"rule": "proposal_waiting", "n": 3, "days": 3},
+        ],
+    }
+    with page.rt.engine.begin() as conn:
+        harness_audit.keep(conn, "test", found)
+    page.reload()
+    head(page, "advanced").click()
+    check = page.locator("[data-harness-audit]")
+    check.wait_for()
+    assert check.locator("li").count() == 3
+    assert "Morning advice: did not finish 2 of 7 times." in check.inner_text()
+    assert "ZZZ" not in check.inner_text()
+    layout_settled(page)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert clean(page) == []
+    assert page.errors == []

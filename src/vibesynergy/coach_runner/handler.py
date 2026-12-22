@@ -18,6 +18,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy.coach_runner import full_ai
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.mcp.scopes import LEGACY_SCOPE, expand_scopes
 from vibesynergy.store.schema import mcp_pat, oauth_client
@@ -46,7 +47,11 @@ NOT_CONNECTED = (
 
 
 def of(cfg, task: str) -> str:
-    """The handler of a task as saved (``builtin`` for a task without a choice)."""
+    """The handler of a task as saved (``builtin`` for a task without a choice). While full
+    AI mode is active its holder handles every task (#844); the saved choice stays as it is."""
+    spec = getattr(cfg, "full_ai", None) or {}
+    if spec.get("active") and task in CHOOSABLE:
+        return MCP if full_ai.held_by_app(spec) else BUILTIN
     value = (cfg.tasks.get(task) or {}).get("handler")
     return value if value in HANDLERS and task in CHOOSABLE else DEFAULT
 

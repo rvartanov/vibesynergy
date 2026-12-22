@@ -14,6 +14,7 @@ from vibesynergy.coach_runner import (
     JOBS,
     catalog,
     contact,
+    full_ai,
     handler,
     prompts,
     registry,
@@ -24,7 +25,7 @@ from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import CACHE_CONTROL
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import coach_replies
+from vibesynergy.query import coach_replies, harness_audit
 from vibesynergy.store.schema import coach_decision_log
 
 SettingsError = runner_settings.RunnerSettingsError
@@ -92,8 +93,12 @@ def overview(rt) -> dict[str, Any]:
         "caching": cfg.caching,
         "cache_control": {p: list(CACHE_CONTROL.get(p, ())) for p in runner_settings.PROVIDERS},
         "cache_report": cache_report(rt),
+        # The weekly look back at the tasks (#61), or None before the first one.
+        "audit": harness_audit.latest(rt),
         # When an AI coach may reach the athlete (#119), for every AI coach.
         "contact": contact.state(rt),
+        # Full AI mode (#844): the setting, who has it and whether that AI coach is there.
+        "full_ai": full_ai.status(rt, cfg),
         "timezone": runner.zone(rt).key,
         "jobs": list(JOBS),
         "last_runs": runner.last_runs(rt),

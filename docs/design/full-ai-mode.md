@@ -1,6 +1,6 @@
 # Full AI mode (#844)
 
-Status: design, nothing is built. The choice of how much the AI coach may change on its own is
+Status: approved design; step 1 of section 11 is built, the mode has no switch in the portal yet. The choice of how much the AI coach may change on its own is
 made: the whole plan (section 4, C).
 
 ## 1. Purpose
@@ -155,7 +155,7 @@ tasks when it is opened, as today.
 ## 8. When it fails or is switched off
 
 - **Heartbeat.** The page shows when the AI coach was last active. A connected agent counts as
-  away after 3 hours without a poll, the grace a missed run has today. The athlete gets one
+  away after 3 hours without a call, the grace a missed run has today. The athlete gets one
   message, the fixed rules give the advice, and a waiting chat message says that nobody has read
   it yet.
 - **Budget reached:** the same, with the budget as the reason.

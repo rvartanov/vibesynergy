@@ -90,6 +90,8 @@ KINDS: dict[str, tuple[str, list[str]]] = {
 }
 # Kinds whose end is no news: the athlete handled it himself.
 QUIET_END = frozenset({"group_training"})
+# The AI app that has full AI mode is away (#844): one message, and none when it is back.
+FULL_AI_AWAY = "full-ai:away"
 RECENT_KEPT = 20  # one-off events kept for the portal's list
 
 
@@ -228,6 +230,8 @@ def _held(key: str, hold: frozenset[str]) -> bool:
     """A failed reading is not an all-clear. Keep the previous open alerts."""
     if "verdict" in hold and key.startswith("verdict:"):
         return True
+    if key == FULL_AI_AWAY:
+        return "full_ai" in hold
     return "attention" in hold and not key.startswith(("verdict:", "history:", "token:"))
 
 
@@ -431,6 +435,10 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
     out += _plan_revisions(rt, since)
     out += _kb_changes(rt, since)
     out += _group_trainings(rt, today)
+    if contact.allowed(rt):
+        out += _full_ai_away(rt)
+    else:
+        hold.add("full_ai")  # a message about the AI coach: it starts and ends in the window
     return Collected(out, frozenset(hold))
 
 
@@ -755,6 +763,24 @@ def _history(rt: Any, since: datetime | None) -> list[Alert]:
     return out
 
 
+def _full_ai_away(rt: Any) -> list[Alert]:
+    """The connected AI app that has full AI mode (#844) is gone or silent. The AI coach
+    inside VibeSynergy has its own notices (a failed run, the budget)."""
+    from vibesynergy.coach_runner import full_ai
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    cfg = runner_settings.load(rt)
+    if not full_ai.held_by_app(cfg.full_ai):
+        return []
+    if full_ai.status(rt, cfg)["reason"] not in ("silent", "disconnected"):
+        return []
+    text = i18n.for_settings(rt.settings)(
+        "Your AI coach has not been active for a while. Until it is back you get the advice of "
+        "the fixed rules. Check your AI app, or switch full AI mode off."
+    )
+    return [Alert(FULL_AI_AWAY, "warn", text, "#/coach/settings", kind="daily_coach")]
+
+
 def _daily(rt: Any, since: datetime | None) -> list[Alert]:
     """A new morning note from a coach. This reads the coach feed, not internal reviews:
     the alert is the note itself, not a generated review."""
@@ -939,6 +965,13 @@ def check(rt: Any, *, send: Any = None) -> dict[str, list[str]]:
         coach_consistency.daily(rt)
     except Exception:  # the check is a report; it never stops the alerts
         log.warning("the continuity check failed", exc_info=True)
+    try:
+        # Once a week: how the AI coach's own tasks did (#61).
+        from vibesynergy.query import harness_audit
+
+        harness_audit.weekly(rt)
+    except Exception:  # a report too
+        log.warning("the weekly harness audit failed", exc_info=True)
     return result
 
 
@@ -1074,6 +1107,8 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
         )
         marks.pop(_identity(key), None)
         fill = _fill_id(key)
+        if key == FULL_AI_AWAY:
+            continue
         if by == "athlete" or kind in ADVICE_KINDS or (fill and fill in finished_runs):
             continue  # his own doing, ending advice, or a run that has its own finished note
         for channel in ready:
