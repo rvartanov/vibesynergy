@@ -140,6 +140,13 @@ GROUP_TRAINING_FIELDS = {
 # drills of each focus, the equipment, the words of the intro). A value the article lacks or
 # holds in the wrong form comes from the seed, and ``fallback["swim_drills"]`` names it.
 SWIM_DRILLS = "swim_drills"
+# The [strength_kit] table (#256): what a strength exercise needs and what takes its place
+# when the athlete cannot use that. ``equipment``: the items to tick off; ``needs``: per
+# Garmin code ``any`` (one of these items will do) and optionally ``instead`` (the exercise in
+# its place, with its own repetitions; it may need something in turn). Without ``instead`` the
+# exercise is left out. An article without the table, or with a part in the wrong form, takes
+# the seed's.
+STRENGTH_KIT = "strength_kit"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
 # them to check a workout's steps and to grey a field that does not fit; the values and
@@ -169,6 +176,7 @@ SETTING_TABLES = (
     RUN_POWER,
     GROUP_TRAINING,
     SWIM_DRILLS,
+    STRENGTH_KIT,
     PROFILES,
 )
 
@@ -864,6 +872,55 @@ def _swim_drills_settings(
     return out
 
 
+def _kit_instead(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) - {"side"} == {"code", "reps", "label"}
+        and all(EXERCISE_FIELDS[k](v) for k, v in value.items())
+        and isinstance(value["reps"], int)
+    )
+
+
+def _kit_need(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) - {"instead"} == {"any"}
+        and bool(value["any"])
+        and _swim_kit(value["any"])
+        and ("instead" not in value or _kit_instead(value["instead"]))
+    )
+
+
+STRENGTH_KIT_FIELDS = {
+    "equipment": _swim_kit,
+    "needs": lambda v: isinstance(v, dict) and all(_kit_need(x) for x in v.values()),
+}
+
+
+def _strength_kit_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
+    """The [strength_kit] table (#256): the article's values, one it lacks or gets wrong from
+    the seed's."""
+    given = mine if isinstance(mine, dict) else {}
+    if mine is not None and not isinstance(mine, dict):
+        problems.append(f"{STRENGTH_KIT} is not a table")
+    base = seed if isinstance(seed, dict) else {}
+    out: dict[str, Any] = {}
+    for key, check in STRENGTH_KIT_FIELDS.items():
+        if key in given and check(given[key]):
+            out[key] = given[key]
+            continue
+        if key in given:
+            problems.append(f"{STRENGTH_KIT}.{key} has the wrong form")
+        if key in base and check(base[key]):
+            out[key] = base[key]
+    problems += [
+        f"{STRENGTH_KIT}.{key} is not a strength kit value"
+        for key in given
+        if key not in STRENGTH_KIT_FIELDS
+    ]
+    return out if set(out) == set(STRENGTH_KIT_FIELDS) else None
+
+
 def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
     """The [fixed_kinds] table from the article alone (#249): kind -> category."""
     if not isinstance(mine, dict):
@@ -965,6 +1022,10 @@ def merge_all(
             settings[SWIM_DRILLS] = found
         if swim_fallback:
             fallbacks[SWIM_DRILLS] = swim_fallback
+    if STRENGTH_KIT in seed:
+        found = _strength_kit_settings(data.get(STRENGTH_KIT), seed[STRENGTH_KIT], problems)
+        if found is not None:
+            settings[STRENGTH_KIT] = found
     if PROFILES in seed:
         found = _profiles_settings(data.get(PROFILES), seed[PROFILES], problems)
         if found is not None:
@@ -1179,6 +1240,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "garmin_swim": method.settings.get(GARMIN_SWIM),
         "group_training": method.settings.get(GROUP_TRAINING),
         "swim_drills": method.settings.get(SWIM_DRILLS),
+        "strength_kit": method.settings.get(STRENGTH_KIT),
         "profiles": method.settings.get(PROFILES),
         "fixed_kinds": method.settings.get(FIXED_KINDS),
         "fixed_templates": method.settings.get(FIXED_TEMPLATES),

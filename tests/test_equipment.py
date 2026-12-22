@@ -73,3 +73,98 @@ def test_the_plan_form_saves_the_ticks() -> None:
     details = functions.clean_details({"settings": {"equipment": {"off": ["fins"]}}})
     change = chat_results.settings_change({"details": details}, {})
     assert change["equipment"] == {"off": ["fins"]}
+
+
+# --- strength exercises ----------------------------------------------------------------------
+
+NOTHING = {"off": ["barbell", "dumbbells", "cable_machine", "pull_up_bar"]}
+
+
+def _strength(template: str, choice: dict, on: date = DAY, **params) -> dict:
+    method = replace(workout_method.load(None), equipment=choice)
+    return workout_library.render(template, "en", method, on=on, **params)
+
+
+def _line(text: str, code: str) -> str:
+    return next(line for line in text.splitlines() if line.startswith(code + " "))
+
+
+def test_a_strength_workout_without_a_barbell_takes_the_methods_substitute() -> None:
+    full = _strength("strength_ms", {})
+    without = _strength("strength_ms", {"off": ["barbell"]})
+    assert "Fits what you can use" not in full["text"]
+    assert "SQUAT/BARBELL_BACK_SQUAT " not in without["text"]
+    # The lighter exercise goes with its own repetitions, and the method's sets and rest.
+    goblet = _line(without["text"], "SQUAT/GOBLET_SQUAT")
+    assert "sets=4 reps=12 rest=180s" in goblet
+    assert "DEADLIFT/ROMANIAN_DEADLIFT " in without["text"]  # dumbbells do as well
+    assert "Fits what you can use: Goblet squat instead of Back squat, heavy" in without["text"]
+    assert without["seconds"] == full["seconds"]
+
+
+def test_a_substitute_you_cannot_use_either_takes_its_own_and_none_is_twice() -> None:
+    done = _strength("strength_aa", NOTHING)
+    text = done["text"]
+    for code in ("SQUAT/GOBLET_SQUAT ", "DEADLIFT/", "PULL_UP/", "ROW/"):
+        assert code not in text
+    # The goblet squat's and the deadlift's substitutes are in the workout already.
+    assert text.count("SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS ") == 1
+    assert text.count("HIP_RAISE/SINGLE_LEG_HIP_RAISE ") == 1
+    assert "without Goblet squat, Romanian deadlift, Lat pulldown" in text
+    two_down = _strength("strength_ms", NOTHING)["text"]
+    assert "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS " in two_down
+
+
+def test_strength_equipment_away_applies_on_its_dates_only() -> None:
+    away = {"away": [{"item": "barbell", "from": "2027-01-04", "to": "2027-01-10"}]}
+    assert _strength("strength_ms", away) == _strength("strength_ms", {"off": ["barbell"]})
+    after = _strength("strength_ms", away, on=date(2027, 1, 11))
+    assert after["text"] == _strength("strength_ms", {})["text"]
+
+
+def test_a_limit_also_holds_for_the_substitute() -> None:
+    from vibesynergy.query import limits
+
+    rules = [
+        {
+            "id": "l1",
+            "text": "no squats",
+            "exercises": [{"code": "SQUAT/GOBLET_SQUAT", "action": limits.EXCLUDE}],
+        }
+    ]
+    method = replace(workout_method.load(None), equipment={"off": ["barbell"]})
+    text = workout_library.render("strength_ms", "en", method, limits=rules, on=DAY)["text"]
+    assert "SQUAT/" not in text
+
+
+def test_every_template_keeps_an_exercise_and_every_code_reads() -> None:
+    from vibesynergy.query import exercise_library, garmin_strength
+
+    method = workout_method.load(None)
+    kit = method.settings[workout_method.STRENGTH_KIT]
+    known = {
+        code for e in exercise_library.load(None).entries.values() for code in e.get("garmin", [])
+    }
+    for code, need in kit["needs"].items():
+        assert code in known
+        assert set(need["any"]) <= set(kit["equipment"])
+        if "instead" in need:
+            assert need["instead"]["code"] in known
+    for tid in method.templates:
+        if tid.startswith("strength_"):
+            text = _strength(tid, NOTHING)["text"]
+            assert garmin_strength.parse_block(text)
+
+
+def test_an_article_without_the_table_takes_the_seeds() -> None:
+    body = workout_method.seed_body()
+    start = body.index("\n[strength_kit]\n")
+    end = body.index("\n[strength_aa]\n")
+    older = workout_method.from_body(body[:start] + body[end:], version=3)
+    seed = workout_method.seed_method().settings[workout_method.STRENGTH_KIT]
+    assert older.settings[workout_method.STRENGTH_KIT] == seed
+    broken = workout_method.from_body(
+        body.replace('any = ["barbell"]', 'any = "barbell"', 1), version=3
+    )
+    assert broken.settings[workout_method.STRENGTH_KIT] == seed
+    assert any(p.startswith("strength_kit.needs") for p in broken.problems)

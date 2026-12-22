@@ -1638,6 +1638,10 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             "equipment": list(
                 (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
             ),
+            # What the strength exercises can need, in the same setting.
+            "strength_equipment": list(
+                (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+            ),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The

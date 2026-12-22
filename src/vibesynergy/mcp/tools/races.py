@@ -255,8 +255,9 @@ def register(kit: ToolKit) -> None:
         moving the race to C or raising the hours are a race change and hours_min/max),
         equipment (#256: what the athlete cannot use, {"off": [item], "away": [{"item",
         "from", "to"}]}; items are those of the workout method's [swim_drills] equipment, such
-        as fins; a list you pass replaces that list. A drill that needs one of them takes the
-        method's cue without it, on the dates it applies),
+        as fins, and [strength_kit] equipment, such as barbell; a list you pass replaces that
+        list. A drill that needs one of them takes the method's cue without it and a strength
+        exercise the method's substitute, on the dates it applies),
         preferences (#270, #335: the athlete's day preferences, all optional and soft: the
         builder follows them when the method's spacing and hard-day rules, rest days, races
         and fixed moments allow, else it takes the nearest day that fits and the preview and

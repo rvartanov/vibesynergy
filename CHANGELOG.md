@@ -260,6 +260,7 @@ The short "What changed" the portal shows after an update is in
 - AI apps: with the new `issues` permission (off until you add it) an app can look up existing issues and draft a bug report, a feature request or a comment, screened for personal data; you submit it from your own GitHub account (#316).
 - The MegaVibe mark stands beside "Part of MegaVibe" at the bottom of the portal, and the approved logo and icons live in one folder, `brand/` (#528).
 - Your AI coach also sees the 7-night averages of your HRV (against your own range) and of your sleep duration (#322).
+- Strength workouts follow the equipment you have: untick a barbell, dumbbells, cable machine or pull-up bar under What you can use in the plan form, and the workout takes another exercise and says so (#256).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

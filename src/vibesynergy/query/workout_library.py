@@ -594,7 +594,8 @@ def render(
     """One workout from a template and the method: name, intervals.icu text, planned
     seconds and the ``method`` stamp (article, version, values taken from the seed).
 
-    ``on``: the session's day, for what the athlete cannot use then (#256; None: today).
+    ``on``: the session's day, for what the athlete cannot use then (#256; None: today). A
+    strength exercise that needs it takes the method's substitute, and the notes say so.
 
     ``limits`` (#332): the athlete's limits in force that day (``limits.exercise_rules``).
     A strength, mobility or core workout leaves out the exercises they exclude and says so
@@ -614,6 +615,14 @@ def render(
     if found.id == "swim_technique" and method.equipment:
         method = _with_kit(method, on or user_today())
     data = method.values(found.id)
+    kit_line = ""
+    kit = method.settings.get(workout_method.STRENGTH_KIT)
+    if found.sport == "strength" and method.equipment and kit:
+        off = equipment.unavailable(method.equipment, on or user_today())
+        fitted, swaps = equipment.fit_exercises(data.get("exercises") or [], kit, off)
+        if swaps and fitted:
+            data = {**data, "exercises": fitted}
+            kit_line = equipment.workout_line(swaps, lang)
     changed: list[dict[str, Any]] = []
     if limits and (found.garmin is not None or found.sport in ("swim", "core", "strength")):
         from vibesynergy.query import limits as athlete_limits
@@ -659,6 +668,8 @@ def render(
             found.sport,
             lang,
         )
+        if kit_line:
+            intro = f"{intro}\n{kit_line}".strip()
         if changed:
             from vibesynergy.query import limits as athlete_limits
 

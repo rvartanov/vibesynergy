@@ -1743,7 +1743,7 @@ the long ride); the method places every other session, and `vibesynergy_plan_ses
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}]}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment`; a list you pass replaces that list, the other stays).
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays).
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,
