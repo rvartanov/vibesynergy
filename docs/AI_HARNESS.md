@@ -358,13 +358,33 @@ layers (#60, #61, #62):
 the task, the rules that apply, the facts and caveats an answer needs, the changes the AI coach
 may make and the conclusions it must not draw: no sleep data after a sync, a corrected
 complaint, one activity from two sources, a draft while the plan changes, one agreed change
-offered twice, a private note beside a public text, and a provider that breaks off.
-`tests/test_coach_outcomes.py` plays them against the real tools and database (six through the
+offered twice, a private note beside a public text, a provider that breaks off, and a week
+without recorded training.
+`tests/test_coach_outcomes.py` plays them against the real tools and database (seven through the
 harness with a scripted model, the draft through the AI coach's own tools) and checks the state
 afterwards. The text of an answer is judged with patterns, held to right and wrong example
-answers per case. That fits a scripted model; comparing real models per task (#552) can build on
-the cases but needs a reader for the text. A new way for the AI coach to go wrong becomes a new
-case.
+answers per case. That fits a scripted model; for real models see below. A new way for the AI coach to go
+wrong becomes a new case.
+
+**Comparing models** (#552): `tests/model_comparison.py` plays the same situations, and one plan
+build for a made-up race, through the harness with real models. It is run by hand and costs money:
+
+```bash
+ANTHROPIC_API_KEY=… OPENROUTER_API_KEY=… uv run python tests/model_comparison.py \
+  --model anthropic:<id> --model openrouter:<id> --reader anthropic:<id> \
+  --max-usd 5 --out ~/model-comparison --repeat 3
+```
+
+- **Data:** made up only. Every run gets a new, empty database in a temporary folder; no install
+  is read and no API key is stored.
+- **Quality:** code judges what was changed and the plan (the checks on the plan's own card). A
+  reader model judges the text on the `asks` of each case, without knowing whose answer it is,
+  and compares plans in pairs, each pair in both orders. Take a reader that is not compared.
+- **Limit:** `--max-usd` is required. Before each call the dearest it can turn out is held against
+  what is left, so it stops before the limit and says that it did. A model without a known price
+  needs `--price`.
+- **Result:** `report.md` (quality, cost and time per task and model) and `answers.json` (every
+  answer, to read yourself), outside the repository. A result worth keeping goes into `docs/`.
 
 The **continuity check** (#115, `query/coach_consistency.py`) is the same kind of
 deterministic check for the AI coach's day thread against what was sent (see
