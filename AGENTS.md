@@ -110,6 +110,7 @@ Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTIN
 
 - `src/vibesynergy/`: the app (`query/`, `mcp/`, `store/`, `cli/`, `portal/`).
 - `tests/`: pytest, Node and browser tests. `tools/`: repo checks.
+- `brand/`: the approved artwork. Use it, never draw a new logo ([brand/README.md](brand/README.md)).
 - `docs/`: FEATURES.md (what it does), MCP.md (tools), COACH_PROTOCOL.md, SOURCES.md,
   REPORTING.md, `design/`, `plan-methods/`. `deploy/` and INSTALL.md: running it.
 - [SECURITY.md](SECURITY.md): reporting a security problem privately.
