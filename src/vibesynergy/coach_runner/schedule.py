@@ -122,6 +122,9 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # A reply the AI coach has not answered yet (#606): its own short answer in the thread.
     if (answer := _reply_due(rt, cfg, now)) is not None:
         out.append(answer)
+    # An independent look at the plan after the morning advice, when it changed (#61).
+    if (review := _plan_review_due(rt, cfg, now)) is not None:
+        out.append(review)
     # A race, event, plan setting, large disruption or a comment on a revision changed
     # (#229): the replan task, after a quiet wait, one at a time ([coach_runner] replan;
     # off by default, then it only logs).
@@ -153,6 +156,16 @@ def _reply_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
         return reply_answer.due(rt, cfg, now)
     except Exception:  # a failure here never stops the other runs
         log.exception("checking for a reply to answer failed")
+        return None
+
+
+def _plan_review_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
+    from vibesynergy.coach_runner import plan_review
+
+    try:
+        return plan_review.due(rt, cfg, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("checking the plan review failed")
         return None
 
 

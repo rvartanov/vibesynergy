@@ -946,19 +946,20 @@ Differences from the specification below:
 - The significance tests use normal approximations, and results say so.
 
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
-`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `issues`. Each tool checks the token. `sql` is its own
+`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
 `read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
-`publish`, `plan.write`, `media.read`, `media.write`, `media.delete` and `issues`, so including `sql`; an audit entry
+`publish`, `plan.write`, `media.read`, `media.write`, `media.delete`, `lab.read`,
+`lab.write` and `issues`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
 words (Dutch and English) and stores the checked set: on the tokens, and per app as
 `oauth_client.granted_scopes` (what the owner granted at the latest approval; #303). A
 client that omits a scope at registration may request any advertised scope; the consent
-page is the grant. `media.read`, `media.write` and `media.delete` (photos and videos, see section 3.4) are opt-in like `publish`
+page is the grant. `lab.read` and `lab.write` are opt-in in the same way. `media.read`, `media.write` and `media.delete` (photos and videos, see section 3.4) are opt-in like `publish`
 and `plan.write`: no existing token, app or default request has it; it is ticked on the consent page
 when an app asks for it by name, or added with `vibesynergy mcp token scopes <name> --add
 media.read` and `vibesynergy mcp scopes <client_id> --add media.read` (the same for `media.write` and `media.delete`). `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
@@ -1390,6 +1391,26 @@ Records and performance curves.
 - Returns: best value per duration/distance with the activity it came from and date;
   with `compare_period`, the curve for both periods and the gap; modelled CP/W′ (critical
   power) and critical speed where enough data exists.
+
+#### Lab results *(scopes `lab.read`, `lab.write`)*
+Lab results the athlete stored. Both rights are opt-in: no token or app has them unless its
+owner adds them, and `read` does not include them.
+
+- `vibesynergy_lab_results(test?, start?, end?)` (`lab.read`): the results, oldest first
+  (`id`, `date`, `test`, `name`, `value`, `unit`, `ref_low`, `ref_high`, `outside` = `low`,
+  `high` or null, `note`), and the common tests with their usual units.
+- `vibesynergy_lab_result_set(id?, test?, value?, unit?, date?, ref_low?, ref_high?, note?,
+  clear?, delete?, undo?)` (`lab.write`): a new result (`test`, `value`), or with `id` a change,
+  a delete or an undo of its last change. The reference range is the lab's own, per entry.
+  The same result stored again returns the existing one. Every change is kept with the values
+  before and after.
+
+Lab results are no metric: they are never published, shared or sent to Strava, Garmin or
+intervals.icu, and `vibesynergy_sql` cannot read them. The audit log keeps the call without
+the values. The AI coach inside VibeSynergy gets the latest result per test that is outside
+its range, as a signal to weigh, never as a block. `public_insight` and `workout_name` of
+`vibesynergy_coach_write` refuse a text that names a lab test, a listed one or one of the
+athlete's own (INS-2).
 
 #### Photos and videos *(scope `media.read`)*
 Read-only access to the photos and videos of an activity (#114 stored them, #624 offers them
@@ -2517,7 +2538,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 165 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 167 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

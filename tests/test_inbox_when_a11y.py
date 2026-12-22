@@ -4,15 +4,17 @@ the page was last opened, and none on what was already seen. Axe clean at phone 
 throwaway portal with synthetic data."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
 from sqlalchemy import update
 
+from vibesynergy.coach_runner import plan_review, runner
+from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import knowledge
+from vibesynergy.query import knowledge, plan_model
 from vibesynergy.store.schema import kb_proposal
 
 pytestmark = pytest.mark.integration
@@ -77,4 +79,55 @@ def test_arrival_time_and_unread_icon_at_phone_width(runtime):
         assert page.locator("#inbox-decisions ~ .inbox-list .inbox-new").count() == 0
         assert not errors, errors
         context.close()
+        browser.close()
+
+
+def test_plan_review_findings_are_shown_as_text(runtime):
+    """What the independent plan review found (#61): the model's words, never as markup."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    today = user_today()
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=today,
+        end=today + timedelta(days=27),
+        reason="new season",
+        author="athlete",
+    )
+    session = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=today,
+        name="Easy ride 60'",
+        sport="Ride",
+        description="Main set\n- 60m 65-75%",
+        reason="plan",
+        author="athlete",
+    )["session_id"]
+    basis = plan_review.basis(runtime)
+    finding = {
+        "level": "problem",
+        "session_id": session,
+        "monday": None,
+        "rule": None,
+        "found": "The text is about a race that is gone.",
+        "fix": "<img src=x onerror=alert(1)>",
+    }
+    run, _ = runner._claim(runtime, "plan_review", today.isoformat(), today, "event")
+    harness = {**basis, "findings": [finding]}
+    runner._save(runtime, run["id"], status="done", harness=harness, finished_at=utc_now())
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.goto(f"{base}/#/inbox")
+        row = page.locator("[data-plan-review]")
+        row.wait_for()
+        assert "Easy ride 60'" in row.inner_text() and "<img src=x" in row.inner_text()
+        assert row.locator("img").count() == 0
+        assert not run_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         browser.close()

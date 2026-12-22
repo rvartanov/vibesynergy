@@ -7,7 +7,8 @@ the coach (Coach → Change log) and new threshold values (Training → Zones & 
 Notices need no decision but are worth a look: another app that keeps overwriting the plan
 in a mirror (#110, confirmed here once it is stopped), a coach routine that did not run,
 recent messages from the group coach in RunSynergy (#166, read only),
-a plan horizon that is not on Garmin as it should be, and the knowledge-base texts
+a plan horizon that is not on Garmin as it should be, what the independent plan review found
+in the coming two weeks (#61, until that session or week changes), and the knowledge-base texts
 VibeSynergy fixed itself (#137). What changed per version (#140) is listed with the notices.
 Each item links to the
 page where it is handled, so a proposal handled there leaves this list by itself. The
@@ -204,6 +205,20 @@ def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
     ]
 
 
+def _plan_review(engine: Engine, today: date) -> list[dict[str, Any]]:
+    from vibesynergy.query import plan_review
+
+    return [
+        {
+            "kind": "plan_review",
+            **{k: item[k] for k in ("level", "name", "found", "fix", "at")},
+            "date": item["date"].isoformat(),
+            "link": "#/schedule?view=week",
+        }
+        for item in plan_review.open_findings(engine, today)
+    ]
+
+
 def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
     from vibesynergy.query import coach_tasks, horizon
 
@@ -212,6 +227,8 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         out.extend(_chat_changes(rt.engine, today))
     with contextlib.suppress(Exception):  # a notice must never break the list
         out.extend(_plan_conflicts(rt))
+    with contextlib.suppress(Exception):
+        out.extend(_plan_review(rt.engine, today))
     with contextlib.suppress(Exception):
         out.extend(_disagreements(rt, today))
     with contextlib.suppress(Exception):

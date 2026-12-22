@@ -789,6 +789,41 @@ injury_log = Table(
     PrimaryKeyConstraint("injury_id", "date"),
 )
 
+# Lab results the athlete types in (#219): one value of one test on one day, with the lab's
+# own reference range. Health data: never published or pushed, not reachable over SQL, and
+# only readable over MCP with the lab.read right. A deleted row keeps ``removed_at``.
+lab_result = Table(
+    "lab_result",
+    metadata,
+    Column("id", String, primary_key=True),  # lab_…
+    Column("subject_id", Integer, nullable=False),
+    Column("date", Date, nullable=False),
+    Column("test_key", String, nullable=False),  # query.lab_results.TESTS, or custom
+    Column("custom_name", String),  # the name of a test outside the list
+    Column("value", Float, nullable=False),
+    Column("unit", String, nullable=False),
+    Column("ref_low", Float),
+    Column("ref_high", Float),
+    Column("note", Text),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+    Index(None, "test_key", "date"),
+)
+
+# Every change to a lab result, oldest first, for the change log and undo (#219).
+lab_result_change = Table(
+    "lab_result_change",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("result_id", String, ForeignKey("lab_result.id"), nullable=False, index=True),
+    Column("action", String, nullable=False),  # add | change | delete | undo
+    Column("before", JSON),  # NULL on add
+    Column("after", JSON),  # NULL when the result is gone afterwards
+    Column("author", String, nullable=False),
+    Column("at", UTCDateTime, nullable=False),
+)
+
 # Limits (#332): a lasting condition the athlete trains around (no jumping, no overhead
 # pressing), next to the complaints that start, are followed and end. ``text`` is the
 # athlete's own words and the source; ``reading`` is what VibeSynergy understood from it

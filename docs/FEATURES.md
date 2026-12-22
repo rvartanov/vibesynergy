@@ -1242,6 +1242,10 @@ Details: [SOURCES.md](SOURCES.md).
   not-counted time and the reason. Nothing shows when target and range agree, for a race week
   or for a week that has passed. A plan revision's per-week before and after (Plan → Build a
   plan) shows the same line and details, without the choices.
+- **Plan review** (#61): choose a model for it under Settings → AI coach → Tasks, and once a day,
+  when the plan changed, a separate AI looks at the coming two weeks and says under Waiting for
+  you what does not fit: a note that says something else than the week, a text written for another
+  day, a change whose reason is gone. It changes nothing.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
@@ -1634,6 +1638,12 @@ Details: [SOURCES.md](SOURCES.md).
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
   Insight → Metrics.
+- **Lab results** (#219): an AI app you give the separate `lab.read` and `lab.write` rights
+  stores what you tell it from a lab report (date, test, value, unit, the lab's reference
+  range, a note), changes, deletes and undoes it, and reads it back. Your AI coach weighs the
+  latest result that is outside its range without naming the test or its value in what it
+  writes. Lab results are never published, shared or sent to another service, and the public
+  insight line refuses a text that names a lab test.
 
 ## Insight
 
@@ -2134,10 +2144,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 165 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `issues`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Linked services for an AI agent** (#625): an AI app can ask which of Garmin, intervals.icu
   and Strava are linked, whether one needs a new sign-in, what it may do with each through

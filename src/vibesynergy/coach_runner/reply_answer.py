@@ -176,7 +176,7 @@ def run(
 ) -> runner.RunResult:
     """Answer the reply the run key names (a key of another shape: the newest reply without
     an answer). Called by ``runner.run``."""
-    from vibesynergy.coach_runner import pricing, restart
+    from vibesynergy.coach_runner import one_call, restart
 
     if not _on(cfg):
         return runner.RunResult(status="skipped")
@@ -208,33 +208,9 @@ def run(
         model=pick["model"],
         harness=restart.stamp({"task": TASK, "job": TASK, "reply_id": pending["id"]}),
     )
-    response: dict[str, Any] = {}
-    text = ""
-    error: str | None = None
-    try:
-        response = model.create(
-            {
-                "model": pick["model"],
-                "max_tokens": MAX_TOKENS,
-                "system": [{"type": "text", "text": INSTRUCTION}],
-                "messages": [{"role": "user", "content": question(rt, entry, for_date)}],
-            }
-        )
-        text = "".join(
-            b.get("text", "")
-            for b in response.get("content") or []
-            if isinstance(b, dict) and b.get("type") == "text"
-        ).strip()
-        if not text:
-            error = "no answer"
-        elif response.get("stop_reason") == "max_tokens":
-            error = "answer cut off"  # half an answer is not stored
-    except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"[:500]
-        response = {"usage": getattr(exc, "usage", None) or {}, "stop_reason": "error"}
-        log.warning("reply answer failed (%s)", type(exc).__name__)
-    counts = pricing.tokens(response.get("usage"))
-    cost = runner.run_cost(pick["provider"], model, counts, pick["model"])
+    text, error, values = one_call.call(
+        model, pick, lambda: INSTRUCTION, lambda: question(rt, entry, for_date), MAX_TOKENS
+    )
     stored = None
     if not error:
         try:
@@ -249,25 +225,21 @@ def run(
         except Exception as exc:  # the run row still says what happened and what it cost
             error = f"{type(exc).__name__}: {exc}"[:500]
             log.warning("reply answer not stored (%s)", type(exc).__name__)
+    if not error and not stored:
+        # Answered by another run while this one worked: this text is not stored.
+        values["stop_reason"] = "answered_meanwhile"
     runner._save(
         rt,
         row["id"],
         status="failed" if error else "done",
         error=error,
-        turns=1,
-        input_tokens=counts["input"],
-        output_tokens=counts["output"],
-        cache_write_tokens=counts["cache_write"],
-        cache_read_tokens=counts["cache_read"],
-        cost_usd=round(cost, 6),
-        # Answered by another run while this one worked: this text is not stored.
-        stop_reason=response.get("stop_reason") if error or stored else "answered_meanwhile",
+        **values,
         finished_at=utc_now(),
     )
     return runner.RunResult(
         status="failed" if error else "done",
         run_id=row["id"],
-        cost_usd=round(cost, 6),
+        cost_usd=values["cost_usd"],
         turns=1,
         error=error,
     )
