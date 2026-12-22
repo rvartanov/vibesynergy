@@ -172,6 +172,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_kb_search",
         "vibesynergy_latency",
         "vibesynergy_limits",
+        "vibesynergy_linked_services",
         "vibesynergy_metric_status",
         "vibesynergy_model_runs",
         "vibesynergy_notes",

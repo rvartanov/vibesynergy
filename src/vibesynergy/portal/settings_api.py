@@ -55,6 +55,7 @@ from vibesynergy.query import (
     views,
 )
 from vibesynergy.query import best_source as best_source_q
+from vibesynergy.query.linked_services import LOGIN_ERRORS
 from vibesynergy.query.publication_format import LABELS
 from vibesynergy.query.publication_plugins import COLLECTIONS, PROVIDERS, THEMES, quotes_left
 from vibesynergy.runtime import Runtime
@@ -64,8 +65,6 @@ from vibesynergy.sources.registry import SourceError
 from vibesynergy.sources.strava.client import AUTHORIZE_URL, SCOPES, budget_wait
 from vibesynergy.store.schema import audit_log
 from vibesynergy.sync.scheduler import DEFAULT_MINUTES, SERVICE_MINUTES
-
-LOGIN_ERRORS = ("AuthError", "not logged in", "invalid_grant", "401")
 
 
 class SettingsChange(BaseModel):
