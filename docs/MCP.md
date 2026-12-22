@@ -2267,7 +2267,10 @@ workout, the session records the template id; `template_params` do not apply, an
 change does not rebuild it). The built-in chat's "workout" function writes them with its own
 chat tool `chat_workout_save` (not an MCP tool).
 Its "texts" function (a name and public text for an activity) writes them with its own chat
-tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The athlete edits an own workout in Training → Workouts, which
+tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The chat
+also has `vibesynergy_activity_set_purpose` and `vibesynergy_activity_set_effort`, and its own
+tool `chat_insight_correct`: the athlete's correction of an activity's public insight, after
+which the insight run writes the line again (the chat writes no public line itself). The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
