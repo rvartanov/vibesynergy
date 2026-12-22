@@ -977,6 +977,7 @@ def agent_reply(
     key: str,
     author: str,
     day: Any,
+    shown: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """An AI agent answers the athlete's message ``message_id`` in the main session, as the
     AI coach. The answer is stored as the AI coach's own message (role assistant, in the
@@ -1000,7 +1001,7 @@ def agent_reply(
             "key",
         )
     try:
-        return _agent_reply(engine, int(message_id), value, key, author, day)
+        return _agent_reply(engine, int(message_id), value, key, author, day, shown or [])
     except IntegrityError:  # the same key at the same moment: that one won
         with engine.connect() as conn:
             found = _replayed(conn, key)
@@ -1022,7 +1023,13 @@ def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
 
 
 def _agent_reply(
-    engine: Engine, message_id: int, value: str, key: str, author: str, day: Any
+    engine: Engine,
+    message_id: int,
+    value: str,
+    key: str,
+    author: str,
+    day: Any,
+    shown: list[dict[str, Any]],
 ) -> dict[str, Any]:
     now = utc_now()
     with engine.begin() as conn:
@@ -1067,7 +1074,7 @@ def _agent_reply(
         )
         values = {
             "text": value,
-            "tools": [],
+            "tools": shown,
             "cost_usd": 0.0,
             "status": DONE,
             "note": None,
@@ -1136,14 +1143,19 @@ def coach_started(
     day: Any,
     limit: int,
     urgent: bool = False,
+    tools: list[dict[str, Any]] | None = None,
+    shown: list[dict[str, Any]] | None = None,
     now: Any = None,
 ) -> dict[str, Any]:
     """A message the AI coach starts by itself in the main session (#844), with a run row at
     no cost. ``day`` is the athlete's local date; at most ``limit`` a day. ``urgent`` (already
     checked by the caller) lets one message a day past the limit. The same ``key`` returns the
     stored message (``replayed``). Refused (``ChatError``) over the limit, and while an earlier
-    message ``about`` the same thing has no reaction yet; ``Busy`` while an answer is being
-    written. The caller holds a lock, so the count and the insert belong together."""
+    message ``about`` the same thing has no reaction yet; with ``tools`` (its own plan changes,
+    which the athlete must see) it is stored all the same, ``quiet``; ``shown`` (the proposal it
+    asks about) is kept with it and gives no such room; ``Busy``
+    while an answer is being written. The caller holds a lock, so the count and the
+    insert belong together."""
     value = str(text or "").strip()
     if not value:
         raise ChatError("Write a message first.")
@@ -1159,7 +1171,7 @@ def coach_started(
     with engine.begin() as conn:
         found = _replayed(conn, started_key(key))
         if found is not None:
-            return {**found, "urgent": False}
+            return {**found, "urgent": False, "quiet": True}
         here = chat_message.c.session_id == session["id"]
         if conn.execute(
             select(chat_message.c.id).where(here, chat_message.c.status == RUNNING)
@@ -1173,7 +1185,8 @@ def coach_started(
         last_user = conn.execute(
             select(func.max(chat_message.c.seq)).where(here, chat_message.c.role == USER)
         ).scalar()
-        if any(r.harness.get("about") == about and r.seq > (last_user or 0) for r in mine):
+        repeated = any(r.harness.get("about") == about and r.seq > (last_user or 0) for r in mine)
+        if repeated and not tools:
             raise ChatError(
                 "You already wrote about this and the athlete has not reacted yet. Do not "
                 "repeat it; go on with the easier option.",
@@ -1181,7 +1194,8 @@ def coach_started(
             )
         today = [r for r in mine if r.for_date == day]
         urgent = urgent and not any(r.harness.get("urgent") for r in today)
-        if not urgent and sum(not r.harness.get("urgent") for r in today) >= limit:
+        over = not urgent and sum(not r.harness.get("urgent") for r in today) >= limit
+        if over and not tools:
             raise ChatError(
                 f"The maximum of {limit} messages you start yourself is reached for today. "
                 "Keep it for the next regular moment.",
@@ -1200,7 +1214,7 @@ def coach_started(
                     seq=int(last or 0) + 1,
                     role=ASSISTANT,
                     text=value,
-                    tools=[],
+                    tools=[*(tools or []), *(shown or [])],
                     cost_usd=0.0,
                     status=DONE,
                     note=NOTE_STARTED,
@@ -1226,7 +1240,46 @@ def coach_started(
                 detail={"session_id": session["id"], "chars": len(value), "urgent": urgent},
             )
         )
-    return {"message": message_view(row), "replayed": False, "urgent": urgent}
+    return {
+        "message": message_view(row),
+        "replayed": False,
+        "urgent": urgent,
+        "quiet": repeated or over,
+    }
+
+
+def started(engine: Engine, key: str) -> bool:
+    """Whether a message the AI coach started has this idempotency key already."""
+    with engine.connect() as conn:
+        return _replayed(conn, started_key((key or "").strip())) is not None
+
+
+def told_links(engine: Engine) -> set[str]:
+    """The pages with an Undo that a message the AI coach started pointed at."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(chat_message.c.tools).where(chat_message.c.note == NOTE_STARTED)
+        ).scalars()
+        return {
+            str(item["undo"]["link"])
+            for tools in rows
+            for item in tools or []
+            if (item.get("undo") or {}).get("link")
+        }
+
+
+def told_changes(engine: Engine) -> set[int]:
+    """The plan changes that a message the AI coach started told about."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(chat_message.c.tools).where(chat_message.c.note == NOTE_STARTED)
+        ).scalars()
+        return {
+            int(item["undo"]["plan_chat_change"])
+            for tools in rows
+            for item in tools or []
+            if (item.get("undo") or {}).get("plan_chat_change")
+        }
 
 
 def agent_summary(

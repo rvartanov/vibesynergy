@@ -191,6 +191,7 @@ def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
         {
             "kind": "plan_chat_change",
             "id": c["id"],
+            "by": c["kind"],  # chat: agreed in a chat; full_ai: by the AI coach itself (#844)
             "author_name": c["author_name"],
             "change": c["summary"],
             "confirmation": c["confirmation"],

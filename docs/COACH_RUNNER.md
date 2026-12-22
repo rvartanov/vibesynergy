@@ -234,13 +234,16 @@ safety block is the injury log only.
 
 ### The activity in the context (#158)
 
-The `activity` block (version 2; the `insight` and `test` tasks) is a compact view per
+The `activity` block (version 4; the `insight` and `test` tasks) is a compact view per
 activity, a brick's holder and parts up to five (`context.activity_view`): first
 `own_words`, per source the title and the description without VibeSynergy's own block
 (`publication_format.find_blocks`, then `journal.personal_text`) and the linked notes (text
 only, a note that repeats a description is given once); then `summary` (sport, date,
 duration, distance, pace or speed, heart rate, power, ascent, load), `effort` (RPE and Feel
-with their labels), compact `laps` (index, duration, distance, heart rate, power, pace or
+with their labels), `intensity` (the same numbers as ready facts: minutes per heart-rate
+zone and from zone 4 up, the average and peak heart rate against the threshold heart rate
+of that day, Garmin's label and training effect; each part only when its data is there),
+compact `laps` (index, duration, distance, heart rate, power, pace or
 speed, intensity) and `zones` (seconds per HR and power zone). No provider `extra`, no
 account, profile or owner fields. The block fits itself to its 8000 characters
 (`fit_activities`) and is never cut afterwards: the laps give way first (a `laps_total`
@@ -1020,7 +1023,6 @@ One AI coach that follows the athlete all day; the design and what is built is i
 
 - **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
   `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
-  `level` has no effect until its build step lands.
 - **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
   `coach.write`. It must have the role Primary AI coach; "My own agent" is refused.
 - **While active** the holder handles every task (`handler.of`), over the handler saved per
@@ -1028,6 +1030,39 @@ One AI coach that follows the athlete all day; the design and what is built is i
 - **Away:** a connected holder without a call for 3 hours, or that lost its access. The
   athlete gets one alert inside the contact window and none when it is back; the fixed rules
   give the advice and no API run starts in its place.
+- **Plan changes by itself** (`query/full_ai_changes.py`, tests `tests/test_full_ai_changes.py`):
+  the holder's session, week and target calls inside the plan horizon apply at once when they
+  fit `level` and the checks; otherwise they become a proposal with `held_because`. `days`
+  covers sessions (move, swap, ease, shorten, skip, fill a slot, longer within the week's
+  target) and the week note; `plan` also a week's target, hours and phase, within the
+  athlete's hours. Held back: what the athlete set, edited or approved by itself, the sessions of a week he agreed to, what he
+  undid or rejected before, race days, days he does not train, sports a limit pauses, a
+  finished or past session, a session without a length, the safety floor and a running
+  revision. The floor is read from the diary, so for a day after the holder wrote there itself
+  only an easier session applies at once. Each change is stored in
+  `plan_chat_change` (`kind` `full_ai`) with its Undo under Waiting for you, and in the coach
+  feed (`meta.full_ai`). Everything is read again on every call, so switching the mode off
+  stops the next change of a run under way.
+- **Weeks beyond the plan horizon** (`query/full_ai_season.py`, tests
+  `tests/test_full_ai_season.py`): at level `plan` the holder submits a concept plan of its own
+  (`vibesynergy_plan_concept_submit`) without asking, as one plan revision with one Undo
+  (`cause.full_ai`). All or nothing: it applies only when every change lies after the horizon,
+  no plan-check finding is open or asked, and the same limits hold for the whole result (what
+  the athlete set or edited, undone and rejected changes, race days, days off, paused sports,
+  the safety floor, each sport within its week's target, each week within the athlete's
+  hours). Otherwise it stays a concept with `held_because`, for the athlete to apply.
+- **What stays with the athlete**, at every level: races, builder settings, a released replan
+  and changing or ending a limit become a proposal, also with `requested_by_athlete`;
+  `approval_id` is refused. He approves with a tap or in the chat: `athlete_confirmed` with
+  `confirmation` `chat:<id>` carries out the proposal when that message is a short yes that
+  directly answers a message that shows this proposal (`proposal` on `vibesynergy_chat_start`
+  or `vibesynergy_chat_reply`), and exactly this change was its only open proposal. Words
+  the app passes along do not count, also not `confirm_sports` on a limit. Publishing, showing or deleting media, deleting a note,
+  writing to intervals.icu directly, replacing a knowledge-base article and starting a paid
+  run are refused. His public texts, check-in, sleep mark and strength weights are open only while a
+  message of his in the main chat waits for its answer, and what he answered himself for a day
+  stays. Changing a note and "this complaint is over" are his; a milder score for an open
+  complaint needs that number in his waiting message.
 - **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
   `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
   the main chat; the push (channels of "Messages from your AI coach") is a fixed line without
@@ -1035,7 +1070,9 @@ One AI coach that follows the athlete all day; the design and what is built is i
   message about the same subject is refused until the athlete has written again. Outside the
   contact window the message is stored and one push waits. Asking for `urgent` lets one
   message a day past the maximum and the window, only when today's stored advice meets the
-  window's own urgent exception. A started message never counts as the answer to a message
+  window's own urgent exception. `changes` attaches the AI coach's own plan changes with their
+  Undo; such a message is stored even past the maximum, then without a push, and tells each
+  change once. A started message never counts as the answer to a message
   of the athlete. The AI coach inside VibeSynergy is shown the tool in the day's advice tasks
   while it holds the mode, so its cached prefix changes when the mode is switched.
 

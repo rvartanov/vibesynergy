@@ -12,9 +12,9 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from vibesynergy.mcp.identity import current_author, current_label
+from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import ICU_WRITE, READ, WRITE, ToolKit
-from vibesynergy.query import plan_changes, plan_concepts
+from vibesynergy.query import plan_changes, plan_concepts, plan_model
 
 
 def register(kit: ToolKit) -> None:
@@ -32,6 +32,8 @@ def register(kit: ToolKit) -> None:
     def _call(fn: Any, *args: Any, **kwargs: Any) -> Any:
         try:
             return fn(*args, **kwargs)
+        except plan_model.PlanMoved:
+            raise  # the caller says that the plan changed in the meantime
         except (LookupError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
 
@@ -261,16 +263,20 @@ def register(kit: ToolKit) -> None:
         concept); an advisory AI coach's concept always does. Only the concept's author or
         the athlete's own agent submits it. Changes to an agreement or to a session the
         athlete made himself are left out of the revision unless he submits himself: each
-        becomes a proposal he approves under Waiting for you (proposals). While a revision
+        becomes a proposal he approves under Waiting for you (proposals). The AI coach with
+        full AI mode for the whole plan may submit its own concept for the weeks beyond the
+        plan horizon without asking; held_because says why one stays a concept. While a revision
         is running nothing is submitted (status waiting): submit again when it ends."""
         from vibesynergy.coach_runner import replan
         from vibesynergy.mcp import identity, roles
         from vibesynergy.query import chat as chat_q
-        from vibesynergy.query import chat_approval, plan_model, plan_proposals
+        from vibesynergy.query import chat_approval, full_ai_changes, plan_proposals
 
         role = roles.current(engine)
         author = current_author() or "mcp"
         client = identity.current_connection().client
+        mode = full_ai_changes.holds(rt)
+        full_ai = mode is not None
         found = _call(plan_concepts.get, engine, concept_id)
         if found["status"] != plan_concepts.OPEN:
             raise ToolError(f"concept {concept_id} is {found['status']}: nothing to submit")
@@ -298,6 +304,7 @@ def register(kit: ToolKit) -> None:
         elif (
             role == roles.PRIMARY
             and client == roles.RUNNER_CLIENT
+            and not full_ai  # a message of his is no yes to a whole concept
             and plan_concepts.request_usable(engine, found.get("request_ref")) is None
         ):
             why, request_ref = "request", found["request_ref"]
@@ -309,6 +316,7 @@ def register(kit: ToolKit) -> None:
         elif (
             role == roles.PRIMARY
             and client != roles.RUNNER_CLIENT
+            and not full_ai  # nobody sits next to it, so the words it passes along are no yes
             and athlete_confirmed
             and chat_approval.enabled(engine, client)
         ):
@@ -325,6 +333,8 @@ def register(kit: ToolKit) -> None:
                 }
             else:
                 why = "not_yes"
+        elif mode is not None and "plan.write" in current_scopes():
+            return _full_ai_submit(mode, concept_id, reason, author, client)
         else:
             why = "none"
         if why not in ("own", "approval", "request", "chat"):
@@ -413,6 +423,87 @@ def register(kit: ToolKit) -> None:
                     if proposals
                     else ""
                 ),
+            }
+        )
+
+    def _full_ai_submit(
+        mode: dict[str, Any], concept_id: int, reason: str, author: str, client: str
+    ) -> dict[str, Any]:
+        """The holder of full AI mode applies its own concept for the weeks beyond the plan
+        horizon (#844) when its level and the checks allow it; else it stays a concept."""
+        from vibesynergy.coach_runner import replan
+        from vibesynergy.coach_runner import settings as runner_settings
+        from vibesynergy.query import full_ai_season
+
+        out: dict[str, Any] = {}
+        if replan.running(rt) is not None:
+            why = ["revision"]
+        else:
+            with runner_settings.store(rt).lock("full_ai_change"):
+                seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
+                shown = plan_concepts.version(_call(plan_concepts.get, engine, concept_id))
+                why = full_ai_season.blockers(
+                    rt,
+                    mode["level"],
+                    concept_id,
+                    today=today(),
+                    horizon=(today(), _horizon_end()),
+                )
+                if not why:
+                    watch = replan.watch_notes(rt)
+                    try:
+                        with plan_model.checked_at(seen):
+                            out = _call(
+                                plan_concepts.submit,
+                                engine,
+                                concept_id,
+                                reason=reason,
+                                author=author,
+                                today=today(),
+                                horizon_end=_horizon_end(),
+                                own=False,
+                                expected=shown,
+                                full_ai=True,
+                                audit={
+                                    "action": "plan.full_ai_change.apply",
+                                    "client_id": client,
+                                    "detail": {"concept": int(concept_id)},
+                                },
+                                language=plan_changes.plan_language(rt.settings.data_dir),
+                            )
+                    except plan_model.PlanMoved:
+                        why = ["moved"]
+                    if watch is not None and out.get("revision"):
+                        watch.finish(out["revision"])
+                        watch.merge_into(out)
+        if why:
+            return envelope(
+                {
+                    "status": "concept",
+                    "written": False,
+                    "concept_id": int(concept_id),
+                    "held_because": why,
+                    "note": "Kept as a concept: nothing changed in the plan. "
+                    + full_ai_season.held_text(why)
+                    + ". Tell the athlete why you suggest it; he applies it himself.",
+                }
+            )
+        out.pop("held_calls", None)
+        out.pop("held_changes", None)
+        if out.get("revision"):
+            plan_model.mirror_soon(rt.jobs)
+        return envelope(
+            {
+                **out,
+                "status": "applied" if out.get("revision") else "nothing_changed",
+                "written": bool(out.get("revision")),
+                "concept_id": int(concept_id),
+                "note": "Applied by you in full AI mode as one plan revision with one Undo. Send "
+                "one vibesynergy_chat_start message (kind change, revision: this number) that "
+                "names the cause, the weeks that change, what it means for the goal and any "
+                "finding you accepted."
+                if out.get("revision")
+                else "The concept changed nothing in the plan.",
             }
         )
 

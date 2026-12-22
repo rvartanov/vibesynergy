@@ -14,6 +14,7 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - The AI coach and AI apps no longer read data from Strava's API, which Strava's API policy does not allow: activities, laps, streams, gear, photos, and titles and texts typed on Strava. They use the copy from your watch, imported files and your own Strava account export instead; a workout that is only on Strava gets no insight and is not in their answers. The portal, the sync and publishing to Strava stay as they are. The training load the AI coach reads also leaves such a workout out. The update builds the merged workouts once more. This update carries a small database migration (0113; your texts stay as they are).
+- Full AI mode can now change your plan by itself, as far as you choose: sessions and weeks inside the plan horizon each with Undo, and the weeks after it as one change with one Undo; what you set, edited or undid yourself, races, settings, limits and publishing stay yours. The mode is still off and has no switch in the portal yet. This version changes the database (part of #844).
 - An AI app that keeps running can wait for events: `vibesynergy_events` has `wait_s` (0 to 50 seconds) and returns as soon as something happens. When your own AI agent answers your chat, the chat shows "Seen" once the agent has your message, and an open chat shows the answer by itself (part of #844).
 - New for AI apps: `vibesynergy_chat_start` starts a message in your chat, for the one AI coach that has full AI mode, with a daily maximum and inside your contact window. That mode is off and has no switch in the portal yet, so every call is refused for now (part of #844).
 - The limits on sign-in attempts, sign-in mails and passkey sign-ins count an IPv6 visitor per network (/64) instead of per address. The log and the security mails still show the full address.
@@ -279,6 +280,7 @@ The short "What changed" the portal shows after an update is in
 - Chat with the AI coach: tell it what a done activity was or how it felt and it saves the purpose and effort with that activity, and when a public insight is not right it passes your correction on so the insight is written again. Two sessions of one sport on a day are matched to the two activities by length when that is clear; when it is not, your AI coach sees which activities a session could be and asks.
 - Python dependencies updated to their latest releases.
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
+- The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

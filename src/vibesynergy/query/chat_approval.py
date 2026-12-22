@@ -72,6 +72,7 @@ CONFIRMATION_LIMIT = 200
 KEY_LIMIT = 120
 NOTICE_DAYS = 7  # applied changes listed under Waiting for you (with Undo)
 APPLYING, APPLIED, UNDOING, UNDONE = "applying", "applied", "undoing", "undone"
+CHAT = "chat"  # ``kind``: agreed in a chat; ``full_ai_changes.KIND`` for full AI mode
 SETTING_LABEL = "May apply plan changes I agreed to in the chat"
 
 # Why a change stays a proposal: one line each, written for the model (and the athlete).
@@ -535,6 +536,19 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
         ).scalar()
         if tool == "vibesynergy_plan_week_set" and version not in (None, row["version"]):
             return "The week changed again since; change it back in the plan instead."
+        if tool == "vibesynergy_plan_week_set":
+            for sport in args.get("targets") or {}:
+                now = conn.execute(
+                    select(plan_target.c.version).where(
+                        plan_target.c.plan_id == plan_id,
+                        plan_target.c.week == int(args.get("week") or 0),
+                        plan_target.c.sport == sport,
+                    )
+                ).scalar()
+                given = ((row.get("arguments") or {}).get("targets") or {}).get(sport) or {}
+                removed = all(given.get(k) is None for k in TARGET_KEYS)
+                if (now is None) != removed or (now is not None and now != row["version"]):
+                    return "The target changed again since; change it back in the plan instead."
         if tool == "vibesynergy_plan_target_set":
             found = conn.execute(
                 select(plan_target.c.version).where(
@@ -626,13 +640,18 @@ def undo(rt: Any, change_id: int, *, author: str = "user") -> dict[str, Any]:
     if claimed != 1:
         raise ValueError("This change is already undone.")
     undo_call = row["undo"]
+    who = row["author_name"] or row["author"]
     try:
         out = plan_proposals.execute(
             engine,
             undo_call["tool"],
             undo_call["arguments"],
             author=author,
-            reason=f"Undo of the change agreed in chat with {row['author_name'] or row['author']}",
+            reason=(
+                f"Undo of the change agreed in chat with {who}"
+                if row["kind"] == CHAT
+                else f"Undo of the change {who} made in full AI mode"
+            ),
         )
     except Exception:
         with engine.begin() as conn:
@@ -708,9 +727,13 @@ def apply(
     key: str,
     author: str,
     app: str,
+    kind: str = CHAT,
+    subjects: list[str] | None = None,
 ) -> dict[str, Any]:
     """Carry out one chat-agreed change, once. The caller checked the setting and the
-    ``blockers``. Returns the stored change."""
+    ``blockers``. Returns the stored change. ``kind`` ``full_ai``: the AI coach made it by
+    itself in full AI mode (``full_ai_changes``), so there are no words of the athlete;
+    ``subjects`` is what it is about, kept with the summary."""
     from vibesynergy.query import plan_model, plan_proposals
 
     engine = rt.engine
@@ -721,6 +744,8 @@ def apply(
     if not (reason or "").strip():
         raise ChatError("a reason is required")
     summary = plan_proposals.describe(engine, tool, arguments)
+    if subjects:
+        summary = {**summary, "subjects": subjects}
     back = None if limit else inverse(engine, tool, arguments)
     try:
         with engine.begin() as conn:
@@ -728,6 +753,7 @@ def apply(
                 plan_chat_change.insert()
                 .values(
                     created_at=utc_now(),
+                    kind=kind,
                     author=author,
                     author_name=app,
                     tool=tool,
@@ -746,7 +772,14 @@ def apply(
         if found is None:
             raise
         return {**found, "replay": True}
-    words = f"{reason.strip()} (agreed in chat with {app}: “{confirmation}”)"
+    if kind == CHAT:
+        words = f"{reason.strip()} (agreed in chat with {app}: “{confirmation}”)"
+        mark, action = "chat", "plan.chat_change.apply"
+        note: dict[str, Any] = {"app": app, "confirmation": confirmation, "change_id": ident}
+    else:
+        words = f"{reason.strip()} (changed by {app} in full AI mode)"
+        mark, action = kind, "plan.full_ai_change.apply"
+        note = {"app": app, "change_id": ident}
     try:
         out = plan_proposals.execute(engine, tool, arguments, author=author, reason=words, rt=rt)
     except Exception:
@@ -768,14 +801,13 @@ def apply(
         back = {**back, "arguments": {"session_id": out.get("session_id")}}
     if back is not None:
         back = {**back, "plan_id": plan_model.current_plan_id(engine)}
-    chat = {"app": app, "confirmation": confirmation, "change_id": ident}
     with engine.begin() as conn:
         conn.execute(
             update(plan_chat_change)
             .where(plan_chat_change.c.id == ident)
             .values(status=APPLIED, version=version, undo=back)
         )
-        # The coach feed's "Plan change" for this version says it was agreed in the chat.
+        # The coach feed's "Plan change" for this version says on whose word it was made.
         for entry in conn.execute(
             select(coach_decision_log.c.id, coach_decision_log.c.meta).where(
                 coach_decision_log.c.entry_type == "plan_change",
@@ -785,13 +817,13 @@ def apply(
             conn.execute(
                 update(coach_decision_log)
                 .where(coach_decision_log.c.id == entry.id)
-                .values(meta={**(entry.meta or {}), "chat": chat})
+                .values(meta={**(entry.meta or {}), mark: note})
             )
         conn.execute(
             audit_log.insert().values(
                 at=utc_now(),
                 actor="mcp",
-                action="plan.chat_change.apply",
+                action=action,
                 client_id=author.removeprefix("client:"),
                 author=author,
                 target=f"plan_chat_change:{ident}",

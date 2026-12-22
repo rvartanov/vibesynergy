@@ -27,6 +27,7 @@ from vibesynergy.query import (
     coach_handbook,
     coach_workouts,
     equipment,
+    full_ai_changes,
     icu_plan,
     limits,
     model_run,
@@ -219,7 +220,7 @@ def register(kit: ToolKit) -> None:
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         try:
-            request = plan_changes.request_text(engine, requested_by_athlete, request_ref)
+            request = full_ai_changes.request(rt, requested_by_athlete, request_ref)
         except plan_changes.ChangeError as exc:
             raise ToolError(str(exc)) from exc
         why = (reason or "").strip() or race_priority.default_reason(priority)
@@ -409,12 +410,79 @@ def register(kit: ToolKit) -> None:
             found = {**found, "replay": True}
         return _applied(found, name, cleaned), []
 
+    def _client() -> str:
+        from vibesynergy.mcp import identity
+
+        return identity.current_connection().client
+
+    def _full_ai_apply(
+        mode: dict[str, Any], name: str, arguments: dict[str, Any], reason: str
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """A change the holder of full AI mode makes by itself (#844): applied when its level
+        and the checks allow it, else ``(None, why)`` and it becomes a proposal."""
+        from vibesynergy.coach_runner import settings as runner_settings
+        from vibesynergy.query import chat_approval, horizon, plan_model
+
+        day = today()
+        # One at a time: two changes that each fit a week's target may not fit it together.
+        with runner_settings.store(rt).lock("full_ai_change"):
+            for _ in range(3):  # someone else changed the plan meanwhile: check it again
+                seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
+                cleaned = full_ai_changes.prepare(rt, name, arguments)
+                why = full_ai_changes.blockers(
+                    rt,
+                    mode["level"],
+                    name,
+                    cleaned,
+                    today=day,
+                    horizon=horizon.window(rt.settings.data_dir, day),
+                    revision_running=_revision_running() is not None,
+                )
+                if why:
+                    return None, why
+                try:
+                    with plan_model.checked_at(seen):
+                        found = full_ai_changes.apply(
+                            rt,
+                            name,
+                            cleaned,
+                            reason=reason,
+                            author=current_author() or "mcp",
+                            app=chat_approval.app_name(engine, _client(), current_label()),
+                        )
+                except plan_model.PlanMoved:
+                    continue
+                except chat_approval.ChatError as exc:
+                    raise ToolError(str(exc)) from exc
+                return _applied(found, name, cleaned), []
+        raise ToolError(full_ai_changes.HELD["moved"] + ". Nothing was changed.")
+
     def _applied(found: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """The answer for a change applied from a chat (#319, #382): done, with its undo,
         and the plan checks' findings for the weeks it touched (not on a replay)."""
         result = found.get("result") or {}
         if not found.get("replay"):
             result = _with_findings(name, arguments, dict(result))
+        if found.get("kind") == full_ai_changes.KIND:
+            return envelope(
+                {
+                    **result,
+                    "status": "applied",
+                    "written": True,
+                    "change_id": found["id"],
+                    "version": found.get("version"),
+                    "replay": bool(found.get("replay")),
+                    "link": f"#/inbox?change={found['id']}",
+                    "note": (
+                        "Sent before and still in place: nothing changed again. "
+                        if found.get("replay")
+                        else "Applied by you in full AI mode. "
+                    )
+                    + "Fix what findings names, or say it to the athlete. Once you are done, "
+                    "send one vibesynergy_chat_start message (kind change, changes: every "
+                    "change_id) with what changed and why; it shows them with Undo.",
+                }
+            )
         return envelope(
             {
                 **result,
@@ -559,15 +627,34 @@ def register(kit: ToolKit) -> None:
         agreement in the chat (#319), applied at once when the app may and the checks
         allow it. ``scope``: the scope the write needs (a limit: diary.write)."""
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import horizon, plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_builder, plan_model, plan_proposals
 
+        reason = plan_builder.own_words(reason)
         author = current_author() or "mcp"
         held_because: list[str] = []
+        mode = full_ai_changes.holds(rt)
+        window = horizon.window(rt.settings.data_dir, today())
         turn = _chat_turn()
         if turn is not None and name in CHAT_TURN_TOOLS:
             return _chat_turn_apply(name, arguments, reason, turn)
-        if chat and chat.get("confirmed"):
+        if mode is not None and chat and chat.get("confirmed"):
+            # In full AI mode (#844) his yes in the chat approves the proposal it answers.
+            agreed = full_ai_changes.chat_yes(rt, name, arguments, chat.get("confirmation"))
+            if agreed is not None:
+                done = plan_proposals.approve(rt, agreed)
+                return envelope({"status": "applied", "written": True, "proposal": done})
+        elif chat and chat.get("confirmed"):
             applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)
+            if applied is not None:
+                return applied
+        by_itself = (
+            mode is not None
+            and mode["level"] != full_ai_changes.ASK
+            and name in (*full_ai_changes.SESSION_TOOLS, *full_ai_changes.WEEK_TOOLS)
+            and not (approval_id or "").strip()
+        )
+        if mode is not None and by_itself and "plan.write" in current_scopes():
+            applied, held_because = _full_ai_apply(mode, name, arguments, reason)
             if applied is not None:
                 return applied
         held = plan_proposals.gate(
@@ -578,17 +665,17 @@ def register(kit: ToolKit) -> None:
             approval_id=approval_id,
             author=author,
             author_name=current_label(),
-            horizon=horizon.window(rt.settings.data_dir, today()),
+            # What the checks of full AI mode held back is no standing approval either.
+            horizon=None if held_because and by_itself else window,
             requested=requested,
+            full_ai=mode is not None,
         )
         if held is not None:
             if held_because:
-                from vibesynergy.query import chat_approval
-
                 held["held_because"] = held_because
                 held["note"] = (
-                    "Not applied from the chat: "
-                    + chat_approval.held_text(held_because)
+                    ("Waits for the athlete: " if by_itself else "Not applied from the chat: ")
+                    + full_ai_changes.held_text(held_because)
                     + ". "
                     + held["note"]
                 )
@@ -680,7 +767,12 @@ def register(kit: ToolKit) -> None:
         too little of the plan."""
         return _limit_write(
             "vibesynergy_limit_add",
-            {"text": text, "injury_id": injury_id, "confirm_sports": confirm_sports},
+            {
+                "text": text,
+                "injury_id": injury_id,
+                # In full AI mode (#844) the AI coach's word that he asked for it is no yes.
+                "confirm_sports": confirm_sports and full_ai_changes.holds(rt) is None,
+            },
             reason,
             approval_id,
             _chat(athlete_confirmed, confirmation, idempotency_key),
@@ -1220,7 +1312,7 @@ def register(kit: ToolKit) -> None:
                 )
 
         try:
-            request = plan_changes.request_text(engine, requested_by_athlete, request_ref)
+            request = full_ai_changes.request(rt, requested_by_athlete, request_ref)
         except plan_changes.ChangeError as exc:
             raise ToolError(str(exc)) from exc
         arguments: dict[str, Any] = {}

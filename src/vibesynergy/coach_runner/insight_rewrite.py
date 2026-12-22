@@ -16,11 +16,18 @@ as they were:
   written again for that one workout (the #158 redo). It waits until the texts have been
   quiet for ``DEBOUNCE``, so a run of edits gives one rewrite. Seeds and versions that lost
   in the sync do not count.
+- **A note or effort added after the insight.** A diary note tied to the workout, or the
+  athlete's own RPE or feel for it, saved or changed after the current insight was written,
+  counts as such a change too (``_diary_changes``): the athlete told more about the session,
+  so the line is written again with it, after the same quiet wait and within the same daily
+  limit. Notes imported from a Strava or Garmin description do not count here (the text sync
+  brings those in as a text version).
 - **Correction.** The athlete's comment on the insight (``workout_texts.set_correction``)
   starts a rewrite at once; the run gets the correction in its context
   (``context._insight_rewrite``), private.
 
-Each state of the texts gets one run: the run key is ``text-<group>-<newest version id>``,
+Each state of the texts gets one run: the run key is ``text-<group>-<newest version id>``
+(``n<time>`` for a note and ``e<time>`` for an effort, the moment it was saved),
 so the same change is never rewritten twice, and a run that wrote nothing is not retried.
 At most ``per_day`` rewrites per workout per local day (``[coach_runner]
 insight_rewrites_per_day``, default ``DEFAULT_PER_DAY``; 0 switches them off). A change that
@@ -31,6 +38,7 @@ runner is off, over its monthly cap, or the insight task is switched off.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -54,6 +62,21 @@ PUBLISH_EVENT = "workout.published"
 # Versions that are a change of the athlete's texts (not a seed, not a lost sync version).
 _KINDS = ("edit", "restore")
 _SOURCES = ("vs", "strava", "garmin")
+NOTE = "note"  # a diary note tied to the workout, as a change the insight follows
+EFFORT = "effort"  # the athlete's own RPE or feel for it
+# Notes that are a copy of a provider description: the text sync handles those.
+_IMPORTED_NOTES = ("strava", "garmin")
+
+
+@dataclass(frozen=True)
+class _Change:
+    """A note or effort saved for a workout, in the shape of a text version."""
+
+    id: str
+    group_id: str
+    field: str
+    at: datetime
+    text: str = ""
 
 
 def per_day(rt) -> int:
@@ -91,7 +114,7 @@ def _active(rt, now: datetime):
     return cfg
 
 
-def run_key(group: str, version: int) -> str:
+def run_key(group: str, version: int | str) -> str:
     return f"{TEXT}-{group}-{version}"
 
 
@@ -147,7 +170,68 @@ def _changes(rt, now: datetime, groups: set[str] | None = None) -> dict[str, lis
         if group is None or (groups is not None and group not in groups):
             continue
         out.setdefault(group, []).append(row)
+    for change in _diary_changes(rt, now):
+        if change.group_id not in resolved:
+            try:
+                resolved[change.group_id] = views.resolve_activity(rt.engine, change.group_id)
+            except (LookupError, ValueError, IndexError):
+                resolved[change.group_id] = None
+        group = resolved[change.group_id]
+        if group is None or (groups is not None and group not in groups):
+            continue
+        out.setdefault(group, []).append(change)
+    for rows in out.values():
+        rows.sort(key=lambda r: _when(r.at) or now)  # stable: versions keep their id order
     return out
+
+
+def _diary_changes(rt, now: datetime) -> list[_Change]:
+    """The notes tied to a workout and the athlete's own effort entries saved in the last
+    ``LOOKBACK``, each under the activity id it was saved with."""
+    from vibesynergy.store.schema import activity_effort, note
+
+    since = now - LOOKBACK
+    out: list[_Change] = []
+    with rt.engine.connect() as conn:
+        for row in conn.execute(
+            select(note.c.activity_id, note.c.updated_at).where(
+                note.c.activity_id.is_not(None),
+                note.c.updated_at >= since,
+                note.c.source.not_in(_IMPORTED_NOTES),
+            )
+        ):
+            when = _when(row.updated_at)
+            if when is not None:
+                out.append(_Change(f"n{int(when.timestamp())}", row.activity_id, NOTE, when))
+        for row in conn.execute(
+            select(activity_effort.c.source_ref, activity_effort.c.updated_at).where(
+                activity_effort.c.updated_at >= since,
+                activity_effort.c.rpe.is_not(None) | activity_effort.c.feel.is_not(None),
+            )
+        ):
+            when = _when(row.updated_at)
+            if when is not None:
+                out.append(_Change(f"e{int(when.timestamp())}", row.source_ref, EFFORT, when))
+    return out
+
+
+def changed_after(rt, activity_id: str, written: datetime | None) -> list[str]:
+    """Which of note and effort were saved for the workout after ``written`` (the insight's
+    context says so, ``context._insight_rewrite``)."""
+    from vibesynergy.query import views
+
+    now = utc_now()
+    group = views.resolve_activity(rt.engine, activity_id)
+    found = set()
+    for change in _diary_changes(rt, now):
+        if written is not None and change.at <= written:
+            continue
+        try:
+            if views.resolve_activity(rt.engine, change.group_id) == group:
+                found.add(change.field)
+        except (LookupError, ValueError, IndexError):
+            continue
+    return sorted(found)
 
 
 def _state(rt, group: str, rows: list[Any], now: datetime, limit: int) -> dict[str, Any] | None:
