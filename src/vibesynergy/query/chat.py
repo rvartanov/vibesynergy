@@ -1202,7 +1202,17 @@ def history(
     if session is None:
         return {"session": None, "summary": None, "messages": [], "has_more": False}
     found = page(engine, session["id"], before=before, limit=limit)
+    for message in found["messages"]:  # copies, not the stored rows
+        message["tools"] = [_without_before(t) for t in message.get("tools") or []]
     return {"session": session_view(session), "summary": session["summary"], **found}
+
+
+def _without_before(item: dict[str, Any]) -> dict[str, Any]:
+    """A text card without the text it undoes to: that can be Strava's (``ai_view``)."""
+    result = item.get("result")
+    if not isinstance(result, dict) or "texts" not in result:
+        return item
+    return {**item, "result": {k: v for k, v in result.items() if k != "before"}}
 
 
 def session_list(engine: Engine) -> dict[str, Any]:

@@ -21,7 +21,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic_core import to_jsonable_python
 
-from vibesynergy import __version__
+from vibesynergy import __version__, ai_view
 from vibesynergy.core.app_icons import icon_entries
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.mcp import roles
@@ -189,6 +189,7 @@ How to use it well:
 def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.query import release_news
 
+    rt = ai_view.runtime(rt)  # every tool, prompt and resource reads what an AI may read
     public_url = getattr(rt.settings, "public_url", None)  # some callers pass a bare runtime
     server = MCPServer(
         name="vibesynergy",

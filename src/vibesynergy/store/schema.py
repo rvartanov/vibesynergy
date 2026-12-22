@@ -443,6 +443,18 @@ activity_unified = Table(
     Index("ix_activity_unified_local_date", "local_date"),
 )
 
+# The same workouts without the copy read from Strava's API: what an AI sees (``ai_view``).
+# Same columns and group ids; a workout that is only on Strava has no row.
+activity_unified_ai = Table(
+    "activity_unified_ai",
+    metadata,
+    *(
+        Column(c.name, c.type, primary_key=c.primary_key, nullable=c.nullable)
+        for c in activity_unified.columns
+    ),
+    Index("ix_activity_unified_ai_local_date", "local_date"),
+)
+
 # Source identities survive a rebuild of activity_unified and a change of primary source.
 coaching_override = Table(
     "coaching_override",

@@ -32,6 +32,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import context, one_call, prompts, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient
@@ -273,6 +274,7 @@ def _instruction(rt) -> str:
     )
 
 
+@ai_view.only
 def run(
     rt,
     cfg,

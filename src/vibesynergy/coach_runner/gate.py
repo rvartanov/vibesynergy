@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy import insert, select, update
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner.model import ModelClient
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import coach_run
@@ -164,6 +165,7 @@ def _save_run(rt, run_id: int, **values: Any) -> None:
         conn.execute(update(coach_run).where(coach_run.c.id == run_id).values(**values))
 
 
+@ai_view.only
 def decide(
     rt,
     cfg,

@@ -216,13 +216,17 @@ def test_seeds_and_texts_from_before_the_insight_start_nothing(runtime, monkeypa
     assert insight_rewrite.status(runtime, group)["state"] is None
 
 
-def test_a_change_from_strava_through_the_sync_rewrites_too(runtime, monkeypatch):
+def test_a_change_from_a_place_through_the_sync_rewrites_too(runtime, monkeypatch):
     group = _workout(runtime)
     enable(runtime)
     write_insight(runtime, group)
     t0 = datetime.now(UTC) + timedelta(minutes=1)
     at(monkeypatch, t0)
+    # Strava's text is not for the AI (``ai_view``), so it is no reason for a new insight.
     workout_texts.take_over(runtime.engine, group, "name", "Bosloop met Jan", source="strava")
+    cfg = runner_settings.load(runtime)
+    assert insight_rewrite.due(runtime, cfg, t0 + timedelta(minutes=6)) == []
+    workout_texts.take_over(runtime.engine, group, "name", "Bosloop met Piet", source="garmin")
     (item,) = insight_rewrite.due(runtime, runner_settings.load(runtime), t0 + timedelta(minutes=6))
     assert item["payload"]["changed"] == ["name"]
 

@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.sqlite import insert
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import (
     activity,
@@ -296,8 +297,12 @@ def for_groups(engine: Engine, raw, groups: list[dict[str, Any]]) -> dict[str, d
         return {}
     keys = [key for group in groups for key in group.get("sources") or []]
     garmin = _garmin_values(engine, keys)
-    own = _own_rows(engine, keys)
-    return {group["group_id"]: _effort(group, garmin, own) for group in groups}
+    copies = ai_view.copies(engine, [group["group_id"] for group in groups])
+    own = _own_rows(engine, [*keys, *(key for found in copies.values() for key in found)])
+    return {
+        group["group_id"]: _effort(group, garmin, own, copies.get(group["group_id"]))
+        for group in groups
+    }
 
 
 def icu_for_groups(engine: Engine, raw, groups: list[dict[str, Any]]) -> dict[str, dict]:
@@ -320,10 +325,10 @@ def _as_date(value: Any) -> date | None:
         return None
 
 
-def _effort(group, garmin, own) -> dict[str, Any]:
+def _effort(group, garmin, own, copies: list[str] | None = None) -> dict[str, Any]:
     sources = group.get("sources") or []
     garmin_row = next((garmin[key] for key in sources if key in garmin), None)
-    own_row = next((own[key] for key in sources if key in own), None)
+    own_row = next((own[key] for key in copies or sources if key in own), None)
     out: dict[str, Any] = {}
     for field in FIELDS:
         values = []
@@ -583,7 +588,7 @@ def set_effort(
     if not chosen:
         raise EffortError("nothing to save: pass rpe and/or feel")
     values = {"rpe": validate("rpe", rpe), "feel": validate("feel", feel)}
-    group = _group(engine, views.resolve_activity(engine, activity_id))
+    group = _group(ai_view.full_engine(engine), views.resolve_activity(engine, activity_id))
     # Keep one row per activity: reuse the member the entry was first saved under.
     saved = _own_rows(engine, group["sources"])
     key = next(iter(saved), group["sources"][0])

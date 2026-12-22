@@ -178,10 +178,13 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_activity_publication_preview(
         id: str, destination: str, language: str = "en"
     ) -> dict[str, Any]:
-        """Read a Garmin or Strava description and preview the exact proposed text."""
+        """Read a Garmin or Strava description and preview the exact proposed text. For Strava
+        the text that is there now is not shown (``not_shown``): only the VibeSynergy section."""
         from vibesynergy.query import publication
 
-        return envelope(publication.preview(rt, id, destination, language=language))
+        return envelope(
+            publication.for_agent(publication.preview(rt, id, destination, language=language))
+        )
 
     @tool(OPEN, "publish")
     def vibesynergy_activity_publish(
@@ -192,7 +195,9 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import publication
 
         return envelope(
-            publication.publish(rt, id, destination, preview_version, language=language)
+            publication.for_agent(
+                publication.publish(rt, id, destination, preview_version, language=language)
+            )
         )
 
     @tool(OPEN, "publish")
@@ -204,7 +209,9 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import publication
 
         return envelope(
-            publication.unpublish(rt, id, destination, preview_version, language=language)
+            publication.for_agent(
+                publication.unpublish(rt, id, destination, preview_version, language=language)
+            )
         )
 
     @tool(READ, "read")
@@ -215,9 +222,9 @@ def register(kit: ToolKit) -> None:
 
     @tool(READ, "read")
     def vibesynergy_gear() -> dict[str, Any]:
-        """Bikes and shoes (from Strava) with Strava's total distance, how often VibeSynergy saw
-        them used and when last, and a warning for running shoes past 600 km (usual
-        replacement range 600-800 km). 'other_sources' reports Garmin's own gear collection
+        """The athlete's gear in VibeSynergy. Bikes and shoes that come from Strava, with
+        their distance, are not here: Strava does not allow an AI to read them.
+        'other_sources' reports Garmin's own gear collection
         (not yet merged in; see 'note'). 'references' cites the raw gear snapshots.
         'activity_gear' lists Garmin gear ids used on activities, without distance or model.
         Gear the athlete added in VibeSynergy (swim gear, a wetsuit) has source 'vs' and no

@@ -219,7 +219,7 @@ def test_mcp_tools_read_write_and_restore(runtime):
     assert scopes["vibesynergy_activity_restore_text"] == "diary.write"
     assert roles.WRITE_POLICY["vibesynergy_activity_set_texts"] == roles.OPEN
 
-    group = _workout(runtime)
+    group = _workout(runtime, garmin_text=f"{MINE}\n\n{BLOCK}")
     read = _call(runtime, "vibesynergy_activity_texts", id="strava:2")["data"]
     assert read["public"]["text"] == MINE and read["history"] == []
     saved = _call(runtime, "vibesynergy_activity_set_texts", id=group, name="Bosloop",
@@ -227,10 +227,11 @@ def test_mcp_tools_read_write_and_restore(runtime):
     assert set(saved["changed"]) == {"name", "private"}
     assert saved["texts"]["name"]["source"] == "vs"
     history = _call(runtime, "vibesynergy_activity_texts", id=group, field="name")["data"]
-    seed = next(v for v in history["history"] if v["kind"] == "seed")
+    (first,) = history["history"]  # the title Strava gave it is not for an AI (ai_view)
+    _call(runtime, "vibesynergy_activity_set_texts", id=group, name="Avondloop")
     back = _call(runtime, "vibesynergy_activity_restore_text", id=group,
-                 version=seed["version"])["data"]  # fmt: skip
-    assert back["texts"]["name"]["text"] == seed["text"]
+                 version=first["version"])["data"]  # fmt: skip
+    assert back["texts"]["name"]["text"] == "Bosloop"
     with pytest.raises(ValueError, match="no text version"):
         _call(runtime, "vibesynergy_activity_restore_text", id=group, version=999)
 

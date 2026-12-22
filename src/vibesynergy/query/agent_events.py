@@ -49,6 +49,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select, update
 
+from vibesynergy import ai_view
 from vibesynergy.core.secrets import SecretError, SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import (
@@ -261,6 +262,10 @@ def observe(rt, *, now: datetime | None = None) -> int:
     return len(watches)
 
 
+def _only_strava(refs: list[str]) -> bool:
+    return all(str(r).startswith(f"{ai_view.HIDDEN}:") for r in refs)
+
+
 def _ready_watches(rt, conn, now: datetime) -> list[dict[str, Any]]:
     garmin = _garmin_connected(rt)
     out = []
@@ -270,6 +275,8 @@ def _ready_watches(rt, conn, now: datetime) -> list[dict[str, Any]]:
         )
     ).mappings():
         refs = list(w["refs"])
+        if _only_strava(refs):  # nothing an AI may read (``ai_view``): wait for another copy
+            continue
         strava_only = not any(r.startswith(("garmin:", "garmin_export:")) for r in refs)
         if garmin and strava_only and _aware(w["first_seen_at"]) + WAIT_FOR_GARMIN > now:
             continue
@@ -412,7 +419,7 @@ def _published_watches(rt, conn, now: datetime) -> list[tuple[str, list[str]]]:
         )
         refs = sorted(str(r) for r in sources or [])
         public = _public_strava(conn, refs)
-        if public and not (set(refs) | set(w["refs"])) & done:
+        if public and not _only_strava(refs) and not (set(refs) | set(w["refs"])) & done:
             out[group] = public
     return list(out.items())
 
@@ -641,6 +648,21 @@ def envelope(row) -> dict[str, Any]:
     }
 
 
+def _for_agent(event: dict[str, Any]) -> dict[str, Any]:
+    """Without the Strava copies of a workout, and without workouts that are only there."""
+    data = event["data"]
+    if not isinstance(data, dict) or not isinstance(data.get("activities"), list):
+        return event
+    activities = []
+    for item in data["activities"]:
+        refs = [str(r) for r in item.get("sources") or []]
+        if refs and _only_strava(refs):
+            continue
+        seen = [r for r in refs if not r.startswith(f"{ai_view.HIDDEN}:")]
+        activities.append({k: v for k, v in item.items() if k != "public"} | {"sources": seen})
+    return {**event, "data": {**data, "activities": activities}}
+
+
 def recent(
     rt, *, since_at: str | None = None, types: list[str] | None = None, limit: int = 50
 ) -> dict[str, Any]:
@@ -672,7 +694,7 @@ def recent(
             .mappings()
             .all()
         )
-    events = [envelope(row) for row in rows]
+    events = [_for_agent(envelope(row)) for row in rows]
     return {
         "events": events,
         "next_since": events[-1]["occurred_at"] if events else (since_at or None),

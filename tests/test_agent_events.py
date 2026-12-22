@@ -39,6 +39,10 @@ def strava_copy():
     return replace(activity(), source_id="2", name="Strava title", fit_id=None)
 
 
+def file_copy():
+    return replace(activity(), source_id="4", name="Imported ride", fit_id=None)
+
+
 def deliveries(rt):
     with rt.engine.connect() as conn:
         return conn.execute(select(agent_event_delivery)).mappings().all()
@@ -50,11 +54,12 @@ def audits(rt, action):
         return conn.execute(query).mappings().all()
 
 
-def test_debounce_merges_garmin_and_strava_into_one_event(started, heard):
+def test_debounce_merges_the_copies_into_one_event(started, heard):
     rt = started
+    put(rt, "files", file_copy())
     put(rt, "strava", strava_copy())
     agent_events.observe(rt, now=T0)
-    # Strava alone, Garmin not connected in tests: ready after the debounce only.
+    # Garmin not connected in tests: ready after the debounce only.
     assert agent_events.run(rt, now=T0 + timedelta(minutes=2))["event"] is None
     put(rt, "garmin", activity())  # the Garmin copy merges in: the debounce starts again
     agent_events.observe(rt, now=T0 + timedelta(minutes=4))
@@ -68,16 +73,16 @@ def test_debounce_merges_garmin_and_strava_into_one_event(started, heard):
     (event,) = events
     assert event["type"] == "activity.ready" and event["version"] == 1
     (item,) = event["data"]["activities"]
-    assert item["sources"] == ["garmin:1", "strava:2"]
+    assert item["sources"] == ["files:4", "garmin:1"]  # never Strava's copy (ai_view)
     assert item["public_insight_missing"] is True
     assert set(item) == {"id", "sources", "local_date", "sport", "public_insight_missing"}
     assert [e["id"] for e in heard] == [event["id"]]
 
 
-def test_strava_only_waits_for_garmin_while_connected(started, monkeypatch):
+def test_a_workout_without_garmin_waits_for_it_while_connected(started, monkeypatch):
     rt = started
     monkeypatch.setattr(agent_events, "_garmin_connected", lambda _rt: True)
-    put(rt, "strava", strava_copy())
+    put(rt, "files", file_copy())
     agent_events.observe(rt, now=T0)
     assert agent_events.emit_ready(rt, now=T0 + timedelta(minutes=10)) is None
     assert agent_events.emit_ready(rt, now=T0 + timedelta(minutes=31)) is not None
@@ -85,7 +90,7 @@ def test_strava_only_waits_for_garmin_while_connected(started, monkeypatch):
 
 def test_idempotent_across_runs_restarts_and_later_merges(started, heard):
     rt = started
-    put(rt, "strava", strava_copy())
+    put(rt, "files", file_copy())
     agent_events.observe(rt, now=T0)
     agent_events.run(rt, now=T0 + timedelta(minutes=6))
     assert len(heard) == 1
@@ -168,7 +173,7 @@ def test_published_after_the_strava_copy_turns_public(started, heard):
     assert event["type"] == "activity.published" and event["version"] == 1
     assert event["data"]["final"] == ["title", "description", "gear"]
     (item,) = event["data"]["activities"]
-    assert item["sources"] == ["garmin:1", "strava:2"] and item["public"] == ["strava:2"]
+    assert item["sources"] == ["garmin:1"] and "public" not in item  # nothing of Strava's
     assert item["public_insight_missing"] is True
     assert "Strava title" not in json.dumps(event)  # ids only: no names or descriptions
     assert [e["type"] for e in heard] == ["activity.ready", "activity.published"]
@@ -182,6 +187,7 @@ def test_published_after_the_strava_copy_turns_public(started, heard):
 
 def test_published_right_away_waits_for_the_debounce(started):
     rt = started
+    put(rt, "files", file_copy())
     put(rt, "strava", strava_public(private=False))  # public from the start, myWhoosh-style
     agent_events.observe(rt, now=T0)
     assert agent_events.run(rt, now=T0 + timedelta(minutes=2))["published"] is None

@@ -30,12 +30,16 @@ def _workout(rt, n: int, when: date, *, name: str, description: str | None = Non
         extra={"description": description} if description else {},
     )
     raw = rt.raw.put(
-        source="strava", dataset="test", item_key=f"w{n}", payload=b"x", content_type="text/plain"
+        source="garmin",
+        dataset="test",
+        item_key=f"w{n}",
+        payload=b"x",
+        content_type="text/plain",
     )
     with rt.engine.begin() as conn:
-        write_records(conn, [record], source="strava", raw_item_id=raw.id)
+        write_records(conn, [record], source="garmin", raw_item_id=raw.id)
     unify.rebuild(rt.engine)
-    return f"strava:{n}"
+    return f"garmin:{n}"
 
 
 def _block(found: dict, name: str = "recent_words") -> str:

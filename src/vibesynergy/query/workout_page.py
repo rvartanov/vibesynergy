@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.query import annotations, publication, publication_auto, views, workout_texts
 from vibesynergy.store.schema import activity_unified
 
@@ -95,6 +96,7 @@ def publish_state(rt, activity_id: str, *, now: datetime | None = None) -> dict[
     ``public`` or ``only_me``. ``needs_review``: the places where the published section was
     changed or removed on the platform itself, so it is no longer updated there (#228);
     ``restore_section`` puts it back."""
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     group = views.resolve_activity(rt.engine, activity_id)
     found = _destinations(rt, group)
     destination, source_id = found[0] if found else (None, None)
