@@ -979,7 +979,7 @@ Details: [SOURCES.md](SOURCES.md).
   ramping sets of 8 up to the set with 2 reps in reserve, converted with the article's %1RM
   table, so nobody lifts a true 1RM), or an estimate (from recent sets, a related exercise or
   the basic level; written by the AI coach with one line why). A weight is max × %1RM for the
-  reps plus reserve, rounded down to the article's step. An estimate counts in the plan at
+  reps plus reserve, rounded down to your own dumbbells or plates (#256), else the article's step. An estimate counts in the plan at
   once and never replaces real history.
   In the portal, **Training → Zones & thresholds → Starting weights** lists the loaded
   exercises in your next four weeks of sessions or done in the last three months: one row
@@ -1194,7 +1194,9 @@ Details: [SOURCES.md](SOURCES.md).
   without it, and the gear line lists only what the session uses. A second group lists what
   the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without
   it the workout takes the method's substitute, such as a goblet squat for a back squat, and
-  its notes say what was swapped or left out. The AI coach can also mark
+  its notes say what was swapped or left out. There you can also give your own dumbbells or
+  kettlebells and your smallest plate: strength weights are then rounded down to what you can
+  load, and an exercise your lightest is too heavy for goes without weight. The AI coach can also mark
   an item away for a period (`equipment.away`), which applies to the sessions on those
   dates. A group is greyed with its reason when the plan has no swimming or no strength.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of

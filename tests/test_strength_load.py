@@ -89,6 +89,22 @@ def test_step_1_recent_converts_the_last_set(runtime) -> None:
     assert found["from"]["weight_kg"] == 20.0 and found["from"]["effort_known"]
 
 
+def test_the_athletes_own_weights_decide_the_load(runtime, monkeypatch) -> None:
+    from vibesynergy.core import localisation
+    from vibesynergy.portal import prefs
+
+    monkeypatch.setattr(localisation, "_active", runtime.settings)
+    monkeypatch.setattr(localisation, "_cache", None)
+    _session(runtime, "1", DAY - timedelta(days=7), [(GOBLET, 20.0, 10)], rpe=8)
+    usual = _suggest(runtime, "goblet_squat")["weight_kg"]
+    for own, weight in (([8, 14, 20, 24], "20kg"), ([24, 32], "bw"), ([], f"{usual:g}kg")):
+        choice = {"equipment": {"weights": {"dumbbells": own}}}
+        prefs.save(runtime.settings.data_dir, {"plan_builder": choice})
+        found = _suggest(runtime, "goblet_squat")
+        assert found["tokens"] == f"weight={weight} src=recent"
+        assert ("too heavy" in found["why"]) == (weight == "bw")
+
+
 def test_step_1_never_jumps_far_above_the_last_load() -> None:
     import copy
 

@@ -1,7 +1,8 @@
 # Equipment availability shapes workouts (#256)
 
 Status: the plan builder ticks and away periods are built for swim gear and for strength
-equipment (`[strength_kit]` in the workout method), stored in the builder settings; the rest is a proposal, not approved. Part of the one-chat coaching (#382): equipment is told to
+equipment (`[strength_kit]` in the workout method), as are the athlete's own dumbbells and smallest
+plate for rounding strength weights, stored in the builder settings; the rest is a proposal, not approved. Part of the one-chat coaching (#382): equipment is told to
 the AI coach in the chat, with a small form beside it. There is no separate wizard.
 
 ## Purpose

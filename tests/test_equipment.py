@@ -56,6 +56,9 @@ def test_the_setting_is_checked_and_stored() -> None:
         {"off": ["<script>"]},
         {"other": []},
         {"away": [{"item": "fins", "from": "2027-01-10", "to": "2027-01-04"}]},
+        {"weights": {"dumbbells": [4, -1]}},
+        {"weights": {"plate": 0}},
+        {"weights": {"bar": 20}},
     ):
         with pytest.raises(ValueError):
             plan_builder.validate({"equipment": wrong})
@@ -252,3 +255,31 @@ def test_the_season_fits_every_session_to_the_day_it_ends_up_on(runtime) -> None
         else:
             assert "Aangepast aan je materiaal" not in s["description"], s["date"]
     assert all(seen.values()), seen
+
+
+OWN = {"weights": {"dumbbells": [4, 7.5, 12.5], "plate": 2.5}}
+
+
+@pytest.mark.parametrize(
+    ("code", "choice", "kg", "expected"),
+    [
+        ("SQUAT/GOBLET_SQUAT", OWN, 11.0, (True, 7.5)),
+        ("SQUAT/GOBLET_SQUAT", OWN, 12.5, (True, 12.5)),
+        ("SQUAT/GOBLET_SQUAT", OWN, 3.0, (True, None)),  # the lightest is too heavy
+        ("SQUAT/BARBELL_BACK_SQUAT", OWN, 63.0, (True, 60.0)),  # two plates of 2.5 kg
+        ("DEADLIFT/ROMANIAN_DEADLIFT", OWN, 63.0, (True, 60.0)),
+        ("DEADLIFT/ROMANIAN_DEADLIFT", OWN | {"off": ["barbell"]}, 11.0, (True, 7.5)),
+        ("PULL_UP/LAT_PULLDOWN", OWN, 11.0, (False, None)),  # a machine
+        ("SQUAT/BARBELL_BACK_SQUAT", {"weights": {"dumbbells": [4]}}, 63.0, (False, None)),
+        ("SQUAT/GOBLET_SQUAT", {"weights": {"plate": 2.5}}, 11.0, (False, None)),
+    ],
+)
+def test_a_load_is_rounded_down_to_the_athletes_own_weights(code, choice, kg, expected) -> None:
+    needs = workout_method.load(None).settings[workout_method.STRENGTH_KIT]["needs"]
+    assert equipment.liftable(kg, [code], needs, choice, DAY) == expected
+
+
+def test_own_weights_are_stored_in_order_once() -> None:
+    given = {"weights": {"dumbbells": [10, 4, 10.0], "plate": None}}
+    assert equipment.validate(given) == {"weights": {"dumbbells": [4.0, 10.0]}}
+    assert equipment.validate({"weights": {"dumbbells": [], "plate": None}}) == {"weights": {}}

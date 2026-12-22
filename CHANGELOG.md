@@ -265,6 +265,7 @@ The short "What changed" the portal shows after an update is in
 - Strength workouts follow the equipment you have: untick a barbell, dumbbells, cable machine or pull-up bar under What you can use in the plan form, and the workout takes another exercise and says so (#256).
 - Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
 - AI apps can ask which services are linked (Garmin, intervals.icu, Strava), whether one needs a new sign-in, what they may do with each here, and which MCP server a service has of its own: `vibesynergy_linked_services`. VibeSynergy passes on no free API calls (#625).
+- Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
