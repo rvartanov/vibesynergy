@@ -791,7 +791,8 @@ Details: [SOURCES.md](SOURCES.md).
   Settings → System: also the missing knowledge-base rules, race blocks, day and time
   preferences, long-session and hours lines, the starting point and the log entry). The builder
   writes session names, descriptions, fixed moments ("Coaching: …" for a training you give) and
-  swim drill cues in that language too; step cues the workout method has in one language stay
+  swim drill cues in that language too, as are sessions written from a concept by template and
+  group trainings added from RunSynergy; step cues the workout method has in one language stay
   as written (#273). With "De AI-coach kan dit
   daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
   affected week at once (one revision with its notice, undo and comments) and queues the

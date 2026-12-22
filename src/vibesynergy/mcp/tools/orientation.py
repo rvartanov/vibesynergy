@@ -28,6 +28,7 @@ from vibesynergy.query import (
     icu_plan,
     limits,
     model_run,
+    plan_changes,
     predictions,
     race_events,
     sql,
@@ -1304,7 +1305,11 @@ def register(kit: ToolKit) -> None:
             raise ToolError("a reason is required")
         try:
             items, week_items, target_items = plan_concepts.parse_items(
-                engine, sessions=sessions, weeks=weeks, targets=targets
+                engine,
+                sessions=sessions,
+                weeks=weeks,
+                targets=targets,
+                language=plan_changes.plan_language(rt.settings.data_dir),
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
