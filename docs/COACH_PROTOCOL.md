@@ -442,7 +442,7 @@ and Garmin gets it as one multisport workout with the transitions.
 **Privacy.** Public text is the `public_insight` (Strava and Garmin
 descriptions) and anything in a workout's name or description (it reaches Garmin, Zwift and
 the shared calendar). Never put there: HRV, sleep, readiness, resting heart rate, weight,
-blood pressure, pain, injury, illness, diary or check-in content, private appointments, or
+blood pressure, lab results, pain, injury, illness, diary or check-in content, private appointments, or
 medical statements (INS-2). What is already public about the activity may be named,
 at most one or two numbers that carry the judgement. Insight: 1–2 sentences, at most 300
 characters, one paragraph, no `[`, `]`, `/*`, `*/`; when in doubt, no insight. Your

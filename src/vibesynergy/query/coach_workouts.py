@@ -316,9 +316,9 @@ def coach_write(
             raise ValueError("public_insight and workout_name need the activity_id")
         link["activity_id"] = publication_insight.resolve_link(engine, activity_id)
         if public_insight is not None:
-            link["public_insight"] = publication_insight.validate(public_insight)
+            link["public_insight"] = publication_insight.validate(public_insight, engine)
         if workout_name is not None:
-            link["workout_name"] = publication_insight.validate_name(workout_name)
+            link["workout_name"] = publication_insight.validate_name(workout_name, engine)
     if idempotency_key is not None and not str(idempotency_key).strip():
         raise ValueError("idempotency_key must not be blank")
     from vibesynergy.query import predictions as prediction_store
