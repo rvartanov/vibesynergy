@@ -1757,6 +1757,9 @@ when the season's sport is another; default yes) and `race_blocks` (`{race_id:
 `long_ride_days`, each a list of weekdays 0-6 with `[]` for no preference (the brick goes with
 the long ride); the method places every other session, and `vibesynergy_plan_session_move`
 moves one.
+`equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
+"to"}]}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
+equipment`; a list you pass replaces that list, the other stays).
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,

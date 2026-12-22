@@ -32,7 +32,7 @@ import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, shortDate, weekday } from "./format.js";
+import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -408,7 +408,7 @@ const FIRST_OPEN = new Set(["section-goal"]);
 // The plan settings beyond the plan form's choices (#417, #433): one form with them. These
 // keys are what the plan form sends with its answers; the race, sport, method, hours and days
 // are the form's own choices.
-const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "block_sports", "sport_methods"];
+const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "block_sports", "sport_methods", "equipment"];
 const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
 const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
@@ -446,6 +446,34 @@ function sectionHtml(key, title, summary, body, open, hidden = false) {
   return `<details class="collapsible builder-section" name="builder-sections" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}${hidden ? " hidden" : ""}>
     <summary><span class="builder-section-title">${esc(t(title))}</span> <span class="sub" data-section-summary="${key}">${esc(summary)}</span></summary>
     <div class="builder-section-body">${body}</div></details>`;
+}
+
+// What you can use (#256): the gear the method's swim drills can need. Ticked is available;
+// unticked, the drill takes its cue without it. Periods away are set by the AI coach.
+const EQUIPMENT_NAMES = { pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles") };
+const equipmentName = (key) => (EQUIPMENT_NAMES[key] ? t(EQUIPMENT_NAMES[key]) : key.replaceAll("_", " "));
+
+function equipmentHtml(s, c) {
+  const items = c.equipment || [];
+  if (!items.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
+  const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
+  const off = new Set(s.equipment?.off || []);
+  const today = new Date().toISOString().slice(0, 10);
+  const away = (s.equipment?.away || []).filter((p) => p.to >= today);
+  return `<fieldset class="settings-field equipment-ticks"${swims ? "" : " disabled"}><legend class="visually-hidden">${esc(t("What you can use"))}</legend>
+    <p class="sub">${esc(swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."))}</p>
+    ${items.map((key) => `<label class="check"><input type="checkbox" name="equipment" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}
+    ${away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("")}
+  </fieldset>`;
+}
+
+// The stored choice with the ticks of the form; nothing when there is nothing to say.
+function collectEquipment(form, before) {
+  const boxes = [...form.querySelectorAll('input[name="equipment"]')];
+  if (!boxes.length) return null;
+  const listed = new Set(boxes.map((b) => b.value));
+  const off = [...(before?.off || []).filter((k) => !listed.has(k)), ...boxes.filter((b) => !b.checked).map((b) => b.value)];
+  return before || off.length ? { ...before, off } : null;
 }
 
 // "Build on your recent training" (#251).
@@ -938,6 +966,7 @@ const DETAILS = [
   ["tests", N("Tests and starting point")],
   ["rhythm", N("Rhythm and taper")],
   ["prefs", N("Preferences")],
+  ["equipment", N("What you can use")],
   ["races", N("Other races")],
 ];
 
@@ -948,6 +977,7 @@ function detailSummaries(s, data) {
     tests: [s.tests ? t("Test weeks") : t("No test weeks"), s.recent !== false ? t("builds on your recent training") : t("starts from zero")].join(" · "),
     rhythm: [rhythm, t("taper {n} weeks", { n: numberText(s.taper_weeks) })].join(" · "),
     prefs: all.prefs,
+    equipment: s.equipment?.off?.length ? t("{n} not available", { n: s.equipment.off.length }) : t("Everything"),
     races: all.races,
   };
 }
@@ -958,6 +988,7 @@ function detailBodies(s, data) {
     tests: `<div class="settings-grid">${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}${recentHtml(s)}</div>`,
     rhythm: `<div class="settings-grid">${rhythmTaperHtml(s, c)}</div>`,
     prefs: prefsHtml(s, c, null),
+    equipment: equipmentHtml(s, c),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
   };
 }
@@ -976,6 +1007,8 @@ function detailsOf(root, data, goal) {
   };
   const preferences = collectPreferences(root, s.preferences);
   if (preferences) settings.preferences = preferences;
+  const equipment = collectEquipment(root, s.equipment);
+  if (equipment) settings.equipment = equipment;
   const races = {};
   const stored = new Map((data.season_races || []).map((r) => [r.id, r]));
   for (const select of root.querySelectorAll('[name="season_race"]')) {
@@ -1052,6 +1085,7 @@ export async function mountDetails(root, after, name) {
       if (!sport || sport === s.sport) return;
       s = { ...now(), sport };
       holder.querySelector('[data-detail-body="prefs"]').innerHTML = prefsHtml(s, data.choices, null);
+      drawBody("equipment");
       summarise();
     },
     // The training days the form's choices say: the days left out are rest days, which the

@@ -34,6 +34,7 @@ Nothing here decides what the plan should be: the AI session does, with the athl
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -119,12 +120,20 @@ def parse_items(
     weeks: list[dict[str, Any]] | None,
     targets: list[dict[str, Any]] | None,
     language: str = "nl",
+    data_dir: Any = None,  # the athlete's unavailable equipment (#256)
+    kit: dict[str, Any] | None = None,  # the same as the concept's form said it, not yet saved
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Sessions, weeks and targets as ``vibesynergy_revision_tune`` takes them, checked and
     turned into ``plan_revision.apply``'s input. A session with ``template_id`` is built
     from the workout method in the knowledge base, in ``language`` (#273, the athlete's). Raises
     ValueError with what is wrong."""
-    from vibesynergy.query import self_contained, workout_library, workout_method, workout_rerender
+    from vibesynergy.query import (
+        equipment,
+        self_contained,
+        workout_library,
+        workout_method,
+        workout_rerender,
+    )
 
     method = None
     items: list[dict[str, Any]] = []
@@ -146,10 +155,16 @@ def parse_items(
         if raw.get("template_id"):
             if description.strip():
                 raise ValueError("pass description or template_id, not both")
-            method = method or workout_method.load(engine)
+            method = method or equipment.athlete(workout_method.load(engine), data_dir)
+            if kit is not None:
+                method = replace(method, equipment=kit)
             try:
                 built = workout_library.render(
-                    str(raw["template_id"]), language, method, **(raw.get("template_params") or {})
+                    str(raw["template_id"]),
+                    language,
+                    method,
+                    on=date.fromisoformat(str(raw["date"])),
+                    **(raw.get("template_params") or {}),
                 )
             except TypeError as exc:
                 raise ValueError(str(exc)) from exc
@@ -579,6 +594,7 @@ def write(
     author: str | None = None,
     own: bool = True,
     language: str = "nl",
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     """Weeks, targets and sessions into a concept (the shapes of ``parse_items``). A week's
     fields add to what the concept has for that week; a target or session replaces the
@@ -591,8 +607,17 @@ def write(
     found = _open(engine, concept_id, author=author, own=own)
     first, last = date.fromisoformat(found["start"]), date.fromisoformat(found["end"])
     plan_id = found["plan_id"]
+    from vibesynergy.query import chat_results
+
+    details = chat_results.form_answers(engine, found).get("details") or {}
     new_sessions, new_weeks, new_targets = parse_items(
-        engine, sessions=sessions, weeks=weeks, targets=targets, language=language
+        engine,
+        sessions=sessions,
+        weeks=weeks,
+        targets=targets,
+        language=language,
+        data_dir=data_dir,
+        kit=(details.get("settings") or {}).get("equipment"),
     )
     items = found["items"]
 
