@@ -237,7 +237,10 @@ def plan_rerender(
     rt = _runtime(config)
     try:
         found = workout_rerender.changes(
-            rt.engine, date.fromisoformat(from_date), today_in(rt.settings.timezone)
+            rt.engine,
+            date.fromisoformat(from_date),
+            today_in(rt.settings.timezone),
+            data_dir=rt.settings.data_dir,
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc

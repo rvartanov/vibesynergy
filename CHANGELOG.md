@@ -251,6 +251,7 @@ The short "What changed" the portal shows after an update is in
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
 - Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 - Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
+- The plan builder has "What you can use": untick swim gear you do not have (or have the AI coach mark it away for a period) and the swim drills go without it (#256).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

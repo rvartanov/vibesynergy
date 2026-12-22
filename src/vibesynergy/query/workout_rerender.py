@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from vibesynergy.query import workout_library, workout_method
+from vibesynergy.query import equipment, workout_library, workout_method
 from vibesynergy.query.workout_method import Method, Values
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -128,7 +128,12 @@ def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
 
 
 def changes(
-    engine: Engine, from_date: date, today: date, *, only_limits: bool = False
+    engine: Engine,
+    from_date: date,
+    today: date,
+    *,
+    only_limits: bool = False,
+    data_dir: Any = None,  # the athlete's unavailable equipment (#256)
 ) -> dict[str, Any]:
     """What building the planned sessions from ``from_date`` again with the current method
     would change. Nothing is written. The athlete's limits in force on each session's day
@@ -139,7 +144,7 @@ def changes(
     from vibesynergy.query import limits, plan_model
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
-    current = workout_method.load(engine)
+    current = equipment.athlete(workout_method.load(engine), data_dir)
     in_force = limits.active_rows(engine)
     older: list[Method] | None = None
     out: list[dict[str, Any]] = []
@@ -169,7 +174,9 @@ def changes(
             params["week"] = row["date"].isocalendar()[1]
         rules = limits.exercise_rules(in_force, row["date"])
         try:
-            fresh = workout_library.render(made["id"], lang, current, limits=rules, **params)
+            fresh = workout_library.render(
+                made["id"], lang, current, limits=rules, on=row["date"], **params
+            )
         except workout_library.EmptiedByLimits as exc:
             if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
                 out.append(

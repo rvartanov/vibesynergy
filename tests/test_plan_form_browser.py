@@ -135,6 +135,7 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
             "tests",
             "rhythm",
             "prefs",
+            "equipment",
             "races",
         ]
         assert "Example full tri" in found["goal"]

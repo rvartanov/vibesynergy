@@ -26,6 +26,7 @@ from vibesynergy.query import (
     coach,
     coach_handbook,
     coach_workouts,
+    equipment,
     icu_plan,
     limits,
     model_run,
@@ -813,13 +814,17 @@ def register(kit: ToolKit) -> None:
         if template_id:
             if description.strip():
                 raise ToolError("pass description or template_id, not both")
-            method = workout_method.load(engine)
+            method = equipment.athlete(workout_method.load(engine), kit.settings.data_dir)
             try:
                 if own_workouts.is_own(template_id):  # the athlete's own workout (#443)
                     built = own_workouts.render(engine, template_id)
                 else:
                     built = workout_library.render(
-                        template_id, "nl", method, **(template_params or {})
+                        template_id,
+                        "nl",
+                        method,
+                        on=_date(date),
+                        **(template_params or {}),
                     )
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
@@ -879,7 +884,9 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import workout_rerender
 
         try:
-            found = workout_rerender.changes(engine, _date(from_date), today())
+            found = workout_rerender.changes(
+                engine, _date(from_date), today(), data_dir=kit.settings.data_dir
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         if dry_run:
@@ -1314,6 +1321,7 @@ def register(kit: ToolKit) -> None:
                 weeks=weeks,
                 targets=targets,
                 language=plan_changes.plan_language(rt.settings.data_dir),
+                data_dir=rt.settings.data_dir,
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
