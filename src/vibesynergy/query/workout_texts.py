@@ -142,6 +142,13 @@ def _group(engine: Engine, activity_id: str) -> tuple[str, list[str]]:
     return group, sorted(set(keys) | {group})
 
 
+def _only_strava_has(titles: list[tuple[str, str | None]], name: str) -> bool:
+    """Whether this title is the Strava copy's and no other copy's: then it is Strava's text,
+    which an AI does not get (``ai_view``), also after the title changed there."""
+    having = {source for source, title in titles if (title or "").strip() == name}
+    return having == {"strava"}
+
+
 def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
     """The texts as they follow from what is already there, per field ``{text, source}``.
 
@@ -171,6 +178,15 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
                 .where(activity.c.source_id.in_([m.split(":", 1)[1] for m in members]))
             )
         }
+        titles = [
+            (source, title)
+            for source, source_id, title in conn.execute(
+                select(activity.c.source, activity.c.source_id, activity.c.name).where(
+                    activity.c.source_id.in_([m.split(":", 1)[1] for m in members])
+                )
+            )
+            if f"{source}:{source_id}" in members
+        ]
         notes = conn.execute(
             select(note.c.text, note.c.source)
             .where(note.c.activity_id.in_(keys))
@@ -179,7 +195,10 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     name = str((unified or {}).get("name") or "").strip()
     if name:
-        out["name"] = {"text": name, "source": _platform((unified or {}).get("primary_source"))}
+        source = _platform((unified or {}).get("primary_source"))
+        if source != "strava" and _only_strava_has(titles, name):
+            source = "strava"
+        out["name"] = {"text": name, "source": source}
     seen: set[str] = set()
     public: list[str] = []
     public_source = None

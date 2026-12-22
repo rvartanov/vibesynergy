@@ -27,7 +27,6 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
-from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import gear_map, views, workouts
 from vibesynergy.store.raw import RawStore
@@ -61,7 +60,7 @@ def _keys(engine: Engine, group: str) -> list[str]:
 
 
 def _sources(engine: Engine, group: str) -> list[str]:
-    with ai_view.full_engine(engine).connect() as conn:
+    with engine.connect() as conn:
         return list(
             conn.scalar(
                 select(activity_unified.c.sources).where(activity_unified.c.group_id == group)

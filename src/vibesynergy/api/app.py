@@ -38,7 +38,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from vibesynergy import ai_view, alerts
+from vibesynergy import alerts
 from vibesynergy.core import app_icons
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
@@ -113,7 +113,6 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     from vibesynergy.core import public_address
 
     public_address.observe(settings)  # a moved public_url opens the portal's one-time notice
-    ai_view.fill(rt)
     mcp_app = None
     if with_mcp:
         from mcp.server.transport_security import TransportSecuritySettings

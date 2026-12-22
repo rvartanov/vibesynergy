@@ -324,8 +324,8 @@ sync, publishing and uploads are unchanged.
   one next to another copy; it is built together with `activity_unified`.
 - An activity that is only on Strava does not exist for the AI: no insight, no event, no
   figures. Import the account archive, or let the device's own source bring it in.
-- Derived daily values (training load, fitness) are the athlete's own series and count every
-  session.
+- The training load and fitness an AI reads are computed from the same view: a workout that is
+  only on Strava does not count there, so they can be lower than in the portal.
 
 ## Instant updates (webhooks)
 

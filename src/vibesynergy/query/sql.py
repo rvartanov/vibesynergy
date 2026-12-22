@@ -121,11 +121,13 @@ def _authorizer(
         return sqlite3.SQLITE_OK
     if action == sqlite3.SQLITE_READ:
         # arg1 = table; allow documented tables and SQLite's own CTE/subquery scratch tables.
-        # The views of ``ai_view`` read their own tables (``inside`` names the view; a query can
-        # give a CTE that name too, which is why ``_names_main`` comes first).
-        if arg1 in ai_view.VIEWS and arg1 not in TABLES and not inside:
+        # The views of ``ai_view`` read their own tables and no other: ``inside`` names the view,
+        # but also a CTE that a query gives that name (hence ``_names_main`` too).
+        if arg1 in ai_view.READS.get(inside or "", ()):
+            return sqlite3.SQLITE_OK
+        if arg1 in ai_view.VIEWS and arg1 not in TABLES:
             return sqlite3.SQLITE_DENY
-        if inside in ai_view.VIEWS or not db or db == "temp":
+        if not db or db == "temp":
             return sqlite3.SQLITE_OK
         allowed = arg1 in TABLES and arg1 not in ai_view.VIEWS
         return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY

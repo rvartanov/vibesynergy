@@ -177,10 +177,11 @@ def _link_phase(engine: Engine, conn=None) -> tuple[list, list, list, list, tupl
     with ai_view.engine(engine).connect() as names_conn:
         ai_names = workout_texts.latest_names(names_conn)
 
+    # ``copies``: every copy, since a name or a choice can be stored under any of them.
     def merged(primary: str, members: list[str], names: dict, copies: list[str]) -> dict:
         unified = _unified(primary, [by_key[k] for k in members], garmin_fit, now)
         # The name stored in VibeSynergy (set by you or the AI coach) wins over the sources'.
-        unified["name"] = workout_texts.stored_name(names, [primary, *members]) or unified["name"]
+        unified["name"] = workout_texts.stored_name(names, [primary, *copies]) or unified["name"]
         unified["purpose"] = session_purpose.effective(
             unified["sport"], unified["name"], copies, purpose_overrides
         )

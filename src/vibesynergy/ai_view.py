@@ -25,34 +25,20 @@ it takes ``full(rt)`` or ``full_engine(engine)``.
 from __future__ import annotations
 
 import functools
+import logging
 import re
 import sqlite3
 import threading
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import Engine, event, select
+from sqlalchemy import JSON, Engine, bindparam, event, text
 
 from vibesynergy.store.schema import activity_unified
 
-HIDDEN = "strava"  # the source id of the API; the account export is "strava_export"
+log = logging.getLogger(__name__)
 
-# The names of a workout that came from Strava alone: the copy's name is this text and no
-# other copy has it. ``{w}`` is a workout_text row (its group_id may be an older member key).
-_STRAVA_TITLE = """
-    EXISTS (SELECT 1 FROM main.activity_link k
-        JOIN main.activity_link l ON l.group_id = k.group_id
-        JOIN main.activity a ON a.source = l.source AND a.source_id = l.source_id
-        WHERE k.source = substr({w}.group_id, 1, instr({w}.group_id, ':') - 1)
-          AND k.source_id = substr({w}.group_id, instr({w}.group_id, ':') + 1)
-          AND a.source = 'strava' AND a.name = {w}.text)
-    AND NOT EXISTS (SELECT 1 FROM main.activity_link k
-        JOIN main.activity_link l ON l.group_id = k.group_id
-        JOIN main.activity a ON a.source = l.source AND a.source_id = l.source_id
-        WHERE k.source = substr({w}.group_id, 1, instr({w}.group_id, ':') - 1)
-          AND k.source_id = substr({w}.group_id, instr({w}.group_id, ':') + 1)
-          AND a.source <> 'strava' AND a.name = {w}.text)
-"""
+HIDDEN = "strava"  # the source id of the API; the account export is "strava_export"
 
 _FROM_API = "sources LIKE '%\"strava:%'"  # a JSON list: ["garmin:1", "strava:2"]
 
@@ -63,6 +49,16 @@ _MERGED = ", ".join(c.name for c in activity_unified.columns)
 _OTHER_STREAM = f"""SELECT u.group_id FROM main.activity_unified u
     LEFT JOIN main.activity_unified_ai a ON a.group_id = u.group_id
     WHERE u.{_FROM_API} AND (a.group_id IS NULL OR u.stream_key IS NOT a.stream_key)"""
+
+# Workouts of which Strava's copy filled a gap that the training load is computed from.
+_LOAD_INPUTS = (
+    "sport", "elapsed_s", "moving_s", "avg_hr", "avg_power", "norm_power", "avg_speed",
+    "stream_key", "local_date",
+)  # fmt: skip
+_OTHER_LOAD = f"""SELECT u.group_id FROM main.activity_unified u
+    LEFT JOIN main.activity_unified_ai a ON a.group_id = u.group_id
+    WHERE u.{_FROM_API} AND (a.group_id IS NULL
+        OR {" OR ".join(f"u.{c} IS NOT a.{c}" for c in _LOAD_INPUTS)})"""
 
 # In the order they are made. A name with "ai_" in front is a helper, not a table.
 VIEWS: dict[str, str] = {
@@ -75,8 +71,8 @@ VIEWS: dict[str, str] = {
     # A Strava id still leads to its workout (stored references use it), if there is one left.
     "activity_link": "SELECT * FROM main.activity_link WHERE group_id IN "
     "(SELECT group_id FROM temp.activity_unified)",
-    # Computed from the streams: only when those are not Strava's.
-    "activity_load": f"SELECT * FROM main.activity_load WHERE group_id NOT IN ({_OTHER_STREAM})",
+    # Computed from the workout: only when nothing of Strava's went into it.
+    "activity_load": f"SELECT * FROM main.activity_load WHERE group_id NOT IN ({_OTHER_LOAD})",
     "activity_zone_own": "SELECT * FROM main.activity_zone_own WHERE group_id NOT IN "
     f"({_OTHER_STREAM})",
     "daily_metric": "SELECT * FROM main.daily_metric WHERE source <> 'strava'",
@@ -90,15 +86,15 @@ VIEWS: dict[str, str] = {
             WHERE a.source = 'strava' AND a.source_id = n.source_ref
               AND json_extract(a.extra, '$.description') IS NOT NULL)
            AND EXISTS (SELECT 1 FROM main.activity e
-            WHERE e.source = 'strava_export' AND e.source_id = n.source_ref)
+            WHERE e.source = 'strava_export' AND e.source_id = n.source_ref
+              AND coalesce(json_extract(e.extra, '$.description'),
+                json_extract(e.extra, '$.private_note')) IS NOT NULL)
         OR EXISTS (SELECT 1 FROM main.activity a
             JOIN main.activity e ON e.source = 'strava_export' AND e.source_id = a.source_id
             WHERE a.source = 'strava' AND a.source_id = n.source_ref
               AND json_extract(a.extra, '$.description') = json_extract(e.extra, '$.description'))
     """,
-    "ai_workout_text": "SELECT * FROM main.workout_text w WHERE w.source <> 'strava' "
-    "AND NOT (w.field = 'name' AND w.kind IN ('seed', 'import') "
-    f"AND {_STRAVA_TITLE.format(w='w')})",
+    "ai_workout_text": "SELECT * FROM main.workout_text WHERE source <> 'strava'",
     # The text before a change can be Strava's too: it stays only when it is a visible one.
     "workout_text": """
         SELECT w.id, w.group_id, w.field, w.text,
@@ -111,6 +107,12 @@ VIEWS: dict[str, str] = {
     "gear_change": "SELECT * FROM main.gear_change WHERE source <> 'strava'",
     # Photos read from Strava; the row does not say whether the API or the export had it.
     "media_item": "SELECT * FROM main.media_item WHERE source <> 'strava'",
+    "activity_latency": "SELECT * FROM main.activity_latency WHERE source <> 'strava'",
+}
+
+# The tables each view reads, for the authorizer of the SQL tool (``query.sql``).
+READS: dict[str, frozenset[str]] = {
+    name: frozenset(re.findall(r"\b(?:main|temp)\.(\w+)", query)) for name, query in VIEWS.items()
 }
 
 _WRITE = re.compile(
@@ -158,6 +160,7 @@ def _open(source: Engine) -> Engine:
     def _to_the_table(_conn, _cursor, statement, parameters, _context, _many):
         return _WRITE.sub(r"\1main.\2", statement), parameters
 
+    gear_cache.watch(source)
     gear_cache.watch(found)
     return found
 
@@ -175,34 +178,50 @@ def full_engine(source: Any) -> Any:
 
 def copies(source: Any, groups: list[str]) -> dict[str, list[str]]:
     """Every copy (``source:source_id``) of these workouts, the hidden ones too: what the
-    athlete entered in VibeSynergy (effort, gear) can be stored under any of them."""
-    if not isinstance(source, Engine):
-        return {}
-    query = select(activity_unified.c.group_id, activity_unified.c.sources)
-    with full_engine(source).connect() as conn:
-        rows = conn.execute(query.where(activity_unified.c.group_id.in_(groups))).all()
+    athlete entered in VibeSynergy (effort, gear) can be stored under any of them. ``source``
+    is an engine or an open snapshot."""
+    query = (
+        text("SELECT group_id, sources FROM main.activity_unified WHERE group_id IN :groups")
+        .bindparams(bindparam("groups", expanding=True))
+        .columns(sources=JSON)
+    )
+    with source.connect() as conn:
+        rows = conn.execute(query, {"groups": groups}).all()
     return {group: list(sources) for group, sources in rows}
 
 
+def same_load(source: Any, groups: list[str]) -> set[str]:
+    """The workouts of which the training load is the same for an AI as for the athlete: what
+    an AI's read computes for the others is not stored, since the portal reads that table."""
+    if full_engine(source) is source:
+        return set(groups)
+    with source.connect() as conn:
+        other = set(conn.execute(text(_OTHER_LOAD)).scalars())
+    return set(groups) - other
+
+
 def fill(rt: Any) -> bool:
-    """Once, at the first start after the update that added ``activity_unified_ai``: build it
-    now instead of after the next sync, so an AI does not miss workouts until then."""
-    from sqlalchemy import text
-
+    """Right after the migration that added ``activity_unified_ai``: build it now instead of
+    after the next sync, so an AI does not miss workouts until then. A failure is logged; the
+    next sync builds it."""
     whole = full(rt)
-    with whole.engine.connect() as conn:
-        waiting = conn.scalar(
-            text(
-                f"SELECT EXISTS (SELECT 1 FROM activity_unified WHERE {_FROM_API} "
-                "AND json_array_length(sources) > 1) "
-                "AND EXISTS (SELECT 1 FROM activity WHERE source = 'strava') "
-                "AND NOT EXISTS (SELECT 1 FROM activity_unified_ai)"
+    try:
+        with whole.engine.connect() as conn:
+            waiting = conn.scalar(
+                text(
+                    f"SELECT EXISTS (SELECT 1 FROM activity_unified WHERE {_FROM_API} "
+                    "AND json_array_length(sources) > 1) "
+                    "AND EXISTS (SELECT 1 FROM activity WHERE source = 'strava') "
+                    "AND NOT EXISTS (SELECT 1 FROM activity_unified_ai)"
+                )
             )
-        )
-    if waiting:
-        from vibesynergy.query import best_source
+        if waiting:
+            from vibesynergy.query import best_source
 
-        best_source.rebuild(whole.engine, whole.settings)
+            best_source.rebuild(whole.engine, whole.settings)
+    except Exception:
+        log.exception("building the workouts for the AI coach failed; the next sync does it")
+        return False
     return bool(waiting)
 
 

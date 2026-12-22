@@ -12,15 +12,20 @@ from sqlalchemy import select, text
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import context, runner, schedule
+from vibesynergy.core.timeutil import Window
 from vibesynergy.derive import unify
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import (
     activity_effort,
     agent_events,
+    best_source,
+    coach,
+    coach_workouts,
     journal,
     publication,
     session_purpose,
     sql,
+    training,
     views,
     workout_texts,
 )
@@ -240,6 +245,13 @@ def test_sql_reads_the_same_view(rt, query) -> None:
         "SELECT * FROM workout_text",
         "SELECT * FROM ai_workout_text",
         "SELECT * FROM raw_item",
+        # SQLite tells the authorizer the name of a CTE as it tells that of a view.
+        "WITH activity AS (SELECT * FROM auth_account) SELECT * FROM activity",
+        "WITH activity AS (SELECT * FROM raw_item) SELECT * FROM activity",
+        "WITH note AS (SELECT * FROM publication_ledger) SELECT * FROM note",
+        "WITH raw_item AS (SELECT * FROM text_sync) SELECT * FROM raw_item",
+        "SELECT * FROM (SELECT * FROM mcp_pat) AS note",
+        "WITH activity AS (SELECT * FROM sqlite_master) SELECT * FROM activity",
     ],
 )
 def test_sql_cannot_go_around_the_view(rt, query) -> None:
@@ -310,7 +322,9 @@ def test_every_hidden_table_exists_and_is_complete() -> None:
     """A new table with a source column must be weighed here: hide it, or name it as safe."""
     checked = {
         # No data read from Strava's API: logins and sync state, plan and calendar copies,
-        # other sources' data, texts and ids VibeSynergy made itself.
+        # other sources' data, texts and ids VibeSynergy made itself. publication_ledger does
+        # hold the text a block was put in: nothing an AI gets reads it (``publication``
+        # works on the full runtime and ``for_agent`` leaves the text out).
         "dataset_state",
         "source_setting",
         "history_fill",
@@ -330,7 +344,6 @@ def test_every_hidden_table_exists_and_is_complete() -> None:
         "activity_unified_ai",
         "runsynergy_item",
         "training_plan",
-        "activity_latency",
         "icu_event",
         "race_priority",
     }
@@ -374,11 +387,14 @@ def test_a_preview_for_an_agent_hides_the_text_on_strava() -> None:
     assert garmin["description"] == PLANTED
 
 
-def test_the_first_start_after_the_update_fills_the_table(rt) -> None:
+def test_the_update_fills_the_table_and_a_failure_does_not_stop_it(rt, monkeypatch) -> None:
     assert not ai_view.fill(rt)
     with rt.engine.begin() as conn:
         conn.execute(text("DELETE FROM activity_unified_ai"))
-    assert ai_view.fill(rt)
+    with monkeypatch.context() as patched:
+        patched.setattr(best_source, "rebuild", lambda *_: 1 / 0)
+        rt.migrate()
+    rt.migrate()
     with ai_view.engine(rt.engine).connect() as conn:
         assert len(conn.execute(select(activity_unified)).all()) == 2
 
@@ -410,3 +426,98 @@ def test_a_new_insight_for_a_workout_only_on_strava_is_refused_with_the_reason(
     monkeypatch.setattr(schedule, "_active", lambda _rt: config)
     with pytest.raises(schedule.TestRunError, match="only on Strava"):
         schedule.enqueue_insight_redo(rt, "strava:12")
+
+
+def test_an_old_strava_title_stays_hidden_after_it_changed_there(rt) -> None:
+    ai = ai_view.engine(rt.engine)
+    workout_texts.set_texts(rt.engine, "garmin:1", private="Benen zwaar.")  # keeps the title
+    with rt.engine.begin() as conn:
+        conn.execute(text("UPDATE activity SET name = 'Renamed' WHERE source_id = '11'"))
+    unify.rebuild(rt.engine)
+    assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    assert workout_texts.texts(ai, "garmin:1")["name"]["text"] == "Morning run"
+
+
+def test_the_migration_marks_the_strava_titles_kept_before(rt) -> None:
+    from vibesynergy.store import db
+
+    now = datetime.now(UTC)
+    seeds = [("garmin:1", f"{PLANTED} title"), ("strava_export:13", "Export title")]
+    with rt.engine.begin() as conn:
+        for group, title in seeds:
+            conn.execute(
+                workout_text.insert().values(
+                    group_id=group, field="name", text=title, source="garmin", kind="seed", at=now
+                )
+            )
+        conn.execute(text("DROP TABLE activity_unified_ai"))
+        conn.execute(text("UPDATE alembic_version SET version_num = '0112'"))
+    db.upgrade(rt.engine)
+    with rt.engine.connect() as conn:
+        found = dict(conn.execute(select(workout_text.c.group_id, workout_text.c.source)).all())
+    assert found == {"garmin:1": "strava", "strava_export:13": "garmin"}
+
+
+def test_a_name_stored_under_the_strava_copy_is_the_athletes_own(rt) -> None:
+    with rt.engine.begin() as conn:
+        conn.execute(
+            workout_text.insert().values(
+                group_id="strava:11", field="name", text="My own title", source="vs",
+                kind="edit", at=datetime.now(UTC),
+            )
+        )  # fmt: skip
+    unify.rebuild(rt.engine)
+    with ai_view.engine(rt.engine).connect() as conn:
+        assert "My own title" in set(conn.execute(select(activity_unified.c.name)).scalars())
+
+
+def test_a_note_with_a_text_removed_on_strava_is_hidden(rt) -> None:
+    with rt.engine.begin() as conn:
+        conn.execute(text("UPDATE activity SET extra = '{}' WHERE source = 'strava_export'"))
+    journal.import_activity_notes(rt.engine)
+    with rt.engine.begin() as conn:
+        conn.execute(text("UPDATE activity SET extra = '{}' WHERE source = 'strava'"))
+    journal.import_activity_notes(rt.engine)
+    with ai_view.engine(rt.engine).connect() as conn:
+        assert conn.execute(select(note.c.text)).all() == []
+
+
+def test_the_ai_does_not_change_the_load_the_portal_shows(rt) -> None:
+    columns = "kind, sport, valid_from, subject_id, boundaries, threshold, max_value"
+    with rt.engine.begin() as conn:
+        conn.execute(text("UPDATE activity SET sport = 'cycling'"))
+        for values in (
+            "'power', 'cycling', '2020-01-01', 1, '[]', 250, NULL",
+            "'hr', 'cycling', '2020-01-01', 1, '[]', 165, 190",
+        ):
+            conn.execute(
+                text(
+                    f"INSERT INTO zone_set (source, {columns}, extra, raw_item_id, updated_at) "
+                    f"SELECT 'garmin', {values}, '{{}}', raw_item_id, updated_at "
+                    "FROM activity LIMIT 1"
+                )
+            )
+    unify.rebuild(rt.engine)
+    day, athlete = Window(DAY, DAY), {"max_hr": 190, "resting_hr": 50}
+    training.activity_loads(rt.engine, day, athlete, parquet=rt.parquet)
+    shown = training.own_loads(rt.engine, day, ["garmin:1"])
+    ai = ai_view.engine(rt.engine)
+    training.activity_loads(ai, day, athlete, parquet=rt.parquet)
+    assert training.own_loads(rt.engine, day, ["garmin:1"]) == shown
+    assert training.own_loads(ai, day, ["garmin:1"]) != shown  # without Strava's power
+
+
+def test_the_portal_does_not_call_the_ais_advice_out_of_date(rt) -> None:
+    seen = ai_view.runtime(rt)
+    meta = coach_workouts.write_meta(seen, entry_type="evening", for_date=DAY)
+    entry = {"entry_type": "evening", "for_date": DAY.isoformat(), "meta": meta}
+    documents = coach.snapshot(rt.engine)
+    assert coach_workouts.coach_entry_freshness(entry, documents, rt) == "current"
+
+
+def test_the_delivery_times_leave_strava_out(rt) -> None:
+    from vibesynergy.query import latency
+
+    latency.stamp(rt.engine, "strava", "12", fetched_at=datetime.now(UTC))
+    latency.stamp(rt.engine, "garmin", "1", fetched_at=datetime.now(UTC))
+    assert [r["source"] for r in latency.recent(ai_view.engine(rt.engine))] == ["garmin"]
