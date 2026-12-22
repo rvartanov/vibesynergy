@@ -2920,6 +2920,9 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         out.append(_fail("workout.step_length", case, where, f"no length: {empty[0]}"[:200]))
         return out
     seconds, _metres = workout_model.planned_totals(parsed.steps, swim=sport == "swim")
+    timed = workout_model.total_seconds(parsed.steps)
+    if seconds is None and timed / 60 - s["minutes"] > 1:
+        seconds = timed  # steps in distance beside them: the timed ones alone are too long
     if seconds is not None and abs(seconds / 60 - s["minutes"]) > 1:
         out.append(
             _fail(
@@ -2942,6 +2945,8 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
                 severity=WARNING,
             )
         )
+    if sport == "swim":
+        out += _name_metres(case, s, parsed.steps, where)
     structure = ctx.workout.values(s.get("template") or "").get("structure")
     out += _structure(case, s, parsed.steps, where, strides=structure == "strides")
     out += _reps(ctx, case, s, parsed.steps, where)
@@ -3023,6 +3028,36 @@ def _swim_zone_pace(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], w
             )
         ]
     return []
+
+
+_NAME_METRES = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s?(k?)m\b", re.IGNORECASE)
+
+
+def _name_metres(case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str):
+    """A distance in a swim's name is its total, one of its steps or one repeat block."""
+    from vibesynergy.query import workout_model
+
+    found = _NAME_METRES.findall(s.get("name") or "")
+    if len(found) != 1:
+        return []
+    number, kilo = found[0]
+    said = float(number.replace(",", ".")) * (1000 if kilo else 1)
+    total = workout_model.total_metres(steps)
+    parts = [total]
+    for step, times in _leaves(steps):
+        metres = float(step.get("distance_m") or 0)
+        parts += [metres, metres * times]
+    if not total or any(abs(said - p) < 1 for p in parts):
+        return []
+    return [
+        _fail(
+            "workout.adds_up",
+            case,
+            where,
+            f"name says {said:.0f} m, steps {total:.0f} m",
+            severity=WARNING,
+        )
+    ]
 
 
 _CSS_TEXT = re.compile(r"CSS\s*\+(\d+)(?:\s*-\s*(\d+))?\s*s/100\s*m")

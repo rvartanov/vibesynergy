@@ -232,6 +232,7 @@ The short "What changed" the portal shows after an update is in
 - Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
 - Plan builder: in a week without a race the easy and steady sessions take the hours that were left open; the week of a B race gets lighter (named) when it holds more than its hours or one day is heavier than a normal training day, and strength it takes out is named (#810).
 - The release command takes only a line that reads exactly as the Unreleased heading for that heading, never a mention of it in running text.
+- The plan audit's session-length check also compares a swim name's metres with its steps and catches timed steps that alone pass the planned length in a session that mixes time and distance; a time trial's name states its effort, not the session, and a long run whose race-pace block does not fit is named at its real length (#831).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
