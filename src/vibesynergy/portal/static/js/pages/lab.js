@@ -372,8 +372,10 @@ export async function render(view, { stale }) {
     if (!button) return;
     button.disabled = true;
     try {
-      await post(`lab-results/${encodeURIComponent(button.dataset.labUndo)}/undo`);
-      close();
+      const id = button.dataset.labUndo;
+      await post(`lab-results/${encodeURIComponent(id)}/undo`);
+      // Only the form of the result taken back closes; other typed input stays.
+      if (fields.id.value === id) close();
       if (!(await refresh())) return;
       say(t("Undone."));
       addButton.focus();
