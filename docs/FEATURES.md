@@ -108,7 +108,7 @@ Details: [SOURCES.md](SOURCES.md).
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
   and thresholds, the training calendar, gear. Running economy, cycling ability and the
-  stamina curve are archived daily, as are your Garmin courses and gear details. History from the API or from a Garmin
+  stamina curve are archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
