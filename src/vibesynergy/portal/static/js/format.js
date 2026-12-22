@@ -79,6 +79,12 @@ export function number(v, digits = 0) {
   return nf(digits === 2 ? 2 : digits === 1 ? 1 : 0).format(v);
 }
 
+// A measured value as it was given: no rounding to a fixed number of decimals.
+export function exactNumber(v) {
+  if (!isNum(v)) return "–";
+  return new Intl.NumberFormat(numberLocale(), { maximumFractionDigits: 6 }).format(v);
+}
+
 // 27000 -> "7 h 30 min"; 2700 -> "45 min"
 export function hoursMinutes(seconds) {
   if (!isNum(seconds)) return "–";

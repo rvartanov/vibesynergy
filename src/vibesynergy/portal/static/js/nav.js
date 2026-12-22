@@ -60,6 +60,8 @@ export const HOMES = [
       tab("body", N("Body"), "body"),
       // The diary's complaints moved here (#247): a link that shares the diary sees them too.
       tab("injuries", N("Complaints"), "injuries", ["injuries", "diary"]),
+      // Lab results (#219): health data only the owner sees; no share link shows them.
+      tab("lab", N("Lab results"), "lab", []),
     ],
   },
   {
@@ -214,6 +216,7 @@ export function locate(name, args = []) {
     case "recovery":
     case "body":
     case "injuries":
+    case "lab":
       return at("health", name);
     case "diary":
       return at("today", "diary"); // Today → Diary (#336); #/diary is unchanged
