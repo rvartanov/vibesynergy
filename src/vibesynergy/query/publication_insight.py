@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy import desc, select
 
+from vibesynergy import ai_view
 from vibesynergy.query import views
 from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import activity_unified, coach_decision_log
@@ -282,9 +283,10 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
             )
         }
     out = []
+    copies = ai_view.copies(rt.engine, [row["group_id"] for row in rows])
     for row in rows:
-        refs = [str(ref) for ref in row["sources"] or []]
-        strava = publication_format.copies(rt, row["group_id"], refs, "strava")
+        refs = [str(ref) for ref in copies.get(row["group_id"]) or []]
+        strava = publication_format.copies(ai_view.full(rt), row["group_id"], refs, "strava")
         if len(strava) != 1:
             continue
         found = for_activity(rt.engine, row["group_id"])

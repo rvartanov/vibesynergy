@@ -126,7 +126,7 @@ def test_id_str_wins_and_ids_compare_as_strings() -> None:
     assert not same_id(None, "1") and not same_id("1", None)
 
 
-def test_big_ids_from_fetch_to_portal_and_mcp(big) -> None:
+def test_big_ids_from_fetch_to_portal(big) -> None:
     rt, fake = big
     results = rt.sync.sync(
         "strava", ["profile", "activities", "activity_streams"], Window(DAY, DAY)
@@ -186,20 +186,15 @@ def test_big_ids_from_fetch_to_portal_and_mcp(big) -> None:
     assert data["sources"][0]["id"] == f"strava:{ACTIVITY}"
     assert data["sources"][0]["extra"]["upload_id"] == UPLOAD
 
-    # MCP: the same strings.
+    # MCP: what is only on Strava is not for an AI (ai_view), also not by its id.
     async def mcp(tool: str, **args):
         async with Client(build_server(rt)) as mcp_client:
             return await mcp_client.call_tool(tool, args)
 
-    for tool, args in (
-        ("vibesynergy_activities", {"start": str(DAY), "end": str(DAY)}),
-        ("vibesynergy_activity", {"id": f"strava:{ACTIVITY}"}),
-    ):
-        result = anyio.run(lambda tool=tool, args=args: mcp(tool, **args))
-        assert not result.is_error, result.content
-        text = result.content[0].text
-        _no_unsafe_numbers(json.loads(text))
-        assert f"strava:{ACTIVITY}" in text
+    listed = anyio.run(lambda: mcp("vibesynergy_activities", start=str(DAY), end=str(DAY)))
+    assert not listed.is_error and ACTIVITY not in listed.content[0].text
+    refused = anyio.run(lambda: mcp("vibesynergy_activity", id=f"strava:{ACTIVITY}"))
+    assert refused.is_error and "no activity" in refused.content[0].text
 
     # The portal's own code: the link it builds from that very JSON carries the exact id.
     _portal_link_check(listing.text, detail.text)

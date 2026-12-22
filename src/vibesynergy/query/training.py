@@ -23,6 +23,7 @@ import pyarrow.compute as pc
 import pyarrow.dataset as pads
 from sqlalchemy import Engine, and_, func, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import series as qs
 from vibesynergy.query.plan import family as plan_family
@@ -416,6 +417,8 @@ def _loads_with_kind(
     # Inside a read-only snapshot (the coach capturing the state of the day) there is no
     # transaction of our own to write in: the loads are used now and kept by a later read.
     if fresh and hasattr(engine, "begin"):
+        keep = ai_view.same_load(engine, [item["group_id"] for item in fresh])
+        fresh = [item for item in fresh if item["group_id"] in keep]
         with engine.begin() as conn:
             for chunk in range(0, len(fresh), 500):
                 statement = insert(activity_load).values(fresh[chunk : chunk + 500])
@@ -449,7 +452,8 @@ def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float
         }
     missing = [i for i in ids if i not in found]
     if missing:
-        for item in activity_loads(engine, window):
+        athlete, parquet = ai_view.load_from(engine)
+        for item in activity_loads(engine, window, athlete, parquet=parquet):
             if item["id"] in missing:
                 found[item["id"]] = item["load"]
     return found

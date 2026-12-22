@@ -44,6 +44,7 @@ from typing import Any
 from sqlalchemy import Engine, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from vibesynergy import ai_view
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import video
@@ -508,6 +509,7 @@ def _keep(
     photo added by another request, or the workout filled up."""
     check_visibility(visibility)
     group, keys = _group(engine, activity_id)
+    engine = ai_view.full_engine(engine)  # the same photo from Strava is there already
     now = now or utc_now()
     with engine.connect() as conn:
         rows = _rows(conn, keys)

@@ -21,7 +21,9 @@ and two of them do not allow a pass-through proxy.
 | intervals.icu | No. Its [API terms](https://www.intervals.icu/api-terms/) do not allow an app to simply proxy, mirror or repackage the API as an equivalent service (clause 4.2) | Its own [MCP connector](https://www.intervals.icu/connector/), which reads and writes. For the copy of VibeSynergy's plan there are the `vibesynergy_icu_*` tools, with scope, role, approval, version check, audit and undo |
 
 What VibeSynergy itself does with these services (sync, publishing, sending workouts) does
-not change.
+not change. Strava's policy also keeps its API data out of an AI's context (section 5.3): what
+the AI coach and AI apps read leaves it out ([SOURCES.md](../SOURCES.md), What an AI gets from
+Strava).
 
 ## What a central role service adds
 

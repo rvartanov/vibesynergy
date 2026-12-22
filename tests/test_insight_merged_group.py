@@ -1,6 +1,6 @@
 """The day's insight bundle and a workout whose group id changes while it waits.
 
-A workout that reaches VibeSynergy from Strava first is its own group (``strava:<id>``). When
+A workout that reaches VibeSynergy as a file first is its own group (``files:<id>``). When
 the Garmin copy comes in later the two are merged and the group id becomes the Garmin one.
 The insight run queued for the ``activity.published`` event waits for the evening moment with
 the id it was queued with; the workout must still get exactly one built-in insight run, and
@@ -42,11 +42,12 @@ def rt(runtime):
     opened.close()
 
 
-def _strava_first(rt, monkeypatch) -> str:
-    """A public Strava workout without a Garmin copy is announced as published."""
+def _file_first(rt, monkeypatch) -> str:
+    """A workout that is public on Strava and has no Garmin copy is announced as published."""
     monkeypatch.setattr(schedule, "utc_now", lambda: PUBLISHED)
     agent_events.since(rt, now=START - timedelta(hours=1))
     agent_events.since(rt, now=START - timedelta(hours=1), key="published_since")
+    put(rt, "files", replace(activity(), source_id="3", name="Indoor ride", fit_id=None))
     put(
         rt,
         "strava",
@@ -57,14 +58,14 @@ def _strava_first(rt, monkeypatch) -> str:
     agent_events.observe(rt, now=T0)
     result = agent_events.run(rt, now=PUBLISHED)
     assert result["published"]
-    assert views.resolve_activity(rt.engine, "strava:2") == "strava:2"
+    assert views.resolve_activity(rt.engine, "files:3") == "files:3"
     return result["published"]
 
 
 def _merge(rt) -> None:
     """The Garmin copy comes in: the group id becomes the Garmin one."""
     put(rt, "garmin", activity())
-    assert views.resolve_activity(rt.engine, "strava:2") == "garmin:1"
+    assert views.resolve_activity(rt.engine, "files:3") == "garmin:1"
 
 
 def _jobs(rt) -> list[dict]:
@@ -80,11 +81,11 @@ def _runs(rt) -> list[dict]:
 
 
 def test_a_merged_workout_keeps_its_waiting_insight_run(rt, monkeypatch) -> None:
-    event_id = _strava_first(rt, monkeypatch)
+    event_id = _file_first(rt, monkeypatch)
     evening = batching.evening_at(rt, runner_settings.load(rt), PUBLISHED)
     (queued,) = _jobs(rt)
     assert queued["payload"]["run_key"] == event_id
-    assert queued["payload"]["payload"]["activity_ids"] == ["strava:2"]
+    assert queued["payload"]["payload"]["activity_ids"] == ["files:3"]
     assert schedule._aware(queued["run_after"]) == evening  # pyright: ignore[reportPrivateUsage]
 
     _merge(rt)
@@ -100,7 +101,7 @@ def test_a_merged_workout_keeps_its_waiting_insight_run(rt, monkeypatch) -> None
 
 
 def test_a_merged_workout_gets_exactly_one_builtin_insight_run(rt, monkeypatch) -> None:
-    event_id = _strava_first(rt, monkeypatch)
+    event_id = _file_first(rt, monkeypatch)
     _merge(rt)
     assert insight_rewrite.after_publish(rt, "garmin:1", MERGED) is None
 
@@ -124,7 +125,7 @@ def test_a_merged_workout_gets_exactly_one_builtin_insight_run(rt, monkeypatch) 
     # The run names the workout by the id it has now, with the key that goes with it.
     assert "activity_ids=garmin:1" in start
     assert 'activity_id "garmin:1": idempotency_key "insight-garmin:1"' in start
-    assert "strava:2" not in start.split("</routine-fire-payload>")[0]
+    assert "files:3" not in start.split("</routine-fire-payload>")[0]
     (row,) = _runs(rt)
     assert row["run_key"] == event_id and row["status"] == "done" and row["trigger"] == "event"
     with rt.engine.connect() as conn:
@@ -141,9 +142,9 @@ def test_a_merged_workout_gets_exactly_one_builtin_insight_run(rt, monkeypatch) 
 
 
 def test_two_waiting_workouts_that_merge_into_one_are_named_once(rt, monkeypatch) -> None:
-    _strava_first(rt, monkeypatch)
+    _file_first(rt, monkeypatch)
     _merge(rt)
-    payload = {"activity_ids": ["strava:2", "garmin:1", "garmin:404"]}
+    payload = {"activity_ids": ["files:3", "garmin:1", "garmin:404"]}
     assert schedule.current_groups(rt.engine, payload["activity_ids"]) == ["garmin:1"]
 
 
@@ -158,7 +159,7 @@ def test_with_default_settings_the_api_coach_runs_every_task(rt, task) -> None:
 
 
 def test_with_default_settings_a_queued_insight_is_not_skipped(rt, monkeypatch) -> None:
-    _strava_first(rt, monkeypatch)
+    _file_first(rt, monkeypatch)
     with rt.engine.begin() as conn:
         conn.execute(job_table.update().values(run_after=PUBLISHED))
     fake = FakeModel(done())
@@ -174,11 +175,11 @@ def test_right_away_a_merged_workout_still_gets_exactly_one_run(rt, monkeypatch)
     (the Strava one); when the Garmin copy merges before it runs, it is read and written under
     the Garmin id, and the publish event and the Publish tick add nothing."""
     runner_settings.save(rt, {"tasks": {"insight": {"timing": "direct"}}})
-    published = _strava_first(rt, monkeypatch)
+    published = _file_first(rt, monkeypatch)
     (queued,) = _jobs(rt)  # one run for ready and published together
     assert queued["payload"]["run_key"] != published  # it is the ready event's
     assert queued["payload"]["payload"]["event_type"] == agent_events.ACTIVITY_READY
-    assert queued["payload"]["payload"]["activity_ids"] == ["strava:2"]
+    assert queued["payload"]["payload"]["activity_ids"] == ["files:3"]
     assert schedule._aware(queued["run_after"]) <= PUBLISHED  # pyright: ignore[reportPrivateUsage]
 
     _merge(rt)
@@ -191,4 +192,4 @@ def test_right_away_a_merged_workout_still_gets_exactly_one_run(rt, monkeypatch)
     assert len(fake.requests) == 1
     start = fake.requests[0]["messages"][0]["content"]
     assert "activity_ids=garmin:1" in start
-    assert "strava:2" not in start.split("</routine-fire-payload>")[0]
+    assert "files:3" not in start.split("</routine-fire-payload>")[0]

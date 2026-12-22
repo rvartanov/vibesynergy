@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient as StarletteClient
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import catalog, chat, pricing, runner, signin
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
@@ -568,7 +569,7 @@ def test_openrouter_sign_in_start_wrong_state_success_and_unlink(
     assert catalog.refresh(rt, "openrouter")["source"] == "provider" and seen[-1] == ISSUED_KEY
     cfg = runner_settings.load(rt)
     assert cfg.linked["openrouter"] and cfg.usable("openrouter")
-    client = runner._client(rt, None, "openrouter")
+    client = runner._client(ai_view.runtime(rt), None, "openrouter")
     assert isinstance(client, OpenAICompatClient) and client._key == ISSUED_KEY
     assert getattr(client, "billing", "api") != "plan"  # paid per token, counts toward the cap
     # Never in a page, a log line or the store in plain text.

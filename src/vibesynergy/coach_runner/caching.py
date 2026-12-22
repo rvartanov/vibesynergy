@@ -56,6 +56,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import context, pricing, registry
 from vibesynergy.core.timeutil import utc_now
 
@@ -408,6 +409,7 @@ def due(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
     return out
 
 
+@ai_view.only
 def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, client=None):
     """One keep-warm call: the family's prefix, ``max_tokens`` 0. Skipped when the prefix
     changed since (nothing warm to keep) or the runner is off or over its limit."""

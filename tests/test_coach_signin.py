@@ -26,6 +26,7 @@ from coach_signin_fake import (
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import runner, signin
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
@@ -457,9 +458,9 @@ def test_unlink_revokes_and_switches_off_without_another_way(rt, portal, fake) -
 
 def test_a_linked_account_wins_over_the_key(rt, portal, fake) -> None:
     runner_settings.set_api_key(rt, "sk-made-up-openai-key", provider="openai")
-    assert isinstance(runner._client(rt, None, "openai"), OpenAICompatClient)
+    assert isinstance(runner._client(ai_view.runtime(rt), None, "openai"), OpenAICompatClient)
     _link(portal, fake)
-    client = runner._client(rt, None, "openai")
+    client = runner._client(ai_view.runtime(rt), None, "openai")
     assert isinstance(client, ResponsesClient) and client.billing == PLAN
     counts = {"input": 1_000_000, "output": 1_000_000}
     assert runner.run_cost("openai", client, counts, "model-made-up-1") == 0.0
@@ -468,7 +469,7 @@ def test_a_linked_account_wins_over_the_key(rt, portal, fake) -> None:
 
 def test_the_signed_in_client_sends_the_backends_headers_and_plain_tools(rt, portal, fake) -> None:
     _link(portal, fake)
-    client = runner._client(rt, None, "openai")
+    client = runner._client(ai_view.runtime(rt), None, "openai")
     client._http = RequestsAdapter(fake)
     client.create(REQUEST)
     sent = fake.requests[-1]
@@ -690,7 +691,7 @@ def test_anthropic_with_a_registration_uses_the_portal_callback_and_a_bearer_tok
         import anthropic
 
         monkeypatch.setattr(anthropic, "Anthropic", FakeSdk)
-        client = runner._client(rt, None, "anthropic")
+        client = runner._client(ai_view.runtime(rt), None, "anthropic")
         assert isinstance(client, AnthropicClient) and client.billing == PLAN
         assert made["auth_token"] in fake.access_tokens and made["api_key"] is None
     finally:

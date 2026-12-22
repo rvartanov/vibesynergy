@@ -62,6 +62,7 @@ from typing import Any
 
 from sqlalchemy import insert, select, update
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import (
     caching,
     catalog,
@@ -500,7 +501,8 @@ def propose_texts(
     try:
         group = views.resolve_activity(rt.engine, str(args.get("activity_id") or ""))
         clean = workout_texts.clean_texts(**given)
-        current = workout_texts.texts(rt.engine, group)
+        # The card is the athlete's: it undoes to what is there, Strava's text too.
+        current = workout_texts.texts(ai_view.full_engine(rt.engine), group)
         before = {k: current[k]["text"] for k in clean}
         held = text_sync.goes_out(rt, group)
         if not held:
@@ -910,6 +912,7 @@ def session_for(engine, session_id: Any = None) -> dict[str, Any]:
     return found
 
 
+@ai_view.only
 def send(
     rt,
     text: Any,
@@ -1238,6 +1241,7 @@ def _save_run(rt, run_id: int, **values: Any) -> None:
         conn.execute(update(coach_run).where(coach_run.c.id == run_id).values(**values))
 
 
+@ai_view.only
 def turn(
     rt,
     session: dict[str, Any],
@@ -1983,6 +1987,7 @@ def summary_prompt(rt) -> str | None:
     return prompts.clean(found["body_md"]) or None
 
 
+@ai_view.only
 def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bool:
     """Fold the messages older than the newest ``chat_history`` into the session's rolling
     summary, once more than ``SUMMARY_SLACK`` lie beyond that window. One call without tools,

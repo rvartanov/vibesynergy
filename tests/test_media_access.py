@@ -50,7 +50,7 @@ def web(rt):
 
 
 def _item(rt, seed=1, located=True):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     data = with_location(picture(seed)) if located else picture(seed)
     added = workout_media.add(rt.engine, rt.raw.blobs, run, data, author="portal")
     return run, added["media"], data
@@ -116,7 +116,7 @@ def test_a_new_token_has_it_only_when_asked(runtime):
 def test_the_tools_need_the_scope(rt):
     _, media_id, _ = _item(rt)
     for name, args in (
-        ("vibesynergy_media_list", {"activity_id": "strava:1"}),
+        ("vibesynergy_media_list", {"activity_id": "garmin:1"}),
         ("vibesynergy_media_show", {"media_id": media_id}),
         ("vibesynergy_media_download_link", {"media_id": media_id}),
     ):

@@ -172,7 +172,7 @@ favicon of the connector's site instead, is up to the app.
   hours; `next_since` continues). `activity.ready` names new merged activities with
   `public_insight_missing`; `activity.published` names activities the athlete just made
   public on Strava (title, description and gear final): the moment to write the public
-  insight. `coach.due` is the trigger inbox (`{task, reason, due_at, deadline,
+  insight. An activity that is only on Strava is never named. `coach.due` is the trigger inbox (`{task, reason, due_at, deadline,
   idempotency_key, run_key, for_date, context}`): every task the built-in coach would start
   (scheduled reports, new data for the advice, a reply, a done test, an insight, an
   unanswered chat message, a chat summary to write, a replan of the plan), once per idempotency key, whether or
@@ -2340,9 +2340,9 @@ Open-Meteo at its start and hour).
 
 #### `vibesynergy_gear`
 - Params: none.
-- Returns: bikes and shoes (from Strava) with Strava's total distance, how often they were
-  used and when last, and a warning for running shoes past 600 km.
-  Each item has a source-namespaced `ref` (e.g. `strava:g1`); `other_sources` reports Garmin's
+- Returns: the athlete's gear, how often it was used and when last. Bikes and shoes that
+  only Strava's API lists are not here ([SOURCES.md](SOURCES.md), What an AI gets from Strava).
+  Each item has a source-namespaced `ref` (e.g. `vs:1`); `other_sources` reports Garmin's
   own gear collection freshness only; it is not merged in. `references` cites the raw snapshots
   (`raw_item_id`, `sha256`). `activity_gear` lists Garmin gear ids used on activities, with
   no distance or model. Gear the athlete added in VibeSynergy (#114; swim gear such as a pull
@@ -2456,6 +2456,8 @@ questions the other tools do not cover.
   not reachable from here (use `vibesynergy_activity_streams`).
 - Returns: `columns`, `rows`, `truncated`; when truncated, `meta.warnings` says to narrow
   the query or raise `limit`.
+- Rows from Strava's API are not in any table here, and a schema name (`main.`) is refused
+  ([SOURCES.md](SOURCES.md), What an AI gets from Strava).
 
 ### 3.10 Data management
 
@@ -2510,7 +2512,8 @@ that is already in Garmin's calendar sends nothing.
 
 #### `vibesynergy_data_quality`
 - Params: `limit` (default 200).
-- Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
+- Returns: a read-only audit of how the copies of an activity are linked (Strava's API copies
+  are left out): near-duplicates
   that are not linked, and groups with two activities from the same source.
 
 ### 3.11 Bug reports and feature requests *(scope `issues`)*
@@ -2666,7 +2669,9 @@ preview is blocked. Private coach, diary, recovery, calendar and goal text is ex
 Quote and weather are off in this preview.
 
 `vibesynergy_activity_publication_preview(id, destination, language="en")` reads the selected
-provider description and returns the exact composed text with `preview_version`. The
+provider description and returns the exact composed text with `preview_version`. For `strava`
+the text already there, and a block with figures that come from Strava, are not in the answer;
+`not_shown` says so. The
 section has a fixed frame: it opens with `<*VibeSynergy*>` and ends with an empty line and the
 closing line `<* https://vibesynergy.nl - Your data, your health, your potential. *>`; the frame is
 not a setting and the preview shows it. A section published with the previous frame (`[/*]` ...

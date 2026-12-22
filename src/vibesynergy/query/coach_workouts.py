@@ -12,6 +12,7 @@ from typing import Any, Literal
 from sqlalchemy import Engine, and_, desc, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.mcp.identity import read_author
 from vibesynergy.query import athlete_threshold
@@ -119,7 +120,7 @@ def write_meta(
     if context := documents.get("context"):
         out["context_version"] = context["fingerprint"]
     if for_date and entry_type in ("morning", "evening"):
-        cap = daily_coach.capture(rt, for_date, entry_type)
+        cap = daily_coach.capture(ai_view.runtime(rt), for_date, entry_type)
         out["evidence_version"] = cap["input_version"]
     return out
 
@@ -179,7 +180,9 @@ def coach_entry_freshness(
         if captures is not None and key in captures:
             current = captures[key]
         else:
-            current = daily_coach.capture(rt, when, kind)["input_version"]
+            # What the AI coach saw when it wrote the advice (``write_meta``), not the portal.
+            seen = ai_view.runtime(rt)
+            current = daily_coach.capture(seen, when, kind)["input_version"]
             if captures is not None:
                 captures[key] = current
         if stored_evidence != current:

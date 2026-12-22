@@ -94,6 +94,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.errors import RateLimited
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.store.schema import (
@@ -266,6 +267,7 @@ def goes_out(rt, activity_id: str) -> bool:
     """Whether saving the name or public text of this workout in VibeSynergy sends it to
     Strava or Garmin: the sync is on and it is published (for a multisport activity: it, a
     part of it, or the holder of a part)."""
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     from vibesynergy.query import multisport
 
     if not enabled(rt):
@@ -334,6 +336,7 @@ def touch(engine: Engine, group: str, fields: list[str], now: datetime | None = 
     (each later change moves it on, so a run of edits is one push). A published workout that
     is not followed yet is added. A multisport holder's name or text is on its parts too, so
     they are checked as well. Never fails the save."""
+    engine = ai_view.full_engine(engine)
     if not fields:
         return
     if any(f in FIELDS for f in fields):

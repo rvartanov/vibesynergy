@@ -45,6 +45,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import batching, caching, handler, insight_rewrite, runner, triggers
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
@@ -372,8 +373,9 @@ def insight_item(
     replaces: int | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """The queue item of an insight run for one workout; None for an unknown workout."""
-    with rt.engine.connect() as conn:
+    """The queue item of an insight run for one workout; None for an unknown workout, or one
+    of which an AI may read nothing (only on Strava)."""
+    with ai_view.engine(rt.engine).connect() as conn:
         day = conn.scalar(
             select(activity_unified.c.local_date).where(activity_unified.c.group_id == group)
         )
@@ -439,7 +441,9 @@ def enqueue_insight_redo(rt, activity_id: str, now: datetime | None = None) -> d
         replaces=current["entry_id"] if current else None,
     )
     if payload is None:
-        raise TestRunError("Unknown activity.")
+        raise TestRunError(
+            "This workout is only on Strava, and Strava does not allow its data in an AI."
+        )
     job_id = enqueue_item(rt, payload)
     if not job_id:
         raise TestRunError("A redo of this insight is already queued.")
@@ -503,6 +507,7 @@ def _syncs_busy(rt, ids: list[int]) -> bool:
     return found is not None
 
 
+@ai_view.only
 def handle(rt, job, *, client=None) -> runner.RunResult:
     """The ``coach_run`` job. A retryable failure raises, so the queue tries once more.
     A run that waits for syncs (the manual refresh) is deferred while they still run."""

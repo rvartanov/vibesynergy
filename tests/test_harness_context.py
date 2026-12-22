@@ -161,7 +161,7 @@ def _brick_with_long_garmin_extra(rt):
         activity(), source_id="2", name="Eigen titel", fit_id=None,
         extra={"description": f"{OWN}\n\n{BLOCK}", "private": False},
     )  # fmt: skip
-    put(rt, "strava", strava)
+    put(rt, "strava_export", strava)
     journal.add_note(rt.engine, text="Linkerkuit iets stijf na afloop.", start=START.date(),
                      activity_id="garmin:1")  # fmt: skip
     return "garmin:1"

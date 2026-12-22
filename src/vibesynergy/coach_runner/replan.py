@@ -85,6 +85,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import batching
 from vibesynergy.core.timeutil import utc_now
 
@@ -300,6 +301,7 @@ def _signals(rt, today: date, previous: Any, now: datetime | None) -> dict[str, 
         return before or {"on": {}, "off": []}
 
 
+@ai_view.only
 def fingerprint(
     rt, today: date, *, previous: dict[str, Any] | None = None, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -1125,6 +1127,7 @@ def clear_pending(rt, payload: dict[str, Any]) -> None:
         store.set(STATE_DOC, doc)
 
 
+@ai_view.only
 def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date) -> dict[str, Any]:
     """Before the model's first turn: the cause, the first affected week, and the builder's
     revision from that week (once: a retry finds it in the run's harness)."""

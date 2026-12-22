@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import one_call, report
 from vibesynergy.coach_runner.model import ModelClient
 from vibesynergy.query import chat as chat_q
@@ -22,6 +23,7 @@ MAX_TOKENS = 600
 MAX_TEXT = 1000
 
 
+@ai_view.only
 def propose(rt, text: Any, client: ModelClient | None = None) -> dict[str, Any]:
     """``{"state": ok|off|budget|failed, "changes": [...], "cost_change_usd", "cost_known"}``."""
     empty: dict[str, Any] = {"changes": [], "cost_change_usd": 0.0, "cost_known": True}

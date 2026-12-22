@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import one_call
 from vibesynergy.coach_runner.model import ModelClient
 from vibesynergy.query import chat as chat_q
@@ -26,6 +27,7 @@ BUDGET = one_call.BUDGET
 FAILED = one_call.FAILED
 
 
+@ai_view.only
 def draft(
     rt,
     text: Any,

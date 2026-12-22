@@ -142,7 +142,9 @@ Details: [SOURCES.md](SOURCES.md).
   activity on intervals.icu again (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
-  workouts' photos and videos.
+  workouts' photos and videos. What comes from Strava's API shows in the portal and is not
+  read by the AI coach or an AI app, because Strava's API policy does not allow it; the account
+  archive and the copy from your watch are.
 - **intervals.icu**: where VibeSynergy puts a copy of the active plan, so its workouts reach
   Zwift and the other services connected there. A one-way mirror: its events are never read
   as the plan, the week notes, the targets or the races, and a change made there changes

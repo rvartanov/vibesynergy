@@ -36,6 +36,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 
 log = logging.getLogger(__name__)
@@ -114,6 +115,7 @@ def rewrites_today(rt, group: str, now: datetime | None = None) -> int:
         )
 
 
+@ai_view.only
 def _changes(rt, now: datetime, groups: set[str] | None = None) -> dict[str, list[Any]]:
     """Per workout (its group now), the text versions of the last ``LOOKBACK`` that are a
     change by the athlete or an outside platform, oldest first."""
