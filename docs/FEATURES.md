@@ -88,6 +88,9 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   only complete copies count and only older complete ones are rotated out.
   `vibesynergy db restore-drill` restores the newest one into scratch space and prints the
   restore time and the copy's age, no content.
+- **Support bundle**: `vibesynergy support bundle` writes one zip for a bug report (version,
+  setting names, database, sync and job state, earlier updates, recent warnings and errors). No
+  secrets, personal data or message text go in, and nothing is sent anywhere.
 - **Reaching it from other devices**: behind HTTPS (a reverse proxy or Tailscale), with the
   name in `[portal] hosts`. The portal itself only listens on the computer it runs on.
 - **One own address** (#117): the canonical address (`[server] canonical_url`, else the first

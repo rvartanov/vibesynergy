@@ -67,6 +67,8 @@ jobs_app = typer.Typer(
 app.add_typer(jobs_app, name="jobs")
 secrets_app = typer.Typer(help="The credential store.", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
+support_app = typer.Typer(help="Help with a problem in this install.", no_args_is_help=True)
+app.add_typer(support_app, name="support")
 console = Console()
 
 ConfigOpt = Annotated[

@@ -3,6 +3,7 @@ Registered when cli/main.py imports it."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
@@ -15,10 +16,12 @@ from vibesynergy.cli.main import (
     check_app,
     console,
     secrets_app,
+    support_app,
     tiles_app,
 )
 from vibesynergy.core.config import (
     ConfigError,
+    default_config_path,
     load_settings,
 )
 from vibesynergy.core.timeutil import today_in
@@ -218,3 +221,31 @@ def secrets_key_source(
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
     typer.echo(source)
+
+
+@support_app.command("bundle")
+def support_bundle(
+    output: Annotated[
+        Path | None, typer.Option(help="The zip to write (default: in this folder).")
+    ] = None,
+    log: Annotated[
+        Path | None, typer.Option(help="A saved service log to use instead of the journal.")
+    ] = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Collect version, settings, health and recent errors in one zip for a bug report.
+
+    No secrets, personal data or free text go in, and nothing is sent anywhere."""
+    from vibesynergy import support
+
+    if log is not None and not log.is_file():
+        raise typer.BadParameter(f"{log} is not a file")
+    target = output or Path(support.default_name())
+    try:
+        support.write(target, support.build(config or default_config_path(), log))
+    except FileExistsError:
+        _fail(f"{escape(str(target))} exists already; give another --output.")
+    except OSError as exc:
+        _fail(f"Could not write the bundle: {escape(exc.strerror or type(exc).__name__)}")
+    console.print(f"Support bundle written to {escape(str(target))}", soft_wrap=True)
+    console.print("Look through it before you share it.")
