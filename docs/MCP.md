@@ -73,8 +73,12 @@ provider or model, and the server enforces them for every write tool
   has it changes sessions and weeks inside the plan horizon at once, as far as the athlete's
   chosen level and the checks go ([COACH_RUNNER.md](COACH_RUNNER.md#full-ai-mode-844)):
   `status` `applied` with `change_id`, else a proposal with `held_because`. For that AI coach
-  `request_ref` and `confirmation` must name a message the athlete wrote in VibeSynergy
-  (`chat:<id>`, `reply:<id>` or `comment:<id>`); his words alone are refused.
+  `requested_by_athlete` still gives a proposal and `approval_id` is refused. His yes in the
+  chat carries a proposal out: the same call with `athlete_confirmed` and `confirmation`
+  `chat:<id>`, a short yes that answers the question about its only open proposal. At the
+  level of the whole plan it also applies its own concept for the weeks beyond the horizon
+  (`vibesynergy_plan_concept_submit`); one that may not apply stays a concept, with
+  `held_because`.
 - **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A

@@ -66,12 +66,34 @@ def link(message_id: int) -> str:
     return f"/#/coach/chats/main?message={int(message_id)}"
 
 
-def change_items(engine, author: str, changes: list[int] | None) -> list[dict[str, Any]]:
+def change_items(
+    engine, author: str, changes: list[int] | None, revision: int | None = None
+) -> list[dict[str, Any]]:
     """The AI coach's own changes a message tells about, as the chat keeps a tool call."""
-    from vibesynergy.query import chat_approval, chat_changes, full_ai_changes
+    from vibesynergy.query import chat_approval, chat_changes, full_ai_changes, plan_revision
 
     told = chat.told_changes(engine)
-    out = []
+    out: list[dict[str, Any]] = []
+    if revision is not None:
+        found = plan_revision.get(engine, int(revision))
+        if (
+            found is None
+            or not (found["cause"] or {}).get(full_ai_changes.KIND)
+            or found["author"] != author
+        ):
+            raise chat.ChatError(f"{revision} is not a revision you made by yourself.", "changes")
+        link = plan_revision.revision_link(int(revision))
+        if link in chat.told_links(engine):
+            raise chat.ChatError(f"You told about revision {revision} already.", "changes")
+        out.append(
+            {
+                "tool": "vibesynergy_plan_concept_submit",
+                "ok": True,
+                "write": True,
+                "undo": {"link": link},
+                "link": link,
+            }
+        )
     for ident in dict.fromkeys(changes or []):
         row = chat_approval.get(engine, int(ident))
         if row is None or row["kind"] != full_ai_changes.KIND or row["author"] != author:
@@ -104,6 +126,7 @@ def start(
     key: str,
     urgent: bool = False,
     changes: list[int] | None = None,
+    revision: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Store the message and ring the doorbell. Raises ``chat.ChatError`` when it may not."""
@@ -119,7 +142,11 @@ def start(
         if problem := refused(rt, client):
             raise chat.ChatError(problem, "full_ai")
         day = now.astimezone(contact.zone(rt)).date()
-        told = [] if chat.started(rt.engine, key) else change_items(rt.engine, author, changes)
+        told = (
+            []
+            if chat.started(rt.engine, key)
+            else change_items(rt.engine, author, changes, revision)
+        )
         found = chat.coach_started(
             rt.engine,
             text,

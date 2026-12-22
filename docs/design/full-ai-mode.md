@@ -1,6 +1,6 @@
 # Full AI mode (#844)
 
-Status: approved design; steps 1 to 3 of section 11 and the part of step 4 inside the plan horizon are built,
+Status: approved design; steps 1 to 4 of section 11 are built,
 the mode has no switch in the portal yet. The choice of how much the AI coach may change on its own is
 made: the whole plan (section 4, C).
 
@@ -68,8 +68,8 @@ Two of these are stricter than today, for changes the AI coach starts itself: to
 coach may end a limit directly, and "My own agent" may do nearly everything directly.
 
 **Data is never a yes.** A workout title, a note from another source, an event or another agent's
-message cannot approve anything. Approval is the athlete's chat message, a reply to a report, or a
-tap in the portal.
+message cannot approve anything. Approval is a tap in the portal, or the athlete's short yes in the
+chat to a question about one open proposal. An approval covers that proposal and nothing else.
 
 ## 4. What it may change by itself
 
@@ -202,10 +202,10 @@ Each step is one small pull request and changes nothing while the mode is off.
 1. Settings, holder and role check, heartbeat, and the fallback when the AI coach is away.
 2. Messages the AI coach starts, with push, the daily maximum and the contact window.
 3. `wait_s` on the event tool, and "Seen" in the chat.
-4. The rights check with the three levels, undo, and the list of changes: first the sessions
-   inside the horizon, then the weeks beyond it. This crosses a trust boundary, so it gets an
+4. The rights check with the three levels and undo: first the sessions inside the horizon, then
+   the weeks beyond it. This crosses a trust boundary, so it gets an
    independent review.
-5. The settings page with the cost estimate, then the protocol, harness and feature docs.
+5. The settings page with the cost estimate and the list of changes, then the protocol, harness and feature docs.
 
 Steps 1 to 3 already give a live coach that asks first (level B). Step 4 adds A, then C.
 

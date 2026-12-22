@@ -10,9 +10,10 @@ Two sides, both decided here by code and never by what the AI coach says about t
   at once when it fits the level (``days`` or ``plan``) and none of the ``HELD`` reasons
   applies. It is stored like a change agreed in a chat (``chat_approval.apply``, ``kind``
   ``full_ai``), so it has the same log, notice and Undo. Anything else stays a proposal.
-- **Less room** (``refusal``, ``request``, ``agreement``): an AI coach that wakes up by itself
-  has no athlete in the session, so what always stays with the athlete needs a message he
-  really wrote in VibeSynergy, or his tap. The words an app passes along are not enough.
+- **Less room** (``refusal``, ``request``, ``chat_yes``): an AI coach that wakes up by itself
+  has no athlete in the session, so what always stays with the athlete is a proposal. He
+  approves it with a tap, or with a short yes in the chat that the server can tie to exactly
+  that proposal. What the AI coach says about his wishes counts for nothing.
 
 **What counts as the athlete's own**: a session or week he set, edited or approved by itself.
 A whole season or revision he applied in one go is the starting point the AI coach works
@@ -31,8 +32,11 @@ from sqlalchemy import select
 from vibesynergy.mcp import identity, roles
 from vibesynergy.query import chat_approval, plan_changes, plan_proposals
 from vibesynergy.store.schema import (
+    audit_log,
+    chat_message,
     plan_chat_change,
     plan_proposal,
+    plan_revision,
     plan_session,
     plan_target,
     plan_version,
@@ -51,6 +55,16 @@ WEEK_TOOLS = (WEEK, TARGET)
 # The holder may add a limit by itself (the careful side); loosening or ending one is the
 # athlete's.
 LIMITS_OF_ATHLETE = ("vibesynergy_limit_change", "vibesynergy_limit_end")
+YES_WORDS = 4  # "Ja, doe maar" is a yes; a sentence with "ok" in it may be about anything
+# What the safety floor is read from and an AI coach can write.
+FLOOR_INPUTS = (
+    "vibesynergy_checkin",
+    "vibesynergy_edit_note",
+    "vibesynergy_log_injury",
+    "vibesynergy_sleep_check_set",
+)
+LIGHT = ("core", "mobility")
+LIGHT_FILL_S = 3600  # a core or mobility session that fits a free slot without a week target
 SLACK_S = 300  # a week's sessions are rounded to 5 minutes, so its target is met within that
 
 # Why a change waits for the athlete: written for the model.
@@ -64,6 +78,7 @@ HELD = {
     "limit": "a limit of the athlete pauses this sport on that day",
     "over_target": "it would take the week above its target for this sport",
     "no_target": "the week has no target for this sport to stay within",
+    "diary": "you wrote in his diary yourself today, so only an easier session applies at once",
     "hours": "it would take the week above the hours the athlete has",
     "hours_unknown": "it cannot be checked against the hours the athlete has",
 }
@@ -72,6 +87,18 @@ REFUSED = {
     "vibesynergy_activity_publish": "publishing is the athlete's own choice",
     "vibesynergy_activity_unpublish": "taking something offline is the athlete's own choice",
     "vibesynergy_media_delete": "deleting is the athlete's own choice",
+    "vibesynergy_media_restore": "showing a hidden photo again is the athlete's own choice",
+    "vibesynergy_kb_upsert": "suggest it with vibesynergy_kb_propose_change instead",
+    **dict.fromkeys(
+        (
+            "vibesynergy_icu_create_event",
+            "vibesynergy_icu_update_event",
+            "vibesynergy_icu_move_event",
+            "vibesynergy_icu_delete_event",
+            "vibesynergy_icu_revert",
+        ),
+        "make the change in VibeSynergy's plan instead, it reaches intervals.icu by itself",
+    ),
     "vibesynergy_harness_run": "a paid run is started by the athlete or the schedule",
 }
 # His own words in the chat are enough here, so these open while his newest message there
@@ -79,6 +106,10 @@ REFUSED = {
 WHILE_ASKED = {
     "vibesynergy_activity_set_texts": "his public texts are his own",
     "vibesynergy_activity_restore_text": "his public texts are his own",
+    "vibesynergy_edit_note": "his notes are his own",
+    "vibesynergy_checkin": "the check-in holds his own answers",
+    "vibesynergy_sleep_check_set": "he decides whether a night counts",
+    "vibesynergy_strength_baseline_set": "the weights he lifts are his own numbers",
 }
 
 
@@ -106,19 +137,27 @@ def refusal(rt: Any, tool: str, arguments: dict[str, Any]) -> str | None:
     why, asked = REFUSED.get(tool), WHILE_ASKED.get(tool)
     if tool == "vibesynergy_log_injury" and _text(arguments.get("status")) == "resolved":
         asked = "only the athlete says that a complaint is over"
+    if tool == "vibesynergy_edit_note" and arguments.get("delete"):
+        why = "deleting a note is the athlete's own choice"
     if tool == "vibesynergy_media_update" and _text(arguments.get("visibility")) not in (
         "",
         "private",
     ):
         why = "showing a photo or video to others is the athlete's own choice"
+    if _text(arguments.get("approval_id")):
+        # A reference is not tied to one change, and here nobody sits next to the AI coach.
+        why = (
+            "leave approval_id out; the change is then stored as a proposal, and it is carried "
+            "out when the athlete approves it"
+        )
     if (why is None and asked is None) or holds(rt) is None:
         return None
     if why is None and _asking(rt):
         return None
     why = why or f"{asked}, and no message of his in the chat waits for an answer"
     return (
-        f"Refused in full AI mode: {why}. Nothing was changed. Tell him in the chat where he "
-        "can do it in VibeSynergy."
+        f"Refused in full AI mode: {why}. Nothing was changed. What only the athlete does, he "
+        "does in VibeSynergy: tell him where."
     )
 
 
@@ -136,46 +175,58 @@ def _text(value: Any) -> str:
     return str(value or "").strip().lower()
 
 
-def _message(rt: Any, ref: Any) -> dict[str, Any]:
-    """The athlete's own recent message behind ``ref`` (comment, reply or chat), not used
-    for another change yet; else a ``ValueError`` for the model."""
-    from vibesynergy.query import plan_concepts
-
-    text = "".join(str(ref or "").split())
-    problem = plan_concepts.request_usable(rt.engine, text)
-    found = None if problem else plan_concepts.request_message(rt.engine, text)
-    if found is None:
-        raise plan_changes.ChangeError(
-            "Refused in full AI mode: the athlete's own message must be named, as chat:<id>, "
-            "reply:<id> or comment:<id>, at most 48 hours old and not used for another change "
-            f"({problem}). Nothing was changed. Without it the change is stored as a proposal."
-        )
-    return found
-
-
 def request(rt: Any, requested_by_athlete: bool, request_ref: str | None) -> str | None:
-    """``plan_changes.request_text``; for the holder the request must be a message the
-    athlete wrote in VibeSynergy, and one message carries one change."""
-    if not requested_by_athlete or holds(rt) is None:
-        return plan_changes.request_text(rt.engine, requested_by_athlete, request_ref)
-    from vibesynergy.query import plan_concepts
+    """``plan_changes.request_text``. The holder's own word that the athlete asked for a race,
+    a setting or a released replan is no approval, so for it there is no request: the change
+    is stored as a proposal he approves."""
+    found = plan_changes.request_text(rt.engine, requested_by_athlete, request_ref)
+    return None if holds(rt) is not None else found
 
-    found = _message(rt, request_ref)
+
+def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -> int | None:
+    """The open proposal the athlete said yes to in the main chat, or None. The holder names
+    his message (``chat:<id>``); the server checks that it is a short yes, recent and not used
+    before, that it directly answers a message the AI coach wrote after making the proposal,
+    and that exactly this change was the only one of this AI coach waiting."""
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.query import chat, plan_concepts
+
+    ref = "".join(str(confirmation or "").split())
+    if not ref.startswith("chat:") or plan_concepts.request_usable(rt.engine, ref):
+        return None
+    main = chat.main_session(rt.engine)
+    with rt.engine.connect() as conn:
+        said = conn.execute(
+            select(chat_message).where(chat_message.c.id == int(ref.partition(":")[2]))
+        ).first()
+        if said is None or main is None or said.session_id != main["id"]:
+            return None
+        asked = conn.execute(
+            select(chat_message)
+            .where(chat_message.c.session_id == said.session_id, chat_message.c.seq < said.seq)
+            .order_by(chat_message.c.seq.desc())
+            .limit(1)
+        ).first()
+        waiting = conn.execute(
+            select(plan_proposal).where(
+                plan_proposal.c.status == plan_proposals.OPEN,
+                plan_proposal.c.author == identity.current_connection().author,
+            )
+        ).all()
+    if len(str(said.text).split()) > YES_WORDS or not plan_proposals.is_yes(said.text):
+        return None
+    if asked is None or asked.role != chat.ASSISTANT or len(waiting) != 1:
+        return None
+    [only] = waiting
+    given = {k: v for k, v in arguments.items() if v is not None}
+    if only.tool != tool or only.arguments != given:
+        return None
+    oldest = utc_now() - timedelta(hours=plan_proposals.APPROVAL_HOURS)
+    if not oldest <= only.created_at <= asked.created_at:
+        return None
     author = identity.current_connection().author
-    if not plan_concepts.use_request(rt.engine, found["ref"], author=author, concept_id=0):
-        raise plan_changes.ChangeError(f"{found['ref']} was just used for another change.")
-    return found["text"][: plan_changes.REQUEST_LIMIT]
-
-
-def agreement(rt: Any, confirmation: Any) -> tuple[str, str]:
-    """``(his words, reference)`` of the athlete's yes behind the holder's
-    ``athlete_confirmed``: ``confirmation`` names the message itself."""
-    found = _message(rt, confirmation)
-    if not plan_proposals.is_yes(found["text"]):
-        raise plan_changes.ChangeError(
-            f"Refused: {found['ref']} does not read as an explicit yes. Nothing was changed."
-        )
-    return found["text"][: chat_approval.CONFIRMATION_LIMIT], found["ref"]
+    used = plan_concepts.use_request(rt.engine, ref, author=author, concept_id=0)
+    return only.id if used else None
 
 
 # --- more room: what applies at once -----------------------------------------------------------
@@ -216,13 +267,13 @@ def _new_row(rt: Any, plan_id: str, a: dict[str, Any]) -> tuple[str, dict[str, A
     )
 
 
-def _family(row: dict[str, Any]) -> str:
+def family_of(row: dict[str, Any]) -> str:
     from vibesynergy.query import plan
 
     return plan.item_family(row) or _text(row.get("sport")) or "other"
 
 
-def _monday(day: date) -> date:
+def monday_of(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
@@ -233,7 +284,14 @@ def _own_changes(conn: Any, plan_id: str) -> set[int]:
             plan_chat_change.c.kind == KIND, plan_chat_change.c.version.is_not(None)
         )
     ).all()
-    return {r.version for r in rows if (r.undo or {}).get("plan_id") == plan_id}
+    whole = conn.execute(
+        select(plan_revision.c.version, plan_revision.c.cause).where(
+            plan_revision.c.plan_id == plan_id
+        )
+    ).all()
+    return {r.version for r in rows if (r.undo or {}).get("plan_id") == plan_id} | {
+        r.version for r in whole if (r.cause or {}).get(KIND)
+    }
 
 
 def athletes_versions(engine: Any, plan_id: str) -> tuple[set[int], set[int]]:
@@ -259,7 +317,7 @@ def athletes_versions(engine: Any, plan_id: str) -> tuple[set[int], set[int]]:
     return out - mine, mine
 
 
-def _athletes_session(rt: Any, row: dict[str, Any], own: set[int], mine: set[int]) -> bool:
+def athletes_session(rt: Any, row: dict[str, Any], own: set[int], mine: set[int]) -> bool:
     """He set, edited or approved it, or it was written by hand."""
     from vibesynergy.query import plan_builder, workout_method
 
@@ -278,19 +336,38 @@ def _subjects(
         return [f"week:{int(a.get('week') or 0)}"]
     out = [f"session:{a['session_id']}"] if a.get("session_id") else []
     if after is not None:
-        out.append(f"day:{after['date'].isoformat()}:{_family(after)}")
+        out.append(f"day:{after['date'].isoformat()}:{family_of(after)}")
     elif before is not None:
-        out.append(f"day:{before['date'].isoformat()}:{_family(before)}")
+        out.append(f"day:{before['date'].isoformat()}:{family_of(before)}")
     return out
 
 
-def _undone(conn: Any, plan_id: str, subjects: list[str]) -> bool:
+def revision_subjects(changes: dict[str, list]) -> list[str]:
+    """The same for a whole revision: its weeks, its sessions and their days and sports."""
+    out = {f"week:{i['week']}" for kind in ("weeks", "targets") for i in changes[kind]}
+    for item in changes["sessions"]:
+        out.add(f"session:{item['id']}")
+        for state in (item["before"], item["after"]):
+            if state is not None:
+                out.add(f"day:{state['date']}:{family_of(state)}")
+    return sorted(out)
+
+
+def undone(conn: Any, plan_id: str, subjects: list[str]) -> bool:
     rows = conn.execute(
         select(plan_chat_change.c.summary, plan_chat_change.c.undo).where(
             plan_chat_change.c.kind == KIND,
             plan_chat_change.c.status.in_((chat_approval.UNDOING, chat_approval.UNDONE)),
         )
     ).all()
+    whole = conn.execute(
+        select(plan_revision.c.cause, plan_revision.c.changes).where(
+            plan_revision.c.plan_id == plan_id, plan_revision.c.status == "reverted"
+        )
+    ).all()
+    for r in whole:
+        if (r.cause or {}).get(KIND) and set(revision_subjects(r.changes)) & set(subjects):
+            return True
     return any(
         (r.undo or {}).get("plan_id") == plan_id
         and set((r.summary or {}).get("subjects") or []) & set(subjects)
@@ -298,17 +375,63 @@ def _undone(conn: Any, plan_id: str, subjects: list[str]) -> bool:
     )
 
 
-def _rejected(conn: Any, tool: str, arguments: dict[str, Any]) -> bool:
+def rejected(conn: Any, tool: str, subjects: list[str]) -> bool:
+    """He turned down a proposal about the same session, day and sport, or week. Whatever the
+    call looks like now, he said no to a change there."""
+    from vibesynergy.query import plan
+
     rows = conn.execute(
-        select(plan_proposal.c.arguments).where(
-            plan_proposal.c.tool == tool, plan_proposal.c.status == plan_proposals.REJECTED
+        select(plan_proposal.c.tool, plan_proposal.c.arguments).where(
+            plan_proposal.c.tool.in_((*SESSION_TOOLS, *WEEK_TOOLS)),
+            plan_proposal.c.status == plan_proposals.REJECTED,
         )
-    ).scalars()
-    ident = {"session_id": arguments["session_id"]} if arguments.get("session_id") else {}
-    return any({**ident, **(r or {})} == arguments for r in rows)
+    ).all()
+    for r in rows:
+        a = r.arguments or {}
+        if r.tool in WEEK_TOOLS:
+            about = {f"week:{a.get('week')}"} if tool in WEEK_TOOLS else set()
+        elif a.get("session_id"):
+            about = {f"session:{a['session_id']}"}
+        else:
+            about = {f"day:{a.get('date')}:{plan.item_family(a) or _text(a.get('sport'))}"}
+        if about & set(subjects):
+            return True
+    return False
 
 
-def _blocked_day(rt: Any, day: date) -> bool:
+def _easier(before: dict[str, Any] | None, after: dict[str, Any]) -> bool:
+    """The planned session made no longer and not hard: always the careful side."""
+    from vibesynergy.query import plan_model, safety_floor
+
+    if before is None or before["status"] != "planned" or not after.get("duration_s"):
+        return False
+    words = f"{after.get('name') or ''} {plan_model.session_text(after)}"
+    return (
+        float(after["duration_s"]) <= float(before["duration_s"] or 0)
+        and safety_floor.title_band(words) != "hard"
+    )
+
+
+def wrote_diary(conn: Any) -> bool:
+    """This AI coach wrote something in the last day that the safety floor is read from."""
+    from vibesynergy.core.timeutil import utc_now
+
+    return (
+        conn.execute(
+            select(audit_log.c.id)
+            .where(
+                audit_log.c.client_id == identity.current_connection().client,
+                audit_log.c.action.in_(FLOOR_INPUTS),
+                audit_log.c.outcome == "ok",
+                audit_log.c.at >= utc_now() - timedelta(hours=24),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def blocked_day(rt: Any, day: date) -> bool:
     """A day he does not train: a rest day of his plan settings, or an event that leaves no
     room for training."""
     from vibesynergy.query import plan_builder, races
@@ -321,13 +444,13 @@ def _blocked_day(rt: Any, day: date) -> bool:
     )
 
 
-def _race_day(rt: Any, day: date) -> bool:
+def race_day(rt: Any, day: date) -> bool:
     from vibesynergy.query import races
 
     return bool(races.rows(rt.engine, day, day, day))
 
 
-def _paused(rt: Any, day: date, family: str) -> bool:
+def paused(rt: Any, day: date, family: str) -> bool:
     from vibesynergy.query import limits
 
     return family in limits.paused_sports(limits.active_rows(rt.engine), day)
@@ -357,7 +480,7 @@ def _over_target(
     """Whether the change gives this sport more in its week than the week's target. Time and
     distance are each held to their own target; a week without either has nothing to hold it
     to, so more waits for the athlete."""
-    family, monday = _family(after), _monday(after["date"])
+    family, monday = family_of(after), monday_of(after["date"])
     rows = [
         dict(r)
         for r in conn.execute(
@@ -369,30 +492,50 @@ def _over_target(
             )
         ).mappings()
     ]
-    same = [r for r in rows if _family(r) == family]
+    same = [r for r in rows if family_of(r) == family]
     rest = [r for r in same if before is None or r["id"] != before["id"]]
     week = _week(conn, plan_id, monday)
     target = _targets(conn, plan_id, week.get("n")).get(family, {})
     hours = (week.get("hours") or {}).get(family)
-    ceiling = {
+    if (
+        not after.get("duration_s")
+        and not after.get("distance_m")
+        and (before is None or family_of(before) != family or before.get("duration_s"))
+    ):
+        return "no_target"  # nothing says how long it is, so nothing can hold it
+
+    def total(items: list[dict[str, Any]]) -> dict[str, float]:
+        return {k: sum(float(r[k] or 0) for r in items) for k in ("duration_s", "distance_m")}
+
+    return over_ceiling(total(same), total([*rest, after]), ceiling(target, hours))
+
+
+def ceiling(target: dict[str, Any], hours: Any) -> dict[str, float | None]:
+    """The most a sport may have in a week: its target, else the week's hours for it."""
+    return {
         "duration_s": target.get("time_s") or (float(hours) * 3600 if hours else None),
         "distance_m": target.get("distance_m"),
     }
+
+
+def over_ceiling(
+    now: dict[str, float], then: dict[str, float], most: dict[str, float | None]
+) -> str | None:
+    """Whether a week's total goes up past its ceiling, or up with nothing to hold it to."""
     found = None
     for key, slack in (("duration_s", SLACK_S), ("distance_m", 0)):
-        now = sum(float(r[key] or 0) for r in same)
-        then = sum(float(r[key] or 0) for r in rest) + float(after.get(key) or 0)
-        if then <= now:
+        limit = most[key]
+        if then[key] <= now[key]:
             continue
-        if ceiling[key] is None:
-            if key == "duration_s" and ceiling["distance_m"] is None:
+        if limit is None:
+            if key == "duration_s" and most["distance_m"] is None:
                 found = "no_target"
-        elif then > ceiling[key] + slack:
+        elif then[key] > limit + slack:
             return "over_target"
     return found
 
 
-def _raises(old: Any, new: Any) -> bool:
+def raises(old: Any, new: Any) -> bool:
     return new is not None and (old is None or float(new) > float(old))
 
 
@@ -420,7 +563,7 @@ def _week_blockers(rt: Any, conn: Any, plan_id: str, tool: str, a: dict[str, Any
     out: list[str] = []
     for sport, values in given.items():
         old = stored.get(sport) or {}
-        up = {k for k in chat_approval.TARGET_KEYS if _raises(old.get(k), values.get(k))}
+        up = {k for k in chat_approval.TARGET_KEYS if raises(old.get(k), values.get(k))}
         if not up:
             continue
         more.add(sport)
@@ -516,26 +659,35 @@ def blockers(
                 after = {**before, "date": date.fromisoformat(str(a.get("date")))}
             elif before is not None and a.get("put_back"):
                 after = before
-            if before is not None and _athletes_session(rt, before, own, mine):
+            if before is not None and athletes_session(rt, before, own, mine):
                 out.append("athlete")
             days = {row["date"] for row in (before, after) if row is not None}
-            if any(_race_day(rt, day) for day in days):
+            if any(race_day(rt, day) for day in days):
                 out.append("race")
             if after is not None:
-                day, family = after["date"], _family(after)
-                if _blocked_day(rt, day):
+                day, family = after["date"], family_of(after)
+                if blocked_day(rt, day):
                     out.append("rest_day")
-                if _paused(rt, day, family):
+                if paused(rt, day, family):
                     out.append("limit")
                 fill = before is None and plan_proposals.is_horizon_fill(
                     rt.engine, tool, a, horizon
                 )
                 planned = before if before and before["status"] == "planned" else None
-                if not fill and (over := _over_target(conn, plan_id, planned, after)):
+                over = _over_target(conn, plan_id, planned, after)
+                light = (
+                    fill
+                    and family in LIGHT
+                    and 0 < float(after.get("duration_s") or 0) <= LIGHT_FILL_S
+                )
+                if over and not (light and over == "no_target"):
                     out.append(over)
-        if _undone(conn, plan_id, _subjects(tool, a, before, after)):
+                if not _easier(planned, after) and wrote_diary(conn):
+                    out.append("diary")
+        subjects = _subjects(tool, a, before, after)
+        if undone(conn, plan_id, subjects):
             out.append("undone")
-        if _rejected(conn, tool, a):
+        if rejected(conn, tool, subjects):
             out.append("rejected")
     return list(dict.fromkeys(out))
 
@@ -545,11 +697,11 @@ def held_text(codes: list[str]) -> str:
     return "; ".join(known[c] for c in codes if c in known)
 
 
-def _base_version(engine: Any, plan_id: str | None, a: dict[str, Any]) -> int | None:
+def _base_version(engine: Any, plan_id: str | None, a: dict[str, Any]) -> list[Any]:
     """The version of what the call changes, so the same call is a new change only once
     something else happened to it."""
     if plan_id is None:
-        return None
+        return []
     with engine.connect() as conn:
         if a.get("session_id"):
             query = select(plan_session.c.version).where(plan_session.c.id == a["session_id"])
@@ -557,9 +709,14 @@ def _base_version(engine: Any, plan_id: str | None, a: dict[str, Any]) -> int | 
             query = select(plan_week.c.version).where(
                 plan_week.c.plan_id == plan_id, plan_week.c.n == int(a["week"])
             )
+            targets = _targets(conn, plan_id, int(a["week"]))
+            return [
+                conn.execute(query).scalar(),
+                *sorted([sport, row["version"]] for sport, row in targets.items()),
+            ]
         else:
-            return None
-        return conn.execute(query).scalar()
+            return []
+        return [conn.execute(query).scalar()]
 
 
 def _standing(engine: Any, author: str, tool: str, a: dict[str, Any]) -> dict[str, Any] | None:

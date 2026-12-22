@@ -562,8 +562,12 @@ without its own scheduler works like this:
    You may then change the coming days by yourself, as far as the athlete chose: change the
    least that solves the problem, no cause means no change, and tell him once in one message
    with `changes` (every `change_id`): what, why and what it means. A change that comes back as
-   a proposal waits for him; do not try it another way. For what he asked, name his message:
-   `request_ref` or `confirmation` `chat:<id>`.
+   a proposal waits for him; do not try it another way. For weeks beyond the plan horizon write
+   a concept plan with the fewest weeks that solve the problem, check it, fix each finding or
+   accept it with a reason, submit it, and send one message with its `revision`: the cause, the
+   weeks, what it means for his goal and any finding you accepted. Ask him about one proposal at a time;
+   after his short yes send the same call with `athlete_confirmed` and `confirmation`
+   `chat:<id>` (his message), or he taps it under Waiting for you.
 5. Task `chat_summary`: read the session with `vibesynergy_chat_history(session_id=...)`,
    then write one summary of the earlier summary and every message up to `through` with
    `vibesynergy_chat_summary_write(session_id, through, summary)`: agreements, injuries,

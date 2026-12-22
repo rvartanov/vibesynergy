@@ -1233,6 +1233,16 @@ REASON_LIMIT = 300
 READY, CHOICES, WORKING, NEEDS_LOOK = "ready", "choices", "working", "needs_look"
 
 
+def changes(
+    engine: Engine, concept_id: int, *, today: date, horizon_end: date
+) -> dict[str, list[dict[str, Any]]]:
+    """What the open concept would change in the stored plan now, each item with its state
+    ``before`` and ``after``."""
+    found = _open(engine, concept_id)
+    inputs = _inputs(engine, found, today)
+    return _diff(found, engine, inputs, today=today, horizon_end=horizon_end)["changes"]
+
+
 def finding_key(finding: dict[str, Any]) -> str:
     """A short stable key of a finding: its check and where it is."""
     import hashlib
@@ -1383,6 +1393,7 @@ def submit(
     audit: dict[str, Any] | None = None,
     request_ref: str | None = None,
     expected: str | None = None,
+    full_ai: bool = False,
     language: str = "nl",
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
@@ -1399,14 +1410,18 @@ def submit(
     is really applied. ``request_ref`` (an athlete's message that carries this submit,
     ``request_usable``) is recorded as used there as well, once. ``expected``: the
     ``version`` the caller showed; when the concept holds another one in that transaction
-    nothing changes (``ConceptChanged``)."""
+    nothing changes (``ConceptChanged``). ``full_ai``: the AI coach applies it by itself in full
+    AI mode (#844); the caller checked that it touches nothing of the athlete's
+    (``full_ai_season``), and the entry's cause says so instead of naming a request."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
     inputs = _inputs(engine, found, today)
     diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     held_keys = (
-        set() if own else {_key(e) for e in ownership(engine, found["plan_id"], diff["changes"])}
+        set()
+        if own or full_ai
+        else {_key(e) for e in ownership(engine, found["plan_id"], diff["changes"])}
     )
     held: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     for kind in ("weeks", "targets", "sessions"):
@@ -1506,7 +1521,9 @@ def submit(
         engine,
         reason=reason,
         author=author,
-        cause=_cause(engine, found),
+        cause={"kind": "build", "concept": found["id"], "full_ai": True}
+        if full_ai
+        else _cause(engine, found),
         today=today,
         horizon_end=horizon_end,
         weeks=weeks,

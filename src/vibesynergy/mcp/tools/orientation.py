@@ -364,8 +364,6 @@ def register(kit: ToolKit) -> None:
         role = roles.current(engine)
         if role == roles.OWN or (approval_id or "").strip():
             return None, []
-        if full_ai_changes.holds(rt) is not None:
-            return _full_ai_agreed(name, arguments, reason, chat)
         if role == roles.PRIMARY and name in limits.TOOLS:
             return None, []  # the primary AI coach writes a limit itself (#332)
         try:
@@ -412,49 +410,6 @@ def register(kit: ToolKit) -> None:
             found = {**found, "replay": True}
         return _applied(found, name, cleaned), []
 
-    def _full_ai_agreed(
-        name: str, arguments: dict[str, Any], reason: str, chat: dict[str, Any]
-    ) -> tuple[dict[str, Any] | None, list[str]]:
-        """The same in full AI mode (#844): nobody sits next to an AI coach that wakes up by
-        itself, so ``confirmation`` names the message the athlete wrote in VibeSynergy. It
-        carries one change, his own yes, and needs no setting per app."""
-        from vibesynergy.query import chat_approval, horizon, plan_concepts
-
-        author, day = current_author() or "mcp", today()
-        cleaned = {k: v for k, v in arguments.items() if v is not None}
-        ref = "".join(str(chat.get("confirmation") or "").split())
-        key = f"yes-{ref}"[: chat_approval.KEY_LIMIT]
-        try:
-            found = chat_approval.replay(engine, author, key, name, cleaned)
-            if found is not None:
-                return _applied({**found, "replay": True}, name, cleaned), []
-            words, ref = full_ai_changes.agreement(rt, ref)
-            why = chat_approval.blockers(
-                rt,
-                name,
-                cleaned,
-                confirmation=words,
-                today=day,
-                horizon=horizon.window(rt.settings.data_dir, day),
-                revision_running=_revision_running() is not None,
-            )
-            if why:
-                return None, why
-            found = chat_approval.apply(
-                rt,
-                tool=name,
-                arguments=cleaned,
-                reason=reason,
-                confirmation=words,
-                key=key,
-                author=author,
-                app=chat_approval.app_name(engine, _client(), current_label()),
-            )
-        except (chat_approval.ChatError, plan_changes.ChangeError) as exc:
-            raise ToolError(str(exc)) from exc
-        plan_concepts.use_request(engine, ref, author=author, concept_id=0)
-        return _applied(found, name, cleaned), []
-
     def _client() -> str:
         from vibesynergy.mcp import identity
 
@@ -465,32 +420,35 @@ def register(kit: ToolKit) -> None:
     ) -> tuple[dict[str, Any] | None, list[str]]:
         """A change the holder of full AI mode makes by itself (#844): applied when its level
         and the checks allow it, else ``(None, why)`` and it becomes a proposal."""
+        from vibesynergy.coach_runner import settings as runner_settings
         from vibesynergy.query import chat_approval, horizon
 
         day = today()
-        cleaned = full_ai_changes.prepare(rt, name, arguments)
-        why = full_ai_changes.blockers(
-            rt,
-            mode["level"],
-            name,
-            cleaned,
-            today=day,
-            horizon=horizon.window(rt.settings.data_dir, day),
-            revision_running=_revision_running() is not None,
-        )
-        if why:
-            return None, why
-        try:
-            found = full_ai_changes.apply(
+        # One at a time: two changes that each fit a week's target may not fit it together.
+        with runner_settings.store(rt).lock("full_ai_change"):
+            cleaned = full_ai_changes.prepare(rt, name, arguments)
+            why = full_ai_changes.blockers(
                 rt,
+                mode["level"],
                 name,
                 cleaned,
-                reason=reason,
-                author=current_author() or "mcp",
-                app=chat_approval.app_name(engine, _client(), current_label()),
+                today=day,
+                horizon=horizon.window(rt.settings.data_dir, day),
+                revision_running=_revision_running() is not None,
             )
-        except chat_approval.ChatError as exc:
-            raise ToolError(str(exc)) from exc
+            if why:
+                return None, why
+            try:
+                found = full_ai_changes.apply(
+                    rt,
+                    name,
+                    cleaned,
+                    reason=reason,
+                    author=current_author() or "mcp",
+                    app=chat_approval.app_name(engine, _client(), current_label()),
+                )
+            except chat_approval.ChatError as exc:
+                raise ToolError(str(exc)) from exc
         return _applied(found, name, cleaned), []
 
     def _applied(found: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -672,7 +630,13 @@ def register(kit: ToolKit) -> None:
         turn = _chat_turn()
         if turn is not None and name in CHAT_TURN_TOOLS:
             return _chat_turn_apply(name, arguments, reason, turn)
-        if chat and chat.get("confirmed"):
+        if mode is not None and chat and chat.get("confirmed"):
+            # In full AI mode (#844) his yes in the chat approves the proposal it answers.
+            agreed = full_ai_changes.chat_yes(rt, name, arguments, chat.get("confirmation"))
+            if agreed is not None:
+                done = plan_proposals.approve(rt, agreed)
+                return envelope({"status": "applied", "written": True, "proposal": done})
+        elif chat and chat.get("confirmed"):
             applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)
             if applied is not None:
                 return applied
@@ -681,7 +645,6 @@ def register(kit: ToolKit) -> None:
             and mode["level"] != full_ai_changes.ASK
             and name in (*full_ai_changes.SESSION_TOOLS, *full_ai_changes.WEEK_TOOLS)
             and not (approval_id or "").strip()
-            and not held_because
         )
         if mode is not None and by_itself and "plan.write" in current_scopes():
             applied, held_because = _full_ai_apply(mode, name, arguments, reason)

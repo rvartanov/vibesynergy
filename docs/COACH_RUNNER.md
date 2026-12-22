@@ -1034,17 +1034,30 @@ One AI coach that follows the athlete all day; the design and what is built is i
   target) and the week note; `plan` also a week's target, hours and phase, within the
   athlete's hours. Held back: what the athlete set, edited or approved by itself, what he
   undid or rejected before, race days, days he does not train, sports a limit pauses, a
-  finished or past session, the safety floor and a running revision. Each change is stored in
+  finished or past session, a session without a length, the safety floor and a running
+  revision. The floor is read from the diary, so for a day after the holder wrote there itself
+  only an easier session applies at once. Each change is stored in
   `plan_chat_change` (`kind` `full_ai`) with its Undo under Waiting for you, and in the coach
   feed (`meta.full_ai`). Everything is read again on every call, so switching the mode off
   stops the next change of a run under way.
+- **Weeks beyond the plan horizon** (`query/full_ai_season.py`, tests
+  `tests/test_full_ai_season.py`): at level `plan` the holder submits a concept plan of its own
+  (`vibesynergy_plan_concept_submit`) without asking, as one plan revision with one Undo
+  (`cause.full_ai`). All or nothing: it applies only when every change lies after the horizon,
+  no plan-check finding is open or asked, and the same limits hold for the whole result (what
+  the athlete set or edited, undone and rejected changes, race days, days off, paused sports,
+  the safety floor, each sport within its week's target, each week within the athlete's
+  hours). Otherwise it stays a concept with `held_because`, for the athlete to apply.
 - **What stays with the athlete**, at every level: races, builder settings, a released replan
-  and changing or ending a limit need his approval, or `request_ref` (for a change he agreed
-  to: `confirmation`) naming a message he wrote in VibeSynergy (`chat:<id>`, `reply:<id>` or
-  `comment:<id>`, at most 48 hours old, one change per message). Words the app passes along do
-  not count. Publishing, showing or deleting media and starting a paid run are refused. His
-  public texts and "this complaint is over" are open only while a message of his in the main
-  chat waits for its answer.
+  and changing or ending a limit become a proposal, also with `requested_by_athlete`;
+  `approval_id` is refused. He approves with a tap or in the chat: `athlete_confirmed` with
+  `confirmation` `chat:<id>` carries out the proposal when that message is a short yes that
+  directly answers the AI coach, and exactly this change was its only open proposal. Words
+  the app passes along do not count. Publishing, showing or deleting media, deleting a note,
+  writing to intervals.icu directly, replacing a knowledge-base article and starting a paid
+  run are refused. His public texts, notes, check-in, sleep mark, strength weights and "this
+  complaint is over" are open only while a message of his in the main chat waits for its
+  answer.
 - **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
   `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
   the main chat; the push (channels of "Messages from your AI coach") is a fixed line without

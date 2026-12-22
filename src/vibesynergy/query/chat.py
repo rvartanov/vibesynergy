@@ -1245,6 +1245,20 @@ def started(engine: Engine, key: str) -> bool:
         return _replayed(conn, started_key((key or "").strip())) is not None
 
 
+def told_links(engine: Engine) -> set[str]:
+    """The pages with an Undo that a message the AI coach started pointed at."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(chat_message.c.tools).where(chat_message.c.note == NOTE_STARTED)
+        ).scalars()
+        return {
+            str(item["undo"]["link"])
+            for tools in rows
+            for item in tools or []
+            if (item.get("undo") or {}).get("link")
+        }
+
+
 def told_changes(engine: Engine) -> set[int]:
     """The plan changes that a message the AI coach started told about."""
     with engine.connect() as conn:
