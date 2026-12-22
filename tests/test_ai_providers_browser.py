@@ -170,7 +170,12 @@ def test_task_rows_at_phone_width(runtime):
             # Only a provider without any list gets a text field, with why and a refresh.
             evening.locator("[data-pick=provider]").select_option("google")
             evening.locator("input[data-pick=model]").wait_for()
-            assert "Typ de naam van het model" in evening.locator("[data-pick=why]").inner_text()
+            # The page fetches a missing list in the background: first "no list yet", then
+            # why it could not be fetched.
+            page.wait_for_function(
+                """() => document.querySelector('[data-task-card=evening] [data-pick=why]')
+                  ?.textContent.includes('Typ de naam van het model')"""
+            )
             assert evening.locator("[data-pick=refresh]").is_visible()
             evening.locator("[data-pick=provider]").select_option("anthropic")
             assert evening.locator("select[data-pick=model]").count() == 1

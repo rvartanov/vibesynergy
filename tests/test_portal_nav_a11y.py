@@ -7,7 +7,14 @@ portal without data."""
 import json
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    layout_settled,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -19,8 +26,12 @@ def _open(page, base: str, route: str) -> None:
     # A hash route changes in the same document: wait for the new page's h1, not the old one.
     page.evaluate("() => document.querySelector('#view h1')?.setAttribute('data-old', '')")
     page.goto(f"{base}/{route}")
+    # The h1 can be drawn before the rest of the page: the route is published once the whole
+    # render is done.
     page.wait_for_function(
-        "() => document.querySelector('#view h1:not([data-old])')", timeout=20000
+        """() => document.querySelector('#view h1:not([data-old])')
+          && document.querySelector('#view').dataset.renderedRoute === location.hash""",
+        timeout=20000,
     )
 
 
@@ -234,6 +245,10 @@ def test_homes_tabs_and_more(runtime) -> None:
                 )
                 assert inside, "the open tab is in view and the row does not clip"
                 # The last control on the page is not hidden under the bottom bar.
+                # The footer's text is fetched apart from the page: a scroll before it is in
+                # stops short of the end once it lands.
+                page.wait_for_function("() => document.querySelector('#foot p')")
+                layout_settled(page, width)
                 page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 foot = page.evaluate(
                     "() => document.querySelector('.foot .bug-report')"
