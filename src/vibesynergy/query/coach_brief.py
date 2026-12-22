@@ -110,6 +110,8 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
         "runsynergy": _runsynergy(rt.engine, day),
         # Consistency layer 1 (#60): plan gaps in the coming two weeks, to fix or explain.
         "plan_checks": _plan_checks(rt.engine, day),
+        # What the independent plan review found and still holds (#61): to weigh, not to obey.
+        "plan_review": _plan_review(rt.engine, day),
         "checkin": checkin,
         "complaints": [
             {
@@ -473,6 +475,15 @@ def _horizon(rt: Runtime, day: date) -> dict[str, Any] | None:
     from vibesynergy.query import horizon
 
     return horizon.for_runtime(rt, day)
+
+
+def _plan_review(engine, day) -> list[dict]:
+    from vibesynergy.query import plan_review
+
+    try:
+        return plan_review.for_coach(engine, day)
+    except Exception:  # the brief must still answer
+        return []
 
 
 def _plan_checks(engine, day) -> list[dict]:

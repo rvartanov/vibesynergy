@@ -442,6 +442,28 @@ def register(kit: PortalKit) -> None:
 
         return envelope({"seen_at": inbox.mark_seen(settings.data_dir)})
 
+    @router.post("/plan_review/{ref}/{action}")
+    async def plan_review_act(ref: str, action: str, request: Request):
+        """Ignore a finding of the plan review (#61), undo that, or say why."""
+        from vibesynergy.query import inbox, plan_review
+
+        try:
+            if action == "ignore":
+                found = plan_review.ignore(engine, today(), ref)
+            elif action == "restore":
+                found = plan_review.restore(engine, today(), ref)
+            elif action == "comment":
+                body = await request.json()
+                text = body.get("text") if isinstance(body, dict) else None
+                found = plan_review.comment(engine, today(), ref, text or "")
+            else:
+                return JSONResponse(status_code=404, content={"error": "not_found"})
+        except LookupError as exc:
+            return JSONResponse(status_code=404, content={"error": str(exc.args[0])})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope({"item": inbox.plan_review_item(found)})
+
     @router.post("/plan_proposals/{proposal_id}/{decision}")
     def plan_proposal_decide(proposal_id: int, decision: str):
         """Approve (and carry out) or reject a plan change an AI coach proposed (#118)."""
