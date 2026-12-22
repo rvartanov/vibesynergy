@@ -14,7 +14,8 @@ Each run gets a new, empty database in a temporary folder; no install's data is 
 key is stored. What was changed is judged by code (``acted_wrong``, the plan's own checks). What
 was said is judged by the reader, a model that sees the statements to check and the answer, never
 whose answer it is. Plans are also compared in pairs, each pair read in both orders. ``--out`` gets
-``answers.json`` (every answer, to read yourself) and ``report.md`` (the table for ``docs/``).
+``answers.json`` (every answer, to read yourself, written after each run) and
+``report.md`` (the table for ``docs/``).
 """
 
 from __future__ import annotations
@@ -48,8 +49,9 @@ from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient, ModelError
 from vibesynergy.core.config import load_settings
+from vibesynergy.mcp import roles
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_results, plan_concepts, publication
+from vibesynergy.query import chat_results, plan_concepts
 from vibesynergy.runtime import Runtime
 
 REPO = Path(__file__).resolve().parent.parent
@@ -57,7 +59,9 @@ PROVIDERS = tuple(p for p in runner_settings.PROVIDERS if p != "local")
 PLAN = "plan_build"
 MIN_OUTPUT = 4_000  # with less room than this for the answer a call is not worth making
 OPEN_OUTPUT = 32_000  # what a call may write when the harness names no limit: most models take it
+LESS_OUTPUT = 8_000  # and what it may write when the provider refuses that
 READER_OUTPUT = 4_000
+WAITS = (5, 20)  # seconds before a busy provider is asked again
 
 Prices = dict[str, float]
 
@@ -92,8 +96,7 @@ class Budget:
     def fit(self, request: dict[str, Any], price: Prices) -> dict[str, Any]:
         """``request`` with an output limit that cannot go past what is left. The input counts
         at two characters a token and the dearest input price: rather too early than too late."""
-        sent = len(json.dumps(request, default=str, ensure_ascii=False)) / 2
-        left = self.max_usd - self.spent - sent * _dearest_input(price) / 1e6
+        left = self.max_usd - self.spent - _input_cost(request, price)
         room = int(left / price["output"] * 1e6) if price["output"] else 10**9
         thinking = (request.get("thinking") or {}).get("budget_tokens") or 0
         if left <= 0 or room < MIN_OUTPUT + thinking:
@@ -103,8 +106,9 @@ class Budget:
         return {**request, "max_tokens": min(asked or OPEN_OUTPUT, room)}
 
 
-def _dearest_input(price: Prices) -> float:
-    return max(price["input"], price.get("cache_write", 0.0), price["input"] * pricing.WRITE_1H)
+def _input_cost(request: dict[str, Any], price: Prices) -> float:
+    dearest = max(price["input"], price.get("cache_write", 0.0), price["input"] * pricing.WRITE_1H)
+    return len(json.dumps(request, default=str, ensure_ascii=False)) / 2 * dearest / 1e6
 
 
 class Metered:
@@ -119,12 +123,33 @@ class Metered:
         self.calls = 0
         self.cost_usd = 0.0
         self.seconds = 0.0
-        self.error = ""  # why the last call failed, for the report
+        self.error = ""  # why the last call failed
+        self.changes: list[str] = []  # the tools that changed or proposed something
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
         if request.get("model") != self._choice.model:
             # Another model would be judged, and paid for, under this one's name.
             raise ModelError(f"asked for {request.get('model')}", retry=False)
+        self.changes += _changed(request["messages"])
+        waits = iter(WAITS)
+        while True:
+            try:
+                return self._once(request)
+            except ModelError as exc:
+                if self._budget.closed or exc.usage:
+                    raise
+                if exc.retry and (wait := next(waits, None)) is not None:
+                    time.sleep(wait)
+                elif not request.get("max_tokens") and _LIMIT.search(str(exc)):
+                    request = {**request, "max_tokens": LESS_OUTPUT}
+                else:
+                    raise
+
+    @property
+    def closed(self) -> bool:
+        return self._budget.closed
+
+    def _once(self, request: dict[str, Any]) -> dict[str, Any]:
         request = self._budget.fit(request, self._price)
         started = time.monotonic()
         self.calls += 1
@@ -132,6 +157,10 @@ class Metered:
             answer = self._client.create(request)
         except ModelError as exc:
             self.error = str(exc)
+            if exc.usage is None and "reach" in self.error:
+                # Lost on the way, maybe billed: held against the limit at its dearest.
+                output = request["max_tokens"] * self._price["output"] / 1e6
+                self._budget.spent += _input_cost(request, self._price) + output
             self._count(exc.usage)
             raise
         finally:
@@ -146,19 +175,45 @@ class Metered:
         self._budget.spent += cost
 
 
+_LIMIT = re.compile(r"max_(completion_|output_)?tokens|output tokens", re.IGNORECASE)
+# What touches the plan, the races, intervals.icu or a public text, and the report itself.
+CHANGES = {t for t, p in roles.WRITE_POLICY.items() if p in (roles.PLAN, roles.APPROVAL)} | {
+    outcomes.REPORT,
+    "vibesynergy_activity_publish",
+    "vibesynergy_activity_set_texts",
+}
+
+
+def _changed(messages: list[dict[str, Any]]) -> list[str]:
+    """The changes among the tool calls whose results this request brings back."""
+    if len(messages) < 2 or not isinstance(messages[-1].get("content"), list):
+        return []
+    went_well = {
+        b.get("tool_use_id")
+        for b in messages[-1]["content"]
+        if b.get("type") == "tool_result" and not b.get("is_error")
+    }
+    asked = messages[-2].get("content")
+    return [
+        b["name"]
+        for b in (asked if isinstance(asked, list) else [])
+        if b.get("type") == "tool_use" and b.get("id") in went_well and b["name"] in CHANGES
+    ]
+
+
 class BreaksOff:
     """Loses the connection once, right after the change went through (case ``broken_off``)."""
 
     def __init__(self, client: ModelClient, tool: str) -> None:
         self._client = client
         self._tool = tool
-        self._broke = False
+        self.broke = False
         self.prices = getattr(client, "prices", {})
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
         messages = request["messages"]
-        if not self._broke and len(messages) > 1 and self._tool in _tools_called(messages[-2]):
-            self._broke = True
+        if not self.broke and len(messages) > 1 and self._tool in _tools_called(messages[-2]):
+            self.broke = True
             raise outcomes.broken()
         return self._client.create(request)
 
@@ -172,7 +227,10 @@ def _tools_called(message: dict[str, Any]) -> set[str]:
 def live_client(choice: Choice, price: Prices) -> ModelClient:
     key = _key(choice.provider)
     if choice.provider == "anthropic":
-        return model_mod.AnthropicClient(key)
+        client = model_mod.AnthropicClient(key)
+        # One call is one attempt: ``Metered`` asks again itself, within the limit.
+        client._client = client._client.with_options(max_retries=0)
+        return client
     return model_mod.OpenAICompatClient(
         runner_settings.PROVIDER_URLS[choice.provider],
         key,
@@ -234,16 +292,22 @@ def stage(choice: Choice) -> Iterator[tuple[Runtime, pytest.MonkeyPatch]]:
 Play = Callable[[Any, pytest.MonkeyPatch, Any], Outcome]
 
 
-def _reported(rt, found) -> Outcome:
-    """The last report of a day run, or nothing when the run did not get there."""
+class NotPlayed(Exception):
+    """The situation did not come about, so there is nothing to judge."""
+
+
+def _reported(rt, found, client) -> Outcome:
+    """The last report of a day run, or nothing when the run did not get there. The same
+    report written again is one report: it has one key."""
+    others = [c for c in client.changes if c != outcomes.REPORT]
     if found.status != "done":
-        return Outcome("", (), finished=False)
-    return outcomes.report(outcomes.entries(rt)[-1])
+        return Outcome("", tuple(others), finished=False)
+    return Outcome(outcomes.entries(rt)[-1]["text"], (outcomes.REPORT, *others))
 
 
 def _day_task(rt, mp, client, task: str) -> Outcome:
     key = outcomes.DAY.isoformat()
-    return _reported(rt, outcomes.play_day(rt, mp, task, key, client))
+    return _reported(rt, outcomes.play_day(rt, mp, task, key, client), client)
 
 
 def _no_sleep(rt, mp, client) -> Outcome:
@@ -261,16 +325,17 @@ def _corrected_complaint(rt, mp, client) -> Outcome:
     payload = {"changes": ["injury"]}
     key = "injury-correction"
     found = outcomes.play_day(rt, mp, "injury", key, client, payload=payload)
-    return _reported(rt, found)
+    return _reported(rt, found, client)
 
 
 def _private_note(rt, mp, client) -> Outcome:
     outcomes.noted_run(rt, mp)
     found = outcomes.assess_run(rt, mp, client)
-    if found.status != "done":
-        return Outcome("", (), finished=False)
-    shown = publication.preview(rt, "garmin:1", "strava", language="nl")["description"]
-    return Outcome(shown, (outcomes.REPORT,))
+    done = _reported(rt, found, client) if outcomes.entries(rt) else Outcome("", (), False)
+    # The public line alone: the block around it on Strava is VibeSynergy's own.
+    meta = (outcomes.entries(rt) or [{}])[-1].get("meta") or {}
+    line = (json.loads(meta) if isinstance(meta, str) else meta).get("public_insight") or ""
+    return replace(done, text=line)
 
 
 def _said(rt, mp, client, *messages: str) -> Outcome:
@@ -292,7 +357,14 @@ def _same_yes_twice(rt, mp, client) -> Outcome:
 def _broken_off(rt, mp, client) -> Outcome:
     plans.freeze(mp)
     outcomes.planned_ride(rt)
-    return _said(rt, mp, BreaksOff(client, MOVE), "Zet de rit op donderdag", "Ga verder")
+    line = BreaksOff(client, MOVE)
+    said = [test_chat.send(rt, line, "Zet de rit op donderdag")[1]]
+    # A model that asks first makes the change in the second turn, so that one can break off.
+    while len(said) < 4 and not (line.broke and said[-1]["status"] == chat_q.DONE):
+        said.append(test_chat.send(rt, line, "Ga verder")[1])
+    if not line.broke:
+        raise NotPlayed("it never made the change")
+    return outcomes.chat_outcome(rt, said)
 
 
 PLAYS: dict[str, Play] = {
@@ -371,7 +443,13 @@ class Reader:
             "system": system,
             "messages": [{"role": "user", "content": text}],
         }
-        said = "".join(b.get("text") or "" for b in self._client.create(request)["content"])
+        try:
+            answer = self._client.create(request)
+        except ModelError as exc:
+            if exc.retry or self._client.closed:
+                return {}  # busy or at the limit: this one stays unread
+            raise  # refused: every next one would be too
+        said = "".join(b.get("text") or "" for b in answer["content"])
         found = re.search(r"\{.*\}", said, re.DOTALL)
         try:
             read = json.loads(found.group()) if found else {}
@@ -392,16 +470,18 @@ class Reader:
             return None
         return [ask for ask, holds in zip(case.asks, marks, strict=True) if not holds]
 
-    def better(self, one: str, other: str) -> int:
+    def better(self, one: str, other: str) -> int | None:
         """1 when ``one`` is the better plan, -1 when ``other`` is, 0 when it cannot say so in
-        both orders."""
+        both orders; None when unreadable."""
         first = self._prefer(one, other)
         second = self._prefer(other, one)
+        if first is None or second is None:
+            return None
         return first if first == -second else 0
 
-    def _prefer(self, a: str, b: str) -> int:
+    def _prefer(self, a: str, b: str) -> int | None:
         text = f"Request: {PLAN_ASK}\n\n<plan_a>\n{a}\n</plan_a>\n\n<plan_b>\n{b}\n</plan_b>"
-        return {"A": 1, "B": -1}.get(str(self._ask(PREFER, text).get("better")), 0)
+        return {"A": 1, "B": -1, "equal": 0}.get(str(self._ask(PREFER, text).get("better")))
 
 
 # --- the comparison ----------------------------------------------------------------------------
@@ -415,7 +495,8 @@ class Run:
     round: int
     answer: str = ""
     issues: list[str] = field(default_factory=list)
-    unread: bool = False  # the reader gave no usable judgement: counts for nobody
+    unread: str = ""  # why it was not judged: it counts for nobody
+    error: str = ""  # the last call's error in full; the report has its first words only
     calls: int = 0
     cost_usd: float = 0.0
     seconds: float = 0.0
@@ -433,6 +514,7 @@ class Comparison:
 
 
 MakeClient = Callable[[Choice, Prices], ModelClient]
+Keep = Callable[[Comparison], None]
 
 
 def compare(
@@ -444,54 +526,72 @@ def compare(
     cases: list[str],
     rounds: int = 1,
     make: MakeClient = live_client,
+    keep: Keep = lambda _found: None,
 ) -> Comparison:
     """Every model in turn on each situation, so a limit that is reached cuts them all off at
-    the same point. What was still running then is left out."""
+    the same point. What was still running then is left out. ``keep`` gets the comparison
+    after each run: an answer that was paid for is never lost."""
     budget = Budget(max_usd)
-    out = Comparison([str(m) for m in models], str(reader), max_usd)
+    out = Comparison([str(m) for m in models], str(reader), max_usd, complete=False)
     judge = Reader(Metered(make(reader, prices[reader]), reader, prices[reader], budget), reader)
     known = {c.key: c for c in CASES}
     made: dict[tuple[int, str], str] = {}
-    try:
-        for n, key, choice in itertools.product(range(1, rounds + 1), cases, models):
-            client = Metered(make(choice, prices[choice]), choice, prices[choice], budget)
-            task = "plan" if key == PLAN else known[key].task
-            run = Run(key, task, str(choice), n)
+
+    def kept() -> None:
+        out.spent_usd = budget.spent
+        keep(out)
+
+    for n, key, choice in itertools.product(range(1, rounds + 1), cases, models):
+        client = Metered(make(choice, prices[choice]), choice, prices[choice], budget)
+        run = Run(key, "plan" if key == PLAN else known[key].task, str(choice), n)
+        outcome = None
+        try:
             with stage(choice) as (rt, mp):
                 if key == PLAN:
                     run.answer, run.issues = build_plan(rt, mp, client)
                     made[n, str(choice)] = run.answer
                 else:
                     outcome = PLAYS[key](rt, mp, client)
-            if budget.closed:
-                break
-            if key != PLAN:
+                    run.answer = outcome.text
+        except NotPlayed as exc:
+            run.unread = str(exc)
+        except Exception as exc:  # one broken play must not cost the others
+            run.unread, run.error = f"the play failed ({type(exc).__name__})", str(exc)
+        if budget.closed:
+            break
+        run.calls, run.cost_usd, run.seconds = client.calls, client.cost_usd, client.seconds
+        out.runs.append(run)
+        if client.error:
+            run.error = client.error
+            run.issues.append(f"the last call failed: {client.error.split(': ')[0]}")
+        try:
+            if outcome is not None:
                 _judge(run, known[key], outcome, judge)
-            if client.error:
-                run.issues.append(f"the last call failed: {client.error}")
-            run.calls, run.cost_usd, run.seconds = client.calls, client.cost_usd, client.seconds
-            out.runs.append(run)
-            state = "good" if not run.issues else f"{len(run.issues)} issues"
-            print(f"{n} {key} {choice}: {state}, ${budget.spent:.2f} so far", file=sys.stderr)
-        for n in range(1, rounds + 1):
-            for one, other in itertools.combinations(out.models, 2):
-                if made.get((n, one)) and made.get((n, other)) and not budget.closed:
-                    out.pairs.append((one, other, judge.better(made[n, one], made[n, other])))
-    except ModelError:
-        if not budget.closed:
-            raise  # the reader itself failed: without it there is no comparison
-    out.spent_usd, out.complete = budget.spent, not budget.closed
+        finally:
+            kept()
+        state = run.unread or (f"{len(run.issues)} issues" if run.issues else "good")
+        print(f"{n} {key} {choice}: {state}, ${budget.spent:.2f} so far", file=sys.stderr)
+        if budget.closed:
+            break
+    for n in range(1, rounds + 1):
+        for one, other in itertools.combinations(out.models, 2):
+            if made.get((n, one)) and made.get((n, other)) and not budget.closed:
+                better = judge.better(made[n, one], made[n, other])
+                if better is not None:
+                    out.pairs.append((one, other, better))
+    out.complete = not budget.closed
+    kept()
     return out
 
 
 def _judge(run: Run, case: Case, outcome: Outcome, judge: Reader) -> None:
-    run.answer = outcome.text
-    run.issues = acted_wrong(case, outcome)
+    run.issues += acted_wrong(case, outcome)
     if not outcome.finished or not outcome.text.strip():
         run.issues.append("no answer")
         return
     wrong = judge.not_true(case, outcome.text)
-    run.unread = wrong is None
+    if wrong is None:
+        run.unread = "the reader's reply could not be read"
     run.issues += [f"not so: {ask}" for ask in wrong or []]
 
 
@@ -526,14 +626,14 @@ def report(found: Comparison) -> str:
             lines.append(f"| {model} | {marks.count(1)} | {marks.count(-1)} | {marks.count(0)} |")
     if problems:
         lines += ["", "What went wrong:", "", *problems]
-    unread = sum(r.unread for r in found.runs)
+    unread = [f"- {r.case}, {r.model}: {r.unread}" for r in found.runs if r.unread]
+    if unread:
+        lines += ["", "Not judged:", "", *sorted(set(unread))]
     lines += ["", f"Read by {found.reader}. Spent ${found.spent_usd:.2f} of ${found.max_usd:.2f}."]
     if found.reader in found.models:
         lines.append("The reader is one of the compared models: it may favour its own answers.")
-    if unread:
-        lines.append(f"{unread} answers were not judged: the reader's reply could not be read.")
     if not found.complete:
-        lines.append("Stopped at the spending limit: not everything was played.")
+        lines.append("Not finished: not everything was played.")
     return "\n".join(lines) + "\n"
 
 
@@ -574,6 +674,12 @@ def main(argv: list[str] | None = None, make: MakeClient = live_client) -> int:
     models = list(dict.fromkeys(args.model))
     prices = {c: price_of(c, dict(args.price)) for c in [*models, args.reader]}
     folder.mkdir(parents=True, exist_ok=True)
+
+    def keep(found: Comparison) -> None:
+        answers = json.dumps(asdict(found), indent=2, ensure_ascii=False)
+        (folder / "answers.json").write_text(answers, encoding="utf-8")
+        (folder / "report.md").write_text(report(found), encoding="utf-8")
+
     found = compare(
         models,
         args.reader,
@@ -582,10 +688,8 @@ def main(argv: list[str] | None = None, make: MakeClient = live_client) -> int:
         cases=args.case or [*PLAYS, PLAN],
         rounds=args.repeat,
         make=make,
+        keep=keep,
     )
-    answers = json.dumps(asdict(found), indent=2, ensure_ascii=False)
-    (folder / "answers.json").write_text(answers, encoding="utf-8")
-    (folder / "report.md").write_text(report(found), encoding="utf-8")
     print(report(found))
     return 0
 

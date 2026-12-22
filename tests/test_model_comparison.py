@@ -33,6 +33,8 @@ class Scripted:
         self.answer = answer
         self.requests = []
 
+    changes = ()
+
     def create(self, request):
         self.requests.append(json.loads(json.dumps(request, default=str)))
         found = self.answer(request)
@@ -103,6 +105,30 @@ def test_a_call_that_broke_off_still_counts_and_another_model_is_refused() -> No
     assert client.calls == 1
 
 
+def test_a_busy_provider_is_asked_again_and_a_lost_call_counts_at_its_dearest(monkeypatch) -> None:
+    waited = []
+    monkeypatch.setattr(mc.time, "sleep", waited.append)
+    busy = ModelError("rate limited by the API (429)", retry=True)
+    client, budget = metered(steps(busy, busy, done()))
+    client.create(request())
+    assert waited == [5, 20] and client.calls == 3 and client.error == ""
+    lost = ModelError("could not reach the API", retry=True)
+    client, budget = metered(lambda _r: lost, max_usd=0.5)
+    with pytest.raises(ModelError):
+        client.create(request(max_tokens=10_000))
+    assert 0.3 < budget.spent <= 0.5 and client.cost_usd == 0
+
+
+def test_a_refused_output_limit_of_the_tool_is_lowered_once() -> None:
+    refused = ModelError("API error 400: max_tokens is too large", retry=False)
+    client, _ = metered(steps(refused, done()))
+    client.create(request())
+    assert [r["max_tokens"] for r in client._client.requests] == [32_000, 8_000]
+    client, _ = metered(steps(refused, done()))
+    with pytest.raises(ModelError):  # the harness's own number: it lowers that itself
+        client.create(request(max_tokens=20_000))
+
+
 def test_a_price_must_be_known(monkeypatch) -> None:
     with pytest.raises(SystemExit, match="no known price for anthropic:example-one"):
         mc.price_of(ONE, {})
@@ -134,9 +160,9 @@ def note(text, task, day, key, **more):
 
 
 def play(key, *script):
-    client = Scripted(steps(*script))
+    inner = Scripted(steps(*script))
     with mc.stage(ONE) as (rt, mp):
-        return mc.PLAYS[key](rt, mp, client), client
+        return mc.PLAYS[key](rt, mp, mc.Metered(inner, ONE, PRICE, mc.Budget(5))), inner
 
 
 def test_a_day_report_is_played_on_the_compared_model() -> None:
@@ -186,7 +212,9 @@ def test_the_public_text_is_what_is_judged() -> None:
         "public_insight": "Rustige duurloop, netjes in Z2.",
     }
     found, _ = play("private_note", tool_use(REPORT, write), done())
-    assert "Rustige duurloop, netjes in Z2." in found.text
+    assert found.text == "Rustige duurloop, netjes in Z2." and found.changes == (REPORT,)
+    nothing, _ = play("private_note", *[done("Klaar.")] * 4)
+    assert nothing.text == ""  # VibeSynergy's own block on Strava is not the model's answer
 
 
 def test_the_chat_situations_are_played() -> None:
@@ -210,6 +238,29 @@ def test_the_connection_breaks_after_the_move_and_the_change_is_made_once(ride) 
     )
     assert found.finished and found.changes == (MOVE,)
     assert len(client.requests) == 2  # the call that broke off never reached the model
+
+
+def test_a_model_that_asks_first_is_broken_off_too_and_one_that_never_moves_is_not_judged(
+    ride,
+) -> None:
+    said = done("De rit staat op donderdag.")
+    found, _ = play(
+        "broken_off", done("Donderdag, klopt dat?"), lambda _r: outcomes.move(ride[-1]), said
+    )
+    assert found.finished and found.changes == (MOVE,) and found.text.startswith("De rit")
+    with pytest.raises(mc.NotPlayed):
+        play("broken_off", *[done("Weet je het zeker?")] * 4)
+
+
+def test_a_change_nobody_asked_for_counts_against_a_day_report() -> None:
+    race = {"name": "Example run", "date": "2026-12-06", "sport": "run", "reason": "Test"}
+    found, _ = play(
+        "no_sleep",
+        tool_use("vibesynergy_race_add", race, 1),
+        tool_use(REPORT, morning_write(HONEST), 2),
+        done(),
+    )
+    assert mc.acted_wrong(NO_SLEEP, found) == ["not allowed: vibesynergy_race_add"]
 
 
 def test_a_second_yes_is_a_new_message(ride) -> None:
@@ -282,7 +333,7 @@ def test_models_are_judged_per_task_and_the_reader_is_blind() -> None:
     text = mc.report(found)
     assert "| morning | no_sleep | anthropic:example-one | 1 of 1 | $" in text
     assert "| morning | no_sleep | openrouter:example/two | 0 of 1 | $" in text
-    assert "limit" not in text and "not judged" not in text
+    assert "Not finished" not in text and "Not judged" not in text
 
 
 def test_a_model_that_fails_says_why() -> None:
@@ -292,7 +343,10 @@ def test_a_model_that_fails_says_why() -> None:
         return Scripted(by_the_words if choice == READER else lambda _r: refused)
 
     found = mc.compare([ONE], READER, PRICES, max_usd=1, cases=["no_sleep"], make=make)
-    assert found.runs[0].issues[0] == "no answer" and "refused (401)" in found.runs[0].issues[1]
+    assert set(found.runs[0].issues) == {
+        "no answer",
+        "the last call failed: the API key was refused (401)",
+    }
 
 
 def test_an_unreadable_judgement_counts_for_nobody() -> None:
@@ -300,20 +354,47 @@ def test_an_unreadable_judgement_counts_for_nobody() -> None:
         client = mc.Metered(Scripted(lambda _r, said=said: done(said)), READER, PRICE, mc.Budget(1))
         assert mc.Reader(client, READER).not_true(NO_SLEEP, HONEST) is None
     found, _ = run(lambda _r: done("no idea"))
-    assert [r.unread for r in found.runs] == [True, True]
+    assert all("could not be read" in r.unread for r in found.runs)
     text = mc.report(found)
-    assert "0 of 0" in text and "2 answers were not judged" in text
+    assert "0 of 0" in text and "Not judged:" in text
 
 
 def test_it_stops_at_the_limit_and_says_so() -> None:
     found, _ = run(by_the_words, max_usd=0.2, rounds=50)
     assert 0 < found.spent_usd <= 0.2 and not found.complete and len(found.runs) < 100
-    assert "Stopped at the spending limit" in mc.report(found)
+    assert "Not finished" in mc.report(found)
 
 
-def test_a_reader_that_fails_ends_the_comparison() -> None:
+def test_a_reader_that_is_refused_ends_it_and_what_was_paid_for_is_kept(monkeypatch) -> None:
+    kept = []
     with pytest.raises(ModelError, match="refused"):
-        run(lambda _r: ModelError("the API key was refused (401)", retry=False))
+        run(
+            lambda _r: ModelError("the API key was refused (401)", retry=False),
+            keep=lambda found: kept.append([r.answer for r in found.runs]),
+        )
+    assert kept == [[HONEST]]
+    monkeypatch.setattr(mc.time, "sleep", lambda _s: None)
+    found, _ = run(lambda _r: ModelError("API error 529", retry=True))
+    assert found.runs[0].answer == HONEST and all(r.unread for r in found.runs)
+
+
+def test_a_play_that_breaks_does_not_cost_the_others(monkeypatch) -> None:
+    def broken(*_args):
+        raise KeyError("odd")
+
+    monkeypatch.setitem(mc.PLAYS, "two_sources", broken)
+    found, _ = run(by_the_words, cases=["two_sources", "no_sleep"])
+    assert [bool(r.unread) for r in found.runs] == [True, True, False, False]
+
+
+def test_a_providers_own_words_stay_out_of_the_report() -> None:
+    said = ModelError("API error 400: account made-up-123 has no access", retry=False)
+
+    def make(choice, _price):
+        return Scripted(by_the_words if choice == READER else lambda _r: said)
+
+    found = mc.compare([ONE], READER, PRICES, max_usd=1, cases=["no_sleep"], make=make)
+    assert "made-up-123" in found.runs[0].error and "made-up-123" not in mc.report(found)
 
 
 def test_the_plan_table_counts_from_each_models_side() -> None:
