@@ -727,7 +727,7 @@ favicon of the connector's site instead, is up to the app.
   found badly recorded or incomplete is left out of the advice and the baselines without
   being asked; `sleep_check` in `vibesynergy_today` has a new shape (`state` is `ok`,
   `suspect`, `incomplete` or `bad`; `updated` is now one of its reasons).
-- Data: `vibesynergy_sync_status`, `vibesynergy_latency`, `vibesynergy_coverage`, `vibesynergy_metric_status`,
+- Data: `vibesynergy_sync_status`, `vibesynergy_linked_services`, `vibesynergy_latency`, `vibesynergy_coverage`, `vibesynergy_metric_status`,
   `vibesynergy_refresh`, `vibesynergy_garmin_retry`, `vibesynergy_sql`
 - Shared coaching read: `vibesynergy_activity_assessment`, `vibesynergy_daily_coaching`. Both
   read what the coach wrote (the coach feed) and the fixed safety rules; neither starts
@@ -2463,6 +2463,22 @@ questions the other tools do not cover.
 - Returns per dataset: last success, last attempt, error with reason, coverage, gaps, next
   scheduled run; account/auth state.
 
+#### `vibesynergy_linked_services`
+Which outside services are linked and where to do what with each (#625). It answers from what
+is stored here and calls no service.
+- Params: none.
+- Returns `services`: Garmin, intervals.icu and Strava, each with `linked`, `status` (`ok`,
+  `sign_in_needed`, `paused` with `retry_at` when Strava asked VibeSynergy to wait,
+  `not_linked`), `here`, `elsewhere` and `not_supported`.
+- `here` lists VibeSynergy's own tools for the service: `allowed` for this connection,
+  `missing` (`scope <name>`, `role`) when it is not, and `needs` `approval_id` when each call
+  needs the athlete's approval.
+- `elsewhere` is the MCP server of the service itself, or Slurp for Garmin; the athlete
+  connects it to the agent. `not_supported` says what cannot be done, with the reason: there
+  is no pass-through to a service's API.
+- Never in the answer: credentials, account names or ids, addresses of this install, or the
+  text of an error (`vibesynergy_sync_status` has those per dataset).
+
 #### `vibesynergy_refresh` *(scope `sync`)*
 - Params: `source` (optional), `dataset` (optional), `period` (default `today`),
   `wait` (bool, default true, up to 60 s).
@@ -2522,7 +2538,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 166 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 167 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
