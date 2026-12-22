@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import logging
 import os
 import re
 import sys
@@ -470,6 +471,8 @@ def compare(
                 run.issues.append(f"the last call failed: {client.error}")
             run.calls, run.cost_usd, run.seconds = client.calls, client.cost_usd, client.seconds
             out.runs.append(run)
+            state = "good" if not run.issues else f"{len(run.issues)} issues"
+            print(f"{n} {key} {choice}: {state}, ${budget.spent:.2f} so far", file=sys.stderr)
         for n in range(1, rounds + 1):
             for one, other in itertools.combinations(out.models, 2):
                 if made.get((n, one)) and made.get((n, other)) and not budget.closed:
@@ -588,4 +591,5 @@ def main(argv: list[str] | None = None, make: MakeClient = live_client) -> int:
 
 
 if __name__ == "__main__":
+    logging.disable(logging.WARNING)  # a new database per run logs every migration
     sys.exit(main())
