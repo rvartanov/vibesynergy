@@ -119,7 +119,7 @@ def test_a_rate_limit_waits_and_other_failures_get_stuck(runtime, monkeypatch) -
 
     sent = []
     monkeypatch.setattr(
-        "vibesynergy.alerts.deliver", lambda rt, subject, body: sent.append(subject)
+        "vibesynergy.alerts.deliver", lambda rt, subject, body, **_: sent.append(subject)
     )
     fake_sync(monkeypatch, runtime, lambda m: ConnectionError("no network"))
     history.act(runtime, fill["id"], "pause")
@@ -536,7 +536,7 @@ FILL = {
 def test_the_history_alert_follows_the_chosen_language(runtime, monkeypatch) -> None:
     sent = []
     monkeypatch.setattr(
-        "vibesynergy.alerts.deliver", lambda rt, subject, body: sent.append((subject, body))
+        "vibesynergy.alerts.deliver", lambda rt, subject, body, **_: sent.append((subject, body))
     )
     history._notify(runtime, FILL)  # no choice: English, as before
     prefs.save(runtime.settings.data_dir, {"language": "nl"})

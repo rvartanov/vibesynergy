@@ -732,7 +732,7 @@ def _notify(rt: Any, fill: dict[str, Any]) -> None:
     if fill["last_error"] and fill["status"] != "done":
         body += "\n" + tr("Last error: {error}", error=fill["last_error"])
     try:
-        alerts.deliver(rt, subject, body)
+        alerts.deliver(rt, subject, body, url="/#/settings/data/history")
     except Exception:  # an alert must never break the run
         log.exception("sending the history alert failed")
 
