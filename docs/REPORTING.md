@@ -14,6 +14,24 @@ An AI app that you gave the permission **Draft bug reports and feature requests*
 existing issue and prepares a report or comment for you ([MCP.md](MCP.md)). It gives you a
 link: read the text, and submit it yourself. Nothing is filed without you.
 
+**Letting an app file by itself** is possible, and off until you do both:
+
+1. Store a GitHub token on the server with `vibesynergy support issue-token` (it asks for the
+   token and checks that it works, not that it can do nothing else; `--remove` forgets it).
+   Reports are public and stand under the name of the token's account.
+   - Reports go to your own repository (a fork, `[bugs] repo`): a fine-grained token for that
+     one repository with only the permission Issues (read and write).
+   - Otherwise: a classic token with only the scope `public_repo`, of a separate bot account
+     that has nothing else. GitHub gives fine-grained tokens no access to a public repository
+     of someone else.
+2. Give the app the permission **File those reports on GitHub by itself, in public**
+   (`issues.file`), next to the one above.
+
+The app is told to show you the text and ask first, but VibeSynergy cannot check that it did.
+The text is screened for personal data; that check does not recognise every name or health
+detail. The server files at most five reports and twenty comments in 24 hours, all apps
+together. The app's activity under Settings → Sharing shows the number of what it filed.
+
 ## A bug report
 
 Something doesn't work as it should. It's picked up when these are in it (the form asks for them):

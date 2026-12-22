@@ -1,7 +1,8 @@
 # Issues through MCP (#316)
 
-Status: the prefilled address is built ([MCP.md](../MCP.md) section 3.11); the token way is
-not built.
+Status: both ways are built ([MCP.md](../MCP.md) section 3.11). The token way has its own right,
+`issues.file`, next to `issues`; what was filed shows in the app's activity under Settings →
+Sharing, not in a list of its own.
 
 ## Purpose
 

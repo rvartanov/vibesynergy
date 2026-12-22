@@ -31,8 +31,9 @@ class McpIdentityMiddleware:
             return
         # A secret-link mount is not an OAuth token. It keeps every scope, including
         # publish, until the athlete turns the link off. The old ``vibesynergy`` scope on
-        # a real token is narrower (everything except publish).
-        scopes = self.scopes if self.scopes is not None else frozenset(SCOPES)
+        # a real token is narrower (everything except publish). Filing on GitHub always needs
+        # its own grant.
+        scopes = self.scopes if self.scopes is not None else frozenset(SCOPES) - {"issues.file"}
         label = self.label or ("" if self.client in {"shared", "oauth"} else self.client)
         tokens = set_connection(
             self.client,

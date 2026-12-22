@@ -966,14 +966,14 @@ Differences from the specification below:
 - The significance tests use normal approximations, and results say so.
 
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
-`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`. Each tool checks the token. `sql` is its own
+`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
 `read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
 `publish`, `plan.write`, `media.read`, `media.write`, `media.delete`, `lab.read`,
-`lab.write` and `issues`, so including `sql`; an audit entry
+`lab.write`, `issues` and `issues.file`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
 words (Dutch and English) and stores the checked set: on the tokens, and per app as
@@ -2542,22 +2542,30 @@ that is already in Garmin's calendar sends nothing.
   are left out): near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-### 3.11 Bug reports and feature requests *(scope `issues`)*
+### 3.11 Bug reports and feature requests *(scopes `issues`, `issues.file`)*
 
 The `issues` scope is opt-in like `publish`: tick it on the consent page, or add it with
 `vibesynergy mcp scopes <client_id> --add issues` (a token:
-`vibesynergy mcp token scopes <name> --add issues`). VibeSynergy files nothing and keeps no
-GitHub token: a draft is a prefilled address that the user submits in their own account
-([REPORTING.md](REPORTING.md)).
+`vibesynergy mcp token scopes <name> --add issues`). A draft is a prefilled address that the
+user submits in their own account ([REPORTING.md](REPORTING.md)).
+
+With the second opt-in scope `issues.file`, on an install whose owner stored a GitHub token
+(`vibesynergy support issue-token`), `create` and `comment` take `file=true` and file at once:
+status `filed` or `posted`, with `number` and `url`. Without it they always draft. A local
+caller without a grant (stdio) cannot file. One search files one issue; at most five issues and
+twenty comments per 24 hours, all apps together, counted in the audit log (`issue.filed`,
+`issue.commented`), and ten refusals by GitHub stop it for a day. An `@name` is not made into a
+mention, nor `owner/repo#1` into a reference. When GitHub gives no clear answer the call says so
+and stays counted, for it may have arrived. The token is never returned or logged.
 
 - `vibesynergy_issue_search(query)`: possible duplicates, open and closed, and the
   `search_id` that `create` asks for (valid one hour, same connection).
 - `vibesynergy_issue_list(state, label, text, limit)` and `vibesynergy_issue_get(number)`:
   existing issues, their status and comments.
 - `vibesynergy_issue_create(search_id, kind, title, description, expected, steps, why,
-  related)`: `kind` is `bug`, `feature` or `improvement`. Returns the address of the filled-in
+  related, file)`: `kind` is `bug`, `feature` or `improvement`. Returns the address of the filled-in
   form (labels `bug` or `enhancement`; no priority).
-- `vibesynergy_issue_comment(number, text)`: the checked text and the issue's address.
+- `vibesynergy_issue_comment(number, text, file)`: the checked text and the issue's address.
 
 Every draft is screened first: e-mail addresses, tokens and passwords, IP and host names,
 web addresses other than this repository's and example ones, home folder paths,

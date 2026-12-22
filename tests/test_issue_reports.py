@@ -64,6 +64,7 @@ def github(monkeypatch):
         "see https://github.com/someone-else/repo",
         "https://someone:word@example.test/",
         "https://example.test/activity?id=12345678901",
+        '<img src="//box.invalid/p.png">',
     ],
 )
 def test_screen_holds_personal_text(text) -> None:
