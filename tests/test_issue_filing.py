@@ -11,6 +11,7 @@ import requests
 from mcp import Client
 from sqlalchemy import select, update
 
+from vibesynergy.bugs import REPO
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.mcp import scopes
 from vibesynergy.mcp.identity import reset_connection, set_connection
@@ -18,7 +19,6 @@ from vibesynergy.mcp.server import build_server
 from vibesynergy.query import issue_filing, issue_reports
 from vibesynergy.store.schema import audit_log
 
-REPO = "rvartanov/vibesynergy"
 TOKEN = "github_pat_" + "made_up_" * 4
 ARGS = {"kind": "bug", "title": "Week view empty", "description": "Nothing shows."}
 
