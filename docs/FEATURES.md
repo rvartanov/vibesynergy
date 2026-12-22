@@ -1181,6 +1181,12 @@ Details: [SOURCES.md](SOURCES.md).
   `aria-pressed`; each preference is a closed row with its choice ("Lange duurloop: za of
   zo"). Options show only when they apply (an add-on's options while it is on, the long
   ride and swim days for a plan with those sports). Save stays at the bottom of the screen.
+- **What you can use** (#256): a group of the plan form lists the gear the
+  method's swim drills can need (pull buoy, kickboard, fins, snorkel, paddles). Everything
+  is ticked until you untick it; a drill that needs an unticked item takes the method's cue
+  without it, and the gear line lists only what the session uses. The AI coach can also mark
+  an item away for a period (`equipment.away`), which applies to the sessions on those
+  dates. Greyed with its reason when the plan has no swimming.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

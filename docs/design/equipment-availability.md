@@ -1,6 +1,7 @@
 # Equipment availability shapes workouts (#256)
 
-Status: proposal, not approved. Part of the one-chat coaching (#382): equipment is told to
+Status: the plan builder ticks and away periods (swim gear) are built, stored in the builder
+settings; the rest is a proposal, not approved. Part of the one-chat coaching (#382): equipment is told to
 the AI coach in the chat, with a small form beside it. There is no separate wizard.
 
 ## Purpose

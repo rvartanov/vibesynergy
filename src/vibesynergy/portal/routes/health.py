@@ -561,14 +561,16 @@ def register(kit: PortalKit) -> None:
         )
         if request.template_id:
             # A ready workout from the library (#424 phase b): its name and steps.
-            from vibesynergy.query import own_workouts, workout_library, workout_method
+            from vibesynergy.query import equipment, own_workouts, workout_library, workout_method
 
             try:
                 if own_workouts.is_own(request.template_id):
                     ready = own_workouts.render(engine, request.template_id, request.lang)
                 else:
                     ready = workout_library.render(
-                        request.template_id, request.lang, workout_method.load(engine)
+                        request.template_id,
+                        request.lang,
+                        equipment.athlete(workout_method.load(engine), settings.data_dir),
                     )
             except ValueError as exc:
                 return JSONResponse(status_code=400, content={"error": str(exc)})

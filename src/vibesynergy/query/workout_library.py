@@ -18,12 +18,13 @@ read, and the ``method`` stamp: which version of the method built it.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from vibesynergy.query import garmin_strength, gear_line, workout_method
+from vibesynergy.core.timeutil import user_today
+from vibesynergy.query import equipment, garmin_strength, gear_line, workout_method
 from vibesynergy.query.workout_method import Method, Values
 from vibesynergy.query.workout_model import (
     SWIM_HUNDRED_M,
@@ -573,15 +574,27 @@ class EmptiedByLimits(ValueError):
         self.changed = changed
 
 
+def _with_kit(method: Method, day: date) -> Method:
+    """The method with the swim bag less what the athlete cannot use that day (#256)."""
+    off = equipment.unavailable(method.equipment, day)
+    plan = method.settings[workout_method.SWIM_DRILLS]
+    bag = [k for k in plan["equipment"] if k not in off]
+    settings = {**method.settings, workout_method.SWIM_DRILLS: {**plan, "equipment": bag}}
+    return replace(method, settings=settings)
+
+
 def render(
     template_id: str,
     lang: str = "nl",
     method: Method | None = None,
     limits: Any = None,  # list[dict] of limits.exercise_rules; Any so **params type-checks
+    on: Any = None,  # date: the session's day; Any for the same reason
     **params: Any,
 ) -> dict[str, Any]:
     """One workout from a template and the method: name, intervals.icu text, planned
     seconds and the ``method`` stamp (article, version, values taken from the seed).
+
+    ``on``: the session's day, for what the athlete cannot use then (#256; None: today).
 
     ``limits`` (#332): the athlete's limits in force that day (``limits.exercise_rules``).
     A strength, mobility or core workout leaves out the exercises they exclude and says so
@@ -598,6 +611,8 @@ def render(
             f"{template_id} is not in the workout method yet: add [{template_id}] to the "
             f"knowledge-base article {workout_method.SLUG}"
         )
+    if found.id == "swim_technique" and method.equipment:
+        method = _with_kit(method, on or user_today())
     data = method.values(found.id)
     changed: list[dict[str, Any]] = []
     if limits and (found.garmin is not None or found.sport in ("swim", "core", "strength")):

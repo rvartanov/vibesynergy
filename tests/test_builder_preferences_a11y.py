@@ -1,10 +1,11 @@
 """The one plan form in groups, with its day preferences (#270, #335, #334, #339, #433), by
 keyboard.
 
-The form is eight closed rows with a one-line summary (the first open): Doel, Sporten, Dagen en
+The form is nine closed rows with a one-line summary (the first open): Doel, Sporten, Dagen en
 tijd, Methode, Testweken en startpunt, Ritme en afbouw, Voorkeuren,
-Andere wedstrijden. They are one accordion (#334): opening one closes the others, a group
-opened by hand scrolls into view, and a closed one keeps its live summary. Voorkeuren holds
+Wat je kunt gebruiken, Andere wedstrijden. They are one accordion (#334): opening one closes
+the others, a group opened by hand scrolls into view, and a closed one keeps its summary.
+Voorkeuren holds
 only the long-session days of the plan's sport (#335, #339); choices stored from before are
 named once ("Niet meer gebruikt"). Weekday choices are toggle chips (Ma … Zo and Geen
 voorkeur) with aria-pressed; a preference row and its group summarise the choice ("Lange
@@ -37,6 +38,7 @@ TITLES = [
     "Testweken en startpunt",
     "Ritme en afbouw",
     "Voorkeuren",
+    "Wat je kunt gebruiken",
     "Andere wedstrijden",
 ]
 GROUPS = "[data-plan-request] details.fn-group"
