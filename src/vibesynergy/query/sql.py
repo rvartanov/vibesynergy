@@ -125,7 +125,7 @@ def _authorizer(
         # but also a CTE that a query gives that name (hence ``_names_main`` too).
         if arg1 in ai_view.READS.get(inside or "", ()):
             return sqlite3.SQLITE_OK
-        if arg1 in ai_view.VIEWS and arg1 not in TABLES:
+        if arg1 and (arg1.startswith("sqlite_") or (arg1 in ai_view.VIEWS and arg1 not in TABLES)):
             return sqlite3.SQLITE_DENY
         if not db or db == "temp":
             return sqlite3.SQLITE_OK

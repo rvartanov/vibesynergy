@@ -60,7 +60,7 @@ _OTHER_LOAD = f"""SELECT u.group_id FROM main.activity_unified u
     WHERE u.{_FROM_API} AND (a.group_id IS NULL
         OR {" OR ".join(f"u.{c} IS NOT a.{c}" for c in _LOAD_INPUTS)})"""
 
-# In the order they are made. A name with "ai_" in front is a helper, not a table.
+# Per table what an AI sees of it. No helper views: the SQL tool cannot tell one from a CTE.
 VIEWS: dict[str, str] = {
     "raw_item": "SELECT * FROM main.raw_item WHERE source <> 'strava'",
     "activity": "SELECT * FROM main.activity WHERE source <> 'strava'",
@@ -94,15 +94,15 @@ VIEWS: dict[str, str] = {
             WHERE a.source = 'strava' AND a.source_id = n.source_ref
               AND json_extract(a.extra, '$.description') = json_extract(e.extra, '$.description'))
     """,
-    "ai_workout_text": "SELECT * FROM main.workout_text WHERE source <> 'strava'",
     # The text before a change can be Strava's too: it stays only when it is a visible one.
     "workout_text": """
         SELECT w.id, w.group_id, w.field, w.text,
-            CASE WHEN w.old_text = '' OR EXISTS (SELECT 1 FROM temp.ai_workout_text v
-                WHERE v.group_id = w.group_id AND v.field = w.field AND v.text = w.old_text)
+            CASE WHEN w.old_text = '' OR EXISTS (SELECT 1 FROM main.workout_text v
+                WHERE v.source <> 'strava' AND v.group_id = w.group_id
+                  AND v.field = w.field AND v.text = w.old_text)
             THEN w.old_text END AS old_text,
             w.source, w.kind, w.author, w.restored_from, w.at
-        FROM temp.ai_workout_text w
+        FROM main.workout_text w WHERE w.source <> 'strava'
     """,
     "gear_change": "SELECT * FROM main.gear_change WHERE source <> 'strava'",
     # Photos read from Strava; the row does not say whether the API or the export had it.
@@ -117,11 +117,13 @@ READS: dict[str, frozenset[str]] = {
 
 _WRITE = re.compile(
     r"^(\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+)"
-    r'"?(' + "|".join(name for name in VIEWS if not name.startswith("ai_")) + r')"?(?=[\s(])',
+    r'"?(' + "|".join(VIEWS) + r')"?(?=[\s(])',
     re.IGNORECASE,
 )
 
-_AI, _FULL = "vibesynergy_ai_engine", "vibesynergy_full_engine"  # attributes of an engine
+# Attributes of an engine.
+_AI, _FULL = "vibesynergy_ai_engine", "vibesynergy_full_engine"
+_LOAD = "vibesynergy_load_from"
 _LOCK = threading.Lock()
 
 
@@ -200,6 +202,14 @@ def same_load(source: Any, groups: list[str]) -> set[str]:
     return set(groups) - other
 
 
+def load_from(source: Any) -> tuple[dict[str, Any] | None, Any]:
+    """For an AI's engine, or a snapshot read over it, the athlete's settings and the streams:
+    a load it may not read as stored is computed anew, from the same as the portal's. Without
+    an AI: ``(None, None)``."""
+    own = source if isinstance(source, Engine) else getattr(source, "conn", None)
+    return getattr(getattr(own, "engine", None), _LOAD, (None, None))
+
+
 def fill(rt: Any) -> bool:
     """Right after the migration that added ``activity_unified_ai``: build it now instead of
     after the next sync, so an AI does not miss workouts until then. A failure is logged; the
@@ -234,6 +244,8 @@ class AiRuntime:
 
         self.full = whole
         self.engine = engine(whole.engine)
+        athlete = getattr(getattr(whole, "settings", None), "athlete", None)
+        setattr(self.engine, _LOAD, (athlete, getattr(whole, "parquet", None)))
         raw = getattr(whole, "raw", None)
         self.raw = RawStore(self.engine, raw.blobs) if isinstance(raw, RawStore) else raw
 

@@ -47,13 +47,13 @@ STRAVA_SEEDS = """
         JOIN activity a ON a.source = l.source AND a.source_id = l.source_id
         WHERE k.source = substr(workout_text.group_id, 1, instr(workout_text.group_id, ':') - 1)
           AND k.source_id = substr(workout_text.group_id, instr(workout_text.group_id, ':') + 1)
-          AND a.source = 'strava' AND a.name = workout_text.text)
+          AND a.source = 'strava' AND trim(a.name) = workout_text.text)
     AND NOT EXISTS (SELECT 1 FROM activity_link k
         JOIN activity_link l ON l.group_id = k.group_id
         JOIN activity a ON a.source = l.source AND a.source_id = l.source_id
         WHERE k.source = substr(workout_text.group_id, 1, instr(workout_text.group_id, ':') - 1)
           AND k.source_id = substr(workout_text.group_id, instr(workout_text.group_id, ':') + 1)
-          AND a.source <> 'strava' AND a.name = workout_text.text)
+          AND a.source <> 'strava' AND trim(a.name) = workout_text.text)
 """
 
 

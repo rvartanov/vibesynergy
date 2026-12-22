@@ -29,6 +29,7 @@ from vibesynergy.query import (
     views,
     workout_texts,
 )
+from vibesynergy.query.snapshot import SnapshotReader
 from vibesynergy.store.schema import (
     activity,
     activity_lap,
@@ -252,6 +253,9 @@ def test_sql_reads_the_same_view(rt, query) -> None:
         "WITH raw_item AS (SELECT * FROM text_sync) SELECT * FROM raw_item",
         "SELECT * FROM (SELECT * FROM mcp_pat) AS note",
         "WITH activity AS (SELECT * FROM sqlite_master) SELECT * FROM activity",
+        "SELECT * FROM sqlite_temp_master",
+        "WITH workout_text AS (SELECT * FROM ai_workout_text) SELECT * FROM workout_text",
+        "WITH workout_text AS (SELECT * FROM workout_text) SELECT * FROM workout_text",
     ],
 )
 def test_sql_cannot_go_around_the_view(rt, query) -> None:
@@ -447,9 +451,15 @@ def test_the_migration_marks_the_strava_titles_kept_before(rt) -> None:
         for group, title in seeds:
             conn.execute(
                 workout_text.insert().values(
-                    group_id=group, field="name", text=title, source="garmin", kind="seed", at=now
+                    group_id=group,
+                    field="name",
+                    text=title,
+                    source="garmin",
+                    kind="seed",
+                    at=now,
                 )
             )
+        conn.execute(text("UPDATE activity SET name = name || ' ' WHERE source_id = '11'"))
         conn.execute(text("DROP TABLE activity_unified_ai"))
         conn.execute(text("UPDATE alembic_version SET version_num = '0112'"))
     db.upgrade(rt.engine)
@@ -504,7 +514,12 @@ def test_the_ai_does_not_change_the_load_the_portal_shows(rt) -> None:
     ai = ai_view.engine(rt.engine)
     training.activity_loads(ai, day, athlete, parquet=rt.parquet)
     assert training.own_loads(rt.engine, day, ["garmin:1"]) == shown
-    assert training.own_loads(ai, day, ["garmin:1"]) != shown  # without Strava's power
+    # The AI's own is without Strava's power, and still from the athlete's own heart rate.
+    ai_view.runtime(rt)
+    with ai.connect() as conn:
+        for reader in (ai, SnapshotReader(conn)):
+            (load,) = training.own_loads(reader, day, ["garmin:1"]).values()
+            assert load > 0 and {"garmin:1": load} != shown
 
 
 def test_the_portal_does_not_call_the_ais_advice_out_of_date(rt) -> None:

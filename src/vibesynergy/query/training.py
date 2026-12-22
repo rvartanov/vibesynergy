@@ -452,7 +452,8 @@ def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float
         }
     missing = [i for i in ids if i not in found]
     if missing:
-        for item in activity_loads(engine, window):
+        athlete, parquet = ai_view.load_from(engine)
+        for item in activity_loads(engine, window, athlete, parquet=parquet):
             if item["id"] in missing:
                 found[item["id"]] = item["load"]
     return found
