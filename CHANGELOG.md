@@ -241,6 +241,7 @@ The short "What changed" the portal shows after an update is in
 - The plan builder writes session names, descriptions, fixed moments and swim drill cues in the language chosen in Settings → System (Dutch when it follows the browser). Step cues that the workout method has in one language stay as written (#273).
 - AI coach and plan builder: the shipped knowledge base keeps what installs had added themselves. A fixed sport moment is built from a workout template per sport and load; the advice tasks weigh your own words of the last days; the insight after a workout also covers older workouts it is started for, takes your correction into a rewrite and no longer mentions intervals.icu.
 - A threshold your AI coach proposes now records how it was written (from which AI app and role), like its other entries (#386).
+- Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
 - Sessions the AI coach writes from a workout template, and a RunSynergy group training added to or taken over in the plan, are named and written in the language chosen in Settings → System (#273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
