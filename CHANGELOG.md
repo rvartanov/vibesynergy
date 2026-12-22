@@ -241,6 +241,7 @@ The short "What changed" the portal shows after an update is in
 - The plan builder writes session names, descriptions, fixed moments and swim drill cues in the language chosen in Settings → System (Dutch when it follows the browser). Step cues that the workout method has in one language stay as written (#273).
 - AI coach and plan builder: the shipped knowledge base keeps what installs had added themselves. A fixed sport moment is built from a workout template per sport and load; the advice tasks weigh your own words of the last days; the insight after a workout also covers older workouts it is started for, takes your correction into a rewrite and no longer mentions intervals.icu.
 - Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
+- Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
