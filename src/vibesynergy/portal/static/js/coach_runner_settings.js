@@ -7,6 +7,7 @@
 // quiet hint. A task's choices save at once; a suggestion shown is saved only when confirmed.
 import { ApiError, get, post } from "./api.js";
 import { esc, longDate, number, userDateTime } from "./format.js";
+import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { bindAutosave } from "./settings_autosave.js";
@@ -805,6 +806,7 @@ function limitsHtml(data) {
 // prompts are listed under it by the page.
 function advancedHtml(data) {
   return `
+    ${auditHtml(data.audit, taskName)}
     <h3 class="settings-subhead">${esc(t("Cache and cost"))}</h3>
     <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache it costs a fraction; written again it costs more than once. A smaller model for a light task makes it cheaper."))}</p>
     ${cachingHtml(data)}
