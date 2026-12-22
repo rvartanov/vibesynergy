@@ -249,3 +249,36 @@ def support_bundle(
         _fail(f"Could not write the bundle: {escape(exc.strerror or type(exc).__name__)}")
     console.print(f"Support bundle written to {escape(str(target))}", soft_wrap=True)
     console.print("Look through it before you share it.")
+
+
+@support_app.command("issue-token")
+def support_issue_token(
+    remove: Annotated[bool, typer.Option("--remove", help="Forget the stored token.")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Let an AI app file bug reports on GitHub by itself (off without this).
+
+    Asks for a GitHub token and checks it with GitHub. Your own repository: a fine-grained
+    token for it with only the Issues permission. Otherwise: a classic token with only the
+    scope public_repo, of a separate bot account. Reports are public and stand under the name
+    of that account. An app also needs the permission issues.file.
+    """
+    import getpass
+
+    from vibesynergy import bugs
+    from vibesynergy.query import issue_filing
+
+    rt = _runtime(config)
+    if remove:
+        issue_filing.remove_token(rt.settings)
+        console.print("Token forgotten. Withdraw it on GitHub too. Apps make drafts again.")
+        return
+    try:
+        repo = bugs.repo(rt.settings)
+        issue_filing.save_token(rt.settings, repo, getpass.getpass("GitHub token: ").strip())
+    except ValueError as exc:
+        _fail(str(exc))
+    console.print(
+        f"Token kept, encrypted. At most {issue_filing.ISSUES_A_DAY} issues and "
+        f"{issue_filing.COMMENTS_A_DAY} comments a day, all apps together."
+    )

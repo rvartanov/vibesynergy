@@ -1,10 +1,11 @@
 """Bug reports and feature requests drafted by an AI assistant over MCP (#316).
 
-Nothing is filed from here and no GitHub token is kept: the draft becomes a prefilled
-new-issue address (the form of ``.github/ISSUE_TEMPLATE``), which the user reads and submits
-in their own account. The repository is public, so every text is screened first and a text
-that looks personal is held. A pattern check does not recognise every name or health detail;
-the user's own reading is the last check.
+Nothing is filed from here: the draft becomes a prefilled new-issue address (the form of
+``.github/ISSUE_TEMPLATE``), which the user reads and submits in their own account. An app the
+owner gave the right to file by itself goes on to ``query.issue_filing``. The repository is
+public, so every text is screened first and a text that looks personal is held. A pattern
+check does not recognise every name or health detail; for a draft the user's own reading is
+the last check.
 
 Existing issues are read without credentials and matched here, so no words of the user are
 sent to GitHub.
@@ -60,6 +61,8 @@ _HOST = re.compile(
     r"|internal|ts\.net)\b",
     re.IGNORECASE,
 )
+# ``//host/path``: a browser loads it like a full address (an image in Markdown).
+_BARE_URL = re.compile(r"(?<![:/\w])//[\w-]+\.[\w.-]+")
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>()\[\]\"'`]+", re.IGNORECASE)
 _EXAMPLE = re.compile(r"(^|\.)(example\.(com|org|net|test)|[\w-]+\.example|[\w-]+\.test)$")
 
@@ -86,6 +89,8 @@ def screen(text: str, repo: str, private: tuple[str, ...] = ()) -> list[str]:
     for term in private:
         if term and term.lower() in text.lower():
             add("this install's own address")
+    if _BARE_URL.search(rest):
+        add("a web address")
     for reason, pattern in _PATTERNS:
         if re.search(pattern, rest, re.IGNORECASE):
             add(reason)
@@ -224,7 +229,21 @@ def get_issue(repo: str, number: int) -> dict[str, Any]:
 # --- drafts -------------------------------------------------------------------------------
 
 
-def draft(
+# Without the app's name: its owner chose it, and nobody reads the text before it is public.
+FILED_BY = "_Filed by an AI assistant through VibeSynergy._"
+
+
+def _drafted_by(app: str, repo: str, private: tuple[str, ...]) -> str:
+    by = app if app and not screen(app, repo, private) else "an app"
+    return f"_Drafted with an AI assistant ({by})._"
+
+
+def forget(repo: str) -> None:
+    """Read the issues again at the next search: something was filed."""
+    _cache.pop(repo, None)
+
+
+def _compose(
     repo: str,
     client: str,
     *,
@@ -239,8 +258,9 @@ def draft(
     app: str = "",
     version: str = "",
     private: tuple[str, ...] = (),
-) -> dict[str, Any]:
-    """The prefilled new-issue address for one bug report or request."""
+    filed: bool = False,
+) -> tuple[str, dict[str, str]]:
+    """The checked title and the fields of the issue form, for one bug report or request."""
     known = _searches.get(search_id)
     if not known or known[1] != client or time.monotonic() - known[0] > _SEARCH_SECONDS:
         raise ValueError(
@@ -258,20 +278,44 @@ def draft(
         "why": why,
     }
     require_clean(fields, repo, private)
-    by = app if app and not screen(app, repo, private) else "an app"
-    footer = f"_Drafted with an AI assistant ({by})._"
+    footer = FILED_BY if filed else _drafted_by(app, repo, private)
     if related:
         footer = f"Related: {', '.join(f'#{int(n)}' for n in related)}\n\n{footer}"
     body = f"{description.strip()}\n\n{footer}"
-    bug = kind == "bug"
-    form = (
-        {"what": body, "expected": expected, "steps": steps, "version": version}
-        if bug
-        else {"problem": body, "why": why}
-    )
+    if kind == "bug":
+        form = {"what": body, "expected": expected, "steps": steps, "version": version}
+    else:
+        form = {"problem": body, "why": why}
+    return f"{'Bug' if kind == 'bug' else 'Idea'}: {title.strip()}", form
+
+
+_HEADINGS = {
+    "expected": "What I expected",
+    "steps": "Steps to make it happen again",
+    "version": "Version",
+    "why": "Why it matters",
+}
+
+
+def ready_to_file(repo: str, client: str, *, search_id: str, **fields: Any) -> dict[str, Any]:
+    """The same checks as a draft, as one text for ``issue_filing.file_issue``. The search is
+    used up: one search, one issue."""
+    title, form = _compose(repo, client, search_id=search_id, filed=True, **fields)
+    del _searches[search_id]
+    parts = [
+        f"### {_HEADINGS[name]}\n\n{text.strip()}" if name in _HEADINGS else text.strip()
+        for name, text in form.items()
+        if text.strip()
+    ]
+    return {"title": title, "body": "\n\n".join(parts), "bug": fields["kind"] == "bug"}
+
+
+def draft(repo: str, client: str, *, kind: str, **fields: Any) -> dict[str, Any]:
+    """The prefilled new-issue address for one bug report or request (``_compose``'s fields)."""
+    title, form = _compose(repo, client, kind=kind, **fields)
     head = {
-        "template": "bug_report.yml" if bug else "feature_request.yml",
-        "title": f"{'Bug' if bug else 'Idea'}: {title.strip()}",
+        "template": "bug_report.yml" if kind == "bug" else "feature_request.yml",
+        "title": title,
     }
     base = f"https://github.com/{repo}/issues/new"
     url = f"{base}?{urlencode(head | {k: v for k, v in form.items() if v.strip()})}"
@@ -290,16 +334,28 @@ def draft(
     return result
 
 
-def comment_draft(
-    repo: str, number: int, text: str, app: str = "", private: tuple[str, ...] = ()
-) -> dict[str, Any]:
+def comment_text(
+    repo: str,
+    text: str,
+    app: str = "",
+    private: tuple[str, ...] = (),
+    *,
+    filed: bool = False,
+) -> str:
+    """The checked text of a comment, with a line on what wrote it."""
     if not text.strip():
         raise ValueError("a comment text is needed")
     require_clean({"text": text}, repo, private)
-    by = app if app and not screen(app, repo, private) else "an app"
+    return f"{text.strip()}\n\n{FILED_BY if filed else _drafted_by(app, repo, private)}"
+
+
+def comment_draft(
+    repo: str, number: int, text: str, app: str = "", private: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    checked = comment_text(repo, text, app, private)
     return {
         "status": "draft, not posted",
         "url": f"https://github.com/{repo}/issues/{int(number)}",
-        "text": f"{text.strip()}\n\n_Drafted with an AI assistant ({by})._",
+        "text": checked,
         "next": "Show the user the text and the address; they paste it and post it themselves.",
     }
