@@ -579,10 +579,11 @@ def correct_insight(rt, args: dict[str, Any], item: dict[str, Any]) -> tuple[str
     except (LookupError, ValueError, IndexError) as exc:
         return str(exc) or "There is no such activity.", True
     queued = insight_rewrite.queue_now(rt, group) if done["changed"] else None
+    what = chat_changes.activity(rt.engine, group)
     item["write"] = True
-    item["link"] = f"#/activity/{group}"
+    item["link"] = what.pop("link", f"#/activity/{group}")
     item["what"] = {
-        **chat_changes.activity(rt.engine, group),
+        **what,
         "key": f"activity:{group}:insight",
         "fields": [{"field": "insight", "to": "rewrite"}],
     }
