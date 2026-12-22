@@ -450,6 +450,41 @@ def sized(
     return {**params, name: best}
 
 
+def progressed(
+    template_id: str,
+    params: dict[str, Any],
+    rule: Any,
+    weeks_left: int,
+    method: Method | None = None,
+    *,
+    sized_by_week: bool = False,
+) -> dict[str, Any]:
+    """``params`` at this week's step of a key session's progression (#789). ``rule``: the
+    season method's ``[progression]`` entry of the template, per parameter a list of values;
+    ``share``: per step a share of the count of the template's ``scale`` in ``params``, never
+    below its minimum. The steps are counted back from the end of the phase (``weeks_left``:
+    the load weeks left in it, this one included), so a replan in the middle of a phase keeps
+    them; a phase longer than the list starts on its first step. A session the week sizes in
+    minutes (``sized_by_week``) keeps that size: only ``share`` applies to it. Without a rule,
+    or with one that does not fit the template, ``params`` stay."""
+    if not isinstance(rule, dict):
+        return params
+    out = dict(params)
+    for name, values in rule.items():
+        if not isinstance(values, list) or not values:
+            continue
+        step = values[max(len(values) - weeks_left, 0)]
+        if isinstance(step, bool) or not isinstance(step, (int, float)) or step <= 0:
+            continue
+        if name == "share":
+            scale = _scale(template_id, _method(method))
+            if scale is not None and scale[0] in out:
+                out[scale[0]] = max(scale[1], round(out[scale[0]] * min(step, 1)))
+        elif name in out and not sized_by_week:
+            out[name] = step
+    return out
+
+
 def _leaves(steps: Steps) -> Steps:
     out: Steps = []
     for step in steps:

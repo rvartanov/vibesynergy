@@ -353,6 +353,38 @@ per_recovery_week = 1
 retest_weeks = 12
 retest_late_weeks = 2
 
+[progression]
+# #789. Interpretatie van VS, te controleren. Hoe een sleuteltraining opbouwt over de
+# laadweken van een fase: per sjabloon en parameter een lijst stappen, de laatste in de
+# laatste laadweek van de fase; een langere fase begint op de eerste. `share` is het deel
+# van het aantal dat de zwemminuten van de week geven. Herstel-, taper- en raceweken en een
+# methode met `[variety] repeat = true` houden de gewone waarden. De laatste stap is de gewone
+# training (params): de opbouw begint eronder en vraagt nooit meer dan die.
+run_intervals = { reps = [2, 2, 3, 3, 4, 4] }
+run_vo2 = { reps = [3, 3, 4, 4, 5, 5] }
+run_threshold = { reps = [2, 2, 3, 3, 4, 4] }
+run_tempo = { minutes = [40, 40, 45, 45, 50, 50] }
+run_strides = { reps = [4, 4, 5, 5, 6, 6], minutes = [37, 37, 38, 38, 40, 40] }
+run_hills = { reps = [4, 4, 6, 6, 8, 8] }
+run_mp = { block_minutes = [20, 20, 30, 30, 40, 40] }
+ride_force = { reps = [2, 2, 3, 3, 4, 4] }
+ride_sweetspot = { work_min = [8, 8, 10, 10, 12, 12] }
+ride_tempo = { work_min = [12, 12, 15, 15, 20, 20] }
+ride_threshold = { work_min = [15, 15, 18, 18, 20, 20] }
+ride_vo2 = { reps = [2, 2, 3, 3, 4, 4] }
+daniels_i = { reps = [3, 3, 4, 4, 5, 5] }
+daniels_t = { reps = [2, 2, 3, 3, 4, 4] }
+hansons_speed = { reps = [6, 6, 7, 7, 8, 8] }
+hansons_strength = { reps = [2, 2, 3, 3, 4, 4] }
+hansons_tempo = { minutes = [50, 50, 60, 60, 70, 70] }
+lydiard_hills = { reps = [4, 4, 5, 5, 6, 6] }
+lydiard_anaerobic = { reps = [4, 4, 5, 5, 6, 6] }
+lydiard_sharpening = { reps = [6, 6, 7, 7, 8, 8] }
+pfitz_lt = { minutes = [45, 45, 50, 50, 55, 55] }
+swim_css = { share = [0.8, 0.8, 0.9, 0.9, 1.0, 1.0] }
+swim_steady = { share = [0.8, 0.8, 0.9, 0.9, 1.0, 1.0] }
+swim_endurance = { share = [0.8, 0.8, 0.9, 0.9, 1.0, 1.0] }
+
 [blocks]
 max_borrow_share = 0.3
 taper_share = 0.6

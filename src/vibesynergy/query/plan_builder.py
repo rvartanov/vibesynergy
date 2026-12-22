@@ -2218,6 +2218,7 @@ def _sessions(
     avoid: set[int] | frozenset[int] = frozenset(),
     room: float = 0.0,
     fill: bool = False,
+    ladder: tuple[int, dict[str, Any]] = (0, {}),
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
     brick, a swim without a share) count against the week's hours; the endurance sessions
@@ -2243,7 +2244,9 @@ def _sessions(
     when the week's required parts and it do not fit within that maximum (a test goes as
     before), and the shared sessions keep their minimum within it; the week's hours then
     follow its sessions (``_raise_to_minima``). ``fill``: a week without a race, whose
-    shared sessions take the hours the pattern's shares leave over (``_top_up``, #810)."""
+    shared sessions take the hours the pattern's shares leave over (``_top_up``, #810).
+    ``ladder``: the load weeks left in the phase, this one included (0: no progression), and
+    the season method's ``[progression]``, for the key sessions (#789)."""
     counted = counted or {}
     from vibesynergy.query import workout_library
 
@@ -2269,11 +2272,15 @@ def _sessions(
     if info is not None:
         info["specs"] = specs
 
-    def render(day: int, sport: str, template: str, params: dict[str, Any]) -> dict[str, Any]:
-        return _render(start, day, sport, template, params, method)
+    def render(
+        day: int, sport: str, template: str, params: dict[str, Any], role: str | None = None
+    ) -> dict[str, Any]:
+        weeks_left, rules = ladder
+        step = (rules.get(template), weeks_left) if weeks_left and role in KEY_ROLES else None
+        return _render(start, day, sport, template, params, method, step)
 
     def rendered(spec: Spec, params: dict[str, Any]) -> dict[str, Any]:
-        return {**render(spec[0], spec[1], spec[2], params), "role": spec[4]}
+        return {**render(spec[0], spec[1], spec[2], params, spec[4]), "role": spec[4]}
 
     budget = sum(minutes.values())
 
@@ -2615,18 +2622,36 @@ _HALF_STEP = 2.5
 
 
 def _render(
-    start: date, day: int, sport: str, template: str, params: dict[str, Any], method: Any
+    start: date,
+    day: int,
+    sport: str,
+    template: str,
+    params: dict[str, Any],
+    method: Any,
+    step: tuple[Any, int] | None = None,
 ) -> dict[str, Any]:
-    """One session of the week from a template."""
+    """One session of the week from a template; ``step``: a key session's progression rule
+    and the load weeks left in its phase (``workout_library.progressed``)."""
     from vibesynergy.query import workout_library
 
     params = dict(params)
     if template == "swim_technique":  # the drill focus of that week (swim_drills)
         params["week"] = (start + timedelta(days=day)).isocalendar()[1]
-    if "minutes" in params:
+    sized_by_week = "minutes" in params
+    if sized_by_week:
         # A template without minutes is sized by the parameter its method names (#285).
         params = workout_library.sized(
             template, params.pop("minutes"), method, over=_HALF_STEP, **params
+        )
+    if step is not None:
+        rule, weeks_left = step
+        params = workout_library.progressed(
+            template,
+            {**workout_library.defaults(template, method), **params},
+            rule,
+            weeks_left,
+            method,
+            sized_by_week=sized_by_week,
         )
     done = workout_library.render(template, "nl", method, **params)
     return {
@@ -6006,6 +6031,7 @@ def _build_week(
     avoid: set[int] | frozenset[int] = frozenset(),
     room: float = 0.0,
     fill: bool = False,
+    ladder: tuple[int, dict[str, Any]] = (0, {}),
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270) and the fixed moments (the strength days are the
@@ -6029,6 +6055,7 @@ def _build_week(
         avoid,
         room,
         fill,
+        ladder,
     )
     if block:
         found = sorted(
@@ -6498,7 +6525,23 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             else 0.0
         )
         fill = not in_week and not week_races and w["kind"] != "race"
-        sessions, effect = _build_week(*args, *lay, None, arrange, grow, avoid, room, fill)
+        # How far the key sessions are in their progression (#789): the load weeks left in
+        # this phase. A method that repeats its key sessions on purpose has none.
+        repeats = plan is not None and (plan.data.get("variety") or {}).get("repeat") is True
+        weeks_left = (
+            sum(
+                x["kind"] == "load"
+                and x.get("segment") == w.get("segment")
+                and (x.get("method_phase") or x["phase"]) == (w.get("method_phase") or w["phase"])
+                for x in frame[frame.index(w) :]
+            )
+            if w["kind"] == "load" and not repeats
+            else 0
+        )
+        rules = kb.get("progression")
+        ladder = (weeks_left, rules if isinstance(rules, dict) else {})
+        more = (arrange, grow, avoid, room, fill, ladder)
+        sessions, effect = _build_week(*args, *lay, None, *more)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
         # A group session on a race day is not counted: the race is that day's session and its
@@ -6515,7 +6558,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             if sport in minutes and extra - on_race[sport] > 0
         }
         if counted:
-            sessions, effect = _build_week(*args, *lay, counted, arrange, grow, avoid, room, fill)
+            sessions, effect = _build_week(*args, *lay, counted, *more)
         info = effect["info"]
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
