@@ -2331,6 +2331,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   changed daily advice from your AI coach (by default push and portal, no email), a coach
   token about to expire. A failed sync job leaves the portal header as soon as the same data
   syncs successfully again.
+- **A tapped push notification opens the page it is about** (the Inbox when one message
+  covers several pages). On iOS and iPadOS 18.4 or later the browser opens that page itself;
+  elsewhere the portal's service worker does. The address is the portal's own address
+  (Settings → System), so install the home-screen app from that one.
 - **Another app overwriting your plan** (#110, portal, mail and push by default): when
   another app or device keeps changing VibeSynergy's copy of your plan in intervals.icu
   (sessions, races and events), Garmin (a delivered workout that keeps being removed) or your
