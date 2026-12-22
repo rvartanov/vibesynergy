@@ -144,6 +144,28 @@ def test_the_shares_left_over_fill_the_easy_sessions_up_to_their_maximum() -> No
     assert got == {0: 20, 3: 15}
 
 
+def test_a_week_scaled_down_by_its_set_sessions_still_fills_what_a_capped_one_left(audit) -> None:
+    """Strength and key sessions take part of the budget, so the shares are scaled down; a
+    long session at its step then leaves minutes over, and the easy sessions take them."""
+    case = next(
+        c
+        for c in plan_audit.full(DEFS)
+        if (c.method, c.sport, c.distance) == ("friel", "triathlon", "super_sprint")
+        and c.hours == (9.0, 16.0)
+        and not c.fixed
+        and not c.races
+    )
+    season, refused, error = plan_audit.build(audit, case)
+    assert season is not None, refused or error
+    ctx = plan_invariants.Context.load(audit.engine)
+    found = [
+        f
+        for f in plan_invariants.check(ctx, case, season, season)
+        if f.invariant in ("week.hours", "week.hours_fields", "session.limits")
+    ]
+    assert found == []
+
+
 def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
     def session(day: str, sport: str, minutes: int, role: str | None = None) -> dict:
         return {"date": day, "sport": sport, "minutes": minutes, "role": role, "name": sport}

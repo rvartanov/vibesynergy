@@ -10,13 +10,11 @@ NULL), so the mark is never set again over the athlete's choice.
 from __future__ import annotations
 
 import re
-from typing import Literal
 
 from sqlalchemy import Engine, delete, select, update
 
 from vibesynergy.store.schema import activity_purpose_override, activity_unified
 
-Purpose = Literal["training", "recovery", "leisure", "coached_by_me", "race", "test"]
 PURPOSES = frozenset({"training", "recovery", "leisure", "coached_by_me", "race", "test"})
 # The purposes a threshold calculation reads (``threshold_tests``).
 MARKS = frozenset({"race", "test"})

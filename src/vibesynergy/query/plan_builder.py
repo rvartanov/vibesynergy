@@ -2333,7 +2333,8 @@ def _sessions(
     when the week's required parts and it do not fit within that maximum (a test goes as
     before), and the shared sessions keep their minimum within it; the week's hours then
     follow its sessions (``_raise_to_minima``). ``fill``: a week without a race, whose
-    shared sessions take the hours the pattern's shares leave over (``_top_up``, #810).
+    shared sessions take the hours the pattern's shares or a session at its maximum leave
+    over (``_top_up``, #810).
     ``ladder``: the load weeks left in the phase, this one included (0: no progression), and
     the season method's ``[progression]``, for the key sessions (#789)."""
     counted = counted or {}
@@ -2475,7 +2476,9 @@ def _sessions(
         if got <= left + 5 or factor <= 0.05:
             break
         factor *= left / got
-    if fill and factor >= 1.0:
+    if fill:
+        # Also when the set sessions scaled the shares down (#810): a session at its maximum
+        # or its step leaves minutes over that another shared session can still take.
         over_fixed = {
             sport: minutes.get(sport, 0) - spent([r for r in out if r["sport"] == sport])
             for sport in {spec[1] for spec in shared_specs}
