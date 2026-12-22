@@ -188,12 +188,13 @@ export function insightHtml(data, tz) {
   </div>`;
 }
 
-export function workoutHtml(data, tz) {
+export function workoutHtml(data, tz, talk = "") {
   const { texts, history, limits } = data;
   const stats = data.public.stats.length
     ? `<pre class="publication-description" tabindex="0" aria-label="${esc(t("Statistics"))}">${esc(data.public.stats.join("\n"))}</pre>`
     : `<p class="sub">${t("No figures to publish yet.")}</p>`;
   return `<h2 id="wt-title">${t("Name and texts")}</h2>
+    ${talk}
     ${textField("name", texts.name, limits.name, history, tz)}
     <section class="wt-part wt-public" aria-labelledby="wt-public-title">
       <h3 id="wt-public-title"><span class="chip info">${t("Public")}</span> ${t("Public part")}</h3>
@@ -212,7 +213,7 @@ export function workoutHtml(data, tz) {
 }
 
 // Mount the card into `el`; `onName(name)` follows a saved name (the page heading).
-export async function workoutTexts(el, id, { stale, tz, onName }) {
+export async function workoutTexts(el, id, { stale, tz, onName, talk = "" }) {
   if (!el) return;
   let data;
   try {
@@ -454,11 +455,28 @@ export async function workoutTexts(el, id, { stale, tz, onName }) {
     });
   };
 
-  el.innerHTML = workoutHtml(data, tz);
+  el.innerHTML = workoutHtml(data, tz, talk);
   el.hidden = false;
   if (data.texts.name.stored && data.texts.name.text) onName?.(data.texts.name.text);
   el.querySelectorAll("[data-wt-field]").forEach(bindField);
   bindInsight(el.querySelector("[data-wt-insight]"));
   bindPublish();
   poll();
+
+  // The AI coach writes the name and public text in the chat (#665): when the chat closes,
+  // show what it saved, except in a field you are typing in.
+  const talkButton = el.querySelector("[data-texts-talk]:not([aria-disabled])");
+  talkButton?.addEventListener("click", async () => {
+    const [{ askChat }, { textsChatRequest }] = await Promise.all([import("./chat.js"), import("./texts_chat.js")]);
+    if (!(await askChat(talkButton, textsChatRequest(id)))) return;
+    document.querySelector("dialog.chat-dialog[open]")?.addEventListener("close", async () => {
+      const fresh = await get("activity-texts", { id }).catch(() => null);
+      if (!fresh || stale() || !el.isConnected) return;
+      data = { ...data, texts: fresh.data.texts, history: fresh.data.history };
+      for (const field of ["name", "public"]) {
+        const input = el.querySelector(`[data-wt-field=${field}] [name=${field}]`);
+        if (input && input.value === input.defaultValue) redraw(field, "");
+      }
+    }, { once: true });
+  });
 }

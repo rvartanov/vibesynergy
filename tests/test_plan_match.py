@@ -91,6 +91,7 @@ def _laps(rows, *, steps: bool = False):
             "power": None,
             "speed": speed,
             "step": n if steps else None,
+            "type": None,
         }
         for n, (seconds, metres, hr, speed) in enumerate(rows, start=1)
     ]
@@ -274,6 +275,58 @@ def test_the_plan_marks_the_other_swim_changed_end_to_end(runtime):
     assert session["comparison"]["check"] == "differs"
     assert session["deviation"]["kind"] == "structure"
     assert session["actual"]["sport"] == "lap_swimming"
+
+
+def test_the_day_brief_has_the_laps_of_a_structured_workout(runtime):
+    """Laps with their workout step reach the AI coach; auto laps stay out (#125)."""
+    from vibesynergy.derive import unify
+    from vibesynergy.model import Activity, ActivityLap
+    from vibesynergy.normalize.normaliser import write_records
+    from vibesynergy.query import coach_brief
+
+    raw = runtime.raw.put(
+        source="garmin",
+        dataset="activities",
+        item_key="case-laps",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    records = []
+    for name, hour, extra in (
+        ("steps1", 8, {"wktStepIndex": 1, "intensityType": "ACTIVE"}),
+        ("auto1", 17, {}),
+    ):
+        records.append(
+            Activity(
+                name,
+                datetime(2026, 11, 19, hour, tzinfo=UTC),
+                DAY,
+                "running",
+                name=name,
+                moving_s=600.0,
+                elapsed_s=600.0,
+                distance_m=2000.0,
+            )
+        )
+        records.append(
+            ActivityLap(name, 1, elapsed_s=600.0, distance_m=2000.0, avg_hr=140.0, extra=extra)
+        )
+    with runtime.engine.begin() as conn:
+        write_records(conn, records, source="garmin", raw_item_id=raw.id)
+    unify.rebuild(runtime.engine)
+    done = {r["name"]: r for r in coach_brief.today_brief(runtime, DAY)["done_recent"]}
+    assert done["steps1"]["laps"] == [
+        {
+            "step": 1,
+            "type": "ACTIVE",
+            "duration_s": 600.0,
+            "distance_m": 2000.0,
+            "avg_hr": 140.0,
+            "avg_power": None,
+            "avg_speed": None,
+        }
+    ]
+    assert "laps" not in done["auto1"]
 
 
 def test_a_zwift_ride_from_intervals_icu_is_not_named_hard():

@@ -506,6 +506,9 @@ favicon of the connector's site instead, is up to the app.
   steps), `done` (the main sets from the laps), `check` (`match`, `differs`,
   `not_checked`, or null when there is nothing to compare) and `rpe`; `vibesynergy_today`
   and `vibesynergy_week` give `planned` and `done` as one line each per session.
+  In `vibesynergy_today`, an activity in `done_recent` that followed a structured workout
+  on the watch also has `laps`: `step`, `type`, `duration_s`, `distance_m`, `avg_hr`,
+  `avg_power` and `avg_speed` per lap.
 - Races and events (#91): VibeSynergy is the only source of races and of the other events
   that matter to the plan (kind `workout` (his own training at a set time; its load is its
   workout's), `camp`, `tocht` (a challenge), `group_training` (the athlete
@@ -2260,7 +2263,9 @@ never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` 
 `template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
 workout, the session records the template id; `template_params` do not apply, and a method
 change does not rebuild it). The built-in chat's "workout" function writes them with its own
-chat tool `chat_workout_save` (not an MCP tool). The athlete edits an own workout in Training → Workouts, which
+chat tool `chat_workout_save` (not an MCP tool).
+Its "texts" function (a name and public text for an activity) writes them with its own chat
+tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

@@ -1828,6 +1828,12 @@ ITEMS: tuple[Item, ...] = (
         "Ask your AI coach in Training → Workouts for a workout, or for a shorter, easier or "
         "other-sport version of one: it is saved in your library with an Undo.",
     ),
+    Item(
+        "665-texts-chat",
+        "you",
+        "Let your AI coach write the name and public text of an activity, with Undo; a "
+        "published one you see first.",
+    ),
 )
 
 VERSION = RELEASES[0].version
