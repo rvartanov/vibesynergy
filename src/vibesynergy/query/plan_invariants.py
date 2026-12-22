@@ -894,9 +894,11 @@ def _complete(ctx, case, season, plan, kb) -> list[Failure]:
         want = _expected_roles(plan, case, w)
         have: Counter = Counter()
         fixed_by_family: Counter = Counter()
+        hard_by_family: Counter = Counter()
         for s in w["sessions"]:
             if s.get("fixed"):
                 fixed_by_family[_family(s)] += 1
+                hard_by_family[_family(s)] += s.get("load") == "hard"
                 continue
             # Eased for a race or the recovery after it (#290 F32): the role is there.
             if s.get("eased_for") and s.get("eased_for") not in ("race", "recovery"):
@@ -910,6 +912,10 @@ def _complete(ctx, case, season, plan, kb) -> list[Failure]:
                 spare = min(fixed_by_family[sport], n - got)
                 fixed_by_family[sport] -= spare
                 got += spare
+            elif got < n and role in KEY_ROLES and hard_by_family[sport]:
+                # A hard fixed moment stands for one key session, as the builder has it.
+                hard_by_family[sport] -= 1
+                got += 1
             if got < n:
                 out.append(
                     _fail(

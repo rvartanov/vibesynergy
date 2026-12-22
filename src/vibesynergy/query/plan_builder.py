@@ -3271,6 +3271,17 @@ def _counted_out(
             if workout_model.parse_intervals(done["description"]).unparsed:
                 continue
             out.append({**done, "role": row.get("role")})
+        left = int(round((total - extra) / 5) * 5)
+        if left < 20 or any(r["sport"] == sport for r in out):
+            continue
+        # Each share is too short for a workout: one session takes what is left, so the
+        # week's hours do not lose it (#810).
+        row = mine[0][0]
+        day = (date.fromisoformat(row["date"]) - _monday(date.fromisoformat(row["date"]))).days
+        done = render(day, sport, row["template"], {"minutes": left})
+        fits = done["minutes"] <= left + plan_week_hours.ROUND_MIN
+        if fits and not workout_model.parse_intervals(done["description"]).unparsed:
+            out.append({**done, "role": row.get("role")})
     return out
 
 
@@ -3727,6 +3738,7 @@ REQUIRED_ROLES = ("key1", "key2", "key3", "long", "brick", "test", "strength")
 # A role without its own limits follows these; the others need their own rule. The key
 # sessions share ``[limits.<sport>.key]`` (#290 F4).
 KEY_ROLES = ("key1", "key2", "key3")
+FILLER_ROLES = ("easy", "recovery", "steady")
 LIMIT_FALLBACK = {"recovery": "easy", "steady": "easy", **dict.fromkeys(KEY_ROLES, "key")}
 _ROLE_ORDER = {"key1": 0, "key2": 1, "key3": 2, "brick": 3, "long": 4, "test": 5}
 
@@ -4615,6 +4627,35 @@ def _merge(
     return stays, [o for o in group if o is not stays]
 
 
+def _missing_filler(
+    sessions: list[dict[str, Any]], specs: list[Any], named: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The easy, recovery and steady sessions of the week's specs that are not there and not
+    named yet (#810): no session of the pattern goes without a word. A fixed moment of the
+    sport stands for one of them."""
+    wanted = Counter(
+        (spec[1].split(":")[0], spec[4])
+        for spec in specs
+        if len(spec) > 4 and spec[4] in FILLER_ROLES
+    )
+    have = Counter((_family(s), s.get("role")) for s in sessions if not s.get("fixed"))
+    fixed = Counter(_family(s) for s in sessions if s.get("fixed"))
+    out: list[dict[str, Any]] = []
+    for (sport, role), n in sorted(wanted.items()):
+        got = have[(sport, role)]
+        spare = min(fixed[sport], max(n - got, 0))
+        fixed[sport] -= spare
+        short = n - got - spare
+        if short <= 0 or any(c["sport"] == sport and c.get("role") == role for c in named):
+            continue
+        problem = {"sport": sport, "role": role, "count": short}
+        if any(_family(s) == sport for s in sessions if s.get("fixed")):
+            out.append({**problem, "kind": "dropped", "why": "counted"})
+        else:
+            out.append({**problem, "kind": "missing"})
+    return out
+
+
 def _check_week(
     sessions: list[dict[str, Any]],
     specs: list[Any],
@@ -4697,6 +4738,8 @@ ROLE_TEXT = {
     "test": "test",
     "strength": "krachttraining",
     "easy": "rustige sessie",
+    "steady": "duursessie",
+    "recovery": "herstelsessie",
 }
 SPORT_TEXT = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen", "strength": "kracht"}
 WHY_TEXT = {
@@ -4710,6 +4753,7 @@ WHY_TEXT = {
     "event": "een evenement: een harde dag of de rustige dag erna",
     "rest": "een rustdag",
     "hours": "te weinig uren, ook tot je maximum",
+    "counted": "het vaste moment telt voor die uren",
 }
 
 
@@ -4839,6 +4883,28 @@ def _short_of_target(
     slack = plan_week_hours.ROUND_MIN * max(len(sessions), 1)
     gap = detail["target_min"] - detail["counted_min"]
     return gap > slack and unspent >= gap - slack
+
+
+def _below_target(detail: dict[str, Any], sessions: list[dict[str, Any]]) -> bool:
+    """Whether a week's counted minutes are below its target by more than the rounding of
+    its sessions."""
+    if detail["target_min"] is None:
+        return False
+    slack = plan_week_hours.ROUND_MIN * max(len(sessions), 1)
+    return detail["target_min"] - detail["counted_min"] > slack
+
+
+def _lower_hours(week: dict[str, Any], counted_min: float) -> None:
+    """The week's hours down to ``counted_min``; the sports' targets in proportion."""
+    new = round(counted_min / 60, 2)
+    total = sum(week["sports"].values())
+    if total > 0:
+        cut = week["hours"] - new
+        week["sports"] = {
+            sport: round(max(0.0, hours - cut * hours / total), 2)
+            for sport, hours in week["sports"].items()
+        }
+    week["hours"] = new
 
 
 def _raise_to_minima(week: dict[str, Any], high: float) -> float:
@@ -5820,6 +5886,7 @@ def _fit_b_race_weeks(
     limits_of: dict[str, Any],
     moments: list[dict[str, Any]],
     current: dict[str, Any],
+    method: Any = None,
 ) -> None:
     """A B race's week loses volume and does not crowd a day (#290 F30, #810): while the
     sessions before the race are more than the week's hours, or a day holds more minutes or
@@ -5856,6 +5923,7 @@ def _fit_b_race_weeks(
             continue
         first = min(races)
         sessions = list(w["sessions"])
+        changed = False
 
         def drop(
             found: list[dict[str, Any]],
@@ -5892,13 +5960,34 @@ def _fit_b_race_weeks(
                 ]
                 heavy = sum(s["minutes"] for s in mine) > most[0] + 5
                 many = sum(s.get("role") in KEY_ROLES and not s.get("eased_for") for s in mine)
+                if heavy and len(mine) == 1 and _shorten(sessions, mine[0], most[0], method):
+                    w["checks"] = [*w["checks"], _problem(mine[0], "race_eased", "race")]
+                    changed = True
+                    break
                 if not (heavy or many > max(most[1], 1)) or len(mine) < 2 or not drop(mine):
                     break
-        if len(sessions) < len(w["sessions"]):
+        if changed or len(sessions) < len(w["sessions"]):
             w["sessions"] = sessions
             w["hours_detail"] = plan_week_hours.week_hours(
                 w["hours"], sessions, limits_of.get(w["start"]), moments, covers
             )
+
+
+def _shorten(sessions: list[dict[str, Any]], s: dict[str, Any], minutes: int, method: Any) -> bool:
+    """Put a version of ``s`` of at most ``minutes`` in its place in ``sessions``; False
+    when its template cannot be made that short."""
+    from vibesynergy.query import workout_library
+
+    template = s.get("template")
+    if s.get("was") or not template or not workout_library.sizable(template, method):
+        return False
+    monday = _monday(date.fromisoformat(s["date"]))
+    day = (date.fromisoformat(s["date"]) - monday).days
+    done = _render(monday, day, s["sport"], template, {"minutes": minutes // 5 * 5}, method)
+    if done["minutes"] > minutes + plan_week_hours.ROUND_MIN:
+        return False
+    sessions[sessions.index(s)] = {**s, **done, "eased_for": "race"}
+    return True
 
 
 def _problem(s: dict[str, Any], kind: str, why: str) -> dict[str, Any]:
@@ -6632,6 +6721,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         checks = [
             c for c in checks if c["kind"] != "missing" or (c["sport"], c["role"]) not in named
         ] + problems
+        checks += _missing_filler(kept, week_specs, checks)
         if info.get("strength_dropped"):
             # Strength the week could not hold, even up to the athlete's maximum (#810).
             checks = [
@@ -6731,6 +6821,22 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             built["hours_detail"] = plan_week_hours.week_hours(
                 built["hours"], built["sessions"], limit, moments, covers
             )
+        eased = [s for s in built["sessions"] if s.get("eased_for") == "race"]
+        if eased and _below_target(built["hours_detail"], built["sessions"]) and not built["races"]:
+            # Lighter around a race next week (#810): the other days do not get fuller, so
+            # the week's hours follow its sessions down, named.
+            _lower_hours(built, built["hours_detail"]["counted_min"])
+            built["checks"] = built["checks"] + [
+                _problem(s, "race_eased", "race")
+                for s in eased
+                if not any(
+                    c["sport"] == _family(s) and c.get("role") == s.get("role")
+                    for c in built["checks"]
+                )
+            ]
+            built["hours_detail"] = plan_week_hours.week_hours(
+                built["hours"], built["sessions"], limit, moments, covers
+            )
         if (
             built["hours_detail"]["reason"] == plan_week_hours.MAXIMA_BELOW_TARGET
             or _short_of_target(built["hours_detail"], built["sessions"], info.get("unspent", 0))
@@ -6809,7 +6915,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 ),
             }
         )
-    _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current)
+    _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current, method)
     notes += completeness_notes(weeks, relocated, below)
     if above:
         notes.append(minima_note(above))

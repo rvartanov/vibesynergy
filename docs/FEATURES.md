@@ -1066,6 +1066,11 @@ Details: [SOURCES.md](SOURCES.md).
   `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method. In a
   week without a race, hours the pattern's shares leave over go to the easy and steady
   sessions, up to their maximum; key, long and brick sessions keep their length.
+  An easy, recovery or steady session that does not fit is named with its week, such as when a
+  fixed moment that counts takes a sport's hours; when each share would be too short for a
+  workout, one session takes the minutes left. A week lighter around a race next week gets
+  the hours of its sessions, and a single session longer than a normal day in a B race's week
+  is made shorter.
 - **A session leaves the plan when its event is gone** (#751): a planned session tied to a
   calendar event (a fixed moment, a group or RunSynergy training, a date of a weekly class)
   is taken out of the plan from tomorrow on when the event is deleted, its series ended or

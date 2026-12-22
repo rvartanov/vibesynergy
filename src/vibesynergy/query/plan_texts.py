@@ -27,6 +27,8 @@ ROLE = {
     "test": "test",
     "strength": "strength session",
     "easy": "easy session",
+    "steady": "steady session",
+    "recovery": "recovery session",
 }
 SPORT = {"run": "running", "ride": "cycling", "swim": "swimming", "strength": "strength"}
 WHY = {
@@ -40,6 +42,7 @@ WHY = {
     "event": "an event: a hard day or the easy day after it",
     "rest": "a rest day",
     "hours": "too few hours, even up to your maximum",
+    "counted": "the fixed moment counts for those hours",
 }
 PROBLEM = {
     "eased": "The {what} did not fit anywhere else ({why}): the lighter version is in.",
