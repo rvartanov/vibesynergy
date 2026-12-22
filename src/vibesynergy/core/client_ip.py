@@ -86,6 +86,15 @@ def client_address(
     return str(current)
 
 
+def count_key(address: str) -> str:
+    """What the limits count for an address: IPv4 as it is, IPv6 by its /64 network. One IPv6
+    connection usually has a whole /64, so a new address inside it is not a new visitor."""
+    ip = _address(address)
+    if isinstance(ip, ipaddress.IPv6Address):
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return address if ip is None else str(ip)
+
+
 _INTERNAL = tuple(
     ipaddress.ip_network(n)
     for n in (

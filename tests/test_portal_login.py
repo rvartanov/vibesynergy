@@ -143,6 +143,55 @@ def test_a_client_address_is_still_locked_hard(runtime):
     assert auth.lock_reason(runtime.engine, EMAIL, "198.51.100.8") is None
 
 
+def test_an_ipv6_network_is_locked_as_one_visitor(runtime):
+    """One connection has a whole /64: a new address inside it is not a new visitor."""
+    for n in range(auth.MAX_FAILURES_CLIENT):
+        auth.note_attempt(
+            runtime.engine, f"other{n}@example.com", f"2001:db8:0:1::{n + 1:x}", False
+        )
+    assert auth.lock_reason(runtime.engine, EMAIL, "2001:db8:0:1:ffff::9") == "client"
+    assert auth.lock_reason(runtime.engine, EMAIL, "2001:db8:0:2::1") is None
+
+
+def test_an_ipv6_network_that_logged_in_before_stays_known(runtime):
+    auth.note_client_attempt(runtime.engine, "2001:db8:0:1::20", True)
+    assert auth.known_client(runtime.engine, "2001:db8:0:1::21")
+    assert not auth.known_client(runtime.engine, "2001:db8:0:2::20")
+
+
+def test_mails_and_passkey_starts_count_an_ipv6_network_as_one_visitor(runtime):
+    mails = [
+        auth.mail_allowed(runtime.engine, "link", f"2001:db8:0:1::{n + 1:x}")
+        for n in range(auth.MAX_MAILS_CLIENT + 1)
+    ]
+    assert mails == [True] * auth.MAX_MAILS_CLIENT + [False]
+    starts = [
+        auth.ceremony_allowed(runtime.engine, f"2001:db8:0:1::{n + 1:x}")
+        for n in range(auth.MAX_CEREMONIES_CLIENT + 1)
+    ]
+    assert starts == [True] * auth.MAX_CEREMONIES_CLIENT + [False]
+    assert auth.ceremony_allowed(runtime.engine, "2001:db8:0:2::1")
+
+
+def test_the_audit_log_keeps_the_full_ipv6_address(runtime):
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import audit_log
+
+    auth.create_account(runtime.engine, EMAIL)
+    portal = TestClient(
+        create_portal_app(runtime), base_url="http://localhost", client=("127.0.0.1", 50000)
+    )
+    seen = {**WRITE, "x-forwarded-for": "2001:db8:0:1::42"}
+    body = {"email": EMAIL, "password": "niet-het-goede"}
+    assert portal.post("/auth/login", json=body, headers=seen).status_code == 401
+    with runtime.engine.connect() as conn:
+        details = conn.execute(
+            select(audit_log.c.detail).where(audit_log.c.action == "auth.login")
+        ).scalars()
+        assert [d["client"] for d in details] == ["2001:db8:0:1::42"]
+
+
 def test_an_address_that_logged_in_before_is_not_slowed_by_strangers(runtime):
     home = "198.51.100.20"
     auth.note_attempt(runtime.engine, EMAIL, home, True)
