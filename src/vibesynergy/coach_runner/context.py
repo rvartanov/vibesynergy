@@ -35,8 +35,9 @@ log = logging.getLogger(__name__)
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
 # body part and latest pattern, #328; 12: the base block ``coach_profile``, #468;
 # 13: training volume in the selected distance unit, #436; 14: the safety floor carries
-# ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766).
-VERSION = 14
+# ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766; 15: the laps of a
+# structured workout name their step, and the evening review gets ``done_laps``, #125).
+VERSION = 15
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -344,6 +345,17 @@ def _today(rt, day, cache):
     return out
 
 
+def _done_laps(rt, day, cache):
+    """The day's activities that followed a structured workout on the watch, with their laps
+    per step: the day brief's ``done_recent`` (#125)."""
+    keys = ("id", "sport", "distance_m", "duration_s", "laps")
+    return [
+        {k: a.get(k) for k in keys}
+        for a in _brief(rt, day, cache).get("done_recent") or []
+        if a.get("laps") and a.get("date") == str(day)
+    ]
+
+
 def _recovery(rt, day, cache):
     return _brief(rt, day, cache).get("recovery")
 
@@ -353,6 +365,20 @@ def _horizon_days(rt) -> int:
     from vibesynergy.portal import prefs
 
     return prefs.horizon_days(getattr(getattr(rt, "settings", None), "data_dir", None))
+
+
+def _plan_review(rt, day, cache) -> dict[str, Any]:
+    """What the independent plan review found (#61), only when there is something. Not for
+    the review itself, which must look with fresh eyes."""
+    found = None if cache.get("task") == "plan_review" else _brief(rt, day, cache)["plan_review"]
+    if not found:
+        return {}
+    return {
+        "review": found,
+        "review_note": "Gevonden door een onafhankelijke plancontrole, niet door de atleet. Weeg "
+        "het zelf: pas het plan aan waar het klopt. Wat de atleet negeerde (ignored_by_athlete) "
+        "laat je zo, en je leest waarom (athlete_says).",
+    }
 
 
 def _plan_horizon(rt, day, cache):
@@ -376,6 +402,7 @@ def _plan_horizon(rt, day, cache):
             {k: w.get(k) for k in ("monday", "phase", "note")} for w in found.get("weeks") or []
         ],
         "guard": _brief(rt, day, cache).get("horizon"),
+        **_plan_review(rt, day, cache),  # last: a block that is too long is cut at its end
     }
 
 
@@ -851,7 +878,8 @@ def _effort(rt, group: str) -> dict[str, Any] | None:
 
 def _lap(lap: dict[str, Any]) -> dict[str, Any]:
     units = lap.get("sport_units") or {}
-    extra = lap.get("extra") if isinstance(lap.get("extra"), dict) else {}
+    found = lap.get("extra")
+    extra: dict[str, Any] = found if isinstance(found, dict) else {}
     row = {
         "i": lap.get("lap_index"),
         "duration": units.get("duration"),
@@ -860,6 +888,8 @@ def _lap(lap: dict[str, Any]) -> dict[str, Any]:
         "avg_power": _number(lap.get("avg_power")),
         "pace_or_speed": units.get("pace_or_speed"),
         "intensity": extra.get("intensityType"),
+        # The step of the structured workout on the watch the lap belongs to (#125).
+        "step": extra.get("wktStepIndex"),
     }
     return {k: v for k, v in row.items() if v is not None}
 
@@ -1268,10 +1298,19 @@ BLOCKS: dict[str, Block] = {
         # Version 3 (#170): with ``recent_words`` in the run the check-in note is there.
         Block("today", "Vandaag", 3000, _today, version=3),
         Block("recovery", "Herstel", 1200, _recovery),
+        Block(
+            "done_laps",
+            "Rondes van de gestructureerde trainingen van die dag, per stap van de workout "
+            "(seconden, meters, m/s)",
+            4000,
+            _done_laps,
+            cut=False,
+        ),
         # Version 2 (#153): Garmin workouts and events that are not VibeSynergy's own
         # (Garmin Coach, added by hand) are gone from the guard and the week. Version 3
         # (#229): the window is the plan horizon setting, with ``days`` and ``through``.
-        Block("plan_horizon", "Plan: de horizon", 10000, _plan_horizon, version=3),
+        # Version 4 (#61): with what the plan review found.
+        Block("plan_horizon", "Plan: de horizon", 13000, _plan_horizon, version=4),
         Block("plan_next_week", "Plan volgende week", 2500, _plan_next_week),
         Block("week", "Deze week", 6000, _week, version=2),
         Block(
@@ -1312,7 +1351,7 @@ BLOCKS: dict[str, Block] = {
             "dan de cijfers",
             ACTIVITY_BUDGET,
             _activity,
-            version=2,
+            version=3,
             cut=False,
         ),
         # #170: the moving context. Fits itself to its budget by compressing older days, so

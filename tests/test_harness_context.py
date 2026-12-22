@@ -171,7 +171,7 @@ def test_activity_block_carries_the_own_words_not_the_provider_extra(rt):
     group = _brick_with_long_garmin_extra(rt)
     found = context.preload(rt, "insight", DAY, activity_ids=[group])
     text = found["text"]
-    block = text[text.index('<context name="activity" v="2">') :]
+    block = text[text.index('<context name="activity" v="3">') :]
     block = block[: block.index("</context>")]
     assert "Prachtig weer en lekker gelopen." in block
     assert "Linkerkuit iets stijf na afloop." in block

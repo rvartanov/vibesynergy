@@ -1250,7 +1250,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Plan review** (#61): choose a model for it under Settings → AI coach → Tasks, and once a day,
   when the plan changed, a separate AI looks at the coming two weeks and says under Waiting for
   you what does not fit: a note that says something else than the week, a text written for another
-  day, a change whose reason is gone. It changes nothing.
+  day, a change whose reason is gone. It changes nothing. Ignore a finding (with Undo, and room
+  to say why) and it stays away; your AI coach gets the rest at its next run. After many changes
+  on one day it looks once more.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

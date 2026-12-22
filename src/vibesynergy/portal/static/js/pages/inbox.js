@@ -7,6 +7,7 @@ import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
+import { bindPlanReview, planReviewHtml } from "../plan_review.js";
 import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
 import { screenAlerts } from "../screen_alerts.js";
@@ -242,17 +243,8 @@ function messageHtml(n) {
     <p class="sub">${esc(n.text || "")}</p></li>`;
 }
 
-// What the independent plan review found (#61), in its own words.
-function planReviewHtml(n) {
-  const day = longDate(n.date);
-  const head = n.name ? `${n.name}, ${day}` : t("The week of {day}", { day });
-  return `<li data-plan-review><span class="chip ${n.level === "problem" ? "warning" : "info"}">${esc(t("Plan review"))}</span>${stampHtml(n)}
-    <a href="${esc(n.link)}">${esc(head)}</a>
-    <p class="sub">${esc(n.found)} ${esc(n.fix)}</p></li>`;
-}
-
 function noticeHtml(n) {
-  if (n.kind === "plan_review") return planReviewHtml(n);
+  if (n.kind === "plan_review") return planReviewHtml(n, stampHtml(n));
   if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);
   if (n.kind === "plan_chat_change") return chatChangeHtml(n);
@@ -343,6 +335,7 @@ export async function render(view, { stale, baseline }) {
   view.querySelectorAll("[data-proposal-approve]").forEach((b) => decide(b, "approve"));
   view.querySelectorAll("[data-proposal-reject]").forEach((b) => decide(b, "reject"));
   bindGroupTrainings(view);
+  view.querySelectorAll("[data-plan-review]").forEach((row) => bindPlanReview(row, (item) => stampHtml(item)));
   // The other app is stopped: the mirror puts the plan back again (#110).
   view.querySelectorAll("[data-conflict-resume]").forEach((button) => {
     button.addEventListener("click", async () => {
