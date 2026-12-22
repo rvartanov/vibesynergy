@@ -110,8 +110,9 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   telt als niets: het vaste moment komt erbij en de rest van de week blijft.
 - `[fixed_templates]` (#249, optioneel): per sport (`run`, `ride`, `swim`) en belasting
   (`easy`, `moderate`, `hard`) het sjabloon waaruit een vast sportmoment wordt opgebouwd,
-  met de minuten van het moment als het sjabloon die kent. Zonder sjabloon is een vast
-  sportmoment één open stap op tijd, met zijn naam en belasting.
+  op de lengte van het moment (`minutes` of `scale`). Zonder sjabloon, of als het sjabloon
+  niet binnen 5 minuten van die lengte komt, is een vast sportmoment één open stap op tijd,
+  met zijn naam en belasting.
 - `[run_power]` (#327): de zones van het loopvermogen. `model` (een naam), `upper_pct`
   (de bovengrens van elke zone in % van de vermogensdrempel uit de looptest, oplopend; de
   laatste zone is open) en optioneel `names` (een naam per zone). Hoe de looptest de
@@ -557,6 +558,11 @@ mobility = "mobility"
 pilates = "core"
 core = "core"
 strength = "strength"
+
+[fixed_templates]
+run = { easy = "run_easy", moderate = "run_easy", hard = "run_intervals" }
+ride = { easy = "ride_endurance", moderate = "ride_endurance", hard = "ride_sweetspot" }
+swim = { easy = "swim_technique", moderate = "swim_endurance", hard = "swim_endurance" }
 
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }

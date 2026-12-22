@@ -1009,7 +1009,8 @@ Details: [SOURCES.md](SOURCES.md).
   (filled from RunSynergy's group training when there is one, #235; the session stays tied to
   its moment, so a replan keeps its workout but counts it at the moment's set length, #763), a class one open step
   until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
-  cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
+  cardio), a sport moment the method's template at its load (`[fixed_templates]`) when it can
+  be built within 5 minutes of the moment's length, else one
   timed step with its name and load. Moments stored in the older shape are read in the
   current one (#249).
 - **Complete weeks at once** (#268): every week of the season gets its full set of sessions
