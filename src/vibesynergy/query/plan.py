@@ -1123,6 +1123,13 @@ def _cost(item: dict[str, Any], found: dict[str, Any]) -> float:
     return abs(float(actual) - planned) / planned
 
 
+# Sessions of one family on one day are paired with the day's activities by length only when
+# the best pairing is this much closer than any other (summed relative difference), and for
+# at most this many sessions.
+_PAIR_MARGIN = 0.25
+_PAIR_MAX = 4
+
+
 def _resolve_shared(
     items: list[dict[str, Any]], candidates: dict[int, tuple[list[dict[str, Any]], str]]
 ) -> set[int]:
@@ -1130,11 +1137,15 @@ def _resolve_shared(
 
     Sessions of one day that share candidate activities, where at least one is a stand-in
     for another family (a core session next to a pilates or strength session), are settled
-    here; two sessions of the same family stay as they are, ambiguous. With as many
-    activities as sessions, each session gets the activity closest to its planned length,
-    when that is the one way to pair them. With fewer, a session keeps the activities of
-    its own family and the stand-in loses what the other holds. Returns the ids of the
-    sessions that are settled (never ambiguous), and rewrites ``candidates`` for them.
+    here. With as many activities as sessions, each session gets the activity closest to
+    its planned length, when that is the one way to pair them. With fewer, a session keeps
+    the activities of its own family and the stand-in loses what the other holds.
+
+    Sessions of the same family (two runs planned, two runs done) are paired the same way,
+    but only when the lengths tell them clearly apart: the best pairing must beat every
+    other by ``_PAIR_MARGIN``. Without planned lengths, or with lengths too alike, they stay
+    ambiguous. Returns the ids of the sessions that are settled (never ambiguous), and
+    rewrites ``candidates`` for them.
     """
     groups: list[list[dict[str, Any]]] = []
     for item in items:
@@ -1155,16 +1166,21 @@ def _resolve_shared(
     settled: set[int] = set()
     for group in groups:
         kinds = {candidates[id(x)][1] for x in group}
-        if len(group) < 2 or kinds != {_OWN, _STAND_IN}:
+        mixed = kinds == {_OWN, _STAND_IN}
+        if len(group) < 2 or not (mixed or len(kinds) == 1):
             continue
         pool = {m["id"]: m for x in group for m in candidates[id(x)][0]}
+        if not mixed and (len(pool) != len(group) or len(group) > _PAIR_MAX):
+            continue
         if len(pool) == len(group):
             costs = {
                 perm: sum(_cost(x, pool[a]) for x, a in zip(group, perm, strict=True))
                 for perm in permutations(pool)
             }
             best = min(costs.values())
-            winners = [p for p, c in costs.items() if abs(c - best) < 1e-9]
+            # Same family: only a clear difference in length settles it.
+            near = 1e-9 if mixed else _PAIR_MARGIN
+            winners = [p for p, c in costs.items() if c - best < near]
             if len(winners) != 1:
                 continue
             for x, a in zip(group, winners[0], strict=True):

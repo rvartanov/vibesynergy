@@ -136,3 +136,53 @@ def test_two_core_sessions_and_two_activities_stay_uncertain(runtime, activities
         activities,
     )
     assert {i["status"] for i in items.values()} == {"uncertain"}
+
+
+RUN_SHORT = "Easy.\n\n- 60m free"
+RUN_LONG = "Long.\n\n- 90m free"
+
+
+def test_two_runs_of_clearly_different_length_each_take_their_session(runtime) -> None:
+    """Two runs planned and two runs done on one day: the lengths tell them apart."""
+    items = _plan(
+        runtime,
+        [("Short run", "Run", "run", RUN_SHORT), ("Long run", "Run", "run-2", RUN_LONG)],
+        [("running", "Evening", 4700), ("running", "Morning", 3500)],
+    )
+    assert items["Short run"]["status"] in ("done", "changed")
+    assert items["Long run"]["status"] in ("done", "changed")
+    assert items["Short run"]["done_by"][0]["elapsed_s"] == 3500
+    assert items["Long run"]["done_by"][0]["elapsed_s"] == 4700
+
+
+def test_two_runs_of_alike_length_stay_uncertain(runtime) -> None:
+    """Lengths too close to tell which run did which session: both stay uncertain, with
+    both activities as candidates."""
+    items = _plan(
+        runtime,
+        [("Short run", "Run", "run", RUN_SHORT), ("Long run", "Run", "run-2", RUN_LONG)],
+        [("running", "A", 4400), ("running", "B", 4500)],
+    )
+    assert {i["status"] for i in items.values()} == {"uncertain"}
+    assert all(len(i["completion_match"]["candidates"]) == 2 for i in items.values())
+
+
+def test_an_uncertain_session_tells_the_ai_coach_which_activities_it_could_be(runtime) -> None:
+    from vibesynergy.coach_runner import context
+
+    _plan(
+        runtime,
+        [("Short run", "Run", "run", RUN_SHORT), ("Long run", "Run", "run-2", RUN_LONG)],
+        [("running", "A", 4400), ("running", "B", 4500)],
+    )
+    rows = context._plan_match(runtime, DAY, {})
+    assert [r["match"] for r in rows] == ["uncertain", "uncertain"]
+    for row in rows:
+        assert [c["name"] for c in row["could_be"]] == ["A", "B"]
+        assert [c["minutes"] for c in row["could_be"]] == [73, 75]
+        assert row["match_is"] == context.MATCH_UNSURE
+        assert row["done"] is None
+    # The talk about one activity gets the sessions it could have done, not none.
+    one = rows[0]["could_be"][0]["id"]
+    cache = {"function_id": "activity", "activity_ids": [one], "activity_day": DAY}
+    assert len(context._plan_match(runtime, DAY, cache)) == 2
