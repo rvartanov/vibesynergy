@@ -124,6 +124,29 @@ def test_the_seed_has_four_complete_mobility_sessions_for_garmins_mobility_type(
     assert [s.sets for s in long.steps if s.label.startswith("Duif")] == [3]
 
 
+def test_mobility_rests_between_exercises_as_the_method_says() -> None:
+    """The method's ``change_over_s`` is a rest step on the watch after each set, none after
+    the last exercise; without it (an older article) a session has no rests."""
+    method = workout_method.seed_method()
+    assert method.settings["mobility"]["change_over_s"] == 15
+    done = workout_library.render("mobility_hips", method=method, minutes=16)
+    block = garmin_strength.parse_block(done["text"])
+    assert block and {s.rest for s in block.steps} == {15}
+    assert "- 16m free" in done["text"]
+    workout = garmin_strength.build_workout("Mob", done["text"], block)
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    *repeats, last = steps[-2:]
+    assert "skipLastRestStep" not in repeats[0]
+    assert repeats[0]["workoutSteps"][-1]["stepType"]["stepTypeKey"] == "rest"
+    assert last["skipLastRestStep"] is True
+
+    body = workout_method.seed_body() or ""
+    old = workout_method.from_body(body.replace("change_over_s = 15\n", ""), version=1)
+    assert old.missing == [] and old.problems == []
+    plain = workout_library.render("mobility_hips", method=old)["text"]
+    assert "rest=" not in plain
+
+
 def test_every_mobility_session_of_the_seed_is_complete_and_reaches_garmin() -> None:
     """#292: the four kinds of session (a block in or after strength, a short session,
     activation before a session, a focus session) are templates of the knowledge base. Each

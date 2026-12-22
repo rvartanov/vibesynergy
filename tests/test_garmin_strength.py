@@ -110,12 +110,15 @@ SQUAT/GOBLET_SQUAT sets=2 reps=10 rest=60s
     assert steps[0]["workoutSteps"][1]["stepType"] == {"stepTypeId": 5, "stepTypeKey": "rest"}
 
 
-def test_mobility_keeps_recovery_steps() -> None:
-    text = 'Mob.\n\n[garmin]\nsport mobility\ntimed time=30s rest=10s "Heupen"\n'
+def test_mobility_has_rest_steps_and_none_after_the_last_exercise() -> None:
+    text = (
+        'Mob.\n\n[garmin]\nsport mobility\ntimed time=30s rest=10s "Heupen"\n'
+        'timed time=30s rest=10s "Kuiten"\n'
+    )
     block = gs.parse_block(text)
     assert block is not None
     steps = gs.build_workout("Mob", text, block)["workoutSegments"][0]["workoutSteps"]
-    assert [s["stepType"]["stepTypeKey"] for s in steps] == ["interval", "recovery"]
+    assert [s["stepType"]["stepTypeKey"] for s in steps] == ["interval", "rest", "interval"]
 
 
 def test_one_station_keeps_its_rests_and_a_station_change_has_one_pause() -> None:
