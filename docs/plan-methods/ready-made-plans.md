@@ -41,7 +41,7 @@ the long sessions against the limits in `season-method`.
 - One session per training day, highest priority first (lowest number). The long session is
   on the chosen day, the key session as far from it as the days allow.
 - Putting a plan in the calendar is one plan revision: from week 1 on it replaces the
-  planned sessions, and undo brings them back. Its sessions carry
+  planned sessions (not those of fixed moments or calendar items), and undo brings them back. Its sessions carry
   `origin = "ready:<id>@<version>"`; while such sessions are ahead, the automatic season
   rebuild leaves the plan alone.
 - Races, calendar items and limits in force are shown with the week in the preview; nothing

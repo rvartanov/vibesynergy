@@ -135,3 +135,21 @@ def test_apply_replaces_the_plan_and_undo_restores_it(engine):
     plan_revision.revert(engine, first["revision"], author="portal", today=TODAY)
     assert planned(engine) == {}
     assert not ready_plans.active(engine, TODAY)
+
+
+def test_a_fixed_moment_stays(engine):
+    choice = ready_plans.Choice(days=DAYS, long_day=5)
+    ready_plans.apply(engine, None, TODAY, "run-10k", choice, author="portal", reason="a")
+    kept = plan_model.set_session(
+        engine,
+        session_id=None,
+        day=NEXT_MONDAY + timedelta(days=2),
+        name="Club swim",
+        sport="Swim",
+        description="- 45m free",
+        template={"id": "fixed"},
+        reason="t",
+        author="portal",
+    )["session_id"]
+    ready_plans.apply(engine, None, TODAY, "ride-base", choice, author="portal", reason="b")
+    assert kept in planned(engine)

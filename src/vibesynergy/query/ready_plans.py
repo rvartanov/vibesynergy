@@ -30,7 +30,7 @@ from vibesynergy.query import (
     workout_rerender,
 )
 from vibesynergy.query.plan import family
-from vibesynergy.store.schema import plan_session, plan_week
+from vibesynergy.store.schema import calendar_item, plan_session, plan_week
 
 DIR = Path(__file__).resolve().parents[1] / "ready_plans"
 #: ``workout.origin`` of a session a ready-made plan wrote: ``ready:<id>@<version>``.
@@ -301,8 +301,16 @@ def apply(
                 }
             )
     ids = {s["id"] for s in sessions}
+    # Calendar items stay as they are: a fixed moment's session and one an item points to.
+    with engine.connect() as conn:
+        items = conn.execute(select(calendar_item)).mappings()
+        linked = calendar_items.linked_sessions([dict(r) for r in items if not r["deleted_at"]])
     replaced = [
-        r for r in _planned_after(engine, None if new_plan else plan_id, today) if r.date >= first
+        r
+        for r in _planned_after(engine, None if new_plan else plan_id, today)
+        if r.date >= first
+        and r.id not in linked
+        and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
     ]
     sessions += [{"id": r.id, "remove": True} for r in replaced if r.id not in ids]
     week_rows = [
