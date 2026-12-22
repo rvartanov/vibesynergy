@@ -187,7 +187,7 @@ def test_a_long_brick_ride_has_race_pace_blocks_and_no_cool_down() -> None:
     out = wl.render("ride_brick", "en", None, minutes=270)
     assert out["seconds"] == 270 * 60
     assert "cooldown" not in out["text"].lower().split("\n\n", 1)[-1]
-    assert out["text"].count("Racetempo") == 2
+    assert out["text"].count("Race pace, steady") == 2
     assert "FUEL-2" in out["text"]
     short = wl.render("ride_brick", "en", None, minutes=105)
-    assert "Racetempo" not in short["text"]
+    assert "Race pace" not in short["text"]
