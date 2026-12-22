@@ -218,6 +218,7 @@ def register(kit: ToolKit) -> None:
         block_sports: dict[str, bool] | None = None,
         race_blocks: dict[str, str] | None = None,
         preferences: dict[str, Any] | None = None,
+        equipment: dict[str, Any] | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -252,6 +253,10 @@ def register(kit: ToolKit) -> None:
         race block does not fit his hours or weeks: the goal lowered to finishing, or the
         whole block with the risk accepted; the preview's block warning lists the choices,
         moving the race to C or raising the hours are a race change and hours_min/max),
+        equipment (#256: what the athlete cannot use, {"off": [item], "away": [{"item",
+        "from", "to"}]}; items are those of the workout method's [swim_drills] equipment, such
+        as fins; a list you pass replaces that list. A drill that needs one of them takes the
+        method's cue without it, on the dates it applies),
         preferences (#270, #335: the athlete's day preferences, all optional and soft: the
         builder follows them when the method's spacing and hard-day rules, rest days, races
         and fixed moments allow, else it takes the nearest day that fits and the preview and
@@ -308,7 +313,12 @@ def register(kit: ToolKit) -> None:
             preferences = _without_echoed(
                 preferences, plan_builder.chosen_settings(rt.settings.data_dir)
             )
-        for key, value in (("mobility", mobility), ("core", core), ("preferences", preferences)):
+        for key, value in (
+            ("mobility", mobility),
+            ("core", core),
+            ("equipment", equipment),
+            ("preferences", preferences),
+        ):
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
                 given[key] = {**stored, **value}

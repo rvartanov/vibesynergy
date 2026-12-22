@@ -372,6 +372,19 @@ uv run vibesynergy import strava-export ~/Downloads/export_<id>.zip
 
 `vibesynergy status` lists the runs too. Logs: `journalctl --user -u vibesynergy -f`.
 
+## Manual checks
+
+Run these by hand before relying on them; a repository test cannot settle them.
+
+- [ ] **Garmin sync shapes:** after a real sync, check the archived replies for HRV,
+  training readiness and the activity list against what the Garmin mappers read.
+- [ ] **Garmin account export:** with a real export, check the units in the activity
+  summaries, whether FIT file names carry the activity id, and which other files in it are
+  worth mapping.
+- [ ] **Host-root `/register`:** if the Funnel (or a proxy) on this server still forwards
+  the host-root `/register` to another service and nothing uses it, remove that route.
+  VibeSynergy does not point at it ([docs/MCP.md](../docs/MCP.md)).
+
 ## 9. Alerts by email (optional)
 
 Calendar (iCal / CalDAV, any provider incl. iCloud and Google): in the portal, **Settings → Sources → iCal /

@@ -134,6 +134,7 @@ def register(kit: ToolKit) -> None:
                 targets=targets,
                 drop=drop,
                 language=plan_changes.plan_language(rt.settings.data_dir),
+                data_dir=rt.settings.data_dir,
                 **_who(),
             )
         )

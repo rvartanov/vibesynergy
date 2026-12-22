@@ -1404,7 +1404,7 @@ def season_notes(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) 
 
 
 def plan_sessions(
-    engine: Engine, today: date, *, rebuilt_from: date | None = None
+    engine: Engine, today: date, *, rebuilt_from: date | None = None, data_dir: Any = None
 ) -> dict[str, Any]:
     """The session changes the limits ask for now, from tomorrow (a revision never changes
     today or the past): the strength, mobility and core sessions a template built whose
@@ -1421,7 +1421,7 @@ def plan_sessions(
         return {"sessions": [], "rebuilt": 0, "taken_out": 0}
     tomorrow = today + timedelta(days=1)
     agreed = plan_builder.agreements(engine, plan_id)
-    found = workout_rerender.changes(engine, tomorrow, today, only_limits=True)
+    found = workout_rerender.changes(engine, tomorrow, today, only_limits=True, data_dir=data_dir)
     with engine.connect() as conn:
         rows = [
             dict(r)

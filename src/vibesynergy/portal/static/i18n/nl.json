@@ -5754,5 +5754,16 @@
  "{n} session(s) dropped: the limits leave none of their exercises": "{n} training(en) vervallen: de beperkingen laten geen van hun oefeningen over",
  "approved by the athlete, proposal {id}": "goedgekeurd door de atleet, voorstel {id}",
  "approved by the athlete, {ref}": "goedgekeurd door de atleet, {ref}",
- "Part of MegaVibe": "Onderdeel van MegaVibe"
+ "Part of MegaVibe": "Onderdeel van MegaVibe",
+ "Pull buoy": "Pullbuoy",
+ "Kickboard": "Zwemplank",
+ "Fins": "Vinnen",
+ "Snorkel": "Snorkel",
+ "Paddles": "Paddles",
+ "What you can use": "Wat je kunt gebruiken",
+ "Untick what you do not have. The swim drills then go without it.": "Vink uit wat je niet hebt. De zwemoefeningen gaan dan zonder.",
+ "Swim sessions use these; your plan has no swimming.": "Dit is voor zwemtrainingen; je schema heeft geen zwemmen.",
+ "Not available from {from} to {to}: {item}": "Niet beschikbaar van {from} tot en met {to}: {item}",
+ "{n} not available": "{n} niet beschikbaar",
+ "Your training method names no equipment.": "Je trainingsmethode noemt geen materiaal."
 }
