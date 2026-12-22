@@ -25,6 +25,10 @@ const OPEN_KEY = "vibesynergy-chat-open"; // app.js reopens the chat after a rel
 const MAX_CHARS = 4000;
 const NEAR_BOTTOM = 80;
 const OLDER_AT = 40;
+// An AI agent answers the main chat (#844): how often the open chat looks for news, while a
+// message waits for its answer and otherwise.
+const NEWS_WAITING_MS = 4000;
+const NEWS_IDLE_MS = 30000;
 
 // What the AI coach is doing, per tool, in plain words (first match wins).
 const DOING = [
@@ -384,12 +388,56 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     if (node) log.scrollTop += node.getBoundingClientRect().top - log.getBoundingClientRect().top;
   }
 
+  // The agent writes its answer outside this page, so an open chat looks for it. "Seen" shows
+  // under your last message once the agent has it.
+  let newsTimer = null;
+
+  function lastMessage() {
+    return [...log.querySelectorAll("[data-chat-seq]")].at(-1);
+  }
+
+  function drawSeen(seen) {
+    q(".chat-seen")?.remove();
+    const last = lastMessage();
+    if (seen && last?.classList.contains("chat-mine")) last.append(el("p", "sub chat-seen", t("Seen")));
+  }
+
+  function watchNews() {
+    clearTimeout(newsTimer);
+    if (!state?.agent) return;
+    const waits = lastMessage()?.classList.contains("chat-mine");
+    newsTimer = setTimeout(readNews, waits ? NEWS_WAITING_MS : NEWS_IDLE_MS);
+  }
+
+  async function readNews() {
+    const shown = root.isConnected && (root.tagName !== "DIALOG" || root.open);
+    if (!shown) return; // opening the chat loads it again
+    if (!document.hidden) {
+      try {
+        const { data } = await get("chat/news", { after: Number(lastMessage()?.dataset.chatSeq || 0) });
+        const known = Number(lastMessage()?.dataset.chatSeq || 0);
+        const fresh = data.messages.filter((message) => message.seq > known);
+        if (fresh.length) {
+          const stick = nearBottom(log);
+          q(".chat-empty")?.remove();
+          drawMessages(fresh);
+          if (stick) toBottom();
+          say(fresh.at(-1).role === "user" ? "" : t("The AI coach answered."));
+        }
+        drawSeen(data.seen);
+      } catch {
+        // the next look tries again
+      }
+    }
+    watchNews();
+  }
+
   async function load({ at = null } = {}) {
     log.replaceChildren(el("p", "sub", t("Loading…")));
     closeStream();
     try {
       const { data } = await get("chat", params());
-      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null };
+      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null, agent: data.agent };
       log.replaceChildren();
       drawState(data);
       drawMessages(data.messages);
@@ -397,6 +445,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       if (at) showMessage(at);
       if (data.running) follow(data.running);
       setBusy(Boolean(data.running));
+      drawSeen(data.seen);
+      watchNews();
       return data;
     } catch (error) {
       log.replaceChildren(el("p", "notice error", t(error.message || "This part could not load right now.")));
@@ -519,6 +569,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
         drawMessages([data.message]);
         toBottom();
         say(t("Your own AI agent answers here."));
+        watchNews();
         root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
         return true;
       }
@@ -656,7 +707,10 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     sendMessage,
     showConcept,
     formShown: () => !q("[data-chat-form]").hidden,
-    destroy: () => closeStream(),
+    destroy: () => {
+      clearTimeout(newsTimer);
+      closeStream();
+    },
   };
 }
 

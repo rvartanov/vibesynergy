@@ -735,6 +735,57 @@ def page(
     return {"messages": _with_undone(engine, views), "has_more": more}
 
 
+SEEN = "chat.seen"  # the audit action: an AI agent has picked up this message (#844)
+
+
+def _message_target(message_id: int) -> str:
+    return f"chat_message:{int(message_id)}"
+
+
+def _is_seen(conn: Any, message_id: int) -> bool:
+    query = select(audit_log.c.id).where(
+        audit_log.c.action == SEEN, audit_log.c.target == _message_target(message_id)
+    )
+    return conn.execute(query.limit(1)).first() is not None
+
+
+def mark_seen(engine: Engine, message_ids: list[int], client: str) -> None:
+    """An AI agent that may answer has received these messages; kept once per message."""
+    if not message_ids:
+        return
+    with engine.begin() as conn:
+        for message_id in message_ids:
+            if not _is_seen(conn, message_id):
+                conn.execute(
+                    audit_log.insert().values(
+                        at=utc_now(),
+                        actor="mcp",
+                        action=SEEN,
+                        client_id=client,
+                        target=_message_target(message_id),
+                        detail={},
+                    )
+                )
+
+
+def waiting_seen(engine: Engine, session_id: int) -> bool:
+    """The last message is the athlete's and an AI agent has picked it up."""
+    with engine.connect() as conn:
+        last = conn.execute(
+            select(chat_message.c.id, chat_message.c.role)
+            .where(chat_message.c.session_id == session_id)
+            .order_by(chat_message.c.seq.desc())
+            .limit(1)
+        ).first()
+        return last is not None and last.role == USER and _is_seen(conn, last.id)
+
+
+def newer(engine: Engine, session_id: int, seq: int) -> list[dict[str, Any]]:
+    """The messages after ``seq``, as the page shows them, oldest first."""
+    rows = after(engine, session_id, seq, until=2**31)
+    return _with_undone(engine, [message_view(r) for r in rows[-MAX_PAGE_SIZE:]])
+
+
 def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> list[dict]:
     """Messages after ``seq`` (the rolling summary's end) and before ``until``, oldest first."""
     query = select(chat_message).where(

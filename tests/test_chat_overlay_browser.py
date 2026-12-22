@@ -10,6 +10,7 @@ fake, so nothing leaves the test.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
@@ -18,6 +19,7 @@ from vibesynergy.coach_runner import runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import chat as chat_q
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -275,6 +277,20 @@ def test_a_chat_the_own_agent_answers_takes_messages_without_an_ai_coach(rt) -> 
         assert not page.locator("[data-chat-stop]").is_visible()
         found = due(rt, "chat")
         assert len(found) == 1 and DRAFT not in str(found[0])
+        # The agent picks it up and answers: the open chat shows both by itself (#844).
+        message = found[0]["context"]["message_id"]
+        chat_q.mark_seen(rt.engine, [message], "pat:t-agent")
+        page.locator(".chat-mine .chat-seen", has_text="Seen").wait_for(timeout=15000)
+        chat_q.agent_reply(
+            rt.engine,
+            message,
+            "Rustig aan vandaag.",
+            key=chat_q.reply_key(message),
+            author="client:pat:t-agent",
+            day=date(2026, 1, 14),
+        )
+        page.locator(".chat-coach", has_text="Rustig aan vandaag.").wait_for(timeout=15000)
+        assert page.locator(".chat-seen").count() == 0
         _fits(page, "agent")
         assert run_axe(page) == []
         assert not errors, errors

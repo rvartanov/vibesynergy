@@ -167,7 +167,7 @@ favicon of the connector's site instead, is up to the app.
   `missing` holds the ids still to fill. Whether a workout is public on Strava or Garmin
   does not matter: the block and the insight go on private workouts too. `vibesynergy_activity_publication_preview` returns the same
   `insight` state for one activity.
-- Events: `vibesynergy_events(since=None, types=None, limit=50)` (`read`) returns VibeSynergy's
+- Events: `vibesynergy_events(since=None, types=None, limit=50, wait_s=0)` (`read`) returns VibeSynergy's
   agent events oldest first (`{type, version, id, occurred_at, data}`; default the last 24
   hours; `next_since` continues). `activity.ready` names new merged activities with
   `public_insight_missing`; `activity.published` names activities the athlete just made

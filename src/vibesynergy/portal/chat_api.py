@@ -207,12 +207,14 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             busy = chat_q.running(engine, session_row["id"])
             running = busy["id"] if busy else None
         agent = _agent_answers(_is_main(session))
+        seen = session_row is not None and chat_q.waiting_seen(engine, session_row["id"])
         return {
             "data": {
                 "state": None if agent else chat_runner.unavailable(rt),
                 # The athlete's own AI agent answers here (#643): the page says so quietly
                 # instead of the API coach's error.
                 "agent": agent,
+                "seen": seen,
                 "settings_link": SETTINGS_LINK,
                 "session": chat_q.session_view(session_row) if session_row else None,
                 "running": running,
@@ -231,6 +233,20 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         if found is None:
             return {"data": {"messages": [], "has_more": False}}
         return {"data": chat_q.page(engine, found["id"], before=before, limit=limit)}
+
+    @router.get("/chat/news")
+    def chat_news(after: int) -> dict[str, Any]:
+        """For an open main chat that an AI agent answers (#844): what was written after
+        ``after`` (a ``seq``), and whether the agent has picked up the last message."""
+        found = _session(None)
+        if found is None:
+            return {"data": {"messages": [], "seen": False}}
+        return {
+            "data": {
+                "messages": chat_q.newer(engine, found["id"], after),
+                "seen": chat_q.waiting_seen(engine, found["id"]),
+            }
+        }
 
     @router.post("/chat/messages")
     def chat_send(body: NewMessage) -> Any:
