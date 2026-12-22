@@ -118,6 +118,9 @@ pain), it continues **one conversation**: the day thread. The harness guards it.
   replies on it; the evening run also gets the day it reviews. The start message names the
   current version by id. An AI coach over MCP gets the same block through
   `vibesynergy_coach_prompt(job, include_context=true)`.
+- **Laps of a structured workout** (#125): the laps in block `activity` name the step of
+  the workout on the watch, and the evening review gets block `done_laps`, the laps per step
+  of that day's structured workouts.
 - **The athlete's own words move along** (#170): every advice task and the insight also get
   block `recent_words`, what the athlete wrote in the last 9 days (check-in notes,
   complaints, diary notes, each workout's name, public and private text and notes), with

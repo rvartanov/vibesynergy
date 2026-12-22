@@ -432,16 +432,6 @@
                 }
             }
         ],
-        "./src/vibesynergy/coach_runner/context.py": [
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 27,
-                    "endColumn": 30,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/vibesynergy/coach_runner/contract.py": [
             {
                 "code": "reportArgumentType",

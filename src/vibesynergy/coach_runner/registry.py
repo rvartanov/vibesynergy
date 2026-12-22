@@ -117,6 +117,7 @@ TASKS: tuple[Task, ...] = (
         chain=(
             "day_thread",
             "today",
+            "done_laps",
             "week",
             "recovery",
             "plan_horizon",

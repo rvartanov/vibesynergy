@@ -279,6 +279,7 @@ def test_the_plan_marks_the_other_swim_changed_end_to_end(runtime):
 
 def test_the_day_brief_has_the_laps_of_a_structured_workout(runtime):
     """Laps with their workout step reach the AI coach; auto laps stay out (#125)."""
+    from vibesynergy.coach_runner import context
     from vibesynergy.derive import unify
     from vibesynergy.model import Activity, ActivityLap
     from vibesynergy.normalize.normaliser import write_records
@@ -327,6 +328,19 @@ def test_the_day_brief_has_the_laps_of_a_structured_workout(runtime):
         }
     ]
     assert "laps" not in done["auto1"]
+
+    # The built-in coach: the activity report's laps name their step, and the evening
+    # review gets the day's structured workout.
+    view = context.activity_view(runtime, done["steps1"]["id"])
+    assert [lap["step"] for lap in view["laps"]] == [1]
+    assert "step" not in context.activity_view(runtime, done["auto1"]["id"])["laps"][0]
+    built = context.preload(runtime, "evening", DAY)
+    block = next(b for b in built["blocks"] if b["name"] == "done_laps")
+    assert block["ok"]
+    assert done["steps1"]["id"] in built["text"]
+    found = context.BLOCKS["done_laps"].build(runtime, DAY, {"task": "evening"})
+    assert [a["id"] for a in found] == [done["steps1"]["id"]]
+    assert found[0]["laps"][0]["step"] == 1
 
 
 def test_a_zwift_ride_from_intervals_icu_is_not_named_hard():
