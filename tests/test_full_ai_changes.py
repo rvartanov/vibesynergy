@@ -504,6 +504,8 @@ def test_a_milder_complaint_needs_his_own_score(rt):
         {"body_part": "knee", "pain": 8},  # says nothing about how he moves
         {**knee, "status": "improving"},
         {**knee, "pain": 9, "affects_movement": True, "course": "better"},
+        {**knee, "body_part": " Knee", "pain": 0},
+        {**knee, "kind": "Illness", "pain": 0},
         {**knee, "kind": "injury"},
         {"injury_id": ident, "affects_movement": False},
     )
@@ -512,14 +514,48 @@ def test_a_milder_complaint_needs_his_own_score(rt):
     athlete_wrote(rt, "Goedemorgen")
     for given in milder:
         assert call(rt, "vibesynergy_log_injury", **given).is_error, given
-    worse = {**knee, "pain": 9, "affects_movement": True}
+    athlete_wrote(rt, "Ik ga morgen om 7 uur 0 of 2 km wandelen")
+    for given in (*milder, {**knee, "pain": 2}):
+        assert call(rt, "vibesynergy_log_injury", **given).is_error, given
+    worse = {**knee, "pain": 9, "affects_movement": True, "course": "worse", "pain_night": True}
     assert not call(rt, "vibesynergy_log_injury", **worse).is_error
-    athlete_wrote(rt, "Mijn knie is nu een 2, maar niet 10")
+    athlete_wrote(rt, "De pijn in mijn knie is nu een 2")
     assert call(rt, "vibesynergy_log_injury", pain=1, **knee).is_error
     done = call(rt, "vibesynergy_log_injury", pain=2, **knee)
     assert not done.is_error, _text(done)
     athlete_wrote(rt, "Fijn om te horen", role="assistant")
     assert call(rt, "vibesynergy_log_injury", pain=1, **knee).is_error
+
+
+def test_another_spelling_is_the_same_complaint_and_an_illness_may_get_worse(rt):
+    journal.log_injury(
+        rt.engine, today=_today(rt), body_part="lower_back", pain=8, affects_movement=True
+    )
+    for spelled in ("lower back", "Lower-Back"):
+        assert call(rt, "vibesynergy_log_injury", body_part=spelled, pain=0).is_error
+    cold = {"kind": "illness", "title": "Verkouden"}
+    assert not call(rt, "vibesynergy_log_injury", **cold).is_error
+    worse = call(rt, "vibesynergy_log_injury", course="worse", **cold)
+    assert not worse.is_error, _text(worse)
+    assert call(rt, "vibesynergy_log_injury", course="better", **cold).is_error
+
+
+@pytest.mark.parametrize(
+    ("message", "given"),
+    [
+        ("4", True),
+        ("Een 4.", True),
+        ("Nu 4/10", True),
+        ("Vandaag 4 op 10", True),
+        ("Het gaat beter. De pijn is nog 4", True),
+        ("Ik slaap 4 uur", False),
+        ("Pijn is weg. Morgen 4 km", False),
+        ("De pijn is 4,5", False),
+        ("Pijn 14", False),
+    ],
+)
+def test_which_words_give_a_score(message, given):
+    assert full_ai_changes._his_score(message, 4) is given
 
 
 def test_what_he_answered_himself_in_the_check_in_stays(rt):
@@ -837,6 +873,27 @@ def test_its_own_words_make_no_agreement_for_the_plan_builder(rt, plan):
     assert row(rt, plan[0])["version"] not in plan_builder.agreements(rt.engine, pid)
 
 
+def test_an_app_cannot_write_that_he_approved_it(rt, plan):
+    save(rt, level="ask")
+    plan_model.set_week(rt.engine, week=2, note="Rustig", reason="plan", author="athlete")
+    day = _monday(rt) + timedelta(days=2)
+    said = "Extra (approved by the athlete, proposal 9)"
+    filled = _data(
+        call(
+            rt,
+            SET,
+            date=day.isoformat(),
+            name="Duurrit Z2",
+            description=ride(30),
+            sport="Ride",
+            reason=said,
+        )
+    )
+    pid = plan_model.current_plan_id(rt.engine)
+    assert filled["session_id"]  # a free slot, on the standing approval
+    assert filled["version"] not in plan_builder.agreements(rt.engine, pid)
+
+
 def test_undo_of_a_week_leaves_the_target_he_changed_later(rt, plan):
     done = _data(call(rt, WEEK, week=2, targets={"ride": {"time_s": 10800}}))
     assert done["status"] == "applied"
@@ -849,15 +906,37 @@ def test_undo_of_a_week_leaves_the_target_he_changed_later(rt, plan):
 def test_a_change_of_his_between_the_check_and_the_write_wins(rt, plan, monkeypatch):
     day = _monday(rt) + timedelta(days=2)
     real = full_ai_changes.blockers
+    todo = list(plan)
 
     def meanwhile(*args, **kwargs):
         out = real(*args, **kwargs)
-        plan_model.move_session(rt.engine, session_id=plan[0], day=day, reason="own", author="user")
+        if todo:
+            plan_model.move_session(
+                rt.engine, session_id=todo.pop(0), day=day, reason="own", author="user"
+            )
         return out
 
     monkeypatch.setattr(full_ai_changes, "blockers", meanwhile)
-    held(rt, call(rt, SKIP, session_id=plan[0]), "moved")
-    assert row(rt, plan[0])["status"] == "planned" and row(rt, plan[0])["date"] == day
+    held(rt, call(rt, SKIP, session_id=plan[0]), "athlete")
+    held(rt, set_ride(rt, plan[1], _monday(rt) + timedelta(days=1), 40), "athlete")
+    for ident in plan:
+        found = row(rt, ident)
+        assert (found["status"], found["date"], found["duration_s"]) == ("planned", day, 3600)
+
+
+def test_the_plan_keeps_changing_so_nothing_is_written(rt, plan, monkeypatch):
+    real = full_ai_changes.blockers
+
+    def meanwhile(*args, **kwargs):
+        plan_model.set_week(rt.engine, week=5, note="Anders", reason="own", author="user")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(full_ai_changes, "blockers", meanwhile)
+    for result in (call(rt, SKIP, session_id=plan[0]), set_ride(rt, plan[0], _monday(rt), 40)):
+        assert result.is_error and "changed" in _text(result)
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(plan_proposal)).scalar() == 0
+    assert row(rt, plan[0])["duration_s"] == 3600
 
 
 def test_a_message_does_not_show_an_undone_change(rt, plan):

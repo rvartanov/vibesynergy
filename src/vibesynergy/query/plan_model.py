@@ -656,21 +656,7 @@ def set_session(
     )
     sport = row["sport"]
     with engine.begin() as conn:
-        current = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
-        if not current:
-            raise ValueError(f"no plan {plan_id!r}")
-        n = current["current_version"] + 1
-        conn.execute(
-            insert(plan_version).values(
-                plan_id=plan_id,
-                n=n,
-                created_at=utc_now(),
-                author=author,
-                reason=reason,
-                summary={"session": ident},
-            )
-        )
-        conn.execute(update(plan).where(plan.c.id == plan_id).values(current_version=n))
+        n = _bump(conn, plan_id, author=author, reason=reason, summary={"session": ident})
         before = conn.execute(
             select(plan_session.c.date).where(plan_session.c.id == ident)
         ).scalar()

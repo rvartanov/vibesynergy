@@ -28,7 +28,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from vibesynergy.mcp import identity, roles
 from vibesynergy.query import chat_approval, plan_changes, plan_proposals
@@ -79,10 +79,10 @@ COMPLAINT_SHAPE = (
     "pain_night",
     "frequency",
     "duration",
-    "character",
-    "provoking",
     "course",
 )
+# Except when it says that it is worse.
+WORSE = {"course": "worse", "pain_night": True, "frequency": "continuous", "duration": "persistent"}
 SCORE_FIRST = (
     "a milder complaint needs the athlete's own score: ask him for the number (0 to 10) and log "
     "it while that message of his waits for your answer"
@@ -194,13 +194,14 @@ def _milder_complaint(rt: Any, a: dict[str, Any], waits: str | None) -> str | No
     that a complaint is over he says himself, in the portal."""
     if _text(a.get("status")) == "resolved":
         return "only the athlete says that a complaint is over"
-    same = [injury.c.id == str(a["injury_id"])] if a.get("injury_id") else None
-    if same is None:
-        ill = _text(a.get("kind")) == "illness"
-        # Whatever the side: "the knee" may be the sore one.
-        same = [
-            injury.c.kind == "illness" if ill else injury.c.body_part == _text(a.get("body_part"))
-        ]
+    ill = _text(a.get("kind")) == "illness"
+    # Whatever the side ("the knee" may be the sore one), spelled as the diary spells it.
+    part = re.sub(r"[ -]", "_", _text(a.get("body_part")))
+    same = [
+        injury.c.id == str(a["injury_id"])
+        if a.get("injury_id")
+        else or_(injury.c.body_part == part, injury.c.kind == ("illness" if ill else ""))
+    ]
     with rt.engine.connect() as conn:
         rows = conn.execute(select(injury).where(*same, injury.c.status != "resolved")).all()
         last = [
@@ -215,27 +216,42 @@ def _milder_complaint(rt: Any, a: dict[str, Any], waits: str | None) -> str | No
     if not rows:
         return None
     pain = a.get("pain")
-    said = isinstance(pain, int) and re.search(rf"(?<!\d){pain}(?!\d)", waits or "")
-    if said:
+    if isinstance(pain, int) and _his_score(waits or "", pain):
         return None
     kinds = {r.kind for r in rows}
-    shaped = any(a.get(k) is not None for k in COMPLAINT_SHAPE)
     status = _text(a.get("status"))
+    shaped = {k for k in COMPLAINT_SHAPE if a.get(k) is not None}
     if (
-        shaped
+        any(k not in WORSE or (a[k] is not WORSE[k] and _text(a[k]) != WORSE[k]) for k in shaped)
         or (a.get("kind") and {_text(a["kind"])} != kinds)
         or (status and status != "active")
         or (a.get("affects_movement") is not None and pain is None)
     ):
         return SCORE_FIRST
-    if pain is None:
-        return None
+    if pain is None and not shaped and not ill:
+        return None  # no entry for the day is written
     for entry in last:
         if entry is not None and (
-            pain < entry.pain or (entry.affects_movement and not a.get("affects_movement"))
+            (pain is not None and pain < entry.pain)
+            or (pain is None and entry.pain > 0 and "illness" not in kinds)
+            or (entry.affects_movement and not a.get("affects_movement"))
+            or (entry.course == "worse" and _text(a.get("course")) != "worse")
         ):
             return SCORE_FIRST
     return None
+
+
+def _his_score(message: str, pain: int) -> bool:
+    """Whether his message gives this pain score: "4/10", "4 out of 10", the bare number as
+    an answer, or the number in a sentence about the pain. Not any number he writes."""
+    number = rf"(?<![\d.,:]){pain}(?![\d]|[.,:]\d)"
+    if re.fullmatch(rf"\W*(?:(?:een|nu|a|now)\s+)*{number}\W*", message, re.IGNORECASE):
+        return True
+    return any(
+        re.search(rf"{number}\s*(?:/|op de|op|out of)\s*10\b", part, re.IGNORECASE)
+        or (re.search(number, part) and re.search(r"pijn|\bpain|\bsore", part, re.IGNORECASE))
+        for part in re.split(r"[.!?;\n]+(?!\d)", message)
+    )
 
 
 def _over_his_answer(rt: Any, tool: str, a: dict[str, Any]) -> str | None:

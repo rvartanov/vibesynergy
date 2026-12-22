@@ -426,34 +426,36 @@ def register(kit: ToolKit) -> None:
         day = today()
         # One at a time: two changes that each fit a week's target may not fit it together.
         with runner_settings.store(rt).lock("full_ai_change"):
-            seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
-            cleaned = full_ai_changes.prepare(rt, name, arguments)
-            why = full_ai_changes.blockers(
-                rt,
-                mode["level"],
-                name,
-                cleaned,
-                today=day,
-                horizon=horizon.window(rt.settings.data_dir, day),
-                revision_running=_revision_running() is not None,
-            )
-            if why:
-                return None, why
-            try:
-                with plan_model.checked_at(seen):
-                    found = full_ai_changes.apply(
-                        rt,
-                        name,
-                        cleaned,
-                        reason=reason,
-                        author=current_author() or "mcp",
-                        app=chat_approval.app_name(engine, _client(), current_label()),
-                    )
-            except plan_model.PlanMoved:
-                return None, ["moved"]
-            except chat_approval.ChatError as exc:
-                raise ToolError(str(exc)) from exc
-        return _applied(found, name, cleaned), []
+            for _ in range(3):  # someone else changed the plan meanwhile: check it again
+                seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
+                cleaned = full_ai_changes.prepare(rt, name, arguments)
+                why = full_ai_changes.blockers(
+                    rt,
+                    mode["level"],
+                    name,
+                    cleaned,
+                    today=day,
+                    horizon=horizon.window(rt.settings.data_dir, day),
+                    revision_running=_revision_running() is not None,
+                )
+                if why:
+                    return None, why
+                try:
+                    with plan_model.checked_at(seen):
+                        found = full_ai_changes.apply(
+                            rt,
+                            name,
+                            cleaned,
+                            reason=reason,
+                            author=current_author() or "mcp",
+                            app=chat_approval.app_name(engine, _client(), current_label()),
+                        )
+                except plan_model.PlanMoved:
+                    continue
+                except chat_approval.ChatError as exc:
+                    raise ToolError(str(exc)) from exc
+                return _applied(found, name, cleaned), []
+        raise ToolError(full_ai_changes.HELD["moved"] + ". Nothing was changed.")
 
     def _applied(found: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """The answer for a change applied from a chat (#319, #382): done, with its undo,
@@ -625,8 +627,9 @@ def register(kit: ToolKit) -> None:
         agreement in the chat (#319), applied at once when the app may and the checks
         allow it. ``scope``: the scope the write needs (a limit: diary.write)."""
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import horizon, plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_builder, plan_model, plan_proposals
 
+        reason = plan_builder.own_words(reason)
         author = current_author() or "mcp"
         held_because: list[str] = []
         mode = full_ai_changes.holds(rt)

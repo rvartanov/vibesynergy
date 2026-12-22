@@ -7226,6 +7226,12 @@ _AGREED = re.compile(r"approved by the athlete|goedgekeurd door de atleet", re.I
 AGREED_AUTHORS = frozenset({"portal", "user"})
 
 
+def own_words(reason: str) -> str:
+    """An app's reason without the words that record the athlete's approval: only VibeSynergy
+    itself writes those (``_AGREED``)."""
+    return _AGREED.sub("…", reason or "")
+
+
 def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     """The plan versions that carry the athlete's agreement. ``release`` (the athlete asked
     to have agreed weeks rebuilt): leave out the versions a plan revision made, whoever
