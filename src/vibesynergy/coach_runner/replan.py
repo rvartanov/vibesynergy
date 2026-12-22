@@ -1129,7 +1129,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     """Before the model's first turn: the cause, the first affected week, and the builder's
     revision from that week (once: a retry finds it in the run's harness)."""
     from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
-    from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision
+    from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision, ready_plans
 
     payload = payload or {}
     earlier = (row.get("harness") or {}).get("replan")
@@ -1149,7 +1149,10 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         "revision": None,
         "builder": None,
     }
-    if first is not None and plan_model.current_plan_id(rt.engine):
+    if first is not None and ready_plans.active(rt.engine, today):
+        # A ready-made plan is authored content: the builder does not rebuild over it (#430).
+        out["builder"] = {"error": "a ready-made plan is in the calendar"}
+    elif first is not None and plan_model.current_plan_id(rt.engine):
         try:
             done = plan_builder.apply(
                 rt.engine,

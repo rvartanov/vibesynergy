@@ -262,6 +262,7 @@ The short "What changed" the portal shows after an update is in
 - The MegaVibe mark stands beside "Part of MegaVibe" at the bottom of the portal, and the approved logo and icons live in one folder, `brand/` (#528).
 - Your AI coach also sees the 7-night averages of your HRV (against your own range) and of your sleep duration (#322).
 - Strength workouts follow the equipment you have: untick a barbell, dumbbells, cable machine or pull-up bar under What you can use in the plan form, and the workout takes another exercise and says so (#256).
+- Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

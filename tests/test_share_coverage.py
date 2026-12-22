@@ -111,6 +111,8 @@ OWNER_ONLY = {
     ("POST", "/events/subscriptions"),
     ("POST", "/garmin/deliver_now"),  # "Try again" on the watch card (#232): the owner's
     ("GET", "/plan/builder"),  # the plan builder's settings are the owner's
+    ("GET", "/plan/ready"),  # ready-made plans write the owner's calendar (#430)
+    ("POST", "/plan/ready"),
     ("POST", "/plan/session/move"),  # changing the plan is the owner's
     ("POST", "/plan/session/skip"),
     ("POST", "/plan/session/put-back"),  # #330

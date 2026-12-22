@@ -53,6 +53,7 @@ CLEAR_CAUSES = frozenset(
         "event",
         "injury",
         "limit",
+        "ready_plan",
         "disruption",
         "settings",
         "build",
