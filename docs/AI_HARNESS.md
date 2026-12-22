@@ -79,7 +79,10 @@ that calls a model (`model.create`), and it runs only tasks from the registry. F
    when the run ends.
 
 The stamp `h<harness>.r<rules>.p<prompt>.c<context>` is stored on the run and on every
-entry. Details: [COACH_RUNNER.md](COACH_RUNNER.md#the-harness-contract).
+entry: `meta.harness` also says how it was written (`runner` or `mcp`) and by which role. A
+note (`vibesynergy_coach_log`) or threshold proposal belongs to no task, so it carries no
+stamp of its own. Memory items, model runs and plan changes are not entries; they keep their
+author in their own log. Details: [COACH_RUNNER.md](COACH_RUNNER.md#the-harness-contract).
 
 ## Daily advice: one source (#89)
 

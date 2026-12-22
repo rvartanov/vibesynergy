@@ -1984,6 +1984,12 @@ def register(kit: ToolKit) -> None:
         Never pushed to Garmin or intervals.icu by itself: the athlete chooses that when
         taking it over.
         """
+        from vibesynergy.coach_runner import contract as harness_contract
+        from vibesynergy.mcp import roles
+
+        stamp = harness_contract.harness_meta(
+            task=None, declared=None, current=None, floor=None, role=roles.current(engine)
+        )
         try:
             row = coach_workouts.propose_threshold_change(
                 engine,
@@ -1997,6 +2003,7 @@ def register(kit: ToolKit) -> None:
                 activity_id=activity_id,
                 date_set=_date(date_set) if date_set else None,
                 power_source=power_source,
+                meta_extra={"harness": stamp},
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
