@@ -2931,6 +2931,8 @@
  "a share link": "een deellink",
  "share link {name}": "deellink {name}",
  "Undone.": "Ongedaan gemaakt.",
+ "Changed by your AI coach in full AI mode.": "Gewijzigd door je AI-coach in de volledige AI-modus.",
+ "Changed by {name} in full AI mode.": "Gewijzigd door {name} in de volledige AI-modus.",
  "Agreed in the chat with {name}: “{words}”": "In de chat akkoord gegeven aan {name}: „{words}”",
  "Undo under Waiting for you": "Ongedaan maken onder Wacht op jou",
  "This change is already undone.": "Deze wijziging is al ongedaan gemaakt.",

@@ -7226,6 +7226,12 @@ _AGREED = re.compile(r"approved by the athlete|goedgekeurd door de atleet", re.I
 AGREED_AUTHORS = frozenset({"portal", "user"})
 
 
+def own_words(reason: str) -> str:
+    """An app's reason without the words that record the athlete's approval: only VibeSynergy
+    itself writes those (``_AGREED``)."""
+    return _AGREED.sub("…", reason or "")
+
+
 def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     """The plan versions that carry the athlete's agreement. ``release`` (the athlete asked
     to have agreed weeks rebuilt): leave out the versions a plan revision made, whoever
@@ -7233,6 +7239,7 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     or skipped by hand), which are no revision."""
     from sqlalchemy import select
 
+    from vibesynergy.query import full_ai_changes
     from vibesynergy.store.schema import plan_version
 
     with engine.connect() as conn:
@@ -7244,10 +7251,13 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
                 plan_version.c.summary,
             ).where(plan_version.c.plan_id == plan_id)
         ).all()
+        # What the AI coach changed by itself (#844) is no agreement, whatever its words say.
+        mine = full_ai_changes.own_versions(conn, plan_id)
     return {
         r.n
         for r in rows
-        if (r.author in AGREED_AUTHORS or _AGREED.search(r.reason or ""))
+        if r.n not in mine
+        and (r.author in AGREED_AUTHORS or _AGREED.search(r.reason or ""))
         and not (release and isinstance(r.summary, dict) and "revision" in r.summary)
     }
 

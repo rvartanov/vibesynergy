@@ -8,6 +8,9 @@ only the doorbell: a fixed line without details that opens the chat at that mess
 * **No repeat:** each message names what it is ``about``. While the athlete has not written
   since, a second message about the same thing is refused.
 * **Contact window (#119):** outside it the message is stored and its push waits.
+* **Changes (step 4):** a message about plan changes the AI coach made by itself carries
+  them with their Undo. The athlete must be able to see every change, so it is stored even
+  past the maximum; its push then stays away. Each change is told once.
 * **Urgent:** one message a day may skip the maximum and the window, and only when today's
   advice meets the window's own urgent exception (``contact.urgent``). The server decides
   that from the stored advice; the AI coach only asks for it.
@@ -63,6 +66,79 @@ def link(message_id: int) -> str:
     return f"/#/coach/chats/main?message={int(message_id)}"
 
 
+def change_items(
+    engine, author: str, changes: list[int] | None, revision: int | None = None
+) -> list[dict[str, Any]]:
+    """The AI coach's own changes a message tells about, as the chat keeps a tool call."""
+    from vibesynergy.query import chat_approval, chat_changes, full_ai_changes, plan_revision
+
+    told = chat.told_changes(engine)
+    out: list[dict[str, Any]] = []
+    if revision is not None:
+        found = plan_revision.get(engine, int(revision))
+        if found is not None and found["status"] != plan_revision.APPLIED:
+            raise chat.ChatError(f"Revision {revision} was undone.", "changes")
+        if (
+            found is None
+            or not (found["cause"] or {}).get(full_ai_changes.KIND)
+            or found["author"] != author
+        ):
+            raise chat.ChatError(f"{revision} is not a revision you made by yourself.", "changes")
+        link = plan_revision.revision_link(int(revision))
+        if link in chat.told_links(engine):
+            raise chat.ChatError(f"You told about revision {revision} already.", "changes")
+        out.append(
+            {
+                "tool": "vibesynergy_plan_concept_submit",
+                "ok": True,
+                "write": True,
+                "undo": {"link": link},
+                "link": link,
+            }
+        )
+    for ident in dict.fromkeys(changes or []):
+        row = chat_approval.get(engine, int(ident))
+        if row is None or row["kind"] != full_ai_changes.KIND or row["author"] != author:
+            raise chat.ChatError(f"{ident} is not a change you made by yourself.", "changes")
+        if row["status"] != chat_approval.APPLIED:
+            raise chat.ChatError(f"Change {ident} was undone.", "changes")
+        if row["id"] in told:
+            raise chat.ChatError(f"You told about change {ident} already.", "changes")
+        out.append(
+            {
+                "tool": row["tool"],
+                "ok": True,
+                "write": True,
+                "undo": {"plan_chat_change": row["id"]},
+                "link": row["link"],
+                "what": chat_changes.describe(
+                    engine, row["tool"], row["arguments"], {"change_id": row["id"]}
+                ),
+            }
+        )
+    return out
+
+
+def proposal_item(engine, author: str, proposal: int) -> dict[str, Any]:
+    """The open proposal a question is about: the message shows it as waiting, so a yes to
+    that message can only mean this change (``full_ai_changes.chat_yes``)."""
+    from vibesynergy.query import chat_changes, plan_proposals
+
+    row = plan_proposals.get(engine, int(proposal))
+    if row is None or row["author"] != author or row["status"] != plan_proposals.OPEN:
+        raise chat.ChatError(f"{proposal} is not an open proposal of yours.", "proposal")
+    found = chat_changes.describe(engine, row["tool"], row["arguments"], {})
+    return {
+        "tool": row["tool"],
+        "ok": True,
+        "write": True,
+        "waiting": True,
+        "proposal": row["id"],
+        "link": plan_proposals.proposal_link(row["id"]),
+        **({"what": found} if found else {}),
+    }
+
+
 def start(
     rt,
     client: str,
@@ -73,6 +149,9 @@ def start(
     about: str,
     key: str,
     urgent: bool = False,
+    changes: list[int] | None = None,
+    revision: int | None = None,
+    proposal: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Store the message and ring the doorbell. Raises ``chat.ChatError`` when it may not."""
@@ -88,6 +167,16 @@ def start(
         if problem := refused(rt, client):
             raise chat.ChatError(problem, "full_ai")
         day = now.astimezone(contact.zone(rt)).date()
+        told = (
+            []
+            if chat.started(rt.engine, key)
+            else change_items(rt.engine, author, changes, revision)
+        )
+        shown = (
+            [proposal_item(rt.engine, author, proposal)]
+            if proposal is not None and not chat.started(rt.engine, key)
+            else []
+        )
         found = chat.coach_started(
             rt.engine,
             text,
@@ -97,10 +186,14 @@ def start(
             day=day,
             limit=runner_settings.load(rt).full_ai["messages_per_day"],
             urgent=urgent and _urgent_now(rt, now),
+            tools=told,
+            shown=shown,
             now=now,
         )
     if found["replayed"]:
         return {**found, "delivery": "sent before"}
+    if found["quiet"]:
+        return {**found, "delivery": "in the chat only"}
     return {**found, "delivery": _ring(rt, found["message"]["id"], kind, found["urgent"], now)}
 
 

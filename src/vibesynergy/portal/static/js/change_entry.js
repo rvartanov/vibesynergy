@@ -27,6 +27,7 @@ export function basisText(cause) {
   if (basis.kind === "source") parts.push(t("Based on a source in the knowledge base ({id}).", { id: basis.source_id || "" }));
   if (basis.kind === "own_data") parts.push(t("Based on your own data: {metric}, {period}.", { metric: basis.metric || "", period: basis.period || "" }));
   if (basis.kind === "settings") parts.push(t("Based on your setting: {setting}.", { setting: basis.setting || "" }));
+  if (cause?.full_ai) parts.push(t("Changed by your AI coach in full AI mode."));
   if (basis.detail) parts.push(basis.detail);
   return parts.join(" ");
 }

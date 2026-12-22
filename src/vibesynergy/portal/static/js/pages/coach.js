@@ -451,6 +451,10 @@ function coachDetailsHtml(entry, names) {
       bits.push(`<a href="#/inbox?change=${esc(String(meta.chat.change_id))}">${esc(t("Undo under Waiting for you"))}</a>`);
     }
   }
+  if (entry.entry_type === "plan_change" && meta.full_ai) {
+    bits.push(esc(t("Changed by {name} in full AI mode.", { name: meta.full_ai.app || t("an AI app") })));
+    bits.push(`<a href="#/inbox?change=${esc(String(meta.full_ai.change_id))}">${esc(t("Undo under Waiting for you"))}</a>`);
+  }
   const author = authorLabel(entry, names);
   if (author) bits.push(`${t("Written by")}: ${esc(author)}`);
   const freshKey = entry.freshness || "current";

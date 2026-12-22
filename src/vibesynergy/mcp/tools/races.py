@@ -64,10 +64,10 @@ def register(kit: ToolKit) -> None:
     def _request(requested_by_athlete: bool, request_ref: str | None) -> str | None:
         from mcp.server.mcpserver.exceptions import ToolError
 
-        from vibesynergy.query import plan_changes
+        from vibesynergy.query import full_ai_changes, plan_changes
 
         try:
-            return plan_changes.request_text(engine, requested_by_athlete, request_ref)
+            return full_ai_changes.request(rt, requested_by_athlete, request_ref)
         except plan_changes.ChangeError as exc:
             raise ToolError(str(exc)) from exc
 
