@@ -149,3 +149,57 @@ def test_portal_push_routes(runtime) -> None:
     assert api.post("/api/push/unsubscribe", json=body, headers=write).status_code == 200
     assert api.get("/api/push").json()["data"]["devices"] == []
     assert api.post("/api/push/test", headers=write).status_code == 400  # no device
+
+
+@pytest.mark.parametrize("base", ["https://portal.example", ""])
+def test_a_push_names_its_page_for_safari_and_for_the_worker(runtime, monkeypatch, base) -> None:
+    from vibesynergy.portal import hosts
+
+    monkeypatch.setattr(hosts, "canonical_url", lambda settings: base or None)
+    ua_key, ua_public, auth = _browser()
+    webpush.subscribe(
+        runtime.engine, "https://push.example/a", webpush.b64u(ua_public), webpush.b64u(auth)
+    )
+    seen = []
+
+    def http(url, data, headers, timeout):
+        seen.append(json.loads(_decrypt(data, ua_key, ua_public, auth)))
+        return _Reply(201)
+
+    webpush.send_all(runtime, "Title", "Body", url="/#/kb/changes", tag="t", http=http)
+    message = seen[0]
+    assert message["url"] == f"{base}/#/kb/changes"
+    if not base:  # no full address: no declarative form, the service worker shows it
+        assert "web_push" not in message
+        return
+    assert message["web_push"] == 8030
+    assert message["notification"] == {
+        "title": "Title",
+        "body": "Body",
+        "tag": "t",
+        "renotify": True,
+        "navigate": f"{base}/#/kb/changes",
+        "data": {"url": f"{base}/#/kb/changes"},
+    }
+
+
+def test_each_alert_push_opens_the_page_it_is_about() -> None:
+    def url(*records):
+        return alerts._push_url([{"link": link, "kind": kind} for link, kind in records])
+
+    for link, kind in (
+        ("#/dashboard", "health"),
+        ("#/settings/data/sources", "job"),
+        ("#/settings/data/history", "import"),
+        ("#/settings/sharing", "token"),
+        ("#/planning/builder?revision=3", "plan_revision"),
+        ("#/kb/article/example", "kb_change"),
+        ("#/coach/report/12", "daily_coach"),
+        ("#/inbox", "group_training"),
+    ):
+        assert url((link, kind)) == f"/{link}"
+    assert url(("#/coach/report/1", "daily_coach"), ("#/coach/report/2", "daily_coach")) == (
+        "/#/coach"
+    )
+    assert url(("#/dashboard", "health"), ("#/kb/changes", "kb_change")) == "/#/inbox"
+    assert url(("", "health")) == "/#/inbox"

@@ -173,6 +173,18 @@ def absolute_url(settings: Any, url: str) -> str:
     return f"{base}{url}" if base else url
 
 
+def _declarative(message: dict[str, Any]) -> dict[str, Any]:
+    """The same notification as a Declarative Web Push (#262). Safari (iOS 18.4 and later)
+    shows it itself and opens ``navigate`` on a tap, without the service worker, whose click
+    handling a home-screen app does not do reliably. Other browsers ignore these members and
+    read the top-level ones. It needs a full address."""
+    if not message["url"].startswith("https://"):
+        return {}
+    note = {key: message[key] for key in ("title", "body", "tag", "renotify") if key in message}
+    note.update(navigate=message["url"], data={"url": message["url"]})
+    return {"web_push": 8030, "notification": note}
+
+
 def send_all(
     rt: Any,
     title: str,
@@ -199,6 +211,7 @@ def send_all(
     }
     if tag:
         message.update(tag=tag, renotify=True)
+    message.update(_declarative(message))
     payload = json.dumps(message, ensure_ascii=False).encode()
     sent = 0
     moment = now or time.time()
