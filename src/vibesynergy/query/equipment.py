@@ -1,14 +1,20 @@
 """What the athlete cannot use (#256): items switched off, or away for a period.
 
 Stored in the plan builder settings (``equipment``): ``{"off": [item], "away": [{"item",
-"from", "to"}]}``. An item never touched is available. The items are the knowledge base's
-(``[swim_drills] equipment`` and ``[strength_kit] equipment``, the workout method); a drill
-that needs one the athlete cannot use on the session's date takes the method's ``plain`` cue
-(``swim_drills``), a strength exercise the method's substitute (``fit_exercises``).
+"from", "to"}], "weights": {...}}``. An item never touched is available. The items are the
+knowledge base's (``[swim_drills] equipment`` and ``[strength_kit] equipment``, the workout
+method); a drill that needs one the athlete cannot use on the session's date takes the method's
+``plain`` cue (``swim_drills``), a strength exercise the method's substitute
+(``fit_exercises``).
+
+``weights`` is what the athlete has to load a strength exercise with, in kg: ``dumbbells``, the
+dumbbells or kettlebells, and ``plate``, the smallest plate (a barbell goes up by two of them).
+Without it a weight is rounded to the step of the strength-load method (``liftable``).
 """
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import replace
 from datetime import date
@@ -17,6 +23,9 @@ from typing import Any
 # The same form as a knowledge-base id; an input limit for the two lists.
 _ITEM = re.compile(r"^[a-z0-9_]{2,40}$")
 MAX_ENTRIES = 40
+MAX_KG = 100  # one dumbbell or plate
+BARBELL = "barbell"
+DUMBBELLS = "dumbbells"
 
 
 def _item(value: Any) -> str:
@@ -25,11 +34,53 @@ def _item(value: Any) -> str:
     return value
 
 
+def _kg(value: Any) -> float:
+    from vibesynergy.query.plan_builder import InputError
+
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    kg = round(float(value), 2) if number and 0 < value <= MAX_KG else 0.0
+    if not kg:
+        raise InputError(
+            "Your own weights: each a number above 0, at most {kg} kg, with a space between them.",
+            kg=MAX_KG,
+        )
+    return kg
+
+
+def _weights(value: Any) -> dict[str, Any]:
+    """An empty list or None is kept: it clears what was stored (``merge``)."""
+    if not isinstance(value, dict) or set(value) - {DUMBBELLS, "plate"}:
+        raise ValueError("plan_builder.equipment.weights: {dumbbells: [kg], plate: kg}")
+    out: dict[str, Any] = {}
+    if DUMBBELLS in value:
+        own = value[DUMBBELLS] or []
+        if not isinstance(own, list) or len(own) > MAX_ENTRIES:
+            raise ValueError(f"plan_builder.equipment.weights.dumbbells: at most {MAX_ENTRIES}")
+        out[DUMBBELLS] = sorted({_kg(x) for x in own})
+    if "plate" in value:
+        out["plate"] = None if value["plate"] is None else _kg(value["plate"])
+    return out
+
+
+def merge(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """A change over the stored choice: what it does not name stays, also within ``weights``."""
+    out = {**stored, **change}
+    if "weights" in change:
+        out["weights"] = {**(stored.get("weights") or {}), **change["weights"]}
+    return out
+
+
 def validate(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) - {"off", "away"}:
-        raise ValueError("plan_builder.equipment: {off: [item], away: [{item, from, to}]}")
+    if not isinstance(value, dict) or set(value) - {"off", "away", "weights"}:
+        raise ValueError(
+            "plan_builder.equipment: {off: [item], away: [{item, from, to}], "
+            "weights: {dumbbells: [kg], plate: kg}}"
+        )
     out: dict[str, Any] = {}
     for key, entries in value.items():
+        if key == "weights":
+            out[key] = _weights(entries)
+            continue
         if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
             raise ValueError(f"plan_builder.equipment.{key}: at most {MAX_ENTRIES}")
         if key == "off":
@@ -55,6 +106,26 @@ def unavailable(choice: dict[str, Any], day: date) -> set[str]:
     iso = day.isoformat()
     away = {p["item"] for p in choice.get("away") or [] if p["from"] <= iso <= p["to"]}
     return away | set(choice.get("off") or [])
+
+
+def liftable(
+    kg: float, codes: list[str], needs: dict[str, Any], choice: dict[str, Any], day: date
+) -> tuple[bool, float | None]:
+    """Whether the athlete's own weights decide the load of an exercise (its Garmin ``codes``)
+    on ``day``, and the heaviest they can make that is not above ``kg``: None when even the
+    lightest is too heavy. The barbell goes first where the method lets the athlete choose.
+    While the barbell is only away for a period the history is of the barbell, which says
+    nothing of one dumbbell: then the usual step holds."""
+    own = choice.get("weights") or {}
+    can = {x for code in codes for x in (needs.get(code) or {}).get("any") or ()}
+    if BARBELL in can and BARBELL not in (choice.get("off") or []):
+        if not own.get("plate") or BARBELL in unavailable(choice, day):
+            return False, None
+        step = 2 * own["plate"]
+        return True, math.floor(kg / step + 1e-9) * step or None
+    if DUMBBELLS in can and own.get(DUMBBELLS):
+        return True, max((x for x in own[DUMBBELLS] if x <= kg + 1e-9), default=None)
+    return False, None
 
 
 def _fitting(

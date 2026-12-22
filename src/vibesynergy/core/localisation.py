@@ -176,6 +176,11 @@ def activate(settings: Any) -> None:
     _active, _cache = settings, None
 
 
+def active_data_dir() -> Path | None:
+    """The active install's data folder, or None before one is activated."""
+    return Path(_active.data_dir) if _active is not None else None
+
+
 def active_timezone() -> str | None:
     """The active install's time zone name, or None before one is activated."""
     return getattr(_active, "timezone", None) if _active is not None else None

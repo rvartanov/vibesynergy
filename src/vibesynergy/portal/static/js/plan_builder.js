@@ -32,7 +32,7 @@ import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday } from "./format.js";
+import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -457,12 +457,30 @@ const EQUIPMENT_NAMES = {
 };
 const equipmentName = (key) => (EQUIPMENT_NAMES[key] ? t(EQUIPMENT_NAMES[key]) : key.replaceAll("_", " "));
 
-function equipmentGroupHtml(title, items, used, why, off) {
+function equipmentGroupHtml(title, items, used, why, off, more = "") {
   if (!items.length) return "";
   return `<fieldset class="settings-field equipment-ticks"${used ? "" : " disabled"}><legend>${esc(title)}</legend>
     <p class="sub">${esc(why)}</p>
-    ${items.map((key) => `<label class="check"><input type="checkbox" name="equipment" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}
+    ${items.map((key) => `<label class="check"><input type="checkbox" name="equipment" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}${more}
   </fieldset>`;
+}
+
+// The athlete's own weights (#256): strength weights are rounded down to what these can make.
+function ownWeightsHtml(own, items) {
+  const shown = (kg) => (kg == null ? "" : inputText("weight", kg));
+  const field = (name, label, value, help) => `<div class="settings-field"><label>${esc(label)} <input class="btn" name="${name}" inputmode="text" autocomplete="off" value="${esc(value)}" aria-describedby="help-${name}"></label>
+    <p class="sub" id="help-${name}">${esc(help)}</p></div>`;
+  const unit = weightUnit();
+  return (items.includes("dumbbells") ? field("own_dumbbells", t("Your dumbbells or kettlebells ({unit})", { unit }), (own?.dumbbells || []).map(shown).join("  "), t("The weights you have, with a space between them. Empty: any weight.")) : "")
+    + (items.includes("barbell") ? field("own_plate", t("Your smallest plate ({unit})", { unit }), shown(own?.plate), t("Barbell weights then go up by two of these. Empty: the usual steps.")) : "");
+}
+
+// The kilograms in a typed list; what is already stored keeps its exact value. What is no
+// weight goes along as -1, so the save says so instead of dropping it; "5,10" is most likely two weights, so that too.
+function typedWeights(text, before) {
+  const known = new Map(before.map((kg) => [inputText("weight", kg), kg]));
+  return text.split(/[;\s]+/).map((x) => x.replace(/,$/, "")).filter(Boolean)
+    .map((x) => known.get(x) ?? (/,\d*0$/.test(x) ? NaN : fromInput("weight", x))).map((kg) => (kg > 0 ? kg : -1));
 }
 
 function equipmentHtml(s, c) {
@@ -474,7 +492,7 @@ function equipmentHtml(s, c) {
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
-    + equipmentGroupHtml(t("Strength"), lifting, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off)
+    + equipmentGroupHtml(t("Strength"), lifting, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
     + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
 }
 
@@ -484,7 +502,14 @@ function collectEquipment(form, before) {
   if (!boxes.length) return null;
   const listed = new Set(boxes.map((b) => b.value));
   const off = [...(before?.off || []).filter((k) => !listed.has(k)), ...boxes.filter((b) => !b.checked).map((b) => b.value)];
-  return before || off.length ? { ...before, off } : null;
+  const weights = { ...before?.weights };
+  const dumbbells = form.querySelector('[name="own_dumbbells"]');
+  if (dumbbells) weights.dumbbells = typedWeights(dumbbells.value, weights.dumbbells || []);
+  const plate = form.querySelector('[name="own_plate"]');
+  if (plate) weights.plate = typedWeights(plate.value, weights.plate ? [weights.plate] : [])[0] ?? null;
+  const own = Boolean(weights.dumbbells?.length || weights.plate);
+  if (!before && !off.length && !own) return null;
+  return { ...before, off, ...(own || before?.weights ? { weights } : {}) };
 }
 
 // "Build on your recent training" (#251).
