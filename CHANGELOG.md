@@ -5,17 +5,11 @@ version has its own section, `## <version> – <date>`. Every release adds one t
 number (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …); `1.0.0` is the version out of beta.
 
 A pull request that changes something you or an AI app notice adds a line under
-`## Unreleased`; the **Release** workflow (or `vibesynergy release`) turns those lines into the next
+the Unreleased heading; the **Release** workflow (or `vibesynergy release`) turns those lines into the next
 version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
-- The knowledge base follows your language (#273). The 15 training methods with their cards, the plan builder's help lines and add-on reasons, and three reference articles (form zones, on-track threshold, swim data) now have English text next to the Dutch; the portal and `vibesynergy_kb_get` (also with a `language` argument) return the text in your language from Settings → System, and say "only in Dutch" when an article has no English text yet. Your AI coach writes in that language too. The articles still to translate are listed in `docs/kb/README.md`.
-- The publication block now opens with `<*VibeSynergy*>` (compound names are written in CamelCase in public texts). Blocks published with the earlier spelling `<*Vibesynergy*>` are recognised in any letter case and replaced in place, never duplicated.
-- A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
-- `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
-- Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
-- Plan builder: in a week without a race the easy and steady sessions take the hours that were left open; the week of a B race gets lighter (named) when it holds more than its hours or one day is heavier than a normal training day, and strength it takes out is named (#810).
 
 ## Unreleased
 
@@ -231,6 +225,13 @@ The short "What changed" the portal shows after an update is in
 - A workout whose publication was interrupted because Strava or Garmin was briefly down is now finished by itself, with the AI-coach insight of that moment; before, it stayed unpublished for good. A workout you unticked, or whose section an AI app removed, stays private on every place until you publish it again (#843).
 - Training → Workouts: **New workout**, steps and repeat blocks added from other workouts while editing, and **Ask the AI coach** (your words, or shorter, easier or another sport) to have a workout made or adjusted and saved as your own, with Undo; you can reply to refine it (#443).
 - The server keeps the newest 20 update logs; older ones are removed at the next update (#677).
+- The knowledge base follows your language (#273). The 15 training methods with their cards, the plan builder's help lines and add-on reasons, and three reference articles (form zones, on-track threshold, swim data) now have English text next to the Dutch; the portal and `vibesynergy_kb_get` (also with a `language` argument) return the text in your language from Settings → System, and say "only in Dutch" when an article has no English text yet. Your AI coach writes in that language too. The articles still to translate are listed in `docs/kb/README.md`.
+- The publication block now opens with `<*VibeSynergy*>` (compound names are written in CamelCase in public texts). Blocks published with the earlier spelling `<*Vibesynergy*>` are recognised in any letter case and replaced in place, never duplicated.
+- A replan from a later date continues the rhythm and the phases from the weeks before it that stay as stored (a kept recovery week counts), instead of from next Monday (#824).
+- `vibesynergy webhooks subscribe withings --new-token` replaces the secret token in the Withings callback URL and removes the callbacks with the old token.
+- Two trainings of one kind on one day: events with the same name and sport at other start times are two items, and the new MCP tool `vibesynergy_event_workout` gives each event its own workout (steps, a ready workout or an attached planned session), delivered to the watch.
+- Plan builder: in a week without a race the easy and steady sessions take the hours that were left open; the week of a B race gets lighter (named) when it holds more than its hours or one day is heavier than a normal training day, and strength it takes out is named (#810).
+- The release command takes only a line that reads exactly as the Unreleased heading for that heading, never a mention of it in running text.
 - The plan audit's session-length check also compares a swim name's metres with its steps and catches timed steps that alone pass the planned length in a session that mixes time and distance; a time trial's name states its effort, not the session, and a long run whose race-pace block does not fit is named at its real length (#831).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
