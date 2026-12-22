@@ -52,8 +52,7 @@ def measures(engine: Engine, window: Window, timezone: str) -> dict[str, dict[da
         raise SystemExit(f"{ra.SLUG}: {found['missing']} is not in the knowledge base")
     sick = journal.tagged_days(engine, window, list(journal.BASELINE_EXCLUDE_TAGS))
     out: dict[str, dict[date, float]] = {
-        name: {d: v for d, v in ra.counted(engine, metric, window).items() if d not in sick}
-        for name, metric in STORED.items()
+        name: ra.counted(engine, metric, window) for name, metric in STORED.items()
     }
     out.update({name: {} for name in (HRV_7, HRV_7_Z, SLEEP_7, BEDTIME_SD)})
     nights = found["window_nights"]
