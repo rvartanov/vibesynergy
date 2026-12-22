@@ -279,6 +279,7 @@ The short "What changed" the portal shows after an update is in
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
 - Tapping a push notification opens the page it is about. Alert pushes name that page instead of the Inbox, an iPhone or iPad (iOS 18.4 or later) opens it itself, and an app installed on another of the portal's addresses no longer falls back to the start page.
 - Chat with the AI coach: tell it what a done activity was or how it felt and it saves the purpose and effort with that activity, and when a public insight is not right it passes your correction on so the insight is written again. Two sessions of one sport on a day are matched to the two activities by length when that is clear; when it is not, your AI coach sees which activities a session could be and asks.
+- The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

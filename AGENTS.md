@@ -93,6 +93,9 @@ Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTIN
   unless it is dangerous or extreme, and then the app says why.
 - Docs are neutral and durable: present tense, no notes about one install, no dated
   observations.
+- Names are neutral in code, tests, examples and docs: `person-a`, `agent-a`, `server-a`, "the
+  maintainer". CI checks the added lines (`tools/check_names.py`) and warns when the source
+  changes without the docs; when there is nothing to update, use the label `no-docs`.
 
 ## Pitfalls
 

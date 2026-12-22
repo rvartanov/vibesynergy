@@ -233,6 +233,9 @@ Decisions the maintainer has made once; they apply to every screen and flow.
   in the present tense: no notes about one account or install, no dated observations, no
   open-ended work notes, no history of how something was found. Such notes belong in an
   issue.
+- **Names are neutral** in code, tests, examples and docs: `person-a`, `agent-a`, `server-a`,
+  "the maintainer". CI checks the added lines for names (`tools/check_names.py`) and warns when
+  the source changes without the docs.
 - **Sign-in.** Offer passkeys next to the existing sign-in where the app allows it; a passkey
   may replace the second step.
 
