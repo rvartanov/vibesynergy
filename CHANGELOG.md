@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Unused constants removed; nothing changes in use (#688).
 - Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
 - The week's planned hours now agree: the week bar and the total row of "plan against done" use one rule (week targets without optional sessions, else the required sessions), also in the month's Overview (#424).
@@ -242,7 +243,7 @@ The short "What changed" the portal shows after an update is in
 - AI coach and plan builder: the shipped knowledge base keeps what installs had added themselves. A fixed sport moment is built from a workout template per sport and load; the advice tasks weigh your own words of the last days; the insight after a workout also covers older workouts it is started for, takes your correction into a rewrite and no longer mentions intervals.icu.
 - A threshold your AI coach proposes now records how it was written (from which AI app and role), like its other entries (#386).
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
-- Unused constants removed; nothing changes in use (#688).
+- Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
