@@ -15,8 +15,8 @@ that was in the message and a rule that exists, and says what it saw and what wo
 since the last review (or that is a week ago). It runs when a model is chosen for it under
 Settings → AI coach; its cost is its own run row under the monthly limit.
 
-**Where it goes.** The findings are kept on the run (``coach_run.harness``) and shown on the
-start page (``query.plan_review``) until the session or week changes or its day has passed.
+**Where it goes.** The findings are kept on the run (``coach_run.harness``) and shown
+under Waiting for you (``query.inbox``) until the session or week changes or its day has passed.
 """
 
 from __future__ import annotations
@@ -84,16 +84,20 @@ def _starts(cfg, day: date, tz) -> datetime:
     return datetime.combine(day, WITHOUT_MORNING, tzinfo=tz)
 
 
-def state(rt) -> str | None:
-    """What the review rests on: the plan's version and the rules. None without a plan."""
+def basis(rt) -> dict[str, Any] | None:
+    """What a review rests on: the plan, its version and the rules. None without a plan."""
     from vibesynergy.query import knowledge, plan_model
 
     plan_id = plan_model.current_plan_id(rt.engine)
     if plan_id is None:
         return None
     rules = [(r["id"], r["version"]) for r in knowledge.rules(rt.engine)["rules"]]
-    version = (plan_model.summary(rt.engine, plan_id, counts=False) or {}).get("current_version")
-    return hashlib.sha256(json.dumps([plan_id, version, rules]).encode()).hexdigest()[:16]
+    row = plan_model.summary(rt.engine, plan_id, counts=False) or {}
+    return {
+        "plan_id": plan_id,
+        "plan_version": row.get("current_version") or 0,
+        "rules": hashlib.sha256(json.dumps(rules).encode()).hexdigest()[:16],
+    }
 
 
 def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
@@ -108,13 +112,13 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     existing = runner.get_run(rt, TASK, day.isoformat())
     if existing is not None and not runner.may_retry(rt, existing):
         return None
-    current = state(rt)
+    current = basis(rt)
     if current is None:
         return None
     last = plan_review_q.last_run(rt.engine)
     if (
         last is not None
-        and last["harness"].get("state") == current
+        and {k: last["harness"].get(k) for k in current} == current
         and now - last["finished_at"] < AGAIN_AFTER
     ):
         return None
@@ -122,6 +126,7 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
 
 
 def _reasons(rt, plan_id: str, now: datetime) -> list[dict[str, Any]]:
+    tz = runner.zone(rt)
     with rt.engine.connect() as conn:
         rows = conn.execute(
             select(plan_version.c.created_at, plan_version.c.author, plan_version.c.reason)
@@ -133,7 +138,7 @@ def _reasons(rt, plan_id: str, now: datetime) -> list[dict[str, Any]]:
             .limit(MAX_REASONS)
         ).all()
     return [
-        {"at": at.date().isoformat(), "by": author, "reason": reason[:REASON_CHARS]}
+        {"at": at.astimezone(tz).date().isoformat(), "by": author, "reason": reason[:REASON_CHARS]}
         for at, author, reason in rows
     ]
 
@@ -196,7 +201,7 @@ def validate(text: str, given: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             continue
         session = sessions.get(str(item.get("session_id") or ""))
-        monday = item.get("monday") if session is None else None
+        monday = str(item.get("monday")) if session is None else None
         rule = str(item.get("rule") or "").strip().upper()
         words = {
             k: " ".join(item[k].split()) if isinstance(item.get(k), str) else ""
@@ -262,7 +267,7 @@ def run(
     except runner.RunnerError as exc:  # kept on the run, so the tick does not try all day
         runner._save(rt, row["id"], status="failed", error=str(exc)[:500], finished_at=utc_now())
         return runner.RunResult(status="failed", run_id=row["id"], error=str(exc))
-    harness: dict[str, Any] = {"task": TASK, "job": TASK, "state": state(rt)}
+    harness: dict[str, Any] = {"task": TASK, "job": TASK, **(basis(rt) or {})}
     runner._save(rt, row["id"], model=pick["model"], harness=restart.stamp(harness))
     given: dict[str, Any] = {}
 
@@ -277,6 +282,9 @@ def run(
             harness["findings"] = validate(text, given)
         except ValueError as exc:
             error = str(exc)
+        except Exception as exc:  # the call is paid for: the run keeps its cost
+            error = f"{type(exc).__name__}: {exc}"[:500]
+            log.exception("plan review: reading the answer failed")
     runner._save(
         rt,
         row["id"],
@@ -286,6 +294,7 @@ def run(
         harness=restart.stamp(harness),
         finished_at=utc_now(),
     )
+    runner.check_budget(rt, cfg)
     return runner.RunResult(
         status="failed" if error else "done",
         run_id=row["id"],

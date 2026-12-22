@@ -56,7 +56,7 @@ const EVENT_TEXT = {
   injury: N("Starts at once when you log pain or an injury for today, and makes a new version of today's advice. Counts toward the updates per day."),
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
   reply: N("Starts when you reply to a report. It writes one short answer in the same thread, without a new version of the advice. Your reply also makes a new version of the advice, which carries out an approval or a change. Each answer counts toward the monthly limit."),
-  plan_review: N("Runs once a day after the morning advice, only when your plan or the rules changed. What it finds is on the start page until you change that session or week. It changes nothing in your plan."),
+  plan_review: N("Runs after the morning advice when your plan or the rules changed, or after a week. What it finds is under Waiting for you until you change that session or week. It changes nothing in your plan."),
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };

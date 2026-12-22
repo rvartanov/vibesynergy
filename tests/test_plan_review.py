@@ -10,10 +10,9 @@ import pytest
 from sqlalchemy import select
 from test_coach_runner import KEY, FakeModel
 
-from vibesynergy import i18n
 from vibesynergy.coach_runner import plan_review, runner, schedule
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.query import dashboard, plan_model
+from vibesynergy.query import inbox, plan_model
 from vibesynergy.query import plan_review as plan_review_q
 from vibesynergy.store.schema import coach_run, plan_session
 
@@ -85,7 +84,8 @@ def review(rt, day: date = DAY):
 
 
 def shown(rt, day: date = DAY) -> list[str]:
-    return [i["message"] for i in dashboard._plan_review(rt.engine, day)]
+    notices = inbox.inbox(rt, day)["notices"]
+    return [f"{n['name']}: {n['found']}" for n in notices if n["kind"] == "plan_review"]
 
 
 def at(rt, hour: int, minute: int = 0, day: date = DAY) -> datetime:
@@ -96,7 +96,7 @@ def due(rt, now: datetime) -> bool:
     return plan_review.due(rt, runner_settings.load(rt), now) is not None
 
 
-def test_the_review_reads_the_plan_and_its_finding_is_on_the_start_page(rt, model, session):
+def test_the_review_reads_the_plan_and_its_finding_waits_for_the_athlete(rt, model, session):
     model.script.append(answer(finding(session_id=session)))
     result = review(rt)
     assert result.status == "done", result.error
@@ -107,8 +107,6 @@ def test_the_review_reads_the_plan_and_its_finding_is_on_the_start_page(rt, mode
     assert "Je controleert een trainingsplan" in request["system"][0]["text"]
     (message,) = shown(rt)
     assert "Duurrit Z2 60'" in message and "een wedstrijd die er niet meer is" in message
-    page = dashboard._plan_checks(rt.engine, DAY, i18n.translator("nl"))
-    assert message not in [i["message"] for i in page]  # beside the checks, not one of them
     with rt.engine.connect() as conn:
         row = conn.execute(select(coach_run)).mappings().one()
     assert row["job"] == "plan_review" and row["cost_usd"] > 0 and row["entry_id"] is None
@@ -128,8 +126,7 @@ def test_a_finding_goes_once_the_session_changes_or_its_day_passes(rt, model, se
         reason="ander weer",
         author="athlete",
     )
-    (left,) = shown(rt)
-    assert "Duurrit" not in left
+    assert shown(rt) == []  # the week's finding goes too: its sessions changed
 
 
 @pytest.mark.parametrize(
@@ -137,6 +134,8 @@ def test_a_finding_goes_once_the_session_changes_or_its_day_passes(rt, model, se
     [
         {"session_id": "made-up"},
         {"monday": "2027-06-07"},
+        {"monday": ["2026-11-02"]},
+        {"session_id": {"a": 1}},
         {},  # no place at all
         {"rule": "NOPE-1"},
         {"level": "stop"},
@@ -214,3 +213,21 @@ def test_the_review_changes_nothing_in_the_plan(rt, model, session):
     model.script.append(answer(finding(session_id=session)))
     review(rt)
     assert rows() == before
+
+
+def test_a_changed_week_note_takes_its_findings_away(rt, model, session):
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    assert len(shown(rt)) == 1
+    plan_model.set_week(rt.engine, week=1, note="Zware week", reason="anders", author="athlete")
+    assert shown(rt) == []
+
+
+def test_a_crash_while_reading_the_answer_keeps_the_cost(rt, model, session, monkeypatch):
+    def crash(*_args):
+        raise TypeError("odd")
+
+    monkeypatch.setattr(plan_review, "validate", crash)
+    model.script.append(answer())
+    assert review(rt).status == "failed"
+    assert runner.get_run(rt, "plan_review", DAY.isoformat())["cost_usd"] > 0

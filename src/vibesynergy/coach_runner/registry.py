@@ -365,11 +365,16 @@ TASKS: tuple[Task, ...] = (
         title="Plan review",
         # #61: an independent look at the plan, after the morning advice and only when the
         # plan or the rules changed (coach_runner.plan_review). It reviews, it never coaches.
-        triggers=(Trigger("event", "after the morning advice, when the plan changed"),),
+        triggers=(
+            Trigger(
+                "event",
+                "after the morning advice, when the plan or the rules changed or a week passed",
+            ),
+        ),
         contract=Contract(None),
         prompt="plan-review",
         chain=(),
-        writes=("findings on the start page",),
+        writes=("findings under Waiting for you",),
         approval=(),
         # One call without tools: it can change nothing.
         scopes=(),

@@ -1455,11 +1455,10 @@ def _mail(
 
 def last_runs(rt) -> dict[str, dict[str, Any] | None]:
     """The newest run per job, for the settings page."""
-    from vibesynergy.coach_runner import JOBS
-
+    jobs = [t.id for t in registry.TASKS if t.status == "live" and t.runs in ("model", "call")]
     out: dict[str, dict[str, Any] | None] = {}
     with rt.engine.connect() as conn:
-        for job in JOBS:
+        for job in jobs:
             row = (
                 conn.execute(
                     select(coach_run)

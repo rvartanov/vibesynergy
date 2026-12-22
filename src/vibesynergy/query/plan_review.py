@@ -1,16 +1,16 @@
 """What the last plan review (#61, ``coach_runner.plan_review``) found and still holds.
 
 A review is about the plan as it was. A finding is left out once its session or week changed
-after the review, its session was skipped, or its day has passed."""
+after the review read it, its session was skipped, or its day has passed."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 
-from vibesynergy.store.schema import coach_run, plan_session, plan_version, plan_week
+from vibesynergy.store.schema import coach_run, plan_session, plan_week
 
 TASK = "plan_review"
 PROBLEM, LOOK = "problem", "look"
@@ -35,29 +35,21 @@ def last_run(engine: Engine) -> dict[str, Any] | None:
 
 def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
     """The findings of the last review that still hold, each with the session's or week's
-    date and the session's name."""
+    date, the session's name and when it was found (``at``)."""
     from vibesynergy.query import plan_model
 
     run = last_run(engine)
     found = (run["harness"].get("findings") if run else None) or []
     plan_id = plan_model.current_plan_id(engine) if found else None
-    if run is None or plan_id is None:
+    if run is None or plan_id is None or run["harness"].get("plan_id") != plan_id:
         return []
+    read = run["harness"]["plan_version"]  # what was written after it, the review did not read
     out = []
     with engine.connect() as conn:
-        # The versions written after the review started: what they touched is no longer
-        # what the review read.
-        seen = conn.scalar(
-            select(plan_version.c.n)
-            .where(
-                plan_version.c.plan_id == plan_id, plan_version.c.created_at <= run["started_at"]
-            )
-            .order_by(plan_version.c.n.desc())
-            .limit(1)
-        )
         for item in found:
+            session = None
             if item["session_id"]:
-                row = conn.execute(
+                session = conn.execute(
                     select(plan_session).where(
                         plan_session.c.id == item["session_id"],
                         plan_session.c.plan_id == plan_id,
@@ -65,17 +57,37 @@ def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
                         plan_session.c.date >= today,
                     )
                 ).first()
-                name, day = (row.name, row.date) if row else (None, None)
+                if session is None or session.version > read:
+                    continue
+                monday = session.date - timedelta(days=session.date.weekday())
             else:
-                row = conn.execute(
-                    select(plan_week).where(
-                        plan_week.c.plan_id == plan_id,
-                        plan_week.c.monday == date.fromisoformat(item["monday"]),
-                        plan_week.c.monday > today - timedelta(days=7),
+                monday = date.fromisoformat(item["monday"])
+                if monday <= today - timedelta(days=7):
+                    continue
+            changed = [
+                conn.scalar(
+                    select(plan_week.c.version).where(
+                        plan_week.c.plan_id == plan_id, plan_week.c.monday == monday
                     )
-                ).first()
-                name, day = None, row.monday if row else None
-            if row is None or row.version > (seen or 0):
+                )
+            ]
+            if session is None:  # a finding about the week is about its sessions too
+                changed.append(
+                    conn.scalar(
+                        select(func.max(plan_session.c.version)).where(
+                            plan_session.c.plan_id == plan_id,
+                            plan_session.c.date.between(monday, monday + timedelta(days=6)),
+                        )
+                    )
+                )
+            if max(v or 0 for v in changed) > read:
                 continue
-            out.append({**item, "date": day, "name": name})
+            out.append(
+                {
+                    **item,
+                    "date": session.date if session else monday,
+                    "name": session.name if session else None,
+                    "at": run["finished_at"].isoformat(),
+                }
+            )
     return out

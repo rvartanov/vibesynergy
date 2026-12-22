@@ -113,7 +113,7 @@ activity's insight (`vibesynergy coach redo insight <activity_id>`, or
 | `test`, `thresholds`, `kb` | yes | yes | yes | yes; proposals also by their own tools |
 | `insight` | yes | yes | yes (no health in it) | at the write: INS-2 guard and the public-line rules; no entry is allowed |
 | `reply` | one call without tools: a short answer in the thread of the report (`coach_runner/reply_answer.py`); the reply also makes a new version of the current advice (#90) | yes (base, day thread, replies, plan horizon, recent words) | – | – |
-| `plan_review` | one call without tools: an independent look at the coming two weeks of the plan (`coach_runner/plan_review.py`, #61); its findings are on the start page |
+| `plan_review` | one call without tools: an independent look at the coming two weeks of the plan (`coach_runner/plan_review.py`, #61); its findings are under Waiting for you | yes (base; then the coming two weeks, the checks' findings, recent change reasons, rules) | – | the form of the answer; a finding without a known session, week or rule is dropped |
 | `catch_up` | code, no model | – | – | – |
 | advice run (#89, #90) | the `morning` task at 07:00 and, for new data, `morning`, `injury`, `checkin` or `evening` | yes | yes | yes, with `safety` and the target day |
 | Daily review narrative (`query/daily_coach.py`) | no model: `narrative_enabled` is false and the text is fixed | – | – | – |
