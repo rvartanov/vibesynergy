@@ -205,17 +205,26 @@ def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
     ]
 
 
+def plan_review_item(item: dict[str, Any]) -> dict[str, Any]:
+    """A finding of the plan review (#61) as the page shows it."""
+    return {
+        "kind": "plan_review",
+        **{k: item[k] for k in ("ref", "level", "name", "found", "fix", "at")},
+        "date": item["date"].isoformat(),
+        "ignored": bool(item.get("ignored")),
+        "comment": item.get("comment"),
+        "link": "#/schedule?view=week",
+    }
+
+
 def _plan_review(engine: Engine, today: date) -> list[dict[str, Any]]:
     from vibesynergy.query import plan_review
 
+    # What the athlete ignored stays for the rest of that day, with its undo.
     return [
-        {
-            "kind": "plan_review",
-            **{k: item[k] for k in ("level", "name", "found", "fix", "at")},
-            "date": item["date"].isoformat(),
-            "link": "#/schedule?view=week",
-        }
+        plan_review_item(item)
         for item in plan_review.open_findings(engine, today)
+        if item.get("ignored") in (None, today.isoformat())
     ]
 
 
