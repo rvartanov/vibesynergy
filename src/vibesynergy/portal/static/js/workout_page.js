@@ -132,6 +132,15 @@ function coachCommentsHtml(comments, tz) {
 
 // Whether the insight is being written (again), in words.
 function rewriteText(r, tz) {
+  // A note or your own effort saved after the insight, and no text changed.
+  const told = (r?.fields || []).length > 0 && r.fields.every((f) => f === "note" || f === "effort");
+  if (told) {
+    switch (r.state) {
+      case "waiting": return t("You added a note or your effort after this insight. Your AI coach rewrites it in a few minutes.");
+      case "limit": return t("You added a note or your effort after this insight. Your AI coach rewrites it tomorrow: today's rewrites are used up.");
+      case "off": return t("You added a note or your effort after this insight. Switch on your AI coach to have it rewritten.");
+    }
+  }
   switch (r?.state) {
     case "evening": return t("Your AI coach writes the insight at {time}, together with your other workouts of today.", { time: userTime(r.starts_at, tz) });
     case "writing": return t("Your AI coach is writing the insight.");

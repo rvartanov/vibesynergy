@@ -697,11 +697,12 @@ favicon of the connector's site instead, is up to the app.
   (`vibesynergy_activity_texts(field="correction")`); private like the private text. The
   insight run starts from VibeSynergy's texts too: after the Publish tick when the workout
   has no insight (run key `publish-<group>`), and as a rewrite of that one insight after its
-  name, public or private text changed (five quiet minutes after the last edit) or after a
+  name, public or private text changed, a note was tied to the workout or the athlete's own
+  RPE or feel was saved (five quiet minutes after the last edit) or after a
   correction (at once), run key `text-<group>-<version>`, at most
   `[coach_runner] insight_rewrites_per_day` (default 3, 0 = off) per workout per day. The
   run's context block `insight_rewrite` holds the current insight, the texts changed after
-  it and the corrections; a `public_insight` that quotes the private text or a correction is
+  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` that quotes the private text or a correction is
   refused. The new line reaches every published section on Strava and Garmin within
   about five minutes, whether or not new workouts are public.
 - Training: `vibesynergy_training_load`, `vibesynergy_volume`, `vibesynergy_fitness`,

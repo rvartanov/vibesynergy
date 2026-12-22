@@ -405,3 +405,106 @@ def test_with_the_coach_off_the_page_says_so_and_nothing_is_queued(runtime, monk
     assert insight_rewrite.status(runtime, group, later)["state"] == "off"
     assert insight_rewrite.queue_now(runtime, group, later) is None
     assert schedule.due_runs(runtime, later) == []
+
+
+# --- a note or effort added after the insight ---------------------------------------------------
+
+
+def _note(rt, group, text="Lange tempoblokken, niet rustig.", source="portal", ref=None):
+    from vibesynergy.query import journal
+
+    return journal.add_note(
+        rt.engine,
+        text=text,
+        start=START.date(),
+        activity_id=group,
+        source=source,
+        source_ref=ref,
+    )
+
+
+def test_a_note_after_the_insight_gives_one_debounced_rewrite(runtime):
+    group = _workout(runtime)
+    enable(runtime)
+    _note(runtime, group, "Geschreven voor het inzicht.")
+    written = write_insight(runtime, group)
+    cfg = runner_settings.load(runtime)
+    now = datetime.now(UTC)
+    # A note from before the insight was read when it was written: nothing to do.
+    assert insight_rewrite.due(runtime, cfg, now + timedelta(minutes=10)) == []
+    _note(runtime, group)
+    assert insight_rewrite.due(runtime, cfg, now + timedelta(minutes=2)) == []  # quiet wait
+    status = insight_rewrite.status(runtime, group, now + timedelta(minutes=2))
+    assert status["state"] == "waiting" and status["fields"] == ["note"]
+    (item,) = insight_rewrite.due(runtime, cfg, now + timedelta(minutes=6))
+    assert item["trigger"] == "text" and item["run_key"].startswith(f"text-{group}-n")
+    assert item["payload"]["redo"] is True and item["payload"]["replaces"] == written["id"]
+    assert item["payload"]["changed"] == ["note"]
+    # The rewrite's context says what was added; the note itself is in the activity block.
+    found = context.preload(runtime, "insight", START.date(), activity_ids=[group])
+    block = json.loads(found["text"].split("citeer het niet): ", 1)[1].split("\n</context>")[0])
+    assert block[0]["added_after_it"] == ["note"]
+    assert "Lange tempoblokken" in found["text"]
+
+
+def test_the_athletes_own_effort_after_the_insight_rewrites_too(runtime):
+    from vibesynergy.query import activity_effort
+
+    group = _workout(runtime)
+    enable(runtime)
+    write_insight(runtime, group)
+    activity_effort.set_effort(runtime.engine, runtime.raw, group, rpe=7)
+    cfg = runner_settings.load(runtime)
+    (item,) = insight_rewrite.due(runtime, cfg, datetime.now(UTC) + timedelta(minutes=6))
+    assert item["payload"]["changed"] == ["effort"]
+    assert item["run_key"].startswith(f"text-{group}-e")
+    assert insight_rewrite.changed_after(runtime, group, None) == ["effort"]
+
+
+def test_an_imported_description_note_and_a_first_insight_start_nothing(runtime):
+    group = _workout(runtime)
+    enable(runtime)
+    cfg = runner_settings.load(runtime)
+    later = datetime.now(UTC) + timedelta(minutes=6)
+    _note(runtime, group)
+    assert insight_rewrite.due(runtime, cfg, later) == []  # no insight yet: nothing to rewrite
+    write_insight(runtime, group)
+    _note(runtime, group, "Copied from the description.", source="garmin", ref="d-1")
+    assert insight_rewrite.due(runtime, cfg, later + timedelta(minutes=1)) == []
+
+
+def test_the_activity_view_gives_the_intensity_as_ready_facts(runtime, monkeypatch):
+    from vibesynergy.query import publication_format, training
+
+    monkeypatch.setattr(
+        training,
+        "threshold_timeline",
+        lambda *_a, **_k: SimpleNamespace(value=lambda fam, metric, day: 160.0),
+    )
+    monkeypatch.setattr(
+        publication_format,
+        "garmin_fields",
+        lambda *_a: {"te_label": "TEMPO", "aerobic_te": 3.44, "anaerobic_te": None},
+    )
+    zones = [
+        {"kind": "hr", "zone": 1, "seconds": 3480.0, "low": 100},
+        {"kind": "hr", "zone": 2, "seconds": 20.0, "low": 135},
+        {"kind": "hr", "zone": 4, "seconds": 600.0, "low": 152},
+        {"kind": "hr", "zone": 5, "seconds": 80.0, "low": 160},
+        {"kind": "power", "zone": 3, "seconds": 900.0, "low": 200},
+    ]
+    unified = {"sport": "running", "local_date": DAY, "avg_hr": 126.0, "max_hr": 164.0}
+    assert context._intensity(runtime, "garmin:1", unified, zones) == {
+        "hr_minutes_by_zone": {"1": 58, "4": 10, "5": 1},
+        "hr_minutes_zone_4_up": 11,
+        "threshold_hr": 160,
+        "avg_hr_percent_of_threshold": 79,
+        "peak_hr_minus_threshold": 4,
+        "garmin_label": "TEMPO",
+        "garmin_aerobic_te": 3.4,
+    }
+    # Nothing known: no part, and the view leaves the key out.
+    monkeypatch.setattr(training, "threshold_timeline", lambda *_a, **_k: 1 / 0)
+    monkeypatch.setattr(publication_format, "garmin_fields", lambda *_a: {})
+    assert context._intensity(runtime, "garmin:1", unified, []) is None
+    assert context.BLOCKS["activity"].version == 4 and context.VERSION >= 17

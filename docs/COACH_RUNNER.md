@@ -234,13 +234,16 @@ safety block is the injury log only.
 
 ### The activity in the context (#158)
 
-The `activity` block (version 2; the `insight` and `test` tasks) is a compact view per
+The `activity` block (version 4; the `insight` and `test` tasks) is a compact view per
 activity, a brick's holder and parts up to five (`context.activity_view`): first
 `own_words`, per source the title and the description without VibeSynergy's own block
 (`publication_format.find_blocks`, then `journal.personal_text`) and the linked notes (text
 only, a note that repeats a description is given once); then `summary` (sport, date,
 duration, distance, pace or speed, heart rate, power, ascent, load), `effort` (RPE and Feel
-with their labels), compact `laps` (index, duration, distance, heart rate, power, pace or
+with their labels), `intensity` (the same numbers as ready facts: minutes per heart-rate
+zone and from zone 4 up, the average and peak heart rate against the threshold heart rate
+of that day, Garmin's label and training effect; each part only when its data is there),
+compact `laps` (index, duration, distance, heart rate, power, pace or
 speed, intensity) and `zones` (seconds per HR and power zone). No provider `extra`, no
 account, profile or owner fields. The block fits itself to its 8000 characters
 (`fit_activities`) and is never cut afterwards: the laps give way first (a `laps_total`
