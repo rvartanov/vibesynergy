@@ -427,6 +427,12 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
 | Port 8447 already in use | Container: change the left side of `127.0.0.1:8447:8447` (and use that port in the login link too). uv: `[portal] port = 8457` in the config. |
 | Something else | **Report a bug** in the footer of every page (and under Settings → System) opens a bug report on GitHub. What it needs: [docs/REPORTING.md](docs/REPORTING.md). |
 
+For a bug report, `vibesynergy support bundle` writes one zip in the current folder: version,
+setting names, the state of the database, sync and jobs, earlier updates, and recent warnings and
+errors. It holds no passwords, tokens, personal data or message text, and nothing is sent
+anywhere; look through it before you share it. In a container, save the log first
+(`docker logs <name> > service.log 2>&1`) and pass it with `--log service.log`.
+
 ## Removing it
 
 - Container: `docker compose down`, then `docker volume rm <folder>_vibesynergy-data`
