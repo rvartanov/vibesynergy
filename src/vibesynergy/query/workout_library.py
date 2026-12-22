@@ -30,7 +30,7 @@ from vibesynergy.query.workout_model import (
     Workout,
     swim_seconds,
     to_intervals,
-    total_seconds,
+    total_minutes,
 )
 
 Steps = list[dict[str, Any]]
@@ -631,9 +631,8 @@ def render(
         )
     # A block that does not fit in the asked length makes the session longer: the name
     # and the parameters say what the steps take (#831).
-    taken = timedelta(seconds=total_seconds(steps))
-    if v.get("structure") == "two_part" and taken > timedelta(minutes=values["minutes"]):
-        values["minutes"] = round(taken / timedelta(minutes=1))
+    if v.get("structure") == "two_part" and total_minutes(steps) > values["minutes"]:
+        values["minutes"] = total_minutes(steps)
         base["name"] = _name(v, lang, values)
     intro = v.text("cue", lang)
     if found.id == "swim_technique":  # the week's drill focus explained

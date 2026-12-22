@@ -291,6 +291,11 @@ def total_seconds(steps: list[dict[str, Any]]) -> int:
     return total
 
 
+def total_minutes(steps: list[dict[str, Any]]) -> int:
+    """``total_seconds`` in whole minutes, as a session name states it."""
+    return round(total_seconds(steps) / 60)
+
+
 def total_metres(steps: list[dict[str, Any]]) -> float:
     """Planned distance of the steps (repeats counted); time-only steps count as 0."""
     total = 0.0
