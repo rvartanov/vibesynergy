@@ -213,6 +213,18 @@ def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) ->
         assert lifting.locator('input[value="barbell"]').is_enabled()
         lifting.locator('input[value="pull_up_bar"]').uncheck()
         assert _summaries(page)["equipment"] == "2 niet beschikbaar"
+        dumbbells = lifting.locator('input[name="own_dumbbells"]')
+        dumbbells.fill("4  7,5, 10")
+        lifting.locator('input[name="own_plate"]').fill("1,25")
+        page.evaluate("document.activeElement.blur()")
+        strength = page.locator('[data-chips="req-extras"] [data-chip-value="strength"]')
+        # Another choice draws the group again: what was typed is still there.
+        strength.evaluate("(x) => x.click()")
+        lifting.locator('input[value="barbell"]:disabled').wait_for(state="attached")
+        strength.evaluate("(x) => x.click()")
+        lifting.locator('input[value="barbell"]:enabled').wait_for(state="attached")
+        assert dumbbells.input_value() == "4  7,5  10"
+        assert lifting.locator('input[name="own_plate"]').input_value() == "1,25"
         assert not lifting.locator('input[value="barbell"]').is_checked()
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []

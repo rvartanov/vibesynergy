@@ -267,6 +267,7 @@ The short "What changed" the portal shows after an update is in
 - Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
 - Plan review: ignore a finding under Waiting for you, with Undo and room to say why. Your AI coach gets the findings at its next run, and after many plan changes on one day the review looks once more (#61).
 - AI apps can ask which services are linked (Garmin, intervals.icu, Strava), whether one needs a new sign-in, what they may do with each here, and which MCP server a service has of its own: `vibesynergy_linked_services`. VibeSynergy passes on no free API calls (#625).
+- Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
 - Once a week VibeSynergy checks how your AI coach did, without AI cost: reports that did not come or did not finish, tasks that got dearer, proposals that wait, rules that are not in use and predictions that drift. See Settings → AI coach → Advanced (#61).
 - Settings → AI coach → Advanced shows what keeping the cache warm cost again; amounts below a cent showed as $0.

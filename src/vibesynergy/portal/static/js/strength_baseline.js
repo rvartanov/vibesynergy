@@ -45,8 +45,12 @@ export function loadLine(row) {
   return `${loadText(row.weight_kg)} × ${row.reps}`;
 }
 
+// Lifted without weight; not a row without one because the lightest you have is too heavy.
+const isBodyweight = (row) => row.weight_kg === null && row.source !== "basic" && !row.too_heavy;
+
 /** The one line why of a row, in plain words. */
 export function whyText(row) {
+  if (row.too_heavy) return t("Your lightest weight is still too heavy for this, so without weight for now.");
   if (row.source === "related") return t("Estimated from your {name}, on the low side.", { name: (row.from_exercise || "").toLowerCase() });
   if (row.source === "estimate" && row.note) return row.note;
   const base = sourceText(row.source);
@@ -113,8 +117,8 @@ function sheetHtml(row, test) {
     </div>
     <p class="sw-why">${esc(whyText(row))}</p>
     <div class="settings-field"><label for="sw-weight">${esc(t("Weight in {unit}", { unit: inputUnit("weight") }))}</label>
-      <input class="btn" id="sw-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" value="${esc(inputText("weight", row.weight_kg))}"${row.weight_kg === null && row.source !== "basic" ? " disabled" : ""}></div>
-    <div class="settings-field"><label class="check"><input type="checkbox" name="bodyweight"${row.weight_kg === null && row.source !== "basic" ? " checked" : ""}> ${esc(t("Bodyweight, no extra weight"))}</label></div>
+      <input class="btn" id="sw-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" value="${esc(inputText("weight", row.weight_kg))}"${isBodyweight(row) ? " disabled" : ""}></div>
+    <div class="settings-field"><label class="check"><input type="checkbox" name="bodyweight"${isBodyweight(row) ? " checked" : ""}> ${esc(t("Bodyweight, no extra weight"))}</label></div>
     <div class="settings-field"><label for="sw-reps">${esc(t("Reps"))}</label>
       <input class="btn" id="sw-reps" name="reps" type="number" inputmode="numeric" min="1" max="30" step="1" value="${esc(row.reps)}"></div>
     <fieldset class="settings-field sw-hard"><legend>${esc(t("More reps possible?"))} <span class="sub">${esc(t("optional"))}</span></legend>

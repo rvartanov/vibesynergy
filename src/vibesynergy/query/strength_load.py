@@ -51,7 +51,7 @@ from sqlalchemy.engine import Engine
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.core.user_datetime import format_user_date
-from vibesynergy.query import exercise_library
+from vibesynergy.query import equipment, exercise_library
 
 SLUG = "strength-load-method"
 CODE = "strength_load"  # the plan check's finding (plan_lint)
@@ -137,6 +137,8 @@ class Method:
     source: str  # knowledge_base | seed
     version: int | None = None
     problems: list[str] = field(default_factory=list)
+    kit: dict[str, Any] = field(default_factory=dict)  # what each exercise needs (#256)
+    equipment: dict[str, Any] = field(default_factory=dict)  # what the athlete has (#256)
 
     def get(self, table: str, key: str) -> float:
         return float(self.values[table][key])
@@ -183,7 +185,22 @@ def _seed_body() -> str | None:
 
 
 def load(engine: Engine | None) -> Method:
-    """The method in use: the install's article when it reads, else its seed."""
+    """The method in use, with the athlete's own weights when they gave them (#256)."""
+    from vibesynergy.query import plan_builder, workout_method
+
+    method = _load(engine)
+    data_dir = localisation.active_data_dir()
+    if data_dir is None:
+        return method
+    own = plan_builder.chosen_settings(data_dir).get("equipment") or {}
+    if own.get("weights"):
+        kit = workout_method.load(engine).settings.get(workout_method.STRENGTH_KIT) or {}
+        method.kit, method.equipment = kit.get("needs") or {}, own
+    return method
+
+
+def _load(engine: Engine | None) -> Method:
+    """The install's article when it reads, else its seed."""
     problems: list[str] = []
     if engine is not None:
         from vibesynergy.store.schema import kb_article
@@ -369,7 +386,16 @@ def history(engine: Engine, on: date, library: exercise_library.Library, method:
 # --- the decision --------------------------------------------------------------------------
 
 
-def _round_down(method: Method, kg: float) -> float:
+def _round_down(
+    method: Method, library: exercise_library.Library, exercise: str, kg: float, on: date
+) -> float | None:
+    """``kg`` down to what the athlete can load: their own weights, else the article's step.
+    None when their lightest is heavier than that."""
+    if method.equipment:
+        codes = (library.get(exercise) or {}).get("garmin") or [exercise]
+        decides, own = equipment.liftable(kg, codes, method.kit, method.equipment, on)
+        if decides:
+            return own
     step = method.get("progression", "round_kg") or 0.5
     return max(step, math.floor(kg / step + 1e-9) * step)
 
@@ -429,6 +455,7 @@ def suggest(
         "reps": reps,
         "target_rir": rir,
         "estimate": False,
+        "too_heavy": False,
         "ask": None,
         "from": None,
     }
@@ -447,7 +474,8 @@ def suggest(
                     kg,
                     own.weight_kg * (1 + method.get("progression", "max_increase_percent") / 100),
                 )
-            kg = _round_down(method, kg)
+            kg = _round_down(method, library, exercise, kg, on)
+            out["too_heavy"] = kg is None
         out.update(step=step, source=source, weight_kg=kg, reduced_percent=round(cut * 100))
         out["estimate"] = own.basis == ESTIMATE
         out["from"] = own.view()
@@ -460,9 +488,9 @@ def suggest(
     if ref is not None and one_rm is not None:
         cut = _reduction(method, ref, on)
         margin = method.get("related", "margin_percent") / 100
-        kg = _round_down(
-            method, one_rm * float(entry["factor"]) * (1 - margin) * (1 - cut) * target
-        )
+        kg = one_rm * float(entry["factor"]) * (1 - margin) * (1 - cut) * target
+        kg = _round_down(method, library, exercise, kg, on)
+        out["too_heavy"] = kg is None
         out.update(step=3, source="related", weight_kg=kg, estimate=True, factor=entry["factor"])
         out["from"] = ref.view()
         out["why"] = (
@@ -513,6 +541,8 @@ def _why(out: dict[str, Any], rec: Record) -> str:
 def _tokens(out: dict[str, Any]) -> dict[str, Any]:
     out["weight"] = _token(out.get("weight_kg"))
     out["tokens"] = f"weight={out['weight']} src={out['source']}"
+    if out.get("too_heavy"):
+        out["why"] += "; the lightest weight the athlete has is too heavy, so without weight"
     return out
 
 
@@ -854,6 +884,7 @@ def _row(
         "reps": found["reps"],
         "source": source,
         "waiting": source in WAITING,
+        "too_heavy": bool(found.get("too_heavy")),  # the athlete's lightest weight (#256)
         "estimate": bool(found["estimate"]),
         "ask": found["ask"],
         "from_exercise": (

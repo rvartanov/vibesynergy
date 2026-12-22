@@ -254,7 +254,9 @@ def register(kit: ToolKit) -> None:
         whole block with the risk accepted; the preview's block warning lists the choices,
         moving the race to C or raising the hours are a race change and hours_min/max),
         equipment (#256: what the athlete cannot use, {"off": [item], "away": [{"item",
-        "from", "to"}]}; items are those of the workout method's [swim_drills] equipment, such
+        "from", "to"}], "weights": {"dumbbells": [kg], "plate": kg}}; weights: the dumbbells
+        or kettlebells the athlete has and the smallest plate, which strength weights are
+        rounded down to; items are those of the workout method's [swim_drills] equipment, such
         as fins, and [strength_kit] equipment, such as barbell; a list you pass replaces that
         list. A drill that needs one of them takes the method's cue without it and a strength
         exercise the method's substitute, on the dates it applies),
@@ -314,6 +316,8 @@ def register(kit: ToolKit) -> None:
             preferences = _without_echoed(
                 preferences, plan_builder.chosen_settings(rt.settings.data_dir)
             )
+        from vibesynergy.query import equipment as equipment_query
+
         for key, value in (
             ("mobility", mobility),
             ("core", core),
@@ -322,7 +326,8 @@ def register(kit: ToolKit) -> None:
         ):
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
-                given[key] = {**stored, **value}
+                merged = equipment_query.merge if key == "equipment" else dict.__or__
+                given[key] = merged(stored, value)
         given = _without_echoed_settings(given, plan_builder.chosen_settings(rt.settings.data_dir))
         if not given:
             raise ToolError("give at least one setting to change")

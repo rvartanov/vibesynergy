@@ -1764,8 +1764,10 @@ when the season's sport is another; default yes) and `race_blocks` (`{race_id:
 the long ride); the method places every other session, and `vibesynergy_plan_session_move`
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
-"to"}]}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays).
+"to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
+empty list or null clears it).
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,
@@ -2373,8 +2375,10 @@ The tool follows its order and stops at the first step with data:
 - Every loaded exercise has a max (1RM) its weights follow from: one the athlete gave
   (`source` `max`), the initial test (`test`; the set with reserve, converted with the same
   %1RM table) or an estimate (`estimate`: from recent sets, a related exercise or the basic
-  level). The weight is max × %1RM for the reps plus reserve, rounded to the article's
-  `round_kg`.
+  level). The weight is max × %1RM for the reps plus reserve, rounded down to what
+  the athlete's own dumbbells or plates can make (`equipment.weights` of the plan builder
+  settings, #256), else to the article's `round_kg`. When even the lightest is too heavy the
+  weight is `bw` and `why` says so.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
   line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
