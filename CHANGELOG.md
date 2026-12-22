@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
+- A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
+- Sessions the AI coach writes from a workout template, and a RunSynergy group training added to or taken over in the plan, are named and written in the language chosen in Settings → System (#273).
+- A check keeps English out of the Dutch interface and Dutch out of the English one, and the glossary of on-screen words (docs/AI_HARNESS.md) is held to the interface's words (#273).
 - Unused constants removed; nothing changes in use (#688).
 - Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
@@ -245,10 +249,6 @@ The short "What changed" the portal shows after an update is in
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
 - Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 - Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
-- Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
-- A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
-- Sessions the AI coach writes from a workout template, and a RunSynergy group training added to or taken over in the plan, are named and written in the language chosen in Settings → System (#273).
-- A check keeps English out of the Dutch interface and Dutch out of the English one, and the glossary of on-screen words (docs/AI_HARNESS.md) is held to the interface's words (#273).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
