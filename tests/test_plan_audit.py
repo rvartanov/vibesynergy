@@ -350,9 +350,6 @@ KNOWN_FAILURES: list[Known] = [
         "b86fbe1168",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known(
-        "daniels", "workout.adds_up", 13, "17204d6288", "F14 name states the effort, not the length"
-    ),
     Known("daniels", "workout.progression", 2, "e00869c9d2", "F13 no progression over the phase"),
     Known(
         "daniels",
@@ -535,9 +532,6 @@ KNOWN_FAILURES: list[Known] = [
         1,
         "822cb58bf1",
         "P04 counted minutes off the target without a reason (#679)",
-    ),
-    Known(
-        "lydiard", "workout.adds_up", 14, "14b2a58151", "F14 name states the effort, not the length"
     ),
     Known(
         "lydiard",
@@ -731,13 +725,6 @@ KNOWN_FAILURES: list[Known] = [
         2,
         "fb210db747",
         "P04 counted minutes off the target without a reason (#679)",
-    ),
-    Known(
-        "pfitzinger",
-        "workout.adds_up",
-        1,
-        "0278f19cf3",
-        "F14 name states the effort, not the length",
     ),
     Known(
         "pfitzinger", "workout.progression", 1, "9bc3aa1946", "F13 no progression over the phase"
@@ -1229,3 +1216,23 @@ def test_a_limit_with_an_empty_reading_reaches_every_light_and_swim_session(audi
         context, case, season, context.plan(case), {}
     )
     assert found and {f.invariant for f in found} == {"limit.reaches_sessions"}
+
+
+def test_a_block_that_does_not_fit_is_named_at_its_real_length() -> None:
+    from vibesynergy.query import plan_lint, workout_library
+
+    out = workout_library.render("run_mp", minutes=45, block_minutes=40)
+    assert out["params"]["minutes"] == plan_lint.name_minutes(out["name"]) == out["seconds"] / 60
+
+
+def test_a_time_trial_name_states_the_effort_and_a_swim_name_its_metres() -> None:
+    from types import SimpleNamespace
+
+    from vibesynergy.query import plan_invariants, plan_lint
+
+    assert plan_lint.name_minutes("Tijdrit 20'") is None
+    assert plan_lint.name_minutes("Tijdrit-tempo 60'") == 60
+    steps = [{"kind": "warmup", "distance_m": 300}, {"kind": "work", "distance_m": 1800}]
+    for name, found in (("Zwemmen doorlopend 1800 m", 0), ("Zwemmen 2000 m", 1)):
+        out = plan_invariants._name_metres(SimpleNamespace(id="x"), {"name": name}, steps, "")
+        assert len(out) == found if out else not found
