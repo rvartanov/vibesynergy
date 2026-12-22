@@ -258,6 +258,7 @@ The short "What changed" the portal shows after an update is in
 - Chat with the AI coach: a "Texts" function writes the name and public text of an activity, with Undo; a published activity whose texts are synced shows them first (#665).
 - Groundwork for route planning: VibeSynergy can ask a BRouter you host yourself for a loop of a wanted length as GPX (`[routing] url`, off by default; no screen yet) (#315).
 - AI apps: with the new `issues` permission (off until you add it) an app can look up existing issues and draft a bug report, a feature request or a comment, screened for personal data; you submit it from your own GitHub account (#316).
+- The MegaVibe mark stands beside "Part of MegaVibe" at the bottom of the portal, and the approved logo and icons live in one folder, `brand/` (#528).
 - Your AI coach also sees the 7-night averages of your HRV (against your own range) and of your sleep duration (#322).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

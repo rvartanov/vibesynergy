@@ -119,6 +119,10 @@ main {
   padding: 4px 2px;
 }
 
+.foot img {
+  vertical-align: middle;
+}
+
 .foot p {
   margin: 4px 0 0;
 }

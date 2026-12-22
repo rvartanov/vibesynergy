@@ -642,7 +642,7 @@ async function footer() {
       // the old Sources and Settings links had no use here; who made it,
       // the licence and how to reach us do.
       `${info ? `<p>${versionLinkHtml(info)}</p>` : ""}` +
-      `<p>© 2026 VibeSynergy · ${esc(t("Open source under the MIT licence"))} · <a href="mailto:info@vibesynergy.nl">info@vibesynergy.nl</a> · <a href="https://megavibe.nl" rel="noopener noreferrer" data-part-of-brand>${esc(t("Part of MegaVibe"))}</a></p>`;
+      `<p>© 2026 VibeSynergy · ${esc(t("Open source under the MIT licence"))} · <a href="mailto:info@vibesynergy.nl">info@vibesynergy.nl</a> · <a href="https://megavibe.nl" rel="noopener noreferrer" data-part-of-brand><img src="static/brand/megavibe-mark.svg" alt="" width="18" height="18"> ${esc(t("Part of MegaVibe"))}</a></p>`;
   } catch {
     // the page itself reports load errors
   }
