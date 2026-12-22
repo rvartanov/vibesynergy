@@ -160,7 +160,7 @@ def _swim_technique(v: Values, drills: int, sets: int, week: int) -> Steps:
 
     plan = v.settings[workout_method.SWIM_DRILLS]
     focus = swim_drills.focus_for_week(plan, int(week))
-    cues = swim_drills.drill_cues(plan, focus)
+    cues = swim_drills.drill_cues(plan, focus, v.lang)
     each = v.entry("drill").get("cue_repeat") or 1
     pairs = []
     for i in range(int(drills)):
@@ -174,7 +174,7 @@ def _swim_technique(v: Values, drills: int, sets: int, week: int) -> Steps:
         _repeat(
             sets,
             [
-                v.step("hundred", "work", cue=swim_drills.hundred_cue(plan, focus)),
+                v.step("hundred", "work", cue=swim_drills.hundred_cue(plan, focus, v.lang)),
                 v.step("hundred_rest", "rest"),
             ],
         ),

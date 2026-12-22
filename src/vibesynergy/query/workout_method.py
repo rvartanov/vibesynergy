@@ -455,6 +455,8 @@ class Method:
     # Tables that are not templates: ``mobility`` (the builder's mobility defaults) and
     # ``garmin_swim`` (the swim intensities on a Garmin watch, #244).
     settings: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The language the plan builder writes this method's workouts in (#273).
+    lang: str = "nl"
 
     def values(self, template_id: str) -> dict[str, Any]:
         return self.templates.get(template_id) or {}
