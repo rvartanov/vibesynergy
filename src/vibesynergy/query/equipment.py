@@ -38,22 +38,35 @@ def _kg(value: Any) -> float:
     from vibesynergy.query.plan_builder import InputError
 
     number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    if not number or not 0 < value <= MAX_KG:
-        raise InputError("Your own weights: each a number above 0, at most {kg} kg.", kg=MAX_KG)
-    return round(float(value), 2)
+    kg = round(float(value), 2) if number and 0 < value <= MAX_KG else 0.0
+    if not kg:
+        raise InputError(
+            "Your own weights: each a number above 0, at most {kg} kg, with a space between them.",
+            kg=MAX_KG,
+        )
+    return kg
 
 
 def _weights(value: Any) -> dict[str, Any]:
+    """An empty list or None is kept: it clears what was stored (``merge``)."""
     if not isinstance(value, dict) or set(value) - {DUMBBELLS, "plate"}:
         raise ValueError("plan_builder.equipment.weights: {dumbbells: [kg], plate: kg}")
     out: dict[str, Any] = {}
-    if (own := value.get(DUMBBELLS)) is not None:
+    if DUMBBELLS in value:
+        own = value[DUMBBELLS] or []
         if not isinstance(own, list) or len(own) > MAX_ENTRIES:
             raise ValueError(f"plan_builder.equipment.weights.dumbbells: at most {MAX_ENTRIES}")
-        if own:
-            out[DUMBBELLS] = sorted({_kg(x) for x in own})
-    if value.get("plate") is not None:
-        out["plate"] = _kg(value["plate"])
+        out[DUMBBELLS] = sorted({_kg(x) for x in own})
+    if "plate" in value:
+        out["plate"] = None if value["plate"] is None else _kg(value["plate"])
+    return out
+
+
+def merge(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """A change over the stored choice: what it does not name stays, also within ``weights``."""
+    out = {**stored, **change}
+    if "weights" in change:
+        out["weights"] = {**(stored.get("weights") or {}), **change["weights"]}
     return out
 
 
@@ -100,12 +113,13 @@ def liftable(
 ) -> tuple[bool, float | None]:
     """Whether the athlete's own weights decide the load of an exercise (its Garmin ``codes``)
     on ``day``, and the heaviest they can make that is not above ``kg``: None when even the
-    lightest is too heavy. The barbell goes first where the method lets the athlete choose."""
+    lightest is too heavy. The barbell goes first where the method lets the athlete choose.
+    While the barbell is only away for a period the history is of the barbell, which says
+    nothing of one dumbbell: then the usual step holds."""
     own = choice.get("weights") or {}
     can = {x for code in codes for x in (needs.get(code) or {}).get("any") or ()}
-    can -= unavailable(choice, day)
-    if BARBELL in can:
-        if "plate" not in own:
+    if BARBELL in can and BARBELL not in (choice.get("off") or []):
+        if not own.get("plate") or BARBELL in unavailable(choice, day):
             return False, None
         step = 2 * own["plate"]
         return True, math.floor(kg / step + 1e-9) * step or None

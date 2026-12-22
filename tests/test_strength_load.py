@@ -102,7 +102,7 @@ def test_the_athletes_own_weights_decide_the_load(runtime, monkeypatch) -> None:
         prefs.save(runtime.settings.data_dir, {"plan_builder": choice})
         found = _suggest(runtime, "goblet_squat")
         assert found["tokens"] == f"weight={weight} src=recent"
-        assert ("too heavy" in found["why"]) == (weight == "bw")
+        assert ("too heavy" in found["why"]) == found["too_heavy"] == (weight == "bw")
 
 
 def test_step_1_never_jumps_far_above_the_last_load() -> None:

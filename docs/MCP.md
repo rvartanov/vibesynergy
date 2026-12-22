@@ -1765,7 +1765,8 @@ moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
 equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
-kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make).
+kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
+empty list or null clears it).
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,

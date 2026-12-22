@@ -455,6 +455,7 @@ def suggest(
         "reps": reps,
         "target_rir": rir,
         "estimate": False,
+        "too_heavy": False,
         "ask": None,
         "from": None,
     }
@@ -540,7 +541,7 @@ def _why(out: dict[str, Any], rec: Record) -> str:
 def _tokens(out: dict[str, Any]) -> dict[str, Any]:
     out["weight"] = _token(out.get("weight_kg"))
     out["tokens"] = f"weight={out['weight']} src={out['source']}"
-    if out.pop("too_heavy", False):
+    if out.get("too_heavy"):
         out["why"] += "; the lightest weight the athlete has is too heavy, so without weight"
     return out
 
@@ -883,6 +884,7 @@ def _row(
         "reps": found["reps"],
         "source": source,
         "waiting": source in WAITING,
+        "too_heavy": bool(found.get("too_heavy")),  # the athlete's lightest weight (#256)
         "estimate": bool(found["estimate"]),
         "ask": found["ask"],
         "from_exercise": (

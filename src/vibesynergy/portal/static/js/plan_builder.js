@@ -476,11 +476,11 @@ function ownWeightsHtml(own, items) {
 }
 
 // The kilograms in a typed list; what is already stored keeps its exact value. What is no
-// weight goes along as -1, so the save says so instead of dropping it.
+// weight goes along as -1, so the save says so instead of dropping it; "5,10" is most likely two weights, so that too.
 function typedWeights(text, before) {
   const known = new Map(before.map((kg) => [inputText("weight", kg), kg]));
-  return text.split(/[;\s]+/).map((x) => x.replace(/,$/, "")).flatMap((x) => (x.split(",").length > 2 ? x.split(",") : [x])).filter(Boolean)
-    .map((x) => known.get(x) ?? fromInput("weight", x)).map((kg) => (kg > 0 ? kg : -1));
+  return text.split(/[;\s]+/).map((x) => x.replace(/,$/, "")).filter(Boolean)
+    .map((x) => known.get(x) ?? (/,\d*0$/.test(x) ? NaN : fromInput("weight", x))).map((kg) => (kg > 0 ? kg : -1));
 }
 
 function equipmentHtml(s, c) {

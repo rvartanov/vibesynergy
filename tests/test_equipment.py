@@ -58,6 +58,7 @@ def test_the_setting_is_checked_and_stored() -> None:
         {"away": [{"item": "fins", "from": "2027-01-10", "to": "2027-01-04"}]},
         {"weights": {"dumbbells": [4, -1]}},
         {"weights": {"plate": 0}},
+        {"weights": {"plate": 0.004}},
         {"weights": {"bar": 20}},
     ):
         with pytest.raises(ValueError):
@@ -258,6 +259,7 @@ def test_the_season_fits_every_session_to_the_day_it_ends_up_on(runtime) -> None
 
 
 OWN = {"weights": {"dumbbells": [4, 7.5, 12.5], "plate": 2.5}}
+BARBELL_AWAY = {"away": [{"item": "barbell", "from": "2027-01-04", "to": "2027-01-10"}]}
 
 
 @pytest.mark.parametrize(
@@ -269,6 +271,8 @@ OWN = {"weights": {"dumbbells": [4, 7.5, 12.5], "plate": 2.5}}
         ("SQUAT/BARBELL_BACK_SQUAT", OWN, 63.0, (True, 60.0)),  # two plates of 2.5 kg
         ("DEADLIFT/ROMANIAN_DEADLIFT", OWN, 63.0, (True, 60.0)),
         ("DEADLIFT/ROMANIAN_DEADLIFT", OWN | {"off": ["barbell"]}, 11.0, (True, 7.5)),
+        # Away for a while: the history is the barbell's, no guide for one dumbbell.
+        ("DEADLIFT/ROMANIAN_DEADLIFT", OWN | BARBELL_AWAY, 62.0, (False, None)),
         ("PULL_UP/LAT_PULLDOWN", OWN, 11.0, (False, None)),  # a machine
         ("SQUAT/BARBELL_BACK_SQUAT", {"weights": {"dumbbells": [4]}}, 63.0, (False, None)),
         ("SQUAT/GOBLET_SQUAT", {"weights": {"plate": 2.5}}, 11.0, (False, None)),
@@ -279,7 +283,18 @@ def test_a_load_is_rounded_down_to_the_athletes_own_weights(code, choice, kg, ex
     assert equipment.liftable(kg, [code], needs, choice, DAY) == expected
 
 
-def test_own_weights_are_stored_in_order_once() -> None:
-    given = {"weights": {"dumbbells": [10, 4, 10.0], "plate": None}}
-    assert equipment.validate(given) == {"weights": {"dumbbells": [4.0, 10.0]}}
-    assert equipment.validate({"weights": {"dumbbells": [], "plate": None}}) == {"weights": {}}
+def test_own_weights_are_stored_in_order_once_and_a_change_keeps_the_rest() -> None:
+    stored = equipment.validate({"weights": {"dumbbells": [10, 4, 10.0], "plate": 1.25}})
+    assert stored == {"weights": {"dumbbells": [4.0, 10.0], "plate": 1.25}}
+    change = plan_builder.validate({"equipment": {"weights": {"plate": 2.5}}})
+    after = plan_builder.merge_settings({"equipment": {"off": ["fins"], **stored}}, change)
+    assert after["equipment"] == {
+        "off": ["fins"],
+        "weights": {"dumbbells": [4.0, 10.0], "plate": 2.5},
+    }
+    cleared = equipment.validate({"weights": {"dumbbells": [], "plate": None}})
+    after = equipment.merge(stored, cleared)
+    assert after == {"weights": {"dumbbells": [], "plate": None}}
+    needs = workout_method.load(None).settings[workout_method.STRENGTH_KIT]["needs"]
+    for code in ("SQUAT/GOBLET_SQUAT", "SQUAT/BARBELL_BACK_SQUAT"):
+        assert equipment.liftable(20, [code], needs, after, DAY) == (False, None)

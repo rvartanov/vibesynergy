@@ -525,8 +525,11 @@ def unused(chosen: dict[str, Any] | None) -> list[str]:
 
 
 def merge_settings(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
-    """A change over the stored settings (top-level keys); a key set to None goes."""
+    """A change over the stored settings (top-level keys, and what ``equipment`` holds); a key
+    set to None goes."""
     out = {**stored, **change}
+    if stored.get("equipment") and change.get("equipment"):
+        out["equipment"] = equipment.merge(stored["equipment"], change["equipment"])
     out = {k: v for k, v in out.items() if v is not None}
     check_hours_order(out)
     return out

@@ -316,6 +316,8 @@ def register(kit: ToolKit) -> None:
             preferences = _without_echoed(
                 preferences, plan_builder.chosen_settings(rt.settings.data_dir)
             )
+        from vibesynergy.query import equipment as equipment_query
+
         for key, value in (
             ("mobility", mobility),
             ("core", core),
@@ -324,7 +326,8 @@ def register(kit: ToolKit) -> None:
         ):
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
-                given[key] = {**stored, **value}
+                merged = equipment_query.merge if key == "equipment" else dict.__or__
+                given[key] = merged(stored, value)
         given = _without_echoed_settings(given, plan_builder.chosen_settings(rt.settings.data_dir))
         if not given:
             raise ToolError("give at least one setting to change")
