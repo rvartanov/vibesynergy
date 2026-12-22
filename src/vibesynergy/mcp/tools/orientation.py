@@ -1896,11 +1896,16 @@ def register(kit: ToolKit) -> None:
 
     @tool(READ, "read")
     def vibesynergy_events(
-        since: str | None = None, types: list[str] | None = None, limit: int = 50
+        since: str | None = None,
+        types: list[str] | None = None,
+        limit: int = 50,
+        wait_s: int = 0,
     ) -> dict[str, Any]:
         """VibeSynergy's events, for AI coaches that poll (VibeSynergy pushes none), oldest
         first: {type, version, id, occurred_at, data}. since is an ISO time (default the
-        last 24 hours); pass next_since back to continue. types: coach.due (the trigger inbox:
+        last 24 hours); pass next_since back to continue. wait_s (0 to 50): with nothing new
+        the call stays open that many seconds and returns as soon as an event arrives; call
+        again after an empty answer to keep listening. types: coach.due (the trigger inbox:
         a task the built-in coach would start, as {task, reason, due_at, deadline,
         idempotency_key, run_key, for_date, context}; do it with the handbook, write with
         that idempotency_key; recorded once per key, whether or not the API coach runs),
@@ -1910,12 +1915,23 @@ def register(kit: ToolKit) -> None:
         write the public insight, never a condition for it). Events carry
         ids only; read details with vibesynergy_activity and write back with
         vibesynergy_coach_write(activity_id=..., public_insight=...)."""
+        from vibesynergy.mcp import identity, roles
         from vibesynergy.query import agent_events
+        from vibesynergy.query import chat as chat_q
 
+        client = identity.current_connection().client
+        built_in = client == roles.RUNNER_CLIENT  # it runs by itself and never waits
         try:
-            return envelope(agent_events.recent(rt, since_at=since, types=types, limit=limit))
+            found = agent_events.wait(
+                rt, since_at=since, types=types, limit=limit, wait_s=0 if built_in else wait_s
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
+        # "Seen" in the chat (#844): an AI coach that may answer has the athlete's message.
+        may_answer = "coach.write" in identity.current_scopes()
+        if not built_in and may_answer and roles.current(engine) != roles.ADVISORY:
+            chat_q.mark_seen(engine, agent_events.chat_messages(found["events"]), client)
+        return envelope(found)
 
     @tool(READ, "read")
     def vibesynergy_coach_entries(

@@ -500,7 +500,7 @@ message.
 
 VibeSynergy tells you something happened; details stay behind MCP ([EVENTS.md](EVENTS.md)).
 
-- **Pull**: `vibesynergy_events(since, types, limit)`; keep `next_since` for the next call.
+- **Pull**: `vibesynergy_events(since, types, limit, wait_s)`; keep `next_since` for the next call.
   For the insight run that is `coach.due` for the `insight` task (reason `activity_ready` with
   the athlete's timing "Right away", the default; `activity_published` with the other two). A text change after the insight (or the athlete's
   correction) is a `coach.due` for the same task with reason `text_changed`, once per text
@@ -526,7 +526,9 @@ done, the insight of an activity that was just published, the athlete's chat mes
 answer did not come, and a chat conversation whose summary has messages to fold, and a replan of the season plan. An agent
 without its own scheduler works like this:
 
-1. Poll `vibesynergy_events(types=["coach.due"], since=<next_since>)`.
+1. Poll `vibesynergy_events(types=["coach.due"], since=<next_since>)`. An
+   agent that keeps running adds `wait_s=50`: the call then stays open until an event arrives,
+   and an empty answer means call again.
 2. For each event, skip it when `deadline` has passed or the entry exists
    (`vibesynergy_coach_entries`). Otherwise do the task named in `data.task` with this
    handbook: `vibesynergy_coach_prompt(job=task)` gives the prompt and context.
@@ -552,6 +554,11 @@ without its own scheduler works like this:
    your answer; the answer is the result. For "texts", `vibesynergy_activity_set_texts` saves a
    name and public text; when saving sends them to Strava or Garmin (the brief says so), put
    them in your answer and save only after a yes.
+   Do you have full AI mode (#844)? Then `vibesynergy_chat_start(text, kind, about,
+   idempotency_key)` starts a message yourself. Silence is the default: only when the athlete
+   has something to do or know now that no advice or report already tells him. Do not repeat
+   an unanswered question; it says what happens without an answer, always the easier option.
+   The daily maximum and the contact window are checked for you; everyone else is refused.
 5. Task `chat_summary`: read the session with `vibesynergy_chat_history(session_id=...)`,
    then write one summary of the earlier summary and every message up to `through` with
    `vibesynergy_chat_summary_write(session_id, through, summary)`: agreements, injuries,

@@ -43,6 +43,8 @@ from __future__ import annotations
 
 import logging
 import secrets
+import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -700,6 +702,48 @@ def recent(
         "next_since": events[-1]["occurred_at"] if events else (since_at or None),
         "types": list(TYPES),
     }
+
+
+def chat_messages(events: list[dict[str, Any]]) -> list[int]:
+    """The ids of the athlete's chat messages that these events ask an answer to."""
+    return [
+        int(e["data"]["context"]["message_id"])
+        for e in events
+        if e["type"] == COACH_DUE and e["data"].get("task") == "chat"
+    ]
+
+
+MAX_WAIT = 50  # seconds: proxies and AI apps cut calls that stay open longer
+WAIT_STEP = 1.0
+# A waiting call holds a worker thread; more at once than this are answered right away.
+_waiting = threading.BoundedSemaphore(4)
+
+
+def wait(
+    rt,
+    *,
+    since_at: str | None = None,
+    types: list[str] | None = None,
+    limit: int = 50,
+    wait_s: int = 0,
+) -> dict[str, Any]:
+    """``recent``, but with nothing new the call stays open for up to ``wait_s`` seconds and
+    returns as soon as an event arrives (#844). It ends early when the service stops."""
+    from vibesynergy.coach_runner import restart
+
+    if not 0 <= wait_s <= MAX_WAIT:
+        raise ValueError(f"wait_s runs from 0 to {MAX_WAIT}")
+    found = recent(rt, since_at=since_at, types=types, limit=limit)
+    if found["events"] or not wait_s or not _waiting.acquire(blocking=False):
+        return found
+    try:
+        until = time.monotonic() + wait_s
+        while not found["events"] and time.monotonic() < until and not restart.draining():
+            time.sleep(WAIT_STEP)
+            found = recent(rt, since_at=since_at, types=types, limit=limit)
+        return found
+    finally:
+        _waiting.release()
 
 
 # --- the scheduled job ---------------------------------------------------------------------

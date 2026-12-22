@@ -8,8 +8,13 @@ says *what* happened and *which* ids; the agent reads the details and writes bac
 
 Events reach an AI coach in one of two ways:
 
-- **Pull**: the MCP tool `vibesynergy_events(since, types, limit)` (`read` scope) returns the
-  events, oldest first, with `next_since` to continue.
+- **Pull**: the MCP tool `vibesynergy_events(since, types, limit, wait_s)` (`read` scope)
+  returns the events, oldest first, with `next_since` to continue. With `wait_s` (0 to 50
+  seconds, #844) a call with nothing new stays open and returns as soon as an event arrives,
+  so an agent that keeps listening hears a chat message within about a second. An empty
+  answer means: call again. At most four calls wait at once; one more is answered right away.
+  When an AI agent that may answer the chat receives a `coach.due` for task `chat`, the chat
+  shows "Seen" under that message until the answer is there.
 - **Internal**: code inside VibeSynergy (`agent_events.internal_subscribers`) gets every event
   as `fn(rt, conn, event)` in the transaction that stores it. Nothing leaves the process;
   each subscriber decides itself whether it is on, and a failing subscriber never stops the

@@ -92,6 +92,8 @@ PLAN_DAYS = _names(
     "workout_library",
 )
 
+CHAT_START = _names("chat_start")
+
 FAMILY_TOOLS: dict[str, frozenset[str]] = {
     # The day's advice: morning, evening, injury, check-in, reply, catch-up.
     "coach": READ_CORE | WRITE_CORE | ON_REQUEST | PLAN_DAYS,
@@ -154,6 +156,9 @@ def family(job: str) -> str:
     return TASK_FAMILY.get(job, "coach")
 
 
-def only(fam: str) -> frozenset[str] | None:
-    """The tools a family is shown; None for a family with its own list elsewhere."""
-    return FAMILY_TOOLS.get(fam)
+def only(fam: str, *, starts: bool = False) -> frozenset[str] | None:
+    """The tools a family is shown; None for a family with its own list elsewhere.
+    ``starts``: the AI coach inside VibeSynergy has full AI mode (#844), so the day's advice
+    may also start a chat message."""
+    found = FAMILY_TOOLS.get(fam)
+    return found | CHAT_START if found is not None and starts and fam == "coach" else found

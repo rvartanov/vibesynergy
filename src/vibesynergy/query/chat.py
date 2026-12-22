@@ -735,6 +735,57 @@ def page(
     return {"messages": _with_undone(engine, views), "has_more": more}
 
 
+SEEN = "chat.seen"  # the audit action: an AI agent has picked up this message (#844)
+
+
+def _message_target(message_id: int) -> str:
+    return f"chat_message:{int(message_id)}"
+
+
+def _is_seen(conn: Any, message_id: int) -> bool:
+    query = select(audit_log.c.id).where(
+        audit_log.c.action == SEEN, audit_log.c.target == _message_target(message_id)
+    )
+    return conn.execute(query.limit(1)).first() is not None
+
+
+def mark_seen(engine: Engine, message_ids: list[int], client: str) -> None:
+    """An AI agent that may answer has received these messages; kept once per message."""
+    if not message_ids:
+        return
+    with engine.begin() as conn:
+        for message_id in message_ids:
+            if not _is_seen(conn, message_id):
+                conn.execute(
+                    audit_log.insert().values(
+                        at=utc_now(),
+                        actor="mcp",
+                        action=SEEN,
+                        client_id=client,
+                        target=_message_target(message_id),
+                        detail={},
+                    )
+                )
+
+
+def waiting_seen(engine: Engine, session_id: int) -> bool:
+    """The last message is the athlete's and an AI agent has picked it up."""
+    with engine.connect() as conn:
+        last = conn.execute(
+            select(chat_message.c.id, chat_message.c.role)
+            .where(chat_message.c.session_id == session_id)
+            .order_by(chat_message.c.seq.desc())
+            .limit(1)
+        ).first()
+        return last is not None and last.role == USER and _is_seen(conn, last.id)
+
+
+def newer(engine: Engine, session_id: int, seq: int) -> list[dict[str, Any]]:
+    """The messages after ``seq``, as the page shows them, oldest first."""
+    rows = after(engine, session_id, seq, until=2**31)
+    return _with_undone(engine, [message_view(r) for r in rows[-MAX_PAGE_SIZE:]])
+
+
 def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> list[dict]:
     """Messages after ``seq`` (the rolling summary's end) and before ``until``, oldest first."""
     query = select(chat_message).where(
@@ -769,6 +820,7 @@ AGENT = "mcp agent"  # the owner of a run an AI agent over MCP logged (coach_run
 # stopped, or one still running, is not waiting for an agent.
 UNANSWERED = (FAILED, BUDGET)
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn; a restart goes on with it
+NOTE_STARTED = "started"  # the AI coach wrote this by itself (#844): no answer to a message
 
 
 def reply_key(message_id: int) -> str:
@@ -798,7 +850,8 @@ def summary_key(session_id: int, through: int) -> str:
 
 
 def _replies_to(conn: Any, message: Any) -> list[Any]:
-    """The assistant messages after the athlete's message, up to his next one."""
+    """The assistant messages after the athlete's message, up to his next one. A message the
+    AI coach started by itself is no reply: his message still waits for its answer."""
     later = conn.execute(
         select(func.min(chat_message.c.seq)).where(
             chat_message.c.session_id == message["session_id"],
@@ -810,6 +863,7 @@ def _replies_to(conn: Any, message: Any) -> list[Any]:
         chat_message.c.session_id == message["session_id"],
         chat_message.c.role == ASSISTANT,
         chat_message.c.seq > message["seq"],
+        func.coalesce(chat_message.c.note, "") != NOTE_STARTED,
     )
     if later is not None:
         query = query.where(chat_message.c.seq < later)
@@ -1065,6 +1119,114 @@ def _agent_reply(
             .one()
         )
     return {"message": message_view(row), "replayed": False}
+
+
+def started_key(key: str) -> str:
+    """The run key of a message the AI coach started; never the key of an answer or summary."""
+    return f"start-{key}"
+
+
+def coach_started(
+    engine: Engine,
+    text: Any,
+    *,
+    key: str,
+    about: str,
+    author: str,
+    day: Any,
+    limit: int,
+    urgent: bool = False,
+    now: Any = None,
+) -> dict[str, Any]:
+    """A message the AI coach starts by itself in the main session (#844), with a run row at
+    no cost. ``day`` is the athlete's local date; at most ``limit`` a day. ``urgent`` (already
+    checked by the caller) lets one message a day past the limit. The same ``key`` returns the
+    stored message (``replayed``). Refused (``ChatError``) over the limit, and while an earlier
+    message ``about`` the same thing has no reaction yet; ``Busy`` while an answer is being
+    written. The caller holds a lock, so the count and the insert belong together."""
+    value = str(text or "").strip()
+    if not value:
+        raise ChatError("Write a message first.")
+    if len(value) > MAX_CHARS:
+        raise ChatError("Keep a message within 4,000 characters.")
+    key = (key or "").strip()
+    if not key:
+        raise ChatError("An idempotency key is required.", "key")
+    session = main_session(engine)
+    assert session is not None
+    now = now or utc_now()
+    started = chat_message.c.note == NOTE_STARTED
+    with engine.begin() as conn:
+        found = _replayed(conn, started_key(key))
+        if found is not None:
+            return {**found, "urgent": False}
+        here = chat_message.c.session_id == session["id"]
+        if conn.execute(
+            select(chat_message.c.id).where(here, chat_message.c.status == RUNNING)
+        ).first():
+            raise Busy("The AI coach is still answering a message in this conversation.")
+        mine = conn.execute(
+            select(chat_message.c.seq, coach_run.c.for_date, coach_run.c.harness)
+            .join(coach_run, coach_run.c.id == chat_message.c.run_id)
+            .where(here, started)
+        ).all()
+        last_user = conn.execute(
+            select(func.max(chat_message.c.seq)).where(here, chat_message.c.role == USER)
+        ).scalar()
+        if any(r.harness.get("about") == about and r.seq > (last_user or 0) for r in mine):
+            raise ChatError(
+                "You already wrote about this and the athlete has not reacted yet. Do not "
+                "repeat it; go on with the easier option.",
+                "waiting",
+            )
+        today = [r for r in mine if r.for_date == day]
+        urgent = urgent and not any(r.harness.get("urgent") for r in today)
+        if not urgent and sum(not r.harness.get("urgent") for r in today) >= limit:
+            raise ChatError(
+                f"The maximum of {limit} messages you start yourself is reached for today. "
+                "Keep it for the next regular moment.",
+                "limit",
+            )
+        run = _agent_run(
+            started_key(key), day, now, {"author": author, "about": about, "urgent": urgent}
+        )
+        inserted = conn.execute(coach_run.insert().values(**run)).inserted_primary_key
+        last = conn.execute(select(func.max(chat_message.c.seq)).where(here)).scalar()
+        row = (
+            conn.execute(
+                chat_message.insert()
+                .values(
+                    session_id=session["id"],
+                    seq=int(last or 0) + 1,
+                    role=ASSISTANT,
+                    text=value,
+                    tools=[],
+                    cost_usd=0.0,
+                    status=DONE,
+                    note=NOTE_STARTED,
+                    run_id=inserted[0] if inserted else None,
+                    created_at=now,
+                    updated_at=now,
+                )
+                .returning(chat_message)
+            )
+            .mappings()
+            .one()
+        )
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == session["id"]).values(last_used_at=now)
+        )
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="mcp",
+                action="chat.start",
+                author=author,
+                target=f"chat_session:{session['id']}",
+                detail={"session_id": session["id"], "chars": len(value), "urgent": urgent},
+            )
+        )
+    return {"message": message_view(row), "replayed": False, "urgent": urgent}
 
 
 def agent_summary(
