@@ -288,6 +288,21 @@ task** fills them all after a preview). Until then a task without a model does n
 settings page and each skipped run say so. An install that already ran keeps the model it
 ran on.
 
+## Route router (optional)
+
+Loop routes come from [BRouter](https://github.com/abrensch/brouter), a routing service you
+run yourself (its repository has a Docker setup and links the map data files). It is off
+until the config names it:
+
+```toml
+[routing]
+url = "https://brouter.example.test"
+```
+
+The start point of a route is sent to that address and nowhere else, so use a router of your
+own. Map data is from OpenStreetMap contributors. The app has no route screen or AI coach
+tool for this yet.
+
 ## Secrets key and backups
 
 Stored credentials live in encrypted documents under `<config dir>/secrets/`. A file-only
