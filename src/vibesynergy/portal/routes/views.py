@@ -20,6 +20,7 @@ from vibesynergy.portal.api import (
     PlanSessionChange,
     PlanWeekHoursChoice,
     PortalKit,
+    ReadyPlanChoice,
     _date,
 )
 from vibesynergy.query import (
@@ -339,6 +340,69 @@ def register(kit: PortalKit) -> None:
             ),
             **({"period": {"start": str(window.start), "end": str(window.end)}} if window else {}),
         )
+
+    def _ready_choice(start: str | None, race: str | None, days: list[int], long_day: int) -> Any:
+        from vibesynergy.query import ready_plans
+
+        if any(d < 0 or d > 6 for d in days) or not 0 <= long_day <= 6:
+            raise ValueError("days are weekdays, 0 (Monday) to 6")
+        return ready_plans.Choice(
+            days=tuple(sorted(set(days))),
+            long_day=long_day,
+            start=_date(start) if start else None,
+            race=_date(race) if race else None,
+        )
+
+    @router.get("/plan/ready")
+    def ready_plan_list(
+        days: str = "1,3,5,6",
+        long_day: int = 5,
+        start: str | None = None,
+        race: str | None = None,
+        lang: str = "nl",
+    ) -> dict[str, Any]:
+        """The ready-made plans (#430), each with why it does not fit these choices."""
+        from vibesynergy.query import ready_plans
+
+        chosen = [int(d) for d in days.split(",") if d.strip()]
+        choice = _ready_choice(start, race, chosen, long_day)
+        lang = "en" if lang == "en" else "nl"
+        found = ready_plans.catalogue(engine, settings.data_dir, today(), choice, lang)
+        return envelope({"plans": found, "today": today().isoformat()})
+
+    def _ready(body: ReadyPlanChoice, *, dry_run: bool) -> dict[str, Any]:
+        from vibesynergy.query import ready_plans
+
+        lang = "en" if body.lang == "en" else "nl"
+        choice = _ready_choice(body.start, body.race, body.days, body.long_day)
+        try:
+            return ready_plans.apply(
+                engine,
+                settings.data_dir,
+                today(),
+                body.plan,
+                choice,
+                author="portal",
+                reason=translator(lang)("Ready-made plan put in the calendar"),
+                lang=lang,
+                dry_run=dry_run,
+            )
+        except ready_plans.Unfit as exc:
+            raise ValueError(str(exc)) from None
+
+    @router.post("/plan/ready/preview")
+    def ready_plan_preview(body: ReadyPlanChoice) -> dict[str, Any]:
+        """What a ready-made plan would put in the calendar; nothing is written."""
+        return envelope(_ready(body, dry_run=True))
+
+    @router.post("/plan/ready/apply")
+    def ready_plan_apply(body: ReadyPlanChoice) -> dict[str, Any]:
+        """Put a ready-made plan in the calendar, as one plan revision with undo."""
+        from vibesynergy.query import plan_model
+
+        done = _ready(body, dry_run=False)
+        plan_model.mirror_soon(rt.jobs)
+        return envelope(done)
 
     @router.get("/plan/builder/draft")
     def plan_builder_draft() -> dict[str, Any]:
