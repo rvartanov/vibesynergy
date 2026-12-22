@@ -292,14 +292,19 @@ def body(engine: Engine, window: Window, metrics: list[str]) -> dict[str, Any]:
 # Activities ---------------------------------------------------------------------------------
 
 
-def feedback_activities(engine: Engine, today: date, activity_id: str | None = None) -> list[dict]:
-    """The athlete's recorded activities, newest first, for selecting one to discuss."""
+def feedback_activities(
+    engine: Engine, today: date, activity_id: str | None = None, *, own_only: bool = True
+) -> list[dict]:
+    """The athlete's recorded activities, newest first, for selecting one to discuss.
+    ``own_only`` False: also the trainings they give."""
     from vibesynergy.query import assessments
 
     t = activity_unified.c
     query = select(t.group_id, t.name, t.sport, t.local_date).where(
-        t.subject_id == 1, t.local_date <= today, assessments.own_training()
+        t.subject_id == 1, t.local_date <= today
     )
+    if own_only:
+        query = query.where(assessments.own_training())
     if activity_id is not None:
         query = query.where(t.group_id == activity_id)
     return _rows(engine, query.order_by(t.start_utc.desc(), t.group_id))

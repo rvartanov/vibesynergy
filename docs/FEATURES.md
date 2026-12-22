@@ -1730,6 +1730,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   waits while the AI coach is still answering. The portal reads the list with
   `GET /api/chat/sessions` (the main chat as `main`) and deletes with
   `DELETE /api/chat/sessions/{id}`.
+- **Name and public text in the chat** (#665). **Write it with your AI coach** at the name and
+  texts of a recent activity (or ask in the chat) has the coach propose a name and public text,
+  in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
+  **Undo** and the earlier versions on the activity page. For a published activity whose texts
+  are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
+  The coach never publishes, and your private text is never quoted.
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

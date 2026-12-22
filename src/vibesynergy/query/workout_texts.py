@@ -343,6 +343,12 @@ def _clean(field: str, text: Any) -> str:
     return clean
 
 
+def clean_texts(name: str | None = None, public: str | None = None) -> dict[str, str]:
+    """A name and public text as ``set_texts`` would store them, without storing: a field
+    left out (None) is left out."""
+    return {f: _clean(f, t) for f, t in (("name", name), ("public", public)) if t is not None}
+
+
 def _write(
     engine: Engine,
     activity_id: str,

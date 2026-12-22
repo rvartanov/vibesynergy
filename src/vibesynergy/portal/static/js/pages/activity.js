@@ -25,6 +25,7 @@ import { markCardHtml, powerSourceHtml, purposeLabel, purposeText, thresholdOutc
 import { bindNoteForm, noteFormHtml } from "../quicklog.js";
 import { workoutGear } from "../workout_gear.js";
 import { workoutMedia } from "../workout_media.js";
+import { textsTalkHtml } from "../texts_chat.js";
 import { workoutTexts } from "../workout_page.js";
 import { averageSpeed, distanceText, sportFamily, speedChannel, speedLabel, speedText } from "../sport_units.js";
 import { withSportIcon, tagChip } from "../symbols.js";
@@ -154,6 +155,7 @@ export async function render(view, { args, meta, stale }) {
     workoutTexts(view.querySelector("[data-workout-texts]"), id, {
       stale,
       tz,
+      talk: textsTalkHtml(a, meta.data),
       onName: (name) => {
         const heading = view.querySelector(".page-head h1");
         if (heading) heading.textContent = name;
