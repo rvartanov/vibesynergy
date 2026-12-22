@@ -1,6 +1,7 @@
 # Issues through MCP (#316)
 
-Status: proposal, not approved.
+Status: the prefilled address is built ([MCP.md](../MCP.md) section 3.11); the token way is
+not built.
 
 ## Purpose
 

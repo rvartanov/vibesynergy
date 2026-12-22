@@ -8,6 +8,12 @@ in.
 The issues are **public**. Leave out health values, names, addresses, tokens and private links.
 Dutch or English, both are fine.
 
+## Through an AI app
+
+An AI app that you gave the permission **Draft bug reports and feature requests** looks for an
+existing issue and prepares a report or comment for you ([MCP.md](MCP.md)). It gives you a
+link: read the text, and submit it yourself. Nothing is filed without you.
+
 ## A bug report
 
 Something doesn't work as it should. It's picked up when these are in it (the form asks for them):
