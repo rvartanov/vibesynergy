@@ -131,6 +131,12 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_media_update": OPEN,
     "vibesynergy_media_restore": OPEN,
     "vibesynergy_media_delete": OPEN,
+    # Bug reports and requests (#316): a draft the user submits; nothing is stored or sent.
+    "vibesynergy_issue_search": OPEN,
+    "vibesynergy_issue_list": OPEN,
+    "vibesynergy_issue_get": OPEN,
+    "vibesynergy_issue_create": OPEN,
+    "vibesynergy_issue_comment": OPEN,
     # Notes and proposals: every AI coach.
     "vibesynergy_coach_write": ENTRY,
     "vibesynergy_coach_log": OPEN,

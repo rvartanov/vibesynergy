@@ -2,9 +2,9 @@
 
 ``vibesynergy`` is the old single scope. It is no longer advertised and a new grant
 cannot ask for it. Grants stored with it are rewritten once to the concrete names it stood
-for (every scope except ``publish``, ``plan.write`` and the three ``media.*`` scopes; see
-``vibesynergy.api.oauth.expand_legacy_scope_grants``); until then reading a stored grant
-still expands it. ``sql`` stays its own scope: free-form queries are not part of read,
+for (every scope except ``publish``, ``plan.write``, the three ``media.*`` scopes and
+``issues``; see ``vibesynergy.api.oauth.expand_legacy_scope_grants``); until then reading a
+stored grant still expands it. ``sql`` stays its own scope: free-form queries are not part of read,
 write or publish.
 """
 
@@ -15,8 +15,11 @@ from collections.abc import Iterable
 # Scopes a request or stored grant without scopes does not mean: they are only ever added on
 # purpose (a consent the owner ticks, or a token scope the owner adds). ``media.read`` (#624)
 # and ``media.write`` (adding and editing photos and videos) and ``media.delete`` (hiding them)
-# joined them when introduced, so no existing token or app gained any of them.
-OPT_IN_SCOPES = frozenset({"publish", "plan.write", "media.read", "media.write", "media.delete"})
+# joined them when introduced, so no existing token or app gained any of them; so did
+# ``issues`` (#316).
+OPT_IN_SCOPES = frozenset(
+    {"publish", "plan.write", "media.read", "media.write", "media.delete", "issues"}
+)
 
 # Order is the consent-page order.
 SCOPES: tuple[str, ...] = (
@@ -32,6 +35,7 @@ SCOPES: tuple[str, ...] = (
     "media.read",
     "media.write",
     "media.delete",
+    "issues",
 )
 LEGACY_SCOPE = "vibesynergy"
 # What the old scope stood for, and what a request or stored grant without any scope means.
@@ -61,6 +65,7 @@ SCOPE_LABELS: dict[str, str] = {
     "media.read": "See the photos and videos of my activities",
     "media.write": "Add and edit photos and videos of my activities",
     "media.delete": "Hide photos and videos of my activities",
+    "issues": "Draft bug reports and feature requests",
 }
 
 # Shown to the model when a tool is outside the token. Not athlete UI copy.
@@ -77,6 +82,7 @@ SCOPE_DENIED: dict[str, str] = {
     "media.read": "This app isn't allowed to see your photos and videos.",
     "media.write": "This app isn't allowed to add or change photos and videos.",
     "media.delete": "This app isn't allowed to hide photos and videos.",
+    "issues": "This app isn't allowed to draft bug reports and feature requests.",
 }
 
 READ_SCOPES = frozenset({"read", "read.expert", "sql", "media.read"})
@@ -87,8 +93,8 @@ def expand_scopes(scopes: Iterable[str] | None) -> list[str]:
     """Turn a stored or requested scope list into concrete scopes, in catalogue order.
 
     The legacy name ``vibesynergy`` becomes every scope except the opt-in ones
-    (``publish``, ``plan.write``, ``media.read``, ``media.write``, ``media.delete``). Unknown names
-    are dropped. The result never contains ``vibesynergy`` itself.
+    (``publish``, ``plan.write``, ``media.read``, ``media.write``, ``media.delete``, ``issues``).
+    Unknown names are dropped. The result never contains ``vibesynergy`` itself.
     """
     found: list[str] = []
     for name in scopes or ():
