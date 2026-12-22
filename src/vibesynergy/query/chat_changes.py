@@ -2,7 +2,8 @@
 
 The chat keeps one compact item per tool call (``coach_runner.chat.tool_item``). For a write
 that item also carries ``what``: a language-neutral description of the thing that was
-changed (its kind, name, date, a short text and the fields that changed from what to what),
+changed (its kind, name, date, a short text and the fields that changed from what to what,
+or only to what where the old value is not known),
 taken from the change log's own data (the stored race audit, the plan change's summary) or
 from the call's arguments. ``group`` turns a message's items into the entries of its
 "N changes made" list: several writes to the same thing in one answer become one entry that
@@ -148,6 +149,41 @@ def _memory(engine: Engine | None, args: dict[str, Any], data: dict[str, Any]) -
     }
 
 
+def activity(engine: Engine | None, activity_id: Any) -> dict[str, Any]:
+    """A done activity as the thing a change was made to: its name and day, and the page
+    where the change is seen and changed back (``link``)."""
+    from vibesynergy.query import views
+    from vibesynergy.store.schema import activity_unified
+
+    out: dict[str, Any] = {"kind": "activity", "action": "change", "key": None}
+    if engine is None or not activity_id:
+        return out
+    group = views.resolve_activity(engine, str(activity_id))
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(
+                activity_unified.c.name, activity_unified.c.sport, activity_unified.c.local_date
+            ).where(activity_unified.c.group_id == group)
+        ).first()
+    out |= {"key": f"activity:{group}", "link": f"#/activity/{group}"}
+    if row is not None:
+        out |= {"name": row.name, "sport": row.sport, "date": str(row.local_date)}
+    return out
+
+
+def _activity(engine: Engine | None, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    out = activity(engine, args.get("id"))
+    if name == "vibesynergy_activity_set_purpose":
+        out["fields"] = [{"field": "purpose", "to": args.get("purpose") or "auto"}]
+    else:
+        out["fields"] = [
+            {"field": field, "to": args[field]}
+            for field in ("rpe", "feel")
+            if args.get(field) is not None
+        ]
+    return out
+
+
 def describe(
     engine: Engine | None, name: str, args: dict[str, Any] | None, data: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -195,6 +231,8 @@ def describe(
                 "key": f"knowledge:{args.get('kind')}:{args.get('target')}",
                 "name": args.get("title") or args.get("target"),
             }
+        if name in ("vibesynergy_activity_set_purpose", "vibesynergy_activity_set_effort"):
+            return _activity(engine, name, args)
         if name == "vibesynergy_coach_threshold_propose":
             return {"kind": "zones", "action": "change", "key": "zones"}
     except Exception:  # see the docstring
@@ -215,8 +253,9 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
     fields = {f["field"]: dict(f) for f in entry["fields"]}
     for f in what.get("fields") or []:
         old = fields.get(f["field"])
-        fields[f["field"]] = {**f, "from": old["from"]} if old else dict(f)
-    entry["fields"] = [f for f in fields.values() if f["from"] != f["to"]]
+        fields[f["field"]] = {**f, "from": old["from"]} if old and "from" in old else dict(f)
+    # A field without "from" (what it was is not known) is shown as its new value alone.
+    entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
     if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
         entry["action"] = what["action"]
 

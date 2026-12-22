@@ -226,6 +226,10 @@ WRITE_TOOLS = frozenset(
         "vibesynergy_add_note",
         "vibesynergy_log_injury",
         "vibesynergy_strength_baseline_set",
+        # What the athlete says about a done activity: what it was (a training he gave, a
+        # race, leisure), which also settles which planned session it did, and how it felt.
+        "vibesynergy_activity_set_purpose",
+        "vibesynergy_activity_set_effort",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -250,6 +254,8 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_event_add",
         "vibesynergy_kb_propose_change",
         "vibesynergy_coach_memory_write",
+        "vibesynergy_activity_set_purpose",
+        "vibesynergy_activity_set_effort",
     }
 )
 
@@ -310,6 +316,30 @@ TEXTS_DEFINITION: dict[str, Any] = {
             "public": {"type": "string"},
         },
         "required": ["activity_id"],
+        "additionalProperties": False,
+    },
+}
+# The chat's own way to have the public insight of an activity written again: the athlete's
+# words go in as his correction (private), and the insight run rewrites the line with its own
+# checks (``coach_runner.insight_rewrite``). The chat never writes a public line itself.
+INSIGHT_TOOL = "chat_insight_correct"
+INSIGHT_DEFINITION: dict[str, Any] = {
+    "name": INSIGHT_TOOL,
+    "description": (
+        "Have the public AI-coach insight of one activity written again, when the athlete "
+        "says it is not right or tells what the session really was. correction: what is "
+        "wrong and what it was, in his words (private, never published). The insight run "
+        "rewrites the line within minutes with this in mind and the published text "
+        "follows by itself; you do not write the public line. Only for an activity that "
+        "already has an insight; without one, his note or effort is read when it is written."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "activity_id": {"type": "string"},
+            "correction": {"type": "string"},
+        },
+        "required": ["activity_id", "correction"],
         "additionalProperties": False,
     },
 }
@@ -524,6 +554,48 @@ def propose_texts(
                 "with 'Use this text' under your answer."
                 if held
                 else "Saved, with undo under your answer. Publishing is the athlete's own step."
+            ),
+        }
+    ), False
+
+
+def correct_insight(rt, args: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool]:
+    """``chat_insight_correct``: the athlete's correction of an activity's public insight,
+    stored as on the activity page, and the rewrite queued. ``item`` gets what changed."""
+    from vibesynergy.coach_runner import insight_rewrite
+    from vibesynergy.query import annotations, views, workout_texts
+
+    try:
+        group = views.resolve_activity(rt.engine, str(args.get("activity_id") or ""))
+        if annotations.insight(rt, group).get("state") != "present":
+            return (
+                "This activity has no insight yet. It is written by itself, with his notes "
+                "and effort as they are then; save what he said with vibesynergy_add_note "
+                "(activity_id) or vibesynergy_activity_set_effort."
+            ), True
+        done = workout_texts.set_correction(
+            rt.engine, group, str(args.get("correction") or ""), author="coach"
+        )
+    except (LookupError, ValueError, IndexError) as exc:
+        return str(exc) or "There is no such activity.", True
+    queued = insight_rewrite.queue_now(rt, group) if done["changed"] else None
+    item["write"] = True
+    item["link"] = f"#/activity/{group}"
+    item["what"] = {
+        **chat_changes.activity(rt.engine, group),
+        "key": f"activity:{group}:insight",
+        "fields": [{"field": "insight", "to": "rewrite"}],
+    }
+    return json.dumps(
+        {
+            "saved": bool(done["changed"]),
+            "rewrite": "queued" if queued is not None else "follows",
+            "note": (
+                "The insight is being written again with his correction; the published "
+                "text follows by itself. Say that in one sentence; do not quote a new line."
+                if queued is not None
+                else "His correction is stored. The rewrite follows when the insight task "
+                "can run (it is off, busy, or today's rewrites are used up)."
             ),
         }
     ), False
@@ -1169,9 +1241,10 @@ def tool_item(
         ),
         None,
     )
+    what = chat_changes.describe(engine, name, args, data) if name in WRITE_TOOLS else None
     if name in WRITE_TOOLS:
         item["write"] = True
-        link = link or WRITE_LINKS.get(name)
+        link = link or WRITE_LINKS.get(name) or (what or {}).pop("link", None)
     if data.get("status") == "applied" and data.get("change_id"):
         item["undo"] = {"plan_chat_change": int(data["change_id"])}
         if data.get("coaching_findings"):
@@ -1184,10 +1257,8 @@ def tool_item(
         item["undo"] = {"link": link}
     if link:
         item["link"] = link
-    if name in WRITE_TOOLS:
-        what = chat_changes.describe(engine, name, args, data)
-        if what:
-            item["what"] = what
+    if what:
+        item["what"] = what
     if name.startswith("vibesynergy_plan_concept"):
         concept = data.get("concept") if isinstance(data.get("concept"), dict) else {}
         found = concept.get("id") or data.get("concept_id")
@@ -1456,7 +1527,10 @@ def turn(
         definitions = live["box"].definitions()
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
         live["definitions"] = (
-            definitions + local_definitions(fn) + plan_definitions(on["pick"]["task"])
+            definitions
+            + local_definitions(fn)
+            + [INSIGHT_DEFINITION]
+            + plan_definitions(on["pick"]["task"])
         )
         try:
             system = runner.system_blocks(rt, TASK, prefix, live["ttl"])
@@ -1559,6 +1633,8 @@ def turn(
         args = arguments if isinstance(arguments, dict) else {}
         if name == PLAN_TOOL:
             return to_plan_model(item)
+        if name == INSIGHT_TOOL:
+            return correct_insight(rt, args, item)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -1827,7 +1903,12 @@ def turn(
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
                 calls += 1
-                if name in LOCAL_TOOLS or name in (PLAN_TOOL, WORKOUT_TOOL, TEXTS_TOOL):
+                if name in LOCAL_TOOLS or name in (
+                    PLAN_TOOL,
+                    WORKOUT_TOOL,
+                    TEXTS_TOOL,
+                    INSIGHT_TOOL,
+                ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
                     item["ok"] = not is_error
