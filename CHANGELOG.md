@@ -273,6 +273,7 @@ The short "What changed" the portal shows after an update is in
 - Once a week VibeSynergy checks how your AI coach did, without AI cost: reports that did not come or did not finish, tasks that got dearer, proposals that wait, rules that are not in use and predictions that drift. See Settings → AI coach → Advanced (#61).
 - Settings → AI coach → Advanced shows what keeping the cache warm cost again; amounts below a cent showed as $0.
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
+- Tapping a push notification opens the page it is about. Alert pushes name that page instead of the Inbox, an iPhone or iPad (iOS 18.4 or later) opens it itself, and an app installed on another of the portal's addresses no longer falls back to the start page.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
