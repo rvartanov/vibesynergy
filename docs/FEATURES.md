@@ -792,8 +792,9 @@ Details: [SOURCES.md](SOURCES.md).
   preferences, long-session and hours lines, the starting point and the log entry, also of a
   revision made by a removed event, an applied concept, a limit, an undo or an approval). The builder
   writes session names, descriptions, fixed moments ("Coaching: …" for a training you give) and
-  swim drill cues in that language too; step cues the workout method has in one language stay
-  as written (#273). With "De AI-coach kan dit
+  swim drill cues in that language too, as are the step cues and exercise names of the workout
+  method and the training methods; a cue an install has written as one text stays as written
+  (#273). With "De AI-coach kan dit
   daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
   affected week at once (one revision with its notice, undo and comments) and queues the
   replan task without its quiet wait, so the AI coach fine-tunes that same revision.

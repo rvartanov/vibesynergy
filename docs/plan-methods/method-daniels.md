@@ -272,7 +272,7 @@ kb_rules = ["TID-4"]
 [templates.daniels_i.steps]
 warmup = { minutes = 15, daniels_pace = ["E"] }
 work = { daniels_pace = ["I"] }
-recovery = { cue = "Dribbelen" }
+recovery = { cue = { nl = "Dribbelen", en = "Jog" } }
 cooldown = { minutes = 10, daniels_pace = ["E"] }
 
 [templates.daniels_r]
@@ -288,7 +288,7 @@ easier = "run_strides"
 [templates.daniels_r.steps]
 warmup = { minutes = 15, daniels_pace = ["E"] }
 work = { daniels_pace = ["R"] }
-recovery = { cue = "Wandelen of dribbelen" }
+recovery = { cue = { nl = "Wandelen of dribbelen", en = "Walk or jog" } }
 cooldown = { minutes = 10, daniels_pace = ["E"] }
 
 [templates.daniels_time_trial]
@@ -303,7 +303,7 @@ params = { minutes = 20 }
 # evaluatie (beschrijving, nog niet door VS berekend): { vdot_from = "distance_time" }
 [templates.daniels_time_trial.steps]
 warmup = { minutes = 15, daniels_pace = ["E"] }
-work = { cue = "Voluit, gelijkmatig" }
+work = { cue = { nl = "Voluit, gelijkmatig", en = "All-out, even" } }
 cooldown = { minutes = 10, daniels_pace = ["E"] }
 
 # Signalen voor een herziening (#259). Daniels: een nieuwe VDOT uit een race of test geeft

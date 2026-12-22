@@ -267,8 +267,8 @@ params = { reps = 20, work_min = 0.6, rest_min = 1, low = 100, high = 110 }   # 
 easier = "run_strides"
 [templates.nor_hills.steps]
 warmup = { minutes = 20, hr_zone = [1, 2] }
-work = { target = "lthr_pct", cue = "Bergop" }
-recovery = { hr_zone = [1], cue = "Terug" }
+work = { target = "lthr_pct", cue = { nl = "Bergop", en = "Uphill" } }
+recovery = { hr_zone = [1], cue = { nl = "Terug", en = "Back down" } }
 cooldown = { minutes = 10, hr_zone = [1] }
 
 [templates.nor_ride_threshold]
@@ -300,7 +300,7 @@ params = { reps = 5, work_min = 5, rest_min = 1, low = 85, high = 102 }   # inte
 [templates.nor_lactate_step.steps]
 warmup = { minutes = 15, hr_zone = [1] }
 work = { target = "lthr_pct" }
-recovery = { hr_zone = [1], cue = "Lactaat meten" }
+recovery = { hr_zone = [1], cue = { nl = "Lactaat meten", en = "Measure lactate" } }
 cooldown = { minutes = 10, hr_zone = [1] }
 
 # Signalen voor een herziening (#259). Noorse methode: lactaat boven de bovengrens van de
