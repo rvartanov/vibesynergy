@@ -9,6 +9,7 @@ announced.
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import quote
 
 from mcp.types import Icon
 
@@ -28,6 +29,14 @@ def icon_path(name: str) -> tuple[Path, str] | None:
     """The file and media type behind a served icon name, or None for an unknown name."""
     entry = ICONS.get(name)
     return (ICON_DIR / entry[0], entry[1]) if entry else None
+
+
+def favicon_link() -> str:
+    """A ``<link rel="icon">`` with the mark inline, for the small pages the server builds
+    itself: it needs no address, whatever path the page is served under. Their content
+    security policy must allow ``img-src data:``."""
+    svg = (ICON_DIR / ICONS["icon.svg"][0]).read_text().strip()
+    return f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{quote(svg, safe="")}">'
 
 
 def icon_entries(public_url: str | None) -> list[Icon]:

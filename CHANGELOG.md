@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The app's mark now shows on the sign-in and offline pages and as the browser tab icon on every page, and the footer says "Part of MegaVibe" with a link (part of #528).
 - Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
 - A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
 - Sessions the AI coach writes from a workout template, and a RunSynergy group training added to or taken over in the plan, are named and written in the language chosen in Settings → System (#273).
