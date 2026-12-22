@@ -2269,7 +2269,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   public text and private text in VibeSynergy (the private text as context only). Publishing
   from VibeSynergy (the tick, or *new workouts: public*) has the first insight written when
   there is none. A change of the name or a text after the insight (in VibeSynergy, or taken
-  in from Strava or Garmin) has it rewritten a few minutes after the last edit; **Correct
+  in from Strava or Garmin), a note you add to the workout or your own RPE or feel for it,
+  has it rewritten a few minutes after the last edit; **Correct
   the insight** on the workout page stores your comment privately and has it rewritten at
   once with it in mind. At most `[coach_runner] insight_rewrites_per_day` rewrites per
   workout per day (default 3; 0 switches them off). The page shows when the insight is being

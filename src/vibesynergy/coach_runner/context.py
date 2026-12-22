@@ -38,8 +38,9 @@ log = logging.getLogger(__name__)
 # 13: training volume in the selected distance unit, #436; 14: the safety floor carries
 # ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766; 15: the laps of a
 # structured workout name their step, and the evening review gets ``done_laps``, #125;
-# 16: a session whose match is uncertain names the activities it could be, ``could_be``).
-VERSION = 16
+# 16: a session whose match is uncertain names the activities it could be, ``could_be``;
+# 17: an activity carries ``intensity``, and a rewrite says what was ``added_after_it``).
+VERSION = 17
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -905,9 +906,65 @@ def _zones(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+HIGH_ZONE = 4  # heart-rate zones from here up are counted together as time at or near threshold
+
+
+def _intensity(
+    rt, group: str, unified: dict[str, Any], zones: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """How hard the session was, as ready facts next to the raw numbers: minutes per
+    heart-rate zone and from ``HIGH_ZONE`` up, the average and peak heart rate against the
+    threshold heart rate of that day, and Garmin's own label and training effect. Each part
+    only when its data is there; nothing here judges the session."""
+    out: dict[str, Any] = {}
+    seconds = {
+        int(z["zone"]): float(z.get("seconds") or 0)
+        for z in zones
+        if z.get("kind") == "hr" and z.get("zone") is not None
+    }
+    if sum(seconds.values()) > 0:
+        out["hr_minutes_by_zone"] = {
+            str(zone): round(s / 60) for zone, s in sorted(seconds.items()) if s >= 30
+        }
+        out["hr_minutes_zone_4_up"] = round(
+            sum(s for zone, s in seconds.items() if zone >= HIGH_ZONE) / 60
+        )
+    try:
+        from vibesynergy.query import training
+        from vibesynergy.query.plan import family
+
+        day = date.fromisoformat(str(unified.get("local_date")))
+        lthr = training.threshold_timeline(rt.engine).value(
+            family(unified.get("sport")) or "other", "lthr", day
+        )
+    except Exception as exc:  # the block goes on without the comparison
+        log.warning("threshold for the activity block failed: %s", exc)
+        lthr = None
+    if lthr:
+        out["threshold_hr"] = round(lthr)
+        if unified.get("avg_hr"):
+            out["avg_hr_percent_of_threshold"] = round(100 * float(unified["avg_hr"]) / lthr)
+        if unified.get("max_hr"):
+            out["peak_hr_minus_threshold"] = round(float(unified["max_hr"]) - lthr)
+    try:
+        from vibesynergy.query import publication_format
+
+        garmin = publication_format.garmin_fields(rt, group)
+    except Exception as exc:
+        log.warning("Garmin's label for the activity block failed: %s", exc)
+        garmin = {}
+    if garmin.get("te_label"):
+        out["garmin_label"] = garmin["te_label"]
+    for key in ("aerobic_te", "anaerobic_te"):
+        if garmin.get(key) is not None:
+            out[f"garmin_{key}"] = round(float(garmin[key]), 1)
+    return out or None
+
+
 def activity_view(rt, activity_id: str) -> dict[str, Any]:
     """One activity for the AI coach, compact and purpose-built (#158): the athlete's own
-    words first, then the summary numbers, effort, laps and time in zones. No provider
+    words first, then the summary numbers, effort, intensity (``_intensity``), laps and time
+    in zones. No provider
     ``extra``, no account, profile or owner fields."""
     from vibesynergy.query import views
 
@@ -924,6 +981,7 @@ def activity_view(rt, activity_id: str) -> dict[str, Any]:
         # Where the session was, for the workout name of an outdoor workout (#188).
         "place": _place(rt, group),
         "effort": _effort(rt, group),
+        "intensity": _intensity(rt, group, unified, detail.get("zones") or []),
         "laps": laps,
         "zones": _zones(detail.get("zones") or []),
     }
@@ -1103,6 +1161,11 @@ def _insight_rewrite(rt, day, cache):
         changed = sorted({v["field"] for v in later if v["field"] in workout_texts.FIELDS})
         if changed:
             row["texts_changed_after_it"] = changed
+        told = insight_rewrite.changed_after(rt, str(activity_id), written)
+        if told:
+            # A note or the athlete's own RPE or feel saved after the insight: both are in
+            # the ``activity`` block as they are now.
+            row["added_after_it"] = told
         fixes = [
             {"at": v["at"], "text": v["text"], "new": v in later}
             for v in workout_texts.corrections(rt.engine, str(activity_id))
@@ -1377,7 +1440,7 @@ BLOCKS: dict[str, Block] = {
             "dan de cijfers",
             ACTIVITY_BUDGET,
             _activity,
-            version=3,
+            version=4,  # 4: ``intensity``, the numbers as ready facts
             cut=False,
         ),
         # #170: the moving context. Fits itself to its budget by compressing older days, so
@@ -1412,10 +1475,12 @@ BLOCKS: dict[str, Block] = {
         Block(
             "insight_rewrite",
             "Opnieuw schrijven: het huidige publieke inzicht, welke eigen teksten de atleet "
-            "daarna veranderde, en zijn correcties op het inzicht (privé: verwerk wat hij "
+            "daarna veranderde, of hij daarna een notitie of zijn inspanning toevoegde, en "
+            "zijn correcties op het inzicht (privé: verwerk wat hij "
             "rechtzet in het nieuwe inzicht, citeer het niet)",
             2500,
             _insight_rewrite,
+            version=2,
         ),
         Block("month", "Vorige maand", 4000, _month),
         # Version 2 (#111): VibeSynergy's own races; the primary race is the next A race.
