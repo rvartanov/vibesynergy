@@ -2287,6 +2287,14 @@ Open-Meteo at its start and hour).
 - Returns daily: HRV (with status and baseline band), RHR, readiness with factors, body
   battery charge/drain, stress, respiration, plus the day's load, so recovery can be read
   against training.
+- `averages_7d` (#322), for the last day of the period, not past today: `ln_hrv` (average ln
+  RMSSD of the last nights, `rmssd_ms`, the athlete's own `range` over the days before and
+  `position` `below`, `within` or `above`) and `sleep_duration` (`mean_s`). Each has `nights`,
+  `of` and `enough`; sick days and nights the sleep check marks are left out. The window,
+  minimum nights and range width come from the knowledge-base article
+  `evidence-hrv-guided-training`; without them `missing_rule` names the value.
+  `tools/recovery_validation.py` compares these, single nights and the vendor's scores with
+  the check-in on an install's own store, read-only.
 
 #### `vibesynergy_intraday`
 - Params: `date` or a range ≤ 3 days, `channels` (hr, stress, body_battery, steps,
