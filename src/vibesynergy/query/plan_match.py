@@ -245,6 +245,7 @@ def laps_for(engine: Engine, groups: Iterable[dict[str, Any]]) -> dict[str, list
                     "power": row["avg_power"],
                     "speed": row["avg_speed"],
                     "step": extra.get("wktStepIndex") if isinstance(extra, dict) else None,
+                    "type": extra.get("intensityType") if isinstance(extra, dict) else None,
                 }
             )
     out = {}

@@ -355,6 +355,7 @@ def _recent(engine: Engine, day: date) -> list[dict[str, Any]]:
                 activity_unified.c.moving_s,
                 activity_unified.c.ascent_m,
                 activity_unified.c.group_id,
+                activity_unified.c.sources,
             )
             .where(
                 activity_unified.c.local_date.between(start, day),
@@ -363,18 +364,42 @@ def _recent(engine: Engine, day: date) -> list[dict[str, Any]]:
             .order_by(activity_unified.c.local_date.desc())
             .limit(12)
         ).all()
+    laps = plan_match.laps_for(engine, [{"id": r.group_id, "sources": r.sources} for r in rows])
     return [
         {
-            "id": group_id,
-            "date": str(local_date),
-            "name": name,
-            "sport": sport,
-            "distance_m": distance_m,
-            "duration_s": moving_s,
-            "ascent_m": ascent_m,
+            "id": row.group_id,
+            "date": str(row.local_date),
+            "name": row.name,
+            "sport": row.sport,
+            "distance_m": row.distance_m,
+            "duration_s": row.moving_s,
+            "ascent_m": row.ascent_m,
+            **_step_laps(laps.get(row.group_id) or []),
         }
-        for local_date, name, sport, distance_m, moving_s, ascent_m, group_id in rows
+        for row in rows
     ]
+
+
+def _step_laps(laps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The laps of an activity that followed a structured workout on the watch, each with
+    the step it belongs to (#125). Without steps there is nothing extra: auto laps would
+    only make the brief longer; ``vibesynergy_activity`` has them."""
+    if all(lap["step"] is None for lap in laps):
+        return {}
+    return {
+        "laps": [
+            {
+                "step": lap["step"],
+                "type": lap["type"],
+                "duration_s": lap["seconds"],
+                "distance_m": lap["distance_m"],
+                "avg_hr": lap["hr"],
+                "avg_power": lap["power"],
+                "avg_speed": lap["speed"],
+            }
+            for lap in laps
+        ]
+    }
 
 
 def _usual_words(block: dict[str, Any] | None) -> str | None:
