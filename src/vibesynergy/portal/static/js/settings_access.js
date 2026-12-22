@@ -17,6 +17,8 @@ const SCOPE_LABELS = [
   N("See the photos and videos of my activities"),
   N("Add and edit photos and videos of my activities"),
   N("Hide photos and videos of my activities"),
+  N("See my lab results"),
+  N("Add, change and delete my lab results"),
 ];
 
 // The role of a connection among the AI coaches (#118). The server sends the ids.

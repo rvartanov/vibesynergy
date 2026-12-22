@@ -380,3 +380,31 @@ def test_mcp_write_and_list(runtime, fakes):
     # The synthetic activity is weeks ago; the shape is what matters here.
     assert set(listed.structured_content["data"]) >= {"activities", "missing"}
     assert _call(runtime, None, "vibesynergy_activity_insights", {"days": 30}).is_error
+
+
+def test_a_lab_result_never_reaches_the_public_line(runtime, fakes):
+    """#219: the write refuses a line that names a lab test, and a line stored before the
+    athlete's own test existed is no longer published. Made-up values."""
+    from vibesynergy.query import lab_results
+
+    with pytest.raises(ValueError, match="INS-2"):
+        write(runtime, "lab-1", activity_id="garmin:1", public_insight="Sterk, ferritine 12.")
+    line = "Strong ride, the made-up marker held."
+    write(runtime, "lab-2", activity_id="garmin:1", public_insight=line)
+    assert line in publication.preview(runtime, "garmin:1", "strava", language="nl")["owned_block"]
+    lab_results.add(
+        runtime.engine,
+        day=DAY,
+        test="Made-up marker",
+        value=9,
+        unit="U/L",
+        ref_high=5,
+        author="user",
+        today=DAY,
+    )
+    block = publication.preview(runtime, "garmin:1", "strava", language="nl")["owned_block"]
+    assert "marker" not in block and "U/L" not in block
+    with pytest.raises(ValueError, match="INS-2"):
+        write(runtime, "lab-3", activity_id="garmin:1", public_insight=line)
+    with pytest.raises(ValueError, match="INS-2"):
+        write(runtime, "lab-4", activity_id="garmin:1", workout_name="Made-up marker ride")

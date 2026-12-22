@@ -235,6 +235,47 @@ def _safety(rt, day, cache):
         # The athlete's limits (#332): lasting conditions to train around. They narrow what
         # the method offers, never loosen a safety rule; the plan builder applies them.
         "limits": part(lambda: _limits(rt, day)),
+        **({} if _writes_public_text(cache) else _lab_signal(rt, day, part)),
+    }
+
+
+# Tools that put text where others read it (Strava, Garmin). A chat function that has one
+# gets no lab results in its context (#219).
+PUBLIC_TEXT_TOOLS = frozenset(
+    {
+        "vibesynergy_activity_set_texts",
+        "vibesynergy_activity_restore_text",
+        "vibesynergy_activity_publish",
+    }
+)
+
+
+def _writes_public_text(cache) -> bool:
+    """Whether this run can write a public text: the insight, or a chat function with a tool
+    that does (Texts, #665)."""
+    if cache.get("task") == "insight":
+        return True
+    from vibesynergy.coach_runner import functions
+
+    found = functions.FUNCTIONS.get(str(cache.get("function_id") or ""))
+    return found is not None and bool(found.tools & PUBLIC_TEXT_TOOLS)
+
+
+def _lab_signal(rt, day, part) -> dict[str, Any]:
+    """Lab results outside their reference range (#219), only when there are any: something
+    to weigh, never a block, and never part of a public line."""
+    from vibesynergy.query import lab_results
+
+    found = part(lambda: lab_results.outside_range(rt.engine, day))
+    if not found or not isinstance(found, list):
+        return {}
+    return {
+        "lab_outside_range": found,
+        # Advice and messages can be on a shared page and are read by apps without the lab
+        # right, so the names and numbers stay out of everything the coach writes.
+        "lab_privacy": "Gezondheidsgegevens, alleen om mee te wegen: noem testnamen en "
+        "waarden in geen enkele tekst die je schrijft (advies, bericht, notitie, publieke "
+        "regel); zeg hooguit 'je recente labuitslag' en raad waar passend de huisarts aan.",
     }
 
 
@@ -1233,8 +1274,9 @@ BLOCKS: dict[str, Block] = {
             " beperkingen",
             4000,
             _safety,
-            # Version 5 (#332): with the athlete's limits.
-            version=5,
+            # Version 5 (#332): with the athlete's limits. Version 6 (#219): with the lab
+            # results outside their range.
+            version=6,
         ),
         Block("coach_memory", "Coachgeheugen", 2000, _memory),
         Block("coach_profile", "Coachprofiel", 8000, _coach_profile, cut=False),

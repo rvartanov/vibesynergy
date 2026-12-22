@@ -9,7 +9,8 @@ The AI coach (the runner, or an AI app over MCP) writes an ``activity_assessment
   ``evidence_refs`` being this activity; the entry's summary (first line) is the insight.
 
 Per activity the newest such entry (by ``at``) wins. The summary, caveat, details and other
-coach, diary or health text are never published. The line is one paragraph of at most
+coach, diary or health text are never published, and a line that names a lab test
+(#219) is refused. The line is one paragraph of at most
 ``MAX_CHARS`` characters without block markers; anything else is left out, not shortened.
 """
 
@@ -34,7 +35,13 @@ _FORBIDDEN = re.compile(r"[\[\]]|/\*|\*/|<\*|\*>")
 PRIVATE = re.compile(
     r"\b(hrv|readiness|slaap|sleep|rusthartslag|resting heart|rustpols|gewicht|weight|"
     r"bloeddruk|blood pressure|blessure|injur\w*|pijn|pain|ziek\w*|sick\w*|ill(ness)?|"
-    r"dagboek|diary|check-?in)\b",
+    r"dagboek|diary|check-?in|"
+    # Lab results (#219): the listed tests and the words around them, Dutch and English.
+    r"lab|labs|lab\w*(uitslag|waarde|result|onderzoek|test)\w*|laborator\w*|bloed\w*|blood\w*|"
+    r"ferritin\w*|ijzer(tekort|gehalte|waarde|status)\w*|iron (level|deficiency|status)\w*|"
+    r"ha?emoglobin\w*|ha?ematocri\w*|\bhb\b|leu[kc]ocyt\w*|vitamin\w*|folate|foliumzuur|"
+    r"gluco\w*|hba1c|cholesterol\w*|hdl|ldl|triglyceri\w*|[ck]reatin\w*|egfr|sodium|natrium|"
+    r"potassium|kalium|magnesium|alat|alt|crp|tsh|testostero\w*)\b",
     re.IGNORECASE,
 )
 # A public line is about the session; it never carries a link.
@@ -47,19 +54,31 @@ class InsightError(ValueError):
     """The public insight was not saved."""
 
 
-def normalise(text: str | None) -> str | None:
+def private(line: str, engine: Any = None) -> bool:
+    """Whether a public line has a private word in it; with ``engine`` also the name of a
+    lab test of the athlete's own (#219)."""
+    if PRIVATE.search(line):
+        return True
+    if engine is None:
+        return False
+    from vibesynergy.query import lab_results
+
+    return lab_results.named_in(engine, line)
+
+
+def normalise(text: str | None, engine: Any = None) -> str | None:
     """One line, single spaces; None when empty or not publishable."""
     if not isinstance(text, str):
         return None
     line = " ".join(text.split())
     if not line or len(line) > MAX_CHARS or _FORBIDDEN.search(line):
         return None
-    if PRIVATE.search(line) or _LINK.search(line):
+    if private(line, engine) or _LINK.search(line):
         return None
     return line
 
 
-def validate(text: str) -> str:
+def validate(text: str, engine: Any = None) -> str:
     """The stored form of a public insight; '' withdraws it."""
     if not isinstance(text, str):
         raise InsightError("public_insight must be text")
@@ -70,7 +89,7 @@ def validate(text: str) -> str:
         raise InsightError(f"public_insight must be at most {MAX_CHARS} characters")
     if _FORBIDDEN.search(line):
         raise InsightError("public_insight must not contain [, ], /* or */")
-    if PRIVATE.search(line):
+    if private(line, engine):
         raise InsightError(
             "public_insight mentions private health, diary or injury details (INS-2). "
             "Rewrite it about the session only, or leave the insight out."
@@ -80,7 +99,7 @@ def validate(text: str) -> str:
     return line
 
 
-def validate_name(text: str) -> str:
+def validate_name(text: str, engine: Any = None) -> str:
     """The stored form of the workout name the AI coach writes with its insight (#188): one
     line, at most ``workout_texts.MAX_NAME`` characters, nothing private, no link."""
     from vibesynergy.query import workout_texts
@@ -90,7 +109,7 @@ def validate_name(text: str) -> str:
     line = " ".join(text.split())
     if len(line) > workout_texts.MAX_NAME:
         raise InsightError(f"workout_name must be at most {workout_texts.MAX_NAME} characters")
-    if PRIVATE.search(line):
+    if private(line, engine):
         raise InsightError(
             "workout_name mentions private health, diary or injury details (INS-2). "
             "Name the session only."
@@ -118,7 +137,7 @@ def _from_entry(engine, row, group: str) -> tuple[bool, str | None]:
         # Garmin group once Garmin's copy arrives (1 Nov). Resolve the stored id again.
         if meta["activity_id"] != group and not _resolves_to(engine, meta["activity_id"], group):
             return False, None
-        return True, normalise(meta.get("public_insight"))
+        return True, normalise(meta.get("public_insight"), engine)
     details = meta.get("details")
     if isinstance(details, str) and MARKER.match(details):
         refs = meta.get("evidence_refs") or []
@@ -126,7 +145,7 @@ def _from_entry(engine, row, group: str) -> tuple[bool, str | None]:
         activities = [hit for hit in found if hit is not None]
         if activities and all(activities):
             summary = (row["text"] or "").split("\n", 1)[0]
-            return True, normalise(summary)
+            return True, normalise(summary, engine)
     return False, None
 
 
