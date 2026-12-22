@@ -977,6 +977,13 @@ def check(rt: Any, *, send: Any = None) -> dict[str, list[str]]:
         coach_consistency.daily(rt)
     except Exception:  # the check is a report; it never stops the alerts
         log.warning("the continuity check failed", exc_info=True)
+    try:
+        # Once a week: how the AI coach's own tasks did (#61).
+        from vibesynergy.query import harness_audit
+
+        harness_audit.weekly(rt)
+    except Exception:  # a report too
+        log.warning("the weekly harness audit failed", exc_info=True)
     return result
 
 

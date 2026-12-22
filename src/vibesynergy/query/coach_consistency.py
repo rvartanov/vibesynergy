@@ -30,8 +30,7 @@ The rules:
   (``HARNESS_VERSION`` 3 and up) count, so older entries do not report forever.
 
 ``daily`` runs it once a day from the alerts check and keeps the outcome in the audit log
-(action ``coach.consistency``), for the weekly harness audit (#62). The Coach page and
-``vibesynergy_today`` show the live outcome.
+(action ``coach.consistency``). The Coach page and ``vibesynergy_today`` show the live outcome.
 """
 
 from __future__ import annotations

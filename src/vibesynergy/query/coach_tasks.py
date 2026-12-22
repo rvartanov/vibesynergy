@@ -213,6 +213,12 @@ def _runs(
     return last, ran
 
 
+def days_ran(engine: Engine, task_id: str, since: date) -> set[date]:
+    """The days since ``since`` a tracked task has a report for, however late it came."""
+    entry_type = next((r["entry_type"] for r in register() if r["id"] == task_id), None)
+    return _runs(engine, task_id, entry_type, since)[1]
+
+
 def _last_by_task(engine: Engine) -> dict[str, datetime]:
     """The newest entry per harness task (``meta.harness.task``), for the other tasks."""
     task = func.json_extract(coach_decision_log.c.meta, "$.harness.task")

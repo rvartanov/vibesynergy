@@ -2068,6 +2068,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   own (the primary and any advisory AI coach), which also can never soften illness or real
   pain. Every entry records the harness version it was written under, how it came in and
   the role that wrote it.
+- **Weekly check of the AI coach** (#61): once a week, in code and without AI cost, VibeSynergy
+  looks back at the AI coach's own tasks: reports that did not come or did not finish, a task
+  that got at least twice as dear, proposals that wait for more than three days, rules that
+  are not in use and predictions that drift. It sends nothing. Settings → AI coach → Advanced
+  shows the last one, and `vibesynergy_harness_tasks` gives it to an AI app (`audit`).
 - **Plan checks**: every plan change is checked for gaps around it (a name that doesn't
   match the length, a strength session without a full warm-up, a reference to a session that
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
