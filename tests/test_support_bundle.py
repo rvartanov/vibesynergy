@@ -107,7 +107,8 @@ def _log(tmp_path: Path) -> Path:
     log.write_text(
         "2026-01-02 03:04:05,001 ERROR vibesynergy.sync.engine: MarkerName marker@example.test\n"
         "Traceback (most recent call last):\n"
-        '  File "/home/markeruser/src/MarkerName/venv/lib/python3.12/site-packages/vibesynergy/sync/engine.py",'
+        '  File "/home/markeruser/src/MarkerName/venv/lib/site-packages/'
+        'vibesynergy/sync/engine.py",'
         " line 12, in run\n"
         "    send('markertoken-0123456789abcdefghijklmnop')\n"
         "httpx.ConnectError: https://marker-host.example.test/4711001 192.0.2.77\n"
