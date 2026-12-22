@@ -631,11 +631,9 @@ def render(
         )
     # A block that does not fit in the asked length makes the session longer: the name
     # and the parameters say what the steps take (#831).
-    if (
-        v.get("structure") == "two_part"
-        and (total := total_seconds(steps)) > values["minutes"] * 60
-    ):
-        values["minutes"] = round(total / 60)
+    taken = timedelta(seconds=total_seconds(steps))
+    if v.get("structure") == "two_part" and taken > timedelta(minutes=values["minutes"]):
+        values["minutes"] = round(taken / timedelta(minutes=1))
         base["name"] = _name(v, lang, values)
     intro = v.text("cue", lang)
     if found.id == "swim_technique":  # the week's drill focus explained
