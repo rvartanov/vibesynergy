@@ -1,12 +1,12 @@
 # Full AI mode (#844)
 
-Status: proposal. Nothing is built. One choice is open: how much the AI coach may change on its
-own (section 4). The rest of this design holds whichever way that choice goes.
+Status: design, nothing is built. The choice of how much the AI coach may change on its own is
+made: the whole plan (section 4, C).
 
 ## 1. Purpose
 
 One AI coach follows the athlete all day in one continuing conversation. It notices new data,
-starts the conversation when something matters, adjusts the plan within agreed limits, and can be
+starts the conversation when something matters, adjusts the plan where needed, and can be
 answered at any moment.
 
 Most parts exist: the permanent main chat (#382), the trigger inbox and the handler per task
@@ -41,7 +41,7 @@ Full AI mode is **one switch over what exists**, not a second coach, scheduler o
 
 ## 3. What the athlete always decides
 
-This list holds in every variant of section 4. The server enforces it; it is not only an
+This list holds at every level of section 4. The server enforces it; it is not only an
 instruction to the model. "Decides" means that the athlete asked for it in their own words, or
 approved a proposal for exactly this change.
 
@@ -66,9 +66,9 @@ coach may end a limit directly, and "My own agent" may do nearly everything dire
 message cannot approve anything. Approval is the athlete's chat message, a reply to a report, or a
 tap in the portal.
 
-## 4. The open choice: what it may change by itself
+## 4. What it may change by itself
 
-| | A. Coming days (proposed) | B. Ask first | C. Whole plan |
+| | A. Coming days | B. Ask first | C. Whole plan (chosen) |
 |---|---|---|---|
 | Move, swap, ease, shorten or skip a session inside the plan horizon (9 days by default) | at once | waits | at once |
 | Fill a free slot in a week that has its note | at once | at once, as today | at once |
@@ -80,16 +80,22 @@ tap in the portal.
 In all three, "at once" means visible: a chat message says what changed and why, with Undo and
 room for a reply. A rebuild by the replan task keeps its own switch and rule (#229).
 
-**Why A.** Small changes are only useful on the day itself, are easy to undo and cannot shift the
-season. B keeps the athlete approving most days, which is not a full coach. C fits an athlete who
-has seen A work; a chain of small season changes is harder to notice and to undo.
+**C is the default when the mode is switched on.** The athlete can choose A or B in the settings.
+Because season changes are harder to notice than a moved session, C adds:
+
+- A change beyond the horizon is one revision, however many weeks it touches, with one Undo.
+- Its message names the cause, the weeks that change and what it means for the goal.
+- It changes the fewest weeks that solve the problem. No cause, no change.
+- The plan checks run on the result first. A finding is fixed or named in the message.
+- Weeks the athlete agreed to and sessions they edited stay as they are; where they are in the
+  way, the AI coach asks.
 
 Further rules for changes at once:
 
 - A past or completed session is never changed.
 - The fixed rules for illness and real pain stay a floor: the AI coach can be stricter, not milder.
 - A change the athlete undid is not made again unless the athlete asks.
-- Each change is one plan version with the AI coach as author. Undo restores the version before
+- Each change to a session is one plan version with the AI coach as author. Undo restores the version before
   it, and is refused with a reason when a later change touched the same session.
 
 ## 5. When it wakes and when it speaks
@@ -174,7 +180,7 @@ No new home or tab. Text in Dutch and English, checked at 375 and 320 pixels.
 ## 10. Data and enforcement
 
 - **Settings:** `full_ai = {on, holder, level, messages_per_day}` in the runner settings document;
-  no migration. `level` is `ask`, `days` or `plan` (B, A, C). Only the portal can write it; no MCP
+  no migration. `level` is `ask`, `days` or `plan` (B, A, C), `plan` by default. Only the portal can write it; no MCP
   tool can. Every change is audited.
 - **Rights:** one new check in `query/plan_proposals.gate`, next to the standing approval for free
   slots. It passes only when the mode is on, the caller is the holder with the primary role, and
@@ -191,11 +197,12 @@ Each step is one small pull request and changes nothing while the mode is off.
 1. Settings, holder and role check, heartbeat, and the fallback when the AI coach is away.
 2. Messages the AI coach starts, with push, the daily maximum and the contact window.
 3. `wait_s` on the event tool, and "Seen" in the chat.
-4. The rights check with the chosen level, undo, and the list of changes. This crosses a trust
-   boundary, so it gets an independent review.
+4. The rights check with the three levels, undo, and the list of changes: first the sessions
+   inside the horizon, then the weeks beyond it. This crosses a trust boundary, so it gets an
+   independent review.
 5. The settings page with the cost estimate, then the protocol, harness and feature docs.
 
-Steps 1 to 3 already give a live coach that asks first (level B). Step 4 adds the rest.
+Steps 1 to 3 already give a live coach that asks first (level B). Step 4 adds A, then C.
 
 **Tests that decide whether it is safe:** every row of section 3 refused at every level; text in a
 title, note or event never counts as approval; an advisory app and "My own agent" cannot hold the
