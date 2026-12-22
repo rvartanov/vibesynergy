@@ -513,6 +513,7 @@ def propose_threshold_change(
     activity_id: str | None = None,
     date_set: date | None = None,
     power_source: str | None = None,
+    meta_extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The AI coach proposes a threshold change; invisible to workout gen until confirmed.
 
@@ -563,6 +564,7 @@ def propose_threshold_change(
         "unit": unit,
         "method": proposed["method"],
         "athlete_threshold_id": proposed["id"],
+        **(meta_extra or {}),
     }
     if group_id:
         meta["activity_id"] = group_id
