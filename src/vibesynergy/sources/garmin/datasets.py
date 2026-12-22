@@ -58,6 +58,7 @@ def _range(
     call,
     *,
     keep_history: bool = False,
+    enabled: bool = True,
     lookahead_days: int = 0,
     min_age_minutes: int = 0,
 ) -> GarminDataset:
@@ -68,6 +69,7 @@ def _range(
         initial_days=31,
         refetch_days=REFETCH_DAYS,
         keep_history=keep_history,
+        default_enabled=enabled,
         lookahead_days=lookahead_days,
         min_age_minutes=min_age_minutes,
     )
@@ -310,6 +312,18 @@ def _gear_details(api) -> dict:
     details, detail_errors = _per_item(gear, "uuid", api.get_gear_details)
     payload["details"] = details
     errors.update({f"gear:{k}": v for k, v in detail_errors.items()})
+    if errors:
+        payload["errors"] = errors
+    return payload
+
+
+def _health_snapshots(api, start: str, end: str) -> dict:
+    """The month's Health Snapshot sessions and the per-epoch samples of each session."""
+    sessions = api.get_health_snapshots_range(start, end) or []
+    refs = [s.get("activityUuid") for s in sessions if isinstance(s, dict)]
+    uuids = [{"uuid": ref.get("uuid")} for ref in refs if isinstance(ref, dict)]
+    epochs, errors = _per_item(uuids, "uuid", api.get_health_snapshot_epochs)
+    payload: dict[str, Any] = {"sessions": sessions, "epochs": epochs}
     if errors:
         payload["errors"] = errors
     return payload
@@ -570,9 +584,8 @@ DATASETS: list[GarminDataset] = [
         keep_history=True,
         min_age_minutes=DAY_MINUTES,
     ),
-    # Not collected yet. garminconnect 0.3.22 has methods for power curve, readiness range,
-    # health snapshots and ECG (sensitive: opt-in, a later step of #125).
-    # Still without a method: energy balance, activity FIT messages, Garmin
+    # Not collected yet. garminconnect 0.3.22 has methods for power curve and readiness
+    # range. Still without a method: energy balance, activity FIT messages, Garmin
     # Coach workouts, training-plan workouts, respiration trend, stats range, HRV trend,
     # VO2max trend, training-load trend. The endpoints that do exist are the datasets above
     # (`sleep_summary`, `hrv_range`, `max_metrics_range`, the weekly totals, `device_solar`)
@@ -597,6 +610,21 @@ DATASETS: list[GarminDataset] = [
         "Menstrual cycle day data",
         lambda api, d: api.get_menstrual_data_for_date(d),
         enabled=False,
+    ),
+    # Health data, archived only: no mapper, so nothing of it reaches a metric or the AI coach.
+    _range(
+        "health_snapshots",
+        "Health Snapshot sessions with their samples (archive only)",
+        _health_snapshots,
+        enabled=False,
+        min_age_minutes=DAY_MINUTES,
+    ),
+    _range(
+        "ecg",
+        "ECG recordings per day (archive only)",
+        lambda api, s, e: api.get_ecg_daily(s, e),
+        enabled=False,
+        min_age_minutes=DAY_MINUTES,
     ),
     _snapshot(
         "pregnancy", "Pregnancy summary", lambda api: api.get_pregnancy_summary(), enabled=False
