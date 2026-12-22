@@ -12,7 +12,7 @@ from test_coach_runner import KEY, FakeModel
 
 from vibesynergy.coach_runner import plan_review, runner, schedule
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.query import inbox, plan_model
+from vibesynergy.query import inbox, knowledge, plan_model
 from vibesynergy.query import plan_review as plan_review_q
 from vibesynergy.store.schema import coach_run, plan_session
 
@@ -231,3 +231,180 @@ def test_a_crash_while_reading_the_answer_keeps_the_cost(rt, model, session, mon
     model.script.append(answer())
     assert review(rt).status == "failed"
     assert runner.get_run(rt, "plan_review", DAY.isoformat())["cost_usd"] > 0
+
+
+# --- what the athlete and the AI coach do with a finding -------------------------------------
+
+
+@pytest.fixture
+def api(rt):
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    return TestClient(
+        create_portal_app(rt),
+        base_url="http://localhost",
+        headers={"x-vibesynergy": "portal", "origin": "http://localhost"},
+    )
+
+
+def refs(rt, day: date = DAY) -> list[str]:
+    return [f["ref"] for f in plan_review_q.open_findings(rt.engine, day)]
+
+
+def notices(rt, day: date = DAY) -> list[dict]:
+    return [n for n in inbox.inbox(rt, day)["notices"] if n["kind"] == "plan_review"]
+
+
+def test_an_ignored_finding_can_be_undone_that_day_and_is_gone_the_next(rt, model, session):
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,) = refs(rt)
+    plan_review_q.ignore(rt.engine, DAY, ref)
+    plan_review_q.comment(rt.engine, DAY, ref, "  Dat is met opzet zo.  ")
+    (item,) = notices(rt)
+    assert item["ignored"] and item["comment"] == "Dat is met opzet zo."
+    assert notices(rt, DAY + timedelta(days=1)) == []
+    plan_review_q.restore(rt.engine, DAY, ref)
+    (item,) = notices(rt)
+    assert not item["ignored"] and item["comment"] is None
+    assert notices(rt, DAY + timedelta(days=1)) != []
+
+
+def test_the_log_says_what_was_done_without_the_words(rt, model, session):
+    from vibesynergy.store.schema import audit_log
+
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,) = refs(rt)
+    plan_review_q.ignore(rt.engine, DAY, ref)
+    plan_review_q.comment(rt.engine, DAY, ref, "Dat is met opzet zo.")
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(audit_log).where(audit_log.c.target == ref)).mappings().all()
+    assert [r["action"] for r in rows] == ["plan_review.ignore", "plan_review.comment"]
+    assert "opzet" not in json.dumps([dict(r) for r in rows], default=str)
+
+
+def test_only_a_finding_that_still_holds_can_be_ignored_and_only_then_explained(rt, model, session):
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,) = refs(rt)
+    with pytest.raises(LookupError):  # not ignored yet
+        plan_review_q.comment(rt.engine, DAY, ref, "Waarom")
+    for wrong in ("1-9", "x", "", f"{ref}-0"):
+        with pytest.raises(LookupError):
+            plan_review_q.ignore(rt.engine, DAY, wrong)
+    plan_review_q.ignore(rt.engine, DAY, ref)
+    for text in ("  ", "x" * 2001):
+        with pytest.raises(ValueError):
+            plan_review_q.comment(rt.engine, DAY, ref, text)
+    plan_model.skip_session(rt.engine, session_id=session, reason="ziek", author="athlete")
+    with pytest.raises(LookupError):
+        plan_review_q.restore(rt.engine, DAY, ref)
+
+
+def test_the_next_reviews_leave_an_ignored_finding_alone(rt, model, session):
+    again = finding(session_id=session, found="Andere woorden, zelfde punt.")
+    other = finding(monday=(DAY - timedelta(days=1)).isoformat(), found="Iets anders.")
+    known = "MADE-1"
+    knowledge.upsert_article(
+        rt.engine,
+        slug="made-up",
+        author="user",
+        title="Made up",
+        topic="synthetic",
+        body_md="# Made up",
+        rules=[{"id": known, "text": "Rust na een wedstrijd.", "area": "plan"}],
+    )
+    model.script.append(answer({**again, "rule": known, "found": "Eerst gezegd."}))
+    result = review(rt)
+    assert result.status == "done", (result.error, known)
+    plan_review_q.ignore(rt.engine, DAY, refs(rt)[0])
+    plan_review_q.comment(rt.engine, DAY, refs(rt)[0], "Met opzet.")
+    for days in (1, 2):  # also the review after the next one
+        day = DAY + timedelta(days=days)
+        model.script.append(answer({**again, "rule": known}, other))
+        assert review(rt, day).status == "done"
+        sent = model.requests[-1]["messages"][0]["content"]
+        assert "ignored_by_athlete" in sent and "Eerst gezegd." in sent and "Met opzet." in sent
+        assert [n["found"] for n in notices(rt, day)] == ["Iets anders."]
+
+
+def test_the_coach_gets_the_findings_with_the_plan(rt, model, session, monkeypatch):
+    from vibesynergy.coach_runner import context
+    from vibesynergy.query import coach_brief
+
+    monday = (DAY - timedelta(days=1)).isoformat()
+    model.script.append(answer(finding(session_id=session), finding(monday=monday, found="Week.")))
+    assert "review" not in context._plan_horizon(rt, DAY, {"task": "morning"})
+    review(rt)
+    plan_review_q.ignore(rt.engine, DAY, refs(rt)[0])
+    plan_review_q.comment(rt.engine, DAY, refs(rt)[0], "Met opzet.")
+    first, second = context._plan_horizon(rt, DAY, {"task": "morning"})["review"]
+    assert first["found"] == "Week." and "ignored_by_athlete" not in first
+    assert second["ignored_by_athlete"] and second["athlete_says"] == "Met opzet."
+    assert second["session_id"] == session and second["date"] == "2026-11-05"
+    assert coach_brief.today_brief(rt, DAY)["plan_review"] == [first, second]
+    # The review itself looks with fresh eyes.
+    assert "review" not in context._plan_horizon(rt, DAY, {"task": "plan_review"})
+
+
+def _changed(rt, when: datetime, times: int, session: str, first: int = 3) -> None:
+    from vibesynergy.store.schema import plan_version
+
+    for n in range(times):
+        plan_model.move_session(
+            rt.engine,
+            session_id=session,
+            day=DAY + timedelta(days=first + n),
+            reason="schuiven",
+            author="athlete",
+        )
+    with rt.engine.begin() as conn:
+        conn.execute(plan_version.update().values(created_at=when))  # not the real clock
+
+
+def test_many_changes_on_one_day_get_one_more_look_when_they_stop(rt, model, session):
+    model.script += [answer(), answer()]
+    review(rt)
+    _changed(rt, at(rt, 11), 2, session)
+    assert not due(rt, at(rt, 15))  # two changes wait for tomorrow
+    _changed(rt, at(rt, 12), 1, session, first=5)
+    assert not due(rt, at(rt, 12, 29)) and due(rt, at(rt, 12, 30))
+    item = plan_review.due(rt, runner_settings.load(rt), at(rt, 12, 30))
+    assert item["for_date"] == DAY.isoformat() and item["run_key"] != DAY.isoformat()
+    assert runner.run(rt, "plan_review", item["run_key"], DAY, trigger="event").status == "done"
+    _changed(rt, at(rt, 13), 4, session, first=6)
+    assert not due(rt, at(rt, 20))  # twice a day at most
+
+
+def test_a_failed_review_is_not_tried_again_for_later_changes(rt, model, session):
+    model.script.append(answer(text="geen json"))
+    assert review(rt).status == "failed"
+    _changed(rt, at(rt, 11), 4, session)
+    assert not due(rt, at(rt, 15))
+
+
+def test_the_portal_ignores_undoes_and_takes_a_comment(rt, model, session, api, monkeypatch):
+    model.script.append(answer(finding(session_id=session)))
+    review(rt)
+    (ref,) = refs(rt)
+    monkeypatch.setattr(plan_review_q, "open_findings", _on(DAY))
+    path = f"/api/plan_review/{ref}"
+    done = api.post(f"{path}/ignore", json={})
+    assert done.status_code == 200, done.text
+    assert done.json()["data"]["item"]["ignored"] is True
+    said = api.post(f"{path}/comment", json={"text": "Met opzet."})
+    assert said.json()["data"]["item"]["comment"] == "Met opzet."
+    assert api.post(f"{path}/comment", json={"text": ""}).status_code == 400
+    assert api.post(f"{path}/comment", json=["x"]).status_code == 400
+    assert api.post(f"{path}/restore", json={}).json()["data"]["item"]["ignored"] is False
+    assert api.post(f"{path}/nothing", json={}).status_code == 404
+    assert api.post("/api/plan_review/0-0/ignore", json={}).status_code == 404
+
+
+def _on(day: date):
+    """The portal reads the real clock; the plan here is on a fixed day."""
+    real = plan_review_q.open_findings
+    return lambda engine, _today: real(engine, day)

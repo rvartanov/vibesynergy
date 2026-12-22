@@ -5822,5 +5822,12 @@
   "Remove this plan": "Verwijder dit schema",
   "The plan is in your calendar.": "Het schema staat in je agenda.",
   "The plan is removed; what was there before is back.": "Het schema is verwijderd; wat er eerder stond is terug.",
-  "Ready-made plan put in the calendar": "Kant-en-klaar schema in de agenda gezet"
+  "Ready-made plan put in the calendar": "Kant-en-klaar schema in de agenda gezet",
+  "You ignored this.": "Je hebt dit genegeerd.",
+  "Your comment: {text}": "Je commentaar: {text}",
+  "Change your comment": "Je commentaar wijzigen",
+  "Ignored. Your AI coach leaves it too.": "Genegeerd. Je AI-coach laat het ook zo.",
+  "The finding is back.": "De bevinding staat er weer.",
+  "This finding no longer applies.": "Deze bevinding geldt niet meer.",
+  "The comment is too long.": "Het commentaar is te lang."
 }

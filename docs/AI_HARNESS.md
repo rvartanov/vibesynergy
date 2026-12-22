@@ -347,10 +347,15 @@ layers (#60, #61, #62):
    - **When:** once a day, an hour after the morning advice (08:00 without one), only when the
      plan or the rules changed since the last review or that is a week ago. It needs a model
      chosen for it; an upgrade does not choose one. Its cost counts toward the monthly limit.
+     When the plan changed three times or more since that day's review, it looks once more,
+     after half an hour without changes.
    - **Where it goes:** the run keeps the findings (`coach_run.harness`); Waiting for you
      lists them until the session or week changes or its day has passed (`query/plan_review.py`).
-   - **Planned:** ignoring a finding, a review soon after many plan changes, and the findings
-     as input for the AI coach's next run.
+   - **The AI coach** gets the findings that still hold with the plan at its next run
+     (`plan_horizon`, and `plan_review` in `vibesynergy_today`), to weigh, not to obey.
+   - **Ignoring:** the athlete can ignore a finding and say why. It stays visible for the rest of
+     that day with Undo, the next review does not bring it up again, and the AI coach reads that
+     it was ignored and why. The audit log records it without the words.
 3. **Weekly harness audit** (#62): tasks, contracts, pending approvals, missing rules. Each
    accepted finding becomes a layer-1 check or a rule. Planned.
 
