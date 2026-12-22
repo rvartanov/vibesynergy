@@ -437,7 +437,7 @@ def test_approving_a_proposal_carries_it_out_and_is_a_reference(rt) -> None:
             conn.execute(select(plan_version).order_by(plan_version.c.n.desc())).mappings().first()
         )
     assert last["author"] == "client:coach-runner"
-    assert f"proposal {proposal}" in last["reason"]
+    assert f"voorstel {proposal}" in last["reason"]
     # The approved proposal covers the coupled week note (COACH-5).
     text, is_error = box_week(rt, approval_id=f"proposal:{proposal}")
     assert not is_error, text

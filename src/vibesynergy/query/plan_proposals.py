@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select, update
 
+from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.mcp import roles
 from vibesynergy.store.schema import audit_log, coach_reply, plan_proposal
@@ -944,8 +945,12 @@ def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
         raise ValueError("No proposal with that id.")
     if found["status"] != OPEN:
         raise ValueError("This proposal is already handled.")
-    reason = f"{found['reason']} (approved by the athlete, proposal {proposal_id})"
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
+    from vibesynergy.query import plan_changes
+
+    language = plan_changes.plan_language(data_dir) if data_dir else "nl"
+    approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)
+    reason = f"{found['reason']} ({approved})"
     out = execute(
         engine,
         found["tool"],

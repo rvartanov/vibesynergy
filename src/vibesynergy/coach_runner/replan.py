@@ -1191,6 +1191,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             horizon_end=horizon_end,
             revision=out["revision"],
             rebuilt_from=first if out["builder"] and "error" not in out["builder"] else None,
+            language=_plan_language(rt.settings.data_dir),
         )
         out["revision"] = out["revision"] or out["limits"].get("revision")
     if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
@@ -1275,6 +1276,7 @@ def _rerender(
                 today=today,
                 horizon_end=horizon_end,
                 sessions=items,
+                language=_plan_language(rt.settings.data_dir),
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:

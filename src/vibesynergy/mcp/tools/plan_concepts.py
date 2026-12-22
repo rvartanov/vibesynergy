@@ -14,7 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.mcp.identity import current_author, current_label
 from vibesynergy.mcp.server import ICU_WRITE, READ, WRITE, ToolKit
-from vibesynergy.query import plan_concepts
+from vibesynergy.query import plan_changes, plan_concepts
 
 
 def register(kit: ToolKit) -> None:
@@ -133,6 +133,7 @@ def register(kit: ToolKit) -> None:
                 weeks=weeks,
                 targets=targets,
                 drop=drop,
+                language=plan_changes.plan_language(rt.settings.data_dir),
                 **_who(),
             )
         )
@@ -362,6 +363,7 @@ def register(kit: ToolKit) -> None:
             approval=approval,
             audit=audit,
             request_ref=request_ref,
+            language=plan_changes.plan_language(rt.settings.data_dir),
         )
         if watch is not None and out.get("revision"):
             watch.finish(out["revision"])  # a week's note that no longer fits (#788)
