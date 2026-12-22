@@ -946,14 +946,14 @@ Differences from the specification below:
 - The significance tests use normal approximations, and results say so.
 
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
-`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`. Each tool checks the token. `sql` is its own
+`plan.propose`, `plan.write`, `sync`, `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
 `read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
-`publish`, `plan.write`, `media.read`, `media.write`, `media.delete`, `lab.read` and
-`lab.write`, so including `sql`; an audit entry
+`publish`, `plan.write`, `media.read`, `media.write`, `media.delete`, `lab.read`,
+`lab.write` and `issues`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
 words (Dutch and English) and stores the checked set: on the tokens, and per app as
@@ -2308,6 +2308,14 @@ Open-Meteo at its start and hour).
 - Returns daily: HRV (with status and baseline band), RHR, readiness with factors, body
   battery charge/drain, stress, respiration, plus the day's load, so recovery can be read
   against training.
+- `averages_7d` (#322), for the last day of the period, not past today: `ln_hrv` (average ln
+  RMSSD of the last nights, `rmssd_ms`, the athlete's own `range` over the days before and
+  `position` `below`, `within` or `above`) and `sleep_duration` (`mean_s`). Each has `nights`,
+  `of` and `enough`; sick days and nights the sleep check marks are left out. The window,
+  minimum nights and range width come from the knowledge-base article
+  `evidence-hrv-guided-training`; without them `missing_rule` names the value.
+  `tools/recovery_validation.py` compares these, single nights and the vendor's scores with
+  the check-in on an install's own store, read-only.
 
 #### `vibesynergy_intraday`
 - Params: `date` or a range ≤ 3 days, `channels` (hr, stress, body_battery, steps,
@@ -2488,7 +2496,33 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 161 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+### 3.11 Bug reports and feature requests *(scope `issues`)*
+
+The `issues` scope is opt-in like `publish`: tick it on the consent page, or add it with
+`vibesynergy mcp scopes <client_id> --add issues` (a token:
+`vibesynergy mcp token scopes <name> --add issues`). VibeSynergy files nothing and keeps no
+GitHub token: a draft is a prefilled address that the user submits in their own account
+([REPORTING.md](REPORTING.md)).
+
+- `vibesynergy_issue_search(query)`: possible duplicates, open and closed, and the
+  `search_id` that `create` asks for (valid one hour, same connection).
+- `vibesynergy_issue_list(state, label, text, limit)` and `vibesynergy_issue_get(number)`:
+  existing issues, their status and comments.
+- `vibesynergy_issue_create(search_id, kind, title, description, expected, steps, why,
+  related)`: `kind` is `bug`, `feature` or `improvement`. Returns the address of the filled-in
+  form (labels `bug` or `enhancement`; no priority).
+- `vibesynergy_issue_comment(number, text)`: the checked text and the issue's address.
+
+Every draft is screened first: e-mail addresses, tokens and passwords, IP and host names,
+web addresses other than this repository's and example ones, home folder paths,
+coordinates, phone numbers, account and activity ids, and recognisable health values. A held
+draft returns the kinds found. The screen does not recognise every name or health detail, so
+the user reads the draft before submitting. Reading needs no GitHub account: the server
+fetches the public issues and matches them itself, so no words of the user go to GitHub.
+Issue text is other people's writing and is marked as data, not instructions. Calls are in
+the audit log.
+
+The registry has 166 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

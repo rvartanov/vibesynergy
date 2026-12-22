@@ -2,8 +2,9 @@
 
     uv run --no-project --with pillow python tools/brand.py
 
-Builds the favicon, app icons and avatars from the mark in docs/brand/vibesynergy/, then
-renders PNGs and favicon.ico with headless Chrome and Pillow.
+Builds the favicon, app icons and avatars from the mark in brand/vibesynergy/, renders PNGs and
+favicon.ico with headless Chrome and Pillow, and keeps brand/icons/ and the portal's copy of the
+MegaVibe mark equal.
 """
 
 import shutil
@@ -14,6 +15,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "src/vibesynergy/portal/static"
 OUT = STATIC / "brand"
+BRAND = ROOT / "brand"
+ICON_SET = (
+    "favicon.ico",
+    "favicon-16.png",
+    "favicon-32.png",
+    "apple-touch-icon.png",
+    "icon-192.png",
+    "icon-512.png",
+    "icon-maskable-512.png",
+)
 OUT.mkdir(parents=True, exist_ok=True)
 
 NAVY = "#06102B"
@@ -24,7 +35,7 @@ GRADIENTS = (
     '<linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BCAF2"/>'
     '<stop offset="1" stop-color="#12D6F0"/></linearGradient></defs>'
 )
-# The V of two swooshes with the dot above (docs/brand/vibesynergy/mark.svg).
+# The V of two swooshes with the dot above (brand/vibesynergy/mark.svg).
 MARK = (
     '<path d="M3 19C16 14 27 28 32 53C26 49 22 41 18 34C14 27 9 22 3 19Z" fill="url(#g)"/>'
     '<path d="M32 53C38 34 47 19 62 11C53 22 46 35 41 53C38 57.5 34 57.5 32 53Z" fill="url(#g)"/>'
@@ -111,4 +122,17 @@ def pngs() -> None:
             fit(f"avatar-{v}", 512).save(OUT / f"avatar-{v}-512.png")
 
 
+def copies() -> None:
+    """brand/icons/ is the set the portal ships; the portal's MegaVibe mark is the one in brand/."""
+    icons = BRAND / "icons"
+    icons.mkdir(parents=True, exist_ok=True)
+    for name in ICON_SET:
+        shutil.copyfile(OUT / name, icons / name)
+    shutil.copyfile(STATIC / "icon.svg", icons / "icon.svg")
+    manifest = (STATIC / "manifest.webmanifest").read_text()
+    (icons / "manifest.webmanifest").write_text(manifest.replace('"brand/', '"'))
+    shutil.copyfile(BRAND / "megavibe/mark-dark.svg", OUT / "megavibe-mark.svg")
+
+
 pngs()
+copies()

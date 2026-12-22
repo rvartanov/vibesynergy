@@ -2,11 +2,10 @@
 
 ``vibesynergy`` is the old single scope. It is no longer advertised and a new grant
 cannot ask for it. Grants stored with it are rewritten once to the concrete names it stood
-for (every scope except ``publish``, ``plan.write``, the three ``media.*`` and the two ``lab.*``
-scopes; see
-``vibesynergy.api.oauth.expand_legacy_scope_grants``); until then reading a stored grant
-still expands it. ``sql`` stays its own scope: free-form queries are not part of read,
-write or publish.
+for (every scope except ``publish``, ``plan.write``, the three ``media.*`` scopes, the two
+``lab.*`` scopes and ``issues``; see ``vibesynergy.api.oauth.expand_legacy_scope_grants``);
+until then reading a stored grant still expands it. ``sql`` stays its own scope: free-form
+queries are not part of read, write or publish.
 """
 
 from __future__ import annotations
@@ -16,10 +15,19 @@ from collections.abc import Iterable
 # Scopes a request or stored grant without scopes does not mean: they are only ever added on
 # purpose (a consent the owner ticks, or a token scope the owner adds). ``media.read`` (#624)
 # and ``media.write`` (adding and editing photos and videos) and ``media.delete`` (hiding them)
-# joined them when introduced, so no existing token or app gained any of them.
-# Lab results (#219) have their own two rights for the same reason.
+# joined them when introduced, so no existing token or app gained any of them; so did
+# ``issues`` (#316). Lab results (#219) have their own two rights for the same reason.
 OPT_IN_SCOPES = frozenset(
-    {"publish", "plan.write", "media.read", "media.write", "media.delete", "lab.read", "lab.write"}
+    {
+        "publish",
+        "plan.write",
+        "media.read",
+        "media.write",
+        "media.delete",
+        "lab.read",
+        "lab.write",
+        "issues",
+    }
 )
 
 # Order is the consent-page order.
@@ -38,6 +46,7 @@ SCOPES: tuple[str, ...] = (
     "media.delete",
     "lab.read",
     "lab.write",
+    "issues",
 )
 LEGACY_SCOPE = "vibesynergy"
 # What the old scope stood for, and what a request or stored grant without any scope means.
@@ -69,6 +78,7 @@ SCOPE_LABELS: dict[str, str] = {
     "media.delete": "Hide photos and videos of my activities",
     "lab.read": "See my lab results",
     "lab.write": "Add, change and delete my lab results",
+    "issues": "Draft bug reports and feature requests",
 }
 
 # Shown to the model when a tool is outside the token. Not athlete UI copy.
@@ -87,6 +97,7 @@ SCOPE_DENIED: dict[str, str] = {
     "media.delete": "This app isn't allowed to hide photos and videos.",
     "lab.read": "This app isn't allowed to see your lab results.",
     "lab.write": "This app isn't allowed to change your lab results.",
+    "issues": "This app isn't allowed to draft bug reports and feature requests.",
 }
 
 READ_SCOPES = frozenset({"read", "read.expert", "sql", "media.read", "lab.read"})

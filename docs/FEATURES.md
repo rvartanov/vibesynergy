@@ -40,7 +40,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   that step is on; a password login keeps its second step. User verification is required, so a
   passkey that does not check who you are is refused. The same brake on failed attempts, the
   same audit log (`auth.login.passkey`) and the same mail on a new login as the password;
-  adding or removing a passkey is mailed too, with the address, device and browser it came from ("via your server's proxy (address unknown)" when only a proxy was seen). Behind more than one proxy, `[server] trusted_proxies` lists the proxy ranges whose `X-Forwarded-For` is believed. Starting passkey sign-ins is limited per visitor.
+  adding or removing a passkey is mailed too, with the address, device and browser it came from ("via your server's proxy (address unknown)" when only a proxy was seen). Behind more than one proxy, `[server] trusted_proxies` lists the proxy ranges whose `X-Forwarded-For` is believed. Starting passkey sign-ins is limited per visitor. The sign-in limits count an IPv6 visitor per /64 network.
   A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
   Passkeys are supported only in a top-level window on the portal's own address; an embedded or
   cross-origin sign-in is refused (#677).
@@ -688,6 +688,13 @@ Details: [SOURCES.md](SOURCES.md).
   under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race
   chosen. A race draft is listed here too; Edit opens it in the sheet. Read-only on a share
   link.
+- **Ready-made plans** (#430), on Build a plan below the form, without the AI coach: 10 km
+  (10 weeks), half marathon (14) and ride base (8). Choose a start or race date, your
+  training days and the long-session day; a plan that does not fit is greyed with its
+  reason. The preview shows the weeks, the sessions and what else is in them (races,
+  calendar items, limits). **Put in calendar** is one plan revision: it replaces the planned
+  sessions from week 1 on and can be undone. See
+  [ready-made-plans.md](plan-methods/ready-made-plans.md).
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
   with "Carry out all drafts together"; a race draft is edited on Races), then
   closed rows with a one-line summary, one open at a time: the latest plan revisions with
@@ -1562,7 +1569,8 @@ Details: [SOURCES.md](SOURCES.md).
   during sleep (the other nightly measurements), the recovery markers your AI coach reads
   and the nights the sleep check marked, with the reason. Badly recorded or incomplete
   nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are
-  never drawn as zero.
+  never drawn as zero. The AI coach also reads the 7-night averages of HRV (against your
+  own range) and sleep duration.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
   pressure are closed rows with their latest value.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
@@ -2132,10 +2140,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 161 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 166 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
@@ -2346,5 +2354,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Report a bug** in the footer of every page and under Settings → System: opens GitHub's
   bug form with the version, page, error and browser filled in; you send it from your own
   account.
+- **Drafting through an AI app** (the `issues` permission, off unless you add it): the app
+  looks for an existing issue and prepares a new one or a comment, checked for personal data;
+  you submit it from your own account. Nothing is filed by VibeSynergy.
 - **Bug report and feature request forms** with the information that's needed:
   [REPORTING.md](REPORTING.md). Security problems privately via GitHub.

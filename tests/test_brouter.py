@@ -1,0 +1,162 @@
+"""Loop routes from a fake BRouter on localhost (#315); synthetic coordinates only."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from vibesynergy.core.config import ConfigError, Settings, load_settings
+from vibesynergy.query import brouter
+
+HEADER = ["Longitude", "Latitude", "Distance", "WayTags", "NodeTags"]
+GPX = '<?xml version="1.0"?>\n<gpx \n creator="BRouter" version="1.1">\n <trk/>\n</gpx>\n'
+
+
+def geojson(length: int) -> str:
+    part = length // 4
+    rows = [
+        ["1", "1", str(part), "highway=residential surface=asphalt", "highway=traffic_signals"],
+        ["1", "1", str(part), "highway=path surface=gravel", ""],
+        ["1", "1", str(part), "highway=cycleway surface=asphalt", "crossing=traffic_signals"],
+        ["1", "1", str(length - 3 * part), "highway=path", "highway=crossing"],
+    ]
+    properties = {"track-length": str(length), "filtered ascend": "42", "messages": [HEADER, *rows]}
+    return json.dumps({"features": [{"properties": properties}]})
+
+
+@dataclass
+class Router:
+    url: str = ""
+    # radius -> loop length, or an HTTP status
+    loop: Callable[[int], int] = lambda radius: radius * 4
+    status: Callable[[int], int] = lambda radius: 200
+    requests: list[dict[str, str]] = field(default_factory=list)
+
+
+@pytest.fixture
+def router() -> Iterator[Router]:
+    fake = Router()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            fake.requests.append(query)
+            radius = int(query["roundTripDistance"])
+            status = fake.status(radius)
+            self.send_response(status)
+            if status == 302:
+                self.send_header("Location", "https://elsewhere.example.test/")
+            self.end_headers()
+            if status == 200:
+                body = GPX if query["format"] == "gpx" else geojson(fake.loop(radius))
+                self.wfile.write(body.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    fake.url = f"http://127.0.0.1:{server.server_address[1]}/"
+    yield fake
+    server.shutdown()
+    server.server_close()
+
+
+def settings(tmp_path: Path, url: str | None) -> Settings:
+    routing = {"url": url} if url else {}
+    return Settings(config_path=tmp_path / "config.toml", data_dir=tmp_path, routing=routing)
+
+
+def suggest(tmp_path: Path, router: Router, target: float = 10_000) -> brouter.LoopRoute:
+    return brouter.suggest_loop(settings(tmp_path, router.url), 1.5, 2.5, target)
+
+
+def test_off_without_a_router(tmp_path: Path) -> None:
+    with pytest.raises(brouter.RoutingError, match="off"):
+        brouter.suggest_loop(settings(tmp_path, None), 1.5, 2.5, 10_000)
+
+
+def test_loop_is_calibrated_and_measured(tmp_path: Path, router: Router) -> None:
+    route = suggest(tmp_path, router)
+    assert route.within_tolerance and route.distance_m == 10_000
+    assert route.radius_m == 2500 and route.attempts == 2
+    assert route.ascent_m == 42 and route.traffic_signals == 2
+    assert route.surface_m == {"asphalt": 5000, "gravel": 2500, "unknown": 2500}
+    assert 'author="OpenStreetMap contributors"' in route.gpx
+    assert route.gpx.index("<metadata>") < route.gpx.index("<trk/>")
+    first, last = router.requests[0], router.requests[-1]
+    assert first["lonlats"] == "2.500000,1.500000"
+    assert first["engineMode"] == "4" and first["roundTripStartDirection"] == "0"
+    assert last == {**first, "format": "gpx", "roundTripDistance": "2500"}
+
+
+def test_calibration_between_a_short_and_a_long_loop(tmp_path: Path, router: Router) -> None:
+    router.loop = lambda radius: 3000 if radius < 2400 else radius * 6
+    route = suggest(tmp_path, router, 15_000)
+    assert route.attempts <= brouter.MAX_ATTEMPTS
+    assert route.distance_m == route.radius_m * 6 and route.within_tolerance
+
+
+def test_no_fit_gives_the_closest_loop(tmp_path: Path, router: Router) -> None:
+    router.loop = lambda radius: 4000 if radius < 2400 else 20_000
+    route = suggest(tmp_path, router)
+    assert not route.within_tolerance and route.distance_m == 4000
+    assert route.attempts <= brouter.MAX_ATTEMPTS
+    assert len(router.requests) == route.attempts + 1
+
+
+def test_a_failed_radius_after_a_loop_is_stepped_back(tmp_path: Path, router: Router) -> None:
+    router.loop = lambda radius: radius * 3
+    router.status = lambda radius: 400 if radius > 3000 else 200
+    route = suggest(tmp_path, router)
+    assert route.within_tolerance and route.radius_m <= 3000
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(400, brouter.NoRouteFound), (500, brouter.RoutingError), (302, brouter.RoutingError)],
+)
+def test_errors_keep_the_start_point_out(
+    tmp_path: Path, router: Router, status: int, error: type[Exception]
+) -> None:
+    router.status = lambda radius: status
+    with pytest.raises(error) as caught:
+        suggest(tmp_path, router)
+    assert "1.5" not in str(caught.value) and caught.value.__suppress_context__
+    assert len(router.requests) == 1
+
+
+def test_unreachable_router(tmp_path: Path) -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    server.server_close()
+    with pytest.raises(brouter.RoutingError, match="cannot be reached"):
+        brouter.suggest_loop(settings(tmp_path, url), 1.5, 2.5, 10_000)
+
+
+def test_unreadable_answer() -> None:
+    with pytest.raises(brouter.RoutingError, match="cannot be read"):
+        brouter._stats("<html>")
+
+
+@pytest.mark.parametrize("bad", [{"latitude": 100}, {"target_m": 0}, {"profile": "../secret"}])
+def test_bad_arguments(tmp_path: Path, bad: dict[str, object]) -> None:
+    arguments: dict[str, object] = {"latitude": 1.5, "longitude": 2.5, "target_m": 5000, **bad}
+    with pytest.raises(ValueError):
+        brouter.suggest_loop(settings(tmp_path, "https://brouter.example.test"), **arguments)  # pyright: ignore[reportArgumentType]
+
+
+def test_routing_url_setting(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[routing]\nurl = "https://brouter.example.test"\n')
+    assert load_settings(path).routing == {"url": "https://brouter.example.test"}
+    path.write_text('[routing]\nurl = "brouter.example.test"\n')
+    with pytest.raises(ConfigError, match="routing"):
+        load_settings(path)

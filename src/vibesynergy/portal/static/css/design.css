@@ -1686,3 +1686,12 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .setup-lines { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-2); }
 .setup-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .setup-lines li > span { flex: 1 1 14rem; min-width: 0; }
+
+/* A ready-made plan (#430). */
+.ready-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--space-3); }
+.ready-days { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.ready-days label { min-height: var(--control); display: inline-flex; align-items: center; gap: var(--space-1); }
+.ready-plan { margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.ready-plan .check { min-height: var(--control); display: flex; align-items: center; gap: var(--space-2); }
+.ready-plan summary, .ready-week summary { min-height: var(--control); display: flex; flex-wrap: wrap; align-items: center; }
+.ready-form ul, .ready-week ul { list-style: none; padding-left: 0; }

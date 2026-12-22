@@ -103,6 +103,12 @@ _.UI_STRINGS  # the i18n catalogue guard reads the OAuth page's strings
 # Remove these in a follow-up (with the tests that only test them), then drop them here.
 
 _.AUDIENCES  # releases.py
+_.suggest_loop  # query/brouter.py: the route tools that call it are the next step (#315)
+_.radius_m  # query/brouter.py: read by those route tools (#315)
+_.within_tolerance  # query/brouter.py: read by those route tools (#315)
+_.redirect_request  # query/brouter.py: urllib calls it
+req  # query/brouter.py: the signature urllib expects
+newurl  # query/brouter.py: the signature urllib expects
 _.media_transfer  # store/schema.py: the upload transfer table, used by media PR 3 (#624)
 _.media_upload_chunk  # api/app.py: route handler (#624)
 _.TITLE  # query/workout_method.py

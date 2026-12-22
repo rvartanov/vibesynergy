@@ -148,6 +148,18 @@ class PlanSessionChange(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # move: the new day
 
 
+class ReadyPlanChoice(BaseModel):
+    """A ready-made plan and how it is fitted (#430): a start date or a race date."""
+
+    model_config = ConfigDict(extra="forbid")
+    plan: str = Field(min_length=3, max_length=40)
+    start: str | None = Field(default=None, max_length=10)
+    race: str | None = Field(default=None, max_length=10)
+    days: list[int] = Field(min_length=1, max_length=7)
+    long_day: int = Field(ge=0, le=6)
+    lang: str = Field(default="nl", max_length=2)
+
+
 class PlanWeekHoursChoice(BaseModel):
     """The athlete's choice on a week whose hours target and feasible hours differ (#679)."""
 

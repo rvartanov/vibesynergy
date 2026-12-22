@@ -1,0 +1,116 @@
+# A ready-made plan (#430, docs/plan-methods/ready-made-plans.md). Sessions point to
+# workout-method templates of the knowledge base: relative targets only, no absolute values.
+[plan]
+id = "run-10k"
+version = 1
+sport = "run"
+goal = "10k"
+weeks = 10
+min_days = 3
+method = "pyramidal"
+sources = ["method-pyramidal", "season-method", "workout-method", "Stöggl & Sperlich 2015, doi:10.3389/fphys.2015.00295", "Casado et al. 2022, doi:10.1123/ijspp.2021-0435"]
+name = { nl = "10 kilometer in 10 weken", en = "10 km in 10 weeks" }
+summary = { nl = "Voor wie al zonder moeite drie keer per week 30 tot 45 minuten loopt.", en = "For runners who already run 30 to 45 minutes three times a week with ease." }
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 50 } },
+  { role = "key", priority = 2, template = "run_strides", params = { minutes = 40, reps = 6 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 35 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 35 } },
+  { role = "strength", priority = 5, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 55 } },
+  { role = "key", priority = 2, template = "run_strides", params = { minutes = 45, reps = 6 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 40 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 40 } },
+  { role = "strength", priority = 5, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 65 } },
+  { role = "key", priority = 2, template = "run_tempo", params = { minutes = 45 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 40 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 40 } },
+  { role = "strength", priority = 5, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "recovery"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 45 } },
+  { role = "key", priority = 2, template = "run_strides", params = { minutes = 35, reps = 6 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 35 } },
+]
+
+[[week]]
+phase = "build"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 70 } },
+  { role = "key", priority = 2, template = "run_threshold", params = { reps = 4, work_min = 6 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 40 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 40 } },
+  { role = "strength", priority = 5, template = "strength_mt_a", params = {} },
+]
+
+[[week]]
+phase = "build"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 75 } },
+  { role = "key", priority = 2, template = "run_threshold", params = { reps = 4, work_min = 8 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 45 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 45 } },
+  { role = "strength", priority = 5, template = "strength_mt_a", params = {} },
+]
+
+[[week]]
+phase = "build"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 75 } },
+  { role = "key", priority = 2, template = "run_vo2", params = { reps = 5, work_min = 3 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 45 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 45 } },
+  { role = "strength", priority = 5, template = "strength_mt_a", params = {} },
+]
+
+[[week]]
+phase = "peak"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 70 } },
+  { role = "key", priority = 2, template = "run_vo2", params = { reps = 5, work_min = 3 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 40 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 40 } },
+]
+
+[[week]]
+phase = "taper"
+kind = "taper"
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 60 } },
+  { role = "key", priority = 2, template = "run_tempo", params = { minutes = 40 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 35 } },
+]
+
+[[week]]
+phase = "race"
+kind = "race"
+sessions = [
+  { role = "key", priority = 2, template = "run_strides", params = { minutes = 30, reps = 4 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 30 } },
+  { role = "easy", priority = 4, template = "run_easy", params = { minutes = 30 } },
+]

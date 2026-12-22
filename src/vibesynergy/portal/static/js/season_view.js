@@ -174,5 +174,5 @@ export async function mountPlanChanges(root, { stale, readOnly = false, focus = 
       target.focus();
     }
   };
-  return { focusRevision };
+  return { focusRevision, redraw: draw };
 }
