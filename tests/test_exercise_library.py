@@ -29,7 +29,9 @@ def _template_exercises() -> list[tuple[str, str, str]]:
                 continue
             for ex in values.get("exercises") or []:
                 if isinstance(ex, dict):
-                    found.append((tid, str(ex.get("code", "")), str(ex.get("label", ""))))
+                    for lang in workout_method.LANGS:  # the label in each language (#273)
+                        label = workout_method.word(ex.get("label"), lang)
+                        found.append((tid, str(ex.get("code", "")), label))
 
     data, _errors = workout_method.parse(workout_method.seed_body())
     collect(data or {})

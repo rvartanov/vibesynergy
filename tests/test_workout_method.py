@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "src" / "vibesynergy" / "query" / "workout_library.py"
 SWIM_DRILLS = ROOT / "src" / "vibesynergy" / "query" / "swim_drills.py"
 Z2_CUE = "cadans 80-95 (eigen keuze binnen die band)"
+Z2_CUE_EN = "cadence 80-95 (your own choice within that band)"
 
 
 def _call(runtime, name: str, arguments: dict):
@@ -176,8 +177,8 @@ def test_a_missing_or_wrong_value_comes_from_the_seed_and_is_named(runtime) -> N
     old_steps = "\n".join(
         (
             "warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [80, 95] }",
-            f'work = {{ ftp_pct = [62, 72], cadence = [80, 95], cue = "{Z2_CUE}", '
-            "min_minutes = 10 }",
+            f'work = {{ ftp_pct = [62, 72], cadence = [80, 95], cue = {{ nl = "{Z2_CUE}", '
+            f'en = "{Z2_CUE_EN}" }}, min_minutes = 10 }}',
         )
     )
     new_steps = "\n".join(
@@ -487,7 +488,10 @@ def test_the_garmin_swim_table_is_read_from_the_article_only_and_checked() -> No
     seed = workout_method.seed_method().settings[workout_method.GARMIN_SWIM]
     assert seed["words"]["Licht"] == "easy" and seed["pace_zone"]["2"] == "moderate"
     body = workout_method.seed_body() or ""
-    good = 'words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }'
+    good = (
+        'words = { Licht = "easy", Middel = "moderate", Zwaar = "hard", '
+        'Easy = "easy", Moderate = "moderate", Hard = "hard" }'
+    )
     assert good in body
     # A name Garmin does not know, or a zone that is no number: named, and not used.
     broken = body.replace(good, 'words = { Licht = "gentle" }\nspeed = 3').replace(

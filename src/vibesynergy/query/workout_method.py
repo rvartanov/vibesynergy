@@ -198,6 +198,32 @@ def _text(value: Any) -> bool:
     return isinstance(value, dict) and all(isinstance(value.get(lang), str) for lang in LANGS)
 
 
+def _words(value: Any) -> bool:
+    """A step cue or exercise label: one text, or ``{ nl, en }`` (#273)."""
+    return isinstance(value, str) or _text(value)
+
+
+def word(value: Any, lang: str) -> str:
+    """The text of a cue or label in ``lang``; one written as a single string is shown as
+    it is, and Dutch stands in for a language a table lacks."""
+    if isinstance(value, dict):
+        return str(value.get(lang) or value.get("nl") or "")
+    return str(value or "")
+
+
+def localised_exercises(exercises: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
+    """The exercises with their label in ``lang``; ``label_all`` keeps every language, so
+    a limit worded in one matches the label in the other."""
+    out = []
+    for exercise in exercises:
+        label = exercise.get("label")
+        if isinstance(label, dict):
+            every = " ".join(str(v) for v in label.values())
+            exercise = {**exercise, "label": word(label, lang), "label_all": every}
+        out.append(exercise)
+    return out
+
+
 def _strings(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
@@ -233,7 +259,7 @@ STEP_FIELDS = {
     **dict.fromkeys(TARGETS, _bounds),
     "target": lambda v: v in TARGETS,
     "cadence": _cadence,
-    "cue": lambda v: isinstance(v, str),
+    "cue": _words,
     "cue_repeat": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
     # A method's own words for the intensity (#253): shown as a cue (``annotation``).
     "rpe": _bounds,
@@ -256,7 +282,7 @@ EXERCISE_FIELDS = {
     "time": lambda v: isinstance(v, str) and bool(v.strip()),
     "side": lambda v: isinstance(v, str) and bool(v.strip()),
     "rest_s": _number,
-    "label": lambda v: isinstance(v, str),
+    "label": _words,
 }
 TEMPLATE_FIELDS = {
     "name": _text,
@@ -1337,7 +1363,7 @@ class Values:
             step["target"] = target
         if entry.get("cadence"):
             step["cadence"] = list(entry["cadence"])
-        text = cue if cue is not None else entry.get("cue")
+        text = cue if cue is not None else word(entry.get("cue"), self.lang)
         said = annotation(entry, self.lang)
         if said:
             text = f"{text} ({said})" if text else said

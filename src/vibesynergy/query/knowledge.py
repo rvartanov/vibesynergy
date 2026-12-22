@@ -67,7 +67,7 @@ METHOD_TOPICS = frozenset({"coach-loop", "intervals-icu", WORKOUT_METHOD_TOPIC})
 EVIDENCE_PREFIX = "evidence-"
 # The longest article text. The workout method holds every session template of the library
 # (mobility alone has eighteen since #292), so it needs more room than prose does.
-BODY_MAX = 100_000
+BODY_MAX = 200_000
 # Old slug -> the slug an article has now (#96). An old slug keeps working wherever a slug is
 # read: kb_get, kb_search, proposals, the portal. It can no longer be taken by a new article.
 SLUG_ALIASES = {"claude-coach-loop": "ai-coach-loop"}
