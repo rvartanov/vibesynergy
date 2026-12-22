@@ -30,7 +30,6 @@ STORE = "runsynergy"
 DOCUMENT = "feed"
 CONTRACT = 1
 DATA_PROPERTY = "X-RUNSYNERGY-DATA"
-PARTS = ("warming_up", "techniek", "kern", "cooling_down")
 _ESCAPE = re.compile(r"\\([\\,;nN])")
 
 
