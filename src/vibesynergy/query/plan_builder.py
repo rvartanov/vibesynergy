@@ -5886,7 +5886,7 @@ def _fit_b_race_weeks(
     limits_of: dict[str, Any],
     moments: list[dict[str, Any]],
     current: dict[str, Any],
-    method: Any,
+    method: Any = None,
 ) -> None:
     """A B race's week loses volume and does not crowd a day (#290 F30, #810): while the
     sessions before the race are more than the week's hours, or a day holds more minutes or
