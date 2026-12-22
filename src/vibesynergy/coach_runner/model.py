@@ -19,17 +19,14 @@ from typing import Any, Protocol
 NO_TOOLS = "this model cannot use tools; the AI coach needs a model that can (pick another)"
 
 
-# What the harness may use when the provider has it. Only ``tool_use`` is required (the
-# output contract is checked at the write, whatever the model); the rest makes a run
-# cheaper or better and is left out of the request when the provider lacks it (#96).
-OPTIONAL = ("thinking", "effort", "prompt_cache")
-
-
 def capabilities(provider: str, model: str) -> set[str]:
-    """What a model can do, as far as the harness knows before calling it. Every provider
-    here speaks tool use; a local model that cannot is caught on its first reply
-    (``NO_TOOLS``). Prompt caching with breakpoints exists in the Messages format only. Which
-    reasoning a model takes is ``catalog.reasoning`` (#291), not this."""
+    """What a model can do, as far as the harness knows before calling it. Only ``tool_use``
+    is required (the output contract is checked at the write, whatever the model); thinking,
+    effort and prompt caching make a run cheaper or better and are left out of the request
+    when the provider lacks them (#96). Every provider here speaks tool use; a local model
+    that cannot is caught on its first reply (``NO_TOOLS``). Prompt caching with breakpoints
+    exists in the Messages format only. Which reasoning a model takes is ``catalog.reasoning``
+    (#291), not this."""
     if provider != "anthropic":
         return {"tool_use"}
     if model.startswith("claude-haiku-4-5"):
