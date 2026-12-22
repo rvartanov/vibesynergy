@@ -5838,5 +5838,9 @@
   "Ignored. Your AI coach leaves it too.": "Genegeerd. Je AI-coach laat het ook zo.",
   "The finding is back.": "De bevinding staat er weer.",
   "This finding no longer applies.": "Deze bevinding geldt niet meer.",
-  "The comment is too long.": "Het commentaar is te lang."
+  "The comment is too long.": "Het commentaar is te lang.",
+  "File those reports on GitHub by itself, in public": "Die meldingen zelf openbaar op GitHub zetten",
+  "filed a report on GitHub": "zette een melding op GitHub",
+  "commented on GitHub": "reageerde op GitHub",
+  "tried to file on GitHub; it did not arrive or that is not sure": "probeerde iets op GitHub te zetten; het kwam niet aan of dat is niet zeker"
 }
