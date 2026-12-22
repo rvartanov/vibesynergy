@@ -104,7 +104,7 @@ function entryHtml(item) {
 
 function rowHtml({ key, rows, latest }, open) {
   const name = testName(latest);
-  return `<li><details class="collapsible gear-row" data-lab-row="${esc(key)}"${open ? " open" : ""}>
+  return `<li><details class="collapsible gear-row" name="lab-tests" data-lab-row="${esc(key)}"${open ? " open" : ""}>
     <summary><span class="gear-what"><span class="lab-head"><span class="gear-name">${esc(name)}</span>${outsideIcon(latest)}${spark(rows)}</span>${summarySpan(`${amount(latest)} · ${shortDate(latest.date)}`)}</span></summary>
     <div class="gear-panel">
       ${rows.length > 1 ? `<div class="chart" data-lab-chart role="img" aria-label="${esc(t("{test} over time", { test: name }))}"></div>` : ""}
@@ -201,11 +201,11 @@ export async function render(view, { stale }) {
   const filled = {};
 
   const draw = (openKey = null) => {
-    const open = new Set([...list.querySelectorAll("[data-lab-row][open]")].map((el) => el.dataset.labRow));
-    if (openKey) open.add(openKey);
+    // One row open at a time: the one asked for, else the one that was open.
+    const open = openKey || list.querySelector("[data-lab-row][open]")?.dataset.labRow;
     const groups = grouped(state.results);
     list.innerHTML = groups.length
-      ? `<ul class="plain gear-list">${groups.map((g) => rowHtml(g, open.has(g.key))).join("")}</ul>`
+      ? `<ul class="plain gear-list">${groups.map((g) => rowHtml(g, g.key === open)).join("")}</ul>`
       : `<p class="empty">${esc(t("No lab results yet."))}</p>`;
     // A chart is drawn when its row first opens (it has no width before).
     for (const details of list.querySelectorAll("[data-lab-row]")) {
