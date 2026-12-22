@@ -415,7 +415,8 @@ favicon of the connector's site instead, is up to the app.
   every coach task with its trigger, context chain, approval, switch, schedule, provider,
   model, `reasoning` level (the chosen one or the task's default, #291), `handler` (who
   handles it: `builtin`, `mcp` or `both`, see COACH_PROTOCOL.md §7; absent for a task an agent
-  does not do) and last run; `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
+  does not do) and last run, and in `audit` the weekly look back at them (#61);
+  `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
   what was preloaded and the output-contract result; `vibesynergy_harness_run(task, activity_id?)`
   (`coach.write`) starts one run of a report task now, like Test now (it costs like any run);
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
@@ -2286,7 +2287,10 @@ workout, the session records the template id; `template_params` do not apply, an
 change does not rebuild it). The built-in chat's "workout" function writes them with its own
 chat tool `chat_workout_save` (not an MCP tool).
 Its "texts" function (a name and public text for an activity) writes them with its own chat
-tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The athlete edits an own workout in Training → Workouts, which
+tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The chat
+also has `vibesynergy_activity_set_purpose` and `vibesynergy_activity_set_effort`, and its own
+tool `chat_insight_correct`: the athlete's correction of an activity's public insight, after
+which the insight run writes the line again (the chat writes no public line itself). The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

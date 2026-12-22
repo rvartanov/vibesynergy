@@ -339,6 +339,18 @@ def _subject(records: list[dict]) -> str:
     return f"VibeSynergy: {_headline(first['text'])}"
 
 
+def _push_url(records: list[dict]) -> str:
+    """Where a tapped push opens: the page all its records are about, else the Inbox."""
+    links = {str(record.get("link") or "") for record in records}
+    if len(links) == 1:
+        link = links.pop()
+        if link.startswith("#/"):
+            return f"/{link}"
+    if records and all(record.get("kind") == "daily_coach" for record in records):
+        return "/#/coach"
+    return "/#/inbox"
+
+
 def _mail_footer_link(records: list[dict]) -> str:
     if records and all(record.get("kind") == "daily_coach" for record in records):
         # One coach note links to exactly that entry (#115); more than one to the feed.
@@ -965,6 +977,13 @@ def check(rt: Any, *, send: Any = None) -> dict[str, list[str]]:
         coach_consistency.daily(rt)
     except Exception:  # the check is a report; it never stops the alerts
         log.warning("the continuity check failed", exc_info=True)
+    try:
+        # Once a week: how the AI coach's own tasks did (#61).
+        from vibesynergy.query import harness_audit
+
+        harness_audit.weekly(rt)
+    except Exception:  # a report too
+        log.warning("the weekly harness audit failed", exc_info=True)
     return result
 
 
@@ -1114,6 +1133,8 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
                     "channel": channel,
                     "phase": "resolved",
                     "text": resolved_text(previous, tr, by=by),
+                    "link": previous.get("link", ""),
+                    "kind": kind,
                 }
     week_ago = moment - timedelta(days=RESOLVED_DAYS)
     ended = [e for e in ended if _sent_moment(e["ended"]) > week_ago][:RESOLVED_KEPT]
@@ -1181,9 +1202,9 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
             text = "\n\n".join(lines) + _footer(rt, footer_link)
             if channel == "email" and phase == "new":
                 outcome = _send_with_html(send, subject, text, channel, rt, pending, footer_link)
-            elif own_send and footer_link.startswith("#/coach/report/"):
-                # One coach note: the push opens exactly that entry (#115).
-                outcome = send(subject, text, channel, url=f"/{footer_link}")
+            elif own_send:
+                # The push opens the page it is about (#262), not always the Inbox.
+                outcome = send(subject, text, channel, url=_push_url(pending))
             else:
                 outcome = send(subject, text, channel)
             delivered = outcome is None or channel in outcome

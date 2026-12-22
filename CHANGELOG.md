@@ -272,7 +272,11 @@ The short "What changed" the portal shows after an update is in
 - AI apps can ask which services are linked (Garmin, intervals.icu, Strava), whether one needs a new sign-in, what they may do with each here, and which MCP server a service has of its own: `vibesynergy_linked_services`. VibeSynergy passes on no free API calls (#625).
 - Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
+- Once a week VibeSynergy checks how your AI coach did, without AI cost: reports that did not come or did not finish, tasks that got dearer, proposals that wait, rules that are not in use and predictions that drift. See Settings → AI coach → Advanced (#61).
+- Settings → AI coach → Advanced shows what keeping the cache warm cost again; amounts below a cent showed as $0.
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
+- Tapping a push notification opens the page it is about. Alert pushes name that page instead of the Inbox, an iPhone or iPad (iOS 18.4 or later) opens it itself, and an app installed on another of the portal's addresses no longer falls back to the start page.
+- Chat with the AI coach: tell it what a done activity was or how it felt and it saves the purpose and effort with that activity, and when a public insight is not right it passes your correction on so the insight is written again. Two sessions of one sport on a day are matched to the two activities by length when that is clear; when it is not, your AI coach sees which activities a session could be and asks.
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

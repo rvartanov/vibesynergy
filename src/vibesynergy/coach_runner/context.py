@@ -37,8 +37,9 @@ log = logging.getLogger(__name__)
 # body part and latest pattern, #328; 12: the base block ``coach_profile``, #468;
 # 13: training volume in the selected distance unit, #436; 14: the safety floor carries
 # ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766; 15: the laps of a
-# structured workout name their step, and the evening review gets ``done_laps``, #125).
-VERSION = 15
+# structured workout name their step, and the evening review gets ``done_laps``, #125;
+# 16: a session whose match is uncertain names the activities it could be, ``could_be``).
+VERSION = 16
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -1001,15 +1002,39 @@ def _plan_match(rt, day, cache):
             "description": _short(s.get("description")),
         }
         item = matched.get(s.get("session_id"))
+        # A session that could not be given to one activity (several of that sport that
+        # day): the activities it could be, so the AI coach asks instead of guessing.
+        unsure = (
+            ((item or {}).get("completion_match") or {}).get("candidates") or []
+            if (item or {}).get("status") == "uncertain"
+            else []
+        )
         if cache.get("function_id") == "activity" and not any(
-            a["id"] in cache["activity_ids"] for a in (item or {}).get("done_by", [])
+            a["id"] in cache["activity_ids"] for a in [*(item or {}).get("done_by", []), *unsure]
         ):
             continue
         if item is not None:
             row["match"] = item.get("status")
             row |= plan_match.for_coach(item)
+            if unsure:
+                row["could_be"] = [
+                    {
+                        "id": a["id"],
+                        "name": a.get("name"),
+                        "minutes": round((a.get("moving_s") or a.get("elapsed_s") or 0) / 60),
+                    }
+                    for a in unsure
+                ]
+                row["match_is"] = MATCH_UNSURE
         out.append(row)
     return out
+
+
+# What an uncertain match means for whoever reads the block (a fact about the data).
+MATCH_UNSURE = (
+    "not known which activity did this session: this plan text does not describe any "
+    "activity; what an activity was follows from its own data and the athlete's words"
+)
 
 
 def _test_result(rt, day, cache):
@@ -1365,7 +1390,7 @@ BLOCKS: dict[str, Block] = {
             _recent_words,
             cut=False,
         ),
-        Block("plan_match", "Gepland en gedaan op die dag", 2500, _plan_match, version=2),
+        Block("plan_match", "Gepland en gedaan op die dag", 2500, _plan_match, version=3),
         # #84: the thresholds VibeSynergy computed from the test. Self-describing, so the
         # test prompt needs no change.
         Block(

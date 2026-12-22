@@ -11,7 +11,7 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.mcp.server import READ, WRITE, ToolKit
-from vibesynergy.query import chat, coach_runner
+from vibesynergy.query import chat, coach_runner, harness_audit
 
 
 def register(kit: ToolKit) -> None:
@@ -25,8 +25,12 @@ def register(kit: ToolKit) -> None:
         model and last run (with what was preloaded and the output-contract result). ``handler``
         says who handles a task: ``builtin`` (the API coach), ``mcp`` (your own agent: the API
         run is skipped, you act on its ``coach.due``) or ``both`` (the first entry with the
-        idempotency key wins)."""
-        return envelope({"tasks": coach_runner.harness_tasks(rt)})
+        idempotency key wins). ``audit`` is the weekly look back at them (code, no model): the
+        runs per task and the findings (missed, failed, outside the contract, dearer, waiting
+        proposals, rules not in use, predictions that drift), or null before the first one."""
+        return envelope(
+            {"tasks": coach_runner.harness_tasks(rt), "audit": harness_audit.latest(rt)}
+        )
 
     @tool(READ, "read")
     def vibesynergy_harness_runs(task: str | None = None, limit: int = 10) -> dict[str, Any]:

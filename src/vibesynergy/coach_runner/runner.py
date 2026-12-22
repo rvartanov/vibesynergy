@@ -958,6 +958,7 @@ def notify_failure(rt, job: str, for_date: date, error: str) -> list[str]:
                 subject=tr(FAILED_SUBJECT, job=name, day=day),
                 body=f"{text}\n\n{link}".strip(),
                 only=["email", "push"],
+                url="/#/coach/settings",
             )
             return []
         return alerts.deliver(
@@ -965,6 +966,7 @@ def notify_failure(rt, job: str, for_date: date, error: str) -> list[str]:
             tr(FAILED_SUBJECT, job=name, day=day),
             f"{text}\n\n{link}".strip(),
             only=["email", "push"],
+            url="/#/coach/settings",
         )
     except Exception:  # never let the warning hide the failure itself
         log.exception("coach runner: warning about the failed %s run failed", job)

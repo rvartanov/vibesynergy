@@ -151,7 +151,7 @@ pain), it continues **one conversation**: the day thread. The harness guards it.
   later version that changed without a reason, and a stored advice text that names something
   internal (the floor, a level code, a rule id, a setting key: `internal_words`, #766). Findings have the layer shape
   `{level, where, rule, evidence, fix}` (#61/#62). It runs once a day from the alerts check
-  (audit action `coach.consistency`, for the weekly audit of #62); the Coach page and
+  (audit action `coach.consistency`); the Coach page and
   `vibesynergy_today` (`continuity`) show the live outcome.
 
 - **Plain words for the athlete** (#766, `query/plain_words.py`): the safety codes (levels
@@ -359,8 +359,29 @@ layers (#60, #61, #62):
    - **Ignoring:** the athlete can ignore a finding and say why. It stays visible for the rest of
      that day with Undo, the next review does not bring it up again, and the AI coach reads that
      it was ignored and why. The audit log records it without the words.
-3. **Weekly harness audit** (#62): tasks, contracts, pending approvals, missing rules. Each
-   accepted finding becomes a layer-1 check or a rule. Planned.
+3. **Weekly harness audit** (#61, `query/harness_audit.py`): how the AI coach's own tasks did
+   in the last whole week. Code, no model and no cost, so it is not a task with a switch.
+   - **What it reports:** scheduled reports that are on, did not come and were
+     not caught up; runs that
+     failed, broke their output contract or were stopped by the monthly limit; a task whose run
+     costs at least twice what it did in the four weeks before; proposals waiting for more than
+     three days; rules an entry names that did not exist or were out of use then; predictions much
+     further off (RMSE of four weeks against the eight before).
+     Chat turns, the advice check and keeping the cache warm are left out: their runs differ too
+     much, or may fail without harm.
+   - **When:** once a week from Monday 06:00, in the alerts check. It sends nothing.
+   - **Where it goes:** the audit log (action `coach.harness_audit`); Settings → AI coach →
+     Advanced shows the last one in plain sentences, `vibesynergy_harness_tasks` gives it
+     whole (`audit`).
+
+**From finding to check.** A gap found once is caught for free the next time:
+
+1. A finding of the plan review or the audit, or a mistake the athlete points out, is judged
+   first: is it right, and can code see it? A reason the athlete gave for ignoring it counts.
+2. Code can see it: it becomes a check of layer 1, with a test that fails without it.
+3. It needs judgement: it becomes a KB rule proposal (`vibesynergy_kb_propose_change`), which
+   the plan review and the AI coach read from then on.
+4. The way the AI coach went wrong becomes a case in `tests/coach_cases.py`.
 
 **Judged on outcome** (#61): `tests/coach_cases.py` holds a fixed set of situations, each with
 the task, the rules that apply, the facts and caveats an answer needs, the changes the AI coach
@@ -396,8 +417,8 @@ ANTHROPIC_API_KEY=… OPENROUTER_API_KEY=… uv run python tests/model_compariso
 
 The **continuity check** (#115, `query/coach_consistency.py`) is the same kind of
 deterministic check for the AI coach's day thread against what was sent (see
-[Continuity](#continuity-one-thread-per-day-115)); its daily outcome in the audit log is
-input for the weekly audit.
+[Continuity](#continuity-one-thread-per-day-115)); its daily outcome is in
+the audit log.
 
 ## Task list
 

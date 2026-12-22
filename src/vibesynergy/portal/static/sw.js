@@ -63,9 +63,14 @@ async function stillPending() {
 
 async function openTarget(event) {
   // The server sends the canonical address (#117); a window already open there is reused.
-  const target = new URL(event.notification.data?.url || "/", self.location.origin);
+  // This app may be installed on another of the portal's names: the same page, here. Only
+  // the page (`/#/…`) is taken over from another origin, never its address.
+  let target = new URL(event.notification.data?.url || "/", self.location.origin);
+  if (target.origin !== self.location.origin) {
+    const page = target.pathname === "/" && target.hash.startsWith("#/") ? target.hash : "";
+    target = new URL(`/${page}`, self.location.origin);
+  }
   const url = target.href;
-  if (target.origin !== self.location.origin) return self.clients.openWindow(self.location.origin + "/");
   await rememberTarget(url).catch(() => {});
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const open = windows.find((w) => w.url.startsWith(self.location.origin));

@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fieldLines, subject, summaryText } from "../src/vibesynergy/portal/static/js/chat_changes.js";
+
+const entry = {
+  kind: "activity",
+  action: "change",
+  name: "Synthetic run",
+  date: "2030-03-03",
+  fields: [{ field: "purpose", to: "coached_by_me" }, { field: "rpe", to: 6 }, { field: "insight", to: "rewrite" }],
+};
+
+test("an activity change names the activity and shows a new value without an old one", () => {
+  assert.equal(subject(entry), "Synthetic run, 03-03-2030");
+  assert.deepEqual(fieldLines(entry), ["purpose: Coached by me", "effort (RPE): 6", "public insight: being written again"]);
+  assert.equal(subject({ kind: "activity" }), "An activity");
+  assert.deepEqual(fieldLines({ fields: [{ field: "purpose", to: "auto" }] }), ["purpose: Automatic"]);
+});
+
+test("a field with an old value still reads from and to", () => {
+  assert.deepEqual(fieldLines({ fields: [{ field: "name", from: "A", to: "B" }] }), ["name: A → B"]);
+  assert.equal(summaryText({ total: 2, counts: { activity: 1, note: 1 } }), "2 changes made (activities: 1, diary notes: 1)");
+});
