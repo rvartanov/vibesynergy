@@ -235,8 +235,30 @@ def _safety(rt, day, cache):
         # The athlete's limits (#332): lasting conditions to train around. They narrow what
         # the method offers, never loosen a safety rule; the plan builder applies them.
         "limits": part(lambda: _limits(rt, day)),
-        **_lab_signal(rt, day, part),
+        **({} if _writes_public_text(cache) else _lab_signal(rt, day, part)),
     }
+
+
+# Tools that put text where others read it (Strava, Garmin). A chat function that has one
+# gets no lab results in its context (#219).
+PUBLIC_TEXT_TOOLS = frozenset(
+    {
+        "vibesynergy_activity_set_texts",
+        "vibesynergy_activity_restore_text",
+        "vibesynergy_activity_publish",
+    }
+)
+
+
+def _writes_public_text(cache) -> bool:
+    """Whether this run can write a public text: the insight, or a chat function with a tool
+    that does (Texts, #665)."""
+    if cache.get("task") == "insight":
+        return True
+    from vibesynergy.coach_runner import functions
+
+    found = functions.FUNCTIONS.get(str(cache.get("function_id") or ""))
+    return found is not None and bool(found.tools & PUBLIC_TEXT_TOOLS)
 
 
 def _lab_signal(rt, day, part) -> dict[str, Any]:

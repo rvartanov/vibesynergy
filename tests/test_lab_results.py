@@ -212,3 +212,20 @@ def test_the_insight_task_gets_no_lab_signal(runtime) -> None:
     block = context._safety(runtime, TODAY, {"task": "insight"})
     assert set(block) == {"injuries"}
     assert "41.5" not in json.dumps(block, default=str)
+
+
+def test_a_chat_function_that_writes_public_text_gets_no_lab_signal(runtime) -> None:
+    """Texts (#665) writes the name and public text of an activity: no lab values there.
+    Every function with such a tool is covered, also one added later."""
+    from vibesynergy.coach_runner import functions
+
+    _add(runtime.engine, ref_low=50)
+    writers = [f for f in functions.FUNCTIONS.values() if f.tools & context.PUBLIC_TEXT_TOOLS]
+    assert "texts" in {f.id for f in writers}
+    for fn in writers:
+        block = context._safety(runtime, TODAY, {"task": "function", "function_id": fn.id})
+        assert "lab_outside_range" not in block and "41.5" not in json.dumps(block, default=str)
+        text = context.packs(runtime, ("safety",), TODAY, function_id=fn.id)["text"]
+        assert "41.5" not in text and "erritin" not in text
+    daily = context._safety(runtime, TODAY, {"task": "function", "function_id": "daily"})
+    assert daily["lab_outside_range"][0]["value"] == 41.5
