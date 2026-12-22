@@ -16,7 +16,9 @@ the mirror to intervals.icu, Zwift and Garmin apply.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import date
+from itertools import combinations
 from typing import Any
 
 from sqlalchemy import select
@@ -62,13 +64,27 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
     }
 
 
+def _with_equipment(method: Method) -> list[Method]:
+    """The method for every choice of strength equipment switched off."""
+    items = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+    return [
+        replace(method, equipment={"off": list(off)})
+        for n in range(1, len(items) + 1)
+        for off in combinations(items, n)
+    ]
+
+
 def recognise(
     name: str | None, day: date, text: str, methods: list[Method]
 ) -> dict[str, Any] | None:
     """The template (and method version) whose workout is exactly this session: same name
-    pattern, same text. None when the session was written or changed by hand."""
+    pattern, same text. None when the session was written or changed by hand. A workout that
+    says it was fitted to the athlete's equipment (#256) is compared with what each choice of
+    the method's strength equipment gives: which one held then is not stored."""
     if not name or not text:
         return None
+    if equipment.touched(text):
+        methods = [fitted for method in methods for fitted in _with_equipment(method)]
     wanted = _normalised(text)
     for template in workout_library.TEMPLATES:
         for method in methods:

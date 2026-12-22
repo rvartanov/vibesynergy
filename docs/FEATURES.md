@@ -1191,9 +1191,12 @@ Details: [SOURCES.md](SOURCES.md).
 - **What you can use** (#256): a group of the plan form lists the gear the
   method's swim drills can need (pull buoy, kickboard, fins, snorkel, paddles). Everything
   is ticked until you untick it; a drill that needs an unticked item takes the method's cue
-  without it, and the gear line lists only what the session uses. The AI coach can also mark
+  without it, and the gear line lists only what the session uses. A second group lists what
+  the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without
+  it the workout takes the method's substitute, such as a goblet squat for a back squat, and
+  its notes say what was swapped or left out. The AI coach can also mark
   an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. Greyed with its reason when the plan has no swimming.
+  dates. A group is greyed with its reason when the plan has no swimming or no strength.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"
@@ -2147,11 +2150,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 166 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
+- **Linked services for an AI agent** (#625): an AI app can ask which of Garmin, intervals.icu
+  and Strava are linked, whether one needs a new sign-in, what it may do with each through
+  VibeSynergy, and which MCP server of its own a service has for the rest
+  (`vibesynergy_linked_services`). VibeSynergy passes on no free API calls.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes the insight of a new workout as soon as it is complete (*Right away*,

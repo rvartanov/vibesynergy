@@ -571,6 +571,7 @@ def register(kit: PortalKit) -> None:
                         request.template_id,
                         request.lang,
                         equipment.athlete(workout_method.load(engine), settings.data_dir),
+                        on=(race_events.get(engine, race_id) or {}).get("date"),
                     )
             except ValueError as exc:
                 return JSONResponse(status_code=400, content={"error": str(exc)})

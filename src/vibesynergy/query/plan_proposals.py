@@ -250,7 +250,13 @@ def _race_values(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def _execute_race(
-    engine: Engine, tool: str, arguments: dict[str, Any], *, author: str, reason: str
+    engine: Engine,
+    tool: str,
+    arguments: dict[str, Any],
+    *,
+    author: str,
+    reason: str,
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     from vibesynergy.query import race_events
 
@@ -277,7 +283,7 @@ def _execute_race(
             scope=a.get("scope"),
         )
     if action == "workout":
-        return _event_workout(engine, a, author=author)
+        return _event_workout(engine, a, author=author, data_dir=data_dir)
     if action == "delete":
         return race_events.delete(
             engine,
@@ -304,7 +310,9 @@ def _execute_race(
     return race_events.revert(engine, int(a.get("audit_id") or 0), reason=reason, author=author)
 
 
-def _event_workout(engine: Engine, a: dict[str, Any], *, author: str) -> dict[str, Any]:
+def _event_workout(
+    engine: Engine, a: dict[str, Any], *, author: str, data_dir: Any = None
+) -> dict[str, Any]:
     from vibesynergy.query import race_events
 
     ident = str(a.get("race_id") or "")
@@ -314,14 +322,16 @@ def _event_workout(engine: Engine, a: dict[str, Any], *, author: str) -> dict[st
     sport = a.get("sport")
     template = a.get("template_id")
     if template:
-        from vibesynergy.query import own_workouts, workout_library, workout_method
+        from vibesynergy.query import equipment, own_workouts, workout_library, workout_method
 
         lang = str(a.get("lang")) if a.get("lang") in ("nl", "en") else "nl"
         try:
             if own_workouts.is_own(template):
                 ready = own_workouts.render(engine, template, lang)
             else:
-                ready = workout_library.render(template, lang, workout_method.load(engine))
+                method = equipment.athlete(workout_method.load(engine), data_dir)
+                day = (race_events.get(engine, ident) or {}).get("date")
+                ready = workout_library.render(template, lang, method, on=day)
         except ValueError as exc:
             raise race_events.RaceError(str(exc)) from exc
         name, description, minutes = name or ready["name"], ready["text"], None
@@ -391,7 +401,9 @@ def _execute(
             reason=reason,
         )
     if tool in RACE_TOOLS:
-        return _execute_race(engine, tool, arguments, author=author, reason=reason)
+        return _execute_race(
+            engine, tool, arguments, author=author, reason=reason, data_dir=data_dir
+        )
     if tool == SETTINGS_TOOL:
         from vibesynergy.query import plan_changes
 

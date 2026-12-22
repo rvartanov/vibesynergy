@@ -448,23 +448,34 @@ function sectionHtml(key, title, summary, body, open, hidden = false) {
     <div class="builder-section-body">${body}</div></details>`;
 }
 
-// What you can use (#256): the gear the method's swim drills can need. Ticked is available;
-// unticked, the drill takes its cue without it. Periods away are set by the AI coach.
-const EQUIPMENT_NAMES = { pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles") };
+// What you can use (#256): the gear the method's swim drills and strength exercises can need.
+// Ticked is available; unticked, a drill takes its cue without it and an exercise the method's
+// substitute. Periods away are set by the AI coach.
+const EQUIPMENT_NAMES = {
+  pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
+  barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
+};
 const equipmentName = (key) => (EQUIPMENT_NAMES[key] ? t(EQUIPMENT_NAMES[key]) : key.replaceAll("_", " "));
 
+function equipmentGroupHtml(title, items, used, why, off) {
+  if (!items.length) return "";
+  return `<fieldset class="settings-field equipment-ticks"${used ? "" : " disabled"}><legend>${esc(title)}</legend>
+    <p class="sub">${esc(why)}</p>
+    ${items.map((key) => `<label class="check"><input type="checkbox" name="equipment" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}
+  </fieldset>`;
+}
+
 function equipmentHtml(s, c) {
-  const items = c.equipment || [];
-  if (!items.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
+  const swimming = c.equipment || [];
+  const lifting = c.strength_equipment || [];
+  if (!swimming.length && !lifting.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
-  return `<fieldset class="settings-field equipment-ticks"${swims ? "" : " disabled"}><legend class="visually-hidden">${esc(t("What you can use"))}</legend>
-    <p class="sub">${esc(swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."))}</p>
-    ${items.map((key) => `<label class="check"><input type="checkbox" name="equipment" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}
-    ${away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("")}
-  </fieldset>`;
+  return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
+    + equipmentGroupHtml(t("Strength"), lifting, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off)
+    + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
 }
 
 // The stored choice with the ticks of the form; nothing when there is nothing to say.
@@ -1085,6 +1096,13 @@ export async function mountDetails(root, after, name) {
       if (!sport || sport === s.sport) return;
       s = { ...now(), sport };
       holder.querySelector('[data-detail-body="prefs"]').innerHTML = prefsHtml(s, data.choices, null);
+      drawBody("equipment");
+      summarise();
+    },
+    // Whether the form's choices have strength training: what the exercises need then counts.
+    strength: (on) => {
+      if (on === Boolean(s.strength)) return;
+      s = { ...now(), strength: on };
       drawBody("equipment");
       summarise();
     },
