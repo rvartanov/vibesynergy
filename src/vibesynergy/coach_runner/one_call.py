@@ -15,6 +15,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat, pricing, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient, ModelError
@@ -82,6 +83,7 @@ def call(
     )
 
 
+@ai_view.only
 def ask(
     rt,
     task: str,

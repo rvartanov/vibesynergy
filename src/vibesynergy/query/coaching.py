@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from sqlalchemy import Engine, select, update
 
+from vibesynergy import ai_view
 from vibesynergy.query import session_purpose
-from vibesynergy.store.schema import activity_unified
+from vibesynergy.store.schema import activity_unified, activity_unified_ai
 
 COACHED = "coached_by_me"
 
@@ -29,23 +30,23 @@ def is_coached_title(title: str | None, sport: str | None = None) -> bool:
 
 def backfill(engine: Engine, *, dry_run: bool = False) -> dict[str, int]:
     """Recompute the kind from the stored purpose. Safe to repeat."""
-    with engine.begin() as conn:
-        rows = conn.execute(
-            select(activity_unified.c.group_id, activity_unified.c.purpose, activity_unified.c.kind)
-        ).all()
-        changed = 0
-        coaching = 0
-        for group_id, purpose, old in rows:
-            new = kind(purpose)
-            coaching += new == "coaching"
-            if new != old:
-                changed += 1
-                if not dry_run:
-                    conn.execute(
-                        update(activity_unified)
-                        .where(activity_unified.c.group_id == group_id)
-                        .values(kind=new)
-                    )
+    with ai_view.full_engine(engine).begin() as conn:
+        found = _backfill(conn, activity_unified, dry_run)
+        _backfill(conn, activity_unified_ai, dry_run)
+    return found
+
+
+def _backfill(conn, table, dry_run: bool) -> dict[str, int]:
+    rows = conn.execute(select(table.c.group_id, table.c.purpose, table.c.kind)).all()
+    changed = 0
+    coaching = 0
+    for group_id, purpose, old in rows:
+        new = kind(purpose)
+        coaching += new == "coaching"
+        if new != old:
+            changed += 1
+            if not dry_run:
+                conn.execute(update(table).where(table.c.group_id == group_id).values(kind=new))
     return {"scanned": len(rows), "changed": changed, "coaching": coaching}
 
 

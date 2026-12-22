@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select
 
+from vibesynergy import ai_view
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import gear_cache, views
@@ -566,7 +567,7 @@ def set_activity_gear(engine: Engine, activity_id: str, ref: str | None) -> dict
     if ref is not None and (not isinstance(ref, str) or not ref.strip() or len(ref) > 100):
         raise ValueError("ref is a gear ref, 'none' or null")
     group_id = views.resolve_activity(engine, activity_id)
-    with engine.begin() as conn:
+    with ai_view.full_engine(engine).begin() as conn:
         sources = conn.execute(
             select(activity_unified.c.sources).where(activity_unified.c.group_id == group_id)
         ).scalar_one()

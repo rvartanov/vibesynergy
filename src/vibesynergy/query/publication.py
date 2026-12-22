@@ -11,6 +11,7 @@ from typing import Protocol
 
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.core.config import current_publication
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
@@ -271,6 +272,7 @@ def preview(
     ``restore``: the athlete asked to put a removed section back (``removed_block``); it then
     goes below the provider's current text instead of being a conflict. A section that is
     there but edited stays a conflict."""
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     source_id = _source_id(rt, activity_id, destination)
     client = client or provider(rt, destination)
     detail = client.read(source_id)
@@ -320,6 +322,7 @@ def preview(
                 "description": current,
                 "current_description": current,
                 "owned_block": previous["owned_block"],
+                "stats_source": "strava",  # not known any more: the block is an earlier one
                 "plugins": {},
                 "already_published": True,
                 "undo_description": _without_owned(current),
@@ -388,6 +391,7 @@ def preview(
         "description": description,
         "current_description": current,
         "owned_block": owned,
+        "stats_source": block["stats_source"],
         "plugins": plugin_states,
         "insight": (
             {"state": "present", "entry_id": insight["entry_id"]}
@@ -397,6 +401,23 @@ def preview(
         "already_published": description == current,
         "undo_description": _without_owned(current) if description == current else None,
     }
+
+
+def for_agent(result: dict) -> dict:
+    """A preview or outcome as an AI may see it (``ai_view``): without the text that is on
+    Strava now, and without a block of Strava's own figures."""
+    out = dict(result)
+    hidden = []
+    if out.get("destination") == "strava":
+        hidden += ["description", "current_description", "undo_description"]
+    if out.get("stats_source") == "strava":
+        hidden += ["description", "owned_block"]
+    for key in dict.fromkeys(hidden):
+        if out.pop(key, None) is not None:
+            out.setdefault("not_shown", []).append(key)
+    if isinstance(out.get("texts"), dict):
+        out["texts"] = {"state": out["texts"].get("state")}
+    return out
 
 
 def _newline_span(text: str, index: int, *, forward: bool) -> int:
@@ -559,6 +580,7 @@ def publish(
     activities from its own import. With the text sync on, the name, the public text and
     the gear are then kept the same everywhere (``text_sync.after_publish``).
     """
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     from vibesynergy.query import publication_auto
 
     group = views.resolve_activity(rt.engine, activity_id)
@@ -600,6 +622,7 @@ def publish(
 def publish_others(rt, activity_id: str, destination: str, *, language: str = "en") -> dict:
     """The section is on ``destination`` already: put it on the other targets too (a place
     added under "Publish to" after the workout was published)."""
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     if destination not in targets(rt):
         return {}
     with group_lock(rt, views.resolve_activity(rt.engine, activity_id)):
@@ -738,6 +761,7 @@ def unpublish(
 
     The section is then removed from the other platform as well, wherever VibeSynergy put it
     (``result["others"]``); every platform keeps its own text."""
+    rt = ai_view.full(rt)  # works for the athlete on the real copies
     from vibesynergy.query import publication_auto
 
     group = views.resolve_activity(rt.engine, activity_id)

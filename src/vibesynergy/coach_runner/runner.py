@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select, update
 
-from vibesynergy import alerts, i18n
+from vibesynergy import ai_view, alerts, i18n
 from vibesynergy.coach_runner import (
     REPORT_JOBS,
     caching,
@@ -684,7 +684,10 @@ def find_entry(
 
 
 def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> ModelClient:
-    """The model client for the task's provider, with its prompt-cache fields (#260)."""
+    """The model client for the task's provider, with its prompt-cache fields (#260).
+    Only for a runtime that hides what an AI may not read (``ai_view``)."""
+    if not ai_view.is_ai(rt):
+        raise RuntimeError("a model runs on ai_view.runtime(rt), not on the full runtime")
     if client is not None:
         return client
     from vibesynergy.coach_runner import catalog, signin
@@ -760,6 +763,7 @@ def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str 
     return pricing.cost_usd(counts, model_name, listed.get(model_name or ""))
 
 
+@ai_view.only
 def run(
     rt,
     job: str,

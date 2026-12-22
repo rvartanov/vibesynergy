@@ -17,6 +17,9 @@ in order of certainty:
    time ranges overlapping by at least 90% of the longer one and distances within 15%
    (their speed models differ).
 
+A workout with a copy from Strava's API gets a second row in ``activity_unified_ai``, merged
+from its other copies: that is what an AI reads (``ai_view``).
+
 Daily values: ``daily_unified`` takes each metric from the best source that has it. The
 order is set per metric prefix under ``[best_source]`` in the config, the longest matching
 prefix wins, and unlisted sources come last. An order saved for one exact metric on the
@@ -33,11 +36,13 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, delete, func, select, text
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import (
     activity,
     activity_link,
     activity_unified,
+    activity_unified_ai,
     daily_unified,
     fit_file,
 )
@@ -140,11 +145,10 @@ def _activity_fingerprint(conn) -> tuple[int, object]:
     return int(count or 0), updated
 
 
-def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list[dict], dict, dict]:
+def _link_phase(engine: Engine, conn=None) -> tuple[list, list, list, list, tuple]:
     from vibesynergy.query import coaching, session_purpose, workout_texts
 
     def read(bound):
-        name_rules: list[dict] = []  # kept in the return shape; coaching follows the purpose
         purpose_overrides = session_purpose._overrides(bound)
         rows = [dict(r._mapping) for r in bound.execute(select(activity))]
         fits = bound.execute(
@@ -153,23 +157,36 @@ def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list
             )
         ).all()
         before = _activity_fingerprint(bound)
-        return rows, fits, name_rules, purpose_overrides, before
+        return rows, fits, purpose_overrides, before
 
     if conn is None:
         with engine.connect() as opened:
-            rows, fits, name_rules, purpose_overrides, before = read(opened)
+            rows, fits, purpose_overrides, before = read(opened)
     else:
-        rows, fits, name_rules, purpose_overrides, before = read(conn)
+        rows, fits, purpose_overrides, before = read(conn)
     groups, rules = link_activities(rows, fits)
     now = utc_now()
     by_key = {_key(r["source"], r["source_id"]): r for r in rows}
     garmin_fit = {str(aid): fid for fid, aid in fits}
-    link_rows, unified_rows = [], []
+    link_rows, unified_rows, ai_rows = [], [], []
     if conn is None:
         with engine.connect() as names_conn:
             stored_names = workout_texts.latest_names(names_conn)
     else:
         stored_names = workout_texts.latest_names(conn)
+    with ai_view.engine(engine).connect() as names_conn:
+        ai_names = workout_texts.latest_names(names_conn)
+
+    def merged(primary: str, members: list[str], names: dict, copies: list[str]) -> dict:
+        unified = _unified(primary, [by_key[k] for k in members], garmin_fit, now)
+        # The name stored in VibeSynergy (set by you or the AI coach) wins over the sources'.
+        unified["name"] = workout_texts.stored_name(names, [primary, *members]) or unified["name"]
+        unified["purpose"] = session_purpose.effective(
+            unified["sport"], unified["name"], copies, purpose_overrides
+        )
+        unified["kind"] = coaching.kind(unified["purpose"])
+        return unified
+
     for members in groups.values():
         members.sort(key=lambda k: (_rank(by_key[k]["source"]), k))
         primary = members[0]
@@ -184,17 +201,11 @@ def _link_phase(engine: Engine, conn=None) -> tuple[list[dict], list[dict], list
                     "rule": rule,
                 }
             )
-        unified = _unified(primary, [by_key[k] for k in members], garmin_fit, now)
-        # The name stored in VibeSynergy (set by you or the AI coach) wins over the sources'.
-        unified["name"] = (
-            workout_texts.stored_name(stored_names, [primary, *members]) or unified["name"]
-        )
-        unified["purpose"] = session_purpose.effective(
-            unified["sport"], unified["name"], unified["sources"], purpose_overrides
-        )
-        unified["kind"] = coaching.kind(unified["purpose"])
-        unified_rows.append(unified)
-    return rows, link_rows, unified_rows, name_rules, before
+        unified_rows.append(merged(primary, members, stored_names, members))
+        seen = [k for k in members if by_key[k]["source"] != ai_view.HIDDEN]
+        if seen and len(seen) < len(members):
+            ai_rows.append(merged(primary, seen, ai_names, members))
+    return rows, link_rows, unified_rows, ai_rows, before
 
 
 def _relink_under_lock(engine: Engine, conn, snapshot: tuple, *, bound: int = 3) -> tuple:
@@ -203,14 +214,14 @@ def _relink_under_lock(engine: Engine, conn, snapshot: tuple, *, bound: int = 3)
     The last attempt takes its fingerprint on this connection, so the rows written
     afterwards are the snapshot just read, not an earlier one.
     """
-    rows, link_rows, unified_rows, rules, before = snapshot
+    rows, link_rows, unified_rows, ai_rows, before = snapshot
     for _ in range(bound):
         if _activity_fingerprint(conn) == before:
-            return rows, link_rows, unified_rows, rules, before
-        rows, link_rows, unified_rows, rules, before = _link_phase(engine, conn)
+            return rows, link_rows, unified_rows, ai_rows, before
+        rows, link_rows, unified_rows, ai_rows, before = _link_phase(engine, conn)
     if _activity_fingerprint(conn) != before:
-        rows, link_rows, unified_rows, rules, before = _link_phase(engine, conn)
-    return rows, link_rows, unified_rows, rules, before
+        rows, link_rows, unified_rows, ai_rows, before = _link_phase(engine, conn)
+    return rows, link_rows, unified_rows, ai_rows, before
 
 
 def rebuild(
@@ -219,28 +230,32 @@ def rebuild(
     *,
     exact: Mapping[str, Sequence[str]] | None = None,
 ) -> UnifyStats:
+    engine = ai_view.full_engine(engine)
     max_attempts = 3
-    rows, link_rows, unified_rows, rules, before = _link_phase(engine)
+    rows, link_rows, unified_rows, ai_rows, before = _link_phase(engine)
     for _ in range(max_attempts - 1):
         with engine.connect() as conn:
             after = _activity_fingerprint(conn)
         if after == before:
             break
-        rows, link_rows, unified_rows, rules, before = _link_phase(engine)
+        rows, link_rows, unified_rows, ai_rows, before = _link_phase(engine)
     with engine.connect() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        rows, link_rows, unified_rows, rules, before = _relink_under_lock(
+        rows, link_rows, unified_rows, ai_rows, before = _relink_under_lock(
             engine,
             conn,
-            (rows, link_rows, unified_rows, rules, before),
+            (rows, link_rows, unified_rows, ai_rows, before),
         )
         groups = len({row["group_id"] for row in link_rows})
         conn.execute(delete(activity_link))
         conn.execute(delete(activity_unified))
+        conn.execute(delete(activity_unified_ai))
         for batch in _batches(link_rows, 500):
             conn.execute(activity_link.insert(), batch)
         for batch in _batches(unified_rows, 200):
             conn.execute(activity_unified.insert(), batch)
+        for batch in _batches(ai_rows, 200):
+            conn.execute(activity_unified_ai.insert(), batch)
         daily = _rebuild_daily(conn, {**DEFAULT_BEST_SOURCE, **(best_source or {})}, exact or {})
         conn.commit()
     return UnifyStats(len(rows), groups, daily)

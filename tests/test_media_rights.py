@@ -53,7 +53,7 @@ def _data(result):
 
 @pytest.fixture
 def item(rt):
-    act = _act(rt, "9001")
+    act = _act(rt, "9001", "garmin")
     stored = workout_media.add(rt.engine, rt.raw.blobs, act, picture(1), caption="First")
     with rt.engine.connect() as conn:
         alias = conn.scalar(

@@ -8,10 +8,14 @@ Parquet streams are not reachable from here.
 
 from __future__ import annotations
 
+import itertools
+import re
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
+
+from vibesynergy import ai_view
 
 TABLES: dict[str, str] = {
     "daily_unified": "One value per (date, metric) from the best source: subject_id, date "
@@ -43,17 +47,25 @@ TABLES: dict[str, str] = {
 MAX_VALUE_BYTES = 1_000_000  # one value (a string or blob SQLite builds)
 MAX_RESULT_BYTES = 20_000_000  # all values of the result together, roughly
 _FETCH_BATCH = 100
+_TOKEN = re.compile(
+    r"--[^\n]*|/\*.*?(?:\*/|\Z)|'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`(?:[^`]|``)*`|\[[^\]]*\]"
+    r"|\w+|\S",
+    re.DOTALL,
+)
 _ALLOWED_FUNCTIONS_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION}
 
 
 def run(db_path: Path, query: str, *, limit: int = 200, timeout_s: float = 10.0) -> dict[str, Any]:
     if ";" in query.strip().rstrip(";"):
         raise ValueError("one statement only")
+    if _names_main(query):
+        raise ValueError("name a table without its schema: activity, not main.activity")
     limit = max(1, limit)  # fetchmany(0) would return every row
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         # No single value larger than this: a query cannot build a huge string in the service.
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
+        ai_view.install(conn)  # the bare table names now hide the data read from Strava's API
         conn.set_authorizer(_authorizer)
         deadline = time.monotonic() + timeout_s
         conn.set_progress_handler(lambda: int(time.monotonic() > deadline), 10_000)
@@ -92,12 +104,29 @@ def _size(value: Any) -> int:
     return 8
 
 
-def _authorizer(action: int, arg1: str | None, arg2: str | None, db: str | None, _: Any) -> int:
+def _names_main(query: str) -> bool:
+    """Whether the query names the schema "main": the one way to a table behind its view. Read
+    as SQLite reads it, with quotes and comments; any quoted form can be a name."""
+    tokens = [t for t in _TOKEN.findall(query) if not t.startswith(("--", "/*"))]
+    return any(
+        name.strip("'\"`[]").casefold() == "main" and dot == "."
+        for name, dot in itertools.pairwise(tokens)
+    )
+
+
+def _authorizer(
+    action: int, arg1: str | None, arg2: str | None, db: str | None, inside: str | None
+) -> int:
     if action in _ALLOWED_FUNCTIONS_ACTIONS:
         return sqlite3.SQLITE_OK
     if action == sqlite3.SQLITE_READ:
-        # arg1 = table; allow documented tables and SQLite's own CTE/subquery scratch tables
-        return (
-            sqlite3.SQLITE_OK if arg1 in TABLES or not db or db == "temp" else sqlite3.SQLITE_DENY
-        )
+        # arg1 = table; allow documented tables and SQLite's own CTE/subquery scratch tables.
+        # The views of ``ai_view`` read their own tables (``inside`` names the view; a query can
+        # give a CTE that name too, which is why ``_names_main`` comes first).
+        if arg1 in ai_view.VIEWS and arg1 not in TABLES and not inside:
+            return sqlite3.SQLITE_DENY
+        if inside in ai_view.VIEWS or not db or db == "temp":
+            return sqlite3.SQLITE_OK
+        allowed = arg1 in TABLES and arg1 not in ai_view.VIEWS
+        return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_DENY

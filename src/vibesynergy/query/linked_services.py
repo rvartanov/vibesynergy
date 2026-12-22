@@ -95,6 +95,11 @@ SERVICES: tuple[Service, ...] = (
         not_supported=(
             {"what": _NO_PROXY, "why": "Strava's API policy does not allow a proxy."},
             {
+                "what": "Reading what VibeSynergy got from Strava",
+                "why": "Strava's API policy keeps its data out of an AI's context. The same "
+                "workout from the watch or from the athlete's own Strava export is here.",
+            },
+            {
                 "what": "Deleting an activity",
                 "why": "Strava's API has no such operation; the athlete does it on Strava.",
             },

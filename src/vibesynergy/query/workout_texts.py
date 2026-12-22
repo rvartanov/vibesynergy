@@ -36,8 +36,16 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import activity, activity_link, activity_unified, note, workout_text
+from vibesynergy.store.schema import (
+    activity,
+    activity_link,
+    activity_unified,
+    activity_unified_ai,
+    note,
+    workout_text,
+)
 
 FIELDS: tuple[str, ...] = ("name", "public", "private")
 # The athlete's correction of the AI-coach insight (#114, phase 4): private, never synced.
@@ -303,7 +311,8 @@ def texts(engine: Engine, activity_id: str) -> dict[str, Any]:
                 "version": None,
                 "stored": False,
             }
-    out["name"]["lock"] = name_lock(history(engine, group, "name"))
+    # A name typed on Strava locks too, also for the AI, which does not see it (``ai_view``).
+    out["name"]["lock"] = name_lock(history(ai_view.full_engine(engine), group, "name"))
     return out
 
 
@@ -363,6 +372,8 @@ def _write(
     if source not in SOURCES:
         raise ValueError(f"source must be one of {', '.join(SOURCES)}")
     group, keys = _group(engine, activity_id)
+    seen = engine  # what the caller may read; the history is written from everything there is
+    engine = ai_view.full_engine(engine)
     derived = derive(engine, group)
     now = utc_now()
     changed: list[str] = []
@@ -423,19 +434,17 @@ def _write(
     if "name" in changed:
         with engine.begin() as conn:
             name = stored_name(latest_names(conn), keys)
-            if name:
-                conn.execute(
-                    activity_unified.update()
-                    .where(activity_unified.c.group_id == group)
-                    .values(name=name)
-                )
+            # A title typed on Strava is not for the AI's row (``ai_view``).
+            tables = [activity_unified, *([activity_unified_ai] if source != "strava" else [])]
+            for table in tables if name else ():
+                conn.execute(table.update().where(table.c.group_id == group).values(name=name))
     if changed and source in ("vs", "ai"):
         # A published workout's name or public text changed in VibeSynergy: the two-way
         # sync passes it on after its short wait (a no-op while the sync is off).
         from vibesynergy.query import text_sync
 
         text_sync.touch(engine, group, [f for f in changed if f in text_sync.FIELDS], now)
-    return {"activity_id": group, "changed": changed, "texts": texts(engine, group)}
+    return {"activity_id": group, "changed": changed, "texts": texts(seen, group)}
 
 
 def set_texts(
@@ -519,7 +528,7 @@ def set_auto_name(
     clean = _clean("name", name)
     if not clean:
         raise ValueError("an automatic name cannot be empty")
-    if name_lock(history(engine, activity_id, "name")) is not None:
+    if name_lock(history(ai_view.full_engine(engine), activity_id, "name")) is not None:
         raise ValueError("the name is locked: you changed it yourself")
     return _write(engine, activity_id, {"name": clean}, source=source, kind=AUTO, author=author)
 

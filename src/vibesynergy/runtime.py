@@ -179,4 +179,7 @@ class Runtime:
         return db.current_revision(self.engine) == db.head_revision()
 
     def close(self) -> None:
+        from vibesynergy import ai_view
+
+        ai_view.dispose(self.engine)
         self.engine.dispose()

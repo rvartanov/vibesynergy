@@ -84,14 +84,14 @@ def test_sql_tool_bounds_the_whole_result(tmp_path: Path) -> None:
     """Values just under the per-value limit, many rows: the result stops near 20 MB."""
     db = tmp_path / "t.db"
     with sqlite3.connect(db) as conn:
-        conn.execute("create table daily_metric (n integer)")
-        conn.executemany("insert into daily_metric values (?)", [(n,) for n in range(60)])
+        conn.execute("create table sleep_session (n integer)")
+        conn.executemany("insert into sleep_session values (?)", [(n,) for n in range(60)])
     big = sql.MAX_VALUE_BYTES // 2 - 10  # hex() doubles it
-    out = sql.run(db, f"select hex(zeroblob({big})) from daily_metric", limit=5000)
+    out = sql.run(db, f"select hex(zeroblob({big})) from sleep_session", limit=5000)
     assert out["truncated"] is True
     assert 0 < len(out["rows"]) < 60
     assert sum(len(r[0]) for r in out["rows"]) <= sql.MAX_RESULT_BYTES
-    small = sql.run(db, "select n from daily_metric", limit=5000)
+    small = sql.run(db, "select n from sleep_session", limit=5000)
     assert len(small["rows"]) == 60 and small["truncated"] is False
 
 

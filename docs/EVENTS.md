@@ -54,7 +54,7 @@ Events reach an AI coach in one of two ways:
     "activities": [
       {
         "id": "garmin:123",
-        "sources": ["garmin:123", "strava:456"],
+        "sources": ["garmin:123"],
         "local_date": "2026-10-31",
         "sport": "running",
         "public_insight_missing": true
@@ -76,7 +76,8 @@ Events reach an AI coach in one of two ways:
 
 New activities become ready once nothing merged into them for 5 minutes, so the Garmin and
 Strava copies end up as one activity. A Strava-only activity waits up to 30 minutes for its
-Garmin copy while Garmin is connected. Activities that become ready together share one event.
+Garmin copy while Garmin is connected; one that stays only on Strava makes no event, because
+Strava's API policy keeps its data away from an AI. `sources` leaves Strava's copy out. Activities that become ready together share one event.
 An activity is emitted once, also after a later merge or a restart. Only activities that start
 after events first ran on this installation, and within the last two days, count: nothing
 old is backfilled. `public_insight_missing` is the state at emission time.
@@ -105,7 +106,7 @@ the activity was still private; the insight line is added when it arrives.
     "activities": [
       {
         "id": "garmin:123",
-        "sources": ["garmin:123", "strava:456"],
+        "sources": ["garmin:123"],
         "local_date": "2026-11-01",
         "sport": "cycling",
         "public_insight_missing": true,

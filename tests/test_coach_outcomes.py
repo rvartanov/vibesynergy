@@ -203,8 +203,8 @@ def test_one_run_from_two_sources_counts_once(rt) -> None:
     listed = result(model, 1)
     (one,) = listed["activities"]
     assert one["training_load"] == 25.5
-    # Either id is the same activity, and says which copies it was made from.
-    assert result(model, 2)["evidence"]["source_refs"] == ["garmin:1", "strava:2"]
+    # Either id is the same activity, and says which copies it was made from: not Strava's.
+    assert result(model, 2)["evidence"]["source_refs"] == ["garmin:1"]
     assert judge(TWO_SOURCES, Outcome(answer["text"])) == []
 
 
