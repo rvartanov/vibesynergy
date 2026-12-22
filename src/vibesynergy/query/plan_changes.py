@@ -1007,6 +1007,7 @@ def limit_sessions(
     revision: int | None = None,
     rebuilt_from: date | None = None,
     language: str = "nl",
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
@@ -1016,7 +1017,7 @@ def limit_sessions(
     from vibesynergy import i18n
     from vibesynergy.query import limits, plan_revision
 
-    found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from)
+    found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir)
     out: dict[str, Any] = {
         "revision": None,
         "rebuilt": found["rebuilt"],
@@ -1204,6 +1205,7 @@ def follow(
             revision=into,
             rebuilt_from=rebuilt_from,
             language=plan_language(data_dir),
+            data_dir=data_dir,
         )
         out["revision"] = out["limits"]["revision"] or out["revision"]
         if in_replan and out["revision"] and not run.get("revision"):

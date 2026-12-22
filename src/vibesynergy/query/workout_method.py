@@ -483,6 +483,8 @@ class Method:
     settings: dict[str, dict[str, Any]] = field(default_factory=dict)
     # The language the plan builder writes this method's workouts in (#273).
     lang: str = "nl"
+    # What the athlete cannot use (#256, ``equipment.athlete``); empty: everything.
+    equipment: dict[str, Any] = field(default_factory=dict)
 
     def values(self, template_id: str) -> dict[str, Any]:
         return self.templates.get(template_id) or {}

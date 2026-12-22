@@ -21,7 +21,7 @@ from functools import partial
 from typing import Any
 
 from vibesynergy.core.user_datetime import format_user_date
-from vibesynergy.query import plan_week_hours
+from vibesynergy.query import equipment, plan_week_hours
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -446,6 +446,8 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             out[key] = days
         elif key == "fixed":
             out[key] = _fixed(item)
+        elif key == "equipment":
+            out[key] = equipment.validate(item)  # what you cannot use (#256)
         elif key == "preferences":
             # Day and time preferences (#270): the athlete's own, soft.
             from vibesynergy.query import plan_preferences
@@ -1632,6 +1634,10 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             },
             # Mobility and core (#126, #250): only on or off; how often and when come from
             # the method's [mobility] and [core] (#339; None: not in the KB yet).
+            # The gear a swim drill can need (#256): what you can tick off.
+            "equipment": list(
+                (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
+            ),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
@@ -2746,7 +2752,7 @@ def _render(
             sized_by_week=sized_by_week,
         )
     lang = method.lang if method else "nl"
-    done = workout_library.render(template, lang, method, **params)
+    done = workout_library.render(template, lang, method, on=start + timedelta(days=day), **params)
     return {
         "date": (start + timedelta(days=day)).isoformat(),
         "sport": sport,
@@ -6259,7 +6265,9 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     kb = season_method.load(engine)
     # The workouts are written in the plan's language (#273).
     lang = plan_changes.plan_language(data_dir)
-    method = replace(workout_method.load(engine), lang=lang)
+    method = replace(
+        workout_method.load(engine), lang=lang, equipment=current.get("equipment") or {}
+    )
     # The athlete's limits (#332): a paused sport's sessions and excluded exercises go.
     limit_rows = athlete_limits.active_rows(engine)
     limit_counts: dict[str, dict[str, int]] = {}

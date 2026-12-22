@@ -1535,6 +1535,7 @@ DETAIL_KEYS = (
     "preferences",
     "block_sports",
     "sport_methods",
+    "equipment",
 )
 PRIORITIES = ("A", "B", "C", "")
 

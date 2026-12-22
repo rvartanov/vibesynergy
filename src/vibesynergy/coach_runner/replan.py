@@ -1192,6 +1192,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             revision=out["revision"],
             rebuilt_from=first if out["builder"] and "error" not in out["builder"] else None,
             language=_plan_language(rt.settings.data_dir),
+            data_dir=rt.settings.data_dir,
         )
         out["revision"] = out["revision"] or out["limits"].get("revision")
     if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
@@ -1220,7 +1221,9 @@ def _rerender(
 
     plan_id = plan_model.current_plan_id(rt.engine)
     try:
-        found = workout_rerender.changes(rt.engine, today + timedelta(days=1), today)
+        found = workout_rerender.changes(
+            rt.engine, today + timedelta(days=1), today, data_dir=rt.settings.data_dir
+        )
     except ValueError as exc:
         return {"error": str(exc)}
     agreed = plan_builder.agreements(rt.engine, plan_id) if plan_id else set()
