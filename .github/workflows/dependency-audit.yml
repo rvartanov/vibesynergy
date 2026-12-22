@@ -33,4 +33,6 @@ jobs:
       # The exact locked set, with hashes, without the project itself.
       - run: uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/requirements.txt"
       # --disable-pip --no-deps: audit the pinned list as is, without resolving or installing.
-      - run: uvx "pip-audit@${PIP_AUDIT_VERSION}" --disable-pip --no-deps --progress-spinner off -r "$RUNNER_TEMP/requirements.txt"
+      # Ignored until a fixed Pillow exists (none after 13.0.0): GHSA-rr9w-vmjp-9cg9 is a crash in
+      # ImageMath division, which this project does not use. Remove with the Pillow upgrade.
+      - run: uvx "pip-audit@${PIP_AUDIT_VERSION}" --disable-pip --no-deps --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$RUNNER_TEMP/requirements.txt"
