@@ -556,7 +556,7 @@ def test_request_options_follow_what_the_provider_can_do() -> None:
         if name != "gpt-5":
             assert runner_model.request_options(provider, name, "high") == {}
         can = runner_model.capabilities(provider, name)
-        assert can == {"tool_use"} and not can & set(runner_model.OPTIONAL)
+        assert can == {"tool_use"}
         # Tool use is all a task requires, so every provider may run every task.
         assert all(registry.model_ok(task, can) for task in registry.live())
 
