@@ -11,10 +11,10 @@
   the encrypted secret store.
 - Sessions: a random cookie value, stored only hashed, with an idle and an absolute
   lifetime. A new session at every login; "log out everywhere" ends them all.
-- Failed attempts are counted per client address (past the limit, that address is refused
-  for a while) and per email (past the limit, each further attempt from an address that
-  never logged in waits a little longer, up to a minute; it never locks the right password
-  out for long). Answers never say whether an address exists.
+- Failed attempts are counted per client address, for IPv6 per /64 network (past the limit,
+  that address or network is refused for a while) and per email (past the limit, each further
+  attempt from an address that never logged in waits a little longer, up to a minute; it never
+  locks the right password out for long). Answers never say whether an address exists.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core.client_ip import count_key
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import auth_account, auth_attempt, auth_session, auth_token
 
@@ -367,6 +368,10 @@ def use_token(engine: Engine, token: str, purpose: str) -> int | None:
 # --- brute-force brake ----------------------------------------------------------------------
 
 
+def _client_key(client: str) -> str:
+    return f"client:{count_key(client)}"
+
+
 def _record(engine: Engine, key: str, ok: bool) -> None:
     now = utc_now()
     with engine.begin() as conn:
@@ -393,7 +398,7 @@ def known_client(engine: Engine, client: str) -> bool:
             conn.execute(
                 select(auth_attempt.c.id)
                 .where(
-                    auth_attempt.c.key == f"client:{client}",
+                    auth_attempt.c.key == _client_key(client),
                     auth_attempt.c.ok.is_(True),
                     auth_attempt.c.at >= utc_now() - KNOWN_CLIENT,
                 )
@@ -437,7 +442,7 @@ def lock_reason(engine: Engine, email: str, client: str) -> str | None:
             select(func.count())
             .select_from(auth_attempt)
             .where(
-                auth_attempt.c.key == f"client:{client}",
+                auth_attempt.c.key == _client_key(client),
                 auth_attempt.c.ok.is_(False),
                 auth_attempt.c.at >= since,
             )
@@ -480,7 +485,10 @@ def mail_allowed(engine: Engine, purpose: str, client: str) -> bool:
     before is held to its own count only: strangers using up the total cannot stop it.
     """
     since = utc_now() - WINDOW
-    keys = {f"mail:{purpose}:{client}": MAX_MAILS_CLIENT, f"mail:{purpose}": MAX_MAILS_ALL}
+    keys = {
+        f"mail:{purpose}:{count_key(client)}": MAX_MAILS_CLIENT,
+        f"mail:{purpose}": MAX_MAILS_ALL,
+    }
     limits = dict(keys)
     if known_client(engine, client):
         del limits[f"mail:{purpose}"]
@@ -504,7 +512,7 @@ MAX_CEREMONIES_CLIENT = 30
 def ceremony_allowed(engine: Engine, client: str) -> bool:
     """May this visitor start another passkey sign-in now? Counts it when it may: a few
     dozen per quarter of an hour, so nobody can flood out other people's ceremonies (#405)."""
-    key, now = f"passkey:{client}", utc_now()
+    key, now = f"passkey:{count_key(client)}", utc_now()
     with engine.begin() as conn:  # count and record in one transaction
         started = conn.execute(
             select(func.count())
@@ -520,12 +528,12 @@ def ceremony_allowed(engine: Engine, client: str) -> bool:
 def note_client_attempt(engine: Engine, client: str, ok: bool) -> None:
     """A passkey attempt: it names no address, so it counts against the visitor only. Junk
     answers from a stranger must not build up the owner's email delay (#405)."""
-    _record(engine, f"client:{client}", ok)
+    _record(engine, _client_key(client), ok)
 
 
 def note_attempt(engine: Engine, email: str, client: str, ok: bool) -> None:
     _record(engine, f"email:{_norm(email)}", ok)
-    _record(engine, f"client:{client}", ok)
+    _record(engine, _client_key(client), ok)
 
 
 # --- sessions -------------------------------------------------------------------------------
