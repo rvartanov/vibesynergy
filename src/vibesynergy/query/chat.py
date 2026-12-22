@@ -504,7 +504,7 @@ def start_turn(
                     form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
                 )
             selected = form.get("answers") or {}
-            if form["function"] == "activity" and selected.get("activity_id"):
+            if form["function"] in ("activity", "texts") and selected.get("activity_id"):
                 values["function"]["activity_id"] = selected["activity_id"]
             if form["function"] == "diary" and selected.get("note_id"):
                 values["function"]["note_id"] = selected["note_id"]

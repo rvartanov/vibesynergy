@@ -122,9 +122,10 @@ def test_no_activity_button_on_irrelevant_page(activity_page):
 def test_activity_button_is_greyed_with_a_way_to_set_up_the_ai_coach(activity_page):
     page = activity_page
     assert page.locator(BUTTON).count() == 0  # nothing opens the chat
-    off = page.locator("[data-coach-talk-off]")
+    name = "Bespreek het met je AI-coach"
+    off = page.locator("[data-coach-talk-off]").filter(has=page.get_by_role("button", name=name))
     off.wait_for()
-    button = off.get_by_role("button", name="Bespreek het met je AI-coach")
+    button = off.get_by_role("button", name=name)
     assert button.get_attribute("aria-disabled") == "true"
     assert "Hiervoor is een AI-coach nodig." in off.inner_text()
     link = off.get_by_role("link", name="AI-coach instellen")

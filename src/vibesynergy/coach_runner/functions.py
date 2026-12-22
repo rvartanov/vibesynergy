@@ -64,7 +64,7 @@ class Function:
     context: tuple[str, ...]  # context packs (context.BLOCKS), loaded at every turn
     tools: frozenset[str]  # added to the chat's tools while the function is active
     checks: tuple[str, ...]  # the tools whose result the coach reads before showing it
-    preview: str  # how the result is shown in the chat: "plan_concept"
+    preview: str  # how the result is shown in the chat: "plan_concept", "activity_texts"
     request: str  # the message when the athlete sends the form without words (English)
     # Why an option does not fit the answers before it (#417): ``(field, built, answers,
     # today) -> {value: reason}`` (``built``: the form as ``form`` built it, read once);
@@ -1249,8 +1249,92 @@ WORKOUT = Function(
     request="Make me a workout.",
 )
 
+# --- Name and public text of an activity (#665) -------------------------------------------
+
+# The keys of the tone choice; what each asks of the writing is in the prompt article.
+TEXT_TONES = {"short": "Short", "factual": "Factual", "upbeat": "Upbeat"}
+TEXT_TONE_WORDS = {"short": "kort", "factual": "zakelijk", "upbeat": "opgewekt"}
+TEXT_DAYS = 90  # the activities the form offers (the activity page's button follows it)
+TEXT_LIMIT_ACTIVITIES = 100
+TEXT_UNPUBLISHED_LOOK = 10  # how far back the default looks for one not yet published
+
+
+def texts_form(rt, today: date) -> dict[str, Any]:
+    """The recent activities and the tones; the default is the latest one not yet
+    published."""
+    from vibesynergy.query import views, workout_page
+
+    since = (today - timedelta(days=TEXT_DAYS - 1)).isoformat()
+    found = [
+        a
+        for a in views.feedback_activities(rt.engine, today, own_only=False)
+        if str(a["local_date"]) >= since
+    ][:TEXT_LIMIT_ACTIVITIES]
+    prefill: dict[str, Any] = {"request": ""}
+    for a in found[:TEXT_UNPUBLISHED_LOOK]:
+        if workout_page.publish_state(rt, a["group_id"])["state"] not in ("published", "busy"):
+            prefill["activity_id"] = a["group_id"]
+            break
+    return {
+        "options": {
+            "activity_id": [
+                {"value": a["group_id"], "name": a["name"] or a["sport"], "date": a["local_date"]}
+                for a in found
+            ],
+            "tone": [{"value": key, "label": label} for key, label in TEXT_TONES.items()],
+        },
+        "prefill": prefill,
+    }
+
+
+def texts_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    parts = []
+    activity = _option(form, "activity_id", answers.get("activity_id"))
+    if activity:
+        parts.append(
+            f"activiteit: {activity['name']} op {activity['date']} (id {activity['value']})"
+        )
+    if answers.get("tone"):
+        parts.append(f"toon: {TEXT_TONE_WORDS[answers['tone']]}")
+    return "; ".join(parts)
+
+
+TEXTS = Function(
+    id="texts",
+    title="Texts",
+    goal=(
+        "Met de atleet de naam en de publieke tekst van één activiteit maken of bijschaven, "
+        "met geschiedenis en ongedaan maken; publiceren doet hij zelf."
+    ),
+    prompt="texts-chat",
+    fields=(
+        Field("activity_id", "one", "Which activity?", "Choose a completed activity."),
+        Field("tone", "one", "Which tone?", "Choose what fits."),
+        Field(
+            "request",
+            "text",
+            "Anything to add?",
+            "In your own words, for example: mention the headwind.",
+        ),
+    ),
+    form=texts_form,
+    describe=texts_describe,
+    context=("activity", "safety"),
+    tools=frozenset(
+        {
+            "vibesynergy_activity_texts",
+            "vibesynergy_activity_set_texts",
+            "vibesynergy_activity_restore_text",
+            "vibesynergy_activity_publication_preview",
+        }
+    ),
+    checks=(),
+    preview="activity_texts",
+    request="Write a name and public text for this activity.",
+)
+
 FUNCTIONS: dict[str, Function] = {
-    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY, RACE, WORKOUT)
+    f.id: f for f in (PLAN, DAILY, SESSION, ACTIVITY, WEEK, THRESHOLD, DIARY, RACE, WORKOUT, TEXTS)
 }
 
 

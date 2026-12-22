@@ -262,6 +262,23 @@ def published(rt, found: dict[str, str], holder: str | None = None) -> bool:
         return holder is not None and bool(_published_groups(conn, _refs(conn, holder)))
 
 
+def goes_out(rt, activity_id: str) -> bool:
+    """Whether saving the name or public text of this workout in VibeSynergy sends it to
+    Strava or Garmin: the sync is on and it is published (for a multisport activity: it, a
+    part of it, or the holder of a part)."""
+    from vibesynergy.query import multisport
+
+    if not enabled(rt):
+        return False
+    group = _group_of(rt.engine, activity_id)
+    groups = [group, *_parts_of_holder(rt.engine, group)]
+    part = multisport.part_of(rt.engine, group)
+    if part is not None:
+        groups.append(part["holder"])
+    with rt.engine.connect() as conn:
+        return any(_published_groups(conn, _refs(conn, g)) for g in groups)
+
+
 def _refs(conn, group: str) -> list[tuple[str, str]]:
     return [
         (s, i)

@@ -288,6 +288,32 @@ WORKOUT_DEFINITION: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+# The "texts" function's own write (#665): a name and public text, saved at once unless
+# saving would send it out; then the athlete saves it from the card under the answer.
+TEXTS_TOOL = "chat_texts_propose"
+TEXTS_DEFINITION: dict[str, Any] = {
+    "name": TEXTS_TOOL,
+    "description": (
+        "Put a name and/or public text for one activity under your answer. It is saved at "
+        "once (a new version, with undo) when nothing is sent by saving; for a published "
+        "activity that is kept the same on Strava and Garmin it is only shown, and the "
+        "athlete saves it with a button. A field left out stays as it is. Never put private "
+        "text, health values, places or names of people in it."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "activity_id": {"type": "string"},
+            "name": {"type": "string"},
+            "public": {"type": "string"},
+        },
+        "required": ["activity_id"],
+        "additionalProperties": False,
+    },
+}
+# MCP writes of the "texts" function that the chat does through ``TEXTS_TOOL`` instead: they
+# stay in the function's tools for the athlete's own AI agent.
+TEXTS_REPLACED = frozenset({"vibesynergy_activity_set_texts", "vibesynergy_activity_restore_text"})
 # The ways a turn can end that leave a plan being built unfinished: the note then says how
 # far it got (``plan_partial``), with the reason after it.
 UNFINISHED = frozenset({chat_q.LIMIT, chat_q.BUDGET, chat_q.FAILED})
@@ -391,9 +417,8 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
     }
     if active is None:
         return [start]
-    return [
-        *([WORKOUT_DEFINITION] if active.id == "workout" else []),
-        start,
+    own = {"workout": WORKOUT_DEFINITION, "texts": TEXTS_DEFINITION}.get(active.id)
+    result = [
         {
             "name": FUNCTION_RESULT,
             "description": (
@@ -408,7 +433,12 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
                 "required": ["concept_id"],
                 "additionalProperties": False,
             },
-        },
+        }
+    ]
+    return [
+        *([own] if own else []),
+        start,
+        *([] if active.id == "texts" else result),
         {
             "name": FUNCTION_END,
             "description": (
@@ -453,6 +483,47 @@ def save_workout(
         "name": done["name"],
     }
     return json.dumps({"id": done["id"], "name": done["name"], "page": "#/workouts"}), False
+
+
+def propose_texts(
+    rt, fn: functions.Function, args: dict[str, Any], item: dict[str, Any]
+) -> tuple[str, bool]:
+    """``chat_texts_propose``: only in the "texts" function. ``item`` gets the card."""
+    from vibesynergy.query import text_sync, views, workout_texts
+
+    if fn.id != "texts":
+        return "Only the texts function proposes a name and public text.", True
+    given = {k: args.get(k) for k in ("name", "public")}
+    if all(v is None for v in given.values()):
+        return "Give a name or a public text.", True
+    try:
+        group = views.resolve_activity(rt.engine, str(args.get("activity_id") or ""))
+        clean = workout_texts.clean_texts(**given)
+        current = workout_texts.texts(rt.engine, group)
+        before = {k: current[k]["text"] for k in clean}
+        held = text_sync.goes_out(rt, group)
+        if not held:
+            workout_texts.set_texts(rt.engine, group, **clean, author="coach")
+    except (LookupError, ValueError) as exc:
+        return str(exc), True
+    item["result"] = {
+        "kind": fn.preview,
+        "activity_id": group,
+        "texts": clean,
+        "before": before,
+        "saved": not held,
+    }
+    return json.dumps(
+        {
+            "saved": not held,
+            "note": (
+                "Not saved yet: saving sends it to Strava and Garmin. The athlete saves it "
+                "with 'Use this text' under your answer."
+                if held
+                else "Saved, with undo under your answer. Publishing is the athlete's own step."
+            ),
+        }
+    ), False
 
 
 def plan_definitions(task: str) -> list[dict[str, Any]]:
@@ -524,7 +595,9 @@ def raise_next(rt, session_id: int, before_id: int) -> bool:
 
 def function_tools(active: functions.Function | None) -> frozenset[str]:
     """The MCP tools the chat may use now: ``CHAT_TOOLS``, and the active function's."""
-    return CHAT_TOOLS | (active.tools if active is not None else frozenset())
+    if active is None:
+        return CHAT_TOOLS
+    return CHAT_TOOLS | (active.tools - (TEXTS_REPLACED if active.id == "texts" else frozenset()))
 
 
 def function_guard(rt, state: Any) -> Any:
@@ -592,10 +665,10 @@ def function_block(
         instruction = ""
     extra: dict[str, Any] = {}
     selected_id = (selection or {}).get("activity_id")
-    if fn.id == "activity" and selected_id:
+    if fn.id in ("activity", "texts") and selected_id:
         from vibesynergy.query import views
 
-        selected = views.feedback_activities(rt.engine, day, selected_id)
+        selected = views.feedback_activities(rt.engine, day, selected_id, own_only=fn.id != "texts")
         if selected:
             extra["activity_ids"] = [selected_id]
             extra["activity_day"] = date.fromisoformat(selected[0]["local_date"])
@@ -606,6 +679,16 @@ def function_block(
     if fn.id == "week":
         extra["week_monday"] = functions.week_monday((selection or {}).get("week"), day)
     packs = context.packs(rt, fn.context, day, method=method, function_id=fn.id, **extra)
+    sends = ""
+    if fn.id == "texts" and selected_id:
+        from vibesynergy.query import text_sync
+
+        sends = (
+            "Opslaan van de naam of publieke tekst van deze activiteit stuurt die naar Strava "
+            "en Garmin: eerst tonen.\n"
+            if text_sync.goes_out(rt, selected_id)
+            else "Opslaan van de naam of publieke tekst van deze activiteit verstuurt niets.\n"
+        )
     where = (
         f"De request_ref van deze opdracht is {ref}.\n"
         if ref
@@ -613,7 +696,7 @@ def function_block(
     )
     return (
         f'<function id="{fn.id}">\nFunctie actief in dit gesprek: {fn.id}.\nDoel: {fn.goal}\n'
-        f"{where}"
+        f"{where}{sends}"
         f"{instruction}\n\nVooraf geladen context voor deze functie (stand van nu; haal meer "
         f"op met de tools):\n{packs['text']}\n</function>"
     )
@@ -1005,6 +1088,12 @@ def conversation(
             entries.append(("user", _with_form(row)))
             continue
         text = (row["text"] or "").strip() or "(geen antwoord: die beurt werd afgebroken)"
+        for t in row.get("tools") or []:
+            shown = t.get("result") or {}
+            if t.get("tool") == TEXTS_TOOL and shown.get("texts"):
+                state = "opgeslagen" if shown.get("saved") else "nog niet opgeslagen"
+                given = json.dumps(shown["texts"], ensure_ascii=False)
+                text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
@@ -1510,6 +1599,8 @@ def turn(
         live["worked"] = True
         if name == WORKOUT_TOOL:
             return save_workout(rt, fn, args, item)
+        if name == TEXTS_TOOL:
+            return propose_texts(rt, fn, args, item)
         if name == FUNCTION_END:
             chat_q.end_function(rt.engine, session["id"])
             live["fn"] = None
@@ -1731,7 +1822,7 @@ def turn(
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
                 calls += 1
-                if name in LOCAL_TOOLS or name in (PLAN_TOOL, WORKOUT_TOOL):
+                if name in LOCAL_TOOLS or name in (PLAN_TOOL, WORKOUT_TOOL, TEXTS_TOOL):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
                     item["ok"] = not is_error

@@ -2242,7 +2242,9 @@ never overwrites it, and its change has an undo. `vibesynergy_plan_session_set` 
 `template_id` `own:<slug>` like a ready workout's id (name, sport and text come from the own
 workout, the session records the template id; `template_params` do not apply, and a method
 change does not rebuild it). The built-in chat's "workout" function writes them with its own
-chat tool `chat_workout_save` (not an MCP tool). The athlete edits an own workout in Training → Workouts, which
+chat tool `chat_workout_save` (not an MCP tool).
+Its "texts" function (a name and public text for an activity) writes them with its own chat
+tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

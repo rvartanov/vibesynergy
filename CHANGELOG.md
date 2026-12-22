@@ -253,6 +253,7 @@ The short "What changed" the portal shows after an update is in
 - Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
 - The plan builder has "What you can use": untick swim gear you do not have (or have the AI coach mark it away for a period) and the swim drills go without it (#256).
 - Your AI coach sees the laps and workout steps of a recent structured workout in its view of your day, so it can tell how each part went.
+- Chat with the AI coach: a "Texts" function writes the name and public text of an activity, with Undo; a published activity whose texts are synced shows them first (#665).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

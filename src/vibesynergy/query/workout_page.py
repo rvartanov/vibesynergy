@@ -178,8 +178,12 @@ def page(rt, activity_id: str, *, language: str = "en") -> dict[str, Any]:
     group = views.resolve_activity(rt.engine, activity_id)
     found = workout_texts.texts(rt.engine, group)
     history = workout_texts.history(rt.engine, group)
+    from vibesynergy.query import text_sync
+
     return {
         "activity_id": group,
+        # Whether a saved name or public text is sent to Strava or Garmin now.
+        "goes_out": text_sync.goes_out(rt, group),
         "texts": {field: found[field] for field in workout_texts.FIELDS},
         "history": [v for v in history if v["field"] in workout_texts.FIELDS],
         "public": {

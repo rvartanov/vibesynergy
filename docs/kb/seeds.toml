@@ -276,6 +276,17 @@ read_marker = 'prompt="workout-chat"'
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-texts-chat"
+file = "coach-prompts/texts-chat.md"
+single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."
+title = "Opdracht naam en publieke tekst van een activiteit met de AI-coach"
+topic = "coach-prompts"
+used_for = "De AI-coach gebruikt deze opdracht om met de atleet de naam en de publieke tekst van een activiteit te maken."
+read_by = ["coach_runner/functions.py"]
+read_marker = 'prompt="texts-chat"'
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 single_language = "Working text for the AI coach, written in Dutch; the AI coach writes in the athlete's language."
