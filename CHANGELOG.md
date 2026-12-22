@@ -272,6 +272,7 @@ The short "What changed" the portal shows after an update is in
 - AI apps can ask which services are linked (Garmin, intervals.icu, Strava), whether one needs a new sign-in, what they may do with each here, and which MCP server a service has of its own: `vibesynergy_linked_services`. VibeSynergy passes on no free API calls (#625).
 - Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
+- Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

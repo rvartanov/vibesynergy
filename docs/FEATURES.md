@@ -1647,9 +1647,12 @@ Details: [SOURCES.md](SOURCES.md).
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
   Insight → Metrics.
-- **Lab results** (#219): an AI app you give the separate `lab.read` and `lab.write` rights
-  stores what you tell it from a lab report (date, test, value, unit, the lab's reference
-  range, a note), changes, deletes and undoes it, and reads it back. Your AI coach weighs the
+- **Lab results** (#219): Health → Lab results has one row per test with the latest value,
+  its date, a small trend and a quiet icon when it is outside its range (those rows first).
+  A row opens a chart with the latest reference range as a band and every result with Edit
+  and Delete; one form adds and changes a result with an explicit Save, and a save or delete
+  can be undone. An AI app you give the separate `lab.read` and `lab.write` rights can do the
+  same from what you tell it from a lab report. Your AI coach weighs the
   latest result that is outside its range without naming the test or its value in what it
   writes. Lab results are never published, shared or sent to another service, and the public
   insight line refuses a text that names a lab test.
