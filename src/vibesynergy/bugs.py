@@ -2,7 +2,8 @@
 
 The portal fills in the title and what the page knew (version, page, the error it showed, the
 API calls that failed lately, the browser); the reporter reads and edits it on GitHub before
-creating the issue. Nothing is sent from this server and no GitHub token is kept here.
+creating the issue. Nothing is sent from this server (an AI app with the right to file does
+that apart from this, ``query.issue_filing``).
 """
 
 from __future__ import annotations

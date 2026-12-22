@@ -19,6 +19,8 @@ const SCOPE_LABELS = [
   N("Hide photos and videos of my activities"),
   N("See my lab results"),
   N("Add, change and delete my lab results"),
+  N("Draft bug reports and feature requests"),
+  N("File those reports on GitHub by itself, in public"),
 ];
 
 // The role of a connection among the AI coaches (#118). The server sends the ids.
@@ -156,6 +158,8 @@ const ACTIVITY_VERBS = {
   vibesynergy_activity_publish: N("published stats"),
   vibesynergy_activity_unpublish: N("removed published stats"),
   vibesynergy_sql: N("ran a database query"),
+  "issue.filed": N("filed a report on GitHub"),
+  "issue.commented": N("commented on GitHub"),
 };
 
 function scopeChecks(access) {
@@ -473,10 +477,14 @@ async function loadActivity(root, clientId, stale) {
       return;
     }
     slot.innerHTML = `<ul class="activity-log">${events.map((event) => {
+      const filing = event.action === "issue.filed" || event.action === "issue.commented";
+      if (filing && event.outcome !== "ok") {
+        return `<li>${esc(event.at ? userDateTime(event.at) : "")} · ${esc(event.author || event.client_id || "")} · ${esc(t("tried to file on GitHub; it did not arrive or that is not sure"))}</li>`;
+      }
       const verb = t(ACTIVITY_VERBS[event.action] || ACCESS_VERBS[event.action] || N("used a tool"));
       const who = event.author || event.client_id || "";
       const when = event.at ? userDateTime(event.at) : "";
-      return `<li>${esc(when)} · ${esc(who)} · ${esc(verb)}</li>`;
+      return `<li>${esc(when)} · ${esc(who)} · ${esc(verb)}${filing && event.target ? ` ${esc(event.target)}` : ""}</li>`;
     }).join("")}</ul>`;
   } catch (error) {
     if (!stale() && slot.isConnected) slot.textContent = t(error.message);
