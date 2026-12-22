@@ -363,6 +363,7 @@ def register(kit: ToolKit) -> None:
             approval=approval,
             audit=audit,
             request_ref=request_ref,
+            language=plan_changes.plan_language(rt.settings.data_dir),
         )
         if watch is not None and out.get("revision"):
             watch.finish(out["revision"])  # a week's note that no longer fits (#788)

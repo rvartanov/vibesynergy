@@ -263,6 +263,9 @@ def sync(
         ],
     }
     weeks, targets = _hours_changes(engine, plan_id, found)
+    from vibesynergy.query import plan_changes
+
+    language = plan_changes.plan_language(settings.data_dir) if settings is not None else "en"
     try:
         done = plan_revision.apply(
             engine,
@@ -275,6 +278,7 @@ def sync(
             weeks=weeks,
             targets=targets,
             sessions=[{"id": s["id"], "remove": True} for s in found],
+            language=language,
         )
     except (LookupError, ValueError) as exc:
         log.warning("sessions of gone events not removed: %s", exc)

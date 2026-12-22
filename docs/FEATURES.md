@@ -789,7 +789,8 @@ Details: [SOURCES.md](SOURCES.md).
   after, the sessions added, moved, changed or taken out (listed for the first weeks), the
   taper and recovery around each race, and the flags as warnings (in the language chosen in
   Settings → System: also the missing knowledge-base rules, race blocks, day and time
-  preferences, long-session and hours lines, the starting point and the log entry). The builder
+  preferences, long-session and hours lines, the starting point and the log entry, also of a
+  revision made by a removed event, an applied concept, a limit, an undo or an approval). The builder
   writes session names, descriptions, fixed moments ("Coaching: …" for a training you give) and
   swim drill cues in that language too, as are sessions written from a concept by template and
   group trainings added from RunSynergy; step cues the workout method has in one language stay
@@ -1119,7 +1120,9 @@ Details: [SOURCES.md](SOURCES.md).
   fixed moment, the day a session moved from and a lighter version.
 - **Strength periodisation** (#737, STR-1, STR-2): two heavy strength sessions a week in the
   base, one maintenance session in build and peak, none in the last 10 days before an A race,
-  placed after the week's key session. It is the same for every method; a method that deviates
+  placed after the week's key session; it follows a key session that moves for a day
+  preference, a rest day or a fixed moment, and stays off the days around a hard fixed
+  moment. It is the same for every method; a method that deviates
   (the reverse and stay-fit methods) says why in its method card. Where strength goes comes
   from the method, not from a setting.
 - **Choices that follow from each other** (#339): the main race sets the sport (a trail

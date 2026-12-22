@@ -1006,12 +1006,14 @@ def limit_sessions(
     horizon_end: date,
     revision: int | None = None,
     rebuilt_from: date | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
     entry, one undo), else as a revision of their own with ``cause``. Returns
     ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
     written."""
+    from vibesynergy import i18n
     from vibesynergy.query import limits, plan_revision
 
     found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from)
@@ -1023,10 +1025,10 @@ def limit_sessions(
     }
     if found.get("emptied"):
         # Said in the revision: a session went because no exercise of it was left.
-        reason = (
-            f"{reason} ({found['emptied']} session(s) dropped: the limits leave none of "
-            "their exercises)"
+        dropped = i18n.translator(language)(
+            "{n} session(s) dropped: the limits leave none of their exercises", n=found["emptied"]
         )
+        reason = f"{reason} ({dropped})"
     if not found["sessions"]:
         out["revision"] = revision
         return out
@@ -1040,6 +1042,7 @@ def limit_sessions(
                 today=today,
                 horizon_end=horizon_end,
                 sessions=found["sessions"],
+                language=language,
             )
             out["revision"] = int(revision)
         else:
@@ -1051,6 +1054,7 @@ def limit_sessions(
                 today=today,
                 horizon_end=horizon_end,
                 sessions=found["sessions"],
+                language=language,
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:
@@ -1199,6 +1203,7 @@ def follow(
             horizon_end=horizon_end,
             revision=into,
             rebuilt_from=rebuilt_from,
+            language=plan_language(data_dir),
         )
         out["revision"] = out["limits"]["revision"] or out["revision"]
         if in_replan and out["revision"] and not run.get("revision"):

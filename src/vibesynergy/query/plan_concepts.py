@@ -1358,6 +1358,7 @@ def submit(
     audit: dict[str, Any] | None = None,
     request_ref: str | None = None,
     expected: str | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
     the feed entry and notice, undo and comments). ``own``: the athlete himself submits, so
@@ -1489,6 +1490,7 @@ def submit(
         plan_id=found["plan_id"],
         new_plan=_new_plan(engine, found),
         within=within,
+        language=language,
     )
     if applied["revision"] is None:  # nothing to change: the concept is done all the same
         with engine.begin() as conn:
