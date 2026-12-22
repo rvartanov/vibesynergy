@@ -49,7 +49,8 @@ plan builder), but using it with an AI coach is recommended.
   check-in, a workout or pain comes in; evening and week reviews, race briefs and a test
   evaluation. A season revision applies at once, with its cause, one undo and room for your
   comment. Chat with it from any page: what you ask it to change is done at once,
-  with an undo. It can never make illness or serious pain milder than the fixed safety rules.
+  with an undo. With full AI mode (off by default) it also starts the conversation and adjusts
+  your plan by itself. It can never make illness or serious pain milder than the fixed safety rules.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
   and custom articles of your own. Every change shows what changed and why,

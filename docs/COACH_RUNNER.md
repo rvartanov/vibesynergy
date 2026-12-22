@@ -1016,8 +1016,18 @@ level and thinking level.
 
 One AI coach that follows the athlete all day; the design and what is built is in
 [design/full-ai-mode.md](design/full-ai-mode.md). Code: `coach_runner/full_ai.py`; tests:
-`tests/test_full_ai.py`. Off by default, and no page shows it yet.
+`tests/test_full_ai.py`. Off by default; the athlete switches it on under Settings → AI coach.
 
+- **What the portal shows** (`query/full_ai_page.py`, `portal/static/js/full_ai.js`, tests
+  `tests/test_full_ai_page.py` and `tests/test_full_ai_browser.py`): the card on top of
+  Settings → AI coach (`full_ai` in `GET /api/coach-runner`: the state, who the AI coach is,
+  why it cannot be switched on, and the estimate); an icon in the main chat (`full_ai` in
+  `GET /api/chat`: `off`, `active` or `away`); and on the Coach page the changes of the last
+  four weeks with Undo (`GET /api/coach/full-ai/changes`, never in a share link).
+- **Estimate:** the cost of this install's own runs in the last 30 days, scaled to a month
+  when there are fewer days of runs, plus one average chat answer for each message the AI
+  coach may start. Without runs it says that the cost is not known. A connected app has no
+  API cost. The monthly limit stays the maximum.
 - **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
   `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
 - **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with

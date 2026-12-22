@@ -7,6 +7,7 @@ import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
+import { planChangeText } from "../plan_change_text.js";
 import { bindPlanReview, planReviewHtml } from "../plan_review.js";
 import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
@@ -43,70 +44,6 @@ export function stampHtml(item, seen = seenAt) {
 }
 
 const KB_KINDS = { article: N("article"), rule: N("rule"), source: N("source") };
-const sport = (change) => (change.sport ? ` (${sportLabel(change.sport)})` : "");
-
-/** What an AI coach proposes to change in the plan (#118), in one line. */
-export function planChangeText(change) {
-  const c = change || {};
-  const day = c.date ? longDate(c.date) : "";
-  const name = `${c.name || t("a session")}${sport(c)}`;
-  switch (c.action) {
-    case "add":
-      return t("Add {name} on {day}.", { name, day });
-    case "change":
-      return c.from_date && c.from_date !== c.date
-        ? t("Change {name} and move it from {from} to {day}.", { name, from: longDate(c.from_date), day })
-        : t("Change {name} on {day}.", { name, day });
-    case "move":
-      return t("Move {name} from {from} to {day}.", { name, from: c.from_date ? longDate(c.from_date) : "", day });
-    case "skip":
-      return t("Drop {name} on {day}.", { name, day });
-    // Put a skipped session back as it was (#330).
-    case "put_back":
-      return t("Put {name} back on {day}.", { name, day });
-    case "week":
-      return c.phase || c.kind || c.hours || c.targets
-        ? t("Change plan week {week}.", { week: c.week })
-        : t("New note for plan week {week}.", { week: c.week });
-    // Undo a whole plan revision (#229).
-    case "revision_revert":
-      return t("Undo plan revision {n}.", { n: c.revision });
-    // The plan builder run again from a day on (#643): a whole-season rebuild.
-    case "replan":
-      return c.release_agreed
-        ? t("Rebuild your plan from {day} on, the weeks you agreed to included.", { day })
-        : t("Rebuild your plan from {day} on.", { day });
-    case "target":
-      return t("New weekly target for plan week {week}{sport}.", { week: c.week, sport: sport(c) });
-    // Races and events (#91).
-    case "race_add":
-      return t("Add the race {name} on {day}.", { name: c.name || "", day });
-    case "race_change":
-      return t("Change the race {name} on {day}.", { name: c.name || "", day });
-    case "race_delete":
-      return t("Delete the race {name} on {day}.", { name: c.name || "", day });
-    case "event_add":
-      return t("Add {name} to your events on {day}.", { name: c.name || "", day });
-    case "event_change":
-      return t("Change the event {name} on {day}.", { name: c.name || "", day });
-    case "event_delete":
-      return t("Delete the event {name} on {day}.", { name: c.name || "", day });
-    case "race_revert":
-    case "event_revert":
-      return t("Undo the last change to {name}.", { name: c.name || "" });
-    // The athlete's limits (#332): a limit changes the plan, so an AI coach proposes it.
-    case "limit_add":
-      return t("Add the limit “{text}”: {what}.", { text: c.text || "", what: c.understood || "" });
-    case "limit_change":
-      return t("Change the limit to “{text}”: {what}.", { text: c.text || "", what: c.understood || "" });
-    case "limit_reading":
-      return t("Read the limit “{text}” as: {what}.", { text: c.text || "", what: c.understood || "" });
-    case "limit_end":
-      return t("End the limit “{text}”.", { text: c.text || "" });
-    default:
-      return t("A change to your plan.");
-  }
-}
 
 // A plan change an AI app applied because you agreed in the chat (#319): what, which app,
 // your words, and Undo while it can be undone.

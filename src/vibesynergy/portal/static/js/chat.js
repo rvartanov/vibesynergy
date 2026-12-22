@@ -17,6 +17,7 @@ import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
 import { hydrateTexts } from "./texts_card.js";
 import { renderIntro } from "./chat_intro.js";
+import { fullAiMark } from "./full_ai_mark.js";
 import { N, t } from "./i18n.js";
 import { isStructured, richTextHtml } from "./rich_text.js";
 
@@ -135,7 +136,7 @@ function el(tag, className, text) {
 // page are both in the document. The overlay has its own head with Close.
 function frameHtml(ids, { head }) {
   return `<div class="chat-frame">
-    ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><button class="btn" type="button" data-chat-close></button></div>` : ""}
+    ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><span class="chat-mode" data-chat-mode></span><button class="btn" type="button" data-chat-close></button></div>` : ""}
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
@@ -296,11 +297,15 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   function drawState(data) {
     const box = q("[data-chat-state]");
     const form = q("[data-chat-form]");
+    // Full AI mode (#844): a quiet icon in the head, or above the form without a head.
+    const mark = data.full_ai && data.full_ai !== "off" ? fullAiMark(data.full_ai) : null;
+    if (head) q("[data-chat-mode]").replaceChildren(...(mark ? [mark] : []));
     if (!data.state) {
       // The athlete's own AI agent answers here (#643): a quiet note, the form stays open.
-      if (data.agent) box.replaceChildren(el("p", "sub", t("Your own AI agent answers here.")));
-      else box.replaceChildren();
-      box.hidden = !data.agent;
+      const line = el("p", "sub", data.agent ? t("Your own AI agent answers here.") : "");
+      if (mark && !head) line.prepend(mark, " ");
+      box.replaceChildren(...(line.childNodes.length ? [line] : []));
+      box.hidden = !line.childNodes.length;
       form.hidden = false;
       return;
     }
@@ -745,9 +750,11 @@ function build() {
     },
   });
   node.querySelector("[data-chat-close]").addEventListener("click", () => node.close());
-  node.querySelector("[data-chat-state]").addEventListener("click", (event) => {
-    if (event.target.closest?.("a")) node.close();
-  });
+  for (const part of ["[data-chat-state]", "[data-chat-mode]"]) {
+    node.querySelector(part).addEventListener("click", (event) => {
+      if (event.target.closest?.("a")) node.close();
+    });
+  }
   node.addEventListener("close", () => {
     markOpen(false);
     window.visualViewport?.removeEventListener("resize", fit);

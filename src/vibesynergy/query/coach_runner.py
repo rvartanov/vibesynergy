@@ -14,7 +14,6 @@ from vibesynergy.coach_runner import (
     JOBS,
     catalog,
     contact,
-    full_ai,
     handler,
     prompts,
     registry,
@@ -25,7 +24,7 @@ from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import CACHE_CONTROL
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import coach_replies, harness_audit
+from vibesynergy.query import coach_replies, full_ai_page, harness_audit
 from vibesynergy.store.schema import coach_decision_log
 
 SettingsError = runner_settings.RunnerSettingsError
@@ -98,7 +97,7 @@ def overview(rt) -> dict[str, Any]:
         # When an AI coach may reach the athlete (#119), for every AI coach.
         "contact": contact.state(rt),
         # Full AI mode (#844): the setting, who has it and whether that AI coach is there.
-        "full_ai": full_ai.status(rt, cfg),
+        "full_ai": full_ai_page.view(rt, cfg),
         "timezone": runner.zone(rt).key,
         "jobs": list(JOBS),
         "last_runs": runner.last_runs(rt),

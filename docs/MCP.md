@@ -69,7 +69,7 @@ provider or model, and the server enforces them for every write tool
   it cannot be read), or a plan revision is running (`revision`). Skipping a session is never
   held back by the floor. Races, builder settings, thresholds, the knowledge base and
   `vibesynergy_plan_revision_revert` and `vibesynergy_plan_replan_apply` are never applied from a chat (`tool`).
-- **Full AI mode** (#844, off by default, no switch in the portal yet). The one AI coach that
+- **Full AI mode** (#844, off by default; the athlete switches it on under Settings → AI coach). The one AI coach that
   has it changes sessions and weeks inside the plan horizon at once, as far as the athlete's
   chosen level and the checks go ([COACH_RUNNER.md](COACH_RUNNER.md#full-ai-mode-844)):
   `status` `applied` with `change_id`, else a proposal with `held_because`. For that AI coach

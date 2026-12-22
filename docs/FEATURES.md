@@ -1913,7 +1913,20 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
-- **Settings → AI coach, one page** (#463): a box "Set up my coach" on top, then four closed
+- **Full AI mode** (top of Settings → AI coach, #844, off by default): one AI coach follows
+  you all day. It messages you when something matters, answers you in the chat and adjusts
+  your plan by itself. It is your primary AI coach: the one in VibeSynergy or a connected AI
+  app. You choose what it may change by itself: your **whole plan** (the choice when you
+  switch it on), **only the coming days**, or **ask me first**. Goals and races, your days,
+  hours and other plan settings, sessions you set yourself and weeks you agreed to,
+  thresholds, ending a complaint or limit, and publishing always stay yours. The card also
+  shows when a connected app was last active, how many messages a day it may start and what
+  a month would cost, from your own runs; your monthly limit stays the maximum. While the
+  mode is on, the chat shows a quiet icon (a warning icon when the AI coach is away). The
+  Coach page lists what it changed by itself in the last four weeks: what, why and when,
+  each with Undo. A change that may not go by itself waits as a proposal. Without an AI
+  coach the switch is greyed with its reason.
+- **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then four closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
   explanation detail, advice language), **Tasks** (how many are on and this month's cost),
   **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
