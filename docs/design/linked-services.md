@@ -9,8 +9,8 @@ do with each, and where to do it. It never sees a credential and never gets a ma
 about something a service cannot do.
 
 The request was a pass-through proxy to Strava, Garmin and intervals.icu with its own rights.
-**The advice is not to build a general proxy.** For two of the three services a better door
-exists, and for the third a few named tools are enough.
+**The advice is not to build one.** Each of the three services already has its own MCP server,
+and two of them do not allow a pass-through proxy.
 
 ## Per service
 
@@ -18,7 +18,7 @@ exists, and for the third a few named tools are enough.
 |---|---|---|
 | Strava | No. Strava's [API policy](https://www.strava.com/legal/api_policy) forbids a pass-through proxy and any MCP server that exposes its API or data (section 5.16) | Strava's own MCP connector, for personal use of one's own data (section 3.5). It needs a Strava subscription and only reads |
 | Garmin | No. It would be a second copy of the same tools | [Slurp](https://github.com/rvartanov/slurp-garmin-mcp), a separate Garmin MCP server: the full Garmin toolset, OAuth sign-in, read or write per connection, ended at once by its owner |
-| intervals.icu | Not a proxy; named tools | VibeSynergy's own `vibesynergy_icu_*` tools read and write calendar events, with scope, role, approval, version check, audit and undo |
+| intervals.icu | No. Its [API terms](https://www.intervals.icu/api-terms/) do not allow an app to simply proxy, mirror or repackage the API as an equivalent service (clause 4.2) | Its own [MCP connector](https://www.intervals.icu/connector/), which reads and writes. For the copy of VibeSynergy's plan there are the `vibesynergy_icu_*` tools, with scope, role, approval, version check, audit and undo |
 
 What VibeSynergy itself does with these services (sync, publishing, sending workouts) does
 not change.
@@ -66,8 +66,8 @@ Never in the answer: tokens, keys, account names or ids, addresses of this insta
 
 ## Rules for a new intervals.icu tool
 
-A missing operation becomes a named tool when somebody needs it, in its own small pull
-request. Each one:
+The connector of intervals.icu comes first. Only an operation that VibeSynergy itself needs
+for its plan becomes a named tool, in its own small pull request. Each one:
 
 - uses the existing client, so pacing, the wait after a rate limit and the redaction of
   errors are shared with sync;
@@ -87,22 +87,20 @@ write right.
 
 | Way | For | Against |
 |---|---|---|
-| **Overview tool, named tools when needed** (advised) | Small, no migration, no new rights model, within each service's terms | An agent waits for a pull request when it needs a new intervals.icu operation |
-| Proxy for intervals.icu only | Every documented operation at once | A grant table, a rights page, a call ledger and a security review, for one service whose main use already has tools |
-| Proxy for all three | One door | Strava forbids it; Garmin would exist twice |
+| **Overview tool** (advised) | Small, no migration, no new rights model, within each service's terms | The athlete connects each service's own MCP server to the agent once |
+| Nothing | No work | An agent has to guess where to go |
+| Proxy for one or all services | One door and one place for rights | Strava and intervals.icu do not allow it; Garmin would exist twice; it needs a grant table, a rights page, a call ledger and a security review |
 
 ## Build steps
 
 1. `vibesynergy_linked_services`, with tests that a planted secret, account id and address
    never appear in the answer, and that the listed tools match the connection's scopes and
    role. `MCP.md` and `FEATURES.md` describe it.
-2. Named intervals.icu tools, each on its own request.
 
-After step 1 the issue can close; step 2 needs no umbrella.
+After step 1 the issue can close.
 
 ## Open questions
 
 | Question | Recommended default |
 |---|---|
-| Overview tool, or a proxy for intervals.icu? | Overview tool |
-| Which intervals.icu operation is missing today? | None is known; wait for a concrete need |
+| Overview tool, or nothing? | Overview tool |
