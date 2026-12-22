@@ -1,0 +1,174 @@
+"""Lab results (#219): store, change, delete, undo, the MCP tools and their rights, and that
+the values stay out of SQL, the audit log and everything that publishes. Made-up values."""
+
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+import anyio
+import pytest
+from mcp import Client
+from sqlalchemy import select
+
+from vibesynergy.coach_runner import context
+from vibesynergy.core.timeutil import today_in
+from vibesynergy.mcp import scopes
+from vibesynergy.mcp.identity import reset_connection, set_connection
+from vibesynergy.mcp.server import build_server
+from vibesynergy.query import lab_results, sql
+from vibesynergy.store.schema import audit_log, daily_metric, lab_result_change
+
+TODAY = date(2026, 3, 16)
+DAY = date(2026, 3, 2)
+BOTH = frozenset({"lab.read", "lab.write"})
+
+
+def _add(engine, **kwargs):
+    base = {"day": DAY, "test": "ferritin", "value": 41.5, "author": "user", "today": TODAY}
+    return lab_results.add(engine, **{**base, **kwargs})
+
+
+def _call(rt, granted: frozenset[str], tool: str, **arguments):
+    async def go():
+        tokens = set_connection("pat:lab", scopes=granted, label="Lab app")
+        try:
+            async with Client(build_server(rt)) as client:
+                return await client.call_tool(tool, arguments)
+        finally:
+            reset_connection(tokens)
+
+    return anyio.run(go)
+
+
+def _data(result):
+    assert not result.is_error, result.content[0].text
+    return json.loads(result.content[0].text)["data"]
+
+
+def test_add_change_delete_and_undo(runtime) -> None:
+    engine = runtime.engine
+    saved = _add(engine, ref_low=50, ref_high=200)
+    assert saved["unit"] == "µg/L" and saved["outside"] == "low" and saved["name"] == "Ferritin"
+    assert _add(engine)["already_stored"] is True
+
+    changed = lab_results.change(
+        engine, saved["id"], value="55,5", clear=("ref_high",), author="user", today=TODAY
+    )
+    assert changed["value"] == 55.5 and changed["ref_high"] is None and changed["outside"] is None
+    assert lab_results.undo(engine, saved["id"], author="user")["value"] == 41.5
+
+    assert lab_results.delete(engine, saved["id"], author="user")["deleted"]
+    assert lab_results.results(engine) == []
+    with pytest.raises(ValueError, match="deleted"):
+        lab_results.delete(engine, saved["id"], author="user")
+    assert lab_results.undo(engine, saved["id"], author="user")["ref_high"] == 200
+
+    with engine.connect() as conn:
+        actions = [
+            r.action
+            for r in conn.execute(select(lab_result_change).order_by(lab_result_change.c.id))
+        ]
+    assert actions == ["add", "change", "undo", "delete", "undo"]
+
+
+def test_undoing_the_add_takes_the_result_away(runtime) -> None:
+    saved = _add(runtime.engine)
+    assert lab_results.undo(runtime.engine, saved["id"], author="user")["deleted"]
+    assert lab_results.results(runtime.engine) == []
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"day": TODAY + timedelta(days=1)},
+        {"value": "none"},
+        {"value": float("nan")},
+        {"ref_low": 5, "ref_high": 1},
+        {"test": " "},
+        {"test": "Made-up marker"},  # no usual unit for a test of its own
+    ],
+)
+def test_input_is_checked(runtime, wrong) -> None:
+    with pytest.raises(ValueError):
+        _add(runtime.engine, **wrong)
+
+
+def test_own_test_names_and_the_latest_outside_range(runtime) -> None:
+    engine = runtime.engine
+    _add(engine, test="Made-up marker", unit="U/L", value=9, ref_high=5)
+    _add(engine, day=DAY - timedelta(days=30), value=10, ref_low=50)
+    _add(engine, value=80, ref_low=50)  # the later one is inside: no signal for ferritin
+    assert len(lab_results.results(engine, test="made-up MARKER")) == 1
+    found = lab_results.outside_range(engine, TODAY)
+    assert [(f["name"], f["outside"]) for f in found] == [("Made-up marker", "high")]
+    assert lab_results.outside_range(engine, DAY - timedelta(days=1))[0]["name"] == "Ferritin"
+
+
+def test_the_rights_are_opt_in_and_separate_from_read(runtime) -> None:
+    assert {"lab.read", "lab.write"} <= scopes.OPT_IN_SCOPES
+    assert not {"lab.read", "lab.write"} & set(scopes.expand_scopes([scopes.LEGACY_SCOPE]))
+    everything_else = frozenset(scopes.SCOPES) - BOTH
+    assert _call(runtime, everything_else, "vibesynergy_lab_results").is_error
+    refused = _call(
+        runtime, everything_else, "vibesynergy_lab_result_set", test="ferritin", value=1
+    )
+    assert refused.is_error
+    assert lab_results.results(runtime.engine) == []
+
+
+def test_mcp_write_and_read(runtime) -> None:
+    today = today_in(runtime.settings.timezone).isoformat()
+    tool = "vibesynergy_lab_result_set"
+    saved = _data(
+        _call(runtime, BOTH, tool, test="Ferritin", value=12.25, ref_low=30, note="made up")
+    )
+    assert saved["date"] == today and saved["outside"] == "low"
+    _data(_call(runtime, BOTH, tool, id=saved["id"], value=33.75))
+    found = _data(_call(runtime, BOTH, "vibesynergy_lab_results", test="ferritin"))
+    assert [r["value"] for r in found["results"]] == [33.75]
+    assert _data(_call(runtime, BOTH, tool, id=saved["id"], delete=True))["deleted"]
+    assert _data(_call(runtime, BOTH, tool, id=saved["id"], undo=True))["value"] == 33.75
+
+    with runtime.engine.connect() as conn:
+        rows = conn.execute(select(audit_log).where(audit_log.c.scope.in_(tuple(BOTH)))).all()
+        kept = json.dumps([r.detail for r in rows])
+        assert conn.execute(select(daily_metric)).first() is None  # never a metric
+    assert rows
+    for private in ("12.25", "33.75", "made up", "erritin"):
+        assert private not in kept
+
+
+def test_the_sql_tool_cannot_read_lab_results(runtime) -> None:
+    _add(runtime.engine)
+    for table in ("lab_result", "lab_result_change"):
+        with pytest.raises(ValueError):
+            sql.run(Path(runtime.engine.url.database), f"SELECT * FROM {table}")
+
+
+def test_only_the_tools_and_the_coach_use_the_results() -> None:
+    """Nothing that publishes, shares or pushes to another service may import them."""
+    root = Path(lab_results.__file__).parents[1]
+    users = {
+        str(path.relative_to(root))
+        for path in root.rglob("*.py")
+        if "migrations" not in path.parts
+        and any(word in path.read_text() for word in ("lab_results", "lab_result,"))
+    }
+    assert users <= {
+        "coach_runner/context.py",
+        "mcp/server.py",
+        "mcp/tools/lab.py",
+        "query/lab_results.py",
+        "store/schema.py",
+    }
+
+
+def test_the_coach_gets_a_signal_only_outside_range(runtime) -> None:
+    def part(build):
+        return build()
+
+    assert context._lab_signal(runtime, TODAY, part) == {}
+    _add(runtime.engine, ref_low=50)
+    assert context._lab_signal(runtime, TODAY, part)["lab_outside_range"][0]["outside"] == "low"

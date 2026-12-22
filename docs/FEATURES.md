@@ -1620,6 +1620,11 @@ Details: [SOURCES.md](SOURCES.md).
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
   Insight → Metrics.
+- **Lab results** (#219): an AI app you give the separate `lab.read` and `lab.write` rights
+  stores what you tell it from a lab report (date, test, value, unit, the lab's reference
+  range, a note), changes, deletes and undoes it, and reads it back. Your AI coach weighs the
+  latest result that is outside its range. Lab results are never published, shared or sent to
+  another service.
 
 ## Insight
 
@@ -2114,10 +2119,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 159 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 161 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`, `media.read`, `media.write`, `media.delete`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`). OAuth approved by logging in with your portal account (or a passphrase, without an
   account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside

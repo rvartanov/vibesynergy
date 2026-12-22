@@ -131,6 +131,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_media_update": OPEN,
     "vibesynergy_media_restore": OPEN,
     "vibesynergy_media_delete": OPEN,
+    # Lab results (#219): the lab.write scope is the athlete's own explicit grant.
+    "vibesynergy_lab_result_set": OPEN,
     # Notes and proposals: every AI coach.
     "vibesynergy_coach_write": ENTRY,
     "vibesynergy_coach_log": OPEN,

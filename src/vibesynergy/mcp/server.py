@@ -63,6 +63,7 @@ OPEN = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=
 DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 ICU_WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 ICU_DELETE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
+_PRIVATE_SCOPES = frozenset({"lab.read", "lab.write"})
 _READ_AUDIT_KEEP = timedelta(days=180)
 _last_read_prune = 0.0
 _AUDIT_TARGET_KEYS = (
@@ -93,6 +94,9 @@ def _audit_arguments(arguments: dict, scope: str) -> dict:
     as they are. Anything else that is not JSON becomes its text.
     """
     arguments = to_jsonable_python(arguments, fallback=str)
+    if scope in _PRIVATE_SCOPES:
+        # Lab values stay out of the audit log: the change log of the results has them.
+        return {k: v for k, v in arguments.items() if k in ("id", "delete", "undo")}
     if scope not in READ_SCOPES:
         return arguments
     small: dict[str, Any] = {}
@@ -351,6 +355,7 @@ def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import diary as tools_diary
     from vibesynergy.mcp.tools import harness as tools_harness
     from vibesynergy.mcp.tools import knowledge as tools_knowledge
+    from vibesynergy.mcp.tools import lab as tools_lab
     from vibesynergy.mcp.tools import media as tools_media
     from vibesynergy.mcp.tools import orientation as tools_orientation
     from vibesynergy.mcp.tools import plan_concepts as tools_plan_concepts
@@ -388,6 +393,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_knowledge.register(kit)
     tools_power.register(kit)
     tools_media.register(kit)
+    tools_lab.register(kit)
 
     # Prompts (they only orchestrate tools; no hidden logic) ------------------------------
 

@@ -235,6 +235,22 @@ def _safety(rt, day, cache):
         # The athlete's limits (#332): lasting conditions to train around. They narrow what
         # the method offers, never loosen a safety rule; the plan builder applies them.
         "limits": part(lambda: _limits(rt, day)),
+        **_lab_signal(rt, day, part),
+    }
+
+
+def _lab_signal(rt, day, part) -> dict[str, Any]:
+    """Lab results outside their reference range (#219), only when there are any: something
+    to weigh, never a block, and never part of a public line."""
+    from vibesynergy.query import lab_results
+
+    found = part(lambda: lab_results.outside_range(rt.engine, day))
+    if not found:
+        return {}
+    return {
+        "lab_outside_range": found,
+        "lab_privacy": "Gezondheidsgegevens: noem testnamen en waarden nooit in publieke of "
+        "gedeelde tekst.",
     }
 
 
