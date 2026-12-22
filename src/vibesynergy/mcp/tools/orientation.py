@@ -421,11 +421,12 @@ def register(kit: ToolKit) -> None:
         """A change the holder of full AI mode makes by itself (#844): applied when its level
         and the checks allow it, else ``(None, why)`` and it becomes a proposal."""
         from vibesynergy.coach_runner import settings as runner_settings
-        from vibesynergy.query import chat_approval, horizon
+        from vibesynergy.query import chat_approval, horizon, plan_model
 
         day = today()
         # One at a time: two changes that each fit a week's target may not fit it together.
         with runner_settings.store(rt).lock("full_ai_change"):
+            seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
             cleaned = full_ai_changes.prepare(rt, name, arguments)
             why = full_ai_changes.blockers(
                 rt,
@@ -439,14 +440,17 @@ def register(kit: ToolKit) -> None:
             if why:
                 return None, why
             try:
-                found = full_ai_changes.apply(
-                    rt,
-                    name,
-                    cleaned,
-                    reason=reason,
-                    author=current_author() or "mcp",
-                    app=chat_approval.app_name(engine, _client(), current_label()),
-                )
+                with plan_model.checked_at(seen):
+                    found = full_ai_changes.apply(
+                        rt,
+                        name,
+                        cleaned,
+                        reason=reason,
+                        author=current_author() or "mcp",
+                        app=chat_approval.app_name(engine, _client(), current_label()),
+                    )
+            except plan_model.PlanMoved:
+                return None, ["moved"]
             except chat_approval.ChatError as exc:
                 raise ToolError(str(exc)) from exc
         return _applied(found, name, cleaned), []
@@ -760,7 +764,12 @@ def register(kit: ToolKit) -> None:
         too little of the plan."""
         return _limit_write(
             "vibesynergy_limit_add",
-            {"text": text, "injury_id": injury_id, "confirm_sports": confirm_sports},
+            {
+                "text": text,
+                "injury_id": injury_id,
+                # In full AI mode (#844) the AI coach's word that he asked for it is no yes.
+                "confirm_sports": confirm_sports and full_ai_changes.holds(rt) is None,
+            },
             reason,
             approval_id,
             _chat(athlete_confirmed, confirmation, idempotency_key),

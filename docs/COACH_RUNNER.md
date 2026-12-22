@@ -1032,7 +1032,7 @@ One AI coach that follows the athlete all day; the design and what is built is i
   fit `level` and the checks; otherwise they become a proposal with `held_because`. `days`
   covers sessions (move, swap, ease, shorten, skip, fill a slot, longer within the week's
   target) and the week note; `plan` also a week's target, hours and phase, within the
-  athlete's hours. Held back: what the athlete set, edited or approved by itself, what he
+  athlete's hours. Held back: what the athlete set, edited or approved by itself, the sessions of a week he agreed to, what he
   undid or rejected before, race days, days he does not train, sports a limit pauses, a
   finished or past session, a session without a length, the safety floor and a running
   revision. The floor is read from the diary, so for a day after the holder wrote there itself
@@ -1052,12 +1052,14 @@ One AI coach that follows the athlete all day; the design and what is built is i
   and changing or ending a limit become a proposal, also with `requested_by_athlete`;
   `approval_id` is refused. He approves with a tap or in the chat: `athlete_confirmed` with
   `confirmation` `chat:<id>` carries out the proposal when that message is a short yes that
-  directly answers the AI coach, and exactly this change was its only open proposal. Words
-  the app passes along do not count. Publishing, showing or deleting media, deleting a note,
+  directly answers a message that shows this proposal (`proposal` on `vibesynergy_chat_start`
+  or `vibesynergy_chat_reply`), and exactly this change was its only open proposal. Words
+  the app passes along do not count, also not `confirm_sports` on a limit. Publishing, showing or deleting media, deleting a note,
   writing to intervals.icu directly, replacing a knowledge-base article and starting a paid
-  run are refused. His public texts, notes, check-in, sleep mark, strength weights and "this
-  complaint is over" are open only while a message of his in the main chat waits for its
-  answer.
+  run are refused. His public texts, check-in, sleep mark and strength weights are open only while a
+  message of his in the main chat waits for its answer, and what he answered himself for a day
+  stays. Changing a note and "this complaint is over" are his; a milder score for an open
+  complaint needs that number in his waiting message.
 - **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
   `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
   the main chat; the push (channels of "Messages from your AI coach") is a fixed line without

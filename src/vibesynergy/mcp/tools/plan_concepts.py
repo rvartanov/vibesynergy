@@ -14,7 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import ICU_WRITE, READ, WRITE, ToolKit
-from vibesynergy.query import plan_changes, plan_concepts
+from vibesynergy.query import plan_changes, plan_concepts, plan_model
 
 
 def register(kit: ToolKit) -> None:
@@ -32,6 +32,8 @@ def register(kit: ToolKit) -> None:
     def _call(fn: Any, *args: Any, **kwargs: Any) -> Any:
         try:
             return fn(*args, **kwargs)
+        except plan_model.PlanMoved:
+            raise  # the caller says that the plan changed in the meantime
         except (LookupError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
 
@@ -268,7 +270,7 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.coach_runner import replan
         from vibesynergy.mcp import identity, roles
         from vibesynergy.query import chat as chat_q
-        from vibesynergy.query import chat_approval, full_ai_changes, plan_model, plan_proposals
+        from vibesynergy.query import chat_approval, full_ai_changes, plan_proposals
 
         role = roles.current(engine)
         author = current_author() or "mcp"
@@ -302,6 +304,7 @@ def register(kit: ToolKit) -> None:
         elif (
             role == roles.PRIMARY
             and client == roles.RUNNER_CLIENT
+            and not full_ai  # a message of his is no yes to a whole concept
             and plan_concepts.request_usable(engine, found.get("request_ref")) is None
         ):
             why, request_ref = "request", found["request_ref"]
@@ -430,13 +433,14 @@ def register(kit: ToolKit) -> None:
         horizon (#844) when its level and the checks allow it; else it stays a concept."""
         from vibesynergy.coach_runner import replan
         from vibesynergy.coach_runner import settings as runner_settings
-        from vibesynergy.query import full_ai_season, plan_model
+        from vibesynergy.query import full_ai_season
 
         out: dict[str, Any] = {}
         if replan.running(rt) is not None:
             why = ["revision"]
         else:
             with runner_settings.store(rt).lock("full_ai_change"):
+                seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
                 shown = plan_concepts.version(_call(plan_concepts.get, engine, concept_id))
                 why = full_ai_season.blockers(
                     rt,
@@ -447,24 +451,28 @@ def register(kit: ToolKit) -> None:
                 )
                 if not why:
                     watch = replan.watch_notes(rt)
-                    out = _call(
-                        plan_concepts.submit,
-                        engine,
-                        concept_id,
-                        reason=reason,
-                        author=author,
-                        today=today(),
-                        horizon_end=_horizon_end(),
-                        own=False,
-                        expected=shown,
-                        full_ai=True,
-                        audit={
-                            "action": "plan.full_ai_change.apply",
-                            "client_id": client,
-                            "detail": {"concept": int(concept_id)},
-                        },
-                        language=plan_changes.plan_language(rt.settings.data_dir),
-                    )
+                    try:
+                        with plan_model.checked_at(seen):
+                            out = _call(
+                                plan_concepts.submit,
+                                engine,
+                                concept_id,
+                                reason=reason,
+                                author=author,
+                                today=today(),
+                                horizon_end=_horizon_end(),
+                                own=False,
+                                expected=shown,
+                                full_ai=True,
+                                audit={
+                                    "action": "plan.full_ai_change.apply",
+                                    "client_id": client,
+                                    "detail": {"concept": int(concept_id)},
+                                },
+                                language=plan_changes.plan_language(rt.settings.data_dir),
+                            )
+                    except plan_model.PlanMoved:
+                        why = ["moved"]
                     if watch is not None and out.get("revision"):
                         watch.finish(out["revision"])
                         watch.merge_into(out)

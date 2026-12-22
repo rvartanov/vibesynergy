@@ -977,6 +977,7 @@ def agent_reply(
     key: str,
     author: str,
     day: Any,
+    shown: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """An AI agent answers the athlete's message ``message_id`` in the main session, as the
     AI coach. The answer is stored as the AI coach's own message (role assistant, in the
@@ -1000,7 +1001,7 @@ def agent_reply(
             "key",
         )
     try:
-        return _agent_reply(engine, int(message_id), value, key, author, day)
+        return _agent_reply(engine, int(message_id), value, key, author, day, shown or [])
     except IntegrityError:  # the same key at the same moment: that one won
         with engine.connect() as conn:
             found = _replayed(conn, key)
@@ -1022,7 +1023,13 @@ def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
 
 
 def _agent_reply(
-    engine: Engine, message_id: int, value: str, key: str, author: str, day: Any
+    engine: Engine,
+    message_id: int,
+    value: str,
+    key: str,
+    author: str,
+    day: Any,
+    shown: list[dict[str, Any]],
 ) -> dict[str, Any]:
     now = utc_now()
     with engine.begin() as conn:
@@ -1067,7 +1074,7 @@ def _agent_reply(
         )
         values = {
             "text": value,
-            "tools": [],
+            "tools": shown,
             "cost_usd": 0.0,
             "status": DONE,
             "note": None,
@@ -1137,6 +1144,7 @@ def coach_started(
     limit: int,
     urgent: bool = False,
     tools: list[dict[str, Any]] | None = None,
+    shown: list[dict[str, Any]] | None = None,
     now: Any = None,
 ) -> dict[str, Any]:
     """A message the AI coach starts by itself in the main session (#844), with a run row at
@@ -1144,7 +1152,8 @@ def coach_started(
     checked by the caller) lets one message a day past the limit. The same ``key`` returns the
     stored message (``replayed``). Refused (``ChatError``) over the limit, and while an earlier
     message ``about`` the same thing has no reaction yet; with ``tools`` (its own plan changes,
-    which the athlete must see) it is stored all the same, ``quiet``; ``Busy``
+    which the athlete must see) it is stored all the same, ``quiet``; ``shown`` (the proposal it
+    asks about) is kept with it and gives no such room; ``Busy``
     while an answer is being written. The caller holds a lock, so the count and the
     insert belong together."""
     value = str(text or "").strip()
@@ -1205,7 +1214,7 @@ def coach_started(
                     seq=int(last or 0) + 1,
                     role=ASSISTANT,
                     text=value,
-                    tools=tools or [],
+                    tools=[*(tools or []), *(shown or [])],
                     cost_usd=0.0,
                     status=DONE,
                     note=NOTE_STARTED,

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -34,6 +35,9 @@ from vibesynergy.query import chat_approval, plan_changes, plan_proposals
 from vibesynergy.store.schema import (
     audit_log,
     chat_message,
+    checkin,
+    injury,
+    injury_log,
     plan_chat_change,
     plan_proposal,
     plan_revision,
@@ -63,6 +67,26 @@ FLOOR_INPUTS = (
     "vibesynergy_log_injury",
     "vibesynergy_sleep_check_set",
 )
+# On an open complaint each of these can make the floor milder.
+COMPLAINT_SHAPE = (
+    "timing",
+    "date",
+    "pain_rest",
+    "pain_movement",
+    "pain_exercise",
+    "pain_exercise_sport",
+    "pain_after",
+    "pain_night",
+    "frequency",
+    "duration",
+    "character",
+    "provoking",
+    "course",
+)
+SCORE_FIRST = (
+    "a milder complaint needs the athlete's own score: ask him for the number (0 to 10) and log "
+    "it while that message of his waits for your answer"
+)
 LIGHT = ("core", "mobility")
 LIGHT_FILL_S = 3600  # a core or mobility session that fits a free slot without a week target
 SLACK_S = 300  # a week's sessions are rounded to 5 minutes, so its target is met within that
@@ -71,6 +95,7 @@ SLACK_S = 300  # a week's sessions are rounded to 5 minutes, so its target is me
 HELD = {
     "level": "the athlete chose that you ask first for this kind of change",
     "athlete": "the athlete set, edited or approved this himself",
+    "moved": "the plan changed while you were writing: read it again first",
     "undone": "the athlete undid a change like this before: only make it when he asks",
     "rejected": "the athlete turned this proposal down before",
     "race": "the athlete has a race that day",
@@ -99,6 +124,7 @@ REFUSED = {
         ),
         "make the change in VibeSynergy's plan instead, it reaches intervals.icu by itself",
     ),
+    "vibesynergy_edit_note": "his notes are his own; add one with vibesynergy_add_note",
     "vibesynergy_harness_run": "a paid run is started by the athlete or the schedule",
 }
 # His own words in the chat are enough here, so these open while his newest message there
@@ -106,7 +132,6 @@ REFUSED = {
 WHILE_ASKED = {
     "vibesynergy_activity_set_texts": "his public texts are his own",
     "vibesynergy_activity_restore_text": "his public texts are his own",
-    "vibesynergy_edit_note": "his notes are his own",
     "vibesynergy_checkin": "the check-in holds his own answers",
     "vibesynergy_sleep_check_set": "he decides whether a night counts",
     "vibesynergy_strength_baseline_set": "the weights he lifts are his own numbers",
@@ -135,10 +160,6 @@ def holds(rt: Any) -> dict[str, Any] | None:
 def refusal(rt: Any, tool: str, arguments: dict[str, Any]) -> str | None:
     """Why the holder may not call this tool at all, or None."""
     why, asked = REFUSED.get(tool), WHILE_ASKED.get(tool)
-    if tool == "vibesynergy_log_injury" and _text(arguments.get("status")) == "resolved":
-        asked = "only the athlete says that a complaint is over"
-    if tool == "vibesynergy_edit_note" and arguments.get("delete"):
-        why = "deleting a note is the athlete's own choice"
     if tool == "vibesynergy_media_update" and _text(arguments.get("visibility")) not in (
         "",
         "private",
@@ -150,9 +171,15 @@ def refusal(rt: Any, tool: str, arguments: dict[str, Any]) -> str | None:
             "leave approval_id out; the change is then stored as a proposal, and it is carried "
             "out when the athlete approves it"
         )
-    if (why is None and asked is None) or holds(rt) is None:
+    diary = tool in ("vibesynergy_log_injury", "vibesynergy_checkin", "vibesynergy_sleep_check_set")
+    if (why is None and asked is None and not diary) or holds(rt) is None:
         return None
-    if why is None and _asking(rt):
+    waits = _asking(rt)
+    if why is None and tool == "vibesynergy_log_injury":
+        why = _milder_complaint(rt, arguments, waits)
+    elif why is None and diary:
+        why = _over_his_answer(rt, tool, arguments)
+    if why is None and (asked is None or waits is not None):
         return None
     why = why or f"{asked}, and no message of his in the chat waits for an answer"
     return (
@@ -161,14 +188,89 @@ def refusal(rt: Any, tool: str, arguments: dict[str, Any]) -> str | None:
     )
 
 
-def _asking(rt: Any) -> bool:
-    """A recent message of the athlete in the main chat waits for its answer right now."""
+def _milder_complaint(rt: Any, a: dict[str, Any], waits: str | None) -> str | None:
+    """The safety floor is read from the complaints, so on an open one the holder may log the
+    same or worse. A better score needs that very number in the athlete's waiting message;
+    that a complaint is over he says himself, in the portal."""
+    if _text(a.get("status")) == "resolved":
+        return "only the athlete says that a complaint is over"
+    same = [injury.c.id == str(a["injury_id"])] if a.get("injury_id") else None
+    if same is None:
+        ill = _text(a.get("kind")) == "illness"
+        # Whatever the side: "the knee" may be the sore one.
+        same = [
+            injury.c.kind == "illness" if ill else injury.c.body_part == _text(a.get("body_part"))
+        ]
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(injury).where(*same, injury.c.status != "resolved")).all()
+        last = [
+            conn.execute(
+                select(injury_log)
+                .where(injury_log.c.injury_id == r.id)
+                .order_by(injury_log.c.date.desc())
+                .limit(1)
+            ).first()
+            for r in rows
+        ]
+    if not rows:
+        return None
+    pain = a.get("pain")
+    said = isinstance(pain, int) and re.search(rf"(?<!\d){pain}(?!\d)", waits or "")
+    if said:
+        return None
+    kinds = {r.kind for r in rows}
+    shaped = any(a.get(k) is not None for k in COMPLAINT_SHAPE)
+    status = _text(a.get("status"))
+    if (
+        shaped
+        or (a.get("kind") and {_text(a["kind"])} != kinds)
+        or (status and status != "active")
+        or (a.get("affects_movement") is not None and pain is None)
+    ):
+        return SCORE_FIRST
+    if pain is None:
+        return None
+    for entry in last:
+        if entry is not None and (
+            pain < entry.pain or (entry.affects_movement and not a.get("affects_movement"))
+        ):
+            return SCORE_FIRST
+    return None
+
+
+def _over_his_answer(rt: Any, tool: str, a: dict[str, Any]) -> str | None:
+    """What he answered himself for a day stays."""
+    from vibesynergy.core.timeutil import today_in
+
+    try:
+        day = date.fromisoformat(str(a["date"])) if a.get("date") else None
+    except ValueError:
+        return None  # the tool says what is wrong with the date
+    day = day or today_in(rt.settings.timezone)
+    with rt.engine.connect() as conn:
+        found = conn.execute(select(checkin).where(checkin.c.date == day)).mappings().first()
+    if found is None:
+        return None
+    if tool == "vibesynergy_sleep_check_set":
+        changed = found["sleep_incomplete"] is not None
+    else:
+        changed = any(
+            v is not None and found.get(k) is not None and found[k] != v
+            for k, v in a.items()
+            if k != "date"
+        )
+    return "he answered this for that day already" if changed else None
+
+
+def _asking(rt: Any) -> str | None:
+    """The recent message of the athlete in the main chat that waits for its answer right
+    now, or None."""
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.query import chat
 
     found = chat.unanswered(rt.engine)
     oldest = utc_now() - timedelta(hours=plan_proposals.APPROVAL_HOURS)
-    return found is not None and found["created_at"] >= oldest
+    return str(found["text"]) if found is not None and found["created_at"] >= oldest else None
 
 
 def _text(value: Any) -> str:
@@ -186,8 +288,8 @@ def request(rt: Any, requested_by_athlete: bool, request_ref: str | None) -> str
 def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -> int | None:
     """The open proposal the athlete said yes to in the main chat, or None. The holder names
     his message (``chat:<id>``); the server checks that it is a short yes, recent and not used
-    before, that it directly answers a message the AI coach wrote after making the proposal,
-    and that exactly this change was the only one of this AI coach waiting."""
+    before, that it directly answers a message of the AI coach that shows this proposal, and
+    that exactly this change was the only one of this AI coach waiting."""
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.query import chat, plan_concepts
 
@@ -221,6 +323,8 @@ def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -
     given = {k: v for k, v in arguments.items() if v is not None}
     if only.tool != tool or only.arguments != given:
         return None
+    if {item["proposal"] for item in asked.tools or [] if item.get("proposal")} != {only.id}:
+        return None  # the question he answered was about something else
     oldest = utc_now() - timedelta(hours=plan_proposals.APPROVAL_HOURS)
     if not oldest <= only.created_at <= asked.created_at:
         return None
@@ -277,7 +381,7 @@ def monday_of(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def _own_changes(conn: Any, plan_id: str) -> set[int]:
+def own_versions(conn: Any, plan_id: str) -> set[int]:
     """The plan versions the AI coach made by itself in full AI mode."""
     rows = conn.execute(
         select(plan_chat_change.c.version, plan_chat_change.c.undo).where(
@@ -308,7 +412,7 @@ def athletes_versions(engine: Any, plan_id: str) -> tuple[set[int], set[int]]:
                 plan_version.c.plan_id == plan_id, plan_version.c.n > 1
             )
         ).all()
-        mine = _own_changes(conn, plan_id)
+        mine = own_versions(conn, plan_id)
     out |= {
         r.n
         for r in rows
@@ -497,17 +601,14 @@ def _over_target(
     week = _week(conn, plan_id, monday)
     target = _targets(conn, plan_id, week.get("n")).get(family, {})
     hours = (week.get("hours") or {}).get(family)
-    if (
-        not after.get("duration_s")
-        and not after.get("distance_m")
-        and (before is None or family_of(before) != family or before.get("duration_s"))
-    ):
+    most = ceiling(target, hours)
+    if unmeasured(before if before and family_of(before) == family else None, after, most):
         return "no_target"  # nothing says how long it is, so nothing can hold it
 
     def total(items: list[dict[str, Any]]) -> dict[str, float]:
         return {k: sum(float(r[k] or 0) for r in items) for k in ("duration_s", "distance_m")}
 
-    return over_ceiling(total(same), total([*rest, after]), ceiling(target, hours))
+    return over_ceiling(total(same), total([*rest, after]), most)
 
 
 def ceiling(target: dict[str, Any], hours: Any) -> dict[str, float | None]:
@@ -516,6 +617,36 @@ def ceiling(target: dict[str, Any], hours: Any) -> dict[str, float | None]:
         "duration_s": target.get("time_s") or (float(hours) * 3600 if hours else None),
         "distance_m": target.get("distance_m"),
     }
+
+
+def unmeasured(
+    before: dict[str, Any] | None, after: dict[str, Any], most: dict[str, float | None]
+) -> bool:
+    """Whether the session does not say what the week's ceiling is in: a session in
+    kilometres says nothing about a target in hours, nor the other way round. One that was
+    like that already and gets no longer is fine."""
+    by_distance = most["duration_s"] is None and most["distance_m"] is not None
+    key, other = ("distance_m", "duration_s") if by_distance else ("duration_s", "distance_m")
+    if after.get(key):
+        return False
+    if before is None or before.get(key):
+        return True
+    return float(after.get(other) or 0) > float(before.get(other) or 0) or not after.get(other)
+
+
+def outruns(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether a target's distance or load rises by more than its time does. The hours the
+    athlete has say nothing about kilometres, so those may only grow along with the time."""
+    time = float(new.get("time_s") or 0)
+    grown = time / float(old["time_s"]) if old.get("time_s") else None
+    for key in ("distance_m", "load"):
+        if not raises(old.get(key), new.get(key)):
+            continue
+        if not time or grown is None or not old.get(key):
+            return True
+        if float(new[key]) / float(old[key]) > max(grown, 1) * 1.01:
+            return True
+    return False
 
 
 def over_ceiling(
@@ -567,8 +698,8 @@ def _week_blockers(rt: Any, conn: Any, plan_id: str, tool: str, a: dict[str, Any
         if not up:
             continue
         more.add(sport)
-        if "time_s" not in up and values.get("time_s") is None:
-            out.append("hours_unknown")  # more distance or load, and no time to hold it to
+        if outruns(old, values):
+            out.append("hours_unknown")  # more distance or load than its time allows for
     more |= {k for k, v in new_hours.items() if v > old_hours.get(k, 0)}
     if not more:
         return out
@@ -662,6 +793,8 @@ def blockers(
             if before is not None and athletes_session(rt, before, own, mine):
                 out.append("athlete")
             days = {row["date"] for row in (before, after) if row is not None}
+            if any(_week(conn, plan_id, monday_of(day)).get("version") in own for day in days):
+                out.append("athlete")  # a week he agreed to stays as it is
             if any(race_day(rt, day) for day in days):
                 out.append("race")
             if after is not None:

@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from test_coach_roles import _call, _data, _text
 from test_coach_runner import enable
 from test_full_ai import AGENT, agent, save
@@ -18,10 +18,12 @@ from vibesynergy.portal import prefs
 from vibesynergy.query import (
     chat_approval,
     daily_coach,
+    full_ai_changes,
     horizon,
     inbox,
     journal,
     limits,
+    plan_builder,
     plan_model,
     plan_proposals,
     race_events,
@@ -481,19 +483,55 @@ def test_what_others_see_and_what_cannot_be_undone_is_refused(rt, level):
         assert result.is_error and "in full AI mode" in _text(result), (tool, _text(result))
 
 
-def test_a_complaint_is_over_only_while_he_says_so_in_the_chat(rt):
+def test_only_the_athlete_says_that_a_complaint_is_over(rt):
     knee = {"body_part": "knee", "side": "left"}
     assert not call(rt, "vibesynergy_log_injury", pain=2, **knee).is_error
-    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
-    athlete_wrote(rt, "Mijn knie is helemaal over", at=utc_now() - timedelta(days=3))
-    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
     athlete_wrote(rt, "Mijn knie is helemaal over")
+    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
     # Publishing stays his own tap, whatever waits for an answer.
     assert _call(rt, AGENT, EVERY, "vibesynergy_activity_publish", **PUBLISH).is_error
-    done = call(rt, "vibesynergy_log_injury", status="resolved", **knee)
+
+
+def test_a_milder_complaint_needs_his_own_score(rt):
+    """The safety floor is read from the complaints."""
+    ident = journal.log_injury(
+        rt.engine, today=_today(rt), body_part="knee", side="left", pain=8, affects_movement=True
+    )["id"]
+    knee = {"body_part": "knee", "side": "left"}
+    milder = (
+        {**knee, "pain": 0},
+        {"injury_id": ident, "pain": 0},
+        {"body_part": "knee", "pain": 8},  # says nothing about how he moves
+        {**knee, "status": "improving"},
+        {**knee, "pain": 9, "affects_movement": True, "course": "better"},
+        {**knee, "kind": "injury"},
+        {"injury_id": ident, "affects_movement": False},
+    )
+    for given in milder:
+        assert call(rt, "vibesynergy_log_injury", **given).is_error, given
+    athlete_wrote(rt, "Goedemorgen")
+    for given in milder:
+        assert call(rt, "vibesynergy_log_injury", **given).is_error, given
+    worse = {**knee, "pain": 9, "affects_movement": True}
+    assert not call(rt, "vibesynergy_log_injury", **worse).is_error
+    athlete_wrote(rt, "Mijn knie is nu een 2, maar niet 10")
+    assert call(rt, "vibesynergy_log_injury", pain=1, **knee).is_error
+    done = call(rt, "vibesynergy_log_injury", pain=2, **knee)
     assert not done.is_error, _text(done)
     athlete_wrote(rt, "Fijn om te horen", role="assistant")
-    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
+    assert call(rt, "vibesynergy_log_injury", pain=1, **knee).is_error
+
+
+def test_what_he_answered_himself_in_the_check_in_stays(rt):
+    journal.set_checkin(rt.engine, _today(rt), soreness=5)
+    athlete_wrote(rt, "Goedemorgen")
+    assert call(rt, "vibesynergy_checkin", soreness=1).is_error
+    assert not call(rt, "vibesynergy_checkin", mood=4).is_error
+
+
+def test_a_sport_pause_needs_his_own_yes(rt, plan):
+    call(rt, "vibesynergy_limit_add", text="Niet fietsen", confirm_sports=True)
+    assert [row(rt, ident)["status"] for ident in plan] == ["planned", "planned"]
 
 
 @pytest.mark.parametrize("level", LEVELS)
@@ -517,6 +555,21 @@ def _own_session(rt) -> str:
     return _session(rt, _monday(rt) + timedelta(days=2), template=None)
 
 
+def asks(rt, text: str = "Zal ik de rit schrappen?", proposal: int | None = 1, **extra) -> None:
+    """A question of the AI coach that shows the proposal it is about."""
+    from vibesynergy.coach_runner import chat_start
+
+    ref = athlete_wrote(rt, text, role="assistant", **extra)
+    if proposal is not None:
+        item = chat_start.proposal_item(rt.engine, f"client:{AGENT}", proposal)
+        with rt.engine.begin() as conn:
+            conn.execute(
+                update(chat_message)
+                .where(chat_message.c.id == int(ref.removeprefix("chat:")))
+                .values(tools=[item])
+            )
+
+
 def _confirm(rt, ident, ref):
     return _data(call(rt, SKIP, session_id=ident, athlete_confirmed=True, confirmation=ref))
 
@@ -524,7 +577,7 @@ def _confirm(rt, ident, ref):
 def test_a_short_yes_to_the_question_carries_out_exactly_that_proposal(rt, plan):
     own = _own_session(rt)
     held(rt, call(rt, SKIP, session_id=own), "athlete")
-    athlete_wrote(rt, "Zal ik de rit van woensdag schrappen?", role="assistant")
+    asks(rt)
     ref = athlete_wrote(rt, "Ja, doe maar")
     # Not for another change, and that question does not use his yes up.
     assert (
@@ -554,7 +607,7 @@ def test_a_short_yes_to_the_question_carries_out_exactly_that_proposal(rt, plan)
 def test_other_words_are_no_yes(rt, plan, words):
     own = _own_session(rt)
     held(rt, call(rt, SKIP, session_id=own), "athlete")
-    athlete_wrote(rt, "Zal ik de rit van woensdag schrappen?", role="assistant")
+    asks(rt)
     assert _confirm(rt, own, athlete_wrote(rt, words))["status"] == "waiting"
     assert row(rt, own)["status"] == "planned"
 
@@ -571,6 +624,40 @@ def test_a_yes_that_answers_nothing_counts_for_nothing(rt, plan):
     old = athlete_wrote(rt, "Ja, doe maar", at=utc_now() - timedelta(days=3))
     assert _confirm(rt, own, old)["status"] == "waiting"
     assert row(rt, own)["status"] == "planned"
+
+
+def test_a_yes_to_another_question_is_no_yes(rt, plan):
+    own = _own_session(rt)
+    held(rt, call(rt, SKIP, session_id=own), "athlete")
+    asks(rt, "Heb je lekker geslapen?", None)
+    assert _confirm(rt, own, athlete_wrote(rt, "Ja"))["status"] == "waiting"
+    assert row(rt, own)["status"] == "planned"
+
+
+def test_a_question_shows_its_proposal_and_his_yes_carries_it_out(rt, plan):
+    own = _own_session(rt)
+    waits = held(rt, call(rt, SKIP, session_id=own), "athlete")
+    ask = {
+        "text": "Zal ik de rit van woensdag schrappen? Zonder antwoord blijft hij staan.",
+        "kind": "question",
+        "about": "session:x",
+        "idempotency_key": "q1",
+    }
+    wrong = call(rt, "vibesynergy_chat_start", proposal=99, **ask)
+    assert wrong.is_error and "open proposal" in _text(wrong)
+    sent = _data(call(rt, "vibesynergy_chat_start", proposal=waits["proposal_id"], **ask))
+    assert sent["message"]["changes"]["waiting"][0]["link"] == waits["link"]
+    assert _confirm(rt, own, athlete_wrote(rt, "Ja"))["status"] == "applied"
+    assert row(rt, own)["status"] != "planned"
+
+
+def test_a_proposal_in_an_answer_gives_no_room_past_the_maximum(rt, plan):
+    own = _own_session(rt)
+    waits = held(rt, call(rt, SKIP, session_id=own), "athlete")
+    save(rt, messages_per_day=0)
+    ask = {"text": "Zal ik?", "kind": "question", "about": "x", "idempotency_key": "q"}
+    result = call(rt, "vibesynergy_chat_start", proposal=waits["proposal_id"], **ask)
+    assert result.is_error and "maximum" in _text(result)
 
 
 def test_an_earlier_approval_opens_nothing_else(rt, plan):
@@ -630,8 +717,9 @@ def test_his_diary_is_not_the_ai_coachs_to_change(rt, plan):
     ident = note.get("id") or note["note"]["id"]
     assert call(rt, "vibesynergy_edit_note", id=ident, delete=True).is_error
     assert call(rt, "vibesynergy_edit_note", id=ident, text="Fit").is_error
-    athlete_wrote(rt, "Goedemorgen")  # a waiting message opens editing, never deleting
+    athlete_wrote(rt, "Goedemorgen")  # a waiting message changes nothing here
     assert call(rt, "vibesynergy_edit_note", id=ident, delete=True).is_error
+    assert call(rt, "vibesynergy_edit_note", id=ident, text="Fit").is_error
 
 
 def test_after_its_own_diary_entry_only_easier_applies_at_once(rt, plan):
@@ -717,3 +805,69 @@ def test_nothing_waits_twice(rt, plan):
     with rt.engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(plan_proposal)).scalar_one() == 1
         assert conn.execute(select(func.count()).select_from(plan_week)).scalar_one() >= 1
+
+
+# --- measures, undo and other writers -----------------------------------------------------------
+
+
+def test_kilometres_and_hours_are_each_held(rt, plan):
+    # More kilometres in the same time is not within his hours.
+    held(
+        rt, call(rt, TARGET, week=2, sport="ride", time_s=9000, distance_m=900000), "hours_unknown"
+    )
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=9900, load=900), "hours_unknown")
+    # A session in kilometres says nothing about a target in hours.
+    day = (_monday(rt) + timedelta(days=3)).isoformat()
+    far = {"date": day, "name": "Lange rit", "sport": "Ride", "description": "- 200km 65-75%"}
+    held(rt, call(rt, SET, **far), "no_target")
+    # And the other way round.
+    plan_model.set_target(
+        rt.engine, week=2, sport="run", distance_m=20000, reason="plan", author="athlete"
+    )
+    run = {"date": day, "name": "Duurloop", "sport": "Run", "description": "- 300m 65-75% Pace"}
+    held(rt, call(rt, SET, **run), "no_target")
+
+
+def test_its_own_words_make_no_agreement_for_the_plan_builder(rt, plan):
+    day = (_monday(rt) + timedelta(days=2)).isoformat()
+    said = "Rustiger (approved by the athlete, proposal 9)"
+    done = _data(call(rt, MOVE, session_id=plan[0], date=day, reason=said))
+    assert done["status"] == "applied"
+    pid = plan_model.current_plan_id(rt.engine)
+    assert row(rt, plan[0])["version"] not in plan_builder.agreements(rt.engine, pid)
+
+
+def test_undo_of_a_week_leaves_the_target_he_changed_later(rt, plan):
+    done = _data(call(rt, WEEK, week=2, targets={"ride": {"time_s": 10800}}))
+    assert done["status"] == "applied"
+    plan_model.set_target(rt.engine, week=2, sport="ride", time_s=7200, reason="own", author="user")
+    with pytest.raises(ValueError, match="target changed"):
+        chat_approval.undo(rt, done["change_id"])
+    assert target(rt) == 7200
+
+
+def test_a_change_of_his_between_the_check_and_the_write_wins(rt, plan, monkeypatch):
+    day = _monday(rt) + timedelta(days=2)
+    real = full_ai_changes.blockers
+
+    def meanwhile(*args, **kwargs):
+        out = real(*args, **kwargs)
+        plan_model.move_session(rt.engine, session_id=plan[0], day=day, reason="own", author="user")
+        return out
+
+    monkeypatch.setattr(full_ai_changes, "blockers", meanwhile)
+    held(rt, call(rt, SKIP, session_id=plan[0]), "moved")
+    assert row(rt, plan[0])["status"] == "planned" and row(rt, plan[0])["date"] == day
+
+
+def test_a_message_does_not_show_an_undone_change(rt, plan):
+    done = _data(call(rt, SKIP, session_id=plan[0]))
+    chat_approval.undo(rt, done["change_id"])
+    say = {"text": "Rit geschrapt", "kind": "change", "about": "s", "idempotency_key": "u"}
+    result = call(rt, "vibesynergy_chat_start", changes=[done["change_id"]], **say)
+    assert result.is_error and "undone" in _text(result)
+
+
+def test_a_week_he_agreed_to_keeps_its_sessions(rt, plan):
+    plan_model.set_week(rt.engine, week=2, note="Zoals besproken", reason="own", author="user")
+    held(rt, call(rt, SKIP, session_id=plan[0]), "athlete")

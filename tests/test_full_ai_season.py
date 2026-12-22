@@ -6,15 +6,23 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_coach_roles import _data, _text
 from test_full_ai import AGENT, save
 from test_full_ai_changes import MADE, _monday, _session, _today, athlete_wrote, call, ride
 from test_full_ai_changes import rt as rt  # the mode on, a plan of eight weeks
 
 from vibesynergy.coach_runner import chat_start
+from vibesynergy.mcp import roles
 from vibesynergy.portal import prefs
-from vibesynergy.query import daily_coach, horizon, plan_checks, plan_model, plan_revision
+from vibesynergy.query import (
+    daily_coach,
+    full_ai_season,
+    horizon,
+    plan_checks,
+    plan_model,
+    plan_revision,
+)
 from vibesynergy.store.schema import (
     audit_log,
     plan_concept,
@@ -236,6 +244,49 @@ def test_a_target_past_the_hours_or_for_a_new_sport_stays_a_concept(rt, season):
     prefs.save(rt.settings.data_dir, {"plan_builder": {}})
     ident = concept(rt, season, targets=[{"monday": monday, "sport": "ride", "time_s": 4 * 3600}])
     kept(rt, ident, "hours_unknown")
+
+
+def test_core_work_without_a_target_and_kilometres_without_hours_stay_a_concept(rt, season):
+    core = {"name": "Core", "sport": "Pilates", "description": '[garmin]\npilates time=240m "Core"'}
+    ident = concept(rt, season, sessions=[{"date": season.isoformat(), **core}])
+    kept(rt, ident, "no_target")
+    far = {**one(season + timedelta(days=2)), "description": "- 200km 65-75%"}
+    kept(rt, concept(rt, season, sessions=[far]), "no_target")
+    more = {"monday": season.isoformat(), "sport": "ride", "time_s": 10800, "distance_m": 900000}
+    kept(rt, concept(rt, season, targets=[more]), "hours_unknown")
+
+
+def test_a_week_whose_target_or_note_he_set_stays(rt, season):
+    monday = season.isoformat()
+    plan_model.set_target(rt.engine, week=4, sport="ride", time_s=9000, reason="own", author="user")
+    kept(rt, concept(rt, season, weeks=[{"monday": monday, "phase": "Build"}]), "athlete")
+    plan_model.set_week(rt.engine, week=5, note="Van mij", reason="own", author="user")
+    ident = concept(rt, season, sessions=[one(season + timedelta(days=9), 30)])
+    kept(rt, ident, "athlete")
+
+
+def test_the_built_in_ai_coach_has_the_same_limits(rt, season, monkeypatch):
+    ident = concept(rt, season, sessions=[one(season + timedelta(days=2), 300)])
+    monkeypatch.setattr(roles, "RUNNER_CLIENT", AGENT)  # the holder is the built-in one
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(plan_concept)
+            .where(plan_concept.c.id == ident)
+            .values(request_ref=athlete_wrote(rt, "Goedemorgen"))
+        )
+    kept(rt, ident, "over_target")
+
+
+def test_a_change_of_his_between_the_check_and_the_write_wins(rt, season, monkeypatch):
+    real = full_ai_season.blockers
+
+    def meanwhile(*args, **kwargs):
+        out = real(*args, **kwargs)
+        plan_model.set_week(rt.engine, week=5, note="Van mij", reason="own", author="user")
+        return out
+
+    monkeypatch.setattr(full_ai_season, "blockers", meanwhile)
+    kept(rt, concept(rt, season, sessions=[one(season + timedelta(days=2), 30)]), "moved")
 
 
 def test_a_refused_day_on_the_safety_floor_stays_a_concept(rt, season, monkeypatch):

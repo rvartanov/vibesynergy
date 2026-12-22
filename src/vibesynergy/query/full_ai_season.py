@@ -68,8 +68,19 @@ def _ownership(rt: Any, plan_id: str, changes: dict[str, list], stored: Any) -> 
     week_version = {w["n"]: w["version"] for w in weeks}
     target_version = {(t["week"], t["sport"]): t["version"] for t in targets}
     row = {s["id"]: s for s in sessions}
-    if any(week_version.get(i["week"]) in own for i in changes["weeks"]):
-        return True
+    held = {t["week"] for t in targets if t["version"] in own}
+    for item in changes["weeks"]:
+        if week_version.get(item["week"]) in own:
+            return True
+        # Beside its note a week is its targets, so those he set hold it too.
+        was, now = item["before"] or {}, item["after"] or {}
+        if item["week"] in held and any(was.get(k) != now.get(k) for k in {*was, *now} - {"note"}):
+            return True
+    his_weeks = {w["monday"] for w in weeks if w["version"] in own}
+    for item in changes["sessions"]:
+        for state in (item["before"], item["after"]):
+            if state is not None and rules.monday_of(_day(state["date"])) in his_weeks:
+                return True
     for item in changes["targets"]:
         key = (item["week"], item["sport"])
         if week_version.get(item["week"]) in own or target_version.get(key) in own:
@@ -114,7 +125,7 @@ def _volume(rt: Any, changes: dict[str, list], stored: Any) -> tuple[list[str], 
             }
             if week == n and up:
                 raised.add(sport)
-                if "time_s" not in up and goal.get("time_s") is None:
+                if rules.outruns(old, goal):
                     out.append("hours_unknown")
         old_hours, new_hours = hours_before.get(n, {}), hours_after.get(n, {})
         raised |= {k for k, v in new_hours.items() if float(v or 0) > float(old_hours.get(k) or 0)}
@@ -137,6 +148,15 @@ def _volume(rt: Any, changes: dict[str, list], stored: Any) -> tuple[list[str], 
             out.append("hours")
 
     # Sessions, against the targets the week then has.
+    for item in changes["sessions"]:
+        now, was = item["after"], item["before"]
+        if now is None or now["status"] != "planned":
+            continue
+        family, n = rules.family_of(now), number.get(rules.monday_of(_day(now["date"])), 0)
+        goal, hours = goal_after.get((n, family)) or {}, hours_after.get(n, {}).get(family)
+        same = was if was and rules.family_of(was) == family else None
+        if rules.unmeasured(same, now, rules.ceiling(goal, hours)):
+            out.append("no_target")
     before, after = _per_week(planned), _per_week(sessions_after)
     for (monday, family), sums in after.items():
         old = before.get((monday, family), {"duration_s": 0.0, "distance_m": 0.0})
@@ -146,8 +166,6 @@ def _volume(rt: Any, changes: dict[str, list], stored: Any) -> tuple[list[str], 
         n = number.get(monday, 0)
         goal, hours = goal_after.get((n, family)) or {}, hours_after.get(n, {}).get(family)
         why = rules.over_ceiling(old, sums, rules.ceiling(goal, hours))
-        if why == "no_target" and family in rules.LIGHT:
-            continue
         if why:
             out.append(why)
     return out, more
@@ -200,8 +218,6 @@ def blockers(
         )
         if floor:
             out.append(floor)
-        if not state.get("duration_s") and not state.get("distance_m"):
-            out.append("no_target")
     volume, more = _volume(rt, changes, stored)
     out += volume
     subjects = rules.revision_subjects(changes)

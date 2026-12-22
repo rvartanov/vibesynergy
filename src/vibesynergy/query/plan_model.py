@@ -23,6 +23,7 @@ import threading
 import time
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -1133,6 +1134,30 @@ TARGET_FIELDS = {"time_s": "time_target", "distance_m": "distance_target", "load
 _ICU_SPORT = {"run": "Run", "ride": "Ride", "swim": "Swim", "walk": "Walk"}
 
 
+class PlanMoved(ValueError):
+    """The plan changed between the check of a change and its write."""
+
+
+_checked_at: ContextVar[int | None] = ContextVar("plan_checked_at", default=None)
+
+
+def version_now(engine: Engine, plan_id: str | None) -> int:
+    with engine.connect() as conn:
+        query = select(plan.c.current_version).where(plan.c.id == plan_id)
+        return int(conn.execute(query).scalar() or 0)
+
+
+@contextmanager
+def checked_at(version: int) -> Iterator[None]:
+    """The first write inside happens only when the plan is still at ``version``, the one the
+    caller's checks read; else ``PlanMoved`` and nothing is written."""
+    token = _checked_at.set(version)
+    try:
+        yield
+    finally:
+        _checked_at.reset(token)
+
+
 def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[str, Any]) -> int:
     """A new plan version for one change; returns its number."""
     if not (reason or "").strip():
@@ -1140,6 +1165,11 @@ def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[st
     current = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
     if not current:
         raise ValueError(f"no plan {plan_id!r}")
+    expected = _checked_at.get()
+    if expected is not None:
+        if current["current_version"] != expected:
+            raise PlanMoved("the plan changed in the meantime: nothing was changed")
+        _checked_at.set(None)
     n = current["current_version"] + 1
     conn.execute(
         insert(plan_version).values(

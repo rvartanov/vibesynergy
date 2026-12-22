@@ -75,7 +75,8 @@ provider or model, and the server enforces them for every write tool
   `status` `applied` with `change_id`, else a proposal with `held_because`. For that AI coach
   `requested_by_athlete` still gives a proposal and `approval_id` is refused. His yes in the
   chat carries a proposal out: the same call with `athlete_confirmed` and `confirmation`
-  `chat:<id>`, a short yes that answers the question about its only open proposal. At the
+  `chat:<id>`, a short yes to a message that shows its only open proposal (`proposal` on
+  `vibesynergy_chat_start` or `vibesynergy_chat_reply`). At the
   level of the whole plan it also applies its own concept for the weeks beyond the horizon
   (`vibesynergy_plan_concept_submit`); one that may not apply stays a concept, with
   `held_because`.
