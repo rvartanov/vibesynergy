@@ -324,6 +324,9 @@ def test_mcp_propose_and_read(runtime) -> None:
 
     proposed, read = anyio.run(go)
     assert not proposed.is_error, proposed.content
+    entry = proposed.structured_content or json.loads(proposed.content[0].text)
+    stamp = entry["data"]["meta"]["harness"]  # an entry, so stamped like any other (#386)
+    assert stamp["via"] == "mcp" and stamp["role"] and stamp["task"] is None
     data = read.structured_content or json.loads(read.content[0].text)
     data = data["data"]
     assert data["proposals"][0]["value"] == 330.0
