@@ -1695,3 +1695,16 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .ready-plan .check { min-height: var(--control); display: flex; align-items: center; gap: var(--space-2); }
 .ready-plan summary, .ready-week summary { min-height: var(--control); display: flex; flex-wrap: wrap; align-items: center; }
 .ready-form ul, .ready-week ul { list-style: none; padding-left: 0; }
+
+/* Health → Lab results (#219): one closed row per test; its history opens below. */
+.lab-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.lab-outside { display: inline-flex; color: var(--msg-warning); }
+.lab-spark { color: var(--s1); flex: none; }
+.lab-entry { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.lab-entry p { margin: 0; overflow-wrap: anywhere; }
+.lab-entry .actions, .lab-form .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.lab-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
+.lab-form .field[hidden] { display: none; }
+.lab-form > .wide { grid-column: 1 / -1; }
+.lab-form textarea { width: 100%; }
+.lab-entries { list-style: none; padding: 0; margin: var(--space-2) 0 0; }
