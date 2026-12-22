@@ -1088,14 +1088,15 @@ def _plan_methods(rt, day, cache):
     """The training methods the knowledge base has, with whether each is on offer for the
     athlete's sport and distance and why not, the article to read, and the builder's
     one-line explanations; the method chosen in the form with its card text."""
-    from vibesynergy.query import plan_builder, plan_methods, workout_method
+    from vibesynergy.query import plan_builder, plan_custom_distance, plan_methods, workout_method
 
     current = {
         **plan_builder.defaults(rt.engine, day),
         **plan_builder.chosen_settings(rt.settings.data_dir),
     }
+    judged = plan_custom_distance.shown(rt.engine, current)
     found = plan_methods.offered(
-        rt.engine, current.get("sport"), current.get("distance"), workout_method.load(rt.engine)
+        rt.engine, judged.get("sport"), judged.get("distance"), workout_method.load(rt.engine)
     )
     chosen = cache.get("method")
     out: dict[str, Any] = {

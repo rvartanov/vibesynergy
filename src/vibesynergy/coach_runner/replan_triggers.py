@@ -216,9 +216,10 @@ def _deep(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
 def _methods(engine: Engine, chosen: dict[str, Any], sports: list[str]):
     """(the season method's resolved tables and slug, {sport: (tables, slug)} of the sport
     methods that differ from it). Only complete definitions count."""
-    from vibesynergy.query import plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods
 
     found = plan_methods.definitions(engine)
+    chosen = plan_custom_distance.shown(engine, chosen)
     sport, distance = chosen.get("sport"), chosen.get("distance")
     defn = found.get(chosen.get("method") or plan_methods.BUILTIN)
     if defn is None or not defn.complete:

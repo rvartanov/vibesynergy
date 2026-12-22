@@ -779,7 +779,9 @@ Details: [SOURCES.md](SOURCES.md).
   distance beyond the largest band is refused with a plain sentence. The first line of the
   plan's summary names the goal properties the build follows (sport, distance, type, method). The
   replan and the plan checks read the same band, through one helper, so a stored plan is checked
-  against the limits of that band.
+  against the limits of that band. The training
+  methods on offer, the plan form and the method's rules (advice, export, booklet) judge the
+  custom distance as that band too.
 - **Preview before your own plan change** (#245): saving a change of the plan builder
   settings, or adding, changing (date, priority, distance, sport, kind) or deleting a race or
   event, first shows what it would do to the season plan: a dry run of the same engine with

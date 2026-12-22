@@ -85,3 +85,14 @@ test("a new main race's name only suggests a sport; a whole-word triathlon may p
   assert.ok(!triathlonByName("Triathlondag", tri));
   assert.ok(!triathlonByName("Lakeside triathlon", ""));
 });
+
+test("a custom distance is judged by the band of its kilometres", async () => {
+  const { judgedDistance, offeredMethods } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
+  const bands = { run: { by: "run", bands: [{ distance: "10k", upto_km: 15 }, { distance: "half", upto_km: 30 }] } };
+  const s = { sport: "run", distance: "custom", custom: { run_km: 21 } };
+  assert.equal(judgedDistance(s, bands), "half");
+  assert.equal(judgedDistance({ ...s, custom: {} }, bands), "custom");
+  assert.equal(judgedDistance({ ...s, custom: { run_km: 500 } }, bands), "custom");
+  const methods = { a: { id: "a", season: true, sports: ["run"], distances: { run: ["half"] } } };
+  assert.deepEqual(offeredMethods(s, methods, [], bands), ["a"]);
+});

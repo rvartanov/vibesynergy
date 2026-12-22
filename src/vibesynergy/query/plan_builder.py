@@ -1157,18 +1157,25 @@ def choice_problems(
     chosen: dict[str, Any],
     races: list[dict[str, Any]],
     defs: dict[str, Any] | None = None,
+    formats: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Where the main race, the sport and the method do not fit each other (#339), as the
     builder form shows them: the main race decides the sport (and a trail race the type), the
     sport and distance decide the methods (the KB method's ``sports`` and ``distances``), and
     without a main race only a method that says it works without one (``no_race``). Each
     ``{"kind", "text"}``; empty when they fit. A method the KB does not have is not checked
-    here (the builder names it). ``defs``: the KB methods when the caller read them already.
+    here (the builder names it). ``defs``: the KB methods when the caller read them already,
+    ``formats``: the race formats likewise.
     The plan form (#417) greys a method by this same judgement."""
-    from vibesynergy.query import plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods
 
     out: list[dict[str, Any]] = []
     goal = chosen.get("goal") or {}
+    # A custom distance is judged as its band, as the builder builds it.
+    if formats is None:
+        chosen = plan_custom_distance.shown(engine, chosen)
+    else:
+        chosen = plan_custom_distance.read(formats, chosen, strict=False)[0]
     sport, distance = chosen.get("sport"), chosen.get("distance")
     race = next((r for r in races if goal.get("race") and r.get("id") == goal["race"]), None)
     # A main race known only by its name (goal.new) is not checked: a name only suggests a
@@ -1347,6 +1354,8 @@ class FormJudge:
     races: list[dict[str, Any]]
     defs: dict[str, Any]
     change: Callable[[dict[str, Any]], dict[str, Any]]
+    # The race formats (the bands of a custom distance).
+    formats: dict[str, Any]
 
     def problems(self, answers: dict[str, Any]) -> list[dict[str, Any]]:
         """``choice_problems`` on the settings the answers would save, as the builder checks
@@ -1355,7 +1364,7 @@ class FormJudge:
         if not any(k in change for k in CHAIN):
             return []
         merged = {**self.current, **change}
-        found = choice_problems(None, merged, self.races, self.defs)
+        found = choice_problems(None, merged, self.races, self.defs, self.formats)
         return [{**p, "sport": merged.get("sport")} for p in found]
 
 
@@ -1500,8 +1509,9 @@ def method_choices(
     (and the chosen one, also when it is not), per method its card, add-ons, defaults and
     choices, the methods that are there but not on offer with why, and the one-line
     explanations of the builder's choices from the KB."""
-    from vibesynergy.query import plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods
 
+    current = plan_custom_distance.shown(engine, current)
     sport, distance = current.get("sport"), current.get("distance")
     found = plan_methods.offered(engine, sport, distance, workout, lang=lang)
     defs = plan_methods.definitions(engine)
@@ -1561,7 +1571,7 @@ def complete_options(
 
 def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
-    from vibesynergy.query import plan_preferences, training_plan, workout_method
+    from vibesynergy.query import plan_preferences, race_formats, training_plan, workout_method
 
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
@@ -1591,6 +1601,8 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
         "season_races": season["races"],
         "choices": {
             **methods,
+            # The bands of a custom distance: the form judges the methods by them too.
+            "custom_bands": race_formats.load(engine).get("plan_bands") or {},
             # Per sport with a race block: the method VS suggests and the ones on offer.
             "block_sports": season["sports"],
             "sports": {

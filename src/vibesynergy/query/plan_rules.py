@@ -87,9 +87,10 @@ def rules(
 ) -> dict[str, Any]:
     """The method (id, name, article) and the rules to print: the method's rules in use,
     then the private supplements. ``settings`` are the builder's (``chosen``)."""
-    from vibesynergy.query import plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods
 
     current = settings if settings is not None else chosen(engine, today)
+    current = plan_custom_distance.shown(engine, current)
     defn = plan_methods.get(engine, current.get("method") or plan_methods.BUILTIN)
     method = None
     out: list[dict[str, str]] = []
