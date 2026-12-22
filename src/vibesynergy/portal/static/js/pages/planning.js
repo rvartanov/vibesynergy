@@ -115,10 +115,19 @@ async function renderBuilder(view, ctx) {
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
     ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
+    ${share ? "" : `<details class="collapsible card" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`}
     <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
   // Below the form (#247, the former Season page): drafts, revisions, downloads.
   const more = mountMore(view, { stale: ctx.stale, share, focus });
+  // A ready-made plan (#430): loaded when you open it.
+  view.querySelector("[data-ready]")?.addEventListener("toggle", async (event) => {
+    const host = event.currentTarget.querySelector("[data-ready-body]");
+    if (!event.currentTarget.open || host.firstChild) return;
+    const { mountReadyPlans } = await import("../ready_plans.js");
+    if (ctx.stale() || host.firstChild) return;
+    await mountReadyPlans(host, { today: ctx.meta?.data?.today, changed: () => more.then((changes) => changes?.redraw(), () => {}) });
+  });
   if (share) {
     const { mountBuilder } = await import("../plan_builder.js");
     if (ctx.stale()) return;
