@@ -20,7 +20,7 @@ function reasonText(reason) {
 function weekHtml(week, open) {
   const label = [t("Week {n}", { n: week.n }), userDate(week.monday), hoursMinutes(week.seconds), KINDS[week.kind] ? t(KINDS[week.kind]) : ""];
   const note = (n) => (n.kind === "limit" ? t("Limit in force: {name}", { name: n.name }) : `${shortDay(n.date)}: ${n.name}`);
-  return `<details class="ready-week"${open ? " open" : ""}><summary>${esc(label.filter(Boolean).join(" · "))}</summary>
+  return `<details class="ready-week" name="ready-week"${open ? " open" : ""}><summary>${esc(label.filter(Boolean).join(" · "))}</summary>
     <ul class="plain">${week.sessions.map((s) => `<li>${esc(shortDay(s.date))}: ${esc(s.name)} <span class="sub">${esc(hoursMinutes(s.seconds))}</span></li>`).join("")}</ul>
     ${week.notes.length ? `<p class="sub">${esc(t("Also this week"))}: ${week.notes.map((n) => esc(note(n))).join("; ")}</p>` : ""}</details>`;
 }
@@ -31,7 +31,7 @@ function planHtml(plan, picked) {
   return `<li class="ready-plan"><label class="check"><input type="radio" name="ready-plan" value="${esc(plan.id)}"${plan.reason ? " disabled" : ""}${picked ? " checked" : ""} aria-describedby="ready-facts-${esc(plan.id)}">
       <span><b>${esc(plan.name)}</b></span></label>
     <p class="sub" id="ready-facts-${esc(plan.id)}">${esc(facts)}${plan.reason ? `<br>${esc(reasonText(plan.reason))}` : ""}</p>
-    <details><summary>${esc(t("About this plan"))}<span class="visually-hidden">: ${esc(plan.name)}</span></summary>
+    <details name="ready-about"><summary>${esc(t("About this plan"))}<span class="visually-hidden">: ${esc(plan.name)}</span></summary>
       <p>${esc(plan.summary)}</p><p class="sub">${esc(t("Sources"))}: ${plan.sources.map(esc).join("; ")}</p></details></li>`;
 }
 
