@@ -176,7 +176,9 @@ def test_every_mobility_session_of_the_seed_is_complete_and_reaches_garmin() -> 
         if tid in MOBILITY_IDS:
             continue
         for exercise in values["exercises"]:
-            assert "Lichter:" in exercise["label"] and "Zwaarder:" in exercise["label"], tid
+            label = exercise["label"]
+            assert "Lichter:" in label["nl"] and "Zwaarder:" in label["nl"], tid
+            assert "Easier:" in label["en"] and "Harder:" in label["en"], tid
         if tid.startswith("mobility_activate_"):
             # Activation before a session: dynamic only, no hold.
             assert all("reps" in e for e in values["exercises"]), tid
