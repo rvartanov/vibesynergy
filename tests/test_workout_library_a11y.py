@@ -278,6 +278,9 @@ def test_a_new_workout_from_parts_and_asking_the_coach(runtime, monkeypatch) -> 
                 "answers": {"workout_id": "own:my-synthetic-run", "change": "shorter"},
             }, where
             page.evaluate("() => document.querySelector('dialog.chat-dialog[open]')?.close()")
+            # The close event runs later, and forgets that the chat was open: a reload before
+            # it would open the chat again, over the page.
+            page.wait_for_function("() => !sessionStorage.getItem('vibesynergy-chat-open')")
             page.reload()
             page.locator("#view details.wk-row").first.wait_for()
 
