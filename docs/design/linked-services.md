@@ -1,6 +1,6 @@
 # Linked services for an AI agent (#625)
 
-Status: proposal, not approved. Nothing is built.
+Status: built ([MCP.md](../MCP.md) section 3.10).
 
 ## Purpose
 
@@ -47,7 +47,7 @@ Nothing. Rights stay where they are: Settings → Sharing → Coach apps.
 
 ## Where it lives
 
-`mcp/tools/orientation.py`, over a small module in `query/`. The statuses come from the
+`mcp/tools/data.py`, over `query/linked_services.py`. The statuses come from the
 source registry and the last sync; the text per service is fixed in code and reviewed like
 any other text for the model.
 
@@ -55,8 +55,8 @@ any other text for the model.
 
 No table and no migration. One row per service:
 
-- `service`, `linked` (yes or no), `status` (`ok`, `sign_in_needed`, `paused`),
-  `retry_at` when the service asked VibeSynergy to wait;
+- `service`, `name`, `linked`, `status` (`ok`, `sign_in_needed`, `paused`, `not_linked`),
+  `retry_at` when Strava asked VibeSynergy to wait;
 - `here`: the VibeSynergy tools for it that this connection may call, and the ones it lacks
   a scope or role for, with the name of what is missing;
 - `elsewhere`: the other door, when there is one (name and public documentation link);
@@ -87,20 +87,11 @@ write right.
 
 | Way | For | Against |
 |---|---|---|
-| **Overview tool** (advised) | Small, no migration, no new rights model, within each service's terms | The athlete connects each service's own MCP server to the agent once |
+| **Overview tool** (built) | Small, no migration, no new rights model, within each service's terms | The athlete connects each service's own MCP server to the agent once |
 | Nothing | No work | An agent has to guess where to go |
 | Proxy for one or all services | One door and one place for rights | Strava and intervals.icu do not allow it; Garmin would exist twice; it needs a grant table, a rights page, a call ledger and a security review |
 
-## Build steps
+## Checks
 
-1. `vibesynergy_linked_services`, with tests that a planted secret, account id and address
-   never appear in the answer, and that the listed tools match the connection's scopes and
-   role. `MCP.md` and `FEATURES.md` describe it.
-
-After step 1 the issue can close.
-
-## Open questions
-
-| Question | Recommended default |
-|---|---|
-| Overview tool, or nothing? | Overview tool |
+`tests/test_linked_services.py`: a planted secret, account id and address never appear in the
+answer, and the listed tools match the connection's scopes and role.
