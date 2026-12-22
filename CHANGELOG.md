@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The limits on sign-in attempts, sign-in mails and passkey sign-ins count an IPv6 visitor per network (/64) instead of per address. The log and the security mails still show the full address.
 - The app's mark now shows on the sign-in and offline pages and as the browser tab icon on every page, and the footer says "Part of MegaVibe" with a link (part of #528).
 - Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
 - A plan revision's log entry and reason also follow the language chosen in Settings → System when it comes from a removed event, an applied concept, a limit, an undo or an approval (#273).
@@ -251,10 +252,11 @@ The short "What changed" the portal shows after an update is in
 - Garmin Health Snapshot sessions and ECG recordings can be archived: off by default, switched on per dataset with `extra_datasets = ["health_snapshots", "ecg"]` under `[sources.garmin]`, fetched at most once a day and archive only, so what is in them does not appear in metrics, the portal or the AI coach (part of #125).
 - Plan builder: with a method that puts strength on the hard days, strength follows a key session that moves for a day preference, a rest day or a fixed moment, and stays off the days around a hard fixed moment (#810).
 - Plan builder: a week whose long session is at its step or its maximum no longer stays below its hours while an easy or steady session can still take the minutes (#810).
+- `/vibesynergy/health` tells its status and parts in the shape other monitoring reads (`pass`, `warn` or `fail`), and answers 503 when a part has stopped, so Docker then marks the container unhealthy. It no longer shows how many jobs there are or how long they run; the portal's data page and `vibesynergy status` do. `ok` stays.
 - The plan builder has "What you can use": untick swim gear you do not have (or have the AI coach mark it away for a period) and the swim drills go without it (#256).
 - Your AI coach sees the laps and workout steps of a recent structured workout in its view of your day, so it can tell how each part went.
 - Chat with the AI coach: a "Texts" function writes the name and public text of an activity, with Undo; a published activity whose texts are synced shows them first (#665).
-- `/vibesynergy/health` tells its status and parts in the shape other monitoring reads (`pass`, `warn` or `fail`), and answers 503 when a part has stopped, so Docker then marks the container unhealthy. It no longer shows how many jobs there are or how long they run; the portal's data page and `vibesynergy status` do. `ok` stays.
+- Groundwork for route planning: VibeSynergy can ask a BRouter you host yourself for a loop of a wanted length as GPX (`[routing] url`, off by default; no screen yet) (#315).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
