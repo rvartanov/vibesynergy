@@ -10,6 +10,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     coach,
+    recovery_averages,
     views,
 )
 
@@ -48,9 +49,15 @@ def register(kit: ToolKit) -> None:
         period: str | None = None, start: str | None = None, end: str | None = None
     ) -> dict[str, Any]:
         """Daily HRV with baseline band, resting HR, readiness, body battery, stress, sleep
-        score and training load side by side (default last_14d)."""
+        score and training load side by side (default last_14d). `averages_7d`, for the last
+        day of the period (not past today): the average ln HRV of the last nights with the
+        athlete's own range and position (below, within, above), and the average sleep
+        duration; `enough` false means too few counted nights. Window and range width come
+        from the knowledge base (evidence-hrv-guided-training)."""
         span = window(period, start, end, "last_14d")
-        return envelope(views.recovery(engine, span), span=span)
+        data = views.recovery(engine, span)
+        data["averages_7d"] = recovery_averages.averages(engine, min(span.end, kit.today()))
+        return envelope(data, span=span)
 
     @tool(READ, "read")
     def vibesynergy_body(

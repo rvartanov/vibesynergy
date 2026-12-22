@@ -206,3 +206,4 @@ never commit real exports, FIT files or tokens.
 VibeSynergy is a MegaVibe product, designed by Robert Vartanov.
 
 MIT, see [LICENSE](LICENSE). Third-party code and assets: [THIRD_PARTY.md](THIRD_PARTY.md).
+Logo and icons: [brand/](brand/README.md).

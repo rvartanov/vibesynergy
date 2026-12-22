@@ -45,13 +45,13 @@ inline copy of `icon.svg`, because no file can be fetched without a connection.
 
 ## MegaVibe
 
-VibeSynergy is a MegaVibe product. The portal footer says "Part of MegaVibe" and links to
-megavibe.nl.
+VibeSynergy is a MegaVibe product. The portal footer shows the MegaVibe mark with "Part of
+MegaVibe" and links to megavibe.nl.
 
 ## Files
 
-The approved source set is in `docs/brand/vibesynergy/`. `tools/brand.py` builds the
-portal files from the same mark; all in `src/vibesynergy/portal/static/brand/` unless noted:
+The approved artwork is in [`brand/`](../brand/README.md), with its source and rights.
+`tools/brand.py` builds the portal files and `brand/icons/` from the same mark; all in `src/vibesynergy/portal/static/brand/` unless noted:
 
 | File                                         | Use                                                   |
 | -------------------------------------------- | ----------------------------------------------------- |
@@ -65,6 +65,10 @@ portal files from the same mark; all in `src/vibesynergy/portal/static/brand/` u
 
 The portal header draws the mark inline with the `--brand-cyan`, `--brand-sky` and
 `--brand-violet` tokens from `design-tokens.css`.
+
+`tools/check_brand.py` comes from the MegaVibe design system (interface rule 46) and checks that
+`brand/` is complete and that the portal pages link the icons. `tests/test_brand_pages.py` runs it.
+The offline page is left out: it cannot fetch icon files.
 
 ## Regenerate
 

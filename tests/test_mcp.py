@@ -187,6 +187,7 @@ def test_sleep_recovery_body_profile(rt) -> None:
     assert sleep["nights"][0]["score"] == 84 and sleep["nights"][0]["stages"]
     recovery = call(rt, "vibesynergy_recovery", start=str(DAY - timedelta(days=2)), end=str(DAY))
     assert "hrv.night_avg" in recovery["data"]["columns"]
+    assert recovery["data"]["averages_7d"]["date"] == str(DAY)
     body = call(rt, "vibesynergy_body", start=str(DAY), end=str(DAY))
     assert body["data"]["measurements"] and body["meta"]["warnings"]
     profile = call(rt, "vibesynergy_profile")["data"]

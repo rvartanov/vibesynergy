@@ -11,6 +11,20 @@
 - **HRV-3** 7d mean below band AND RHR > baseline + 1 SD for ≥3 days → recovery week trigger.
 - **HRV-4** Never decide on HRV alone: combine with RHR, sleep, readiness, check-in (stress/soreness/mood) and context (alcohol, illness, travel tags).
 - **HRV-5** Abnormally HIGH HRV with high RHR / fatigue can signal parasympathetic saturation in very fit athletes — treat as caution, not green light (Plews 2012).
+## Values of the recovery averages
+The window, the minimum nights and the width of the own range (HRV-1) that the app computes the
+averages of ln-HRV and sleep duration with. The minimums are choices for readability, not research
+thresholds.
+
+```toml
+[averages]
+window_nights = 7
+min_nights = 3
+baseline_days = 60
+baseline_min_nights = 7
+band_sd = 0.5
+```
+
 ## Sources
 - Kiviniemi AM et al. Eur J Appl Physiol 2007;101:743–751. doi:10.1007/s00421-007-0552-2
 - Vesterinen V et al. Med Sci Sports Exerc 2016;48:1347–1354. doi:10.1249/MSS.0000000000000910

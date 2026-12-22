@@ -2,7 +2,7 @@
 
     uv run --no-project python tools/brand_vibesynergy.py
 
-Writes SVGs to docs/brand/vibesynergy/ and a preview sheet (preview.html, preview.png with
+Writes SVGs to brand/vibesynergy/ and a preview sheet (preview.html, preview.png with
 headless Chrome). tools/brand.py takes the mark's geometry from here and writes the portal
 files.
 """
@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "docs/brand/vibesynergy"
+OUT = Path(__file__).resolve().parent.parent / "brand/vibesynergy"
 OUT.mkdir(parents=True, exist_ok=True)
 
 NAVY, DEEP = "#06102B", "#020C1E"

@@ -1566,7 +1566,8 @@ Details: [SOURCES.md](SOURCES.md).
   during sleep (the other nightly measurements), the recovery markers your AI coach reads
   and the nights the sleep check marked, with the reason. Badly recorded or incomplete
   nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are
-  never drawn as zero.
+  never drawn as zero. The AI coach also reads the 7-night averages of HRV (against your
+  own range) and sleep duration.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
   pressure are closed rows with their latest value.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
