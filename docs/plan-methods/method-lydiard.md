@@ -215,8 +215,8 @@ params = { reps = 6, work_min = 2, rest_min = 3, low = 95, high = 102 }   # inte
 easier = "run_easy"
 [templates.lydiard_hills.steps]
 warmup = { minutes = 15, hr_zone = [1, 2] }
-work = { target = "lthr_pct", cue = "Heuvelspringen" }
-recovery = { hr_zone = [1], cue = "Bovenaan rustig, bergaf los" }
+work = { target = "lthr_pct", cue = { nl = "Heuvelspringen", en = "Hill bounding" } }
+recovery = { hr_zone = [1], cue = { nl = "Bovenaan rustig, bergaf los", en = "Easy at the top, relaxed downhill" } }
 cooldown = { minutes = 10, hr_zone = [1] }
 
 [templates.lydiard_anaerobic]
@@ -263,7 +263,7 @@ load = "hard"
 params = { minutes = 20 }
 [templates.lydiard_time_trial.steps]
 warmup = { minutes = 15, hr_zone = [1, 2] }
-work = { cue = "Racegevoel" }
+work = { cue = { nl = "Racegevoel", en = "Race feel" } }
 cooldown = { minutes = 10, hr_zone = [1] }
 
 # Signalen voor een herziening (#259). Lydiard: een fase eindigt als haar doel gehaald is.

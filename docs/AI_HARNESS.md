@@ -16,6 +16,27 @@ One word per thing, in every text: the portal, the docs, the prompts and what a 
 | **Provider**, **model** | aanbieder, model | Who runs the model and which one. A setting per task (Settings → AI coach), never part of a prompt, a rule, a tool description or an id. |
 | **Fixed rules** | vaste regels | The safety rules in code that compute a level without any model; the AI coach's advice is held against them. |
 
+Words the athlete sees on screen. The English term is the key of the translation catalogue
+(`portal/static/i18n/nl.json`), and a test holds each row to it, so a knowledge-base article
+and the interface use the same word:
+
+<!-- glossary:app -->
+
+| English | Nederlands | What it is |
+|---|---|---|
+| Readiness | Paraatheid | How ready the body is for training today. |
+| Form zones | Vormzones | The bands of form (fitness minus fatigue). |
+| Waiting for you | Wacht op jou | What needs the athlete's answer. |
+| Carry out | Doorvoeren | Apply a previewed change. |
+| Draft | Concept | A change or plan that is not applied yet. |
+| Undo | Ongedaan maken | Take back the last change. |
+| Restore the previous version | Herstellen | Go back to the version before a change. |
+| Add a comment | Commentaar geven | The athlete's words on a change, which the AI coach reads. |
+| Take over | Overnemen | Use a proposed or group workout in the plan. |
+| Knowledge base | Kennisbank | The articles the advice rests on. |
+
+<!-- /glossary:app -->
+
 A model or provider name appears only where one is chosen or talked to: the provider
 adapters (`coach_runner/model.py`), the model list and prices, and the provider settings in
 Settings → AI coach.
@@ -58,7 +79,10 @@ that calls a model (`model.create`), and it runs only tasks from the registry. F
    when the run ends.
 
 The stamp `h<harness>.r<rules>.p<prompt>.c<context>` is stored on the run and on every
-entry. Details: [COACH_RUNNER.md](COACH_RUNNER.md#the-harness-contract).
+entry: `meta.harness` also says how it was written (`runner` or `mcp`) and by which role. A
+note (`vibesynergy_coach_log`) or threshold proposal belongs to no task, so it carries no
+stamp of its own. Memory items, model runs and plan changes are not entries; they keep their
+author in their own log. Details: [COACH_RUNNER.md](COACH_RUNNER.md#the-harness-contract).
 
 ## Daily advice: one source (#89)
 

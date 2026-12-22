@@ -64,6 +64,7 @@ _INTENSITY = frozenset(
         "voluit",
         "gelijkmatig",
         "easy",
+        "relaxed",
         "moderate",
         "steady",
         "medium",

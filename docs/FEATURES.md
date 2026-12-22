@@ -111,7 +111,7 @@ Details: [SOURCES.md](SOURCES.md).
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
   score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
   and thresholds, the training calendar, gear. Running economy, cycling ability and the
-  stamina curve are archived daily, as are your Garmin courses and gear details. History from the API or from a Garmin
+  stamina curve are archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
@@ -792,10 +792,13 @@ Details: [SOURCES.md](SOURCES.md).
   after, the sessions added, moved, changed or taken out (listed for the first weeks), the
   taper and recovery around each race, and the flags as warnings (in the language chosen in
   Settings → System: also the missing knowledge-base rules, race blocks, day and time
-  preferences, long-session and hours lines, the starting point and the log entry). The builder
+  preferences, long-session and hours lines, the starting point and the log entry, also of a
+  revision made by a removed event, an applied concept, a limit, an undo or an approval). The builder
   writes session names, descriptions, fixed moments ("Coaching: …" for a training you give) and
-  swim drill cues in that language too; step cues the workout method has in one language stay
-  as written (#273). With "De AI-coach kan dit
+  swim drill cues in that language too, as are sessions written from a concept by template,
+  group trainings added from RunSynergy, and the step cues and exercise names of the workout
+  method and the training methods; a cue an install has written as one text stays as written
+  (#273). With "De AI-coach kan dit
   daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
   affected week at once (one revision with its notice, undo and comments) and queues the
   replan task without its quiet wait, so the AI coach fine-tunes that same revision.
@@ -1072,8 +1075,8 @@ Details: [SOURCES.md](SOURCES.md).
   whose sessions cannot take its hours (their own length, their maximum, the long session's
   step) is lowered to what they hold (`limits`). The method's own hours stay in
   `planned_hours` and `line_hours`, so recovery, taper and ramp still follow the method. In a
-  week without a race, hours the pattern's shares leave over go to the easy and steady
-  sessions, up to their maximum; key, long and brick sessions keep their length.
+  week without a race, hours the pattern's shares leave over, or that a session at its
+  maximum or its step cannot take, go to the easy and steady sessions, up to their maximum; key, long and brick sessions keep their length.
   An easy, recovery or steady session that does not fit is named with its week, such as when a
   fixed moment that counts takes a sport's hours; when each share would be too short for a
   workout, one session takes the minutes left. A week lighter around a race next week gets
@@ -1121,7 +1124,9 @@ Details: [SOURCES.md](SOURCES.md).
   fixed moment, the day a session moved from and a lighter version.
 - **Strength periodisation** (#737, STR-1, STR-2): two heavy strength sessions a week in the
   base, one maintenance session in build and peak, none in the last 10 days before an A race,
-  placed after the week's key session. It is the same for every method; a method that deviates
+  placed after the week's key session; it follows a key session that moves for a day
+  preference, a rest day or a fixed moment, and stays off the days around a hard fixed
+  moment. It is the same for every method; a method that deviates
   (the reverse and stay-fit methods) says why in its method card. Where strength goes comes
   from the method, not from a setting.
 - **Choices that follow from each other** (#339): the main race sets the sport (a trail

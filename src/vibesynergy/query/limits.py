@@ -1181,7 +1181,10 @@ def cue_items(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _matches(rule: dict[str, Any], exercise: dict[str, Any]) -> int | None:
     """How specifically ``rule`` names ``exercise`` (longer is more specific), or None."""
     code = str(exercise.get("code") or "")
-    label = str(exercise.get("label") or "").casefold()
+    named = exercise.get("label_all") or exercise.get("label") or ""
+    if isinstance(named, dict):
+        named = " ".join(str(v) for v in named.values())
+    label = str(named).casefold()
     best = None
     pattern = rule.get("code")
     if pattern and (code == pattern or code.startswith(pattern + "/")):

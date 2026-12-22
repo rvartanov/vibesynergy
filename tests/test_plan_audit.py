@@ -134,20 +134,12 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("8020", "week.complete", 8, "8059def4aa", "F3 pattern sessions dropped"),
-    Known("8020", "week.hours", 1, "af6581f8c9", "F3 week hours off the target"),
     Known(
         "8020",
         "week.hours_cap",
         1,
         "8998d99d38",
         "#731: above the maximum, named in the revision (hours_cap flag)",
-    ),
-    Known(
-        "8020",
-        "week.hours_fields",
-        1,
-        "af6581f8c9",
-        "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
         "8020",
@@ -413,14 +405,6 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("friel", "week.complete", 1, "44fe01a1ee", "F3 pattern sessions dropped"),
-    Known("friel", "week.hours", 4, "a3ee37435f", "F3 week hours off the target"),
-    Known(
-        "friel",
-        "week.hours_fields",
-        4,
-        "a3ee37435f",
-        "P04 counted minutes off the target without a reason (#679)",
-    ),
     Known(
         "friel",
         "workout.progression",
@@ -588,20 +572,12 @@ KNOWN_FAILURES: list[Known] = [
         "2378e0fd9d",
         "#761: fewer key sessions fit once a hard day holds one hard session",
     ),
-    Known("maf", "week.hours", 3, "c186a04bf2", "F3 week hours off the target"),
     Known(
         "maf",
         "week.hours_cap",
         1,
         "a23ecc40a5",
         "#731: above the maximum, named in the revision (hours_cap flag)",
-    ),
-    Known(
-        "maf",
-        "week.hours_fields",
-        3,
-        "c186a04bf2",
-        "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
         "maf",
@@ -660,7 +636,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("norwegian", "week.complete", 16, "d4263e8930", "F3 pattern sessions dropped"),
-    Known("norwegian", "week.hours", 3, "39791e9d7b", "F3 week hours off the target"),
+    Known("norwegian", "week.hours", 2, "474d1cc810", "F3 week hours off the target"),
     Known(
         "norwegian",
         "week.hours_cap",
@@ -671,8 +647,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "norwegian",
         "week.hours_fields",
-        3,
-        "39791e9d7b",
+        2,
+        "474d1cc810",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
@@ -794,14 +770,6 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("polarised", "week.complete", 9, "f9a7f7cada", "F3 pattern sessions dropped"),
-    Known("polarised", "week.hours", 5, "391e42746f", "F3 week hours off the target"),
-    Known(
-        "polarised",
-        "week.hours_fields",
-        5,
-        "391e42746f",
-        "P04 counted minutes off the target without a reason (#679)",
-    ),
     Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
@@ -833,13 +801,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
     Known(
         "pyramidal",
-        "strength.after_key",
-        2,
-        "6c30573f03",
-        "F38 strength not on a key day in a custom-race week (#737)",
-    ),
-    Known(
-        "pyramidal",
         "strength.dose",
         1,
         "c1a328fcf1",
@@ -853,20 +814,12 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("pyramidal", "week.complete", 8, "9b09240d49", "F3 pattern sessions dropped"),
-    Known("pyramidal", "week.hours", 3, "055f9b4d65", "F3 week hours off the target"),
     Known(
         "pyramidal",
         "week.hours_cap",
         1,
         "c1a328fcf1",
         "#731: above the maximum, named in the revision (hours_cap flag)",
-    ),
-    Known(
-        "pyramidal",
-        "week.hours_fields",
-        3,
-        "055f9b4d65",
-        "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("pyramidal", "workout.progression", 3, "22b8347e1c", "F13 no progression over the phase"),
     Known(
@@ -904,13 +857,6 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "reverse",
-        "session.limits",
-        1,
-        "8dc7137a72",
-        "#810: one short easy run takes the minutes a fixed moment leaves, named",
-    ),
-    Known(
-        "reverse",
         "strength.dose",
         3,
         "996a10c4cd",
@@ -938,7 +884,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("reverse", "week.complete", 9, "d680abc3b0", "F3 pattern sessions dropped"),
-    Known("reverse", "week.hours", 4, "43be17fdc4", "F3 week hours off the target"),
+    Known("reverse", "week.hours", 1, "e602fff941", "F3 week hours off the target"),
     Known(
         "reverse",
         "week.hours_cap",
@@ -949,8 +895,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "reverse",
         "week.hours_fields",
-        4,
-        "43be17fdc4",
+        1,
+        "e602fff941",
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(

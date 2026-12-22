@@ -41,10 +41,14 @@ def register(kit: ToolKit) -> None:
     def _group_trainings(span: Window) -> list[dict[str, Any]]:
         """RunSynergy proposals in the plan view, with their day (#113)."""
         from vibesynergy.core.timeutil import local_now
-        from vibesynergy.query import group_training
+        from vibesynergy.query import group_training, plan_changes
 
         found = group_training.proposals(
-            engine, span.start, span.end, now=local_now(settings.timezone)
+            engine,
+            span.start,
+            span.end,
+            now=local_now(settings.timezone),
+            language=plan_changes.plan_language(settings.data_dir),
         )
         return [
             {

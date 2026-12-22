@@ -193,8 +193,15 @@ def register(kit: PortalKit) -> None:
         if last < first or (last - first).days > 62:
             raise ValueError("choose a period of at most two months")
         from vibesynergy.core.timeutil import local_now
+        from vibesynergy.query import plan_changes
 
-        found = group_training.proposals(engine, first, last, now=local_now(settings.timezone))
+        found = group_training.proposals(
+            engine,
+            first,
+            last,
+            now=local_now(settings.timezone),
+            language=plan_changes.plan_language(rt.settings.data_dir),
+        )
         return envelope({"proposals": sorted(found.values(), key=lambda p: p["date"])})
 
     @router.post("/plan/session/group-training")
@@ -203,10 +210,15 @@ def register(kit: PortalKit) -> None:
         not in the plan (an optional fixed moment, #275) is added, and the AI coach's replan
         is queued for that week (``tune``)."""
         from vibesynergy.coach_runner import replan
-        from vibesynergy.query import group_training, plan_model
+        from vibesynergy.query import group_training, plan_changes, plan_model
 
         _own_plan_leads()
-        out = group_training.adopt(engine, request.session_id, author="portal")
+        out = group_training.adopt(
+            engine,
+            request.session_id,
+            author="portal",
+            language=plan_changes.plan_language(rt.settings.data_dir),
+        )
         plan_model.mirror_soon(rt.jobs)
         if out.get("adds"):
             try:
@@ -282,10 +294,13 @@ def register(kit: PortalKit) -> None:
         data["plan_editable"] = plan_model.current_plan_id(engine) is not None
         # RunSynergy workouts that wait for a yes, with their day (#113).
         from vibesynergy.core.timeutil import local_now
-        from vibesynergy.query import group_training
+        from vibesynergy.query import group_training, plan_changes
 
         data["group_trainings"] = group_training.waiting(
-            engine, today(), local_now(settings.timezone)
+            engine,
+            today(),
+            local_now(settings.timezone),
+            language=plan_changes.plan_language(rt.settings.data_dir),
         )
         return envelope(data)
 

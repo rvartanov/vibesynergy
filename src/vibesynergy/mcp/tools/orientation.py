@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from vibesynergy import i18n
 from vibesynergy.core.timeutil import Window, today_in
 from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import (
@@ -28,6 +29,7 @@ from vibesynergy.query import (
     icu_plan,
     limits,
     model_run,
+    plan_changes,
     predictions,
     race_events,
     sql,
@@ -594,7 +596,10 @@ def register(kit: ToolKit) -> None:
             raise ToolError(scope_denied(scope))
         if (approval_id or "").strip():
             # The plan version says it carries the athlete's yes: a revision keeps it (#229).
-            reason = f"{reason} (approved by the athlete, {(approval_id or '').strip()})"
+            approved = i18n.translator(plan_changes.plan_language(rt.settings.data_dir))(
+                "approved by the athlete, {ref}", ref=(approval_id or "").strip()
+            )
+            reason = f"{reason} ({approved})"
         if name not in limits.TOOLS and _revision_running() is not None:
             # A plan revision runs (#267): the change waits for it and is carried out when
             # it ends, on the plan it leaves.
@@ -1304,7 +1309,11 @@ def register(kit: ToolKit) -> None:
             raise ToolError("a reason is required")
         try:
             items, week_items, target_items = plan_concepts.parse_items(
-                engine, sessions=sessions, weeks=weeks, targets=targets
+                engine,
+                sessions=sessions,
+                weeks=weeks,
+                targets=targets,
+                language=plan_changes.plan_language(rt.settings.data_dir),
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
@@ -1984,6 +1993,12 @@ def register(kit: ToolKit) -> None:
         Never pushed to Garmin or intervals.icu by itself: the athlete chooses that when
         taking it over.
         """
+        from vibesynergy.coach_runner import contract as harness_contract
+        from vibesynergy.mcp import roles
+
+        stamp = harness_contract.harness_meta(
+            task=None, declared=None, current=None, floor=None, role=roles.current(engine)
+        )
         try:
             row = coach_workouts.propose_threshold_change(
                 engine,
@@ -1997,6 +2012,7 @@ def register(kit: ToolKit) -> None:
                 activity_id=activity_id,
                 date_set=_date(date_set) if date_set else None,
                 power_source=power_source,
+                meta_extra={"harness": stamp},
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc

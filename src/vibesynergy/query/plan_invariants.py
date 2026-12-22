@@ -1085,7 +1085,9 @@ def _strength_stop(ctx, case, season, plan, kb) -> list[Failure]:
 
 def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
     """With the method's placement ``hard_day``, as many strength sessions of a week as
-    can be two days apart are on a key session's day (STR-2, #737)."""
+    can be two days apart are on a key session's day (STR-2, #737). A key session on the
+    day before, of or after a hard fixed moment is not such a day: the builder keeps
+    strength off those days (#249, #810)."""
     if plan is None or plan.strength_placement()[:1] != ["hard_day"]:
         return []
     stop = plan.data.get("addons", {}).get("strength", {}).get("stop_days_before_A")
@@ -1097,8 +1099,15 @@ def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
             0 <= (a - (monday + timedelta(days=i))).days <= stop for a in aces for i in range(7)
         ):
             continue  # the stop window takes some of the days: not a clean week for the rule
+        hard_moments = [
+            _day(s) for s in w["sessions"] if s.get("fixed") and s.get("load") == "hard"
+        ]
         keys = sorted(
-            {_day(s) for s in w["sessions"] if s.get("role") in KEY_ROLES and not s.get("fixed")}
+            day
+            for day in {
+                _day(s) for s in w["sessions"] if s.get("role") in KEY_ROLES and not s.get("fixed")
+            }
+            if all(abs((day - m).days) > 1 for m in hard_moments)
         )
         spaced: list[date] = []
         for day in keys:

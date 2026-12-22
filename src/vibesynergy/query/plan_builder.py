@@ -999,6 +999,7 @@ def _place(
         "core_days": set(),
         "strength": 0,
         "light": set(),
+        "strength_away": set(),
     }
     light: set[str] = set()
     # Weekdays strength moves off: around a hard moment.
@@ -1064,6 +1065,7 @@ def _place(
             away |= {moment["day"] + k for k in (-1, 0, 1)}
             light.add(day)
     effect["light"] = {date.fromisoformat(d) for d in light}
+    effect["strength_away"] = away
     if away:
         _strength_away(start, out, away, rest)
     if light and method is not None:
@@ -2096,6 +2098,7 @@ def strength_days(
     place: list[str],
     days: list[int],
     default: list[str],
+    blocked: set[int] | frozenset[int] = frozenset(),
 ) -> list[int]:
     """The weekdays of a load week's strength sessions (#737; STR-1 and STR-2). Where, first
     that applies: the method's ``place`` (a list of ``STRENGTH_PLACEMENTS`` in order of
@@ -2104,13 +2107,14 @@ def strength_days(
     days of the week's key sessions (``hard_day``: strength after the key session, on its
     day), of easy sessions (``after_easy``) or without an endurance session (``rest_day``);
     two strength days are at least two days apart. What the preferred placements do not
-    give is filled from the others in that order."""
+    give is filled from the others in that order. ``blocked``: weekdays strength does not
+    go on (around a hard fixed moment, the method's days before an A race)."""
     order = place  # the athlete's strength_place is retired (#339): not read
     if not order:
         if days:
             return days[:count]
         order = default
-    training = [d for d in range(7) if d not in rest_days(current)]
+    training = [d for d in range(7) if d not in rest_days(current) and d not in blocked]
     by_role: dict[str, list[int]] = {"hard_day": [], "after_easy": [], "rest_day": []}
     busy = set()
     for day, sport, _template, _share, role in specs:
@@ -2146,6 +2150,55 @@ def _strength_specs(
         for day, template in zip(where, templates, strict=False)
         if day not in stop
     ]
+
+
+def _strength_on_key_days(
+    start: date,
+    sessions: list[dict[str, Any]],
+    current: dict[str, Any],
+    place: list[str],
+    blocked: set[int] | frozenset[int] = frozenset(),
+) -> list[dict[str, Any]]:
+    """The week with its strength on the key sessions' days as they are now (STR-2, #810).
+    ``strength_days`` reads the pattern's days; a day preference, a rest day or a fixed
+    moment moves a key session afterwards, and strength follows it. Only for a method that
+    places strength on the hard days first, and only a week where fewer strength sessions
+    are on a key session's day than can be; ``blocked``: weekdays strength stays off."""
+    if place[:1] != ["hard_day"]:
+        return sessions
+
+    def weekday(s: dict[str, Any]) -> int:
+        return (date.fromisoformat(s["date"]) - start).days
+
+    mine = sorted(
+        (s for s in sessions if s["sport"] == "strength" and not s.get("fixed")), key=weekday
+    )
+    open_days = set(range(7)) - set(rest_days(current)) - set(blocked)
+    keys = sorted(
+        {weekday(s) for s in sessions if s.get("role") in KEY_ROLES and not s.get("fixed")}
+        & open_days
+    )
+    spaced: list[int] = []
+    for day in keys:
+        if not spaced or day - spaced[-1] >= 2:
+            spaced.append(day)
+    if not mine or sum(weekday(s) in keys for s in mine) >= min(len(mine), len(spaced)):
+        return sessions
+    specs = [
+        (weekday(s), s["sport"], s.get("template"), None, s.get("role"))
+        for s in sessions
+        if s["sport"] != "strength" and not s.get("fixed")
+    ]
+    where = strength_days(len(mine), specs, current, place, [], place, blocked)
+    if len(where) < len(mine):
+        return sessions  # no room for all of them that way: they stay
+    moved = {
+        id(s): {**s, "date": (start + timedelta(days=day)).isoformat()}
+        for s, day in zip(mine, where, strict=True)
+        if day != weekday(s)
+    }
+    out = [moved.get(id(s), s) for s in sessions]
+    return sorted(out, key=lambda s: (s["date"], s["sport"]))
 
 
 def _legacy_role(template: str, share: float | None, rows: list[Any], method: Any) -> str:
@@ -2280,7 +2333,8 @@ def _sessions(
     when the week's required parts and it do not fit within that maximum (a test goes as
     before), and the shared sessions keep their minimum within it; the week's hours then
     follow its sessions (``_raise_to_minima``). ``fill``: a week without a race, whose
-    shared sessions take the hours the pattern's shares leave over (``_top_up``, #810).
+    shared sessions take the hours the pattern's shares or a session at its maximum leave
+    over (``_top_up``, #810).
     ``ladder``: the load weeks left in the phase, this one included (0: no progression), and
     the season method's ``[progression]``, for the key sessions (#789)."""
     counted = counted or {}
@@ -2422,7 +2476,9 @@ def _sessions(
         if got <= left + 5 or factor <= 0.05:
             break
         factor *= left / got
-    if fill and factor >= 1.0:
+    if fill:
+        # Also when the set sessions scaled the shares down (#810): a session at its maximum
+        # or its step leaves minutes over that another shared session can still take.
         over_fixed = {
             sport: minutes.get(sport, 0) - spent([r for r in out if r["sport"] == sport])
             for sport in {spec[1] for spec in shared_specs}
@@ -6606,6 +6662,15 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
         if plan is not None:
+            # Strength follows a key session that a preference, a rest day or a fixed
+            # moment moved (STR-2, #810).
+            sessions = _strength_on_key_days(
+                monday,
+                sessions,
+                current,
+                plan.strength_placement(),
+                effect["strength_away"] | test_rules.no_strength,
+            )
             sessions = _slot_times(sessions, w, plan, monday)
             sessions = _hard_days(sessions, w, plan, method, tests, week_races)
             sessions = _one_hard_a_day(sessions, method, across=_hard_rule(plan)[0])
@@ -6673,6 +6738,19 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         # One endurance session of a sport a day (#290 F23).
         sessions, merged = _one_endurance(monday, sessions, limit, method)
         problems += merged
+        if plan is not None:
+            # A key session that moved for the hard days, a race or a day off: strength
+            # follows it once more, not onto a day it may not be on (STR-2, #810).
+            closed = blocked | off | race_days | no_strength
+            sessions = _strength_on_key_days(
+                monday,
+                sessions,
+                current,
+                plan.strength_placement(),
+                effect["strength_away"]
+                | test_rules.no_strength
+                | {i for i in range(7) if monday + timedelta(days=i) in closed},
+            )
         relocated += sum(1 for s in sessions if s.get("moved_from"))
         for sport, m in (info.get("below") or {}).items():
             if m >= BELOW_MIN:

@@ -52,10 +52,9 @@ from vibesynergy.store.schema import media_change, media_item, media_origin
 
 log = logging.getLogger(__name__)
 SOURCES: tuple[str, ...] = ("vs", "strava", "garmin")
-# added: a new photo; merged: the same photo also came from another place (or again);
-# removed / restored: hidden in VibeSynergy, or back.
-# edited: caption and/or visibility changed; undone: such a change was taken back (#624).
-ACTIONS: tuple[str, ...] = ("added", "merged", "removed", "restored", "edited", "undone")
+# The actions of a ``media_change``. added: a new photo; merged: the same photo also came
+# from another place (or again); removed / restored: hidden in VibeSynergy, or back; edited:
+# caption and/or visibility changed; undone: such a change was taken back (#624).
 # Who sees an item (#624). private: you, and an MCP agent holding the media.read right (the
 # athlete's own grant, see ``query.media_access``); share: also a share link; public_candidate:
 # also a share link, and the only value that may later be offered for publishing. A new item

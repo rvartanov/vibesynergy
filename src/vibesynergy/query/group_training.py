@@ -52,6 +52,7 @@ from vibesynergy.store.schema import plan_session, planned_item
 SOURCE = "runsynergy"
 COACH_ROLES = {"coach", "assistent", "assistent-coach", "assistant"}
 REASON = "Groepstraining uit RunSynergy overgenomen"
+REASON_EN = "Group training from RunSynergy taken over"
 # A proposal for a group training without its session in the plan (#275): this plus the
 # training's RunSynergy id stands for the session that adopting it adds.
 ADD = "add:"
@@ -670,7 +671,12 @@ def _current_text(session: dict[str, Any]) -> str:
 
 
 def proposals(
-    engine: Engine, start: date, end: date, *, now: datetime | None = None
+    engine: Engine,
+    start: date,
+    end: date,
+    *,
+    now: datetime | None = None,
+    language: str = "nl",
 ) -> dict[str, dict[str, Any]]:
     """Per plan session id: the RunSynergy training it matches and the workout built from it.
 
@@ -678,6 +684,8 @@ def proposals(
     workout) or ``cancelled`` (RunSynergy cancelled the training). ``past`` says whether
     its moment has passed by ``now`` (local, naive); ``same_day`` lists the plan's other
     planned sessions that day (#113).
+
+    ``language``: of the workout built (#273); one adopted in another language still counts.
 
     Once the roles are chosen in the RunSynergy link settings (#425) the trainings come in as
     events with their workout (``runsynergy_events``), so there is nothing to propose."""
@@ -701,7 +709,9 @@ def proposals(
         if training is None:
             continue
         current = _current_text(session)
-        out[session["id"]] = _proposal(training, session["id"], current, planned, now, easy)
+        out[session["id"]] = _proposal(
+            training, session["id"], current, planned, now, easy, language
+        )
     from vibesynergy.query import plan_model
 
     if plan_model.current_plan_id(engine) is None:
@@ -714,7 +724,8 @@ def proposals(
             if training["extra"].get("cancelled"):
                 continue
             ident = f"{ADD}{training['source_id']}"
-            out[ident] = {**_proposal(training, ident, "", planned, now, easy), "adds": True}
+            made = _proposal(training, ident, "", planned, now, easy, language)
+            out[ident] = {**made, "adds": True}
     return out
 
 
@@ -725,15 +736,16 @@ def _proposal(
     planned: list[dict[str, Any]],
     now: datetime | None,
     easy: Easy | None = None,
+    language: str = "nl",
 ) -> dict[str, Any]:
     """One proposal: the training, the workout built from it and its state against the
     session's workout (``current``; empty for a session still to add)."""
     extra = training["extra"]
-    built, how = build(extra, easy)
+    built, how = build(extra, easy, language)
     steps = workout_model.parse_intervals(built).steps
     if extra.get("cancelled"):
         state = "cancelled"
-    elif current and _norm(current) == _norm(built):
+    elif current and _norm(current) in {_norm(build(extra, easy, other)[0]) for other in TEXTS}:
         state = "adopted"
     else:
         state = "proposed"
@@ -761,12 +773,13 @@ def _proposal(
     }
 
 
-def waiting(engine: Engine, today: date, now: datetime | None = None) -> list[dict[str, Any]]:
+def waiting(
+    engine: Engine, today: date, now: datetime | None = None, language: str = "nl"
+) -> list[dict[str, Any]]:
     """The proposals that wait for the athlete (not adopted), from ``PAST_DAYS`` back to
     ``AHEAD_DAYS`` ahead, by date: Waiting for you and Planning."""
-    found = proposals(
-        engine, today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS), now=now
-    )
+    start, end = today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS)
+    found = proposals(engine, start, end, now=now, language=language)
     return [
         {k: v for k, v in p.items() if k != "current"}
         for p in sorted(found.values(), key=lambda p: (p["date"], p.get("start") or ""))
@@ -774,12 +787,15 @@ def waiting(engine: Engine, today: date, now: datetime | None = None) -> list[di
     ]
 
 
-def proposal_for(engine: Engine, session_id: str, around: date) -> dict[str, Any] | None:
-    found = proposals(engine, around - timedelta(days=1), around + timedelta(days=1))
+def proposal_for(
+    engine: Engine, session_id: str, around: date, language: str = "nl"
+) -> dict[str, Any] | None:
+    day = timedelta(days=1)
+    found = proposals(engine, around - day, around + day, language=language)
     return found.get(session_id)
 
 
-def _add(engine: Engine, ident: str, *, author: str) -> dict[str, Any]:
+def _add(engine: Engine, ident: str, *, author: str, language: str) -> dict[str, Any]:
     """Adopt a group training that has no session in the plan (#275): add it as a
     "Training geven" session on its day. ``adds`` and ``date`` tell the caller to let the AI
     coach adjust that week."""
@@ -798,13 +814,15 @@ def _add(engine: Engine, ident: str, *, author: str) -> dict[str, Any]:
         )
     if row is None:
         raise ValueError("unknown RunSynergy group training")
-    proposal = proposals(engine, row["date"], row["date"]).get(ident)
+    proposal = proposals(engine, row["date"], row["date"], language=language).get(ident)
     if proposal is None:
         raise ValueError("no RunSynergy group training to add on this day")
     if proposal["state"] == "cancelled":
         raise ValueError("RunSynergy cancelled this group training")
     label = proposal["club"] or proposal["title"] or ""
-    name = " ".join(f"Training geven {label} {proposal['minutes']}'".split())
+    # Both titles mark a training you give (session_purpose).
+    title = "Coaching:" if language == "en" else "Training geven"
+    name = " ".join(f"{title} {label} {proposal['minutes']}'".split())
     out = plan_model.set_session(
         engine,
         session_id=None,
@@ -812,20 +830,22 @@ def _add(engine: Engine, ident: str, *, author: str) -> dict[str, Any]:
         name=name,
         sport="Run",
         description=proposal["workout"],
-        reason=REASON,
+        reason=REASON_EN if language == "en" else REASON,
         author=author,
         slot=ADD_SLOT,
     )
     return {**out, "state": "adopted", "adds": True, "date": row["date"].isoformat(), "name": name}
 
 
-def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[str, Any]:
+def adopt(
+    engine: Engine, session_id: str, *, author: str = "athlete", language: str = "nl"
+) -> dict[str, Any]:
     """Write the RunSynergy workout into the session (a new plan version); for a training
     without its session in the plan (``ADD``), add the session (#275)."""
     from vibesynergy.query import plan_model
 
     if session_id.startswith(ADD):
-        return _add(engine, session_id, author=author)
+        return _add(engine, session_id, author=author, language=language)
     with engine.connect() as conn:
         session = (
             conn.execute(select(plan_session).where(plan_session.c.id == session_id))
@@ -834,7 +854,7 @@ def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[s
         )
     if session is None:
         raise ValueError("unknown plan session")
-    proposal = proposal_for(engine, session_id, session["date"])
+    proposal = proposal_for(engine, session_id, session["date"], language)
     if proposal is None:
         raise ValueError("no RunSynergy group training matches this session")
     if proposal["state"] == "cancelled":
@@ -847,7 +867,7 @@ def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[s
         name=plan_lint.with_minutes(session["name"] or "", proposal["minutes"]),
         sport=session["sport"],
         description=proposal["workout"],
-        reason=REASON,
+        reason=REASON_EN if language == "en" else REASON,
         author=author,
         plan_id=session["plan_id"],
         slot=session["slot"],
