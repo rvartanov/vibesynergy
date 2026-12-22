@@ -9,7 +9,7 @@ and let the AI coach weigh them.
 
 ## Shows by default
 
-Health → Lab results: one row per test with the latest value, its date, a small trend line,
+A "Lab results" page in Health: one row per test with the latest value, its date, a small trend line,
 and a quiet icon with an accessible name when outside range. Rows outside range come first.
 Empty: one line and "Add result".
 

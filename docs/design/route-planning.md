@@ -23,9 +23,9 @@ A chosen route applies at once, with undo. The map uses the portal's own tile ca
 
 ## Where it lives
 
-Plan → session detail. Start points and surface preference under Settings → Profile. Start
-points and routes are personal: kept in the data folder, never in public text, publications
-or logs.
+The session detail in Plan. Start points and the surface preference sit in the profile
+settings. Start points and routes are personal: kept in the data
+folder, never in public text, publications or logs.
 
 ## Data shape
 
