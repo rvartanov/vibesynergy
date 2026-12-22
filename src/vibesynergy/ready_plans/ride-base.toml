@@ -1,0 +1,91 @@
+# A ready-made plan (#430, docs/plan-methods/ready-made-plans.md). Sessions point to
+# workout-method templates of the knowledge base: relative targets only, no absolute values.
+[plan]
+id = "ride-base"
+version = 1
+sport = "ride"
+goal = "base"
+weeks = 8
+min_days = 3
+method = "pyramidal"
+sources = ["method-pyramidal", "season-method", "workout-method", "Stöggl & Sperlich 2015, doi:10.3389/fphys.2015.00295", "Casado et al. 2022, doi:10.1123/ijspp.2021-0435"]
+name = { nl = "Fietsbasis in 8 weken", en = "Ride base in 8 weeks" }
+summary = { nl = "Voor wie het duurvermogen op de fiets wil opbouwen en al een rit van een uur gewend is.", en = "For riders who want to build endurance and are used to a ride of an hour." }
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 90 } },
+  { role = "key", priority = 2, template = "ride_force", params = { reps = 4, work_min = 4, minutes = 60 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 60 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 105 } },
+  { role = "key", priority = 2, template = "ride_tempo", params = { reps = 2, work_min = 15 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 60 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 120 } },
+  { role = "key", priority = 2, template = "ride_tempo", params = { reps = 2, work_min = 20 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 75 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "recovery"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 75 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 45 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 135 } },
+  { role = "key", priority = 2, template = "ride_force", params = { reps = 4, work_min = 5, minutes = 60 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 75 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 150 } },
+  { role = "key", priority = 2, template = "ride_tempo", params = { reps = 2, work_min = 25 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 75 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 165 } },
+  { role = "key", priority = 2, template = "ride_tempo", params = { reps = 3, work_min = 20 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 90 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]
+
+[[week]]
+phase = "base"
+kind = "recovery"
+sessions = [
+  { role = "long", priority = 1, template = "ride_endurance", params = { minutes = 90 } },
+  { role = "easy", priority = 3, template = "ride_endurance", params = { minutes = 45 } },
+  { role = "strength", priority = 4, template = "strength_aa", params = {} },
+]

@@ -164,7 +164,7 @@ def test_groups_and_preference_chips_by_keyboard(runtime):
             row.locator(":scope > summary").focus()
             page.keyboard.press("Enter")
             page.wait_for_function("() => !document.querySelector('[data-pref-row]').open")
-        _on_summary(page, "[data-pref-row='long_run_days']", steps=40)
+        _on_summary(page, "[data-pref-row='long_run_days']", steps=60)
         assert _open_groups(page) == ["prefs"]
 
         for width in (1280, 390):

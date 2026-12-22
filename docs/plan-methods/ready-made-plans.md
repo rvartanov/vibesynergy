@@ -1,0 +1,48 @@
+# Ready-made plans
+
+A ready-made plan is authored content: one TOML file per plan in
+`src/vibesynergy/ready_plans/<id>.toml`. It goes into the calendar without the AI coach
+(Plan → Build a plan → Choose a ready-made plan).
+
+Sessions point to templates of the `workout-method` knowledge-base article, with their
+parameters (minutes, repetitions). The templates hold the relative targets, cues and
+names, so a plan has no absolute values of its own.
+
+```toml
+[plan]
+id = "run-10k"            # = file name
+version = 1               # raise it when the content changes
+sport = "run"             # limits in season-method that the content follows
+goal = "10k"
+weeks = 10                # the number of [[week]] tables
+min_days = 3              # fewer training days: the plan is greyed out
+method = "pyramidal"      # plan method the content follows (method-pyramidal.md)
+sources = ["method-pyramidal", "season-method"]
+name = { nl = "...", en = "..." }
+summary = { nl = "...", en = "..." }   # who it suits
+
+[[week]]
+phase = "base"
+kind = "load"             # load, recovery, taper or race
+sessions = [
+  { role = "long", priority = 1, template = "run_long", params = { minutes = 50 } },
+  { role = "key", priority = 2, template = "run_strides", params = { minutes = 40, reps = 6 } },
+  { role = "easy", priority = 3, template = "run_easy", params = { minutes = 35 } },
+]
+```
+
+`tests/test_ready_plans.py` renders every session with the shipped workout method and checks
+the long sessions against the limits in `season-method`.
+
+## Fitting
+
+- A race date counts the weeks back from the race; nothing is planned on the race day or
+  after it in that week. A start date counts forward. Week 1 starts on a Monday after today.
+- One session per training day, highest priority first (lowest number). The long session is
+  on the chosen day, the key session as far from it as the days allow.
+- Putting a plan in the calendar is one plan revision: from week 1 on it replaces the
+  planned sessions (not those of fixed moments or calendar items), and undo brings them back. Its sessions carry
+  `origin = "ready:<id>@<version>"`; while such sessions are ahead, the automatic season
+  rebuild leaves the plan alone.
+- Races, calendar items and limits in force are shown with the week in the preview; nothing
+  is moved or blocked.

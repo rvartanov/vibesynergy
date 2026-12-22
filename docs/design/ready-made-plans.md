@@ -1,6 +1,7 @@
 # Ready-made plans without the AI coach (#430)
 
-Status: proposal, not approved. Nothing is built.
+Status: built with the recommended defaults below (#430). The plan files are described in
+[ready-made-plans.md](../plan-methods/ready-made-plans.md).
 
 ## Purpose
 

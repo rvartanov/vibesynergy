@@ -260,6 +260,7 @@ The short "What changed" the portal shows after an update is in
 - AI apps: with the new `issues` permission (off until you add it) an app can look up existing issues and draft a bug report, a feature request or a comment, screened for personal data; you submit it from your own GitHub account (#316).
 - The MegaVibe mark stands beside "Part of MegaVibe" at the bottom of the portal, and the approved logo and icons live in one folder, `brand/` (#528).
 - Your AI coach also sees the 7-night averages of your HRV (against your own range) and of your sleep duration (#322).
+- Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
