@@ -8,6 +8,7 @@ import pytest
 
 from vibesynergy.core.client_ip import (
     client_address,
+    count_key,
     describe_agent,
     describe_source,
     is_internal,
@@ -126,3 +127,18 @@ def test_source_line_for_mails() -> None:
     assert describe_source("10.0.0.2", firefox, "nl") == (
         "via de proxy van je server (adres onbekend) (Windows · Firefox)"
     )
+
+
+@pytest.mark.parametrize(
+    ("address", "key"),
+    [
+        ("192.0.2.10", "192.0.2.10"),
+        ("2001:db8:0:1::5", "2001:db8:0:1::/64"),
+        ("2001:db8:0:1:ffff::5", "2001:db8:0:1::/64"),
+        ("::ffff:192.0.2.10", "192.0.2.10"),
+        ("testclient", "testclient"),
+        ("", ""),
+    ],
+)
+def test_limits_count_ipv6_per_network_and_ipv4_per_address(address: str, key: str) -> None:
+    assert count_key(address) == key
