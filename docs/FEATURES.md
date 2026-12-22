@@ -787,8 +787,10 @@ Details: [SOURCES.md](SOURCES.md).
   after, the sessions added, moved, changed or taken out (listed for the first weeks), the
   taper and recovery around each race, and the flags as warnings (in the language chosen in
   Settings → System: also the missing knowledge-base rules, race blocks, day and time
-  preferences, long-session and hours lines, the starting point and the log entry; the
-  week-note, session and workout texts are still Dutch, #273), with "De AI-coach kan dit
+  preferences, long-session and hours lines, the starting point and the log entry). The builder
+  writes session names, descriptions, fixed moments ("Coaching: …" for a training you give) and
+  swim drill cues in that language too; step cues the workout method has in one language stay
+  as written (#273). With "De AI-coach kan dit
   daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
   affected week at once (one revision with its notice, undo and comments) and queues the
   replan task without its quiet wait, so the AI coach fine-tunes that same revision.

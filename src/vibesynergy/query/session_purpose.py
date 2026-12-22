@@ -32,7 +32,7 @@ _RACE = re.compile(
 )
 _RECOVERY = re.compile(r"\b(recovery|herstel|rest day|rustdag)\b", re.IGNORECASE)
 _LEISURE = re.compile(r"\b(leisure|recreatief|fun swim|zwemmen recreatief)\b", re.IGNORECASE)
-_COACHED = re.compile(r"training geven", re.IGNORECASE)
+_COACHED = re.compile(r"training geven|^\s*coaching:", re.IGNORECASE)
 _TRAINING = re.compile(
     r"\b(interval|tempo|threshold|vo2|werk|training|fartlek|progression)\b",
     re.IGNORECASE,

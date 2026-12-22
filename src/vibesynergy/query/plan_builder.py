@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from functools import partial
 from typing import Any
@@ -713,9 +713,31 @@ FIXED_KEYS = (
 )
 # The sports of fixed moments before #249, as kinds.
 _OLD_SPORTS = {"run": "run", "ride": "ride", "swim": "swim", "strength": "strength"}
-_COACHED = re.compile(r"training geven", re.IGNORECASE)
-TIME_TEXT = {"morning": "ochtend", "afternoon": "middag", "evening": "avond"}
-LOAD_TEXT = {"easy": "licht", "moderate": "gemiddeld", "hard": "zwaar"}
+# A training you give, by its name in either language (``session_purpose``).
+_COACHED = re.compile(r"training geven|^\s*coaching:", re.IGNORECASE)
+# The builder's own words for a fixed moment, in the plan's language (#273).
+FIXED_TEXT = {
+    "nl": {
+        "coached": "Training geven {name}",
+        "time": {"morning": "ochtend", "afternoon": "middag", "evening": "avond"},
+        "load": {"easy": "licht", "moderate": "gemiddeld", "hard": "zwaar"},
+        "cue": "Vast moment",
+        "class": "{name}: vast moment, {time}, belasting {load}. "
+        "Eén open stap: stop hem als de les klaar is.",
+        "template": "{name}: vast moment, {time}.",
+        "step": "{name}: vast moment, {time}, belasting {load}.",
+    },
+    "en": {
+        "coached": "Coaching: {name}",
+        "time": {"morning": "morning", "afternoon": "afternoon", "evening": "evening"},
+        "load": {"easy": "easy", "moderate": "moderate", "hard": "hard"},
+        "cue": "Fixed moment",
+        "class": "{name}: fixed moment, {time}, {load} load. "
+        "One open step: stop it when the class is over.",
+        "template": "{name}: fixed moment, {time}.",
+        "step": "{name}: fixed moment, {time}, {load} load.",
+    },
+}
 
 
 def _fixed_row(row: Any) -> dict[str, Any]:
@@ -838,12 +860,12 @@ def fixed_categories(method: Any) -> dict[str, str]:
     return dict(method.settings.get(workout_method.FIXED_KINDS) or {})
 
 
-def _fixed_name(moment: dict[str, Any]) -> str:
+def _fixed_name(moment: dict[str, Any], lang: str = "nl") -> str:
     """The session name: a training you give says so ("Training geven …"), so the group
     training from RunSynergy can fill it (#235)."""
     name = moment["name"]
     if moment["kind"] == "coaching" and not _COACHED.search(name):
-        return f"Training geven {name}"
+        return FIXED_TEXT[lang]["coached"].format(name=name)
     return name
 
 
@@ -855,17 +877,19 @@ def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
 
     kind, minutes = moment["kind"], moment["minutes"]
     spec = FIXED_KINDS[kind]
-    when = TIME_TEXT[moment["time"]]
-    load = LOAD_TEXT[moment["load"]]
+    lang = method.lang if method else "nl"
+    words = FIXED_TEXT[lang]
+    said = {
+        "name": moment["name"],
+        "time": words["time"][moment["time"]],
+        "load": words["load"][moment["load"]],
+    }
     if kind == "coaching":
-        return group_training.placeholder(moment["name"], minutes), minutes
-    cue = group_training.step_cue(moment["name"]) or "Vast moment"
+        return group_training.placeholder(moment["name"], minutes, lang), minutes
+    cue = group_training.step_cue(moment["name"]) or words["cue"]
     if "class" in spec:
         label = moment["name"].replace('"', "'")
-        text = (
-            f"{moment['name']}: vast moment, {when}, belasting {load}. "
-            "Eén open stap: stop hem als de les klaar is."
-        )
+        text = words["class"].format(**said)
         return f'{text}\n\n[garmin]\n{spec["class"]} "{label}"\n\n- {cue} {minutes}m', minutes
     templates = (method.settings.get(workout_method.FIXED_TEMPLATES) or {}) if method else {}
     template = (templates.get(spec["family"]) or {}).get(moment["load"])
@@ -874,18 +898,18 @@ def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
         if "minutes" in workout_library.defaults(template, method):
             params["minutes"] = minutes
         try:
-            done = workout_library.render(template, "nl", method, **params)
+            done = workout_library.render(template, lang, method, **params)
         except ValueError:
             done = None
         if done is not None:
-            head = f"{moment['name']}: vast moment, {when}."
+            head = words["template"].format(**said)
             return f"{head}\n{done['text']}", round(done["seconds"] / 60)
-    text = f"{moment['name']}: vast moment, {when}, belasting {load}."
+    text = words["step"].format(**said)
     return f"{text}\n\n- {cue} {minutes}m", minutes
 
 
 def _moment_session(moment: dict[str, Any], day: str, method: Any) -> dict[str, Any]:
-    name = _fixed_name(moment)
+    name = _fixed_name(moment, method.lang if method else "nl")
     text, minutes = _moment_text(moment, method)
     return {
         "date": day,
@@ -2653,7 +2677,8 @@ def _render(
             method,
             sized_by_week=sized_by_week,
         )
-    done = workout_library.render(template, "nl", method, **params)
+    lang = method.lang if method else "nl"
+    done = workout_library.render(template, lang, method, **params)
     return {
         "date": (start + timedelta(days=day)).isoformat(),
         "sport": sport,
@@ -3713,7 +3738,7 @@ def _ease(session: dict[str, Any], method: Any) -> dict[str, Any] | None:
     params: dict[str, Any] = {}
     if "minutes" in workout_library.defaults(easier, method) and session.get("minutes"):
         params["minutes"] = max(20, int(round(session["minutes"] / 5) * 5))
-    done = workout_library.render(easier, "nl", method, **params)
+    done = workout_library.render(easier, method.lang if method else "nl", method, **params)
     return {
         **session,
         "template": easier,
@@ -4483,9 +4508,11 @@ def _one_endurance(
     return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
 
 
-STREAK_REASON = (
-    "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te herstellen."
-)
+STREAK_REASON = {
+    "nl": "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te "
+    "herstellen.",
+    "en": "Optional: this is day {n} in a row with endurance training; you may skip it to recover.",
+}
 STREAK_ROLES = ("easy", "steady", "recovery")
 
 
@@ -4560,6 +4587,7 @@ def _optional_streak(
     carry: int,
     limit: float | None,
     busy: set[date],
+    lang: str = "nl",
 ) -> tuple[list[dict[str, Any]], int, list[dict[str, Any]]]:
     """(the week, the run of days with endurance training that ends the week, problems): at
     most the KB's ``[rest] max_streak_days`` days in a row with endurance training (#785).
@@ -4607,7 +4635,7 @@ def _optional_streak(
             continue
         j = min(choices)[2]
         problems.append({"kind": "optional", "sport": None, "role": None, "date": day.isoformat()})
-        note = STREAK_REASON.format(n=int(limit) + 1)
+        note = STREAK_REASON[lang].format(n=int(limit) + 1)
         for o in here(days[j]):
             marked = {**o, "optional": note, "description": f"{note}\n\n{o['description']}"}
             out = [marked if x is o else x for x in out]
@@ -5157,7 +5185,7 @@ def _mobility_week(
     for k, day in enumerate(_mobility_days(monday, sessions, current, mob, blocked)):
         template = mob["templates"][_template_turn(monday, mob, k) % len(mob["templates"])]
         turn += 1
-        done = workout_library.render(template, "nl", method, minutes=mob["minutes"])
+        done = workout_library.render(template, method.lang, method, minutes=mob["minutes"])
         out.append(
             {
                 "date": day.isoformat(),
@@ -5312,7 +5340,7 @@ def _core_week(
     for k, day in enumerate(_core_days(monday, sessions, current, core, blocked)):
         template = core["templates"][_template_turn(monday, core, k) % len(core["templates"])]
         turn += 1
-        done = workout_library.render(template, "nl", method, minutes=core["minutes"])
+        done = workout_library.render(template, method.lang, method, minutes=core["minutes"])
         out.append(
             {
                 "date": day.isoformat(),
@@ -6128,6 +6156,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday."""
     from vibesynergy.query import (
         brick_pairs,
+        plan_changes,
         plan_custom_distance,
         plan_methods,
         plan_preferences,
@@ -6160,7 +6189,9 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         start = max(start, begin_at)
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
-    method = workout_method.load(engine)
+    # The workouts are written in the plan's language (#273).
+    lang = plan_changes.plan_language(data_dir)
+    method = replace(workout_method.load(engine), lang=lang)
     # The athlete's limits (#332): a paused sport's sessions and excluded exercises go.
     limit_rows = athlete_limits.active_rows(engine)
     limit_counts: dict[str, dict[str, int]] = {}
@@ -6663,6 +6694,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             streak,
             season_method.number(kb, "rest", "max_streak_days"),
             race_days & week_days,
+            method.lang if method else "nl",
         )
         problems += long_run
         if pair_rule is not None and pairs is not None and pairs.wants(monday):
@@ -7013,6 +7045,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         "race_sim": _sim_rule(kb),
         "race_sim_tests": _sim_test_days(kb),
         "start": start.isoformat(),
+        "language": lang,
         "start_point": start_point,
         "weeks": weeks,
         "notes": notes,
@@ -7445,7 +7478,9 @@ def merge(
             }
             if not s.get("fixed"):
                 stamp = workout_rerender.stamp(
-                    {"template": s["template"], "params": s.get("params") or {}}, method, "nl"
+                    {"template": s["template"], "params": s.get("params") or {}},
+                    method,
+                    season.get("language") or "nl",
                 )
                 if s.get("optional"):
                     stamp["optional"] = True  # the week's day off in a long run (#785)

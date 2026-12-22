@@ -1346,7 +1346,11 @@ def apply_week(
             continue
         try:
             done = workout_library.render(
-                template.id, "nl", method, limits=rules, **(s.get("params") or {})
+                template.id,
+                method.lang if method else "nl",
+                method,
+                limits=rules,
+                **(s.get("params") or {}),
             )
         except workout_library.EmptiedByLimits as exc:
             # No exercise left: the session goes, and the notes say why.
