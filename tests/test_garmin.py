@@ -593,7 +593,14 @@ def test_pinned_client_methods_and_gated_sets() -> None:
     assert hasattr(Garmin, "get_non_completed_badge_challenges")
     assert "nutrition_daily_settings" not in BY_NAME
     disabled = sorted(name for name, item in BY_NAME.items() if not item.spec.default_enabled)
-    assert disabled == ["menstrual", "nutrition_food_log", "nutrition_meals", "pregnancy"]
+    assert disabled == [
+        "ecg",
+        "health_snapshots",
+        "menstrual",
+        "nutrition_food_log",
+        "nutrition_meals",
+        "pregnancy",
+    ]
 
 
 def test_new_raw_datasets_archive_without_mapping(garmin) -> None:
@@ -906,3 +913,76 @@ def test_a_failing_course_stays_on_that_course_and_a_rate_limit_stops() -> None:
     assert set(result["errors"]) == {"favorites", "course:2"}
     with pytest.raises(GarminConnectTooManyRequestsError):
         _gear_details(api)
+
+
+def test_health_snapshots_and_ecg_are_opt_in_and_archive_only(runtime) -> None:
+    from vibesynergy.sources.garmin.datasets import BY_NAME
+
+    names = ("health_snapshots", "ecg")
+    for name in names:
+        spec = BY_NAME[name].spec
+        assert not spec.default_enabled and spec.min_age_minutes == 24 * 60
+    plain = Runtime.open(replace(runtime.settings, sources={"garmin": {"enabled": True}}))
+    assert not set(names) & {s.name for s in plain.registry.get("garmin").sync_datasets()}
+    plain.close()
+    settings = replace(
+        runtime.settings,
+        sources={"garmin": {"enabled": True, "request_interval": 0, "extra_datasets": [*names]}},
+    )
+    rt = Runtime.open(settings)
+    source = rt.registry.get("garmin")
+    assert set(names) <= {s.name for s in source.sync_datasets()}
+    assert not set(names) & set(source.mappers())
+    fake = FakeGarmin()
+    uuid = "aaaaaaaa-0000-4000-8000-000000000001"
+    fake.get_health_snapshots_range = lambda start, end: [
+        {"activityUuid": {"uuid": uuid}, "start": start, "end": end},
+        {"activityUuid": None},
+        "unexpected",
+    ]
+    fake.get_health_snapshot_epochs = lambda snapshot_uuid: [{"uuid": snapshot_uuid, "hr": 50}]
+    fake.get_ecg_daily = lambda start, end: {"days": [{"day": start, "count": 1}]}
+    source._api = Throttled(fake, 0)
+    results = rt.sync.sync("garmin", [*names], Window(DAY, DAY))
+    assert {r.dataset: r.error for r in results if r.error} == {}
+    assert all(r.records == 0 and r.fetched for r in results)
+    load = lambda name: rt.raw.load(next(rt.raw.current_ids("garmin", name)))  # noqa: E731
+    snapshots = load("health_snapshots")
+    assert snapshots.item_key == "2026-09" and "errors" not in snapshots.json()
+    assert len(snapshots.json()["sessions"]) == 3
+    assert snapshots.json()["epochs"] == {uuid: [{"uuid": uuid, "hr": 50}]}
+    assert load("ecg").json() == {"days": [{"day": "2026-09-01", "count": 1}]}
+    rt.close()
+
+
+def test_an_account_without_ecg_and_a_failing_snapshot_session_do_not_stop_the_sync() -> None:
+    from garminconnect import (
+        GarminConnectConnectionError,
+        GarminConnectNotFoundError,
+        GarminConnectTooManyRequestsError,
+    )
+
+    from vibesynergy.sources.garmin.datasets import BY_NAME, _health_snapshots
+    from vibesynergy.sources.garmin.source import _or_empty
+
+    def epochs(snapshot_uuid):
+        if snapshot_uuid == "u-2":
+            raise GarminConnectConnectionError("gone")
+        return [{"uuid": snapshot_uuid}]
+
+    api = SimpleNamespace(
+        get_health_snapshots_range=lambda start, end: [
+            {"activityUuid": {"uuid": "u-1"}},
+            {"activityUuid": {"uuid": "u-2"}},
+        ],
+        get_health_snapshot_epochs=epochs,
+        get_ecg_daily=lambda start, end: (_ for _ in ()).throw(GarminConnectNotFoundError("no")),
+    )
+    result = _health_snapshots(api, "2026-09-01", "2026-09-20")
+    assert set(result["epochs"]) == {"u-1"} and set(result["errors"]) == {"u-2"}
+    assert _or_empty(BY_NAME["ecg"].call, api, "2026-09-01", "2026-09-20") is None
+    api.get_health_snapshot_epochs = lambda snapshot_uuid: (_ for _ in ()).throw(
+        GarminConnectTooManyRequestsError("x")
+    )
+    with pytest.raises(GarminConnectTooManyRequestsError):
+        _health_snapshots(api, "2026-09-01", "2026-09-20")
