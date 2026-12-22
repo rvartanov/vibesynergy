@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from vibesynergy import i18n
 from vibesynergy.core.timeutil import Window, today_in
 from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import (
@@ -28,6 +29,7 @@ from vibesynergy.query import (
     icu_plan,
     limits,
     model_run,
+    plan_changes,
     predictions,
     race_events,
     sql,
@@ -594,7 +596,10 @@ def register(kit: ToolKit) -> None:
             raise ToolError(scope_denied(scope))
         if (approval_id or "").strip():
             # The plan version says it carries the athlete's yes: a revision keeps it (#229).
-            reason = f"{reason} (approved by the athlete, {(approval_id or '').strip()})"
+            approved = i18n.translator(plan_changes.plan_language(rt.settings.data_dir))(
+                "approved by the athlete, {ref}", ref=(approval_id or "").strip()
+            )
+            reason = f"{reason} ({approved})"
         if name not in limits.TOOLS and _revision_running() is not None:
             # A plan revision runs (#267): the change waits for it and is carried out when
             # it ends, on the plan it leaves.

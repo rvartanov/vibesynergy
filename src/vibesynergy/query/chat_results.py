@@ -307,7 +307,7 @@ def apply(
     (``changed``), as is a concept the AI coach is still answering on (``busy``). Raises
     ``ResultError`` (also ``revision_running``, ``not_open``) or LookupError."""
     from vibesynergy.coach_runner import replan
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import plan_changes, plan_model
 
     concept = _chat_concept(rt.engine, concept_id)
     if concept["status"] != plan_concepts.OPEN:
@@ -343,6 +343,7 @@ def apply(
             # Compared again inside the revision's transaction: a write that lands after the
             # checks above changes nothing.
             expected=shown,
+            language=plan_changes.plan_language(rt.settings.data_dir),
         )
     except plan_concepts.ConceptChanged as exc:
         raise ResultError(

@@ -628,11 +628,15 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/revisions/{revision_id}/revert")
     def plan_revision_revert(revision_id: int):
         """ "Herstellen": the athlete undoes a whole revision, at once."""
-        from vibesynergy.query import plan_model, plan_revision
+        from vibesynergy.query import plan_changes, plan_model, plan_revision
 
         try:
             done = plan_revision.revert(
-                engine, revision_id, author="portal", today=today(), reason="undone in the portal"
+                engine,
+                revision_id,
+                author="portal",
+                today=today(),
+                language=plan_changes.plan_language(rt.settings.data_dir),
             )
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
@@ -669,12 +673,22 @@ def register(kit: PortalKit) -> None:
     def change_revert(subject: str, change_id: int):
         """ "Herstellen" for any applied change (#236): a plan revision as a whole, or a KB
         change (the version before it comes back)."""
-        from vibesynergy.query import change_entry, knowledge, plan_model, plan_revision
+        from vibesynergy.query import (
+            change_entry,
+            knowledge,
+            plan_changes,
+            plan_model,
+            plan_revision,
+        )
 
         try:
             if subject == change_entry.PLAN_REVISION:
                 done = plan_revision.revert(
-                    engine, change_id, author="portal", today=today(), reason="undone in the portal"
+                    engine,
+                    change_id,
+                    author="portal",
+                    today=today(),
+                    language=plan_changes.plan_language(rt.settings.data_dir),
                 )
                 plan_model.mirror_soon(rt.jobs)
             elif subject == change_entry.KB_CHANGE:
