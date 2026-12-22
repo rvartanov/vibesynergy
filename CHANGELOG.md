@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The AI coach and AI apps no longer read data from Strava's API, which Strava's API policy does not allow: activities, laps, streams, gear, photos, and titles and texts typed on Strava. They use the copy from your watch, imported files and your own Strava account export instead; a workout that is only on Strava gets no insight and is not in their answers. The portal, the sync and publishing to Strava stay as they are. The training load the AI coach reads also leaves such a workout out. The update builds the merged workouts once more. This update carries a small database migration (0113; your texts stay as they are).
 - The limits on sign-in attempts, sign-in mails and passkey sign-ins count an IPv6 visitor per network (/64) instead of per address. The log and the security mails still show the full address.
 - The app's mark now shows on the sign-in and offline pages and as the browser tab icon on every page, and the footer says "Part of MegaVibe" with a link (part of #528).
 - Step cues and exercise names of the workout method and the training methods follow the language chosen in Settings → System: ride cadence, swim intensity (also as the Garmin swim intensity), and strength, mobility and core exercises. The knowledge-base text limit is 200,000 characters (#273).
@@ -264,6 +265,7 @@ The short "What changed" the portal shows after an update is in
 - Your AI coach also sees the 7-night averages of your HRV (against your own range) and of your sleep duration (#322).
 - Strength workouts follow the equipment you have: untick a barbell, dumbbells, cable machine or pull-up bar under What you can use in the plan form, and the workout takes another exercise and says so (#256).
 - Plan → Build a plan has ready-made plans without the AI coach (10 km, half marathon, ride base): choose a start or race date and your training days, check the preview and put it in the calendar, with undo (#430).
+- Plan review: ignore a finding under Waiting for you, with Undo and room to say why. Your AI coach gets the findings at its next run, and after many plan changes on one day the review looks once more (#61).
 - AI apps can ask which services are linked (Garmin, intervals.icu, Strava), whether one needs a new sign-in, what they may do with each here, and which MCP server a service has of its own: `vibesynergy_linked_services`. VibeSynergy passes on no free API calls (#625).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).

@@ -52,7 +52,7 @@ def _row(rt, media_id):
 
 
 def test_a_new_item_is_private_and_has_a_random_alias(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     first, second = _add(rt, run, 1), _add(rt, run, 2)
     a, b = _row(rt, first), _row(rt, second)
     assert a["visibility"] == b["visibility"] == "private"
@@ -64,7 +64,7 @@ def test_a_new_item_is_private_and_has_a_random_alias(rt):
 
 
 def test_both_ids_work_for_the_owner(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     media_id = _add(rt, run, 1)
     alias = _row(rt, media_id)["public_id"]
     workout_media.remove(rt.engine, run, alias)
@@ -80,7 +80,7 @@ def test_both_ids_work_for_the_owner(rt):
 
 
 def test_edit_saves_logs_and_undo_takes_it_back(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     media_id = _add(rt, run, 1, caption="Old")
     change = workout_media.edit(
         rt.engine, run, media_id, caption="  Summit  ", visibility="share", author="portal"
@@ -118,7 +118,7 @@ def test_edit_saves_logs_and_undo_takes_it_back(rt):
 
 
 def test_undo_does_not_overwrite_a_later_edit(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     media_id = _add(rt, run, 1)
     first = workout_media.edit(rt.engine, run, media_id, caption="One")
     workout_media.edit(rt.engine, run, media_id, caption="Two")
@@ -128,7 +128,7 @@ def test_undo_does_not_overwrite_a_later_edit(rt):
 
 
 def test_a_caption_can_be_cleared_and_is_capped(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     media_id = _add(rt, run, 1, caption="Old")
     workout_media.edit(rt.engine, run, media_id, caption="")
     assert _row(rt, media_id)["caption"] is None
@@ -143,7 +143,7 @@ def test_the_portal_routes_edit_and_undo(runtime):
 
     from vibesynergy.portal.app import create_portal_app
 
-    run = _act(runtime, "1")
+    run = _act(runtime, "1", "garmin")
     media_id = _add_rt(runtime, run, 1)
     client = TestClient(create_portal_app(runtime), base_url="http://localhost")
     body = {"id": run, "media": media_id, "caption": "Top", "visibility": "share"}
@@ -180,7 +180,7 @@ def _add_rt(rt, run, seed, **kw):
 
 @pytest.fixture
 def shared(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     private = _add(rt, run, 1)
     shown = _add(rt, run, 2, visibility="share")
     candidate = _add(rt, run, 3, visibility="public_candidate")
@@ -224,7 +224,7 @@ def test_the_activities_feed_on_a_share_link_leaves_private_items_out(rt, shared
     assert {p["id"] for p in out["photos"]} == {
         _row(rt, m)["public_id"] for m in (shown, candidate)
     }
-    only_private = _act(rt, "2")
+    only_private = _act(rt, "2", "garmin")
     _add(rt, only_private, 9)
     assert activity_feed.photos_for(rt.engine, [only_private], shared=True) == {}
 
@@ -243,7 +243,7 @@ def test_a_share_link_reads_changes_at_once(rt, shared):
 
 
 def test_an_mcp_agent_with_media_read_sees_every_item_that_is_not_removed(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     private = _add(rt, run, 1)
     shown = _add(rt, run, 2, visibility="share")
     gone = _add(rt, run, 3, visibility="share")
@@ -274,7 +274,7 @@ def test_an_mcp_agent_with_media_read_sees_every_item_that_is_not_removed(rt):
 
 
 def test_a_refused_link_is_audited_under_the_alias(rt):
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     item = _add(rt, run, 1)
     alias = _row(rt, item)["public_id"]
     web = TestClient(create_app(rt, with_mcp=False), base_url=BASE)
@@ -294,7 +294,7 @@ def test_startup_gives_a_row_without_an_alias_the_migration_alias(rt):
     import importlib.util
     from pathlib import Path
 
-    run = _act(rt, "1")
+    run = _act(rt, "1", "garmin")
     item = _add(rt, run, 1)
     with rt.engine.begin() as conn:
         conn.execute(update(media_item).where(media_item.c.id == item).values(public_id=None))

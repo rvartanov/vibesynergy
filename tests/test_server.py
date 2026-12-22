@@ -9,9 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from strava_fake import FakeStravaAPI
+from test_evidence import put
 from withings_fake import T0, FakeWithingsAPI
 
 from vibesynergy.api.app import WEBHOOK, create_app
+from vibesynergy.model import Activity
 from vibesynergy.query import latency
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources import oauth
@@ -265,13 +267,19 @@ def test_strava_made_public_emits_activity_published(service) -> None:
     _drain(rt)
     audit = _rows(rt, audit_log, audit_log.c.action == "strava.event")[-1]["detail"]
     assert audit["updates"] == {"private": "false"}
-    first = agent_events.run(rt, now=later + timedelta(minutes=6))["published"]
+    # Only on Strava: not for an AI (ai_view), so nobody is told until another copy is in.
+    assert agent_events.run(rt, now=later + timedelta(minutes=6))["published"] is None
+    copy = Activity("5", start, start.date(), "cycling", name="Import", elapsed_s=3600.0)
+    put(rt, "files", replace(copy, moving_s=3590.0, distance_m=35000.0))
+    agent_events.observe(rt, now=later + timedelta(minutes=7))
+    first = agent_events.run(rt, now=later + timedelta(minutes=13))["published"]
     assert first is not None
     assert agent_events.run(rt, now=later + timedelta(minutes=20))["published"] is None
     (published,) = agent_events.recent(
         rt, since_at=start.isoformat(), types=["activity.published"]
     )["events"]
-    assert published["data"]["activities"][0]["public"] == ["strava:9001"]
+    assert published["data"]["activities"][0]["id"] == "files:5"
+    assert "strava" not in str(published["data"]["activities"])
     assert "Easy spin" not in str(published)  # the description itself never travels
 
 

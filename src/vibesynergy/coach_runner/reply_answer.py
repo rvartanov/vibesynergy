@@ -35,6 +35,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import context, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient
@@ -165,6 +166,7 @@ def question(rt, entry: dict[str, Any], day: date) -> str:
     )
 
 
+@ai_view.only
 def run(
     rt,
     cfg,

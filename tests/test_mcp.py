@@ -114,7 +114,7 @@ def test_day_combines_sources(rt) -> None:
     assert data["metrics"]["body"]["body.weight"]["source"] == "withings"  # best source
     assert data["sleep"]["source"] == "garmin" and "withings" in data["sleep"]["other_sources"]
     names = {a["name"] for a in data["activities"]}
-    assert {"Morning Ride", "Zwift - Watopia"} <= names
+    assert names == {"Morning Ride"}  # what is only on Strava is not for an AI (ai_view)
     assert "hr.resting" in data["vs_baseline_60d"]
     assert meta["timezone"] == "Europe/Amsterdam"
 
@@ -150,7 +150,7 @@ def test_unknown_metric_suggests(rt) -> None:
 
 def test_activities_detail_and_streams(rt) -> None:
     listing = call(rt, "vibesynergy_activities", start=str(DAY), end=str(DAY))["data"]
-    assert listing["totals"]["count"] == len(listing["activities"]) >= 2
+    assert listing["totals"]["count"] == len(listing["activities"]) == 1
     ride = next(a for a in listing["activities"] if a["name"] == "Morning Ride")
     detail = call(rt, "vibesynergy_activity", id=ride["group_id"])["data"]
     assert detail["activity"]["sport_units"]["pace_or_speed"].endswith(" km/h")
@@ -166,20 +166,20 @@ def test_activities_detail_and_streams(rt) -> None:
     )["data"]
     assert set(streams["columns"]) == {"elapsed_s", "hr", "power"}
     assert len(streams["columns"]["hr"]) <= 10
-    by_strava = call(rt, "vibesynergy_activity", id="strava:9001")["data"]
-    assert by_strava["activity"]["sport"] == "VirtualRide"
+    with pytest.raises(ValueError, match="no activity"):  # only on Strava: not for an AI
+        call(rt, "vibesynergy_activity", id="strava:9001")
     # RPE and Feel come with their source; the coach can save what the athlete said.
     assert set(ride["effort"]) == {"rpe", "rpe_source", "feel", "feel_source"}
-    saved = call(rt, "vibesynergy_activity_set_effort", id="strava:9001", rpe=6, feel=2)["data"]
+    saved = call(rt, "vibesynergy_activity_set_effort", id=ride["group_id"], rpe=6, feel=2)["data"]
     assert (saved["rpe"]["value"], saved["rpe"]["source"], saved["rpe"]["label"]) == (
         6,
         "vibesynergy",
         "Difficult",
     )
-    again = call(rt, "vibesynergy_activity", id="strava:9001")["data"]["effort"]
+    again = call(rt, "vibesynergy_activity", id=ride["group_id"])["data"]["effort"]
     assert (again["feel"]["value"], again["feel"]["label"]) == (2, "Good")
     with pytest.raises(ValueError, match="1 to 10"):
-        call(rt, "vibesynergy_activity_set_effort", id="strava:9001", rpe=11)
+        call(rt, "vibesynergy_activity_set_effort", id=ride["group_id"], rpe=11)
 
 
 def test_sleep_recovery_body_profile(rt) -> None:
@@ -219,7 +219,7 @@ def test_sql_is_read_only(rt) -> None:
 
 def test_overview_catalog_status_coverage_refresh(rt) -> None:
     overview = call(rt, "vibesynergy_overview")["data"]
-    assert overview["store"]["activities"] >= 2
+    assert overview["store"]["activities"] == 1
     cat = call(rt, "vibesynergy_catalog", query="weight")["data"]["metrics"]
     assert any(m["id"] == "body.weight" and m["coverage"]["days_with_data"] >= 1 for m in cat)
     assert call(rt, "vibesynergy_sync_status", source="garmin")["data"]["datasets"]

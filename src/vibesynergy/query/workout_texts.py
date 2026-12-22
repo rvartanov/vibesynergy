@@ -36,8 +36,16 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import activity, activity_link, activity_unified, note, workout_text
+from vibesynergy.store.schema import (
+    activity,
+    activity_link,
+    activity_unified,
+    activity_unified_ai,
+    note,
+    workout_text,
+)
 
 FIELDS: tuple[str, ...] = ("name", "public", "private")
 # The athlete's correction of the AI-coach insight (#114, phase 4): private, never synced.
@@ -134,6 +142,13 @@ def _group(engine: Engine, activity_id: str) -> tuple[str, list[str]]:
     return group, sorted(set(keys) | {group})
 
 
+def _only_strava_has(titles: list[tuple[str, str | None]], name: str) -> bool:
+    """Whether this title is the Strava copy's and no other copy's: then it is Strava's text,
+    which an AI does not get (``ai_view``), also after the title changed there."""
+    having = {source for source, title in titles if (title or "").strip() == name}
+    return having == {"strava"}
+
+
 def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
     """The texts as they follow from what is already there, per field ``{text, source}``.
 
@@ -163,6 +178,15 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
                 .where(activity.c.source_id.in_([m.split(":", 1)[1] for m in members]))
             )
         }
+        titles = [
+            (source, title)
+            for source, source_id, title in conn.execute(
+                select(activity.c.source, activity.c.source_id, activity.c.name).where(
+                    activity.c.source_id.in_([m.split(":", 1)[1] for m in members])
+                )
+            )
+            if f"{source}:{source_id}" in members
+        ]
         notes = conn.execute(
             select(note.c.text, note.c.source)
             .where(note.c.activity_id.in_(keys))
@@ -171,7 +195,10 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     name = str((unified or {}).get("name") or "").strip()
     if name:
-        out["name"] = {"text": name, "source": _platform((unified or {}).get("primary_source"))}
+        source = _platform((unified or {}).get("primary_source"))
+        if source != "strava" and _only_strava_has(titles, name):
+            source = "strava"
+        out["name"] = {"text": name, "source": source}
     seen: set[str] = set()
     public: list[str] = []
     public_source = None
@@ -303,7 +330,8 @@ def texts(engine: Engine, activity_id: str) -> dict[str, Any]:
                 "version": None,
                 "stored": False,
             }
-    out["name"]["lock"] = name_lock(history(engine, group, "name"))
+    # A name typed on Strava locks too, also for the AI, which does not see it (``ai_view``).
+    out["name"]["lock"] = name_lock(history(ai_view.full_engine(engine), group, "name"))
     return out
 
 
@@ -363,6 +391,8 @@ def _write(
     if source not in SOURCES:
         raise ValueError(f"source must be one of {', '.join(SOURCES)}")
     group, keys = _group(engine, activity_id)
+    seen = engine  # what the caller may read; the history is written from everything there is
+    engine = ai_view.full_engine(engine)
     derived = derive(engine, group)
     now = utc_now()
     changed: list[str] = []
@@ -423,19 +453,17 @@ def _write(
     if "name" in changed:
         with engine.begin() as conn:
             name = stored_name(latest_names(conn), keys)
-            if name:
-                conn.execute(
-                    activity_unified.update()
-                    .where(activity_unified.c.group_id == group)
-                    .values(name=name)
-                )
+            # A title typed on Strava is not for the AI's row (``ai_view``).
+            tables = [activity_unified, *([activity_unified_ai] if source != "strava" else [])]
+            for table in tables if name else ():
+                conn.execute(table.update().where(table.c.group_id == group).values(name=name))
     if changed and source in ("vs", "ai"):
         # A published workout's name or public text changed in VibeSynergy: the two-way
         # sync passes it on after its short wait (a no-op while the sync is off).
         from vibesynergy.query import text_sync
 
         text_sync.touch(engine, group, [f for f in changed if f in text_sync.FIELDS], now)
-    return {"activity_id": group, "changed": changed, "texts": texts(engine, group)}
+    return {"activity_id": group, "changed": changed, "texts": texts(seen, group)}
 
 
 def set_texts(
@@ -519,7 +547,7 @@ def set_auto_name(
     clean = _clean("name", name)
     if not clean:
         raise ValueError("an automatic name cannot be empty")
-    if name_lock(history(engine, activity_id, "name")) is not None:
+    if name_lock(history(ai_view.full_engine(engine), activity_id, "name")) is not None:
         raise ValueError("the name is locked: you changed it yourself")
     return _write(engine, activity_id, {"name": clean}, source=source, kind=AUTO, author=author)
 

@@ -138,7 +138,7 @@ def _count(rt):
 
 @pytest.fixture
 def run(rt):
-    return _act(rt, "1")
+    return _act(rt, "1", "garmin")
 
 
 # --- the scope ----------------------------------------------------------------------------

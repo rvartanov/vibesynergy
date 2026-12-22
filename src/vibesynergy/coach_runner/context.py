@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import recent_words, registry
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window
@@ -367,6 +368,20 @@ def _horizon_days(rt) -> int:
     return prefs.horizon_days(getattr(getattr(rt, "settings", None), "data_dir", None))
 
 
+def _plan_review(rt, day, cache) -> dict[str, Any]:
+    """What the independent plan review found (#61), only when there is something. Not for
+    the review itself, which must look with fresh eyes."""
+    found = None if cache.get("task") == "plan_review" else _brief(rt, day, cache)["plan_review"]
+    if not found:
+        return {}
+    return {
+        "review": found,
+        "review_note": "Gevonden door een onafhankelijke plancontrole, niet door de atleet. Weeg "
+        "het zelf: pas het plan aan waar het klopt. Wat de atleet negeerde (ignored_by_athlete) "
+        "laat je zo, en je leest waarom (athlete_says).",
+    }
+
+
 def _plan_horizon(rt, day, cache):
     from vibesynergy.query import plan_model
 
@@ -388,6 +403,7 @@ def _plan_horizon(rt, day, cache):
             {k: w.get(k) for k in ("monday", "phase", "note")} for w in found.get("weeks") or []
         ],
         "guard": _brief(rt, day, cache).get("horizon"),
+        **_plan_review(rt, day, cache),  # last: a block that is too long is cut at its end
     }
 
 
@@ -1294,7 +1310,8 @@ BLOCKS: dict[str, Block] = {
         # Version 2 (#153): Garmin workouts and events that are not VibeSynergy's own
         # (Garmin Coach, added by hand) are gone from the guard and the week. Version 3
         # (#229): the window is the plan horizon setting, with ``days`` and ``through``.
-        Block("plan_horizon", "Plan: de horizon", 10000, _plan_horizon, version=3),
+        # Version 4 (#61): with what the plan review found.
+        Block("plan_horizon", "Plan: de horizon", 13000, _plan_horizon, version=4),
         Block("plan_next_week", "Plan volgende week", 2500, _plan_next_week),
         Block("week", "Deze week", 6000, _week, version=2),
         Block(
@@ -1469,6 +1486,7 @@ def _rendered(block: Block, rt, day: date, cache: dict[str, Any]) -> tuple[str, 
     return f"{head}\n{title}: {text}\n</context>", ok
 
 
+@ai_view.only
 def stable(rt, day: date) -> dict[str, Any]:
     """The ``PREFIX_BLOCKS`` for the shared cached prefix (#260): ``{"text", "parts":
     {name: text}, "blocks": [...]}``. Byte-identical from run to run and day to day while
@@ -1484,6 +1502,7 @@ def stable(rt, day: date) -> dict[str, Any]:
     return {"text": "\n".join(parts.values()), "parts": parts, "blocks": report}
 
 
+@ai_view.only
 def packs(rt, names: tuple[str, ...], day: date, **extra: Any) -> dict[str, Any]:
     """The named blocks, rendered as ``preload`` renders a task's chain (a chat function's
     context packs, #382 step 3b): ``{"text", "blocks": [...]}``."""
@@ -1501,6 +1520,7 @@ def packs(rt, names: tuple[str, ...], day: date, **extra: Any) -> dict[str, Any]
     return {"version": VERSION, "text": "\n".join(parts), "blocks": report}
 
 
+@ai_view.only
 def preload(
     rt, task_id: str, day: date, *, skip: tuple[str, ...] = (), **extra: Any
 ) -> dict[str, Any]:

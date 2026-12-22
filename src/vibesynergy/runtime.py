@@ -173,10 +173,16 @@ class Runtime:
         )
 
     def migrate(self) -> None:
+        from vibesynergy import ai_view
+
         db.upgrade(self.engine)
+        ai_view.fill(self)
 
     def schema_is_current(self) -> bool:
         return db.current_revision(self.engine) == db.head_revision()
 
     def close(self) -> None:
+        from vibesynergy import ai_view
+
+        ai_view.dispose(self.engine)
         self.engine.dispose()

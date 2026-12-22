@@ -310,6 +310,23 @@ columns keep their last (precise) value, older archives with one `Distance` colu
 converted, and `Activity Date` is read as UTC in English or Dutch month names. Anything not
 recognised stays in the raw archive; after a fix, `vibesynergy normalise strava_export` re-maps.
 
+### What an AI gets from Strava
+
+Strava's [API policy](https://www.strava.com/legal/api_policy) does not allow data from its API
+in an AI's context (section 5.3) or behind another MCP server (5.16). So the AI coach and every
+AI app on the MCP server read VibeSynergy through a view without the rows of the source
+`strava` (`ai_view.py`): activities, laps, zones, streams, gear, texts and photos. The portal,
+sync, publishing and uploads are unchanged.
+
+- Garmin's copy, imported files and the account archive (`strava_export`) do count: they are
+  the athlete's own files. A session recorded by a device is there with that copy's figures.
+- `activity_unified_ai` holds the merged row without Strava's copy for each session that has
+  one next to another copy; it is built together with `activity_unified`.
+- An activity that is only on Strava does not exist for the AI: no insight, no event, no
+  figures. Import the account archive, or let the device's own source bring it in.
+- The training load and fitness an AI reads are computed from the same view: a workout that is
+  only on Strava does not count there, so they can be lower than in the portal.
+
 ## Instant updates (webhooks)
 
 `vibesynergy serve` receives notifications under `<public_url>/vibesynergy/`:

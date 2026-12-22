@@ -62,6 +62,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 
+from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query.journal import PATTERN_FIELDS
 
@@ -125,6 +126,7 @@ def _pain_row(row) -> tuple:
     return base
 
 
+@ai_view.only
 def fingerprint(rt, target: date) -> dict[str, str]:
     """One short hash per kind of input for the advice of ``target``. Values only, so a
     rewrite of the same data gives the same hash."""
@@ -486,6 +488,7 @@ def job_for(cfg, target: date, today: date, changes: list[str]) -> str:
 # --- the check ----------------------------------------------------------------------------------
 
 
+@ai_view.only
 def check(
     rt, cfg, now: datetime | None = None, *, remember: bool = False, ask_gate: bool = True
 ) -> dict[str, Any]:

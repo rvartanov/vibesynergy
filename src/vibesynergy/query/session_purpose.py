@@ -13,7 +13,12 @@ import re
 
 from sqlalchemy import Engine, delete, select, update
 
-from vibesynergy.store.schema import activity_purpose_override, activity_unified
+from vibesynergy import ai_view
+from vibesynergy.store.schema import (
+    activity_purpose_override,
+    activity_unified,
+    activity_unified_ai,
+)
 
 PURPOSES = frozenset({"training", "recovery", "leisure", "coached_by_me", "race", "test"})
 # The purposes a threshold calculation reads (``threshold_tests``).
@@ -140,6 +145,7 @@ def set_override(
     """The athlete's choice (null: the automatic rules). An automatic race or test mark that
     the athlete changes or removes is kept as undone, so it never comes back by itself."""
     purpose = _validate(purpose)
+    engine = ai_view.full_engine(engine)  # a choice counts for every copy
     sources = _sources(engine, activity_id)
     with engine.begin() as conn:
         auto = next((r["auto_mark"] for r in _rows_for(conn, sources) if r.get("auto_mark")), None)
@@ -185,29 +191,38 @@ def set_auto_mark(engine: Engine, activity_id: str, purpose: str, *, reason: str
 
 
 def backfill(engine: Engine, *, dry_run: bool = False) -> dict[str, int]:
+    engine = ai_view.full_engine(engine)
     with engine.begin() as conn:
         overrides = _overrides(conn)
-        rows = conn.execute(
-            select(
-                activity_unified.c.group_id,
-                activity_unified.c.sport,
-                activity_unified.c.name,
-                activity_unified.c.sources,
-                activity_unified.c.purpose,
-                activity_unified.c.kind,
-            )
-        ).all()
-        changed = 0
-        for group_id, sport, name, sources, old, old_kind in rows:
-            new = effective(sport, name, sources, overrides)
-            # The coaching kind follows the purpose.
-            new_kind = "coaching" if new == "coached_by_me" else None
-            if new != old or new_kind != old_kind:
-                changed += 1
-                if not dry_run:
-                    conn.execute(
-                        update(activity_unified)
-                        .where(activity_unified.c.group_id == group_id)
-                        .values(purpose=new, kind=new_kind)
-                    )
+        found = _backfill(conn, activity_unified, overrides, dry_run)
+        # The choice can be stored under the Strava copy: it is still the athlete's own.
+        _backfill(conn, activity_unified_ai, overrides, dry_run)
+    return found
+
+
+def _backfill(conn, table, overrides, dry_run: bool) -> dict[str, int]:
+    whole = activity_unified.alias("whole")
+    rows = conn.execute(
+        select(
+            table.c.group_id,
+            table.c.sport,
+            table.c.name,
+            whole.c.sources,
+            table.c.purpose,
+            table.c.kind,
+        ).join_from(table, whole, whole.c.group_id == table.c.group_id)
+    ).all()
+    changed = 0
+    for group_id, sport, name, sources, old, old_kind in rows:
+        new = effective(sport, name, sources, overrides)
+        # The coaching kind follows the purpose.
+        new_kind = "coaching" if new == "coached_by_me" else None
+        if new != old or new_kind != old_kind:
+            changed += 1
+            if not dry_run:
+                conn.execute(
+                    update(table)
+                    .where(table.c.group_id == group_id)
+                    .values(purpose=new, kind=new_kind)
+                )
     return {"scanned": len(rows), "changed": changed}

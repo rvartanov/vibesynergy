@@ -142,7 +142,9 @@ Details: [SOURCES.md](SOURCES.md).
   activity on intervals.icu again (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
-  workouts' photos and videos.
+  workouts' photos and videos. What comes from Strava's API shows in the portal and is not
+  read by the AI coach or an AI app, because Strava's API policy does not allow it; the account
+  archive and the copy from your watch are.
 - **intervals.icu**: where VibeSynergy puts a copy of the active plan, so its workouts reach
   Zwift and the other services connected there. A one-way mirror: its events are never read
   as the plan, the week notes, the targets or the races, and a change made there changes
@@ -1248,7 +1250,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Plan review** (#61): choose a model for it under Settings → AI coach → Tasks, and once a day,
   when the plan changed, a separate AI looks at the coming two weeks and says under Waiting for
   you what does not fit: a note that says something else than the week, a text written for another
-  day, a change whose reason is gone. It changes nothing.
+  day, a change whose reason is gone. It changes nothing. Ignore a finding (with Undo, and room
+  to say why) and it stays away; your AI coach gets the rest at its next run. After many changes
+  on one day it looks once more.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
