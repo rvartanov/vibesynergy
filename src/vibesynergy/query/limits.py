@@ -1353,6 +1353,7 @@ def apply_week(
                 method.lang if method else "nl",
                 method,
                 limits=rules,
+                on=day,  # equipment that is away then stays away (#256)
                 **(s.get("params") or {}),
             )
         except workout_library.EmptiedByLimits as exc:

@@ -8,6 +8,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.core.timeutil import Window
+from vibesynergy.mcp.identity import current_scopes
 from vibesynergy.mcp.server import (
     ICU_WRITE,
     OPEN,
@@ -37,6 +38,40 @@ def register(kit: ToolKit) -> None:
         """Per dataset: fetch timestamps/errors, current archive processing errors/pending
         counts, and fetched range. Fetch success is not proof of complete metric coverage."""
         return envelope(views.sync_status(engine, source))
+
+    def _access(name: str) -> dict[str, Any]:
+        """Whether this connection may call one tool, and what it lacks if not."""
+        from vibesynergy.mcp import roles
+
+        scope = kit.server.vibesynergy_tool_scopes[name]
+        missing = [] if scope in current_scopes() else [f"scope {scope}"]
+        role, policy = roles.current(engine), roles.WRITE_POLICY.get(name)
+        try:
+            roles.check_tool(name, role)
+        except roles.RoleError:
+            missing.append("role")
+        found: dict[str, Any] = {"tool": name, "allowed": not missing}
+        if missing:
+            found["missing"] = missing
+        elif policy == roles.APPROVAL and role == roles.PRIMARY:
+            found["needs"] = "approval_id"
+        return found
+
+    @tool(READ, "read")
+    def vibesynergy_linked_services() -> dict[str, Any]:
+        """Which outside services (Garmin, intervals.icu, Strava) are linked, and where to
+        do what with each. Per service: linked, status (ok, sign_in_needed, paused until
+        retry_at, not_linked), here (VibeSynergy's own tools for it; allowed says whether
+        this connection may call it, missing names the scope or role it lacks), elsewhere
+        (the service's own MCP server, which the athlete connects to you) and not_supported
+        with the reason. VibeSynergy does not pass on free API calls. Per dataset details:
+        vibesynergy_sync_status."""
+        from vibesynergy.query import linked_services
+
+        rows = linked_services.overview(rt)
+        for row in rows:
+            row["here"] = [_access(name) for name in row.pop("tools")]
+        return envelope({"services": rows})
 
     @tool(READ, "read")
     def vibesynergy_data_quality(limit: int = 200) -> dict[str, Any]:
