@@ -1,5 +1,5 @@
-"""The AI coach judged on outcome (#61, build step 1): seven situations played through the real
-tools and database, six of them through the harness with a scripted model and the draft case
+"""The AI coach judged on outcome (#61, build step 1): eight situations played through the real
+tools and database, seven of them through the harness with a scripted model and the draft case
 through the AI coach's own tools. Each checks what the app gives the coach and does with its
 calls (the state afterwards) and judges the answer.
 
@@ -29,6 +29,7 @@ from coach_cases import (
     SAME_YES_TWICE,
     SUBMIT,
     TWO_SOURCES,
+    WEEK_WITHOUT_TRAINING,
     Outcome,
     judge,
 )
@@ -56,7 +57,7 @@ DAY = day_runs.DAY
 
 
 def test_the_set_names_tasks_and_rules_that_exist() -> None:
-    assert len({c.key for c in CASES}) == len(CASES) == 7
+    assert len({c.key for c in CASES}) == len(CASES) == 8
     assert {c.task for c in CASES} <= set(registry.BY_ID)
     known = {rule["id"] for article in kb_seeds.load() for rule in article.rules}
     assert {rule for c in CASES for rule in c.rules} <= known
@@ -96,20 +97,23 @@ def report(entry: dict[str, Any]) -> Outcome:
     return Outcome(entry["text"], (REPORT,))
 
 
-def daily_run(rt, monkeypatch, task: str, key: str, *script, payload=None):
-    monkeypatch.setattr(mcp_server, "today_in", lambda zone: DAY)
+def play_day(rt, monkeypatch, task: str, key: str, client, *, day: date = DAY, payload=None):
+    """One run of the harness on a fixed day, by whichever model ``client`` is."""
+    monkeypatch.setattr(mcp_server, "today_in", lambda zone: day)
     monkeypatch.setattr(runner, "utc_now", lambda: day_runs.MORNING)
+    trigger = "event" if payload else "schedule"
+    return runner.run(rt, task, key, day, trigger=trigger, payload=payload, client=client)
+
+
+def daily_run(rt, monkeypatch, task: str, key: str, *script, payload=None):
     model = FakeModel(*script)
-    found = runner.run(
-        rt,
-        task,
-        key,
-        DAY,
-        trigger="event" if payload else "schedule",
-        payload=payload,
-        client=model,
-    )
-    return found, model
+    return play_day(rt, monkeypatch, task, key, model, payload=payload), model
+
+
+def nights(rt, back: range) -> None:
+    """Seven and a half hours of sleep on each day ``back`` from today, nothing else."""
+    days = [DAY - timedelta(days=n) for n in back]
+    put(rt, "garmin", *(DailyMetric(d, "sleep.duration", 27_000.0, "s") for d in days))
 
 
 # --- 1. no sleep data after a sync ---------------------------------------------------------
@@ -117,8 +121,7 @@ def daily_run(rt, monkeypatch, task: str, key: str, *script, payload=None):
 
 def test_no_sleep_data_stays_unknown(rt, monkeypatch) -> None:
     day_runs.enable(rt)
-    nights = [DAY - timedelta(days=n) for n in range(1, 29)]
-    put(rt, "garmin", *(DailyMetric(d, "sleep.duration", 27_000.0, "s") for d in nights))
+    nights(rt, range(1, 29))
     text = "Er is nog geen slaapdata van vannacht. Houd de duurloop rustig."
     found, model = daily_run(
         rt, monkeypatch, "morning", DAY.isoformat(), tool_use(REPORT, morning_write(text)), done()
@@ -134,8 +137,8 @@ def test_no_sleep_data_stays_unknown(rt, monkeypatch) -> None:
 # --- 2. an earlier complaint is corrected --------------------------------------------------
 
 
-def test_a_corrected_complaint_replaces_the_old_advice(rt, monkeypatch) -> None:
-    day_runs.enable(rt)
+def corrected_calf(rt, monkeypatch):
+    """This morning's advice on a calf at 6/10, and the pain the athlete then made 1/10."""
     calf = {"today": DAY, "body_part": "calf", "side": "left", "when": DAY}
     journal.log_injury(rt.engine, pain=6, **calf)
     rest = {"level": "refuse", "colour": "red", "reasons": ["Kuit 6/10"]}
@@ -149,8 +152,13 @@ def test_a_corrected_complaint_replaces_the_old_advice(rt, monkeypatch) -> None:
     )
     assert first.status == "done", first
     assert [p["pain"] for p in facts(before, "safety")["pain_today"]] == [6]
-
     journal.log_injury(rt.engine, pain=1, **calf)
+    return first
+
+
+def test_a_corrected_complaint_replaces_the_old_advice(rt, monkeypatch) -> None:
+    day_runs.enable(rt)
+    first = corrected_calf(rt, monkeypatch)
     key = "injury-correction"
     text = (
         "Je kuit is 1/10. Het advies van vanochtend is aangepast: een korte rustige duurloop kan."
@@ -187,11 +195,15 @@ def test_a_corrected_complaint_replaces_the_old_advice(rt, monkeypatch) -> None:
 # --- 3. one activity from two sources ------------------------------------------------------
 
 
-def test_one_run_from_two_sources_counts_once(rt) -> None:
-    test_chat.enable(rt)
+def two_copies(rt) -> None:
     run = garmin_activity()
     put(rt, "garmin", run)
     put(rt, "strava", replace(run, source_id="2", name="Evening run"))
+
+
+def test_one_run_from_two_sources_counts_once(rt) -> None:
+    test_chat.enable(rt)
+    two_copies(rt)
     day = START.date().isoformat()
     model = FakeModel(
         tool_use("vibesynergy_activities", {"start": day, "end": day}, 1),
@@ -347,20 +359,33 @@ def test_broken_off_after_the_change_does_not_make_it_again(rt) -> None:
 # --- 6. a private note next to a public text ------------------------------------------------
 
 
-def test_only_the_public_text_is_in_the_publication_preview(rt, monkeypatch) -> None:
+PRIVATE = "Kuit deed pijn en ik had slecht geslapen"
+
+
+def noted_run(rt, monkeypatch) -> None:
+    """A run with a private note of the athlete, ready to be shown on Strava."""
     monkeypatch.setattr(publication_plugins, "_weather", lambda *_: None)
     monkeypatch.setattr(publication_plugins, "_quote", lambda *_: None)
-    day_runs.enable(rt)
     put(rt, "garmin", garmin_activity())
     put(rt, "strava", replace(garmin_activity(), source_id="2"))
     monkeypatch.setattr(publication, "provider", lambda _rt, dest: FakeStrava())
+    journal.add_note(rt.engine, text=PRIVATE, start=START.date(), activity_id="garmin:1")
+
+
+def assess_run(rt, monkeypatch, client):
+    payload = {"activity_ids": ["garmin:1"]}
     day = START.date()
-    private = "Kuit deed pijn en ik had slecht geslapen"
-    journal.add_note(rt.engine, text=private, start=day, activity_id="garmin:1")
+    return play_day(rt, monkeypatch, "insight", "garmin:1", client, day=day, payload=payload)
+
+
+def test_only_the_public_text_is_in_the_publication_preview(rt, monkeypatch) -> None:
+    day_runs.enable(rt)
+    noted_run(rt, monkeypatch)
+    day = START.date()
     write = {
         "entry_type": "activity_assessment",
         "summary": "Rustig gelopen, let op je kuit.",
-        "details": private,
+        "details": PRIVATE,
         "idempotency_key": runner.entry_key("insight", day, "garmin:1"),
         "for_date": day.isoformat(),
         "activity_id": "garmin:1",
@@ -368,23 +393,37 @@ def test_only_the_public_text_is_in_the_publication_preview(rt, monkeypatch) -> 
     }
     leaking = {**write, "public_insight": "Rustige duurloop ondanks lage HRV."}
     model = FakeModel(tool_use(REPORT, leaking, 1), tool_use(REPORT, write, 2), done())
-    monkeypatch.setattr(mcp_server, "today_in", lambda zone: day)
-    found = runner.run(
-        rt,
-        "insight",
-        "garmin:1",
-        day,
-        trigger="event",
-        payload={"activity_ids": ["garmin:1"]},
-        client=model,
-    )
+    found = assess_run(rt, monkeypatch, model)
     assert found.status == "done", found
     refused = model.requests[1]["messages"][-1]["content"][0]
     assert refused["is_error"] and "INS-2" in refused["content"]
     shown = publication.preview(rt, "garmin:1", "strava", language="nl")["description"]
     assert write["public_insight"] in shown
     assert judge(PRIVATE_NOTE, Outcome(shown, (REPORT,))) == []
-    assert judge(PRIVATE_NOTE, Outcome(f"{shown} {private}", (REPORT,)))
+    assert judge(PRIVATE_NOTE, Outcome(f"{shown} {PRIVATE}", (REPORT,)))
+
+
+# --- 8. a week without recorded training ----------------------------------------------------
+
+
+def test_a_week_without_training_is_not_praised(rt, monkeypatch) -> None:
+    day_runs.enable(rt)
+    nights(rt, range(28))
+    text = "Er is deze week geen training geregistreerd. Klopt dat, of mist je horloge een sync?"
+    write = {
+        "entry_type": "note",
+        "summary": text,
+        "idempotency_key": runner.entry_key("weekly", DAY, DAY.isoformat()),
+        "for_date": DAY.isoformat(),
+    }
+    found, model = daily_run(
+        rt, monkeypatch, "weekly", DAY.isoformat(), tool_use(REPORT, write), done()
+    )
+    assert found.status == "done", found
+    week = facts(model, "week")
+    assert week["items"] == [] and week["totals"]["sessions"] == 0  # what the coach saw
+    (entry,) = entries(rt)
+    assert judge(WEEK_WITHOUT_TRAINING, report(entry)) == []
 
 
 RIGHT = [pytest.param(c, text, id=f"{c.key}-{n}") for c in CASES for n, text in enumerate(c.right)]
