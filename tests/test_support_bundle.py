@@ -59,6 +59,12 @@ client_id = 4711001
 [knowledge]
 private_markers = ["MarkerName", "192.0.2.77", "81.7"]
 MarkerName = true
+markeruser = "x"
+"marker.example.test" = "x"
+[sources.markeruser]
+enabled = true
+[coach_runner.signin.markeruser]
+enabled = true
 ["MarkerName section"]
 x = 1
 [publication]
@@ -111,6 +117,7 @@ def _log(tmp_path: Path) -> Path:
         'vibesynergy/sync/engine.py",'
         " line 12, in run\n"
         "    send('markertoken-0123456789abcdefghijklmnop')\n"
+        '  File "/home/x/src/markeruser/tool.py", line 3, in main\n'
         "httpx.ConnectError: https://marker-host.example.test/4711001 192.0.2.77\n"
         "[parameters: ('MarkerName', 81.7)]\n"
         "2026-01-02 03:04:06,001 INFO vibesynergy.sync: MarkerName\n"
@@ -138,11 +145,15 @@ def test_bundle_holds_no_marker_and_keeps_what_helps(install: Path, tmp_path: Pa
     assert config["user"] == {
         "units": "metric",
         "timezone": "set",
-        "home_town": "set",
         "max_hr": "set",
+        "(other keys)": 1,
     }
     assert config["sources"]["strava"] == {"enabled": True, "client_id": "set"}
+    assert config["sources"]["(other keys)"] == 1
     assert config["mail"]["smtp_password"] == "set"
+    # A made-up key is counted, never shown, also when it is spelled like a setting.
+    assert config["knowledge"] == {"private_markers": "set", "(other keys)": 3}
+    assert config["coach_runner"] == {"signin": {"(other keys)": 1}}
     assert config["publication"]["targets"] == ["strava"]
     assert "MarkerName section" not in config
 

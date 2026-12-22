@@ -36,7 +36,7 @@ SET = "set"  # a configured value that is not shown
 MAX_LOG_LINES = 5000
 UPDATE_LOGS = 3
 
-_NAME = re.compile(r"[a-z][a-z0-9_.]{0,39}")  # a setting, source, dataset or job name
+_NAME = re.compile(r"[a-z][a-z0-9_.]{0,39}")  # a source, dataset or job name from the database
 _VERSION = re.compile(r"\d+(?:\.\d+)*(?:-[a-z]+(?:\.\d+)*)?")
 _HEX = re.compile(r"[0-9a-f]{7,64}")
 _STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:\+00:00|Z)?")
@@ -47,22 +47,110 @@ _SHOWN_CHOICES = {
     "user.temperature": ("c", "f"),
     "user.wind": ("kmh", "ms", "kn", "bft"),
 }
-_SECTIONS = (
-    "user",
-    "paths",
-    "sources",
-    "server",
-    "schedule",
-    "portal",
-    "best_source",
-    "mail",
-    "alerts",
-    "dropfolder",
-    "publication",
-    "calendar",
-    "bugs",
-    "coach_runner",
-    "knowledge",
+# The setting names this code knows, per section and at any depth in it. A name outside the
+# list is counted and not shown, however it is spelled: a key someone made up can be a
+# person or a host. A name missing here only makes the bundle say less.
+_KNOWN_KEYS: dict[str, frozenset[str]] = {
+    "user": frozenset(
+        {"timezone", "units", "temperature", "wind", "sex", "max_hr", "resting_hr", "birth_date"}
+    ),
+    "paths": frozenset({"data_dir"}),
+    "sources": frozenset(
+        {
+            "enabled",
+            "client_id",
+            "client_secret",
+            "username",
+            "calendars",
+            "garmin_target_calendar",
+            "mirror_enabled",
+            "copying",
+            "extra_datasets",
+        }
+    ),
+    "server": frozenset(
+        {
+            "public_url",
+            "canonical_url",
+            "aliases",
+            "redirect_aliases",
+            "share_links",
+            "media_upload_quota_mb",
+            "port",
+            "trusted_proxies",
+            "mcp_secret_url",
+        }
+    ),
+    "schedule": frozenset(
+        {"morning", "evening", "http_timeout_seconds", "sync_job_timeout_minutes"}
+    ),
+    "portal": frozenset(
+        {
+            "enabled",
+            "hosts",
+            "port",
+            "auth",
+            "passkey_rp_id",
+            "tiles",
+            "tile_cache",
+            "tile_max_age_days",
+            "legacy_ai",
+        }
+    ),
+    "best_source": frozenset(),
+    "mail": frozenset(
+        {"enabled", "from", "username", "smtp_host", "smtp_port", "smtp_security", "smtp_password"}
+    ),
+    "alerts": frozenset({"enabled", "email_to", "advice", "plan_conflict_repeats"}),
+    "dropfolder": frozenset({"enabled", "dir"}),
+    "publication": frozenset(
+        {
+            "targets",
+            "language",
+            "auto_publish",
+            "auto_publish_since",
+            "auto_name_since",
+            "quote_providers",
+            "quote_sources",
+            "quote_themes",
+            "garmin_mirror_enabled",
+            "icu_description_enabled",
+        }
+    ),
+    "calendar": frozenset({"lookahead_months"}),
+    "bugs": frozenset({"repo"}),
+    "coach_runner": frozenset(
+        {
+            "enabled",
+            "effort",
+            "prompts_dir",
+            "recent_words_days",
+            "replan",
+            "replan_batch",
+            "replans_per_day",
+            "insight_batch",
+            "insight_rewrites_per_day",
+            "monthly_cap_usd",
+            "chat_max_rounds",
+            "chat_tool_result_chars",
+            "signin",
+        }
+    ),
+    "knowledge": frozenset({"private_markers"}),
+}
+_SOURCE_IDS = frozenset(
+    {
+        "caldav",
+        "demo",
+        "files",
+        "garmin",
+        "garmin_export",
+        "intervals_icu",
+        "runsynergy",
+        "strava",
+        "strava_export",
+        "withings",
+    }
 )
 # The fixed start of every note ``updater.run`` writes; what follows it can quote command
 # output, paths or database values, so only the phrase and exception class names are kept.
@@ -115,24 +203,27 @@ def version_info() -> dict[str, Any]:
 # --- configuration ---------------------------------------------------------------------------
 
 
-def _config_value(path: str, value: Any) -> Any:
+def _config_value(path: str, value: Any, known: frozenset[str]) -> Any:
     if isinstance(value, dict):
-        return _config_table(path, value)
+        return _config_table(path, value, known, known)
     if isinstance(value, bool):
         return value
     if path in _SHOWN_CHOICES and value in _SHOWN_CHOICES[path]:
         return value
     if path == "publication.targets" and isinstance(value, list):
-        return [v for v in value if v in PUBLICATION_TARGETS]
+        return [v for v in value if isinstance(v, str) and v in PUBLICATION_TARGETS]
     return SET
 
 
-def _config_table(path: str, table: dict[str, Any]) -> dict[str, Any]:
+def _config_table(
+    path: str, table: dict[str, Any], shown: frozenset[str], known: frozenset[str]
+) -> dict[str, Any]:
+    """``shown`` are the names this table may show, ``known`` those of the tables inside it."""
     out: dict[str, Any] = {}
     other = 0
     for key, value in table.items():
-        if _NAME.fullmatch(key):
-            out[key] = _config_value(f"{path}.{key}", value)
+        if key in shown:
+            out[key] = _config_value(f"{path}.{key}", value, known)
         else:
             other += 1  # a name someone made up can say who they are
     if other:
@@ -148,8 +239,8 @@ def config_info(path: Path) -> dict[str, Any]:
     except (OSError, ValueError) as exc:  # the message would quote the file
         return {"file": UNREADABLE, "error": type(exc).__name__}
     return {
-        name: _config_table(name, raw[name])
-        for name in _SECTIONS
+        name: _config_table(name, raw[name], _SOURCE_IDS if name == "sources" else known, known)
+        for name, known in _KNOWN_KEYS.items()
         if isinstance(raw.get(name), dict)
     }
 
@@ -327,7 +418,7 @@ _LOG_HEAD = re.compile(
 )
 _UVICORN = re.compile(r"(WARNING|ERROR|CRITICAL):\s")
 _FRAME = re.compile(
-    r'\s*File "[^"]*(?:site-packages|src)/(?P<file>[A-Za-z0-9_./-]+\.py)", '
+    r'\s*File "[^"]*(?:site-packages/|src/(?=vibesynergy/))(?P<file>[A-Za-z0-9_./-]+\.py)", '
     r"line (?P<line>\d+), in (?P<func>[A-Za-z_<>][A-Za-z0-9_<>]*)"
 )
 _RAISED = re.compile(r"(?:[a-z_][a-z0-9_]*\.)*[A-Z][A-Za-z]{0,60}(?:Error|Exception)(?=:|$)")
@@ -375,7 +466,7 @@ def _journal() -> list[str] | None:
 README = """VibeSynergy support bundle
 
 version.json  version, commit, Python and installed packages
-config.json   setting names; on/off and unit choices; other values only as "set"
+config.json   known setting names; on/off and unit choices; other values only as "set"
 health.json   database, secrets key, sync and job state
 updates.json  earlier updates and their steps
 log.txt       warnings and errors: time, place and exception class, without the message
