@@ -36,6 +36,52 @@ def text_of(response: dict[str, Any]) -> str:
     ).strip()
 
 
+def call(
+    model: ModelClient,
+    pick: dict[str, Any],
+    system: Callable[[], str],
+    words: Callable[[], str],
+    max_tokens: int,
+) -> tuple[str, str | None, dict[str, Any]]:
+    """One call without tools for a queued run: ``(text, error, values)``. ``values`` are the
+    run row's counts, cost and stop reason. A failed, empty or cut-off answer is an error, and
+    so is a message (``system``, ``words``) that cannot be made: the run never stays open."""
+    text, error = "", None
+    try:
+        response = model.create(
+            {
+                "model": pick["model"],
+                "max_tokens": max_tokens,
+                "system": [{"type": "text", "text": system()}],
+                "messages": [{"role": "user", "content": words()}],
+            }
+        )
+        text = text_of(response)
+        if not text:
+            error = "no answer"
+        elif response.get("stop_reason") == "max_tokens":
+            error = "answer cut off"  # half an answer is not stored
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"[:500]
+        response = {"usage": getattr(exc, "usage", None) or {}, "stop_reason": "error"}
+        log.warning("one call failed (%s)", type(exc).__name__)
+    counts = pricing.tokens(response.get("usage"))
+    cost = runner.run_cost(pick["provider"], model, counts, pick["model"])
+    return (
+        text,
+        error,
+        {
+            "turns": 1,
+            "input_tokens": counts["input"],
+            "output_tokens": counts["output"],
+            "cache_write_tokens": counts["cache_write"],
+            "cache_read_tokens": counts["cache_read"],
+            "cost_usd": round(cost, 6),
+            "stop_reason": response.get("stop_reason"),
+        },
+    )
+
+
 def ask(
     rt,
     task: str,
