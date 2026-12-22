@@ -36,6 +36,18 @@ Gradient: `linear-gradient(90deg, #12D6F0, #9C6AFC)`.
 - **Light and dark:** dark is the primary look. The light theme uses white surfaces with the navy wordmark and gradient accents.
 - **Source brands stay neutral:** the palette avoids the Garmin, Strava and Withings colours.
 
+## Where the mark shows
+
+Every portal page links the favicon; the header and the sign-in page show the mark beside the
+name; the offline page shows it too. Pages the server builds itself (access approval, coach
+booklet) carry it inline through `core/app_icons.favicon_link()`. The offline page holds an
+inline copy of `icon.svg`, because no file can be fetched without a connection.
+
+## MegaVibe
+
+VibeSynergy is a MegaVibe product. The portal footer says "Part of MegaVibe" and links to
+megavibe.nl.
+
 ## Files
 
 The approved source set is in `docs/brand/vibesynergy/`. `tools/brand.py` builds the

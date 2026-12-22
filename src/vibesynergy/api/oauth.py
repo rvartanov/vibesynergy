@@ -77,6 +77,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from vibesynergy.core.app_icons import favicon_link
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_datetime
@@ -1961,7 +1962,7 @@ def _html_shell(tr: Translator, title_key: str, inner: str, *, width_em: int = 3
     return (
         f'<!doctype html><html lang="{tr.lang}">'
         '<meta charset=utf-8><meta name=viewport content="width=device-width">'
-        f"<title>{title}</title>"
+        f"<title>{title}</title>{favicon_link()}"
         f'<body style="font-family:system-ui;max-width:{width_em}em;margin:3em auto;padding:0 1em">'
         f"<main>{inner}</main></body></html>"
     )
@@ -2033,7 +2034,7 @@ def _deny_result_page(outcome: DenyOutcome, tr: Translator) -> Response:
 
 
 def _html_headers(*, form: bool, nonce: str = "") -> dict[str, str]:
-    csp = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+    csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"
     if form:
         csp += "; form-action 'self'"
     if nonce:
