@@ -52,6 +52,8 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   session builds to its maximum before the taper (#285, ``plan_builder.grow_target``), with
   ``grow.step``: the most minutes it gains from one load week to the next (#290,
   ``plan_builder.LongSessions``). ``[limits.<sport>.key]`` holds the key sessions (#290).
+- ``[progression]``: how a key session builds up over the load weeks of a phase (#789,
+  ``workout_library.progressed``). Without it a key session stays the same.
 - ``[split.<sport>]``: the share of the hours per sport of a plan with several sports
   (#285). The builder still has its own in code (``plan_builder.SPLITS``); a rule here, or
   the training method's, wins over it.

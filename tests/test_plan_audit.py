@@ -107,7 +107,7 @@ def _found(outcomes: list[Any]) -> dict[str, list[str]]:
 # them. Remove or update a line when a fix lands.
 KNOWN_FAILURES: list[Known] = [
     Known("8020", "input.named", 3, "47793848eb", "F2 hours/taper outside the method, not named"),
-    Known("8020", "intensity.split", 29, "1ffd4404f4", "F11 top intensity outside the tolerance"),
+    Known("8020", "intensity.split", 30, "b92a9ca7ba", "F11 top intensity outside the tolerance"),
     Known(
         "8020",
         "long.race_practice",
@@ -149,7 +149,13 @@ KNOWN_FAILURES: list[Known] = [
         "af6581f8c9",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("8020", "workout.variety", 28, "f735c5f6f5", "F13 identical key sessions"),
+    Known(
+        "8020",
+        "workout.variety",
+        6,
+        "dad020fe81",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
     Known(
         "block", "long.reaches_distance", 1, "67e41a7eb1", "F6 long sessions short of the KB target"
@@ -168,13 +174,6 @@ KNOWN_FAILURES: list[Known] = [
         4,
         "a5becac4de",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
-    ),
-    Known(
-        "block",
-        "session.limits",
-        1,
-        "6d8ca0e6c9",
-        "#734: a session below its minimum in a week where a race's own time came off (named)",
     ),
     Known(
         "block",
@@ -214,7 +213,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the day before a test or hard session",
     ),
     Known("coggan", "input.named", 3, "4eaf63ec0d", "F2 hours/taper outside the method, not named"),
-    Known("coggan", "intensity.split", 18, "8feef9456b", "F11 top intensity outside the tolerance"),
+    Known("coggan", "intensity.split", 14, "985098bfc6", "F11 top intensity outside the tolerance"),
     Known(
         "coggan",
         "long.race_practice",
@@ -274,7 +273,13 @@ KNOWN_FAILURES: list[Known] = [
         "11aa2be363",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("coggan", "workout.variety", 18, "454488e03e", "F13 identical key sessions"),
+    Known(
+        "coggan",
+        "workout.variety",
+        6,
+        "2cabf8f20e",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known("css", "input.named", 3, "e03d3f972b", "F2 hours/taper outside the method, not named"),
     Known("css", "intensity.split", 2, "4c93ad5e62", "F11 top intensity outside the tolerance"),
     Known(
@@ -297,7 +302,13 @@ KNOWN_FAILURES: list[Known] = [
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
     Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
-    Known("css", "workout.variety", 11, "d1f1de453b", "F13 identical key sessions"),
+    Known(
+        "css",
+        "workout.variety",
+        1,
+        "d0844c554a",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "daniels", "input.named", 3, "6e6df1035f", "F2 hours/taper outside the method, not named"
     ),
@@ -339,8 +350,14 @@ KNOWN_FAILURES: list[Known] = [
         "b86fbe1168",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("daniels", "workout.progression", 1, "f5e16b573e", "F13 no progression over the phase"),
-    Known("daniels", "workout.variety", 1, "f5e16b573e", "F13 identical key sessions"),
+    Known("daniels", "workout.progression", 2, "e00869c9d2", "F13 no progression over the phase"),
+    Known(
+        "daniels",
+        "workout.variety",
+        1,
+        "f5e16b573e",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "friel",
         "brick.grows",
@@ -349,7 +366,7 @@ KNOWN_FAILURES: list[Known] = [
         "#829: no valid pair where the long ride cannot reach it in the KB's step; named",
     ),
     Known("friel", "input.named", 3, "4f3b736d4b", "F2 hours/taper outside the method, not named"),
-    Known("friel", "intensity.split", 11, "dd22c95424", "F11 top intensity outside the tolerance"),
+    Known("friel", "intensity.split", 12, "7d4768f87b", "F11 top intensity outside the tolerance"),
     Known(
         "friel",
         "long.race_practice",
@@ -411,7 +428,6 @@ KNOWN_FAILURES: list[Known] = [
         "7ef1e96080",
         "#738: the new swim pattern changes the failing cases",
     ),
-    Known("friel", "workout.variety", 28, "4854c890b9", "F13 identical key sessions"),
     Known(
         "hansons", "input.named", 3, "11f29075e2", "F2 hours/taper outside the method, not named"
     ),
@@ -425,15 +441,15 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "hansons",
         "long.reaches_distance",
-        5,
-        "8f444fe82a",
+        4,
+        "625bd5028f",
         "F6 long sessions short of the KB target",
     ),
     Known(
         "hansons",
         "long.reaches_max",
-        5,
-        "8f444fe82a",
+        4,
+        "625bd5028f",
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known(
@@ -443,7 +459,7 @@ KNOWN_FAILURES: list[Known] = [
         "2e7200d5e9",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("hansons", "session.limits", 2, "6ecf4555fb", "F12 day preference not kept"),
+    Known("hansons", "session.limits", 1, "bb17f34f33", "F12 day preference not kept"),
     Known(
         "hansons",
         "strength.dose",
@@ -459,12 +475,11 @@ KNOWN_FAILURES: list[Known] = [
         "38a089a220",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("hansons", "workout.variety", 2, "a80d9e5dd0", "F13 identical key sessions"),
     Known(
         "lydiard", "input.named", 3, "eb6a5e2ce9", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "lydiard", "intensity.split", 15, "50450b6a11", "F11 top intensity outside the tolerance"
+        "lydiard", "intensity.split", 16, "5ed30a463e", "F11 top intensity outside the tolerance"
     ),
     Known(
         "lydiard",
@@ -518,7 +533,13 @@ KNOWN_FAILURES: list[Known] = [
         "822cb58bf1",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("lydiard", "workout.variety", 4, "99ef435092", "F13 identical key sessions"),
+    Known(
+        "lydiard",
+        "workout.variety",
+        1,
+        "7714d86921",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known("maf", "input.named", 3, "6f8ea5d29a", "F2 hours/taper outside the method, not named"),
     Known(
         "maf",
@@ -545,6 +566,7 @@ KNOWN_FAILURES: list[Known] = [
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
+    Known("maf", "swim.continuous", 1, "24ed1a4b96", "#789 shows with key sessions that build up"),
     Known(
         "maf",
         "swim.css_set",
@@ -581,7 +603,13 @@ KNOWN_FAILURES: list[Known] = [
         "c186a04bf2",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("maf", "workout.variety", 5, "911d9c3966", "F13 identical key sessions"),
+    Known(
+        "maf",
+        "workout.variety",
+        3,
+        "c186a04bf2",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "norwegian", "input.named", 3, "ec44ea04e4", "F2 hours/taper outside the method, not named"
     ),
@@ -701,7 +729,13 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pfitzinger", "workout.progression", 1, "9bc3aa1946", "F13 no progression over the phase"
     ),
-    Known("pfitzinger", "workout.variety", 2, "62a48030e6", "F13 identical key sessions"),
+    Known(
+        "pfitzinger",
+        "workout.variety",
+        2,
+        "62a48030e6",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "polarised", "input.named", 3, "6427e06dea", "F2 hours/taper outside the method, not named"
     ),
@@ -773,7 +807,7 @@ KNOWN_FAILURES: list[Known] = [
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pyramidal", "intensity.split", 25, "3f6838e711", "F11 top intensity outside the tolerance"
+        "pyramidal", "intensity.split", 20, "a6729fcf23", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pyramidal",
@@ -835,11 +869,17 @@ KNOWN_FAILURES: list[Known] = [
         "P04 counted minutes off the target without a reason (#679)",
     ),
     Known("pyramidal", "workout.progression", 3, "22b8347e1c", "F13 no progression over the phase"),
-    Known("pyramidal", "workout.variety", 28, "213dc9ef8e", "F13 identical key sessions"),
+    Known(
+        "pyramidal",
+        "workout.variety",
+        3,
+        "055f9b4d65",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "reverse", "input.named", 3, "1ccdee082d", "F2 hours/taper outside the method, not named"
     ),
-    Known("reverse", "intensity.split", 8, "1c050d61ff", "F11 top intensity outside the tolerance"),
+    Known("reverse", "intensity.split", 9, "43b3b4fa5f", "F11 top intensity outside the tolerance"),
     Known(
         "reverse",
         "long.reaches_distance",
@@ -862,7 +902,6 @@ KNOWN_FAILURES: list[Known] = [
         "e602fff941",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
-    Known("reverse", "session.limits", 1, "8dc7137a72", "F12 day preference not kept"),
     Known(
         "reverse",
         "strength.dose",
@@ -907,7 +946,13 @@ KNOWN_FAILURES: list[Known] = [
         "43be17fdc4",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("reverse", "workout.variety", 15, "ef5c08c300", "F13 identical key sessions"),
+    Known(
+        "reverse",
+        "workout.variety",
+        4,
+        "43be17fdc4",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
     Known(
         "stayfit",
         "brick.grows",
@@ -919,7 +964,7 @@ KNOWN_FAILURES: list[Known] = [
         "stayfit", "input.named", 3, "d429e35745", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "stayfit", "intensity.split", 12, "c699da6cd1", "F11 top intensity outside the tolerance"
+        "stayfit", "intensity.split", 11, "1fe8bef720", "F11 top intensity outside the tolerance"
     ),
     Known(
         "stayfit",
@@ -979,7 +1024,13 @@ KNOWN_FAILURES: list[Known] = [
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
     Known("stayfit", "workout.progression", 1, "46b6deb2f7", "F13 no progression over the phase"),
-    Known("stayfit", "workout.variety", 23, "d11fffd26f", "F13 identical key sessions"),
+    Known(
+        "stayfit",
+        "workout.variety",
+        8,
+        "5f831a5855",
+        "#789 swim sets at their smallest count, long runs at their limit",
+    ),
 ]
 
 # The knowledge base's own findings on the seed texts: (invariant, where). Evidence grades

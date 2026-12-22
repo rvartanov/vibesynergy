@@ -1187,6 +1187,10 @@ Details: [SOURCES.md](SOURCES.md).
   band or the plan's notes say which phases do not fit the season, and the preference check
   lets a hard limit of the week (rest day, race, fixed moment) win without a finding and names
   the method rule when a preference gave way (#811).
+- **Key sessions build up**: over the load weeks of a phase the key sessions grow by the steps
+  of the season method's `[progression]` (reps, block length or minutes per workout), the last
+  step in the phase's last load week; recovery, taper and race weeks keep the usual session, and
+  so does a method that repeats its key sessions on purpose.
 - **A week's hours as separate fields** (#679): every plan week keeps its hours target, the
   feasible range (what its sessions can hold within the knowledge base's limits), the counted
   minutes, the non-counting minutes (core, mobility, fixed moments not chosen to count) and,

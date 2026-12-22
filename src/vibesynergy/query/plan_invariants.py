@@ -2735,13 +2735,15 @@ def _progression(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _work_signature(s: dict[str, Any]) -> tuple[Any, ...]:
-    """What a key session asks of the athlete: its work time and the targets of its work steps.
-    Progression is a change in it from week to week; wording and warm-up do not count."""
-    targets = sorted(
-        (str(t.get("type")), t.get("low"), t.get("high"))
-        for step, _times in _leaves(_steps(s).steps)
-        if step.get("kind") == "work" and (t := step.get("target") or {})
-    )
+    """What a key session asks of the athlete: its work time and the time at each target of its
+    work steps (a longer block at race pace asks more in the same session). Progression is a
+    change in it from week to week; wording and warm-up do not count."""
+    at: dict[tuple[str, Any, Any], float] = {}
+    for step, times in _leaves(_steps(s).steps):
+        if step.get("kind") == "work" and (t := step.get("target") or {}):
+            key = (str(t.get("type")), t.get("low"), t.get("high"))
+            at[key] = at.get(key, 0.0) + _seconds(step, s["sport"]) * times
+    targets = sorted((key, round(seconds)) for key, seconds in at.items())
     return (round(_work_seconds(s)), tuple(targets))
 
 
