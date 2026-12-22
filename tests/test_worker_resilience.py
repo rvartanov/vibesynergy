@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from vibesynergy.api.app import create_app
 from vibesynergy.sync import lanes
@@ -56,9 +57,12 @@ def test_health_reports_dead_lane(runtime) -> None:
     lanes._lanes.clear()
     try:
         lanes.register("synthetic", dead)
-        body = TestClient(create_app(runtime)).get("/vibesynergy/health").json()
+        reply = TestClient(create_app(runtime)).get("/vibesynergy/health")
+        body = reply.json()
+        assert reply.status_code == 503
         assert body["ok"] is False
-        assert body["lanes"]["synthetic"] is False
+        assert body["status"] == "fail"
+        assert body["checks"]["synthetic"] == [{"status": "fail"}]
     finally:
         lanes._lanes.clear()
         lanes._lanes.update(prior)
@@ -111,9 +115,23 @@ def test_sync_deadline_helper() -> None:
         _check_sync_deadline(time.monotonic() - 1)
 
 
-def test_health_says_how_long_the_oldest_job_has_run(runtime) -> None:
+def test_health_warns_about_a_job_that_runs_for_hours(runtime, monkeypatch) -> None:
     client = TestClient(create_app(runtime))
-    assert client.get("/vibesynergy/health").json()["oldest_running_s"] is None
     runtime.jobs.enqueue("sync", {})
     runtime.jobs.claim("worker")
-    assert client.get("/vibesynergy/health").json()["oldest_running_s"] >= 0
+    assert client.get("/vibesynergy/health").json()["checks"]["jobs"] == [{"status": "pass"}]
+    monkeypatch.setattr(runtime.jobs, "oldest_running_seconds", lambda: 7 * 3600)
+    reply = client.get("/vibesynergy/health")
+    assert (reply.status_code, reply.json()["status"], reply.json()["ok"]) == (200, "warn", True)
+    assert reply.json()["checks"]["jobs"] == [{"status": "warn"}]
+
+
+def test_health_without_a_database_fails_and_says_only_that(runtime, monkeypatch) -> None:
+    def broken() -> int:
+        raise OperationalError("select private", {}, Exception("/private/path"))
+
+    monkeypatch.setattr(runtime.jobs, "oldest_running_seconds", broken)
+    reply = TestClient(create_app(runtime)).get("/vibesynergy/health")
+    assert reply.status_code == 503
+    assert reply.json()["checks"]["database"] == [{"status": "fail"}]
+    assert "private" not in reply.text

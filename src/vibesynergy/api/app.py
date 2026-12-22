@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from vibesynergy import alerts
@@ -365,18 +366,32 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         )
 
     @router.get("/health")
-    def health() -> dict:
+    def health() -> JSONResponse:
+        """The health of the service by part, in the shape of ``application/health+json``.
+
+        Anybody can read this, so it holds only a status and fixed part names. ``ok`` is the
+        older field that scripts read: false when a part has failed.
+        """
         from vibesynergy.sync import lanes
 
-        lane_status = lanes.status()
-        ok = lanes.all_alive() if lane_status else True
-        return {
-            "ok": ok,
-            "jobs": rt.jobs.counts(),
-            "lanes": lane_status,
+        parts = {name: "pass" if alive else "fail" for name, alive in lanes.status().items()}
+        try:
+            oldest = rt.jobs.oldest_running_seconds()
+        except SQLAlchemyError:
+            parts["database"] = "fail"
+        else:
+            parts["database"] = "pass"
             # A job that has been running for hours points at a stuck source.
-            "oldest_running_s": rt.jobs.oldest_running_seconds(),
-        }
+            parts["jobs"] = "warn" if (oldest or 0) > STUCK_JOB_SECONDS else "pass"
+        status = next((s for s in ("fail", "warn") if s in parts.values()), "pass")
+        return JSONResponse(
+            {
+                "ok": status != "fail",
+                "status": status,
+                "checks": {name: [{"status": part}] for name, part in parts.items()},
+            },
+            status_code=503 if status == "fail" else 200,
+        )
 
     def _oauth_page(body: str) -> str:
         return (
@@ -682,6 +697,8 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
 
 # Bigger bodies than the 64 KiB default, each for a route that needs them: MCP tool calls
 # (after the token check) and the file upload a share link may allow (streamed to disk).
+# A job that runs longer than this is reported on /health.
+STUCK_JOB_SECONDS = 6 * 3600
 MCP_BODY_LIMIT = 16 * 1024 * 1024
 
 
