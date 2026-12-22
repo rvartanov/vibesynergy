@@ -1191,7 +1191,8 @@ file = "kb/evidence-hrv-guided-training.md"
 file_en = "kb/en/evidence-hrv-guided-training.md"
 title = "HRV-guided training"
 topic = "hrv-guided-training"
-used_for = "Reading material for the AI coach on adjusting training to HRV, used when it weighs recovery data."
+used_for = "Used by the AI coach on adjusting training to HRV when it weighs recovery data, and by the recovery averages (query/recovery_averages.py): the window, minimum nights and width of the own range."
+read_by = ["query/recovery_averages.py"]
 grade = "B"
 
 [[article.rules]]
