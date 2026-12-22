@@ -225,7 +225,7 @@ phases = ["base", "build", "peak", "recovery", "taper"]
 load = "easy"
 params = { minutes = 45 }
 [templates.maf_run.steps]
-warmup = { minutes = 10, cue = "Rustig opbouwen naar het bereik" }
+warmup = { minutes = 10, cue = { nl = "Rustig opbouwen naar het bereik", en = "Build up gently to the range" } }
 work = { hr_cap = "maf", cap_width = 10 }
 
 [templates.maf_ride]
@@ -237,7 +237,7 @@ phases = ["base", "build", "peak", "recovery", "taper"]
 load = "easy"
 params = { minutes = 75 }
 [templates.maf_ride.steps]
-warmup = { minutes = 10, cue = "Rustig opbouwen" }
+warmup = { minutes = 10, cue = { nl = "Rustig opbouwen", en = "Build up gently" } }
 work = { hr_cap = "maf", cap_width = 10 }
 cooldown = { minutes = 5, hr_zone = [1] }
 
@@ -251,7 +251,7 @@ load = "easy"                            # de test is aeroob en telt niet als ha
 params = { minutes = 20 }                # philmaffetone.com: 20 min op de MAF-hartslag, afstand noteren
 # evaluatie (beschrijving, nog niet door VS berekend): { distance_at_hr = "maf" }
 [templates.maf_test_run.steps]
-warmup = { minutes = 15, cue = "Rustig opbouwen tot vlak onder je MAF-hartslag" }
+warmup = { minutes = 15, cue = { nl = "Rustig opbouwen tot vlak onder je MAF-hartslag", en = "Build up gently to just under your MAF heart rate" } }
 work = { hr_cap = "maf", cap_width = 2 }
 cooldown = { minutes = 10, hr_zone = [1] }
 
@@ -265,7 +265,7 @@ load = "easy"
 params = { minutes = 20 }
 # evaluatie (beschrijving, nog niet door VS berekend): { power_at_hr = "maf" }
 [templates.maf_test_ride.steps]
-warmup = { minutes = 15, cue = "Rustig opbouwen" }
+warmup = { minutes = 15, cue = { nl = "Rustig opbouwen", en = "Build up gently" } }
 work = { hr_cap = "maf", cap_width = 2 }
 cooldown = { minutes = 10, hr_zone = [1] }
 

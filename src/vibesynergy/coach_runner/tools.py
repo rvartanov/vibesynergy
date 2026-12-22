@@ -56,7 +56,7 @@ NEVER = frozenset(
         "vibesynergy_chat_summary_write",
     }
 )
-MAX_RESULT_CHARS = 100_000
+MAX_RESULT_CHARS = 200_000
 WRITE_RESULT_CHARS = 20_000
 Guard = Callable[[str, dict[str, Any]], str | None]
 

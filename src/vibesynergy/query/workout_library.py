@@ -205,7 +205,8 @@ def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
     warmup = v.entry("warmup")
     lines = []
     if warmup:
-        lines.append(f'warmup time={warmup.get("minutes", 0):g}m "{warmup.get("cue", "")}"')
+        cue = workout_method.word(warmup.get("cue"), v.lang)
+        lines.append(f'warmup time={warmup.get("minutes", 0):g}m "{cue}"')
     for ex in v.get("exercises") or []:
         sets = params[ex["sets"]] if isinstance(ex["sets"], str) else ex["sets"]
         if "reps" in ex:
@@ -218,7 +219,8 @@ def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
         side = f" side={ex['side']}" if ex.get("side") else ""
         pause = ex.get("rest_s", change_over_s)
         rest = f" rest={pause:g}s" if pause else ""
-        lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{ex.get("label", "")}"')
+        label = workout_method.word(ex.get("label"), v.lang)
+        lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{label}"')
     return lines
 
 
@@ -602,7 +604,9 @@ def render(
         from vibesynergy.query import limits as athlete_limits
 
         if found.garmin is not None:
-            kept, changed = athlete_limits.filter_exercises(data.get("exercises") or [], limits)
+            kept, changed = athlete_limits.filter_exercises(
+                workout_method.localised_exercises(data.get("exercises") or [], lang), limits
+            )
             if changed and not kept:
                 raise EmptiedByLimits(found.id, changed)
             if changed:
