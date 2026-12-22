@@ -242,7 +242,17 @@ function messageHtml(n) {
     <p class="sub">${esc(n.text || "")}</p></li>`;
 }
 
+// What the independent plan review found (#61), in its own words.
+function planReviewHtml(n) {
+  const day = longDate(n.date);
+  const head = n.name ? `${n.name}, ${day}` : t("The week of {day}", { day });
+  return `<li data-plan-review><span class="chip ${n.level === "problem" ? "warning" : "info"}">${esc(t("Plan review"))}</span>${stampHtml(n)}
+    <a href="${esc(n.link)}">${esc(head)}</a>
+    <p class="sub">${esc(n.found)} ${esc(n.fix)}</p></li>`;
+}
+
 function noticeHtml(n) {
+  if (n.kind === "plan_review") return planReviewHtml(n);
   if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);
   if (n.kind === "plan_chat_change") return chatChangeHtml(n);
