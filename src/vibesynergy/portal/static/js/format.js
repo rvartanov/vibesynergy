@@ -76,7 +76,7 @@ export function isNum(v) {
 
 export function number(v, digits = 0) {
   if (!isNum(v)) return "–";
-  return nf(digits === 2 ? 2 : digits === 1 ? 1 : 0).format(v);
+  return nf([1, 2, 4].includes(digits) ? digits : 0).format(v);
 }
 
 // 27000 -> "7 h 30 min"; 2700 -> "45 min"

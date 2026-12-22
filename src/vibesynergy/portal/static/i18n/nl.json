@@ -5831,5 +5831,15 @@
   "Ignored. Your AI coach leaves it too.": "Genegeerd. Je AI-coach laat het ook zo.",
   "The finding is back.": "De bevinding staat er weer.",
   "This finding no longer applies.": "Deze bevinding geldt niet meer.",
-  "The comment is too long.": "Het commentaar is te lang."
+  "The comment is too long.": "Het commentaar is te lang.",
+  "Days that {task} did not come: {n}.": "Dagen dat {task} niet kwam: {n}.",
+  "{task}: did not finish {n} of {total} times.": "{task}: {n} van de {total} keer niet afgemaakt.",
+  "{task}: did not meet the requirements {n} of {total} times.": "{task}: {n} van de {total} keer niet volgens de eisen.",
+  "{task}: stopped by the monthly limit {n} of {total} times.": "{task}: {n} van de {total} keer gestopt door de maandlimiet.",
+  "{task}: costs {cost} a time now, against {before} in the weeks before.": "{task}: kost nu {cost} per keer, tegen {before} in de weken ervoor.",
+  "Proposals waiting for your answer for more than {days} days: {n}.": "Voorstellen die langer dan {days} dagen op je antwoord wachten: {n}.",
+  "Coaching rules your AI coach named that are not in use: {n}.": "Coachregels die je AI-coach noemde en die niet in gebruik zijn: {n}.",
+  "Your AI coach's predictions of {metric} are further off than before.": "De voorspellingen van je AI-coach voor {metric} zitten er verder naast dan eerst.",
+  "Everything ran as it should.": "Alles liep zoals het hoort.",
+  "Weekly check of your AI coach": "Wekelijkse controle van je AI-coach"
 }
