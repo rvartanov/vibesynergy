@@ -97,6 +97,8 @@ def _headers(secret: str) -> dict[str, str]:
 def quiet(text: str) -> str:
     """The text without live references to others: GitHub mails everyone an ``@name`` names, and
     ``owner/repo#1`` leaves a mark on that repository's issue."""
+    # ``&#64;`` and ``&commat;`` are an @ once GitHub renders them, ``&#35;`` and ``&num;`` a #.
+    text = re.sub(r"&(?=#|commat;|num;)", "&amp;", text)
     text = re.sub(r"(?<![A-Za-z0-9])@(?=\w)", "@\u200b", text)
     return re.sub(r"(?<=[\w.-])#(?=\d)", "#\u200b", text)
 
@@ -252,8 +254,8 @@ def _send(
         raise ValueError(f"GitHub refused it (status {status}); nothing was filed. {_why(status)}")
     done("no answer")
     raise ValueError(
-        "GitHub gave no clear answer; it may have arrived. Look with vibesynergy_issue_list "
-        "before you try again."
+        "GitHub gave no clear answer; it may have arrived. Look with vibesynergy_issue_list, "
+        "or for a comment with vibesynergy_issue_get, before you try again."
     )
 
 

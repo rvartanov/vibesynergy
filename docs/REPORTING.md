@@ -17,8 +17,8 @@ link: read the text, and submit it yourself. Nothing is filed without you.
 **Letting an app file by itself** is possible, and off until you do both:
 
 1. Store a GitHub token on the server with `vibesynergy support issue-token` (it asks for the
-   token and checks it; `--remove` forgets it). Reports are public and stand under the name of
-   the token's account.
+   token and checks that it works, not that it can do nothing else; `--remove` forgets it).
+   Reports are public and stand under the name of the token's account.
    - Reports go to your own repository (a fork, `[bugs] repo`): a fine-grained token for that
      one repository with only the permission Issues (read and write).
    - Otherwise: a classic token with only the scope `public_repo`, of a separate bot account

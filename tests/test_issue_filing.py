@@ -186,6 +186,9 @@ def test_nobody_is_mentioned_or_linked(runtime, github):
     keep(runtime)
     text = "cc @someone, `@someone, _@someone_ and someone/repo#1, see #316 and mail a@b"
     assert issue_filing.quiet("see #316") == "see #316"
+    for hidden in ("&#64;x", "&#x40;x", "&commat;x", "a/b&#35;1", "a/b&num;1"):
+        assert "&amp;" in issue_filing.quiet(hidden)
+    assert issue_filing.quiet("sleep & rest") == "sleep & rest"
     quiet = issue_filing.quiet(text)
     assert "@someone" not in quiet and "repo#1" not in quiet
     create(runtime, title="Ask @someone", description="cc @someone")
