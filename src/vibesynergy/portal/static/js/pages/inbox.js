@@ -118,9 +118,12 @@ function chatChangeHtml(item) {
     : item.undo_available
       ? `<button class="btn" type="button" data-chat-undo="${esc(String(item.id))}">${esc(t("Undo"))}</button>`
       : `<span class="sub">${esc(t(item.undo_why || ""))}</span>`;
+  const why = item.by === "full_ai"
+    ? t("Changed by {name} in full AI mode.", { name })
+    : t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" });
   return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
-    <p class="sub">${esc(t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" }))} ${esc(item.why || "")}</p>
+    <p class="sub">${esc(why)} ${esc(item.why || "")}</p>
     <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
 }
 

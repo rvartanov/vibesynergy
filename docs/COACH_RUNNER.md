@@ -1020,7 +1020,6 @@ One AI coach that follows the athlete all day; the design and what is built is i
 
 - **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
   `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
-  `level` has no effect until its build step lands.
 - **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
   `coach.write`. It must have the role Primary AI coach; "My own agent" is refused.
 - **While active** the holder handles every task (`handler.of`), over the handler saved per
@@ -1028,6 +1027,24 @@ One AI coach that follows the athlete all day; the design and what is built is i
 - **Away:** a connected holder without a call for 3 hours, or that lost its access. The
   athlete gets one alert inside the contact window and none when it is back; the fixed rules
   give the advice and no API run starts in its place.
+- **Plan changes by itself** (`query/full_ai_changes.py`, tests `tests/test_full_ai_changes.py`):
+  the holder's session, week and target calls inside the plan horizon apply at once when they
+  fit `level` and the checks; otherwise they become a proposal with `held_because`. `days`
+  covers sessions (move, swap, ease, shorten, skip, fill a slot, longer within the week's
+  target) and the week note; `plan` also a week's target, hours and phase, within the
+  athlete's hours. Held back: what the athlete set, edited or approved by itself, what he
+  undid or rejected before, race days, days he does not train, sports a limit pauses, a
+  finished or past session, the safety floor and a running revision. Each change is stored in
+  `plan_chat_change` (`kind` `full_ai`) with its Undo under Waiting for you, and in the coach
+  feed (`meta.full_ai`). Everything is read again on every call, so switching the mode off
+  stops the next change of a run under way.
+- **What stays with the athlete**, at every level: races, builder settings, a released replan
+  and changing or ending a limit need his approval, or `request_ref` (for a change he agreed
+  to: `confirmation`) naming a message he wrote in VibeSynergy (`chat:<id>`, `reply:<id>` or
+  `comment:<id>`, at most 48 hours old, one change per message). Words the app passes along do
+  not count. Publishing, showing or deleting media and starting a paid run are refused. His
+  public texts and "this complaint is over" are open only while a message of his in the main
+  chat waits for its answer.
 - **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
   `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
   the main chat; the push (channels of "Messages from your AI coach") is a fixed line without
@@ -1035,7 +1052,9 @@ One AI coach that follows the athlete all day; the design and what is built is i
   message about the same subject is refused until the athlete has written again. Outside the
   contact window the message is stored and one push waits. Asking for `urgent` lets one
   message a day past the maximum and the window, only when today's stored advice meets the
-  window's own urgent exception. A started message never counts as the answer to a message
+  window's own urgent exception. `changes` attaches the AI coach's own plan changes with their
+  Undo; such a message is stored even past the maximum, then without a push, and tells each
+  change once. A started message never counts as the answer to a message
   of the athlete. The AI coach inside VibeSynergy is shown the tool in the day's advice tasks
   while it holds the mode, so its cached prefix changes when the mode is switched.
 

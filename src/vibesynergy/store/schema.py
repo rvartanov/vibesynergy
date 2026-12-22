@@ -638,6 +638,9 @@ plan_chat_change = Table(
     Column("undo", JSON),
     Column("undone_at", UTCDateTime),
     Column("undo_version", Integer),
+    # chat: the athlete agreed to it in a chat (#319). full_ai: the AI coach made it by
+    # itself in full AI mode (#844), so ``confirmation`` is empty.
+    Column("kind", String, nullable=False, server_default="chat"),
     UniqueConstraint("author", "idempotency_key", name="uq_plan_chat_change_author_key"),
 )
 

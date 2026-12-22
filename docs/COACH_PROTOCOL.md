@@ -559,6 +559,11 @@ without its own scheduler works like this:
    has something to do or know now that no advice or report already tells him. Do not repeat
    an unanswered question; it says what happens without an answer, always the easier option.
    The daily maximum and the contact window are checked for you; everyone else is refused.
+   You may then change the coming days by yourself, as far as the athlete chose: change the
+   least that solves the problem, no cause means no change, and tell him once in one message
+   with `changes` (every `change_id`): what, why and what it means. A change that comes back as
+   a proposal waits for him; do not try it another way. For what he asked, name his message:
+   `request_ref` or `confirmation` `chat:<id>`.
 5. Task `chat_summary`: read the session with `vibesynergy_chat_history(session_id=...)`,
    then write one summary of the earlier summary and every message up to `through` with
    `vibesynergy_chat_summary_write(session_id, through, summary)`: agreements, injuries,

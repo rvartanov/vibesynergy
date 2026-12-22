@@ -266,11 +266,12 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.coach_runner import replan
         from vibesynergy.mcp import identity, roles
         from vibesynergy.query import chat as chat_q
-        from vibesynergy.query import chat_approval, plan_model, plan_proposals
+        from vibesynergy.query import chat_approval, full_ai_changes, plan_model, plan_proposals
 
         role = roles.current(engine)
         author = current_author() or "mcp"
         client = identity.current_connection().client
+        full_ai = full_ai_changes.holds(rt) is not None
         found = _call(plan_concepts.get, engine, concept_id)
         if found["status"] != plan_concepts.OPEN:
             raise ToolError(f"concept {concept_id} is {found['status']}: nothing to submit")
@@ -297,7 +298,7 @@ def register(kit: ToolKit) -> None:
             approval, why = checked["reference"], "approval"
         elif (
             role == roles.PRIMARY
-            and client == roles.RUNNER_CLIENT
+            and (client == roles.RUNNER_CLIENT or full_ai)
             and plan_concepts.request_usable(engine, found.get("request_ref")) is None
         ):
             why, request_ref = "request", found["request_ref"]
@@ -309,6 +310,7 @@ def register(kit: ToolKit) -> None:
         elif (
             role == roles.PRIMARY
             and client != roles.RUNNER_CLIENT
+            and not full_ai  # there his yes is his own message: the concept's request_ref
             and athlete_confirmed
             and chat_approval.enabled(engine, client)
         ):

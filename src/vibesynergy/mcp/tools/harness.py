@@ -109,7 +109,12 @@ def register(kit: ToolKit) -> None:
 
     @tool(WRITE, "coach.write")
     def vibesynergy_chat_start(
-        text: str, kind: str, about: str, idempotency_key: str, urgent: bool = False
+        text: str,
+        kind: str,
+        about: str,
+        idempotency_key: str,
+        urgent: bool = False,
+        changes: list[int] | None = None,
     ) -> dict[str, Any]:
         """Start a message to the athlete in his VibeSynergy chat by yourself. Only for the
         AI coach that has full AI mode (#844); refused for every other connection and while
@@ -123,7 +128,10 @@ def register(kit: ToolKit) -> None:
         the athlete's own maximum a day (2 by default). Outside the contact window the message
         is stored and its push waits (delivery says so). urgent: asks for the exception for
         today's red advice from his own report; VibeSynergy checks it and returns whether it
-        applied. idempotency_key: the same key returns the stored message, replayed true.
+        applied. changes: the change_id of every plan change you applied by yourself
+        that this message tells about (kind "change"); the message shows them with Undo. Such
+        a message is always stored, also past the maximum, then without a push.
+        idempotency_key: the same key returns the stored message, replayed true.
         Plain coach language, the point first, in his language."""
         from vibesynergy.coach_runner import chat_start
         from vibesynergy.mcp.identity import current_connection
@@ -140,6 +148,7 @@ def register(kit: ToolKit) -> None:
                 about=about,
                 key=idempotency_key,
                 urgent=urgent,
+                changes=changes,
             )
         except chat_q.ChatError as exc:
             raise ToolError(str(exc)) from exc

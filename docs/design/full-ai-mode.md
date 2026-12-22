@@ -1,6 +1,7 @@
 # Full AI mode (#844)
 
-Status: approved design; steps 1 to 3 of section 11 are built, the mode has no switch in the portal yet. The choice of how much the AI coach may change on its own is
+Status: approved design; steps 1 to 3 of section 11 and the part of step 4 inside the plan horizon are built,
+the mode has no switch in the portal yet. The choice of how much the AI coach may change on its own is
 made: the whole plan (section 4, C).
 
 ## 1. Purpose
@@ -55,6 +56,10 @@ approved a proposal for exactly this change.
 | Publishing or unpublishing, and the athlete's own texts | Others see it. The public insight line keeps its own setting |
 | Anything that reaches other people, costs money outside the budget, or deletes data | It cannot be undone |
 | The mode itself: rights, role, budget, contact window, model, connections | An AI coach never widens its own room |
+
+"Agreed to" is a single choice: a session or week the athlete set, edited or approved by itself. A
+whole season or revision applied in one go is the plan the AI coach works from, not an agreement
+about each session in it.
 
 Knowledge-base changes keep their rule: with grounds they apply with undo, without they wait
 (#236). A diagnosis is outside the AI coach's work altogether; it refers to a professional.

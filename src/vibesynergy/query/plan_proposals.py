@@ -837,6 +837,7 @@ def gate(
     author_name: str | None = None,
     horizon: tuple[date, date] | None = None,
     requested: bool = False,
+    full_ai: bool = False,
 ) -> dict[str, Any] | None:
     """Before a plan tool writes: ``None`` when the write is approved and goes ahead, else
     the stored proposal (nothing changed in the plan). A reference that does not hold is
@@ -844,13 +845,15 @@ def gate(
     plan horizon's first and last day (``horizon.window``), for the standing approval.
     ``requested``: the athlete asked for this change himself (a builder setting, race or
     event, #245; the request is checked by the tool): the primary AI coach carries it out
-    at once, his request being his yes. An advisory AI coach still proposes."""
-    from vibesynergy.query import limits
+    at once, his request being his yes. An advisory AI coach still proposes. ``full_ai``: the
+    caller holds full AI mode (#844), so changing or ending a limit waits for the athlete."""
+    from vibesynergy.query import full_ai_changes, limits
 
     role = roles.current(engine)
     if role == roles.OWN:
         return None
-    if role == roles.PRIMARY and tool in limits.TOOLS:
+    of_athlete = full_ai and tool in full_ai_changes.LIMITS_OF_ATHLETE
+    if role == roles.PRIMARY and tool in limits.TOOLS and not of_athlete:
         return None  # a limit (#332): the primary AI coach writes it, named in its history
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None

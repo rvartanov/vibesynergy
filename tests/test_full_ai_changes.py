@@ -1,0 +1,585 @@
+"""Full AI mode (#844), step 4: what the AI coach may change in the plan by itself, what
+stays with the athlete at every level, and undo. All data is synthetic."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pytest
+from sqlalchemy import func, insert, select
+from test_coach_roles import _call, _data, _text
+from test_coach_runner import enable
+from test_full_ai import AGENT, agent, save
+
+from vibesynergy.core.timeutil import today_in, utc_now
+from vibesynergy.mcp import roles
+from vibesynergy.mcp import scopes as mcp_scopes
+from vibesynergy.portal import prefs
+from vibesynergy.query import (
+    chat_approval,
+    daily_coach,
+    inbox,
+    limits,
+    plan_model,
+    plan_proposals,
+    race_events,
+)
+from vibesynergy.store.schema import (
+    chat_message,
+    coach_decision_log,
+    plan_chat_change,
+    plan_proposal,
+    plan_session,
+    plan_target,
+    plan_version,
+    plan_week,
+)
+
+SCOPES = frozenset(
+    {"read", "coach.write", "diary.write", "plan.write", "plan.propose", "media.write"}
+)
+EVERY = frozenset(mcp_scopes.SCOPES)
+PUBLISH = {"id": "strava:1234567", "destination": "strava", "preview_version": "v1"}
+MADE = {"id": "synthetic", "method_version": 1}  # from a template, so not written by hand
+LEVELS = ("ask", "days", "plan")
+SET = "vibesynergy_plan_session_set"
+MOVE = "vibesynergy_plan_session_move"
+SKIP = "vibesynergy_plan_session_skip"
+WEEK = "vibesynergy_plan_week_set"
+TARGET = "vibesynergy_plan_target_set"
+
+
+def ride(minutes: int) -> str:
+    return f"Warmup\n- 10m 50-60%\n\nMain set\n- {minutes - 20}m 65-75%\n\nCooldown\n- 10m 50-60%"
+
+
+@pytest.fixture
+def rt(runtime, monkeypatch):
+    """The mode on for a connected app; a plan whose next week has two rides of an hour and
+    a target of two and a half hours. No rest days, no safety signals."""
+    monkeypatch.setattr(daily_coach, "current_safety", lambda rt, day: {})
+    agent(runtime, scopes=tuple(SCOPES))
+    save(runtime, on=True)
+    prefs.save(runtime.settings.data_dir, {"plan_builder": {"hours_max": 6}})
+    start = _today(runtime) - timedelta(days=_today(runtime).weekday())
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=start,
+        end=start + timedelta(days=55),
+        reason="new season",
+        author="athlete",
+    )
+    return runtime
+
+
+def _today(rt) -> date:
+    return today_in(rt.settings.timezone)
+
+
+def _monday(rt) -> date:
+    """Next week: its Monday and Tuesday are always ahead and inside the horizon."""
+    return _today(rt) + timedelta(days=7 - _today(rt).weekday())
+
+
+def _session(rt, day: date, minutes=60, author="athlete", template: dict | None = MADE, **extra):
+    return plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=day,
+        name="Duurrit Z2",
+        sport="Ride",
+        description=ride(minutes),
+        reason="plan",
+        author=author,
+        template=template,
+        **extra,
+    )["session_id"]
+
+
+@pytest.fixture
+def plan(rt):
+    monday = _monday(rt)
+    ids = [_session(rt, monday), _session(rt, monday + timedelta(days=1))]
+    plan_model.set_target(
+        rt.engine, week=2, sport="ride", time_s=9000, reason="plan", author="athlete"
+    )
+    return ids
+
+
+def call(rt, tool, client=AGENT, **arguments):
+    arguments.setdefault("reason", "Rustiger na een korte nacht")
+    return _call(rt, client, SCOPES, tool, **arguments)
+
+
+def set_ride(rt, ident, day, minutes, **extra):
+    return call(
+        rt,
+        SET,
+        session_id=ident,
+        date=day.isoformat(),
+        name="Duurrit Z2",
+        description=ride(minutes),
+        sport="Ride",
+        **extra,
+    )
+
+
+def row(rt, ident) -> dict:
+    with rt.engine.connect() as conn:
+        found = conn.execute(select(plan_session).where(plan_session.c.id == ident))
+        return dict(found.mappings().one())
+
+
+def held(rt, result, *codes) -> dict:
+    data = _data(result)
+    assert data["status"] == "waiting" and data["written"] is False, data
+    assert set(codes) <= set(data.get("held_because") or []), data
+    return data
+
+
+def athlete_wrote(rt, text: str, *, role="user", at=None) -> str:
+    from vibesynergy.query import chat
+
+    session = chat.main_session(rt.engine)
+    with rt.engine.begin() as conn:
+        last = conn.execute(select(func.max(chat_message.c.seq))).scalar() or 0
+        ident = conn.execute(
+            insert(chat_message)
+            .values(
+                session_id=session["id"],
+                seq=last + 1,
+                role=role,
+                text=text,
+                tools=[],
+                cost_usd=0.0,
+                status="done",
+                created_at=at or utc_now(),
+                updated_at=at or utc_now(),
+            )
+            .returning(chat_message.c.id)
+        ).scalar_one()
+    return f"chat:{ident}"
+
+
+# --- what applies at once --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", ["days", "plan"])
+def test_a_session_in_the_coming_days_changes_at_once_with_undo(rt, plan, level):
+    save(rt, level=level)
+    day = _monday(rt) + timedelta(days=1)
+    done = _data(call(rt, MOVE, session_id=plan[0], date=day.isoformat()))
+    assert done["status"] == "applied" and row(rt, plan[0])["date"] == day
+    with rt.engine.connect() as conn:
+        change = conn.execute(select(plan_chat_change)).mappings().one()
+        meta = conn.execute(
+            select(coach_decision_log.c.meta).order_by(coach_decision_log.c.id.desc()).limit(1)
+        ).scalar_one()
+        reason = conn.execute(
+            select(plan_version.c.reason).order_by(plan_version.c.n.desc())
+        ).scalar()
+    assert change["kind"] == "full_ai" and change["confirmation"] == ""
+    assert "chat" not in meta and meta["full_ai"]["change_id"] == done["change_id"]
+    assert "agreed" not in reason and "in full AI mode" in reason
+    notices = [n for n in inbox.inbox(rt, _today(rt))["notices"] if n["kind"] == "plan_chat_change"]
+    assert [n["by"] for n in notices] == ["full_ai"] and notices[0]["undo_available"]
+    chat_approval.undo(rt, done["change_id"])
+    assert row(rt, plan[0])["date"] == _monday(rt)
+
+
+def test_easing_and_skipping_apply_at_once(rt, plan):
+    assert _data(set_ride(rt, plan[0], _monday(rt), 40))["status"] == "applied"
+    assert row(rt, plan[0])["duration_s"] == 2400
+    done = _data(call(rt, SKIP, session_id=plan[1]))
+    assert done["status"] == "applied" and row(rt, plan[1])["status"] != "planned"
+    chat_approval.undo(rt, done["change_id"])
+    assert row(rt, plan[1])["status"] == "planned"
+
+
+def test_the_same_call_again_changes_nothing_again(rt, plan):
+    first = _data(set_ride(rt, plan[0], _monday(rt), 40))
+    again = _data(set_ride(rt, plan[0], _monday(rt), 40))
+    assert again["replay"] and again["change_id"] == first["change_id"]
+    assert again["version"] == first["version"]
+
+
+def test_the_ai_coach_may_change_its_own_change_again(rt, plan):
+    _data(set_ride(rt, plan[0], _monday(rt), 40))
+    assert _data(set_ride(rt, plan[0], _monday(rt), 50))["status"] == "applied"
+
+
+def test_longer_only_within_the_target_of_the_week(rt, plan):
+    assert _data(set_ride(rt, plan[0], _monday(rt), 90))["status"] == "applied"
+    held(rt, set_ride(rt, plan[0], _monday(rt), 120), "over_target")
+    assert row(rt, plan[0])["duration_s"] == 5400
+
+
+def test_a_week_without_a_target_gets_no_more(rt, plan):
+    with rt.engine.begin() as conn:
+        conn.execute(plan_target.delete())
+    held(rt, set_ride(rt, plan[0], _monday(rt), 90), "no_target")
+    assert _data(set_ride(rt, plan[0], _monday(rt), 45))["status"] == "applied"
+
+
+def test_a_free_slot_is_filled_with_undo(rt, plan):
+    plan_model.set_week(rt.engine, week=2, note="Rustige week", reason="plan", author="athlete")
+    day = _monday(rt)
+    new = {"date": day.isoformat(), "name": "Losfietsen", "sport": "Ride", "slot": "extra"}
+    done = _data(call(rt, SET, description=ride(30), **new))
+    assert done["status"] == "applied"
+    chat_approval.undo(rt, done["change_id"])
+    # The slot and the subject are both known as undone now.
+    held(rt, call(rt, SET, description=ride(30), **new), "undone")
+    held(rt, call(rt, SET, description=ride(30), **{**new, "slot": "extra2"}), "undone")
+
+
+def test_a_new_session_on_a_taken_slot_is_judged_as_a_change(rt, plan):
+    """Without its id it would look like a free slot, and Undo would remove the original."""
+    slot = {"date": _monday(rt).isoformat(), "name": "Kort", "sport": "Ride"}
+    done = _data(call(rt, SET, description=ride(30), **slot))
+    assert row(rt, plan[0])["duration_s"] == 1800
+    chat_approval.undo(rt, done["change_id"])
+    assert row(rt, plan[0])["duration_s"] == 3600 and row(rt, plan[0])["status"] == "planned"
+
+
+# --- weeks and targets -----------------------------------------------------------------------
+
+
+def target(rt) -> float:
+    with rt.engine.connect() as conn:
+        return conn.execute(select(plan_target.c.time_s)).scalar_one()
+
+
+def test_a_weekly_target_rises_only_at_the_highest_level_and_within_the_hours(rt, plan):
+    save(rt, level="days")
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=10800), "level")
+    save(rt, level="plan")
+    done = _data(call(rt, TARGET, week=2, sport="ride", time_s=10800))
+    assert done["status"] == "applied" and target(rt) == 10800
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=6.5 * 3600), "hours")
+    held(rt, call(rt, WEEK, week=2, hours={"ride": 7}), "hours")
+    held(rt, call(rt, WEEK, week=2, targets={"run": {"time_s": 3600}}), "no_target")
+    held(rt, call(rt, TARGET, week=2, sport="ride", distance_m=90000), "hours_unknown")
+    chat_approval.undo(rt, done["change_id"])
+    assert target(rt) == 9000
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=9900), "athlete", "undone")
+
+
+def test_hours_that_were_never_chosen_are_not_guessed(rt, plan):
+    prefs.save(rt.settings.data_dir, {"plan_builder": {}})
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=10800), "hours_unknown")
+
+
+def test_a_week_note_may_follow_its_sessions(rt, plan):
+    save(rt, level="days")
+    assert _data(call(rt, WEEK, week=2, note="Rustiger week"))["status"] == "applied"
+    held(rt, call(rt, WEEK, week=2, phase="build"), "level")
+
+
+# --- what holds it back ----------------------------------------------------------------------
+
+
+def test_ask_first_leaves_every_change_a_proposal(rt, plan):
+    save(rt, level="ask")
+    data = _data(call(rt, SKIP, session_id=plan[0]))
+    assert data["status"] == "waiting" and row(rt, plan[0])["status"] == "planned"
+
+
+def test_only_inside_the_plan_horizon_and_never_in_the_past(rt, plan):
+    far = _monday(rt) + timedelta(days=28)
+    held(rt, call(rt, MOVE, session_id=plan[0], date=far.isoformat()), "beyond_horizon")
+    past = _today(rt) - timedelta(days=1)
+    held(rt, call(rt, MOVE, session_id=plan[0], date=past.isoformat()), "past")
+    gone = _session(rt, past)
+    held(rt, call(rt, SKIP, session_id=gone), "past")
+
+
+@pytest.mark.parametrize(
+    ("author", "reason"),
+    [
+        ("user", "own"),
+        ("portal", "own"),
+        ("client:oa-own", "asked in his own agent"),
+        ("client:other", "Rustiger (approved by the athlete, proposal 3)"),
+    ],
+)
+def test_what_the_athlete_set_or_approved_stays(rt, plan, author, reason):
+    plan_model.move_session(
+        rt.engine,
+        session_id=plan[0],
+        day=_monday(rt) + timedelta(days=2),
+        reason=reason,
+        author=author,
+    )
+    for level in LEVELS[1:]:
+        save(rt, level=level)
+        held(rt, call(rt, SKIP, session_id=plan[0]), "athlete")
+    assert row(rt, plan[0])["status"] == "planned"
+
+
+def test_a_session_written_by_hand_stays(rt, plan):
+    own = _session(rt, _monday(rt) + timedelta(days=2), template=None)
+    held(rt, call(rt, SKIP, session_id=own), "athlete")
+
+
+def test_the_words_of_the_ai_coach_cannot_make_a_change_an_agreement(rt, plan):
+    """Nor the other way round: its own change stays its own, whatever its reason says."""
+    day = _monday(rt) + timedelta(days=2)
+    said = "Rustiger (approved by the athlete, proposal 9)"
+    _data(call(rt, MOVE, session_id=plan[0], date=day.isoformat(), reason=said))
+    assert _data(call(rt, SKIP, session_id=plan[0]))["status"] == "applied"
+
+
+def test_an_agreed_week_keeps_its_targets(rt, plan):
+    plan_model.set_week(rt.engine, week=2, note="Zoals besproken", reason="own", author="user")
+    held(rt, call(rt, TARGET, week=2, sport="ride", time_s=7200), "athlete")
+    held(rt, call(rt, WEEK, week=2, note="Iets anders"), "athlete")
+
+
+def test_an_undone_change_is_not_made_again(rt, plan):
+    day = (_monday(rt) + timedelta(days=2)).isoformat()
+    done = _data(call(rt, MOVE, session_id=plan[0], date=day))
+    chat_approval.undo(rt, done["change_id"])
+    held(rt, call(rt, MOVE, session_id=plan[0], date=day), "undone", "athlete")
+    held(rt, call(rt, MOVE, session_id=plan[1], date=day), "undone")  # the same by a detour
+
+
+def test_a_rejected_proposal_is_not_made_by_itself(rt, plan):
+    save(rt, level="ask")
+    waiting = _data(call(rt, SKIP, session_id=plan[0]))
+    plan_proposals.reject(rt.engine, waiting["proposal_id"])
+    save(rt, level="plan")
+    held(rt, call(rt, SKIP, session_id=plan[0]), "rejected")
+
+
+def test_no_training_on_a_day_he_does_not_train(rt, plan):
+    days = [d for d in range(7) if d != 2]
+    prefs.save(rt.settings.data_dir, {"plan_builder": {"hours_max": 6, "training_days": days}})
+    day = (_monday(rt) + timedelta(days=2)).isoformat()
+    held(rt, call(rt, MOVE, session_id=plan[0], date=day), "rest_day")
+
+
+def test_a_race_day_and_a_paused_sport_stay_the_athletes(rt, plan):
+    day = _monday(rt)
+    race_events.add(
+        rt.engine,
+        {"name": "Spring 10k", "date": day.isoformat(), "kind": "race", "sport": "run"},
+        reason="own",
+        author="portal",
+    )
+    held(rt, call(rt, SKIP, session_id=plan[0]), "race")
+    limits.add(rt.engine, "Niet fietsen", author="portal", today=_today(rt), confirm_sports=True)
+    held(rt, set_ride(rt, plan[1], day + timedelta(days=1), 30), "limit")
+    assert _data(call(rt, SKIP, session_id=plan[1]))["status"] == "applied"
+
+
+@pytest.mark.parametrize("level", ["refuse", "flag"])
+def test_the_safety_rules_stay_a_floor(rt, plan, monkeypatch, level):
+    from vibesynergy.query import safety_floor
+
+    monkeypatch.setattr(safety_floor, "sport_level", lambda floor, sport: level)
+    monkeypatch.setattr(safety_floor, "title_band", lambda text: "hard")
+    held(rt, set_ride(rt, plan[0], _monday(rt), 40), level)
+    # The standing approval for a free slot does not go round it either.
+    plan_model.set_week(rt.engine, week=2, note="Week", reason="plan", author="athlete")
+    new = {"date": _monday(rt).isoformat(), "name": "Extra", "sport": "Ride", "slot": "extra"}
+    held(rt, call(rt, SET, description=ride(30), **new), level)
+    assert _data(call(rt, SKIP, session_id=plan[0]))["status"] == "applied"
+
+
+def test_a_running_revision_holds_it_back(rt, plan, monkeypatch):
+    from vibesynergy.coach_runner import replan
+
+    monkeypatch.setattr(replan, "running", lambda rt: {"step": 1})
+    monkeypatch.setattr(replan, "summary", lambda found: "busy")
+    held(rt, call(rt, SKIP, session_id=plan[0]), "revision")
+
+
+# --- who -------------------------------------------------------------------------------------
+
+
+def test_nobody_else_gets_the_room(rt, plan):
+    """An advisory app, the mode switched off, and the role taken away during a run."""
+    assert _data(call(rt, SKIP, client="oa-other", session_id=plan[0]))["status"] == "waiting"
+    save(rt, on=False)
+    assert "held_because" not in _data(call(rt, SKIP, session_id=plan[0]))
+    save(rt, on=True)
+    roles.set_role(rt.engine, AGENT, roles.ADVISORY)
+    assert _data(call(rt, SKIP, session_id=plan[0]))["status"] == "waiting"
+    assert row(rt, plan[0])["status"] == "planned"
+
+
+def test_switching_off_during_a_run_stops_the_next_change(rt, plan):
+    assert _data(call(rt, SKIP, session_id=plan[0]))["status"] == "applied"
+    save(rt, on=False)
+    assert _data(call(rt, SKIP, session_id=plan[1]))["status"] == "waiting"
+
+
+def test_the_ai_coach_inside_vibesynergy_has_the_same_rules(rt, plan):
+    roles.set_role(rt.engine, AGENT, roles.ADVISORY)
+    enable(rt)
+    save(rt, on=True, holder=roles.RUNNER_CLIENT)
+    done = _data(call(rt, SKIP, client=roles.RUNNER_CLIENT, session_id=plan[0]))
+    assert done["status"] == "applied"
+    refused = call(
+        rt,
+        "vibesynergy_log_injury",
+        client=roles.RUNNER_CLIENT,
+        body_part="knee",
+        status="resolved",
+    )
+    assert refused.is_error
+
+
+# --- section 3: always the athlete's, at every level -----------------------------------------
+
+
+def _race(rt) -> str:
+    return race_events.add(
+        rt.engine,
+        {"name": "Spring 10k", "date": "2031-04-05", "kind": "race", "sport": "run"},
+        reason="own",
+        author="portal",
+    )["race"]["id"]
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("claim", [{}, {"requested_by_athlete": True, "request_ref": "Ja graag"}])
+def test_races_and_settings_wait_for_the_athlete(rt, plan, level, claim):
+    save(rt, level=level)
+    race = _race(rt)
+    before = prefs.load(rt.settings.data_dir)
+    for tool, arguments in (
+        ("vibesynergy_race_add", {"name": "Marathon", "date": "2031-05-03", "sport": "run"}),
+        ("vibesynergy_race_update", {"race_id": race, "date": "2031-04-06"}),
+        ("vibesynergy_race_delete", {"race_id": race}),
+        ("vibesynergy_plan_settings_set", {"hours_max": 12}),
+    ):
+        result = call(rt, tool, **arguments, **claim)
+        if claim:
+            assert result.is_error and "own message" in _text(result), tool
+        else:
+            assert _data(result)["written"] is False, tool
+    assert prefs.load(rt.settings.data_dir) == before
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_what_others_see_and_what_cannot_be_undone_is_refused(rt, level):
+    save(rt, level=level)
+    for tool, arguments in (
+        ("vibesynergy_activity_publish", PUBLISH),
+        ("vibesynergy_activity_unpublish", PUBLISH),
+        ("vibesynergy_activity_restore_text", {"id": "strava:1234567", "version": 1}),
+        ("vibesynergy_media_delete", {"media_id": "m1"}),
+        ("vibesynergy_media_update", {"media_id": "m1", "visibility": "share"}),
+        ("vibesynergy_harness_run", {"task": "morning"}),
+        ("vibesynergy_log_injury", {"body_part": "knee", "status": "resolved"}),
+    ):
+        result = _call(rt, AGENT, EVERY, tool, **arguments)
+        assert result.is_error and "in full AI mode" in _text(result), (tool, _text(result))
+
+
+def test_a_complaint_is_over_only_while_he_says_so_in_the_chat(rt):
+    knee = {"body_part": "knee", "side": "left"}
+    assert not call(rt, "vibesynergy_log_injury", pain=2, **knee).is_error
+    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
+    athlete_wrote(rt, "Mijn knie is helemaal over", at=utc_now() - timedelta(days=3))
+    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
+    athlete_wrote(rt, "Mijn knie is helemaal over")
+    # Publishing stays his own tap, whatever waits for an answer.
+    assert _call(rt, AGENT, EVERY, "vibesynergy_activity_publish", **PUBLISH).is_error
+    done = call(rt, "vibesynergy_log_injury", status="resolved", **knee)
+    assert not done.is_error, _text(done)
+    athlete_wrote(rt, "Fijn om te horen", role="assistant")
+    assert call(rt, "vibesynergy_log_injury", status="resolved", **knee).is_error
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_loosening_or_ending_a_limit_waits(rt, plan, level):
+    save(rt, level=level)
+    limit = limits.add(rt.engine, "Niet springen", author="portal", today=_today(rt))["limit"]
+    end = {"limit_id": limit["id"], "reason": "weer goed"}
+    assert _data(call(rt, "vibesynergy_limit_end", **end))["status"] == "waiting"
+    change = {"limit_id": limit["id"], "text": "Rustig springen mag"}
+    assert _data(call(rt, "vibesynergy_limit_change", **change))["status"] == "waiting"
+    assert limits.active_rows(rt.engine)[0]["text"] == "Niet springen"
+    # The careful side is open to the AI coach.
+    added = call(rt, "vibesynergy_limit_add", text="Niet overhead drukken")
+    assert not added.is_error and len(limits.active_rows(rt.engine)) == 2
+
+
+# --- whose word ------------------------------------------------------------------------------
+
+
+def test_words_an_app_passes_along_are_no_agreement(rt, plan):
+    chat_approval.set_enabled(rt.engine, AGENT, True)
+    own = _session(rt, _monday(rt) + timedelta(days=2), template=None)
+    said = {"athlete_confirmed": True, "idempotency_key": "k1"}
+    result = call(rt, SKIP, session_id=own, confirmation="Ja, doe maar", **said)
+    assert result.is_error and "own message" in _text(result)
+    mine = athlete_wrote(rt, "Ja, doe maar", role="assistant")
+    assert call(rt, SKIP, session_id=own, confirmation=mine, **said).is_error
+    old = athlete_wrote(rt, "Ja, doe maar", at=utc_now() - timedelta(days=3))
+    assert call(rt, SKIP, session_id=own, confirmation=old, **said).is_error
+    no = athlete_wrote(rt, "Nee, laat maar staan")
+    assert call(rt, SKIP, session_id=own, confirmation=no, **said).is_error
+    assert row(rt, own)["status"] == "planned"
+
+
+def test_his_own_message_is_one_yes_for_one_change(rt, plan):
+    own = _session(rt, _monday(rt) + timedelta(days=2), template=None)
+    ref = athlete_wrote(rt, "Ja, doe maar")
+    yes = {"athlete_confirmed": True, "confirmation": ref}
+    done = _data(call(rt, SKIP, session_id=own, **yes))
+    assert done["status"] == "applied" and done["confirmation"] == "Ja, doe maar"
+    assert _data(call(rt, SKIP, session_id=own, **yes))["replay"]
+    assert call(rt, SKIP, session_id=plan[0], **yes).is_error
+    asked = {"requested_by_athlete": True, "request_ref": ref}
+    settings = {"hours_max": 12}
+    assert call(rt, "vibesynergy_plan_settings_set", **settings, **asked).is_error
+
+
+def test_a_request_he_wrote_himself_is_carried_out_once(rt, plan):
+    ref = athlete_wrote(rt, "Zet mijn uren op maximaal 8")
+    asked = {"requested_by_athlete": True, "request_ref": ref}
+    done = call(rt, "vibesynergy_plan_settings_set", hours_max=8, **asked)
+    assert not done.is_error, _text(done)
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["hours_max"] == 8
+    assert call(rt, "vibesynergy_plan_settings_set", hours_max=14, **asked).is_error
+
+
+# --- telling it ------------------------------------------------------------------------------
+
+
+def test_the_message_shows_the_changes_with_undo_even_past_the_maximum(rt, plan):
+    save(rt, messages_per_day=0)
+    done = [_data(call(rt, SKIP, session_id=i))["change_id"] for i in plan]
+    say = {
+        "text": "Je ritten gaan eruit: je bent verkouden.",
+        "kind": "change",
+        "about": "week",
+        "idempotency_key": "m1",
+    }
+
+    def tell(**extra):
+        return _call(rt, AGENT, SCOPES, "vibesynergy_chat_start", **{**say, **extra})
+
+    assert len(set(done)) == 2
+    assert tell().is_error  # no change in it: the maximum holds
+    found = _data(tell(changes=done))
+    assert found["delivery"] == "in the chat only"
+    assert found["message"]["changes"]["total"] == 2
+    assert sorted(found["message"]["changes"]["undo_all"]) == sorted(done)
+    assert _data(tell(changes=done))["replayed"]
+    assert tell(changes=done, idempotency_key="m2").is_error  # told once
+    assert tell(changes=[999], idempotency_key="m3").is_error
+
+
+def test_nothing_waits_twice(rt, plan):
+    save(rt, level="ask")
+    call(rt, SKIP, session_id=plan[0])
+    call(rt, SKIP, session_id=plan[0])
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(plan_proposal)).scalar_one() == 1
+        assert conn.execute(select(func.count()).select_from(plan_week)).scalar_one() >= 1

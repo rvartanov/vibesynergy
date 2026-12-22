@@ -8,6 +8,9 @@ only the doorbell: a fixed line without details that opens the chat at that mess
 * **No repeat:** each message names what it is ``about``. While the athlete has not written
   since, a second message about the same thing is refused.
 * **Contact window (#119):** outside it the message is stored and its push waits.
+* **Changes (step 4):** a message about plan changes the AI coach made by itself carries
+  them with their Undo. The athlete must be able to see every change, so it is stored even
+  past the maximum; its push then stays away. Each change is told once.
 * **Urgent:** one message a day may skip the maximum and the window, and only when today's
   advice meets the window's own urgent exception (``contact.urgent``). The server decides
   that from the stored advice; the AI coach only asks for it.
@@ -63,6 +66,33 @@ def link(message_id: int) -> str:
     return f"/#/coach/chats/main?message={int(message_id)}"
 
 
+def change_items(engine, author: str, changes: list[int] | None) -> list[dict[str, Any]]:
+    """The AI coach's own changes a message tells about, as the chat keeps a tool call."""
+    from vibesynergy.query import chat_approval, chat_changes, full_ai_changes
+
+    told = chat.told_changes(engine)
+    out = []
+    for ident in dict.fromkeys(changes or []):
+        row = chat_approval.get(engine, int(ident))
+        if row is None or row["kind"] != full_ai_changes.KIND or row["author"] != author:
+            raise chat.ChatError(f"{ident} is not a change you made by yourself.", "changes")
+        if row["id"] in told:
+            raise chat.ChatError(f"You told about change {ident} already.", "changes")
+        out.append(
+            {
+                "tool": row["tool"],
+                "ok": True,
+                "write": True,
+                "undo": {"plan_chat_change": row["id"]},
+                "link": row["link"],
+                "what": chat_changes.describe(
+                    engine, row["tool"], row["arguments"], {"change_id": row["id"]}
+                ),
+            }
+        )
+    return out
+
+
 def start(
     rt,
     client: str,
@@ -73,6 +103,7 @@ def start(
     about: str,
     key: str,
     urgent: bool = False,
+    changes: list[int] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Store the message and ring the doorbell. Raises ``chat.ChatError`` when it may not."""
@@ -88,6 +119,7 @@ def start(
         if problem := refused(rt, client):
             raise chat.ChatError(problem, "full_ai")
         day = now.astimezone(contact.zone(rt)).date()
+        told = [] if chat.started(rt.engine, key) else change_items(rt.engine, author, changes)
         found = chat.coach_started(
             rt.engine,
             text,
@@ -97,10 +129,13 @@ def start(
             day=day,
             limit=runner_settings.load(rt).full_ai["messages_per_day"],
             urgent=urgent and _urgent_now(rt, now),
+            tools=told,
             now=now,
         )
     if found["replayed"]:
         return {**found, "delivery": "sent before"}
+    if found["quiet"]:
+        return {**found, "delivery": "in the chat only"}
     return {**found, "delivery": _ring(rt, found["message"]["id"], kind, found["urgent"], now)}
 
 
