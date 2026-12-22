@@ -833,13 +833,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("pyramidal", "prefs.honoured", 1, "7516ca19dd", "F12 day/time preference not kept"),
     Known(
         "pyramidal",
-        "strength.after_key",
-        2,
-        "6c30573f03",
-        "F38 strength not on a key day in a custom-race week (#737)",
-    ),
-    Known(
-        "pyramidal",
         "strength.dose",
         1,
         "c1a328fcf1",
