@@ -533,3 +533,32 @@ def test_a_zone_ride_gets_no_target_from_the_running_lthr() -> None:
     share = {"target": {"type": "pct_lthr", "low": 70, "high": 80}}
     assert garmin_endurance._target(zone, "ride", {"run_lthr": 160.0}) == {}
     assert garmin_endurance._target(share, "ride", {"run_lthr": 160.0})["range"] == (112.0, 128.0)
+
+
+def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
+    flat = workout_library.stand_in(
+        "run_hills",
+        {"reps": 6},
+        replace(workout_method.load(None), equipment={"off": ["hills"]}),
+        DAY,
+    )
+    assert flat == (
+        "run_flat_intervals",
+        {"reps": 6, "work_min": 1, "rest_min": 2, "low": 100, "high": 106},
+    )
+    method = replace(workout_method.load(None), lang="en", equipment={"off": ["hills"]})
+    done = workout_library.render("run_hills", "en", method, reps=6)
+    week = [
+        {
+            "date": DAY.isoformat(),
+            "template": "run_hills",
+            "params": done["params"],
+            "role": "key1",
+            "description": done["text"],
+        }
+    ]
+    [found] = equipment.refit(week, method)
+    assert (found["template"], found["role"]) == ("run_flat_intervals", "key1")
+    assert found["name"] == "Flat repeats 6x1'"
+    assert "phill" not in found["description"] and "100-106% LTHR" in found["description"]
+    assert equipment.refit(week, replace(method, equipment={})) == week

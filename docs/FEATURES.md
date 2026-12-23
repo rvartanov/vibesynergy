@@ -1221,9 +1221,10 @@ Details: [SOURCES.md](SOURCES.md).
   session takes the method's substitute, such as a hamstring stretch with a towel, or leaves
   the exercise out. Cycling lists a power meter or smart trainer: without it rides go by heart
   rate, on the bounds of Coggan's levels, the hardest intervals go on feel, no FTP test is
-  planned, and a training method that needs power is greyed with that reason. The AI coach can
+  planned, and a training method that needs power is greyed with that reason. Running lists a
+  hill: without it a hill session becomes the same repeats on the flat. The AI coach can
   also mark an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. A group is greyed with its reason when the plan has no swimming, no cycling, no strength, or
+  dates. A group is greyed with its reason when the plan has no swimming, no running, no cycling, no strength, or
   neither mobility nor core.
 - **What you can use, under Training → Gear** (#256): one closed row with the same ticks and
   the periods an item is away, stored in the same

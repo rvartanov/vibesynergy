@@ -58,6 +58,7 @@ def groups(method: Any) -> dict[str, list[str]]:
     light = [x for x in workout_method.light_kit(method) if x not in lifting]
     return {
         "swim": list(swim),
+        "run": workout_method.run_kit(method),
         "ride": workout_method.ride_kit(method),
         "strength": list(lifting),
         "light": light,
@@ -184,13 +185,20 @@ def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, di
 def _asks(method: Any, text: str, off: set[str], sport: str = "") -> bool:
     """Whether a session's text asks for something in ``off``: a strength exercise by its
     Garmin code, a mobility or core exercise by its label, a swim drill by its cue, a ride by a
-    power target."""
+    power target, a run by the uphill cue of a hill session."""
     from vibesynergy.query import workout_method
 
     lines = [x.strip() for x in text.splitlines() if x.strip() and not equipment.touched(x)]
     if sport == "ride":
         power = set(workout_method.ride_kit(method))
         return bool(power) and power <= off and any(_POWER.search(x) for x in lines)
+    if sport == "run":
+        flat = method.settings.get(workout_method.RUN_FLAT) or {}
+        if not off & set(flat.get("equipment") or []):
+            return False
+        steps = [method.values(t).get("steps") or {} for t in flat["templates"] if method.has(t)]
+        uphill = {w for s in steps for w in ((s.get("work") or {}).get("cue") or {}).values()}
+        return any(x.startswith(f"- {cue} ") for cue in uphill for x in lines)
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
     if {"sport mobility", "sport core"} & set(lines):  # their exercises name their own kit
         needs = {}

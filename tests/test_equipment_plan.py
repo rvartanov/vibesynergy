@@ -526,14 +526,14 @@ def test_a_ride_with_its_own_power_target_is_counted() -> None:
     assert not equipment_plan._asks(method, "- 20m 85-90%", set(), "ride")
 
 
-def _put(rt, n: int, template: str, note: str = "") -> None:
+def _put(rt, n: int, template: str, note: str = "", sport: str = "Ride") -> None:
     new = _session(n, template)
     plan_model.set_session(
         rt.engine,
         session_id=None,
         day=_day(n),
         name=new["name"],
-        sport="Ride",
+        sport=sport,
         description=note + new["description"],
         reason="made up",
         author="mcp",
@@ -600,3 +600,27 @@ def test_a_fixed_ride_follows_the_power_meter(rt) -> None:
     assert row["workout"]["template"]["moment"] == "m" and row["name"] == new["name"]
     equipment_plan.save(rt, [], [], TODAY)
     assert _texts(rt)[3] == before
+
+
+def test_a_hill_session_follows_the_hill_and_comes_back(rt) -> None:
+    _put(rt, 3, "run_hills", sport="Run")
+    before = _rows(rt)[3]
+    assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 1
+    flat = _rows(rt)[3]
+    assert flat["workout"]["template"]["instead_of"]["id"] == "run_hills"
+    assert flat["name"] == "Flat repeats 8x1'" and flat["duration_s"] == before["duration_s"]
+    assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 0
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 1
+    back = _rows(rt)[3]
+    assert (back["name"], plan_model.session_text(back)) == (
+        before["name"],
+        plan_model.session_text(before),
+    )
+
+
+def test_an_own_uphill_session_is_counted() -> None:
+    method = workout_method.load(None)
+    text = workout_library.render("run_hills", "en", method)["text"]
+    assert equipment_plan._asks(method, text, {"hills"}, "run")
+    assert not equipment_plan._asks(method, text, {"fins"}, "run")
+    assert not equipment_plan._asks(method, "- Easy 30m Z2 HR", {"hills"}, "run")

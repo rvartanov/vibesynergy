@@ -1663,6 +1663,7 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             ),
             "light_equipment": workout_method.light_kit(method),
             "ride_equipment": workout_method.ride_kit(method),
+            "run_equipment": workout_method.run_kit(method),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
@@ -7646,7 +7647,7 @@ def merge(
                     season.get("language") or "nl",
                 )
                 if s.get("instead_of"):
-                    stamp["instead_of"] = s["instead_of"]  # the FTP test it stands in for (#256)
+                    stamp["instead_of"] = s["instead_of"]  # what it stands in for (#256)
                 if s.get("optional"):
                     stamp["optional"] = True  # the week's day off in a long run (#785)
                 if s.get("time"):

@@ -216,18 +216,16 @@ def changes(
         params = dict(made.get("params") or {})
         if made["id"] == "swim_technique":
             params["week"] = row["date"].isocalendar()[1]
-        # A planned FTP test the athlete cannot do becomes the method's ride for it (#256),
-        # and the test again once they can.
-        test, swapped = made.get("instead_of"), None
+        # A session the athlete cannot do (a hill session, an FTP test) becomes the method's one
+        # for it (#256), and itself again once they can.
+        first, swapped = made.get("instead_of"), None
         if not only_limits:
-            asked = test or {"id": made["id"], "params": params}
-            stand_in = workout_library.without_power(
-                asked["id"], asked["params"], current, row["date"]
-            )
-            if test and stand_in is None:
-                swapped, test = (test["id"], dict(test["params"])), None
-            elif stand_in and not test:
-                swapped, test = stand_in, asked
+            asked = first or {"id": made["id"], "params": params}
+            stand_in = workout_library.stand_in(asked["id"], asked["params"], current, row["date"])
+            if first and stand_in is None:
+                swapped, first = (first["id"], dict(first["params"])), None
+            elif stand_in and not first:
+                swapped, first = stand_in, asked
         ident = made["id"]
         if swapped is not None:
             ident, params = swapped
@@ -258,8 +256,8 @@ def changes(
             continue
         head, body = _optional(text)
         if fixed:  # its first line says which moment it is
-            first, _, body = text.partition("\n")
-            head = first + "\n"
+            line, _, body = text.partition("\n")
+            head = line + "\n"
         written = head + fresh["text"]
         if older is None:
             older = workout_method.versions(engine)
@@ -284,7 +282,7 @@ def changes(
         template = {
             # What the builder marked on it: optional, time, double, block.
             **{k: v for k, v in made.items() if k != "instead_of"},
-            **({"instead_of": test} if test else {}),
+            **({"instead_of": first} if first else {}),
             **stamp(fresh, current, lang),
         }
         out.append(

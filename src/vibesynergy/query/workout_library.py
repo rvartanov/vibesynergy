@@ -483,6 +483,18 @@ def without_power(template_id: str, params: dict[str, Any], method: Method, day:
     return rule["test"], sized(rule["test"], minutes, method)
 
 
+def stand_in(template_id: str, params: dict[str, Any], method: Method, day: date) -> Any:
+    """The template and parameters in the place of one the athlete cannot do on ``day``
+    (#256): a hill session without a hill, an FTP test without a power meter. None when it can
+    go on."""
+    flat = method.settings.get(workout_method.RUN_FLAT)
+    if flat and template_id in flat["templates"] and method.has(flat["instead"]):
+        if not equipment.missing(flat["equipment"], method.equipment, day):
+            return None
+        return flat["instead"], {**(method.values(template_id).get("params") or {}), **params}
+    return without_power(template_id, params, method, day)
+
+
 def progressed(
     template_id: str,
     params: dict[str, Any],
