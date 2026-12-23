@@ -537,6 +537,16 @@ class ManualEntry(BaseModel):
     distance_km: str | float | None = None
 
 
+class BodySizesEntry(BaseModel):
+    """One time of measuring girths and skinfolds; ``id`` changes an entry that is there."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, max_length=80)
+    date: str = Field(default="", max_length=10)
+    time: str | None = Field(default=None, max_length=5)
+    values: dict[str, str | float | None] = Field(max_length=40)
+
+
 class ManualUndo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(max_length=80)

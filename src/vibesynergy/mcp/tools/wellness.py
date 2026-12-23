@@ -9,6 +9,7 @@ from vibesynergy.mcp.server import (
     ToolKit,
 )
 from vibesynergy.query import (
+    body_sizes,
     coach,
     recovery_averages,
     views,
@@ -67,11 +68,18 @@ def register(kit: ToolKit) -> None:
         metrics: list[str] | None = None,
     ) -> dict[str, Any]:
         """Body measurements with time and source, trend and statistics (default last_90d;
-        metrics default body.weight, body.fat_pct, body.muscle_mass). Informational only."""
+        metrics default body.weight, body.fat_pct, body.muscle_mass). `sizes`, when measured:
+        the latest girths (cm) and skinfolds (mm; their sum, never a body fat percentage) with
+        the change since the time before; the series are the metrics body.girth.* and
+        body.skinfold.*. Informational only."""
         metrics = metrics or ["body.weight", "body.fat_pct", "body.muscle_mass"]
         span = window(period, start, end, "last_90d")
+        data = views.body(engine, span, metrics)
+        sizes = body_sizes.latest(body_sizes.entries(engine, kit.today()))
+        if sizes["places"]:
+            data["sizes"] = sizes
         return envelope(
-            views.body(engine, span, metrics),
+            data,
             span=span,
             metrics=metrics,
             warnings=["informational, not a medical assessment"],

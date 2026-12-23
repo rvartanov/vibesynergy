@@ -78,6 +78,11 @@ _HEALTH = _words(
     r"rusthartslag\w*|rustpols\w*|(?:hartslag|pols)\s+in\s+rust|resting\s+(?:hr|pulse)",
     r"bloeddruk\w*|hartritmestoornis\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
     r"lichaamsgewicht|(?:kilo|kg)\s+afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
+    # Girths and skinfolds (#955). A lap round a town ("in de omtrek") is not one.
+    r"taille|(?:taille|buik|heup|borst|bovenbeen|dijbeen|bovenarm|arm|kuit)[\s-]?(?:omtrek\w*|omvang|maat)|"
+    r"huidplooi\w*|skin[\s-]?folds?|waistlines?|girths?|"
+    r"waist(?![\s-]+(?:belt|pack|deep|high|rotat\w*|twists?))|"
+    r"(?:hip|thigh|calf|chest|arm)\s+circumference",
 )
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.

@@ -37,6 +37,7 @@ from vibesynergy.portal.api import (
 from vibesynergy.query import (
     analysis,
     best_source,
+    body_sizes,
     calendar_mirror,
     catalog,
     chart_ranges,
@@ -90,6 +91,8 @@ def register(kit: PortalKit) -> None:
             if rows:
                 latest[m] = rows[-1]
         data["latest"] = latest
+        # Girths and skinfolds (#955): all of them, they are few and far apart.
+        data["sizes"] = body_sizes.overview(engine, today())
         # The blood-pressure stages, for the chart's limits and colours (#218).
         data["ranges"] = chart_ranges.blood_pressure()
         return envelope(

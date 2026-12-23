@@ -87,7 +87,15 @@ def _new_id() -> str:
     return new_id("manual").replace("_", "-", 1)
 
 
-def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: list[Record]):
+def _store(
+    rt: Any,
+    entry_id: str,
+    kind: str,
+    payload: dict[str, Any],
+    records: list[Record],
+    replaces: Iterable[str] = (),
+) -> None:
+    """Write one entry. ``replaces``: the metrics the entry had before; they give way."""
     stored = rt.raw.put(
         source=SOURCE,
         dataset=DATASET,
@@ -97,10 +105,17 @@ def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: 
     )
     rt.raw.mark_normalised(stored.id)  # nothing maps it again: the records are written here
     with rt.engine.begin() as conn:
+        if replaces:
+            conn.execute(
+                delete(body_measurement).where(
+                    body_measurement.c.source == SOURCE, body_measurement.c.source_id == entry_id
+                )
+            )
         write_records(conn, records, source=SOURCE, raw_item_id=stored.id)
         # A backdated reading must not become the day's value: the day's value is always the
         # chronologically latest reading of that day, whatever order they were entered in.
-        _redo_daily(conn, {r.metric for r in records if isinstance(r, BodyMeasurement)})
+        measured = {r.metric for r in records if isinstance(r, BodyMeasurement)}
+        _redo_daily(conn, measured | set(replaces))
     best_source.rebuild(rt.engine, rt.settings)
 
 
