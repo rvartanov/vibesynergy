@@ -290,7 +290,6 @@ The short "What changed" the portal shows after an update is in
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
 - Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
-- Training → Gear has a new row, What you can use: untick what you do not have, or say that something is away for a while, and the planned workouts of the coming 14 days adapt at once, with Undo; later workouts follow when they come near. When only your equipment changes, through this row or your AI coach, the season is no longer rebuilt (part of #256).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
