@@ -1435,7 +1435,7 @@ fieldset.item-row { border-left: 0; border-right: 0; border-bottom: 0; }
 .item-pad { padding: 0 var(--space-2); }
 /* A plan workout in the sheet (#424 phase d2): its steps, inside the block. */
 .item-workout-text { padding: 0 var(--space-2) var(--space-2); min-width: 0; overflow-wrap: anywhere; }
-/* The route of a planned session (#315) and the start points it uses. */
+/* The route of a planned session (#315) and the places it uses. */
 .session-route-map { height: 220px; }
 .maplibregl-ctrl-attrib a { text-decoration: underline; }
 .session-route-title { font-size: 1rem; margin: 0; }
@@ -1455,6 +1455,7 @@ fieldset.item-row { border-left: 0; border-right: 0; border-bottom: 0; }
 .item-pick input { position: absolute; opacity: 0; inset: 0; margin: 0; }
 .item-pick span { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 44px; padding: 0 var(--space-2); border-radius: var(--radius-m); background: var(--subtle); }
 .item-pick input:checked + span { background: var(--action); color: var(--on-action); font-weight: 600; }
+.item-pick input:disabled + span { opacity: 0.45; }
 .item-priorities { display: grid; grid-template-columns: repeat(3, 1fr); }
 .item-other { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-1); }
 .item-more { padding: var(--space-1) 0; border-top: 1px solid var(--subtle); }

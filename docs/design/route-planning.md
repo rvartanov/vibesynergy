@@ -2,8 +2,8 @@
 
 Status: approved, with GPX download only. Built: the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
-the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints or named places.
+the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen, with routes
+past a saved place or a spot tapped on the map.
 
 ## Purpose
 
@@ -14,12 +14,14 @@ stops in the hard blocks, and export it as GPX.
 
 On a planned run or ride: a "Route" line. Without a route: "Suggest a route". With one: a
 map, distance, climb, surface split, one line about stops, and a GPX download. Without a
-start point the line says so and links to the setting.
+saved place the line says so and links to the setting.
 
 ## Behind a tap
 
 - Alternatives: loop, out-and-back.
 - Surface, flat or hilly and along the water as presets, plus free text ("flat, and along the water").
+- A place to pass: a saved one, or a spot tapped on a map for this route only. That map opens
+  only when it is asked for.
 - Where the hard blocks fall on the map; for steps by time the text says "probably".
 
 Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
@@ -27,8 +29,8 @@ the portal's own tile cache.
 
 ## Where it lives
 
-The session detail in Plan. Start points sit beside About you (Training → Zones & thresholds).
-Start points and routes are personal: kept in the data folder, never in public text,
+The session detail in Plan. Places sit beside About you (Training → Zones & thresholds).
+Places and routes are personal: kept in the data folder, never in public text,
 publications or logs.
 
 ## Data shape
@@ -36,8 +38,8 @@ publications or logs.
 - `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
   `session_route` (the route a session has, and the one before the last change, for undo). Not
   readable over SQL.
-- Places do not linger: only the current route and the one undo needs are kept, a deleted start
-  point goes after 30 days, and a route whose session left the plan after 90 days, at the next
+- Places do not linger: only the current route and the one undo needs are kept, a deleted
+  place goes after 30 days, and a route whose session left the plan after 90 days, at the next
   change.
 - MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
   coordinates or the GPX: the athlete downloads that in the portal.
@@ -60,8 +62,10 @@ checks.
 
 - Self-hosted router only; no coordinates leave the install.
 - GPX download only; no delivery to Garmin.
-- A short named list of start points with one default. The AI coach sees the names, not the
-  places. The profile offers a place where many workouts start as a new start point.
+- One short named list of places, to start from (one is the default) or to pass. The AI coach
+  sees the names, not where they are, and can ask for a route past one of them. The profile
+  offers a place where many workouts start as a new one.
+- A tapped spot is not kept: the route's own record says only that there was one.
 
 ## Research
 
@@ -172,6 +176,19 @@ four directions each.
   traffic. Class 4 and up counts as a busy crossing: about 1 per 10 km on foot and 5 by bike,
   before leaving out the points where the route follows the main road itself. Stops within 40 m of
   each other count as one.
+
+- **Past a place**: BRouter's round trip takes no place to pass, so the client sets the points
+  itself: out on one side and back on the other, or straight to the place and back on one side,
+  both ways round, with the distance to the side adjusted until the length fits; out and back
+  turns beyond the place. The place may lie off the road: a route counts when it comes within
+  100 m of the closest the direct way comes. On 10 start points with a made-up place each:
+
+  | Asked | A route of the right length | Median time (slowest) | Passed twice, best (median) |
+  |---|---|---|---|
+  | 10 km on foot, place 1 km away | 10 of 10 | 1.1 s (4.1 s) | 10 % |
+  | 10 km on foot, place 3 km away | 10 of 10 | 0.6 s (5.1 s) | 5 % |
+  | 15 km out and back on foot, 3 km away | 10 of 10 | 0.8 s (5.7 s) | all |
+  | 50 km ride (`trekking`), 12 km away | 10 of 10 | 3.8 s (6.2 s) | 6 % |
 
 ## Wind
 

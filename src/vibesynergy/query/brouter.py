@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +31,10 @@ _FIRST_RADIUS_SHARE = 0.2  # a loop of five points runs about five times its rad
 _FIRST_TURN_SHARE = 0.4  # out and back: the turning point, with some detour on the way
 DIRECTIONS = (0, 90, 180, 270)  # suggest_routes compares these
 _MIN_RADIUS_M = 100
+_FIRST_SIDE_SHARE = 0.4  # past a place: how far to the side, of the length still to fill
+_PASSES_M = 100  # and how much less close than possible it may come to the place
+_AT_START_M = 200
+_DEGREE_M = 111_195  # metres in a degree of latitude
 _TIMEOUT_S = 60
 _PROFILE = re.compile(r"[A-Za-z0-9_-]+")
 _NO_MAP_DATA = re.compile(rb"datafile \S+ not found")
@@ -115,6 +120,7 @@ class _Stats:
     repeated_share: float
     water_m: int
     crossings_at_m: tuple[int, ...]
+    track: list[list[float]]  # longitude, latitude (and height)
 
 
 def _repeated_share(points: list[list[float]]) -> float:
@@ -174,6 +180,7 @@ def _stats(text: str) -> _Stats:
             water,
             # Lights just before the junction and the junction itself are one stop.
             tuple(c for c in crossings if all(abs(c - s) > _ONE_STOP_M for s in signals)),
+            feature["geometry"]["coordinates"],
         )
     except (ValueError, KeyError, IndexError, TypeError):
         raise RoutingError("the router's answer cannot be read") from None
@@ -222,59 +229,44 @@ def _wishes(profile: str, hills: str, near_water: bool) -> dict[str, Any]:
     return wishes
 
 
-def suggest_loop(
-    settings: Settings,
-    latitude: float,
-    longitude: float,
-    target_m: float,
-    *,
-    profile: str = "trekking",
-    direction: int = 0,
-    out_and_back: bool = False,
-    hills: str = "any",
-    near_water: bool = False,
-) -> LoopRoute:
-    """A loop of about ``target_m`` metres from the start point, heading ``direction`` degrees.
-
-    ``out_and_back`` gives one way out and the same way home instead of a loop. ``hills``
-    (``any``, ``flat``, ``hilly``) and
-    ``near_water`` make the router prefer such ways; they promise nothing.
-
-    ``signals_at_m`` needs a profile that gives signals a cost: BRouter reports only those.
-    Returns the closest loop found within ``MAX_ATTEMPTS``; ``within_tolerance`` says whether
-    it is close enough. Raises ``RoutingError`` without a loop.
-    """
+def _base(
+    settings: Settings, points: list[tuple[float, float]], target_m: float, profile: str
+) -> str:
+    """The router's address, after checking what is asked of it. ``points``: latitude, longitude."""
     base = str(settings.routing.get("url") or "").rstrip("/")
     if not base:
         raise RoutingError("routing is off: no [routing] url is configured")
-    if not (abs(latitude) <= 90 and abs(longitude) <= 180):
-        raise ValueError("the start point is not a coordinate")
+    if not all(abs(latitude) <= 90 and abs(longitude) <= 180 for latitude, longitude in points):
+        raise ValueError("the place is not a coordinate")
     if not (math.isfinite(target_m) and target_m > 0):
         raise ValueError("the loop length must be above 0 metres")
     if not _PROFILE.fullmatch(profile):
         raise ValueError("unknown routing profile")
+    return base
 
-    def url(radius: int, fmt: str) -> str:
-        query = urllib.parse.urlencode(
-            {
-                "lonlats": f"{longitude:.6f},{latitude:.6f}",
-                "profile": profile,
-                "engineMode": 4,
-                "roundTripDistance": radius,
-                "roundTripPoints": ROUND_TRIP_POINTS,
-                # Always given: without it BRouter picks one at random per request.
-                "direction": direction % 360,
-                "allowSamewayback": int(out_and_back),
-                "alternativeidx": 0,
-                "format": fmt,
-                **_wishes(profile, hills, near_water),
-            },
-            safe=":",  # BRouter does not read an escaped "profile:" parameter
-        )
-        return f"{base}/brouter?{query}"
 
-    first_share = _FIRST_TURN_SHARE if out_and_back else _FIRST_RADIUS_SHARE
-    radius = max(_MIN_RADIUS_M, round(target_m * first_share))
+def _url(
+    base: str, points: list[tuple[float, float]], fmt: str, profile: str, params: dict[str, Any]
+) -> str:
+    query = urllib.parse.urlencode(
+        {
+            "lonlats": "|".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points),
+            "profile": profile,
+            "alternativeidx": 0,
+            "format": fmt,
+            **params,
+        },
+        safe=":",  # BRouter does not read an escaped "profile:" parameter
+    )
+    return f"{base}/brouter?{query}"
+
+
+def _closest(
+    url: Callable[[int, str], str], first: int, target_m: float
+) -> tuple[int, _Stats, int]:
+    """Try sizes from ``first`` (metres) until the length fits: the best size, what it gave and
+    the number of requests."""
+    radius = max(_MIN_RADIUS_M, first)
     best: tuple[int, _Stats] | None = None
     short: tuple[int, int] | None = None
     long: tuple[int, int] | None = None
@@ -307,21 +299,78 @@ def suggest_loop(
             if (bad - best[0]) * (radius - bad) >= 0:
                 radius = round((best[0] + bad) / 2)
     assert best is not None
-    best_radius, stats = best
+    return best[0], best[1], attempts
+
+
+def _route(
+    url: Callable[[int, str], str], size: int, stats: _Stats, target_m: float, **facts: Any
+) -> LoopRoute:
     return LoopRoute(
-        gpx=_with_attribution(_get(url(best_radius, "gpx"))),
+        gpx=_with_attribution(_get(url(size, "gpx"))),
         distance_m=stats.distance_m,
         ascent_m=stats.ascent_m,
         surface_m=stats.surface_m,
         signals_at_m=stats.signals_at_m,
         repeated_share=stats.repeated_share,
+        radius_m=size,
+        within_tolerance=abs(stats.distance_m - target_m) <= TOLERANCE * target_m,
+        crossings_at_m=stats.crossings_at_m,
+        **facts,
+    )
+
+
+def _water_share(stats: _Stats, near_water: bool) -> float | None:
+    return stats.water_m / max(stats.distance_m, 1) if near_water else None
+
+
+def suggest_loop(
+    settings: Settings,
+    latitude: float,
+    longitude: float,
+    target_m: float,
+    *,
+    profile: str = "trekking",
+    direction: int = 0,
+    out_and_back: bool = False,
+    hills: str = "any",
+    near_water: bool = False,
+) -> LoopRoute:
+    """A loop of about ``target_m`` metres from the start point, heading ``direction`` degrees.
+
+    ``out_and_back`` gives one way out and the same way home instead of a loop. ``hills``
+    (``any``, ``flat``, ``hilly``) and ``near_water`` make the router prefer such ways; they
+    promise nothing.
+
+    ``signals_at_m`` needs a profile that gives signals a cost: BRouter reports only those.
+    Returns the closest loop found within ``MAX_ATTEMPTS``; ``within_tolerance`` says whether
+    it is close enough. Raises ``RoutingError`` without a loop.
+    """
+    start = [(latitude, longitude)]
+    base = _base(settings, start, target_m, profile)
+
+    def url(radius: int, fmt: str) -> str:
+        params = {
+            "engineMode": 4,
+            "roundTripDistance": radius,
+            "roundTripPoints": ROUND_TRIP_POINTS,
+            # Always given: without it BRouter picks one at random per request.
+            "direction": direction % 360,
+            "allowSamewayback": int(out_and_back),
+            **_wishes(profile, hills, near_water),
+        }
+        return _url(base, start, fmt, profile, params)
+
+    first_share = _FIRST_TURN_SHARE if out_and_back else _FIRST_RADIUS_SHARE
+    radius, stats, attempts = _closest(url, round(target_m * first_share), target_m)
+    return _route(
+        url,
+        radius,
+        stats,
+        target_m,
         direction=direction % 360,
         out_and_back=out_and_back,
-        radius_m=best_radius,
         attempts=attempts,
-        within_tolerance=abs(stats.distance_m - target_m) <= TOLERANCE * target_m,
-        water_share=stats.water_m / max(stats.distance_m, 1) if near_water else None,
-        crossings_at_m=stats.crossings_at_m,
+        water_share=_water_share(stats, near_water),
     )
 
 
@@ -368,3 +417,144 @@ def suggest_routes(
         routes,
         key=lambda r: (not r.within_tolerance, round(r.repeated_share, 2), len(r.signals_at_m)),
     )
+
+
+def _apart_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Metres between two near points (latitude, longitude)."""
+    east = (b[1] - a[1]) * math.cos(math.radians(a[0]))
+    return _DEGREE_M * math.hypot(b[0] - a[0], east)
+
+
+def _nearest_m(track: list[list[float]], place: tuple[float, float]) -> float:
+    return min(_apart_m((lat, lon), place) for lon, lat, *_ in track)
+
+
+def _shapes(
+    start: tuple[float, float], place: tuple[float, float], out_and_back: bool
+) -> list[Callable[[int], list[tuple[float, float]]]]:
+    """Ways to go from ``start`` past ``place`` and back; each gives the points for a size in
+    metres, and a larger size gives a longer route."""
+    cos = math.cos(math.radians(start[0]))
+    north, east = (place[0] - start[0]) * _DEGREE_M, (place[1] - start[1]) * _DEGREE_M * cos
+    apart = math.hypot(north, east)
+    ahead = (north / apart, east / apart) if apart else (1.0, 0.0)
+    right = (-ahead[1], ahead[0])
+
+    def move(point: tuple[float, float], way: tuple[float, float], metres: float):
+        return (
+            point[0] + way[0] * metres / _DEGREE_M,
+            point[1] + way[1] * metres / (_DEGREE_M * cos),
+        )
+
+    middle = move(start, ahead, apart / 2)
+
+    def around(side: int):  # out on one side, back on the other
+        return lambda size: [
+            start,
+            move(middle, right, side * size),
+            place,
+            move(middle, right, -side * size),
+            start,
+        ]
+
+    def beside(side: int):  # straight to the place, back on one side
+        return lambda size: [
+            start,
+            place,
+            move(place, right, side * size),
+            move(start, right, side * size),
+            start,
+        ]
+
+    def beyond(turn: int):  # past the place to a turning point, and the same way home
+        way = (
+            ahead[0] * math.cos(math.radians(turn)) + right[0] * math.sin(math.radians(turn)),
+            ahead[1] * math.cos(math.radians(turn)) + right[1] * math.sin(math.radians(turn)),
+        )
+        return lambda size: [start, place, move(place, way, size), place, start]
+
+    if out_and_back:
+        return [beyond(turn) for turn in (0, 60, -60)]
+    return [around(1), around(-1), beside(1), beside(-1)]
+
+
+def suggest_past(
+    settings: Settings,
+    start: tuple[float, float],
+    place: tuple[float, float],
+    target_m: float,
+    *,
+    profile: str = "trekking",
+    out_and_back: bool = False,
+    hills: str = "any",
+    near_water: bool = False,
+) -> list[LoopRoute]:
+    """Routes of about ``target_m`` metres from ``start`` past ``place`` (latitude, longitude)
+    and back, one per shape that works. Raises ``NoRouteFound`` when the place is too far away
+    for the length or no route passes it."""
+    base = _base(settings, [start, place], target_m, profile)
+    if _apart_m(start, place) <= _AT_START_M:  # every route passes it
+        return suggest_routes(
+            settings,
+            *start,
+            target_m,
+            profile=profile,
+            out_and_back=out_and_back,
+            hills=hills,
+            near_water=near_water,
+        )
+    wishes = _wishes(profile, hills, near_water)
+
+    def direct(size: int, fmt: str) -> str:
+        return _url(base, [start, place, start], fmt, profile, wishes)
+
+    stats = _stats(_get(direct(0, "geojson")))
+    if stats.distance_m > target_m * (1 + TOLERANCE):
+        raise NoRouteFound("the place is too far away for this length")
+    # The place can lie off the road: as close as the way straight to it comes, or nearly.
+    close = _nearest_m(stats.track, place) + _PASSES_M
+    routes: list[LoopRoute] = []
+    if stats.distance_m >= target_m * (1 - TOLERANCE):
+        water = _water_share(stats, near_water)
+        facts = {"direction": 0, "out_and_back": True, "attempts": 1, "water_share": water}
+        routes.append(_route(direct, 0, stats, target_m, **facts))
+    left = target_m - stats.distance_m
+    # A loop's helper points may lie off the road: no detour into a dead end for them.
+    loose = wishes if out_and_back else wishes | {"profile:correctMisplacedViaPoints": 1}
+    for shape in _shapes(start, place, out_and_back):
+
+        def url(size: int, fmt: str, shape: Any = shape) -> str:
+            return _url(base, shape(size), fmt, profile, loose)
+
+        try:
+            size, stats, attempts = _closest(url, round(left * _FIRST_SIDE_SHARE), target_m)
+            if _nearest_m(stats.track, place) > close:
+                continue
+            route = _route(
+                url,
+                size,
+                stats,
+                target_m,
+                direction=0,
+                out_and_back=out_and_back,
+                attempts=attempts,
+                water_share=_water_share(stats, near_water),
+            )
+        except NoRouteFound:
+            continue
+        if all(route.gpx != other.gpx for other in routes):
+            routes.append(route)
+    if not routes and not out_and_back:  # no second way there: the same way home
+        return suggest_past(
+            settings,
+            start,
+            place,
+            target_m,
+            profile=profile,
+            out_and_back=True,
+            hills=hills,
+            near_water=near_water,
+        )
+    if not routes:
+        raise NoRouteFound("the router found no route past this place")
+    return routes

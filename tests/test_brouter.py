@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -278,3 +279,71 @@ def test_busy_crossings_and_stops_close_together() -> None:
 def test_a_hilly_route_does_not_avoid_climbs(tmp_path: Path, router: Router) -> None:
     brouter.suggest_loop(settings(tmp_path, router.url), 1.5, 2.5, 10_000, hills="hilly")
     assert router.requests[-1]["profile:consider_elevation"] == "0"
+
+
+def _roads(monkeypatch, seen: list[dict[str, str]], detour: float = 1.3) -> None:
+    """A router whose roads run straight between the given points, ``detour`` times as long."""
+
+    def answer(url: str) -> str:
+        query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        seen.append(query)
+        points = [[float(x) for x in p.split(",")] for p in query["lonlats"].split("|")]
+        if query["format"] == "gpx":
+            return GPX.replace("BRouter", query["lonlats"])
+        legs = itertools.pairwise(points)
+        metres = detour * sum(brouter._apart_m((a[1], a[0]), (b[1], b[0])) for a, b in legs)
+        reply = json.loads(geojson(round(metres)))
+        reply["features"][0]["geometry"]["coordinates"] = points
+        return json.dumps(reply)
+
+    monkeypatch.setattr(brouter, "_get", answer)
+
+
+@pytest.mark.parametrize("back", [False, True])
+def test_routes_past_a_place_have_the_length(tmp_path: Path, monkeypatch, back) -> None:
+    seen: list[dict[str, str]] = []
+    _roads(monkeypatch, seen)
+    start, place = (1.5, 2.5), (1.52, 2.51)  # about 2.5 km apart
+    routes = brouter.suggest_past(
+        settings(tmp_path, "http://router.test"), start, place, 10_000, out_and_back=back
+    )
+    assert len(routes) == (3 if back else 4)
+    assert all(r.within_tolerance and r.out_and_back is back for r in routes)
+    assert all("2.510000,1.520000" in r.gpx for r in routes)
+    assert all(q["lonlats"].startswith("2.500000,1.500000|") for q in seen)
+    assert all(q["lonlats"].endswith("|2.500000,1.500000") for q in seen)
+
+
+def test_a_place_too_far_away_or_at_the_start(tmp_path: Path, monkeypatch) -> None:
+    seen: list[dict[str, str]] = []
+    _roads(monkeypatch, seen)
+    config = settings(tmp_path, "http://router.test")
+    with pytest.raises(brouter.NoRouteFound, match="too far away"):
+        brouter.suggest_past(config, (1.5, 2.5), (1.6, 2.5), 10_000)
+    assert len(seen) == 1
+    # There and back is just the length asked: that is a route too.
+    near = brouter.suggest_past(config, (1.5, 2.5), (1.5345, 2.5), 10_000)
+    assert any(r.out_and_back and r.attempts == 1 for r in near)
+    seen.clear()
+    monkeypatch.setattr(brouter, "suggest_routes", lambda *a, **k: ["round trip"])
+    assert brouter.suggest_past(config, (1.5, 2.5), (1.5005, 2.5), 10_000) == ["round trip"]
+    assert not seen
+    with pytest.raises(ValueError, match="not a coordinate"):
+        brouter.suggest_past(config, (1.5, 2.5), (float("nan"), 2.5), 10_000)
+
+
+def test_a_route_that_misses_the_place_is_left_out(tmp_path: Path, monkeypatch) -> None:
+    _roads(monkeypatch, [])
+    stats = brouter._stats
+
+    def misses(body: str) -> object:
+        found = stats(body)
+        if len(found.track) == 5 and found.track[1] != found.track[3]:  # not out and back
+            return replace(found, track=[found.track[0]] * 2)
+        return found
+
+    monkeypatch.setattr(brouter, "_stats", misses)
+    routes = brouter.suggest_past(
+        settings(tmp_path, "http://router.test"), (1.5, 2.5), (1.52, 2.51), 10_000
+    )
+    assert routes and all(r.out_and_back for r in routes)
