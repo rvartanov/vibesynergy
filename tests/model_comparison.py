@@ -177,7 +177,7 @@ class Metered:
 
 _LIMIT = re.compile(r"max_(completion_|output_)?tokens|output tokens", re.IGNORECASE)
 # What touches the plan, the races, intervals.icu or a public text, and the report itself.
-CHANGES = {t for t, p in roles.WRITE_POLICY.items() if p in (roles.PLAN, roles.APPROVAL)} | {
+CHANGES = {t for t, p in roles.WRITE_POLICY.items() if p == roles.PLAN} | {
     outcomes.REPORT,
     "vibesynergy_activity_publish",
     "vibesynergy_activity_set_texts",

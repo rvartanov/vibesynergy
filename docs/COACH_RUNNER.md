@@ -302,8 +302,8 @@ never intervals.icu:
 - `races` (version 2): VibeSynergy's race list with its A/B/C priority; the primary race
   is the next A race (#120).
 
-intervals.icu only holds a copy that it passes on to other services. The insight run no
-longer gets `vibesynergy_icu_events`. A test (`tests/test_plan_source_vs_only.py`) changes an
+intervals.icu only holds a copy that it passes on to other services. No tool of
+the AI coach reads or writes that copy (#207). A test (`tests/test_plan_source_vs_only.py`) changes an
 intervals.icu event and checks that the advice, the AI coach's context and the dashboard stay
 the same.
 
@@ -1068,7 +1068,7 @@ One AI coach that follows the athlete all day; the design and what is built is i
   directly answers a message that shows this proposal (`proposal` on `vibesynergy_chat_start`
   or `vibesynergy_chat_reply`), and exactly this change was its only open proposal. Words
   the app passes along do not count, also not `confirm_sports` on a limit. Publishing, showing or deleting media, deleting a note,
-  writing to intervals.icu directly, replacing a knowledge-base article and starting a paid
+  replacing a knowledge-base article and starting a paid
   run are refused. His public texts, check-in, sleep mark and strength weights are open only while a
   message of his in the main chat waits for its answer, and what he answered himself for a day
   stays. Changing a note and "this complaint is over" are his; a milder score for an open

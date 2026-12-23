@@ -10,10 +10,9 @@ from zoneinfo import ZoneInfo
 from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy import i18n
-from vibesynergy.core.timeutil import Window, today_in
+from vibesynergy.core.timeutil import Window
 from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import (
-    ICU_DELETE,
     ICU_WRITE,
     READ,
     WRITE,
@@ -28,7 +27,6 @@ from vibesynergy.query import (
     coach_workouts,
     equipment,
     full_ai_changes,
-    icu_plan,
     limits,
     model_run,
     plan_changes,
@@ -63,7 +61,6 @@ def register(kit: ToolKit) -> None:
     today = kit.today
     window = kit.window
     envelope = kit.envelope
-    _icu = kit._icu
 
     # Orientation ------------------------------------------------------------------------
 
@@ -257,33 +254,6 @@ def register(kit: ToolKit) -> None:
                     else {}
                 ),
             }
-        )
-
-    @tool(READ, "read")
-    def vibesynergy_icu_events(
-        start: str | None = None,
-        end: str | None = None,
-        category: str | None = None,
-        refresh: bool = False,
-    ) -> dict[str, Any]:
-        """The intervals.icu calendar as cached in VibeSynergy: its copy of the plan, for
-        checking that copy and for the vibesynergy_icu_* write tools (event_id, external_id,
-        version). Not the plan: advice, reports and the AI coach read VibeSynergy's plan
-        (vibesynergy_plan, vibesynergy_plan_model) and never this. Default today to +28 days.
-        category: WORKOUT, NOTE, TARGET, RACE_A/B/C. refresh=true fetches intervals.icu first.
-        """
-        first = _date(start) if start else today_in(settings.timezone)
-        last = _date(end) if end else first + timedelta(days=28)
-        if last < first:
-            raise ToolError("end is before start.")
-        if refresh:
-            try:
-                rt.sync.sync("intervals_icu", ["events"], Window(first, last))
-            except Exception as exc:  # report, then still return the cache
-                raise ToolError(f"intervals.icu sync failed: {exc}") from exc
-        return envelope(
-            {"events": icu_plan.list_events(engine, first, last, category)},
-            span=Window(first, last),
         )
 
     @tool(READ, "read")
@@ -1543,158 +1513,6 @@ def register(kit: ToolKit) -> None:
             reason,
             approval_id,
             chat=_chat(athlete_confirmed, confirmation, idempotency_key),
-        )
-
-    def _approved(name: str, approval_id: str | None) -> None:
-        """An intervals.icu write: the athlete's own agent, or the primary AI coach with
-        an approval reference (#118)."""
-        from vibesynergy.query import plan_proposals
-
-        plan_proposals.require_approval(engine, name, approval_id, author=current_author() or "mcp")
-
-    @tool(ICU_WRITE, "plan.write")
-    def vibesynergy_icu_create_event(
-        reason: str,
-        category: str,
-        start_date: str,
-        name: str,
-        sport: str | None = None,
-        description: str | None = None,
-        external_id: str | None = None,
-        end_date: str | None = None,
-        for_week: bool = False,
-        tags: list[str] | None = None,
-        targets: dict[str, float] | None = None,
-        approval_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Add one event to intervals.icu only. A reason is required. Not a bulk upsert.
-        It is not in VibeSynergy's plan and never becomes a planned session or a race there:
-        plan with vibesynergy_plan_session_set and friends instead.
-
-        targets (TARGET events): time_target (s), load_target, distance_target (m).
-        approval_id: required for the primary AI coach ('proposal:<id>' or 'reply:<id>');
-        an advisory AI coach cannot use this tool.
-        """
-        _approved("vibesynergy_icu_create_event", approval_id)
-        return _icu(
-            lambda client: icu_plan.create_event(
-                engine,
-                client,
-                reason=reason,
-                category=category,
-                start_date=_date(start_date),
-                name=name,
-                sport=sport,
-                description=description,
-                external_id=external_id,
-                end_date=_date(end_date) if end_date else None,
-                for_week=for_week,
-                tags=tags,
-                targets=targets,
-                author=current_author(),
-            )
-        )
-
-    @tool(ICU_WRITE, "plan.write")
-    def vibesynergy_icu_update_event(
-        reason: str,
-        expected_version: str,
-        event_id: str | None = None,
-        external_id: str | None = None,
-        name: str | None = None,
-        description: str | None = None,
-        category: str | None = None,
-        sport: str | None = None,
-        tags: list[str] | None = None,
-        approval_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Change one plan event by its id. external_id only finds that id in the cache.
-
-        expected_version is the version from the last read. The write is refused when
-        the cached event, or intervals.icu, has moved on. approval_id: required for the
-        primary AI coach; an advisory AI coach cannot use this tool.
-        """
-        _approved("vibesynergy_icu_update_event", approval_id)
-        changes = {
-            "name": name,
-            "description": description,
-            "category": category,
-            "type": sport,
-            "tags": tags,
-        }
-        return _icu(
-            lambda client: icu_plan.update_event(
-                engine,
-                client,
-                reason=reason,
-                expected_version=expected_version,
-                changes=changes,
-                event_id=event_id,
-                external_id=external_id,
-                author=current_author(),
-            )
-        )
-
-    @tool(ICU_WRITE, "plan.write")
-    def vibesynergy_icu_move_event(
-        reason: str,
-        expected_version: str,
-        start_date: str,
-        event_id: str | None = None,
-        external_id: str | None = None,
-        approval_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Move one plan event to another date, by its event id. approval_id: required for
-        the primary AI coach; an advisory AI coach cannot use this tool."""
-        _approved("vibesynergy_icu_move_event", approval_id)
-        return _icu(
-            lambda client: icu_plan.move_event(
-                engine,
-                client,
-                reason=reason,
-                expected_version=expected_version,
-                start_date=_date(start_date),
-                event_id=event_id,
-                external_id=external_id,
-                author=current_author(),
-            )
-        )
-
-    @tool(ICU_DELETE, "plan.write")
-    def vibesynergy_icu_delete_event(
-        reason: str,
-        expected_version: str,
-        event_id: str | None = None,
-        external_id: str | None = None,
-        approval_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Delete one plan event by its id, after the version check. A reason is required.
-        approval_id: required for the primary AI coach; an advisory AI coach cannot use
-        this tool."""
-        _approved("vibesynergy_icu_delete_event", approval_id)
-        return _icu(
-            lambda client: icu_plan.delete_event(
-                engine,
-                client,
-                reason=reason,
-                expected_version=expected_version,
-                event_id=event_id,
-                external_id=external_id,
-                author=current_author(),
-            )
-        )
-
-    @tool(ICU_DELETE, "plan.write")
-    def vibesynergy_icu_revert(
-        audit_id: int, reason: str, approval_id: str | None = None
-    ) -> dict[str, Any]:
-        """Undo one plan write. Restores the before snapshot through the API. approval_id:
-        required for the primary AI coach; an advisory AI coach cannot use this tool."""
-        _approved("vibesynergy_icu_revert", approval_id)
-        return _icu(
-            lambda client: icu_plan.revert(
-                engine, client, audit_id=audit_id, reason=reason, author=current_author()
-            )
         )
 
     @tool(WRITE, "coach.write")

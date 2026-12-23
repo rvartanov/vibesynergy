@@ -328,7 +328,6 @@ def test_morning_run_tools_mail_and_audit(rt, mail):
         "vibesynergy_sql",
         "vibesynergy_activity_publish",
         "vibesynergy_kb_upsert",
-        "vibesynergy_icu_create_event",
         "vibesynergy_threshold_test",
     }.isdisjoint(names)
     assert "vibesynergy_refresh" not in names
@@ -836,7 +835,7 @@ def test_insight_run_on_activity_published(rt, mail, monkeypatch):
         "vibesynergy_today",
         "vibesynergy_injuries",
     }.isdisjoint(names)
-    assert {"vibesynergy_icu_update_event", "vibesynergy_coach_entries"}.isdisjoint(names)
+    assert {"vibesynergy_coach_entries"}.isdisjoint(names)
     start = fake.requests[0]["messages"][0]["content"]
     assert f"event_id={result['published']}" in start and "activity_ids=garmin:1" in start
     errors = [fake.requests[i]["messages"][-1]["content"][0] for i in (1, 2)]

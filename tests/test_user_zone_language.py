@@ -113,20 +113,6 @@ def test_user_today_defaults_to_the_active_install_zone(monkeypatch):
     assert user_today("UTC") == date(2027, 3, 27)
 
 
-def test_a_call_site_uses_the_users_day_just_after_local_midnight(monkeypatch):
-    from datetime import UTC, datetime, timedelta
-    from types import SimpleNamespace
-
-    from vibesynergy.core import timeutil
-    from vibesynergy.query import icu_plan
-
-    # 28-03-2027 00:30 in Amsterdam is still 27-03-2027 in UTC.
-    monkeypatch.setattr(timeutil, "utc_now", lambda: datetime(2027, 3, 27, 23, 30, tzinfo=UTC))
-    monkeypatch.setattr(localisation, "_active", SimpleNamespace(timezone=AMSTERDAM))
-    assert icu_plan._shift(None, timedelta(0), None) == "2027-03-28T00:00:00"
-    assert icu_plan._shift("not a date", timedelta(0), None) == "2027-03-28T00:00:00"
-
-
 # --- one language order (#686 U04, #273) -------------------------------------------------------
 
 

@@ -811,12 +811,11 @@ sessions of a planned multisport in order (#74). Events with no `external_id`
 are cached too, with `source` `other`. Plan events (they have an `external_id`) use
 `source` `plan`. The cache key is the intervals.icu event id. `external_id` is indexed.
 
-The AI coach can change that plan through MCP (`plan.write`): create, update, move, delete
-and revert one event. A reason is required. The cached version has to match, and the
-live event has to match that cache, or the write is refused. Updates use the event id.
-`external_id` only finds that id. There is no bulk upsert. Each write stores the before
-and after snapshot on the audit log and a line on the coach feed. Revert puts the
-before snapshot back through the API. Writes wait about a second between calls.
+Only the copy of VibeSynergy's plan writes there; no MCP tool or page does (#207). It creates,
+updates and deletes one event at a time, by event id: the cached version has to match, and the
+live event has to match that cache, or the write is refused and tried again after the next
+sync. There is no bulk upsert. Each write stores the before and after snapshot on the audit
+log. Writes wait about a second between calls.
 
 A Garmin workout with the same name and date as a plan workout is the copy intervals.icu
 pushed. It is folded into that plan workout so it is not counted twice. Any other Garmin

@@ -54,7 +54,6 @@ class ToolKit:
     window: Callable[..., Window]
     envelope: Callable[..., dict[str, Any]]
     diary_changed: Callable[..., dict[str, Any]]
-    _icu: Callable[..., dict[str, Any]]
 
 
 READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
@@ -62,7 +61,6 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 OPEN = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 ICU_WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
-ICU_DELETE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
 _PRIVATE_SCOPES = frozenset({"lab.read", "lab.write"})
 _READ_AUDIT_KEEP = timedelta(days=180)
 _last_read_prune = 0.0
@@ -340,18 +338,6 @@ def build_server(rt: Runtime) -> MCPServer:
     def diary_changed(data: Any, **meta: Any) -> dict[str, Any]:
         return envelope(data, **meta)
 
-    def _icu(call: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
-        from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient, IntervalsIcuError
-
-        try:
-            client = IntervalsIcuClient.from_env()
-        except IntervalsIcuError as exc:
-            raise ToolError(str(exc)) from exc
-        try:
-            return envelope(call(client))
-        except IntervalsIcuError as exc:
-            raise ToolError(str(exc)) from exc
-
     from vibesynergy.mcp.tools import activities as tools_activities
     from vibesynergy.mcp.tools import analysis as tools_analysis
     from vibesynergy.mcp.tools import data as tools_data
@@ -380,7 +366,6 @@ def build_server(rt: Runtime) -> MCPServer:
         window=window,
         envelope=envelope,
         diary_changed=diary_changed,
-        _icu=_icu,
     )
 
     tools_orientation.register(kit)

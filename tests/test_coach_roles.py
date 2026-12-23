@@ -277,12 +277,6 @@ def test_two_clients_with_different_roles_write_the_plan_differently(rt) -> None
 @pytest.mark.parametrize(
     ("tool", "arguments"),
     [
-        (
-            "vibesynergy_icu_create_event",
-            {"reason": "r", "category": "WORKOUT", "start_date": "2026-11-20", "name": "Strides"},
-        ),
-        ("vibesynergy_icu_delete_event", {"reason": "r", "expected_version": "1", "event_id": "9"}),
-        ("vibesynergy_icu_revert", {"audit_id": 1, "reason": "r"}),
         ("vibesynergy_coach_memory_write", {"action": "add", "reason": "r", "text": "x"}),
         ("vibesynergy_kb_upsert", {"slug": "hrv-basics", "body_md": "Nieuw."}),
         ("vibesynergy_harness_run", {"task": "morning"}),
@@ -532,16 +526,6 @@ def test_a_proposal_that_cannot_be_carried_out_is_refused_when_made(rt) -> None:
     )
     assert bad.is_error and "no session 'nope'" in _text(bad)
     assert plan_proposals.pending(rt.engine) == []
-
-
-def test_the_primary_needs_an_approval_reference_for_intervals_icu(rt) -> None:
-    text, is_error = ToolBox(rt, RUNNER_SCOPES).call(
-        "vibesynergy_icu_create_event",
-        {"reason": "r", "category": "WORKOUT", "start_date": "2026-11-20", "name": "Strides"},
-    )
-    assert is_error
-    assert "Refused by this connection's role (primary AI coach)" in text
-    assert "approval_id" in text
 
 
 def test_is_yes() -> None:

@@ -10,7 +10,7 @@ const SCOPE_LABELS = [
   N("Log check-ins, notes and pain for me"),
   N("Write messages to me"),
   N("Suggest changes to my plan"),
-  N("Change my intervals.icu plan"),
+  N("Change my training plan"),
   N("Fetch new data from my accounts"),
   N("Publish stats to Strava or Garmin"),
   N("Run read-only database queries"),
@@ -143,6 +143,7 @@ const ACTIVITY_VERBS = {
   vibesynergy_strength_baseline_set: N("saved a strength baseline"),
   vibesynergy_strength_loads: N("looked up strength loads"),
   vibesynergy_log_injury: N("logged pain"),
+  // Removed tools (#207), for the older lines in the log.
   vibesynergy_icu_create_event: N("added a plan session"),
   vibesynergy_icu_update_event: N("changed a plan session"),
   vibesynergy_icu_move_event: N("moved a plan session"),
