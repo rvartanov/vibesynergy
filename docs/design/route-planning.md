@@ -3,7 +3,7 @@
 Status: approved, with GPX download only. Built: the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints or named places, a wish for hills, and the wind note.
+routes through waypoints or named places.
 
 ## Purpose
 
@@ -19,7 +19,7 @@ start point the line says so and links to the setting.
 ## Behind a tap
 
 - Alternatives: loop, out-and-back.
-- Surface, flat and along the water as presets, plus free text ("flat, and along the water").
+- Surface, flat or hilly and along the water as presets, plus free text ("flat, and along the water").
 - Where the hard blocks fall on the map; for steps by time the text says "probably".
 
 Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
@@ -164,3 +164,20 @@ four directions each.
 
   The gain is real but small, because the loop shape is fixed by its via points. So the screen
   shows the climb and the share along water that came out, instead of promising either.
+- **Hilly**: no profile looks for climbs, so the suggestion takes the hilliest of the four
+  directions, and the profile's own dislike of climbs is off. Mean climb per 10 km against the
+  middle one of eight directions: 200 against 175 m on foot, 175 against 129 m by bike.
+- **Busy crossings**: the map files mark where a small way crosses a primary or secondary road
+  without lights, a zebra or a roundabout, with a risk from 1 to 6 that follows mostly from the
+  traffic. Class 4 and up counts as a busy crossing: about 1 per 10 km on foot and 5 by bike,
+  before leaving out the points where the route follows the main road itself. Stops within 40 m of
+  each other count as one.
+
+## Wind
+
+One line, for the day of the session, from the forecast that the calendar already fetches. No place
+of a route or start point goes to the weather service; when the route starts more than 50 km from
+the place the forecast is for, there is no line. It compares the direction of travel with the wind
+in the hard blocks, or on the first and second half without hard blocks, and says headwind, tailwind
+or changing. Below 5 m/s nothing shows. The wind does not steer the choice of a route: the forecast
+changes until the day itself.

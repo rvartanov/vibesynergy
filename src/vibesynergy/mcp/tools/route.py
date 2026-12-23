@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from vibesynergy.mcp.identity import current_connection
 from vibesynergy.mcp.server import READ, WRITE, ToolKit
-from vibesynergy.query import route_suggest, routes
+from vibesynergy.query import route_suggest, route_wind, routes
 
 
 def register(kit: ToolKit) -> None:
@@ -23,14 +23,18 @@ def register(kit: ToolKit) -> None:
         surface, metres from the start to each traffic signal (signals_at_m), the part of the
         way passed twice (repeated_share) and, in params, where the hard blocks fall
         (hard_blocks_m) and how many signals are in them; blocks_estimated=true means steps go by
-        time, so say "probably" about them. Also can_suggest and the athlete's
-        start points by name. There are no coordinates here: the athlete sees the map and
-        downloads the GPX in the portal, at the session in Plan."""
+        time, so say "probably" about them. params.crossings_at_m and crossings_in_blocks: busy
+        roads crossed without lights. wind: the forecast for that day on this route (wind_ms;
+        against, behind or mixed for blocks, out and back), null when unknown or light. Also
+        can_suggest and the athlete's start points by name. There are no
+        coordinates here: the athlete sees the map and downloads the GPX in the portal,
+        at the session in Plan."""
         return envelope(
             {
                 "route": routes.current(engine, session_id),
                 "can_suggest": route_suggest.is_on(settings)
                 and route_suggest.fits(engine, session_id),
+                "wind": route_wind.on_route(kit.rt, session_id),
                 "starts": routes.start_names(engine),
             }
         )
@@ -42,16 +46,17 @@ def register(kit: ToolKit) -> None:
         distance_km: float | None = None,
         out_and_back: bool = False,
         surface: Literal["any", "paved", "unpaved"] = "any",
-        flat: bool = False,
+        hills: Literal["any", "flat", "hilly"] = "any",
         near_water: bool = False,
         undo: bool = False,
     ) -> dict[str, Any]:
         """Make a route for one planned run or ride outdoors and set it as its route. It
         compares four directions from the start point (start_id from vibesynergy_session_route,
         else the default one) and keeps the one that fits best: the planned length, no
-        traffic signals in the hard blocks, the wanted surface, little way passed twice.
+        traffic signals or busy roads to cross in the hard blocks, the wanted surface,
+        little way passed twice.
         Choose distance_km only when the planned length is not right for this route, and
-        out_and_back where loops repeat much of their way or for long blocks. flat
+        out_and_back where loops repeat much of their way or for long blocks. hills
         and near_water are preferences: read ascent_m and params.water_share (part along water)
         in the answer and say honestly what came out. It cannot pass a named place. The session
         itself does not change. undo=true takes back the last change (route null: there was
@@ -70,7 +75,7 @@ def register(kit: ToolKit) -> None:
                 distance_m=distance_km * 1000 if distance_km else None,
                 out_and_back=out_and_back,
                 surface=surface,
-                flat=flat,
+                hills=hills,
                 near_water=near_water,
             )
         )

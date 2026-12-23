@@ -718,8 +718,9 @@ favicon of the connector's site instead, is up to the app.
   correction (at once), run key `text-<group>-<version>`, at most
   `[coach_runner] insight_rewrites_per_day` (default 3, 0 = off) per workout per day. The
   run's context block `insight_rewrite` holds the current insight, the texts changed after
-  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` that quotes the private text or a correction is
-  refused. The new line reaches every published section on Strava and Garmin within
+  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` or
+  `workout_name` that quotes the private text, a correction or that day's notes, check-in,
+  complaints or limits is refused, from every AI (#937). The new line reaches every published section on Strava and Garmin within
   about five minutes, whether or not new workouts are public.
 - Training: `vibesynergy_training_load`, `vibesynergy_volume`, `vibesynergy_fitness`,
   `vibesynergy_intensity_distribution`
@@ -1423,15 +1424,17 @@ sees the map and downloads the GPX in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
-  `params` with `hard_blocks_m`, `stops_in_blocks` and `blocks_estimated` = true when steps go
+  `params` with `hard_blocks_m`, `stops_in_blocks`, `crossings_at_m` and `crossings_in_blocks` =
+  busy roads crossed without lights, and `blocks_estimated` = true when steps go
   by time, so the places are an estimate), `can_suggest` (a router is configured
-  and the session is a run or ride outdoors) and `starts` (id, name, default).
+  and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts` (id, name, default).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
 Makes a route for a planned session and sets it at once; the session does not change.
 - Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
-  `unpaved`), `flat` and `near_water` (preferences; `params.water_share` in the answer is the part
+  `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
   along water), `undo` (true takes back the last change; `route` null: there was none before).
 - Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
   take up to a minute.
@@ -2324,7 +2327,7 @@ the knowledge base once by migration 0058); the lint warns `workout_value` and
 #### `vibesynergy_weather`
 `days` (1–14, default 9). Daily forecast from Open-Meteo (no key; independent of
 intervals.icu) at the start of the last outdoor session, rounded to about 1 km:
-`temp_min_c`, `temp_max_c`, `wind_ms`, `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
+`temp_min_c`, `temp_max_c`, `wind_ms`, `wind_from_deg` (0 = from the north), `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
 (`rain` ≥ 2 mm, `snow`, `gusts` ≥ 12 m/s, `cold` minimum ≤ 2 °C). Cached for an hour, not
 stored; empty without an outdoor session. Scope `read`. The coach uses it to suggest outdoor
 or Zwift. The weather of a done outdoor session is on the training calendar (Garmin's, else

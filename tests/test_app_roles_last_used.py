@@ -19,6 +19,7 @@ from test_oauth import (
 
 from vibesynergy.api import oauth
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.mcp import roles
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.store import db
@@ -60,9 +61,9 @@ def test_the_portal_serves_the_explanations_and_the_page_shows_them(runtime) -> 
         rt.close()
     js = (STATIC / "js" / "settings_access.js").read_text()
     assert "role-explain-" in js and "aria-describedby" in js
-    nl = (STATIC / "i18n" / "nl.json").read_text()
+    nl = dutch_catalogue()
     for line in roles.ROLE_EXPLANATIONS.values():
-        assert line.replace('"', '\\"') in nl, line
+        assert line in nl, line
 
 
 def test_a_new_app_has_never_been_used_and_an_mcp_call_marks_it(setup) -> None:  # noqa: F811

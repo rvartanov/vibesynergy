@@ -193,7 +193,8 @@ def forecast(rt, *, http=requests.get, now: float | None = None) -> dict[str, An
                     "latitude": round(point[0], 2),
                     "longitude": round(point[1], 2),
                     "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
-                    "precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max",
+                    "precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,"
+                    "wind_direction_10m_dominant",
                     "wind_speed_unit": "ms",
                     "forecast_days": 14,
                     "timezone": rt.settings.timezone or "auto",
@@ -226,6 +227,7 @@ def forecast(rt, *, http=requests.get, now: float | None = None) -> dict[str, An
                     "temp_max_c": pick("temperature_2m_max"),
                     "wind_ms": pick("wind_speed_10m_max"),
                     "gust_ms": pick("wind_gusts_10m_max"),
+                    "wind_from_deg": pick("wind_direction_10m_dominant"),
                     "rain_mm": rain,
                     "snow_mm": snow,
                     "summary": publication_format.WMO.get(code) if type(code) is int else None,
