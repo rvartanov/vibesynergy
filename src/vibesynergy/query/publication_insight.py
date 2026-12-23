@@ -236,10 +236,10 @@ def _held(engine, group: str, text: str) -> tuple[bool, bool]:
 
 def for_activity(engine, activity_id: str, *, subject_id: int = 1) -> dict[str, Any] | None:
     """The current public insight: ``{"text", "entry_id", "at"}`` or None. ``only_there``:
-    the line stays where it is published and goes nowhere else; ``elsewhere`` is then the
-    earlier line for the other places, when there is one (``for_place``)."""
+    the line stays where it is published and goes nowhere else; ``earlier`` are then the lines
+    before it that may stand on the other places, newest first (``for_place``)."""
     group = views.resolve_activity(engine, activity_id)
-    kept: dict[str, Any] | None = None  # the newest line, when it only stays where it is
+    kept: list[dict[str, Any]] = []  # lines that only stay where they are, newest first
     for row in _entries(engine, group, subject_id):
         about, text = _from_entry(engine, row, group)
         if not about:
@@ -250,17 +250,20 @@ def for_activity(engine, activity_id: str, *, subject_id: int = 1) -> dict[str, 
         if left_out:
             continue  # an earlier line stands: the check never takes that one away
         if not only_there:
-            found = _version(row, text)
-            return kept | {"elsewhere": found} if kept else found
-        kept = kept or _version(row, text) | {"only_there": True}
-    return kept
+            kept.append(_version(row, text))
+            break
+        kept.append(_version(row, text) | {"only_there": True})
+    if not kept:
+        return None
+    return kept[0] | ({"earlier": kept[1:]} if kept[1:] else {})
 
 
 def for_place(insight: dict[str, Any] | None, there: str) -> dict[str, Any] | None:
     """The insight for one place, where ``there`` stands now (``standing``)."""
-    if insight and insight.get("only_there") and insight["text"] not in there:
-        return insight.get("elsewhere")
-    return insight
+    for line in [insight, *insight.get("earlier", [])] if insight else []:
+        if not line.get("only_there") or line["text"] in there:
+            return line
+    return None
 
 
 def versions(

@@ -55,6 +55,7 @@ Kuit en knie deden zeer.
 Calf, knee still swollen.
 Mobility: knee is much better.
 Heel lifts hurt.
+Calf. Held up well.
 Your stomach was upset in the second half.
 Still a slight ache in the hip.
 First run on the new meds.
@@ -218,8 +219,21 @@ def test_a_clean_line_stays_on_the_second_place(runtime, fakes, monkeypatch) -> 
     _stored_before(runtime, monkeypatch, DETAILS[0])
     _put(runtime, "strava", "2", owned_block=f"-AI: {DETAILS[0]}")
     found = publication_insight.for_activity(runtime.engine, "garmin:1")
-    assert found["text"] == DETAILS[0] and found["elsewhere"]["text"] == PUBLIC
+    assert found["text"] == DETAILS[0] and [e["text"] for e in found["earlier"]] == [PUBLIC]
     assert publication_insight.for_place(found, PUBLIC)["text"] == PUBLIC
+    assert publication_auto.refresh_candidates(runtime, now=NOW) == []
+
+
+def test_two_older_lines_each_stay_on_their_own_place(runtime, fakes, monkeypatch) -> None:
+    for key, line, place in (("one", DETAILS[0], "garmin"), ("two", DETAILS[8], "strava")):
+        with monkeypatch.context() as before:
+            before.setattr(public_health, "found", lambda _text: set())
+            write(runtime, key, activity_id="garmin:1", public_insight=line)
+        source_id = "1" if place == "garmin" else "2"
+        _put(runtime, place, source_id, owned_block=f"-AI: {line}")
+    found = publication_insight.for_activity(runtime.engine, "garmin:1")
+    assert publication_insight.for_place(found, DETAILS[0])["text"] == DETAILS[0]
+    assert publication_insight.for_place(found, "") is None
     assert publication_auto.refresh_candidates(runtime, now=NOW) == []
 
 

@@ -112,7 +112,7 @@ _LOOSE_FELT = _words(
 _MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
 _START = r"(?:(?<=[:.;]\s)|(?<![\s\S]))"
 _END = r"(?=\s*(?:[.;]|$))"
-_LIST = rf"{_MUSCLE}(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE}){{0,9}}"
+_MORE = rf"(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE})"
 _WORK = (
     r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
     r"mobility|strength|stability|stretch\w*|warm-?up|work(?!\s+(?:fine|well|again|ok|okay))|flexors?|rekken|hef\w*|buiging\w*|"
@@ -120,8 +120,8 @@ _WORK = (
     r"\d+\s*x\s*\d+)"
 )
 _EXERCISE = re.compile(
-    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_LIST}{_END}"
-    rf"|(?<!\w){_LIST}[\s-]*{_WORK}(?!\w)"
+    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_MUSCLE}{_MORE}{{1,9}}{_END}"
+    rf"|(?<!\w){_MUSCLE}{_MORE}{{0,9}}[\s-]*{_WORK}(?!\w)"
     r"|(?<!\w)nordic\s+hamstrings?(?!\w)"
     r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
     r"|(?<!\w)weight[\s-]*(?:training|lifting|session|room|vest)(?!\w)"
