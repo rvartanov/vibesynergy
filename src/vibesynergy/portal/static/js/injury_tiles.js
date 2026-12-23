@@ -72,7 +72,7 @@ export function injuryTilesHtml(injuries, today) {
 // The complaint each tile on the page shows, and the last save of each complaint.
 const items = new WeakMap();
 const saves = new Map();
-const before = new Map(); // the status a complaint had before it was closed here, for Undo
+const before = new Map(); // what a complaint was before it was closed here, for Undo
 
 const tileOf = (id) => document.querySelector(`[data-injury-tile="${CSS.escape(id)}"]`);
 
@@ -89,6 +89,34 @@ function save(tile, send, today, stale, options = {}) {
   });
 }
 
+/** Move a score being chosen from the old tile to the new one; the form, or null. */
+function keepForm(old, fresh) {
+  const form = old.querySelector("[data-pain-today]:not([hidden])");
+  const slot = fresh.querySelector("[data-pain-today]");
+  if (!form || slot?.id !== form.id) return null;
+  slot.replaceWith(form);
+  fresh.querySelector("[data-pain-open]")?.setAttribute("aria-expanded", "true");
+  return form;
+}
+
+/** Draw the tiles again for `injuries` (the say-it box logged something). A complaint closed
+ * here keeps its line with Undo, and a score being chosen stays. */
+export function redrawInjuryTiles(host, injuries, today, stale) {
+  const template = document.createElement("template");
+  template.innerHTML = injuryTilesHtml(injuries, today);
+  const fresh = template.content.firstElementChild;
+  const active = document.activeElement;
+  const old = [...host.querySelectorAll("[data-injury-tile]")];
+  host.replaceWith(fresh);
+  bindInjuryTiles(fresh, injuries, today, stale);
+  for (const tile of old) {
+    const now = tileOf(tile.dataset.injuryTile);
+    if (now) keepForm(tile, now);
+    else if (items.get(tile)?.status === "resolved") fresh.append(tile);
+  }
+  if (active !== document.activeElement && fresh.contains(active)) active.focus();
+}
+
 async function saveNow(id, first, send, today, stale, { focus = "[data-today]", scored = false }) {
   let message = "";
   try {
@@ -102,15 +130,9 @@ async function saveNow(id, first, send, today, stale, { focus = "[data-today]", 
     items.set(fresh, reply.data);
     // Focus stays on the answer, unless the athlete has moved on to something else.
     const active = old.contains(document.activeElement) ? document.activeElement : null;
-    const form = old.querySelector("[data-pain-today][id]:not([hidden])");
-    const slot = fresh.querySelector("[data-pain-today][id]");
-    const keep = !scored && form && slot;
     old.replaceWith(fresh);
-    if (keep) {
-      slot.replaceWith(form);
-      fresh.querySelector("[data-pain-open]").setAttribute("aria-expanded", "true");
-    }
-    if (keep && active && form.contains(active)) active.focus();
+    const form = scored ? null : keepForm(old, fresh);
+    if (form && active && form.contains(active)) active.focus();
     else if (active) (fresh.querySelector(focus) || fresh.querySelector("[data-today]"))?.focus();
     message = t("Saved.");
   } catch (error) {
@@ -145,11 +167,11 @@ export function bindInjuryTiles(host, injuries, today, stale) {
       save(tile, async (item) => {
         if (item.status === "resolved") return { data: item }; // a second tap
         const reply = await post("diary/injury", { injury_id: item.id, status: "resolved" });
-        before.set(String(item.id), item.status);
+        before.set(String(item.id), { status: item.status, ...(reply.data.sick_until ? { sick_until: reply.data.sick_until } : {}) });
         return reply;
       }, today, stale, { focus: "[data-reopen]" });
     } else if ("reopen" in button.dataset) {
-      save(tile, (item) => post("diary/injury", { injury_id: item.id, status: before.get(String(item.id)) || "active" }), today, stale, { focus: "[data-resolve]" });
+      save(tile, (item) => post("diary/injury", { injury_id: item.id, status: "active", ...before.get(String(item.id)) }), today, stale, { focus: "[data-resolve]" });
     }
   });
   host.addEventListener("submit", (event) => {

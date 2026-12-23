@@ -433,6 +433,7 @@ def register(kit: PortalKit) -> None:
                 source_text=request.source_text,
                 advice=request.advice,
                 score_only=request.score_only,
+                sick_until=_date(request.sick_until) if request.sick_until else None,
             )
         )
 

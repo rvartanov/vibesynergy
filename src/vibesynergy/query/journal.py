@@ -465,6 +465,7 @@ def log_injury(
     author: str = "user",
     advice: str | None = None,
     score_only: bool = False,
+    sick_until: date | None = None,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
@@ -483,6 +484,8 @@ def log_injury(
       (``user`` or ``coach``); ``advice`` is the one line of what it means for training;
     - ``score_only`` (#959) changes the day's ``pain`` and leaves the rest of that day's entry
       (a pattern score above the new maximum becomes unknown);
+    - closing an illness returns ``sick_until``, the last sick day before that; given back with
+      the old ``status`` it undoes the days that closing added;
     - kind ``illness`` needs no body part: it is found by its title (a cold, a fever, ...),
       so the same illness is never started twice, and its days carry the ``sick`` tag.
     """
@@ -617,8 +620,8 @@ def log_injury(
                 for name in ("timing", "affects_movement", "note", *PATTERN_FIELDS):
                     if name not in found_pattern:
                         values[name] = old[name]
-                if affects_movement is not None:
-                    values["affects_movement"] = affects_movement
+                if affects_movement is not None or not pain:  # no pain: nothing to change it
+                    values["affects_movement"] = bool(affects_movement)
                 for name in PATTERN_SCORES:  # a part above the day's new maximum is unknown
                     if values[name] is not None and values[name] > pain:
                         values[name] = None
@@ -641,12 +644,10 @@ def log_injury(
         elif not changes and injury_id:
             raise ValueError("nothing to change: give pain, status or notes_text")
     if (changes.get("kind") or row["kind"]) == "illness":
-        reopened = row["status"] == "resolved" and changes.get("status", "resolved") != "resolved"
-        _sick_days(
-            engine,
-            row["id"],
-            _last_entry(engine, row["id"]) or row["onset"] if reopened else when,
-        )
+        before = _sick_until(engine, row["id"])
+        _sick_days(engine, row["id"], sick_until or when)
+        if status == "resolved" and before:
+            return {**_injury_out(engine, row["id"], today), "sick_until": str(before)}
     return _injury_out(engine, row["id"], today)
 
 
@@ -1090,7 +1091,11 @@ def entry_undo(engine: Engine, injury_id: str, when: date) -> dict[str, Any]:
                 )
         else:
             # The illness stays: its sick days end at the latest entry that is left.
-            _sick_days(engine, injury_id, _last_entry(engine, injury_id) or row["onset"])
+            with engine.connect() as conn:
+                latest = conn.execute(
+                    select(func.max(injury_log.c.date)).where(injury_log.c.injury_id == injury_id)
+                ).scalar()
+            _sick_days(engine, injury_id, latest or row["onset"])
     return {"removed": removed}
 
 
@@ -1201,10 +1206,13 @@ def _advice(text: str | None) -> str | None:
     return text[:300] or None
 
 
-def _last_entry(engine: Engine, injury_id: str) -> date | None:
+def _sick_until(engine: Engine, injury_id: str) -> date | None:
+    """The last day of the illness's sick note, when it has one."""
     with engine.connect() as conn:
         return conn.execute(
-            select(func.max(injury_log.c.date)).where(injury_log.c.injury_id == injury_id)
+            select(note.c.end_date).where(
+                note.c.source == "complaint", note.c.source_ref == injury_id
+            )
         ).scalar()
 
 

@@ -516,14 +516,35 @@ def test_a_tap_on_a_new_day_keeps_the_movement_warning(engine, tap) -> None:
     assert not day(5, pain=0, **tap)  # gone
 
 
-def test_reopening_an_illness_takes_back_the_sick_days_of_closing_it(engine) -> None:
+def test_no_pain_later_the_same_day_ends_the_movement_warning(engine) -> None:
+    item = journal.log_injury(
+        engine, today=TODAY, body_part="knee", side="left", pain=5, affects_movement=True
+    )
+    out = journal.log_injury(engine, today=TODAY, injury_id=item["id"], pain=0, score_only=True)
+    assert not out["pain_log"][-1]["affects_movement"] and not out["flags"]
+
+
+def test_undo_of_closing_an_illness_takes_back_its_sick_days(engine) -> None:
     item = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
     later = TODAY + timedelta(days=6)
 
-    def sick() -> set[date]:
-        return journal.tagged_days(engine, Window(TODAY, later), ["sick"])
+    def close() -> dict:
+        return journal.log_injury(engine, today=later, injury_id=item["id"], status="resolved")
 
-    before = sick()
-    journal.log_injury(engine, today=later, injury_id=item["id"], status="resolved")
+    def sick() -> int:
+        return len(journal.tagged_days(engine, Window(TODAY, later), ["sick"]))
+
+    until = close()["sick_until"]
+    assert (until, sick()) == (str(TODAY), 7)
+    journal.log_injury(
+        engine,
+        today=later,
+        injury_id=item["id"],
+        status="active",
+        sick_until=date.fromisoformat(until),
+    )
+    assert sick() == 1
+    # Ill again, days after it healed: that is no undo.
+    close()
     journal.log_injury(engine, today=later, injury_id=item["id"], status="active")
-    assert sick() == before == {TODAY}
+    assert sick() == 7

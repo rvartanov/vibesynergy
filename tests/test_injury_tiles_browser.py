@@ -121,6 +121,14 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     assert calf not in {i["id"] for i in journal.injuries(rt.engine, DAY)}
     violations = axe_at_top(phone)
     assert not violations, describe_violations(violations)
+    # Logging something else draws the tiles again: Undo and a score being chosen stay.
+    tile.locator("[data-pain-open]").click()
+    tile.locator("[data-pain-today] select").select_option("8")
+    phone.locator("[data-ill-open]").click()
+    phone.locator("[data-ill-choice]").nth(1).click()
+    phone.wait_for_function(f"() => document.querySelectorAll('{TILE}').length === 4")
+    assert tile.locator("[data-pain-today] select").input_value() == "8"
+    tile.locator("[data-pain-open]").click()
     first.locator("[data-reopen]").click()
     first.locator("[data-resolve]").wait_for()
     assert calf in {i["id"] for i in journal.injuries(rt.engine, DAY)}
