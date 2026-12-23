@@ -339,10 +339,17 @@ def test_a_coach_change_is_mirrored_soon_not_at_the_next_sync(runtime, monkeypat
         lambda engine, client, plan_id, **_k: ran.append(plan_id) or {"drift": []},
     )
     monkeypatch.setattr(
+        "vibesynergy.sources.intervals_icu.credentials.load", lambda *a, **k: object()
+    )
+    monkeypatch.setattr("vibesynergy.query.race_mirror.mirror", lambda *a, **k: {"errors": []})
+    monkeypatch.setattr(
         "vibesynergy.sources.intervals_icu.client.IntervalsIcuClient.from_env",
         staticmethod(lambda: None),
     )
-    assert plan_model.run_mirror(runtime.engine) == {"drift": []} and ran == ["race27"]
+    assert plan_model.run_mirror(runtime.engine) == {
+        "drift": [],
+        "races": {"errors": []},
+    } and ran == ["race27"]
     # There is no switch back to intervals.icu (#111).
     assert not hasattr(plan_model, "set_source")
 

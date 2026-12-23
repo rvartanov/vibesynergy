@@ -214,8 +214,11 @@ def plan_mirror(
     from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient
 
     rt = _runtime(config)
-    client = None if dry_run else IntervalsIcuClient.from_env()
     with plan_model.mirror_lock(rt.engine):  # not at the same time as the service's run
+        if not plan_model.copy_enabled(rt.settings.data_dir):
+            typer.echo("The copy to intervals.icu is off (Settings → Sources → intervals.icu).")
+            raise typer.Exit(1)
+        client = None if dry_run else IntervalsIcuClient.from_env()
         out = plan_model.mirror(rt.engine, client, dry_run=dry_run)
     typer.echo(_json.dumps(out, indent=2, ensure_ascii=False))
 
