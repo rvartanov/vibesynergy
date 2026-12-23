@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from vibesynergy.core import localisation
 from vibesynergy.core.user_datetime import format_user_date
 
 ROLE = {
@@ -116,6 +117,16 @@ BLOCK_WHAT = {
 }
 
 
+def _number(value: float, digits: int | None = None) -> str:
+    """A number with the athlete's decimal separator (the Localisation region); without a
+    chosen region the one of the English text. Without ``digits`` at most two, no zeros
+    at the end."""
+    loc = localisation.configured() or localisation.region_defaults("uk")
+    if digits is None:
+        digits = len(f"{value:.2f}".rstrip("0").partition(".")[2])
+    return localisation.number(value, digits, loc)
+
+
 def _weeks(days: list[str]) -> str:
     shown = ", ".join(format_user_date(date.fromisoformat(d)) for d in days[:6])
     return shown + (" …" if len(days) > 6 else "")
@@ -179,8 +190,8 @@ def _setting(flag: dict[str, Any]) -> str | None:
         return _per_week(flag)
     if setting == "hours_min":
         return (
-            f"Your chosen minimum of {flag.get('chosen'):g} h is above what you trained in "
-            f"recent weeks: the plan starts at {flag.get('used'):g} h and builds from there."
+            f"Your chosen minimum of {_number(flag['chosen'])} h is above what you trained in "
+            f"recent weeks: the plan starts at {_number(flag['used'])} h and builds from there."
         )
     if setting:
         return (
@@ -310,7 +321,7 @@ def _limits(flag: dict[str, Any]) -> str | None:
     sports, weeks = flag.get("sports"), flag.get("weeks")
     if not sports or not weeks:
         return None
-    parts = [f"{SPORT.get(s, s)} up to {h:.1f} h" for s, h in sorted(sports.items())]
+    parts = [f"{SPORT.get(s, s)} up to {_number(h, 1)} h" for s, h in sorted(sports.items())]
     return (
         f"Your hours target is higher than the sessions can hold in {len(weeks)} weeks "
         "(their limits are in the knowledge base): the hours of those weeks are lowered to "
@@ -328,7 +339,7 @@ def _minima(flag: dict[str, Any]) -> str | None:
         f"Your method needs more time than your hours target in "
         f"{_count(len(weeks), 'week', 'weeks')}: its sessions are longer together, even each at "
         "the knowledge base's minimum. Those weeks get the hours their sessions need, up to "
-        f"{added:.1f} h more ({_weeks(weeks)}). Rather keep to your hours? Choose fewer "
+        f"{_number(added, 1)} h more ({_weeks(weeks)}). Rather keep to your hours? Choose fewer "
         "sessions or another method."
     )
 
@@ -473,7 +484,7 @@ def _block_plan(flag: dict[str, Any]) -> str | None:
     if b["taper_weeks"]:
         bits.append(f"{_count(int(b['taper_weeks']), 'week', 'weeks')} taper")
     if b["borrowed_hours"]:
-        bits.append(f"borrows up to {b['borrowed_hours']:g} h per week")
+        bits.append(f"borrows up to {_number(b['borrowed_hours'])} h per week")
     return ", ".join(bits)
 
 
@@ -504,9 +515,11 @@ def _hours_cap(flag: dict[str, Any]) -> str | None:
         "endurance only" if flag["covers"] == plan_week_hours.COVERS_ENDURANCE else "all training"
     )
     if flag.get("why") == "minima":
+        if high is None:
+            return None
         over = flag["over"]
         return (
-            f"Your maximum of {high:g} hours per week ({what}) does not fit in "
+            f"Your maximum of {_number(high)} hours per week ({what}) does not fit in "
             f"{_count(len(over), 'week', 'weeks')}: the sessions together are at least as long "
             f"as the knowledge base asks per session (week of {_weeks(over)}). Those weeks are "
             "above it; raise your maximum or choose fewer sessions if you do not want that."
@@ -515,7 +528,9 @@ def _hours_cap(flag: dict[str, Any]) -> str | None:
         return None
     shown, over = flag["weeks"], flag["over"]
     limit = (
-        f"Your maximum of {high:g} hours per week ({what})" if high is not None else "Your hours"
+        f"Your maximum of {_number(high)} hours per week ({what})"
+        if high is not None
+        else "Your hours"
     )
     return (
         f"{limit} was not applied in the weeks you approved or changed yourself "
@@ -527,7 +542,7 @@ def _hours_cap(flag: dict[str, Any]) -> str | None:
 
 
 def _hours(hours: float) -> str:
-    return f"{hours:.1f}".removesuffix(".0")
+    return _number(round(hours, 1))
 
 
 def _start_week(item: dict[str, Any]) -> str:

@@ -1,11 +1,11 @@
 // The Route block of a planned run or ride in the item sheet (#315): the map with the hard
 // blocks drawn thicker, one line about stops, length, climb and surface, the GPX, and behind
-// "Another route" the shape, surface and start point. A new route applies at once, with Undo.
+// "Another route" the shape, surface, start point and a place to pass. A new route applies at once, with Undo.
 // Nothing is shown when no route router is set up or the session is not a run or ride outdoors.
 import { get, meta, post, url } from "./api.js";
 import { elevation, esc, km } from "./format.js";
 import { N, t } from "./i18n.js";
-import { cssToken, loadMapLibrary, mapStyle } from "./map_base.js";
+import { cssToken, focusMap, loadMapLibrary, mapStyle, pickMap } from "./map_base.js";
 import { windText } from "./weather_units.js";
 
 const SHAPES = [["loop", N("Loop")], ["back", N("Out and back")]];
@@ -18,6 +18,8 @@ N("the router found no route here");
 N("the router has no map file for this area");
 N("the router cannot be reached");
 N("the length is not known: give a distance");
+N("the place is too far away for this length");
+N("the router found no route past this place");
 
 function stopParts(lights, crossings) {
   const a = lights && (lights === 1 ? t("1 traffic light") : t("{n} traffic lights", { n: lights }));
@@ -67,6 +69,8 @@ export function factsText(route) {
     share("paved", N("{n}% paved")),
     share("unpaved", N("{n}% unpaved")),
     share("unknown", N("{n}% surface unknown")),
+    route.params?.via ? t("past {name}", { name: route.params.via }) : "",
+    route.params?.via_on_map ? t("past the place you tapped") : "",
     route.params?.near_water ? t("{n}% along water", { n: Math.round((route.params.water_share || 0) * 100) }) : "",
   ].filter(Boolean).join(" · ");
 }
@@ -91,16 +95,22 @@ function choices(name, options, chosen) {
   return options.map(([value, label]) => `<label class="item-pick"><input type="radio" name="${name}" value="${esc(value)}"${value === chosen ? " checked" : ""}><span>${esc(label)}</span></label>`).join("");
 }
 
-function formHtml(state) {
+function formHtml(state, spot) {
   const { route, starts } = state;
   const asked = route?.params || {};
   const start = (starts.find((s) => s.name === route?.start) || starts[0]).id;
+  const saved = starts.length > 1 ? starts.map((s) => [s.id, s.name]) : []; // the only one is the start
+  const via = (asked.via_on_map && spot && "map") || saved.find(([, name]) => name === asked.via)?.[0] || "any";
   return `<div data-route-form${route ? " hidden" : ""}>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Shape"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Shape"))}</span><span class="item-picks">${choices("route-shape", SHAPES.map(([v, l]) => [v, t(l)]), asked.out_and_back ? "back" : "loop")}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Surface"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Surface"))}</span><span class="item-picks">${choices("route-surface", SURFACES.map(([v, l]) => [v, t(l)]), asked.surface || "any")}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Climb"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Climb"))}</span><span class="item-picks">${choices("route-hills", HILLS.map(([v, l]) => [v, t(l)]), asked.hills || (asked.flat ? "flat" : "any"))}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Preferably"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Preferably"))}</span><span class="item-picks">${WISHES.map(([v, l]) => `<label class="item-pick"><input type="checkbox" name="route-prefer" value="${v}"${asked[v] ? " checked" : ""}><span>${esc(t(l))}</span></label>`).join("")}</span></fieldset>
     ${starts.length > 1 ? `<fieldset class="item-row"><legend class="visually-hidden">${esc(t("Start point"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Start point"))}</span><span class="item-picks">${choices("route-start", starts.map((s) => [s.id, s.name]), start)}</span></fieldset>` : ""}
+    <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Past"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Past"))}</span><span class="item-picks">${choices("route-via", [["any", t("Anywhere")], ...saved, ["map", t("Choose on the map")]], via)}</span></fieldset>
+    <div data-route-spot hidden><p class="session-route-text sub" id="route-spot-hint">${esc(t("Tap the place on the map, or move the map with the arrow keys and press Enter for its centre."))}</p>
+      <div class="session-route-map route-start-map" data-route-spot-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the place"))}" aria-describedby="route-spot-hint"></div>
+      <p class="session-route-status sub" role="status" data-route-spot-status></p></div>
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
     <div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
       <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("flat, and along the water"))}">
@@ -108,7 +118,7 @@ function formHtml(state) {
   </div>`;
 }
 
-function blockHtml(state, sessionId) {
+function blockHtml(state, sessionId, spot) {
   const { route, starts, can_suggest: can } = state;
   let body = "";
   if (route) {
@@ -119,9 +129,9 @@ function blockHtml(state, sessionId) {
       <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p></div>`;
   }
   if (can && !starts.length) {
-    body += `<div class="item-row"><span>${esc(t("Add a start point first."))} <a href="#/zones">${esc(t("Start points"))}</a></span></div>`;
+    body += `<div class="item-row"><span>${esc(t("Add a place to start from first."))} <a href="#/zones">${esc(t("Places"))}</a></span></div>`;
   } else if (can) {
-    body += formHtml(state);
+    body += formHtml(state, spot);
   }
   return `<div class="item-row"><h3 class="item-k session-route-title" id="session-route-title">${esc(t("Route"))}</h3></div>${body}
     <p class="session-route-status sub" role="status" data-route-status></p>`;
@@ -164,17 +174,63 @@ export function mountSessionRoute(el, sessionId, ask) {
   const id = encodeURIComponent(sessionId);
   let map = null;
   let gone = false;
+  let spot = null; // tapped on the map for this once; it stays on this screen
+  let spotMap = null;
+  let spotMapOpens = 0;
+  let names = new Map(); // of the saved places, by id
   const free = () => {
     map?.remove();
-    map = null;
+    spotMap?.remove();
+    map = spotMap = null;
+    spotMapOpens += 1;
+  };
+  const status = (text) => { el.querySelector("[data-route-status]").textContent = text; };
+  const hint = (text) => { el.querySelector("[data-route-spot-status]").textContent = text; }; // the Undo stays
+  // The start's own place cannot be passed too; the map to tap on shows when it is asked for.
+  const showVia = async () => {
+    const form = el.querySelector("[data-route-form]");
+    if (!form) return;
+    const start = chosen("route-start");
+    for (const input of form.querySelectorAll('[name="route-via"]')) {
+      input.disabled = input.value === start;
+      const saved = names.get(input.value);
+      if (saved) input.nextElementSibling.textContent = input.disabled ? t("{name} (start)", { name: saved }) : saved;
+      if (input.disabled && input.checked) form.querySelector('[name="route-via"][value="any"]').checked = true;
+    }
+    const box = form.querySelector("[data-route-spot]");
+    box.hidden = chosen("route-via") !== "map";
+    if (box.hidden || form.hidden || box.dataset.ready) return;
+    box.dataset.ready = "1";
+    const opens = spotMapOpens;
+    const over = () => gone || opens !== spotMapOpens;
+    try {
+      const { data } = await get("route-starts");
+      const from = data.starts.find((s) => s.id === start) || data.starts[0];
+      const made = await pickMap(form.querySelector("[data-route-spot-map]"), {
+        from: spot || from,
+        zoom: 12,
+        chosen: spot,
+        gone: over,
+        onPick: (at) => {
+          spot = at;
+          hint(t("Place chosen on the map."));
+        },
+      });
+      if (made) spotMap = made;
+    } catch {
+      if (over()) return;
+      delete box.dataset.ready;
+      hint(t("The map does not load. Try again."));
+    }
   };
   const draw = (state, message = "", undo = false) => {
     free();
     el.hidden = !state.available && !message; // after a removal the Undo stays
     if (el.hidden) return;
-    el.innerHTML = blockHtml(state, sessionId);
-    const status = el.querySelector("[data-route-status]");
-    status.innerHTML = message ? `${esc(message)}${undo ? ` <button class="btn small" type="button" data-route-undo>${esc(t("Undo"))}</button>` : ""}` : "";
+    el.innerHTML = blockHtml(state, sessionId, spot);
+    names = new Map(state.starts.map((s) => [s.id, s.name]));
+    showVia();
+    el.querySelector("[data-route-status]").innerHTML = message ? `${esc(message)}${undo ? ` <button class="btn small" type="button" data-route-undo>${esc(t("Undo"))}</button>` : ""}` : "";
     const windBox = el.querySelector("[data-route-wind]");
     if (windBox) {
       get(`plan/session/${id}/route/wind`).then(({ data }) => {
@@ -196,9 +252,8 @@ export function mountSessionRoute(el, sessionId, ask) {
     );
   };
   const act = async (button, call, message, undo) => {
-    const status = el.querySelector("[data-route-status]");
     button.disabled = true;
-    if (button.matches("[data-route-make]")) status.textContent = t("Looking for a route in four directions…");
+    if (button.matches("[data-route-make]")) status(chosen("route-via") === "any" ? t("Looking for a route in four directions…") : t("Looking for a route past this place…"));
     try {
       const { data } = await call();
       if (gone) return;
@@ -207,7 +262,7 @@ export function mountSessionRoute(el, sessionId, ask) {
     } catch (error) {
       if (gone) return;
       button.disabled = false;
-      status.textContent = t("No route: {error}", { error: t(error.message) });
+      status(t("No route: {error}", { error: t(error.message) }));
     }
   };
   const chosen = (name) => el.querySelector(`[name="${name}"]:checked`)?.value;
@@ -218,10 +273,19 @@ export function mountSessionRoute(el, sessionId, ask) {
       const form = el.querySelector("[data-route-form]");
       form.hidden = !form.hidden;
       button.setAttribute("aria-expanded", String(!form.hidden));
-      if (!form.hidden) form.querySelector("input:checked").focus();
+      if (!form.hidden) {
+        form.querySelector("input:checked").focus();
+        showVia();
+      }
     } else if (button.matches("[data-route-make]")) {
       const had = Boolean(el.querySelector("[data-route-map], [data-route-other]"));
-      const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), hills: chosen("route-hills"), start_id: chosen("route-start") || null };
+      const via = chosen("route-via");
+      if (via === "map" && !spot) {
+        hint(t("Choose the place on the map first."));
+        focusMap(el.querySelector("[data-route-spot-map]"));
+        return;
+      }
+      const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), hills: chosen("route-hills"), start_id: chosen("route-start") || null, via_id: via === "any" || via === "map" ? null : via, via: via === "map" ? spot : null };
       for (const [wish] of WISHES) body[wish] = Boolean(el.querySelector(`[name="route-prefer"][value="${wish}"]`).checked);
       act(button, () => post(`plan/session/${id}/route`, body), t("New route set."), had);
     } else if (button.matches("[data-route-ask]")) {
@@ -241,7 +305,10 @@ export function mountSessionRoute(el, sessionId, ask) {
     el.querySelector("[data-route-ask]").click();
   });
   // The choices are no edit of the session: the sheet's own form does not see them.
-  el.addEventListener("change", (event) => event.stopPropagation());
+  el.addEventListener("change", (event) => {
+    event.stopPropagation();
+    if (["route-via", "route-start"].includes(event.target.name)) showVia();
+  });
   get(`plan/session/${id}/route`).then(({ data }) => { if (!gone) draw(data); }, () => { el.hidden = true; });
   return () => {
     gone = true;
