@@ -173,6 +173,8 @@ def test_every_place_is_in_the_catalogue() -> None:
         "Je omtrek neemt af.",
         "Waist 84 cm, good legs.",
         "Waist down 2 cm.",
+        "Your waist has shrunk.",
+        "Je taille is nu 84 cm.",
     ],
 )
 def test_sizes_stay_out_of_public_text(text) -> None:
@@ -189,6 +191,12 @@ def test_sizes_stay_out_of_public_text(text) -> None:
         "Rope around waist, sled pull 4 x 20 m",
         "Hands on your waist, 10 squats",
         "Waist circles 2 x 10",
+        "Legs felt good on a smaller gear",
+        "Arms relaxed, take smaller steps",
+        "Lower the bar to 2 cm from the chest",
+        "Elastiek om je middel, 4 x 20 m",
+        "Elastiek om je taille, zijwaarts stappen",
+        "Keep your waist still and turn the shoulders",
         "Waist bag run",
         "Tighten the girth before the ride",
         "Arm maat 12, been maat 3",
@@ -201,14 +209,14 @@ def test_ordinary_words_stay_allowed(text) -> None:
 def test_the_pages_behind_a_share_link_leave_them_out(portal) -> None:
     """A link shows weight and blood pressure; it was never made for girths."""
     rt, client, _ = portal
-    _save(client, {WAIST: 84})
+    _save(client, {WAIST: 84.37})
     app = create_portal_app(rt)
 
     async def behind_a_link(scope, receive, send):
         await app(dict(scope, vibesynergy_share=object()), receive, send)
 
     shared = TestClient(behind_a_link, base_url=f"https://{HOST}:8447")
-    assert WAIST in client.get("/api/today").text
+    assert "84.37" in client.get("/api/day").text
     for page in ("body", "today", "day"):
         reply = shared.get(f"/api/{page}")
-        assert reply.status_code == 200 and WAIST not in reply.text, page
+        assert reply.status_code == 200 and "84.37" not in reply.text, page
