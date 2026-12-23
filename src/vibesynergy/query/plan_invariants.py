@@ -2857,7 +2857,7 @@ SEASON_CHECKS = (
 
 _TARGETS = {
     "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "none"},
-    "ride": {"pct_ftp", "hr_zone", "none"},
+    "ride": {"pct_ftp", "pct_lthr", "hr_zone", "none"},
     "swim": {"pace_zone", "none"},
 }
 

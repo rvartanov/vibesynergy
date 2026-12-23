@@ -114,7 +114,7 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
     if sport == "run" and kind == "hr_zone":
         bpm = run_bpm(values, target["low"], target["high"])
         return {"targetType": dict(_HR), "range": bpm} if bpm else {}
-    if sport == "run" and kind == "pct_lthr" and values.get("lthr"):
+    if sport in ("run", "ride") and kind == "pct_lthr" and values.get("lthr"):
         lthr = values["lthr"]
         bpm = (round(lthr * target["low"] / 100.0), round(lthr * target["high"] / 100.0))
         return {"targetType": dict(_HR), "range": (float(bpm[0]), float(bpm[1]))}

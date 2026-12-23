@@ -1294,6 +1294,7 @@ FORM_REASONS = {
     "no_race_period": "Only with a race.",
     "past_race": "Longer than the time up to your race.",
     "incomplete": "Not complete in the knowledge base yet.",
+    "needs_power": "Needs a power meter or smart trainer.",
     "needs_race": "Only with a race.",
     "sports": "Does not fit the sports you picked.",
     "distance": "Not made for this race distance.",
@@ -1312,6 +1313,7 @@ FORM_BECAUSE = {
     "needs_race": "no race is chosen",
     "past_race": "your race comes sooner",
     "incomplete": "{choice} is not complete yet",
+    "needs_power": "{choice} needs a power meter",
     "sports": "{choice} does not fit the sports you picked",
     "distance": "{choice} is not made for this race distance",
     "race_sports": "{choice} is not made for this race",
@@ -1446,6 +1448,9 @@ def form_reasons(
         value = option["value"]
         if option.get("incomplete"):
             out[value] = _reason("incomplete")
+            continue
+        if option.get("no_power"):
+            out[value] = _reason("needs_power")
             continue
         own = set(option.get("sports") or [])
         if made_of and own and not (own & made_of):
@@ -1647,6 +1652,7 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
                 (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
             ),
             "light_equipment": workout_method.light_kit(method),
+            "ride_equipment": workout_method.ride_kit(method),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
@@ -6562,6 +6568,14 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         }
         # A sport tested recently gets no new test yet (#251).
         fresh = {sport for sport, until in no_tests.items() if monday < until}
+        # No FTP test in a week without what measures power (#256).
+        if method is not None and any(
+            equipment.missing(
+                workout_method.ride_kit(method), method.equipment, monday + timedelta(days=i)
+            )
+            for i in range(7)
+        ):
+            fresh.add("ride")
         specs = None
         if plan is not None:
             specs, gone = _method_specs(

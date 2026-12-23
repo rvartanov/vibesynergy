@@ -2,10 +2,11 @@
 
 Stored in the plan builder settings (``equipment``): ``{"off": [item], "away": [{"item",
 "from", "to"}], "weights": {...}}``. An item never touched is available. The items are the
-knowledge base's (``[swim_drills] equipment`` and ``[strength_kit] equipment``, the workout
-method); a drill that needs one the athlete cannot use on the session's date takes the method's
-``plain`` cue (``swim_drills``), a strength exercise the method's substitute, and a mobility
-or core exercise the one its own ``kit`` names (``fit_exercises``).
+workout method's in the knowledge base (``equipment`` of ``[swim_drills]``, ``[strength_kit]``
+and ``[ride_power]``); a drill that needs one the athlete cannot use on the session's date takes
+the method's ``plain`` cue (``swim_drills``), a ride goes by heart rate, a strength
+exercise the method's substitute, and a mobility or core exercise the one its own ``kit`` names
+(``fit_exercises``).
 
 ``weights`` is what the athlete has to load a strength exercise with, in kg: ``dumbbells``, the
 dumbbells or kettlebells, and ``plate``, the smallest plate (a barbell goes up by two of them).
@@ -18,6 +19,7 @@ import math
 import re
 from dataclasses import replace
 from datetime import date
+from itertools import pairwise
 from typing import Any
 
 # The same form as a knowledge-base id; an input limit for the two lists.
@@ -181,7 +183,7 @@ def touched(text: str) -> bool:
 
 
 def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
-    """A built week with every strength, mobility and core session and technique swim written
+    """A built week with every strength, mobility and core session, ride and technique swim written
     again for the day it ended up on: the builder moves and eases sessions after it wrote them,
     and an item can be away on the one day and not on the other."""
     from vibesynergy.query import workout_library
@@ -194,7 +196,7 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
         if s.get("fixed") or found is None:
             out.append(s)
             continue
-        if found.sport in FITTED or found.id == "swim_technique":
+        if found.sport in (*FITTED, "ride") or found.id == "swim_technique":
             done = workout_library.render(
                 found.id,
                 method.lang,
@@ -205,6 +207,13 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
             s = {**s, "description": done["text"]}
         out.append(s)
     return out
+
+
+def fitted_line(what: str, lang: str) -> str:
+    """The line by which a workout says it was fitted (``touched``)."""
+    from vibesynergy.i18n import Translator
+
+    return Translator(lang)("Fits what you can use: {what}.", what=what)
 
 
 def workout_line(changed: list[tuple[Any, Any]], lang: str) -> str:
@@ -224,7 +233,44 @@ def workout_line(changed: list[tuple[Any, Any]], lang: str) -> str:
     ]
     if left_out := [name(old) for old, new in changed if new is None]:
         parts.append(tr("without {what}", what=", ".join(left_out)))
-    return tr("Fits what you can use: {what}.", what="; ".join(parts))
+    return fitted_line("; ".join(parts), lang)
+
+
+def missing(items: list[str], choice: dict[str, Any], day: date) -> bool:
+    """Whether the athlete can use none of ``items`` on ``day`` (no items: nothing needed)."""
+    return bool(items) and set(items) <= unavailable(choice, day)
+
+
+def by_heart_rate(steps: list[dict[str, Any]], rule: dict[str, Any]) -> bool:
+    """A ride's power targets as heart rate, in place, with the method's ``[ride_power]``;
+    a step above ``above`` goes on feel. Returns whether a target changed."""
+    points = rule["heart_rate"]
+
+    def heart(ftp: float) -> int:
+        ftp = min(max(ftp, points[0][0]), points[-1][0])
+        (x0, y0), (x1, y1) = next((a, b) for a, b in pairwise(points) if ftp <= b[0])
+        return math.floor(y0 + (y1 - y0) * (ftp - x0) / (x1 - x0) + 0.5)
+
+    changed = False
+    for step in steps:
+        if step.get("kind") == "repeat":
+            changed |= by_heart_rate(step["steps"], rule)
+            continue
+        target = step.get("target") or {}
+        if target.get("type") != "pct_ftp":
+            continue
+        changed = True
+        low, high = target["low"], target["high"]
+        if high > rule["above"]:
+            del step["target"]
+            if "RPE" not in step.get("cue", ""):
+                feel = f"RPE {rule['rpe'][0]:g}-{rule['rpe'][-1]:g}"
+                step["cue"] = f"{step['cue']} ({feel})" if step.get("cue") else feel
+            continue
+        if low == high:
+            low -= rule["band"]
+        step["target"] = {"type": "pct_lthr", "low": heart(low), "high": heart(high)}
+    return changed
 
 
 def athlete(method: Any, data_dir: Any) -> Any:

@@ -68,6 +68,8 @@ def _with_equipment(method: Method, template: workout_library.Template) -> list[
     """The method for every choice of the template's equipment switched off."""
     if template.sport == "strength":
         items = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+    elif template.sport == "ride":
+        items = workout_method.ride_kit(method)
     else:
         exercises = method.values(template.id).get("exercises") or []
         items = sorted({x for e in exercises for x in (e.get("kit") or {}).get("any") or []})
@@ -183,10 +185,10 @@ def changes(
             made = recognise(row["name"], row["date"], text, older)
         retime = retimed(row)
         known = bool(made) and made.get("id") in workout_library.BY_ID
-        # A template the method defines (swim_steady, #736) follows a limit; every mobility
-        # session of the method (#292) follows a method change too (#845).
+        # A template the method defines (swim_steady, #736) follows a limit and the equipment;
+        # every mobility session of the method (#292) follows a method change too (#845).
         mobility = str((made or {}).get("id")).startswith(workout_method.KB_ONLY_PREFIX + "_")
-        if made and not known and (only_limits or mobility):
+        if made and not known and (only_limits or only_equipment or mobility):
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1

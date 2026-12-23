@@ -1,0 +1,1 @@
+- What you can use, in Training → Gear and the plan builder, now also lists a power meter or smart trainer: untick it and your rides go by heart rate, the hardest intervals go on feel, no FTP test is planned, and a method that needs power is greyed with that reason (part of #256).

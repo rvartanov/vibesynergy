@@ -492,3 +492,35 @@ def test_the_hundreds_of_a_technique_swim_count_too() -> None:
     hundreds = text.split("5x")[-1]
     assert equipment_plan._asks(method, hundreds, {"pull_buoy"})
     assert not equipment_plan._asks(method, hundreds, {"fins"})
+
+
+def test_rides_follow_a_power_meter_and_a_structured_template_too(rt) -> None:
+    for n, template in ((3, "ride_endurance"), (4, "ride_tempo")):
+        new = _session(n, template)
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name=new["name"],
+            sport="Ride",
+            description=new["description"],
+            reason="made up",
+            author="mcp",
+            template=new["template"],
+        )
+    before = _texts(rt)
+    done = equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (2, 0)
+    assert all("LTHR" in _texts(rt)[n] for n in (3, 4))
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 2
+    assert _texts(rt) == before
+
+
+def test_a_ride_with_its_own_power_target_is_counted() -> None:
+    method = workout_method.load(None)
+    off = {"power_meter"}
+    assert equipment_plan._asks(method, "- 20m 85-90% 90rpm", off, "ride")
+    assert equipment_plan._asks(method, "- 20m 200w", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m 85-90% LTHR", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m Z2 HR", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m 85-90%", set(), "ride")

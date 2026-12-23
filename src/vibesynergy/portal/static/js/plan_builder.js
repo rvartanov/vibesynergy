@@ -246,8 +246,15 @@ function noMethodHtml(s, ids) {
   return `<p class="notice warning" data-no-method>${esc(text)}</p>`;
 }
 
+// What a method needs that you ticked off under What you can use (#256): it is greyed with that reason.
+const lackedGear = (s, c, id) => (methodInfo(c, id).needs?.gear?.required || []).filter((key) => (c.ride_equipment || []).includes(key) && s.equipment?.off?.includes(key));
+
 function methodOptions(s, c) {
-  return offeredMethods(s, c).map((id) => `<option value="${esc(id)}"${id === s.method ? " selected" : ""}>${esc(methodName(c, id))}</option>`).join("");
+  return offeredMethods(s, c).map((id) => {
+    const lacks = lackedGear(s, c, id);
+    const name = lacks.length ? t("{method} (needs: {gear})", { method: methodName(c, id), gear: lacks.map(equipmentName).join(", ") }) : methodName(c, id);
+    return `<option value="${esc(id)}"${id === s.method ? " selected" : lacks.length ? " disabled" : ""}>${esc(name)}</option>`;
+  }).join("");
 }
 
 const rhythmKey = (r) => ({ "3:1": "rhythm_3_1", "2:1": "rhythm_2_1", none: "rhythm_none", block: "rhythm_block" })[r] || "rhythm_3_1";
@@ -487,12 +494,15 @@ function equipmentHtml(s, c) {
   const needed = c.light_equipment || [];
   const light = needed.filter((key) => lightOnly || !lifting.includes(key));
   const heavy = lifting.filter((key) => !light.includes(key));
-  if (!swimming.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
+  const riding = c.ride_equipment || [];
+  const rides = ["ride", "triathlon", "duathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "ride");
+  if (!swimming.length && !riding.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
+    + equipmentGroupHtml(t("Cycling"), riding, rides, rides ? t("Untick what you do not have. Your rides then go by heart rate, without an FTP test.") : t("Rides use these; your plan has no cycling."), off)
     + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
     + equipmentGroupHtml(t("Mobility and core"), light, lightOn, lightOn ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)
     + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
@@ -830,7 +840,8 @@ export async function mountBuilder(host, stale) {
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || settings.strength !== Boolean(shown.settings.strength)
-        || settings.tests !== Boolean(shown.settings.tests);
+        || settings.tests !== Boolean(shown.settings.tests)
+        || (shown.choices.ride_equipment || []).some((key) => Boolean(settings.equipment?.off?.includes(key)) !== Boolean(shown.settings.equipment?.off?.includes(key)));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
         draw({ ...shown, settings, season_races: withPicks(shown.season_races, picksOf(form)) });

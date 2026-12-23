@@ -200,6 +200,9 @@ def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) ->
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-plan-details]").wait_for(timeout=20000)
         open_plan_group(page, "equipment")
+        riding = page.locator("fieldset.equipment-ticks").filter(has_text="Vermogensmeter")
+        assert riding.locator("legend").inner_text() == "Fietsen"
+        assert riding.locator('input[value="power_meter"]').is_disabled()  # a running plan
         lifting = page.locator("fieldset.equipment-ticks").filter(has_text="Halterstang")
         assert lifting.locator("legend").inner_text() == "Kracht"
         assert lifting.locator('input[value="barbell"]').is_disabled()

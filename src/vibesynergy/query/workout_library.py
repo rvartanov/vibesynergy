@@ -25,7 +25,7 @@ from typing import Any
 
 from vibesynergy.core.timeutil import user_today
 from vibesynergy.query import equipment, garmin_strength, gear_line, workout_method
-from vibesynergy.query.workout_method import Method, Values
+from vibesynergy.query.workout_method import Method, Values, word
 from vibesynergy.query.workout_model import (
     SWIM_HUNDRED_M,
     Workout,
@@ -720,6 +720,13 @@ def render(
 
         plan = method.settings[workout_method.SWIM_DRILLS]
         intro = swim_drills.intro(plan, swim_drills.focus_for_week(plan, int(values["week"])), lang)
+    # A ride without a power meter goes by heart rate (#256); a test of FTP stays as it is.
+    power = method.settings.get(workout_method.RIDE_POWER)
+    if found.sport == "ride" and power and method.equipment and not v.get("evaluation"):
+        gone = equipment.missing(power["equipment"], method.equipment, on or user_today())
+        if gone and equipment.by_heart_rate(steps, power):
+            line = equipment.fitted_line(word(power["note"], lang), lang)
+            intro = f"{intro}\n{line}".strip()
     # The gear its steps name, as the first line of its notes (#112).
     intro = gear_line.add(intro, steps, found.sport, lang)
     if changed:

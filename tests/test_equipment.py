@@ -381,3 +381,78 @@ def test_a_kit_in_the_wrong_form_is_reported() -> None:
     body = workout_method.seed_body().replace('any = ["foam_roller"]', 'any = "foam_roller"', 1)
     broken = workout_method.from_body(body, version=3)
     assert "mobility_ankle.exercises has the wrong form" in broken.problems
+
+
+# --- a ride without a power meter ---------------------------------------------------------------
+
+NO_POWER = {"off": ["power_meter"]}
+
+
+def _ride(template: str, choice: dict, lang: str = "en") -> str:
+    method = replace(workout_method.load(None), equipment=choice)
+    return workout_library.render(template, lang, method, on=DAY)["text"]
+
+
+def test_a_ride_goes_by_heart_rate_without_a_power_meter() -> None:
+    full, without = (_ride("ride_endurance", choice) for choice in ({}, NO_POWER))
+    assert "62-72%" in full and "LTHR" not in full and not equipment.touched(full)
+    # 62-72% FTP lies in Coggan's level 2: 69-83% of the threshold heart rate.
+    assert "73-81% LTHR" in without and "62-72%" not in without
+    assert "Fits what you can use: by heart rate instead of power." in without
+    assert "op hartslag in plaats van vermogen" in _ride("ride_endurance", NO_POWER, "nl")
+    away = {"away": [{"item": "power_meter", "from": "2027-01-04", "to": "2027-01-10"}]}
+    assert _ride("ride_endurance", away) == without
+
+
+def test_the_hardest_ride_goes_on_feel_and_a_single_value_becomes_a_range() -> None:
+    text = _ride("ride_vo2", NO_POWER)
+    assert "100-108%" not in text and "RPE 8-9" in text
+    assert "55-62% LTHR" in text or "LTHR" in text
+    for template in workout_method.load(None).templates:
+        if template.startswith("ride_") and template != "ride_ftp_test":
+            for line in _ride(template, NO_POWER).splitlines():
+                assert not line.startswith("- ") or "%" not in line or "LTHR" in line, line
+
+
+def test_an_ftp_test_is_not_converted() -> None:
+    assert _ride("ride_ftp_test", NO_POWER) == _ride("ride_ftp_test", {})
+
+
+def test_a_wrong_ride_power_table_takes_the_seeds() -> None:
+    seed = workout_method.seed_method()
+    body = workout_method.seed_body() or ""
+    for wrong in ("band = 5\nnote", "heart_rate = [[45, 55], [55, 68]"):
+        found = workout_method.from_body(body.replace(wrong, "x = 1\n" + wrong, 1), version=2)
+        assert found.settings[workout_method.RIDE_POWER] == seed.settings[workout_method.RIDE_POWER]
+        assert "ride_power has the wrong form" in found.problems
+
+
+def test_no_ftp_test_is_planned_without_a_power_meter(runtime) -> None:
+    from test_recent_start import _kb, _plan, _season, _settings
+
+    _kb(runtime)
+    _plan(runtime, [("base", "recovery")])
+    found = {}
+    for name, choice in (("with", {}), ("without", NO_POWER)):
+        _settings(runtime, equipment=choice)
+        season = _season(runtime)
+        sessions = [s for w in season["weeks"] for s in w["sessions"]]
+        found[name] = {s["template"] for s in sessions}
+        rides = [s["description"] for s in sessions if s["template"] == "ride_endurance"]
+        assert rides and all(("LTHR" in text) is bool(choice) for text in rides)
+    assert "ride_ftp_test" in found["with"]
+    assert "ride_ftp_test" not in found["without"]
+
+
+def test_a_method_that_needs_power_is_greyed_with_its_reason() -> None:
+    options = {"method": [{"value": "a", "no_power": True}, {"value": "b"}]}
+    found = plan_builder.form_reasons("method", options, {}, DAY)
+    assert list(found) == ["a"]
+    assert found["a"]["text"] == "Needs a power meter or smart trainer."
+
+
+def test_the_watch_gets_a_rides_heart_rate_in_beats() -> None:
+    from vibesynergy.query import garmin_endurance
+
+    step = {"kind": "work", "target": {"type": "pct_lthr", "low": 70, "high": 80}}
+    assert garmin_endurance._target(step, "ride", {"lthr": 160.0})["range"] == (112.0, 128.0)
