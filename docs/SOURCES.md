@@ -213,18 +213,20 @@ and [FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-fa
 - A key lasts 30, 90 or 180 days or one year and is renewed by hand. An access token lasts at
   most 24 hours. Rate limits exist, without published numbers.
 
-Garmin shows the supplemental terms when a key is created. The points below come from
-others who describe them
+Garmin's supplemental terms, shown when a key is created (version of October 2026), say:
+
+- A key is personal: only the person it was issued to may use it, for applications, services or
+  tools they develop or use for their own use. It may not be shared with anyone else in any
+  way, so an installation should not hold the key of another athlete.
+- Garmin may set and change rate limits, and slow down or refuse requests without notice.
+  Breaking the terms can end the access and the key.
+- They do not mention AI, storage or how far back the data goes. Garmin's general terms of use
+  apply as well.
+
+Which data the key gives, according to others who describe it
 ([1](https://note.com/run_programmer/n/n94e1b5a7a950?hl=en),
 [2](https://appsforstrava.com/blog/garmin-connect-developer-program-personal-api-key),
-[3](https://watchfacekit.com/guides/garmin-personal-api/)), not from the terms themselves:
-
-- The key is only for the person it was issued to, for tools they develop or run for their own
-  use, and may not be shared with anyone else. An installation that holds keys of several
-  athletes therefore does not clearly fit.
-- They contain no clause about AI. Garmin may limit or suspend requests without notice.
-
-The data, according to the same three descriptions:
+[3](https://watchfacekit.com/guides/garmin-personal-api/)):
 
 | | Personal API |
 |---|---|
