@@ -494,14 +494,17 @@ function equipmentHtml(s, c) {
   const needed = c.light_equipment || [];
   const light = needed.filter((key) => lightOnly || !lifting.includes(key));
   const heavy = lifting.filter((key) => !light.includes(key));
+  const running = c.run_equipment || [];
   const riding = c.ride_equipment || [];
+  const runs = ["run", "triathlon", "duathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "run");
   const rides = ["ride", "triathlon", "duathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "ride");
-  if (!swimming.length && !riding.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
+  if (!swimming.length && !running.length && !riding.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
+    + equipmentGroupHtml(t("Running"), running, runs, runs ? t("Untick what you do not have. Hill sessions then become repeats on the flat.") : t("Runs use this; your plan has no running."), off)
     + equipmentGroupHtml(t("Cycling"), riding, rides, rides ? t("Untick what you do not have. Your rides then go by heart rate, without an FTP test.") : t("Rides use these; your plan has no cycling."), off)
     + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
     + equipmentGroupHtml(t("Mobility and core"), light, lightOn, lightOn ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)

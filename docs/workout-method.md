@@ -150,6 +150,10 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   FTP onder één enkele waarde de marge begint, `note` hoe de training het zegt. Een test die FTP
   meet, wordt niet omgezet: die plant de planbouwer dan niet, en een al geplande wordt de rit
   `test`, even lang.
+- `[run_flat]` (#256): heuveltraining zonder heuvel. `equipment` is wat de atleet kan
+  uitvinken, `templates` zijn de sjablonen die een heuvel nodig hebben. Die houden hun stappen,
+  hartslag en rust en krijgen de `name`, `cue` en stapteksten (`work`, `recovery`) uit deze
+  tabel; `note` is hoe de training het zegt.
 - `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
   bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
   met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder
@@ -1201,6 +1205,17 @@ warmup = { minutes = 15, hr_zone = [1, 2] }
 work = { target = "lthr_pct", cue = { nl = "Bergop", en = "Uphill" } }
 recovery = { hr_zone = [1], cue = { nl = "Terug naar beneden", en = "Back down" } }
 cooldown = { minutes = 10, hr_zone = [1] }
+
+# Heuveltraining zonder heuvel (#256): dezelfde stappen, hartslag en rust, op het vlakke.
+# Interpretatie: de hartslagprikkel blijft, de extra kracht van bergop niet.
+[run_flat]
+equipment = ["hills"]
+templates = ["run_hills", "lydiard_hills", "nor_hills"]
+name = { nl = "Vlakke intervallen {reps}x{work_min}'", en = "Flat intervals {reps}x{work_min}'" }
+cue = { nl = "Stevig en gelijkmatig met een vlotte pas, niet sprinten; ertussen dribbelen.", en = "Strong and even with a quick step, not a sprint; jog in between." }
+work = { nl = "Stevig, gelijkmatig", en = "Strong, even" }
+recovery = { nl = "Dribbelen", en = "Jog" }
+note = { nl = "op het vlakke in plaats van bergop", en = "on the flat instead of uphill" }
 
 [run_mp]
 structure = "two_part"
