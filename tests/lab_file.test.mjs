@@ -198,6 +198,35 @@ test("a result of another sample than blood is not taken for the listed test", (
   assert.deepEqual(brief(pdf(page(HEAD, [685, [50, "Urineonderzoek"]], row(655), row(630), [600, [50, "Chemie"]], row(570)))).map((i) => i[6]), ["name", "name", null]);
 });
 
+test("another sample holds until a heading says otherwise", () => {
+  const row = (y, name) => [y, [50, name], [205, "5"], [260, "mmol/L"]];
+  const last = (...rows) => brief(pdf(page(HEAD, ...rows))).at(-1)[6];
+  // Not ended by a longer name, a page number or a remark; set by a wide heading, too.
+  assert.equal(last([685, [50, "Urine"]], row(655, "Albumine/kreatinine"), [643, [50, "ratio"]], row(600, "Natrium")), "name");
+  assert.equal(last([685, [50, "Urine"]], row(655, "Kreatinine"), [625, [50, "Pagina 2 van 2"]], row(595, "Natrium")), "name");
+  assert.equal(last([685, [50, "Materiaal:"], [205, "Urine"]], row(655, "Natrium")), "name");
+  assert.equal(last([685, [50, "Klinische chemie urine (portie, ochtend)", { width: 200 }]], row(655, "Natrium")), "name");
+  assert.equal(last([685, [50, "Urine"], [150, "Afname: 01-02-2030 08:10"]], row(655, "Natrium")), "name");
+  assert.equal(brief(pdf(page([740, [50, "Materiaal: urine"]], HEAD, row(655, "Natrium"))))[0][6], "name");
+  assert.equal(last([685, [50, "Urine"]], row(655, "Kreatinine"), [625, [50, "Bloed"]], row(595, "Natrium")), null);
+  const { items } = read("Test,Value,Unit\nUrinalysis,,\nWBC,3,/hpf\nRemark: none,,\nSodium,80,mmol/L");
+  assert.deepEqual(items.map((i) => i.problem), ["name", "name"]);
+});
+
+test("ordinary lines around the results cost no result", () => {
+  const row = (y, name) => [y, [50, name], [205, "5"], [260, "mmol/L"]];
+  const all = (...rows) => brief(pdf(page(HEAD, ...rows))).map((i) => [i[1], i[6]]);
+  assert.deepEqual(all([685, [50, "Lipid profile"]], row(673, "HDL"), [661, [50, "Full blood count"]], row(649, "Hb"), [637, [50, "Nieren"]], row(625, "eGFR"), [613, [50, "Einde rapport"]]), [["HDL", null], ["Hb", null], ["eGFR", null]]);
+  // "Normal" is a result here, no column name; the table goes on.
+  const normal = pdf(page(HEAD, [685, [50, "Bilirubine"], [205, "normaal"], [340, "normaal"]], row(660, "Kalium")));
+  assert.deepEqual([normal.partial, normal.items.map((i) => i.problem)], [false, ["inexact", null]]);
+  const person = [760, [50, "Geboortedatum"], [130, "03-04-1990"], [250, "Rapportdatum"], [340, "02-02-2030"]];
+  const second = pdf(page(HEAD, row(660, "Natrium")), page(person, row(660, "Kalium")));
+  assert.deepEqual([second.partial, second.items.length], [false, 2]);
+  assert.equal(pdf(page([760, [50, "Vorige afname: 05-01-2029"]], HEAD, row(660, "Kalium"))).items[0].date, null);
+  assert.equal(brief(pdf(page(HEAD, [685, [50, "Natrium"], [205, "155"], [221, "H", { size: 7, width: 5 }], [260, "mmol/L"]])))[0][2], 155);
+});
+
 test("a mark in a PDF is seen by its place too, not only by its size", () => {
   const one = (...cells) => brief(pdf(page(HEAD, [685, ...cells])))[0];
   const up = (more) => ({ y: 689, width: 5, ...more });
