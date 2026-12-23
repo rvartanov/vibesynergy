@@ -620,22 +620,21 @@ def log_injury(
                 for name in ("timing", "affects_movement", "note", *PATTERN_FIELDS):
                     if name not in found_pattern:
                         values[name] = old[name]
-                if affects_movement is not None or not pain:  # no pain: nothing to change it
-                    values["affects_movement"] = bool(affects_movement)
+                if affects_movement is not None:
+                    values["affects_movement"] = affects_movement
                 for name in PATTERN_SCORES:  # a part above the day's new maximum is unknown
                     if values[name] is not None and values[name] > pain:
                         values[name] = None
             elif tap and affects_movement is None and pain:
                 # It does not say that moving is normal again: the warning of the latest entry
-                # stays until an entry says so, or the pain is gone.
-                values["affects_movement"] = bool(
-                    conn.execute(
-                        select(injury_log.c.affects_movement)
-                        .where(injury_log.c.injury_id == row["id"], injury_log.c.date < when)
-                        .order_by(injury_log.c.date.desc())
-                        .limit(1)
-                    ).scalar()
-                )
+                # stays until an entry says so, or a day ended without pain.
+                last = conn.execute(
+                    select(injury_log.c.affects_movement, injury_log.c.pain)
+                    .where(injury_log.c.injury_id == row["id"], injury_log.c.date < when)
+                    .order_by(injury_log.c.date.desc())
+                    .limit(1)
+                ).first()
+                values["affects_movement"] = bool(last and last.affects_movement and last.pain)
             conn.execute(
                 insert(injury_log)
                 .values(injury_id=row["id"], date=when, **values)

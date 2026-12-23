@@ -82,16 +82,23 @@ const tileOf = (id) => document.querySelector(`[data-injury-tile="${CSS.escape(i
 function save(tile, send, today, stale, options = {}) {
   const id = tile.dataset.injuryTile;
   const item = items.get(tile);
-  const next = (saves.get(id) || Promise.resolve()).then(() => saveNow(id, item, send, today, stale, options));
-  saves.set(id, next);
-  next.then(() => {
-    if (saves.get(id) === next) saves.delete(id);
+  // What the log said last in this row of saves: the next one builds on it, also when the tile
+  // has left the page.
+  const row = saves.get(id) || { done: Promise.resolve(), waiting: 0, item };
+  saves.set(id, row);
+  row.waiting += 1;
+  row.done = row.done.then(async () => {
+    await saveNow(id, row, send, today, stale, options);
+    row.waiting -= 1;
+    if (!row.waiting) saves.delete(id);
   });
 }
 
-/** Move a score being chosen from the old tile to the new one; the form, or null. */
-function keepForm(old, fresh) {
+/** Move a score being chosen from the old tile to the new one; the form, or null. The score
+ * just saved (`scored`) is no longer being chosen. */
+function keepForm(old, fresh, scored = null) {
   const form = old.querySelector("[data-pain-today]:not([hidden])");
+  if (form && scored !== null && form.elements.pain.value === String(scored)) return null;
   const slot = fresh.querySelector("[data-pain-today]");
   if (!form || slot?.id !== form.id) return null;
   slot.replaceWith(form);
@@ -110,17 +117,22 @@ export function redrawInjuryTiles(host, injuries, today, stale) {
   host.replaceWith(fresh);
   bindInjuryTiles(fresh, injuries, today, stale);
   for (const tile of old) {
-    const now = tileOf(tile.dataset.injuryTile);
-    if (now) keepForm(tile, now);
-    else if (items.get(tile)?.status === "resolved") fresh.append(tile);
+    const id = tile.dataset.injuryTile;
+    const now = tileOf(id);
+    // The list may be older than an answer on the tile: a closed tile and one being saved stay.
+    if (saves.has(id) || items.get(tile)?.status === "resolved") {
+      if (now) now.replaceWith(tile);
+      else fresh.append(tile);
+    } else if (now) keepForm(tile, now);
   }
   if (active !== document.activeElement && fresh.contains(active)) active.focus();
 }
 
-async function saveNow(id, first, send, today, stale, { focus = "[data-today]", scored = false }) {
+async function saveNow(id, row, send, today, stale, { focus = "[data-today]", scored = null }) {
   let message = "";
   try {
-    const reply = await send(items.get(tileOf(id)) || first);
+    const reply = await send(row.item);
+    row.item = reply.data;
     // The tiles may have been drawn again meanwhile: update the one on the page now.
     const old = tileOf(id);
     if (stale() || !old) return;
@@ -131,7 +143,7 @@ async function saveNow(id, first, send, today, stale, { focus = "[data-today]", 
     // Focus stays on the answer, unless the athlete has moved on to something else.
     const active = old.contains(document.activeElement) ? document.activeElement : null;
     old.replaceWith(fresh);
-    const form = scored ? null : keepForm(old, fresh);
+    const form = keepForm(old, fresh, scored);
     if (form && active && form.contains(active)) active.focus();
     else if (active) (fresh.querySelector(focus) || fresh.querySelector("[data-today]"))?.focus();
     message = t("Saved.");
@@ -177,6 +189,6 @@ export function bindInjuryTiles(host, injuries, today, stale) {
   host.addEventListener("submit", (event) => {
     event.preventDefault();
     const pain = Number(new FormData(event.target).get("pain"));
-    save(event.target.closest("[data-injury-tile]"), (item) => post("diary/injury", { injury_id: item.id, pain, score_only: true }), today, stale, { focus: "[data-pain-open]", scored: true });
+    save(event.target.closest("[data-injury-tile]"), (item) => post("diary/injury", { injury_id: item.id, pain, score_only: true }), today, stale, { focus: "[data-pain-open]", scored: pain });
   });
 }

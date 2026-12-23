@@ -516,12 +516,21 @@ def test_a_tap_on_a_new_day_keeps_the_movement_warning(engine, tap) -> None:
     assert not day(5, pain=0, **tap)  # gone
 
 
-def test_no_pain_later_the_same_day_ends_the_movement_warning(engine) -> None:
+def test_a_zero_tapped_by_mistake_loses_no_warning_and_a_day_without_pain_ends_it(engine) -> None:
     item = journal.log_injury(
         engine, today=TODAY, body_part="knee", side="left", pain=5, affects_movement=True
     )
-    out = journal.log_injury(engine, today=TODAY, injury_id=item["id"], pain=0, score_only=True)
-    assert not out["pain_log"][-1]["affects_movement"] and not out["flags"]
+
+    def score(day: date, pain: int) -> bool:
+        out = journal.log_injury(
+            engine, today=day, injury_id=item["id"], pain=pain, score_only=True
+        )
+        return out["pain_log"][-1]["affects_movement"]
+
+    score(TODAY, 0)
+    assert score(TODAY, 5)
+    score(TODAY, 0)
+    assert not score(TODAY + timedelta(days=1), 2)
 
 
 def test_undo_of_closing_an_illness_takes_back_its_sick_days(engine) -> None:
