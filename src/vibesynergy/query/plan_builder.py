@@ -1641,10 +1641,12 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             "equipment": list(
                 (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
             ),
-            # What the strength exercises can need, in the same setting.
+            # What the strength, and the mobility and core exercises can need, in the same
+            # setting.
             "strength_equipment": list(
                 (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
             ),
+            "light_equipment": workout_method.light_kit(method),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
@@ -5266,7 +5268,7 @@ def _mobility_week(
     for k, day in enumerate(_mobility_days(monday, sessions, current, mob, blocked)):
         template = mob["templates"][_template_turn(monday, mob, k) % len(mob["templates"])]
         turn += 1
-        done = workout_library.render(template, method.lang, method, minutes=mob["minutes"])
+        done = workout_library.render(template, method.lang, method, on=day, minutes=mob["minutes"])
         out.append(
             {
                 "date": day.isoformat(),
@@ -5421,7 +5423,9 @@ def _core_week(
     for k, day in enumerate(_core_days(monday, sessions, current, core, blocked)):
         template = core["templates"][_template_turn(monday, core, k) % len(core["templates"])]
         turn += 1
-        done = workout_library.render(template, method.lang, method, minutes=core["minutes"])
+        done = workout_library.render(
+            template, method.lang, method, on=day, minutes=core["minutes"]
+        )
         out.append(
             {
                 "date": day.isoformat(),

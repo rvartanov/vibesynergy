@@ -288,6 +288,7 @@ The short "What changed" the portal shows after an update is in
 - Fixed: "make my plan" and other chat functions could stop with an error on newer models when the AI coach asked you a question or started a function halfway through its answer (#921).
 - Fixed: on newer models that always think first, the check whether new data changes your advice ended without an answer, so every change made a new version. The chat summary, the AI coach setup and the diary draft had the same tight limit and now have room too (#921).
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
+- Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

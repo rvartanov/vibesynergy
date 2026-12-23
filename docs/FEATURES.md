@@ -1206,9 +1206,13 @@ Details: [SOURCES.md](SOURCES.md).
   it the workout takes the method's substitute, such as a goblet squat for a back squat, and
   its notes say what was swapped or left out. There you can also give your own dumbbells or
   kettlebells and your smallest plate: strength weights are then rounded down to what you can
-  load, and an exercise your lightest is too heavy for goes without weight. The AI coach can also mark
+  load, and an exercise your lightest is too heavy for goes without weight. A third group lists
+  what the mobility and core exercises can need (resistance band, foam roller): without it the
+  session takes the method's substitute, such as a hamstring stretch with a towel, or leaves
+  the exercise out. The AI coach can also mark
   an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. A group is greyed with its reason when the plan has no swimming or no strength.
+  dates. A group is greyed with its reason when the plan has no swimming, no strength, or
+  neither mobility nor core.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

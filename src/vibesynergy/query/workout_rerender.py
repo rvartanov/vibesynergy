@@ -64,9 +64,13 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
     }
 
 
-def _with_equipment(method: Method) -> list[Method]:
-    """The method for every choice of strength equipment switched off."""
-    items = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+def _with_equipment(method: Method, template: workout_library.Template) -> list[Method]:
+    """The method for every choice of the template's equipment switched off."""
+    if template.sport == "strength":
+        items = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+    else:
+        exercises = method.values(template.id).get("exercises") or []
+        items = sorted({x for e in exercises for x in (e.get("kit") or {}).get("any") or []})
     return [
         replace(method, equipment={"off": list(off)})
         for n in range(1, len(items) + 1)
@@ -80,11 +84,10 @@ def recognise(
     """The template (and method version) whose workout is exactly this session: same name
     pattern, same text. None when the session was written or changed by hand. A workout that
     says it was fitted to the athlete's equipment (#256) is compared with what each choice of
-    the method's strength equipment gives: which one held then is not stored."""
+    the equipment its exercises need gives: which one held then is not stored."""
     if not name or not text:
         return None
-    if equipment.touched(text):
-        methods = [fitted for method in methods for fitted in _with_equipment(method)]
+    fitted = equipment.touched(text)
     wanted = _normalised(text)
     for template in workout_library.TEMPLATES:
         for method in methods:
@@ -97,12 +100,13 @@ def recognise(
                 params = {k: _number(x) for k, x in match.groupdict().items()}
                 if template.id == "swim_technique":
                     params["week"] = day.isocalendar()[1]
-                try:
-                    found = workout_library.render(template.id, lang, method, **params)
-                except (ValueError, KeyError, TypeError):
-                    continue
-                if _normalised(found["text"]) == wanted:
-                    return stamp(found, method, lang)
+                for choice in _with_equipment(method, template) if fitted else [method]:
+                    try:
+                        found = workout_library.render(template.id, lang, choice, **params)
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if _normalised(found["text"]) == wanted:
+                        return stamp(found, method, lang)
     return None
 
 

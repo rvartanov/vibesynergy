@@ -1786,7 +1786,7 @@ the long ride); the method places every other session, and `vibesynergy_plan_ses
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
 empty list or null clears it).
 
