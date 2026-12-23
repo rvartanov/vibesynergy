@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from test_plan_audit import SYNTHETIC
 
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.query import (
     plan_audit,
     plan_builder,
@@ -136,7 +137,7 @@ def test_a_goal_beyond_the_largest_band_is_refused_in_both_languages(audit) -> N
     with pytest.raises(plan_builder.InputError) as exc:
         plan_custom_distance.resolve(formats, "swim", {"swim_km": 10})
     assert "10 km is beyond the longest swim distance" in str(exc.value)
-    nl = Path("src/vibesynergy/portal/static/i18n/nl.json").read_text()
+    nl = dutch_catalogue()
     assert exc.value.text in nl and ENGLISH(exc.value.text, **exc.value.values)
 
 
