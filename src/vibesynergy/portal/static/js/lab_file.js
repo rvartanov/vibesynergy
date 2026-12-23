@@ -25,7 +25,7 @@ const NAMES = {
   sodium: "sodium natrium",
   potassium: "potassium kalium",
   magnesium: "magnesium",
-  alat: "alt alat alatgpt altgpt sgpt gpt",
+  alat: "alt alat alatgpt altgpt sgpt",
   creatine_kinase: "creatinekinase creatinekinaseck ck cpk",
   crp: "crp creactiveprotein creactiefproteine creactiefproteinecrp",
   tsh: "tsh",
@@ -246,16 +246,28 @@ const isResult = (raw) => raw.name && (raw.value || raw.unit || raw.range || raw
 
 // Another sample than blood: sodium in urine is not the listed sodium. It can stand in the row
 // or in a heading over it, and then the athlete checks the name.
-const OTHER_SAMPLE = /urine|liquor|faeces|feces|ontlasting|stool|speeksel|saliva/i;
+const OTHER_SAMPLE = /(?<!p)urin|liquor|faeces|feces|ontlasting|stool|speeksel|saliva|sputum/i;
+const BLOOD = /bloed|blood|serum|plasma/i;
 function sampleWatch() {
   let under = false;
-  return (raw, cells) => {
-    const other = OTHER_SAMPLE.test(cells.join(" "));
-    if (raw.name && !isResult(raw)) under = other;
-    else if ((under || other) && !OTHER_SAMPLE.test(raw.name)) raw.guessed = true;
+  // A line that is no result: only a heading that names blood or a field ends the other sample.
+  const line = (text) => {
+    if (OTHER_SAMPLE.test(text)) under = !BLOOD.test(text);
+    else if (BLOOD.test(text) || HEADINGS.has(flat(text))) under = false;
+  };
+  const row = (raw, cells) => {
+    const text = cells.join(" ");
+    const other = OTHER_SAMPLE.test(text);
+    // "Material | Urine", or a heading as wide as two columns.
+    const heading = !isResult(raw) || (other && !/^[<>≤≥*\s]*\d/.test(raw.value) && (OTHER_SAMPLE.test(raw.value) || !raw.value || raw.value.startsWith("? ")));
+    if (heading) line(text);
+    if ((under || other) && !OTHER_SAMPLE.test(raw.name)) raw.guessed = true;
     return raw;
   };
+  return { line, row };
 }
+// Above the results only a short line says what the sample is; a letter can mention anything.
+const isShort = (text) => text.length <= 40;
 
 const EMPTY = Object.fromEntries(Object.keys(COLUMNS).map((key) => [key, ""]));
 
@@ -272,12 +284,13 @@ export function readCsv(text, { today }) {
   // header says: the row is longer than the header, or a bare number follows the value.
   const isSplit = (cells) => delimiter === "," && (cells.length > width || (/^\d+$/.test(cells[columns.value + 1] ?? "") && !used.has(columns.value + 1)));
   const watch = sampleWatch();
+  for (const cells of rows.slice(0, at)) if (isShort(cells.join(" "))) watch.line(cells.join(" "));
   const raws = rows
     .slice(at + 1)
     .map((cells) => {
       const raw = { ...EMPTY, ...Object.fromEntries(Object.entries(columns).map(([key, index]) => [key, cells[index] ?? ""])) };
       // The row's own text is shown, for the athlete to fill in.
-      return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : watch(raw, cells);
+      return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : watch.row(raw, cells);
     })
     .filter(isResult);
   return toItems(raws, today);
@@ -306,9 +319,9 @@ function extend(cell, word, text, size, gap) {
   if (isOff(word, cell.first)) {
     const raised = isRaised(word, cell.first);
     if (/10$/.test(cell.text) && raised) cell.text += `^${text}`;
-    else if (/\d$/.test(cell.text)) cell.text += ` (${text})`;
+    else if (/\d$/.test(cell.text)) cell.text += FLAG.test(text) ? ` ${text}` : ` (${text})`;
     else if (raised && !(/1[.,]73 ?m$/.test(cell.text) && text === "2")) cell.marked = true;
-    else cell.text += text;
+    else cell.text += (gap > size * 0.12 ? " " : "") + text;
     return;
   }
   // Words over each other are not one word either.
@@ -382,8 +395,9 @@ function pdfRow(cells, columns) {
 
 // The day the sample was taken, only right behind its label: a report also names a day of
 // birth and of printing.
-const TAKEN = /(?:afname(?: ?datum)?|datum (?:van )?afname|afgenomen(?: op)?|collect(?:ed|ion)(?: date| on)?|(?:specimen|sample) date|date (?:of )?collect(?:ed|ion))\s*:?\s*(\d{1,4}[-./]\d{1,2}[-./]\d{1,4})/i;
+const TAKEN = /(?:(?:datum )?monster(?:name|afname|datum)|afname(?: ?datum)?|datum (?:van )?afname|afgenomen(?: op)?|collect(?:ed|ion)(?: date| on)?|(?:specimen|sample) date|date (?:of )?collect(?:ed|ion))\s*:?\s*(\d{1,4}[-./]\d{1,2}[-./]\d{1,4})/i;
 function takenOn(text) {
+  if (/vorige|previous/i.test(text)) return undefined;
   const [label, day] = text.match(TAKEN) ?? [];
   // English writes the month first as often: 02-01-2030 then means two days.
   return day && /collect|specimen|sample/i.test(label) ? day.replace(/^(\d{1,2})-(\d{1,2})-/, "$1/$2/") : day;
@@ -391,8 +405,10 @@ function takenOn(text) {
 
 // A line with column names, or dates for columns, that is no header this reader can use: what
 // follows is another table. "Name … Date …" alone is the line about the person.
+const isAboutPerson = (cells) => cells.some((c) => /geboorte|birth|rapportdatum|report date|afgedrukt|printed/i.test(c.text));
 const isOtherTable = (cells, inTable) => {
-  const keys = cells.map((c) => COLUMN_OF.get(flat(c.text))).filter(Boolean);
+  // "Normaal" is a column name and a result.
+  const keys = cells.map((c) => (/^normaal$/i.test(c.text) ? null : COLUMN_OF.get(flat(c.text)))).filter(Boolean);
   const days = cells.filter((c) => /^\d{1,2}[-./]\d{1,2}[-./]\d{4}$/.test(c.text)).length;
   return (keys.length > 1 && keys.some((key) => key !== "name" && key !== "date")) || (days > 1 && (inTable || keys.some((key) => key !== "date")));
 };
@@ -401,13 +417,15 @@ const isOtherTable = (cells, inTable) => {
 const HEADINGS = new Set(
   "hematologie haematologie hematology haematology chemie klinischechemie chemistry clinicalchemistry nierfunctie renalfunction kidneyfunction leverfunctie liverfunction schildklier schildklierfunctie thyroid thyroidfunction lipiden lipids vetten vitamines vitaminen vitamins hormonen hormones elektrolyten electrolytes endocrinologie endocrinology immunologie immunology bloedbeeld bloodcount ijzerstatus eiwitten proteins enzymen enzymes".split(" "),
 );
+const HEADING = /(?:profiel|profile|panel|functie|function|function tests|blood count|onderzoek|algemeen|overige?|general|other|einde rapport|end of report|bloedbeeld|chemie|chemistry|status|nieren|lever|kidneys?|liver)$/i;
+const isHeading = (name) => HEADINGS.has(flat(name)) || (/^\p{Lu}/u.test(name) && (HEADING.test(name) || /^(?:bloedbeeld|opmerking|remark|comment)/i.test(name)));
 const PERSON = new Set("leeftijd age geslacht sex gender lengte height gewicht weight pagina page bladzijde patient patientnummer".split(" "));
 
 // The rows of a table with the names that run over two lines put together. A name with a
 // loose line right above or below it can be longer than it looks, so the athlete checks it.
 function wholeNames(rows) {
   const near = (a, b) => a && b && Math.abs(a.y - b.y) < a.size * 1.7;
-  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw) && !HEADINGS.has(flat(row.raw.name));
+  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw) && !isHeading(row.raw.name);
   const goesOn = (name) => /^[(\p{Ll}]/u.test(name);
   rows.forEach((row, i) => {
     const { raw } = row;
@@ -452,7 +470,8 @@ export function readPages(pages, { today }) {
     // Above its own header a page has no results; without one the table goes on.
     if (page.some(({ cells }) => pdfColumns(cells))) columns = null;
     for (const { y, size, cells } of page) {
-      const day = takenOn(cells.map((c) => c.text).join(" "));
+      const texts = cells.map((c) => c.text);
+      const day = takenOn(texts.join(" "));
       const header = pdfColumns(cells);
       if (header) {
         columns = header;
@@ -460,14 +479,16 @@ export function readPages(pages, { today }) {
       } else if (day) {
         days.add(day);
         here.add(day);
+        watch.line(texts.join(" "));
+      } else if (columns && isAboutPerson(cells)) {
+        continue;
       } else if (isOtherTable(cells, columns)) {
         columns = null;
         partial = true;
       } else if (columns) {
-        const texts = cells.map((c) => c.text);
         const raw = pdfRow(cells, columns) ?? { ...EMPTY, name: texts[0], value: `? ${texts.slice(1).join(" ")}` };
-        rows.push({ y, size, raw: watch(raw, texts), nameless: !raw.name });
-      }
+        rows.push({ y, size, raw: watch.row(raw, texts), nameless: !raw.name });
+      } else if (isShort(texts.join(" "))) watch.line(texts.join(" "));
     }
     tables.push({ raws: wholeNames(rows), here });
   }
