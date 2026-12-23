@@ -231,6 +231,12 @@ class ModelClient(Protocol):
     def create(self, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
+# The room for a call whose answer is short: a line, a few sentences. A model that always
+# thinks spends it on thinking first, so a tight number leaves nothing for the answer (#921);
+# how long the answer is, the instruction says.
+SHORT_OUTPUT = 4_000
+
+
 # A bearer token from a signed-in account (#399): ``token()`` gives the current one,
 # ``token(rejected=old)`` a refreshed one after the provider refused ``old``.
 TokenSource = Callable[..., str]
