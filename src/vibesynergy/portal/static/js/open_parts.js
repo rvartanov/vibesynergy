@@ -16,7 +16,7 @@ const OWN_DEFAULT = [
   "[data-day] > details", ".wv-workout", ".chats-menu", ".chats-start", ".coach-entry-menu",
   ".change-comment-form", '[name="plan-review-comment"]', '[data-group="plan-review-comment"]',
   "[data-wg-picker]", ".wk-ask", ".wk-from", ".say-more", ".ql-pattern",
-  '[name="release-versions"]', '[data-group="release-versions"]',
+  '[name="calendar-actions"]', '[data-group="calendar-actions"]', '[name="release-versions"]', '[data-group="release-versions"]',
 ].join(", ");
 
 // A link with one of these asks for one part of the page: what the page opens for it wins.
