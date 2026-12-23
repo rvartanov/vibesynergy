@@ -330,7 +330,7 @@ def coach_write(
         from vibesynergy.query import private_quotes, publication_insight
 
         # The earlier convention: the first line of the stored text is the public line then.
-        line = _format_coach_text(summary, caveat).split("\n", 1)[0]
+        line = " ".join(_format_coach_text(summary, caveat).split("\n", 1)[0].split())
         line = line if len(line) <= publication_insight.MAX_CHARS else ""  # longer: never public
         for group in publication_insight.marked_for(engine, details, evidence_refs):
             why = private_quotes.refusal(engine, group, line)

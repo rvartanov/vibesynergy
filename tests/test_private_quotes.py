@@ -169,6 +169,14 @@ def test_an_insight_that_quotes_is_refused(runtime, where) -> None:
     assert _write(runtime, public_insight=OWN)["meta"]["public_insight"] == OWN
 
 
+def test_a_whole_plain_sentence_of_the_private_text_is_a_quote_too(runtime) -> None:
+    put(runtime, "garmin", garmin_activity())
+    said = "Felt low all week and it was tough."
+    workout_texts.set_texts(runtime.engine, GROUP, private=said)
+    with pytest.raises(ValueError, match="copies"):
+        _write(runtime, public_insight=f"Easy run. {said}")
+
+
 def test_a_complaint_is_private_too(runtime) -> None:
     put(runtime, "garmin", garmin_activity())
     journal.log_injury(
@@ -205,7 +213,8 @@ def test_the_earlier_way_to_write_a_public_line_is_checked(runtime) -> None:
     put(runtime, "garmin", garmin_activity())
     journal.add_note(runtime.engine, text=SECRET, start=DAY)
     old = {"activity_id": None, "details": "public_insight", "evidence_refs": [GROUP]}
-    for summary in (QUOTE, f"\n{QUOTE}", f"  \r\n{QUOTE}\nMore."):
+    padded = QUOTE.replace(" bad", " " * 320 + "bad")
+    for summary in (QUOTE, f"\n{QUOTE}", f"  \r\n{QUOTE}\nMore.", padded):
         with pytest.raises(ValueError, match="copies"):
             _write(runtime, summary=summary, **old)
     assert _write(runtime, summary=OWN, **old)

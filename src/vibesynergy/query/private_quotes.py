@@ -60,14 +60,14 @@ _ORDINARY = re.compile(
     r"long(?:er)?|twee|drie|vier|vijf|zes|acht|tien|one|two|three|four|five|six|eight|ten|per|"
     # The session.
     r"(?:duur|tempo|herstel|heuvel|trail|interval|groeps?|baan|bos|weg|wissel|drempel|kracht|zwem|"
-    r"fiets|koppel|marathon|mountainbike|gravel|wandel|start|loop|week|dag|kern)*"
+    r"fiets|koppel|marathon|mountainbike|gravel|wandel|start|loop|kern)*"
     r"(?:loop|loopje|lopen|run|runs|rit|ritje|ride|rides|rond(?:e|je|jes)|trainings?|trainingen|"
     r"workouts?|sessies?|sessions?|intervals?|intervallen|blok|blokken|tempo|zone|slag|hartslag|fietsen|"
     r"fietstocht|tocht|zwemmen|groep|pauzes?|sprints?|kilomet(?:er|re)s?|"
     r"herhaling|herhalingen)|"
     r"liep|gelopen|ran|running|rode|riding|fiets(?:te)?|gefietst|bike|cycling|swim|swam|swimming|"
     r"zwom|gezwommen|baantjes|bad|pool|training?s?|trained|getraind|kracht|strength|core|"
-    r"warm\w*|cool\w*|inlopen|uitlopen|km|m|meters?|miles?|zones?|z\d|bpm|hr|heart|rate|rpe|watt|"
+    r"warm(?:ing|ed)?|warming-?up|cool(?:ing|ed|down)?|inlopen|uitlopen|km|m|meters?|miles?|zones?|z\d|bpm|hr|heart|rate|rpe|watt|"
     r"power|vermogen|pace|cadans|cadence|speed|snel(?:heid|le|ler)?|fast(?:er)?|slow(?:er|ly)?|"
     r"langzaam|langzamer|rustig(?:e|er)?|rust|easy|easier|zwaar|zware|zwaarder|hard(?:er)?|licht(?:e|er)?|"
     r"light|heavy|steady|constant|gelijkmatig(?:e)?|vlak(?:ke)?|flat|heuvel(?:s|achtig)?|hill(?:s|y)?|klim(?:men)?|"
@@ -84,16 +84,16 @@ _ORDINARY = re.compile(
     r"wind(?:je|erig|y)?|tegenwind|meewind|headwind|tailwind|regen(?:achtig)?|rain(?:y)?|zon(?:nig)?|"
     r"hoog|hoge|hoger|laag|lage|lager|high(?:er)?|low(?:er)?|normaal|normale|normal(?:ly)?|usual|gewoon|"
     r"beetje|little|bit|lot|slightly|techniek|technique|vorm|form|squats?|lunges?|planks?|deadlifts?|"
-    r"oefening(?:en)?|exercises?|finish(?:ed)?|back|way|terug\w*|heen\w*|return|side|kant|despite|ondanks|"
+    r"oefening(?:en)?|exercises?|finish(?:ed)?|back|way|terug(?:weg|reis|rit|tocht)?|heen(?:weg|reis)?|return|side|kant|despite|ondanks|"
     r"lovely|heerlijk(?:e)?|leuk(?:e)?|fun|solid|consistent|even|evenly|verdeling|verdeeld|energie|energy|"
     # Where, with what and which kind of session.
     r"bos(?:sen)?|park|strand|beach|duin(?:en)?|dunes?|dijk|kanaal|canal|rivier|river|lake|meer|zee|"
     r"sea|coast|kust|woods?|forest|heide|heath|brug|bridge|pad|paden|path|road|weg|stad|city|local|"
-    r"buiten\w*|binnen|outdoors?|indoors?|outside|inside|open|water|langs|along|around|through|rond|"
+    r"buiten(?:lucht|bad|baan|water)?|binnen|outdoors?|indoors?|outside|inside|open|water|langs|along|around|through|rond|"
     r"donker|dark|mist(?:ig)?|fog(?:gy)?|storm|wood|zand|sand|modder(?:ig)?|mud(?:dy)?|parcours|course|"
-    r"club|group|\w*groep|loopgroep|fartlek|jog(?:ging)?|parkrun|estafette|relay|haas|pacing|paced|leg|"
+    r"club|group|loopgroep|fartlek|jog(?:ging)?|parkrun|estafette|relay|haas|pacing|paced|leg|"
     r"etappe|gravel|racefiets|wetsuit|loopband|treadmill|gym|sportschool|yoga|pull|ups|push|pullbuoy|"
-    r"\w*crawl|surges?|versnelling(?:en)?|\w*oefeningen|triat(?:h)?lon|\w*pace|\w*tempo|gemiddelde?|average|"
+    r"\w*crawl|surges?|versnelling(?:en)?|(?:loop|techniek|kracht|zwem|core)oefeningen|triat(?:h)?lon|\w*pace|\w*tempo|gemiddelde?|average|"
     r"horloge|watch|recording|stopped|stopte|stop|lekke|band|flat|tyre|tire|puncture|afstand|distance|"
     r"under|below|onder|boven|above|finally|eindelijk|record|persoonlijk|personal|pr|pb|halfway|"
     r"halverwege|walk(?:ing|ed)?|wandelend|stroke|strokes|practice|expected|verwacht|than|"
@@ -119,19 +119,22 @@ def _contains(words: list[str], part: list[str]) -> bool:
     return f" {' '.join(part)} " in f" {' '.join(words)} "
 
 
-def copied(line: str, private: str, public: str = "", *, own: bool = False) -> str:
+def copied(
+    line: str, private: str, public: str = "", *, runs: bool = True, plain: bool = False
+) -> str:
     """The words of ``line`` copied from ``private`` that ``public`` does not have, or "".
-    ``own``: the private text is about the public text itself (a correction), so its facts may
-    come back; only a whole sentence counts then, whatever its words."""
+    ``runs`` False: only whole sentences count (a correction is about the public text, so its
+    facts may come back). ``plain``: a whole sentence counts also when all its words are
+    ordinary."""
     said, open_words = _tokens(line), _tokens(public)
     if not said:
         return ""
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", private or ""):
         words = _tokens(sentence)
         whole = len(" ".join(words)) >= SENTENCE and _contains(said, words)
-        if whole and (own or _telling(words)) and not _contains(open_words, words):
+        if whole and (plain or _telling(words)) and not _contains(open_words, words):
             return " ".join(words)
-        for run in [] if own else _shared(said, words):
+        for run in _shared(said, words) if runs else []:
             if _telling(run) >= TELLING and not _contains(open_words, run):
                 return " ".join(run)
     return ""
@@ -151,12 +154,13 @@ def _shared(said: list[str], words: list[str]) -> Iterator[list[str]]:
         before = now
 
 
-def _private(engine: Any, group: str) -> tuple[list[str], list[str], str]:
-    """(the athlete's private words about the workout and its day, the corrections of its
+def _private(engine: Any, group: str) -> tuple[list[str], list[str], list[str], str]:
+    """(the diary of the workout and its day, the workout's private text, the corrections of its
     insight, what is public already)."""
     from vibesynergy.query import workout_texts
 
     private: list[str | None] = []
+    diary: list[str | None] = []
     corrections: list[str] = []
     public = ""
     try:
@@ -173,18 +177,18 @@ def _private(engine: Any, group: str) -> tuple[list[str], list[str], str]:
         about = [note.c.activity_id == group]
         if day is not None:
             about.append(and_(note.c.start_date <= day, note.c.end_date >= day))
-            private += conn.scalars(select(checkin.c.note).where(checkin.c.date == day))
+            diary += conn.scalars(select(checkin.c.note).where(checkin.c.date == day))
             for row in conn.execute(
                 select(injury_log.c.note, injury_log.c.source_text).where(injury_log.c.date == day)
             ):
-                private += [row.note, row.source_text]
-            private += conn.scalars(
+                diary += [row.note, row.source_text]
+            diary += conn.scalars(
                 select(athlete_limit.c.text).where(
                     athlete_limit.c.started_on <= day,
                     or_(athlete_limit.c.ended_on.is_(None), athlete_limit.c.ended_on >= day),
                 )
             )
-            private += conn.scalars(
+            diary += conn.scalars(
                 select(lab_result.c.note).where(
                     lab_result.c.date == day, lab_result.c.removed_at.is_(None)
                 )
@@ -195,9 +199,9 @@ def _private(engine: Any, group: str) -> tuple[list[str], list[str], str]:
                     or_(injury.c.resolved_on.is_(None), injury.c.resolved_on >= day),
                 )
             ):
-                private += [row.title, row.notes]
-        private += conn.scalars(select(note.c.text).where(or_(*about)))
-    return [text for text in private if text], corrections, public
+                diary += [row.title, row.notes]
+        diary += conn.scalars(select(note.c.text).where(or_(*about)))
+    return [t for t in diary if t], [t for t in private if t], corrections, public
 
 
 def refusal(engine: Any, group: str, line: str | None) -> str | None:
@@ -207,10 +211,14 @@ def refusal(engine: Any, group: str, line: str | None) -> str | None:
 
     if not (line or "").strip():
         return None
-    private, corrections, public = _private(ai_view.full_engine(engine), group)
-    for texts, own in ((private, False), (corrections, True)):
+    diary, private, corrections, public = _private(ai_view.full_engine(engine), group)
+    for texts, runs, plain in (
+        (diary, True, False),
+        (private, True, True),
+        (corrections, False, True),
+    ):
         for text in texts:
-            words = copied(line or "", text, public, own=own)
+            words = copied(line or "", text, public, runs=runs, plain=plain)
             if words:
                 return f'copies "{words}" {REFUSED}'
     return None
