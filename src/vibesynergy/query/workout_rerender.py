@@ -64,10 +64,25 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
     }
 
 
+def _optional(text: str) -> tuple[str, str]:
+    """(the reason a session is optional with the blank line after it, the workout's own text):
+    the builder puts that reason on top of the template's text (#785)."""
+    from vibesynergy.query.plan_builder import STREAK_REASON
+
+    first, _, rest = text.partition("\n")
+    for reason in STREAK_REASON.values():
+        before, after = reason.split("{n}")
+        if rest and first.startswith(before) and first.endswith(after):
+            return first + "\n\n", rest.lstrip("\n")
+    return "", text
+
+
 def _with_equipment(method: Method, template: workout_library.Template) -> list[Method]:
     """The method for every choice of the template's equipment switched off."""
     if template.sport == "strength":
         items = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
+    elif template.sport == "ride":
+        items = workout_method.ride_kit(method)
     else:
         exercises = method.values(template.id).get("exercises") or []
         items = sorted({x for e in exercises for x in (e.get("kit") or {}).get("any") or []})
@@ -182,11 +197,15 @@ def changes(
                 older = workout_method.versions(engine)
             made = recognise(row["name"], row["date"], text, older)
         retime = retimed(row)
+        # A fixed ride's own workout follows only what the athlete can use (#256).
+        fixed = made if only_equipment and (made or {}).get("built") else None
+        if fixed:
+            made = fixed["built"]
         known = bool(made) and made.get("id") in workout_library.BY_ID
-        # A template the method defines (swim_steady, #736) follows a limit; every mobility
-        # session of the method (#292) follows a method change too (#845).
+        # A template the method defines (swim_steady, #736) follows a limit and the equipment;
+        # every mobility session of the method (#292) follows a method change too (#845).
         mobility = str((made or {}).get("id")).startswith(workout_method.KB_ONLY_PREFIX + "_")
-        if made and not known and (only_limits or mobility):
+        if made and not known and (only_limits or only_equipment or mobility):
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1
@@ -197,10 +216,25 @@ def changes(
         params = dict(made.get("params") or {})
         if made["id"] == "swim_technique":
             params["week"] = row["date"].isocalendar()[1]
+        # A planned FTP test the athlete cannot do becomes the method's ride for it (#256),
+        # and the test again once they can.
+        test, swapped = made.get("instead_of"), None
+        if not only_limits:
+            asked = test or {"id": made["id"], "params": params}
+            stand_in = workout_library.without_power(
+                asked["id"], asked["params"], current, row["date"]
+            )
+            if test and stand_in is None:
+                swapped, test = (test["id"], dict(test["params"])), None
+            elif stand_in and not test:
+                swapped, test = stand_in, asked
+        ident = made["id"]
+        if swapped is not None:
+            ident, params = swapped
         rules = limits.exercise_rules(in_force, row["date"])
         try:
             fresh = workout_library.render(
-                made["id"], lang, current, limits=rules, on=row["date"], **params
+                ident, lang, current, limits=rules, on=row["date"], **params
             )
         except workout_library.EmptiedByLimits as exc:
             if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
@@ -222,22 +256,37 @@ def changes(
             continue
         if only_limits and not fresh.get("limits") and not limits.touched(text):
             continue
+        head, body = _optional(text)
+        if fixed:  # its first line says which moment it is
+            first, _, body = text.partition("\n")
+            head = first + "\n"
+        written = head + fresh["text"]
         if older is None:
             older = workout_method.versions(engine)
-        if only_equipment and not _equipment_decides(
-            made, lang, current, older, text, fresh["text"], rules, row["date"], params
+        if (
+            only_equipment
+            and swapped is None
+            and not _equipment_decides(
+                made, lang, current, older, body, fresh["text"], rules, row["date"], params
+            )
         ):
             continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
-        if name == _template_name(older, made, lang, params):
+        if swapped is not None or name == _template_name(older, made, lang, params):
             name = fresh["name"]
-        if _normalised(fresh["text"]) == _normalised(text) and name == row["name"]:
+        if _normalised(written) == _normalised(text) and name == row["name"]:
             if retime is not None and not only_limits and not only_equipment:
                 out.append(_retime_entry(row, text, made, retime))
             else:
                 same += 1
             continue
+        template = {
+            # What the builder marked on it: optional, time, double, block.
+            **{k: v for k, v in made.items() if k != "instead_of"},
+            **({"instead_of": test} if test else {}),
+            **stamp(fresh, current, lang),
+        }
         out.append(
             {
                 "session_id": row["id"],
@@ -245,8 +294,8 @@ def changes(
                 "sport": row["sport"],
                 "name": name,
                 "before": {"name": row["name"], "text": text},
-                "description": fresh["text"],
-                "template": stamp(fresh, current, lang),
+                "description": written,
+                "template": {**fixed, "built": template} if fixed else template,
                 "built_with": made.get("method_version"),
             }
         )

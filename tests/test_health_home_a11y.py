@@ -21,7 +21,7 @@ from vibesynergy.model import Activity, DailyMetric
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import journal
+from vibesynergy.query import journal, sleep_quality
 from vibesynergy.store.schema import checkin
 
 pytestmark = pytest.mark.integration
@@ -40,6 +40,8 @@ def _seed(rt) -> date:
         records.append(DailyMetric(day, "sleep.score", 70 + age % 5, "points"))
         records.append(DailyMetric(day, "sleep.duration", 25000 + age * 60, "s"))
         records.append(DailyMetric(day, "sleep.avg_hrv", 52, "ms"))
+    for key in ("morning", "sleep", "sleep_history", "hrv", "recovery_time", "acute_load"):
+        records.append(DailyMetric(today, f"recovery.readiness.{key}", 63, "pct"))
     for age in range(0, 20, 3):
         day = today - timedelta(days=age)
         records.append(
@@ -84,6 +86,7 @@ def _seed(rt) -> date:
             when=today - timedelta(days=3),
         )
     journal.add_note(rt.engine, text="Synthetic note about a busy week.", start=today)
+    sleep_quality.set_override(rt.engine, today, "incomplete")
     return today
 
 
@@ -141,10 +144,13 @@ def test_the_health_home_by_keyboard(runtime):
             page.keyboard.press("Enter")
             assert "Geen paraatheid" in page.locator("[data-health-say]").inner_text()
             assert ready.get_attribute("aria-pressed") == "false"
-            row = view.locator("[data-health-row] > summary").first
+            # This morning's readiness (#125): what a badly measured night does not touch counts.
+            row = view.locator("[data-health-row=readiness] > summary")
             row.focus()
             page.keyboard.press("Enter")
             assert page.locator("[data-health-row][open]").count() == 1
+            assert "Telt niet mee" in page.locator("[data-part=sleep]").inner_text()
+            assert page.locator("[data-part=acute_load]").inner_text().endswith("63%")
             page.wait_for_timeout(600)
             _clean(page, width)
 

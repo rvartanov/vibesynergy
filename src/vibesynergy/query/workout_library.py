@@ -25,7 +25,7 @@ from typing import Any
 
 from vibesynergy.core.timeutil import user_today
 from vibesynergy.query import equipment, garmin_strength, gear_line, workout_method
-from vibesynergy.query.workout_method import Method, Values
+from vibesynergy.query.workout_method import Method, Values, word
 from vibesynergy.query.workout_model import (
     SWIM_HUNDRED_M,
     Workout,
@@ -459,6 +459,30 @@ def sized(
     return {**params, name: best}
 
 
+def measures_power(template_id: str, method: Method) -> bool:
+    """Whether a template is a test of FTP; a ride test by heart rate (MAF) is not."""
+    found = template(template_id, method)
+    evaluation = method.values(template_id).get("evaluation") if found else None
+    return found is not None and found.sport == "ride" and "ftp_pct" in (evaluation or {})
+
+
+def without_power(template_id: str, params: dict[str, Any], method: Method, day: date) -> Any:
+    """The template and parameters that stand in for a test of FTP on a day without what
+    measures power (#256): the method's ``[ride_power] test`` at the test's length. None when
+    the test can go on, or is not one of power."""
+    rule = method.settings.get(workout_method.RIDE_POWER)
+    found = template(template_id, method)
+    if not rule or found is None or not method.has(rule["test"]):
+        return None
+    if not measures_power(template_id, method):
+        return None
+    if not equipment.missing(rule["equipment"], method.equipment, day):
+        return None
+    v = Values(found.id, method.values(found.id), method.lang, method.settings)
+    minutes = total_minutes(found.build(v, **{**(v.get("params") or {}), **params}))
+    return rule["test"], sized(rule["test"], minutes, method)
+
+
 def progressed(
     template_id: str,
     params: dict[str, Any],
@@ -720,6 +744,13 @@ def render(
 
         plan = method.settings[workout_method.SWIM_DRILLS]
         intro = swim_drills.intro(plan, swim_drills.focus_for_week(plan, int(values["week"])), lang)
+    # A ride without a power meter goes by heart rate (#256); a test of FTP stays as it is.
+    power = method.settings.get(workout_method.RIDE_POWER)
+    if found.sport == "ride" and power and method.equipment and not v.get("evaluation"):
+        gone = equipment.missing(power["equipment"], method.equipment, on or user_today())
+        if gone and equipment.by_heart_rate(steps, power):
+            line = equipment.fitted_line(word(power["note"], lang), lang)
+            intro = f"{intro}\n{line}".strip()
     # The gear its steps name, as the first line of its notes (#112).
     intro = gear_line.add(intro, steps, found.sport, lang)
     if changed:

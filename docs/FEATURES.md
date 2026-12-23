@@ -1219,9 +1219,11 @@ Details: [SOURCES.md](SOURCES.md).
   load, and an exercise your lightest is too heavy for goes without weight. A third group lists
   what the mobility and core exercises can need (resistance band, foam roller): without it the
   session takes the method's substitute, such as a hamstring stretch with a towel, or leaves
-  the exercise out. The AI coach can also mark
-  an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. A group is greyed with its reason when the plan has no swimming, no strength, or
+  the exercise out. Cycling lists a power meter or smart trainer: without it rides go by heart
+  rate, on the bounds of Coggan's levels, the hardest intervals go on feel, no FTP test is
+  planned, and a training method that needs power is greyed with that reason. The AI coach can
+  also mark an item away for a period (`equipment.away`), which applies to the sessions on those
+  dates. A group is greyed with its reason when the plan has no swimming, no cycling, no strength, or
   neither mobility nor core.
 - **What you can use, under Training → Gear** (#256): one closed row with the same ticks and
   the periods an item is away, stored in the same
@@ -1609,7 +1611,9 @@ Details: [SOURCES.md](SOURCES.md).
   against your own normal band (each night in the colour of where it falls, below the band
   also marked), resting heart rate, sleep per night (stages and score) and readiness with
   Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
-  Closed rows hold the detail: sleep stages and regularity (bed and wake times, hypnograms),
+  Closed rows hold the detail: this morning's readiness (Garmin's score and its six parts;
+  after a night marked bad or incomplete the parts from that night are greyed with the reason,
+  and recovery time, training load and stress still count, for your AI coach too), sleep stages and regularity (bed and wake times, hypnograms),
   during sleep (the other nightly measurements), the recovery markers your AI coach reads
   and the nights the sleep check marked, with the reason. Badly recorded or incomplete
   nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are

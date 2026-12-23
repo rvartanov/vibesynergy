@@ -1807,7 +1807,7 @@ the long ride); the method places every other session, and `vibesynergy_plan_ses
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`) and `[ride_power] equipment` (`power_meter`: without it rides go by heart rate and no FTP test is planned); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
 empty list or null clears it). When only `equipment` changes, the season is not rebuilt: the planned sessions of the
 coming 14 days are written again as one revision (its undo puts the choice back too), later ones
@@ -2145,6 +2145,9 @@ One call for "how should I train today?".
   and the baselines), `auto_state`, `override` (`incomplete`, `ok` or null), `headline`,
   `reasons` (sentences), `effect`, `metrics`, `rules`, `checked_at`. Relay it as
   uncertainty about the night, not as a short night.
+  `readiness_parts` (#125): the morning readiness `score` with `score_counts`, and its
+  `parts` (`key`, Garmin's `pct`, `counts`), or null. After a bad or incomplete night the
+  parts from that night do not count; `recovery_time`, `acute_load` and `stress_history` do.
   `date_label` is `dd-mm-yyyy`; other dates stay ISO. Items carry `source` and `in_plan`;
   `plan_source` says where the plan comes from (`vibesynergy`, or `garmin` before the plan
   starts or without a plan; never intervals.icu, #111). Garmin workouts that are not
