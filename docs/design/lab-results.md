@@ -1,8 +1,8 @@
 # Lab results under Health (#219)
 
 Status: built with the recommended defaults below (#219): the store, the MCP tools with their
-own rights, and the page ([FEATURES.md](../FEATURES.md#health)). Not built: girth and skinfolds on
-Body, and CSV import.
+own rights, the page and the import from a CSV file or a PDF with text ([FEATURES.md](../FEATURES.md#health)). Not
+built: girth and skinfolds on Body, and step 3 of the import from a file.
 
 ## Purpose
 
@@ -43,7 +43,28 @@ go on Body, not here: they pair with weight and have no lab range.
 2. MCP tools and roles.
 3. Page, i18n, chart, axe browser test at phone width.
 4. Privacy exclusion tests, FEATURES.md, MCP.md.
-5. Later: CSV import.
+5. Import from a file, below.
+
+## Import from a file
+
+Approved by the maintainer. **From a file** stands beside "Add result". It reads the file, shows
+every result to check, and stores only what the athlete saves, in one go with one Undo.
+
+- **Read on the device where possible.** A CSV or a PDF with text is read in the browser. The
+  file is never uploaded, stored or sent to an AI service.
+- **A scan or photo needs an AI service.** The page shows the image, lets the athlete cover
+  parts of it (name, date of birth, patient number), and sends it only after a tap on "Let AI
+  read this", every time. Covered parts and the location in a photo are removed before it is
+  sent. VibeSynergy keeps the image nowhere, logs included. The AI only copies what is there;
+  what is not clear stays empty. Without a model that reads images the button is greyed with
+  the reason.
+- **Never guess.** A value, unit or date that can mean two things is left for the athlete. A
+  result without an exact number is shown with its reason and not stored.
+- **Leaving loses nothing.** The results being checked are kept in the tab until Save or
+  Cancel; the file and its name are not.
+
+Steps: 1. CSV and the check screen (built). 2. PDF with text
+(built). 3. Scans and photos.
 
 ## Open questions
 

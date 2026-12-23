@@ -370,3 +370,14 @@ def _stop(process: subprocess.Popen) -> None:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=5)
+
+
+def axe_at_top(page) -> list[dict]:
+    """axe's violations with the page scrolled to its top. Tabbing to a control far down the
+    page leaves the page scrolled, and the sticky header then covers the top of whichever
+    target sits under it; axe counts a partly covered target as undersized (target-size), so
+    where the page happens to rest decided the result. At the top nothing is covered."""
+    page.evaluate("() => window.scrollTo({ top: 0, behavior: 'instant' })")
+    page.wait_for_function("() => window.scrollY === 0")
+    layout_settled(page)
+    return run_axe(page)
