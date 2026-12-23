@@ -347,11 +347,11 @@ def _computed_load(
     )
 
 
-# Loads worked out from a heart-rate stream in this process, by archive and fingerprint, oldest
-# first. ``activity_load`` cannot hold them all: a read-only snapshot stores nothing, and what
-# an AI may not read as stored is never stored for it. Without this the daily coaching page read
-# the same streams again several times per visit.
-_STREAM_LOADS: dict[tuple[str, str], tuple[float, str]] = {}
+# Loads worked out from a heart-rate stream in this process, by stream file (a rewritten one
+# counts again) and fingerprint, oldest first. ``activity_load`` cannot hold them all: a
+# read-only snapshot stores nothing, and what an AI may not read as stored is never stored for
+# it. Without this the daily coaching page read the same streams several times per visit.
+_STREAM_LOADS: dict[tuple[str, int, int, str], tuple[float, str]] = {}
 _STREAM_LOADS_KEPT = 20_000
 _STREAM_LOADS_LOCK = threading.Lock()
 
@@ -366,7 +366,9 @@ def _stream_load(
 ) -> tuple[float, str]:
     """The load from the heart-rate stream, worked out once per fingerprint. The lock is held
     for one stream at a time, so pages that need the same loads share the work."""
-    key = (str(parquet.root), fingerprint)
+    path = parquet.stream_path(row["stream_key"])
+    file = path.stat()
+    key = (str(path), file.st_mtime_ns, file.st_size, fingerprint)
     with _STREAM_LOADS_LOCK:
         if (known := _STREAM_LOADS.get(key)) is not None:
             return known

@@ -572,7 +572,11 @@ def test_a_load_an_ai_may_not_read_as_stored_is_worked_out_once(rt, monkeypatch)
     assert detail is not None and items[0]["load"] == detail[0]
     # A new threshold is a new load, not the remembered one.
     athlete["resting_hr"] = 60
-    assert as_the_ai(0)["load"] != items[0]["load"] and len(reads) == 2
+    changed = as_the_ai(0)["load"]
+    assert changed != items[0]["load"] and len(reads) == 2
+    # So is a stream that was written again.
+    rt.parquet.write_stream(Stream("file-1", {"t": seconds[:3400], "hr": [150.0] * 3400}))
+    assert as_the_ai(0)["load"] != changed and len(reads) == 3
 
 
 def test_the_portal_does_not_call_the_ais_advice_out_of_date(rt) -> None:
