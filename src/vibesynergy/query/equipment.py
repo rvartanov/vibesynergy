@@ -197,14 +197,12 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
             out.append(s)
             continue
         if found.sport in (*FITTED, "ride") or found.id == "swim_technique":
-            done = workout_library.render(
-                found.id,
-                method.lang,
-                method,
-                on=date.fromisoformat(s["date"]),
-                **(s.get("params") or {}),
-            )
-            s = {**s, "description": done["text"]}
+            day = date.fromisoformat(s["date"])
+            params = s.get("params") or {}
+            done = workout_library.render(found.id, method.lang, method, on=day, **params)
+            # The reason a session is optional stays on top of its text (#785).
+            head = f"{s['optional']}\n\n" if s.get("optional") else ""
+            s = {**s, "description": f"{head}{done['text']}"}
         out.append(s)
     return out
 

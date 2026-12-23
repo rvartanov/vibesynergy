@@ -148,7 +148,8 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   uitvinken. `heart_rate` zijn punten (% FTP, % LTHR), oplopend; een doel ertussen ligt op de
   lijn ertussen. Boven `above` (% FTP) gaat een stap op gevoel, met `rpe`. `band` is hoeveel %
   FTP onder één enkele waarde de marge begint, `note` hoe de training het zegt. Een test die FTP
-  meet, wordt niet omgezet: die plant de planbouwer dan niet.
+  meet, wordt niet omgezet: die plant de planbouwer dan niet, en een al geplande wordt de rit
+  `test`, even lang.
 - `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
   bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
   met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder
@@ -613,6 +614,7 @@ above = 105
 rpe = [8, 9]
 band = 5
 note = { nl = "op hartslag in plaats van vermogen", en = "by heart rate instead of power" }
+test = "ride_endurance"
 
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }

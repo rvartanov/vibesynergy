@@ -10,6 +10,7 @@ an endurance model count at the athlete's own recent load per hour for that kind
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from vibesynergy.query import own_load
@@ -20,6 +21,9 @@ HR_ZONE_LTHR = {1: 0.75, 2: 0.85, 3: 0.92, 4: 0.97, 5: 1.03}
 PACE_ZONE = {1: 0.75, 2: 0.84, 3: 0.91, 4: 0.98, 5: 1.05}
 # Intensity of a step without a target, by its kind.
 UNTARGETED = {"warmup": 0.65, "cooldown": 0.6, "recovery": 0.55, "rest": 0.0, "work": 0.75}
+# A ride's step on feel at RPE 8 or more ("RPE 8-9", #256): just above threshold.
+_RPE = re.compile(r"\bRPE (\d+)")
+HARD_RPE, HARD_RIDE = 8, 1.05
 ENDURANCE = frozenset({"ride", "run", "swim"})
 
 
@@ -61,6 +65,9 @@ def step_load(step: dict[str, Any], fam: str, inputs: own_load.Inputs) -> float:
         intensity, model = _zones(PACE_ZONE, target), "pace"
     else:
         intensity, model = UNTARGETED.get(str(step.get("kind") or "work"), 0.75), "pace"
+        felt = _RPE.search(step.get("cue") or "") if fam == "ride" else None
+        if felt and int(felt[1]) >= HARD_RPE:
+            intensity = HARD_RIDE
     seconds = float(step.get("duration_s") or 0)
     speed = _threshold_speed(fam, inputs)
     if not seconds and step.get("distance_m") and speed and intensity:

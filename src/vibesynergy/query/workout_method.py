@@ -963,6 +963,7 @@ RIDE_POWER_FIELDS = {
     "rpe": _bounds,
     "band": _number,
     "note": _text,
+    "test": lambda v: isinstance(v, str) and bool(v),
 }
 
 

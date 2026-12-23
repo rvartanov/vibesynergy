@@ -846,7 +846,9 @@ export async function mountBuilder(host, stale) {
         // Keep the race priorities picked so far (#254).
         draw({ ...shown, settings, season_races: withPicks(shown.season_races, picksOf(form)) });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
-        if (name) host.querySelector(`[name="${name}"]`)?.focus();
+        // Ticks share a name, so theirs goes by value too.
+        const tick = event.target?.type === "checkbox" ? `[value="${CSS.escape(event.target.value)}"]` : "";
+        if (name) (host.querySelector(`[name="${name}"]${tick}`) || host.querySelector(`[name="${name}"]`))?.focus();
       } else {
         current = { ...shown, settings };
         summarise(event.target);

@@ -169,6 +169,11 @@ def _step(step: dict[str, Any], context: tuple) -> dict[str, Any]:
         low, high = step["cadence"]
         rpm = f"{low} rpm" if low == high else f"{low}-{high} rpm"
         cue = f"{cue} {rpm}".strip()
+    target = step.get("target") or {}
+    found = _target(step, sport, values)
+    if sport == "ride" and target.get("type") == "pct_lthr" and not found:
+        # No LTHR to make beats of: the step says what it asks (#256).
+        cue = f"{cue} {target['low']:g}-{target['high']:g}% LTHR".strip()
     if cue:
         out["description"] = cue[:512]
     if step.get("until_lap"):
@@ -183,7 +188,6 @@ def _step(step: dict[str, Any], context: tuple) -> dict[str, Any]:
     else:
         out["endCondition"] = dict(_TIME)
         out["endConditionValue"] = float(step.get("duration_s") or 0)
-    found = _target(step, sport, values)
     if found:
         out["targetType"] = found["targetType"]
         out["targetValueOne"], out["targetValueTwo"] = found["range"]
@@ -419,6 +423,10 @@ def desired(
     )
     for sport in (s for s in sports if s in SPORTS):
         values, _ids, _zones = threshold_push.plan_for(engine, _THRESHOLD_SPORT[sport])
+        if sport == "ride" and not values.get("lthr"):
+            # No cycling LTHR: the running one, as the planned load does (``planned_load``).
+            run = threshold_push.plan_for(engine, "run")[0].get("lthr")
+            values = values | ({"lthr": run} if run else {})
         rows = [
             r
             for r in plan_model.delivery_rows(engine, today, today + timedelta(days=lookahead))

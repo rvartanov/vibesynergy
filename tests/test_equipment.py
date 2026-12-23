@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -456,3 +456,45 @@ def test_the_watch_gets_a_rides_heart_rate_in_beats() -> None:
 
     step = {"kind": "work", "target": {"type": "pct_lthr", "low": 70, "high": 80}}
     assert garmin_endurance._target(step, "ride", {"lthr": 160.0})["range"] == (112.0, 128.0)
+
+
+def test_an_ftp_test_moves_off_a_day_without_a_power_meter() -> None:
+    iso = DAY.isoformat()
+    away = {"away": [{"item": "power_meter", "from": iso, "to": iso}]}
+    method = replace(workout_method.load(None), equipment=away)
+    assert plan_builder._no_power(DAY, method) == {0}
+    for sport, stays in (("ride:test", False), ("run:test", True)):
+        specs = [(0, sport, "x_test", None, "test")]
+        found = plan_builder._test_days(specs, {}, frozenset(), {0})
+        assert (found[0][0] == 0) is stays
+
+
+def test_a_fixed_ride_goes_by_what_is_there_on_its_own_day() -> None:
+    iso = DAY.isoformat()
+    away = {"away": [{"item": "power_meter", "from": iso, "to": iso}]}
+    method = replace(workout_method.load(None), equipment=away)
+    moment = {"kind": "ride", "name": "Club", "time": "morning", "load": "easy", "minutes": 90}
+    texts = [plan_builder._moment_text(moment, method, DAY + timedelta(days=n))[0] for n in (0, 1)]
+    assert ["LTHR" in text for text in texts] == [True, False]
+
+
+def test_a_hard_step_on_feel_keeps_its_load() -> None:
+    from vibesynergy.query import own_load, planned_load
+
+    inputs = own_load.Inputs(250.0, None, None, {}, {}, 50.0)
+    felt = {"kind": "work", "duration_s": 480, "cue": "RPE 8-9"}
+    power = {
+        "kind": "work",
+        "duration_s": 480,
+        "target": {"type": "pct_ftp", "low": 100, "high": 108},
+    }
+    loads = [planned_load.step_load(step, "ride", inputs) for step in (felt, power)]
+    assert abs(loads[0] - loads[1]) < 1
+    assert planned_load.step_load(felt, "run", inputs) < loads[0]
+
+
+def test_a_ride_without_a_known_lthr_says_what_it_asks() -> None:
+    from vibesynergy.query import garmin_endurance
+
+    step = {"kind": "work", "duration_s": 60, "target": {"type": "pct_lthr", "low": 70, "high": 80}}
+    assert garmin_endurance._step(step, ("ride", {}))["description"] == "70-80% LTHR"

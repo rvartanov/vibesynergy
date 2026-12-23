@@ -874,7 +874,7 @@ def _fixed_name(moment: dict[str, Any], lang: str = "nl") -> str:
     return name
 
 
-def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
+def _moment_text(moment: dict[str, Any], method: Any, day: date) -> tuple[str, int]:
     """A complete workout for a fixed moment and its minutes: the trainer workout for giving
     a training, one open step until stop for a class, the method's template for a sport
     moment at its load (``[fixed_templates]``) when it can be built at the moment's length,
@@ -903,7 +903,7 @@ def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
     if template and method.has(template):
         try:
             params = workout_library.sized(template, minutes, method, over=ROUND_MIN)
-            done = workout_library.render(template, lang, method, **params)
+            done = workout_library.render(template, lang, method, on=day, **params)
         except ValueError:
             done = None
         if done is not None and abs(round(done["seconds"] / 60) - minutes) <= ROUND_MIN:
@@ -915,7 +915,7 @@ def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
 
 def _moment_session(moment: dict[str, Any], day: str, method: Any) -> dict[str, Any]:
     name = _fixed_name(moment, method.lang if method else "nl")
-    text, minutes = _moment_text(moment, method)
+    text, minutes = _moment_text(moment, method, date.fromisoformat(day))
     return {
         "date": day,
         "sport": FIXED_KINDS[moment["kind"]]["type"],
@@ -2379,7 +2379,7 @@ def _sessions(
         ]
     if specs is None:
         specs = _legacy_specs(key, phase, kind, minutes, current, method, pattern, no_tests)
-    specs = _test_days(specs, current, avoid)
+    specs = _test_days(specs, current, avoid, _no_power(start, method))
     if info is not None:
         info["specs"] = specs
 
@@ -2699,15 +2699,31 @@ def _capped(
     return out, below
 
 
+def _no_power(start: date, method: Any) -> set[int]:
+    """The weekdays of the week of ``start`` without what measures power on a ride (#256)."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return set()
+    kit = workout_method.ride_kit(method)
+    return {
+        i for i in range(7) if equipment.missing(kit, method.equipment, start + timedelta(days=i))
+    }
+
+
 def _test_days(
-    specs: list[Spec], current: dict[str, Any], avoid: set[int] | frozenset[int] = frozenset()
+    specs: list[Spec],
+    current: dict[str, Any],
+    avoid: set[int] | frozenset[int] = frozenset(),
+    no_power: set[int] | frozenset[int] = frozenset(),
 ) -> list[Spec]:
     """A test on a day without another session of its sport (#268), without a long session
     of any sport (#290 F17), after a day without a key session (an easy day, #290 F10) and
     not on ``avoid`` (the easy days around a race, the day before one, a day not available).
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
-    session, ``avoid``); it stays when no day is free of its sport."""
+    session, ``avoid``); it stays when no day is free of its sport. An FTP test is never moved
+    to a day in ``no_power`` (#256)."""
     rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
@@ -2720,6 +2736,7 @@ def _test_days(
         after_hard = {d + 1 for d in hard}
         tiers = (avoid | longs | after_hard, avoid | longs, set(avoid), set())
         for banned in tiers:
+            banned = banned | no_power if sport.split(":")[0] == "ride" else banned
             free = [d for d in range(7) if d not in taken | rest | banned]
             if free:
                 if day not in free:
@@ -6569,12 +6586,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         # A sport tested recently gets no new test yet (#251).
         fresh = {sport for sport, until in no_tests.items() if monday < until}
         # No FTP test in a week without what measures power (#256).
-        if method is not None and any(
-            equipment.missing(
-                workout_method.ride_kit(method), method.equipment, monday + timedelta(days=i)
-            )
-            for i in range(7)
-        ):
+        no_power = _no_power(monday, method)
+        if len(no_power) == 7:
             fresh.add("ride")
         specs = None
         if plan is not None:
@@ -6867,7 +6880,10 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             kept = sorted(kept + added, key=lambda s: (s["date"], s["sport"]))
         longs.done(frame.index(w), kept)
         for s in kept:
-            if s.get("role") == "test":
+            lost = (
+                _family(s) == "ride" and (date.fromisoformat(s["date"]) - monday).days in no_power
+            )
+            if s.get("role") == "test" and not lost:
                 tested[_family(s) or s["sport"]] = frame.index(w)
         percent_sports |= percent_key_sports(kept)
         # Is the week complete (#268)? What relocation could not fix is named.

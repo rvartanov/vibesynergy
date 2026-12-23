@@ -524,3 +524,41 @@ def test_a_ride_with_its_own_power_target_is_counted() -> None:
     assert not equipment_plan._asks(method, "- 20m 85-90% LTHR", off, "ride")
     assert not equipment_plan._asks(method, "- 20m Z2 HR", off, "ride")
     assert not equipment_plan._asks(method, "- 20m 85-90%", set(), "ride")
+
+
+def _put(rt, n: int, template: str, note: str = "") -> None:
+    new = _session(n, template)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(n),
+        name=new["name"],
+        sport="Ride",
+        description=note + new["description"],
+        reason="made up",
+        author="mcp",
+        template=new["template"] | ({"optional": True} if note else {}),
+    )
+
+
+def test_a_planned_ftp_test_becomes_a_ride_of_the_same_length(rt) -> None:
+    _put(rt, 3, "ride_ftp_test")
+    before = _rows(rt)[3]
+    done = equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (1, 0)
+    after = _rows(rt)[3]
+    assert after["workout"]["template"]["id"] == "ride_endurance"
+    assert "FTP" not in after["name"]
+    assert abs(after["duration_s"] - before["duration_s"]) <= 300
+
+
+def test_an_optional_ride_keeps_the_reason(rt) -> None:
+    note = plan_builder.STREAK_REASON["en"].format(n=7) + "\n"
+    _put(rt, 3, "ride_endurance", note)
+    before = _texts(rt)[3]
+    equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    row = _rows(rt)[3]
+    assert _texts(rt)[3].startswith(note) and "LTHR" in _texts(rt)[3]
+    assert row["workout"]["template"]["optional"] is True
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _texts(rt)[3] == before
