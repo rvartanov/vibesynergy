@@ -449,8 +449,10 @@ def stale_notes(
         if before.get("hours") != after.get("hours"):
             touched.add(item["monday"])
     for item in changes["sessions"]:
-        state = item["after"] or item["before"]
-        if state and state.get("date"):
+        # A session moved to another week changes both: the week it left too.
+        for state in (item["before"], item["after"]):
+            if not state or not state.get("date"):
+                continue
             touched.add(_monday(date.fromisoformat(str(state["date"])[:10])).isoformat())
     plan_id = plan_id or plan_model.current_plan_id(engine)
     if not touched or not plan_id:

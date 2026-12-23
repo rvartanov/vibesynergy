@@ -128,3 +128,46 @@ def test_a_week_without_a_note_is_never_stale(runtime) -> None:
     _plan(runtime)
     _revise(runtime, phase="build", kind="load", hours={"run": 4.0})
     assert _stale(_revise(runtime, hours={"run": 8.0})) == []
+
+
+def test_a_session_that_moves_to_another_week_makes_both_notes_stale(runtime) -> None:
+    _plan(runtime)
+    for monday in (NEXT, NEXT + timedelta(days=7)):
+        plan_revision.apply(
+            runtime.engine,
+            reason="notes",
+            author="athlete",
+            cause={"kind": "settings"},
+            today=TODAY,
+            horizon_end=TODAY + timedelta(days=60),
+            weeks=[{"monday": monday, "hours": {"run": 4.0}, "note": "A calm week."}],
+        )
+    sunday = NEXT + timedelta(days=6)
+    made = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=sunday,
+        name="Easy run",
+        sport="Run",
+        description="- 40m Z2 HR",
+        reason="made-up",
+        author="athlete",
+    )
+    moved = plan_revision.apply(
+        runtime.engine,
+        reason="moved",
+        author="athlete",
+        cause={"kind": "settings"},
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=60),
+        sessions=[
+            {
+                "id": made["session_id"],
+                "date": sunday + timedelta(days=1),
+                "name": "Easy run",
+                "sport": "Run",
+                "description": "- 40m Z2 HR",
+            }
+        ],
+    )
+    assert _stale(moved) == [NEXT.isoformat(), (NEXT + timedelta(days=7)).isoformat()]

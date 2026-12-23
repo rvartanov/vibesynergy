@@ -382,8 +382,19 @@ def start_point(
                 ),
             }
         )
+    # A replan from a later week (#824): the load weeks that stay before it already build on
+    # today, so the new ones go on from the highest of them, not from today's hours again.
+    kept_hours = max(
+        (
+            float(row["planned"])
+            for monday, row in weeks.items()
+            if this_monday < monday < start and row.get("kind") == "load" and row["planned"]
+        ),
+        default=None,
+    )
     begin = {
         "recovery_weeks": recovery,
+        "kept_hours": kept_hours if not recovery else None,
         "position": position,
         "phase": phase,
         "base_done": base_done,

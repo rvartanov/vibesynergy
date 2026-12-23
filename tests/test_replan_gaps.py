@@ -10,12 +10,27 @@ from __future__ import annotations
 from datetime import timedelta
 
 import sqlalchemy as sa
-from test_recent_start import TODAY, _kb, _plan, _settings, _trained
+from test_recent_start import RECENT, TODAY, _kb, _plan, _settings, _trained
+from tests_helpers import add_race
 
 from vibesynergy.query import plan_builder, plan_model
 from vibesynergy.store.schema import plan_session
 
 NEXT_MONDAY = TODAY + timedelta(days=7)
+RACES = """
+[races.B]
+taper_weeks = 0
+week_hours_share = 1.0
+easy_days_before = 1
+easy_days_after = 0
+long_share = 1.0
+recovery_strength = false
+recovery_week_over_minutes = 240
+recovery_days = [{ days = 2 }]
+
+[race_length]
+minutes_per_km = { run = 6.0 }
+"""
 
 
 def _kinds(season: dict, n: int) -> list[str]:
@@ -146,3 +161,48 @@ def test_a_group_with_hand_edits_on_parts_one_and_three_is_kept_whole(runtime) -
             ).all()
         planned = sorted(slot for slot, status in rows if status == "planned")
         assert planned == ["ms1-swim", "ms2-ride", "ms3-run"]
+
+
+def _season_from(rt, from_day) -> dict:
+    return plan_builder._season(  # pyright: ignore[reportPrivateUsage]
+        rt.engine, rt.settings.data_dir, TODAY, from_day
+    )
+
+
+def test_the_hours_go_on_from_the_load_weeks_that_stay(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["recovery", "load"])
+    plan_model.set_week(
+        runtime.engine, week=4, hours={"run": 9.5}, reason="season layer", author="athlete"
+    )
+    first = _season_from(runtime, NEXT_MONDAY + timedelta(days=14))["weeks"][0]
+    assert first["kind"] == "load"
+    assert 9.5 <= first["hours"] <= 9.5 * 1.1 + 0.25  # the KB's step above the last kept week
+
+
+def test_the_recovery_days_of_a_race_in_a_kept_week_run_on(runtime) -> None:
+    """A B race on the Sunday before the first rebuilt week: no key session, test or
+    strength in its recovery days."""
+    _kb(runtime, f"{RECENT}\n{RACES}")
+    _settings(runtime, strength=True)
+    _trained(runtime)
+    _stored(runtime, ["load", "load"])
+    from_day = NEXT_MONDAY + timedelta(days=14)
+    calm = {(from_day + timedelta(days=k)).isoformat() for k in range(2)}
+
+    def hard() -> list[tuple[str, str]]:
+        week = _season_from(runtime, from_day)["weeks"][0]
+        return [
+            (s["date"], s["template"])
+            for s in week["sessions"]
+            if s["date"] in calm
+            and (s.get("role") in ("key", "test", "hard") or s["sport"] == "strength")
+        ]
+
+    assert hard(), "without the race these days hold a hard session"
+    add_race(
+        runtime.engine, "Parkside 10K", from_day - timedelta(days=1), "B", kind="race", sport="run"
+    )
+    assert hard() == []

@@ -1041,6 +1041,39 @@ PUT_BACK_WHY = {
 }
 
 
+def _skip_put_back(conn: Any, plan_id: str, row: dict[str, Any], last: Any) -> Any:
+    """The skip that undoing a revision put back: the revision had planned the skipped session
+    again, so after the undo (``last``, the version that wrote the row) it is skipped as it
+    was before. None otherwise."""
+    from vibesynergy.store.schema import plan_revision
+
+    summary = (last or {}).get("summary")
+    if not isinstance(summary, dict) or "revert" not in summary:
+        return None
+    revision = (
+        conn.execute(select(plan_revision).where(plan_revision.c.id == summary["revert"]))
+        .mappings()
+        .first()
+    )
+    items = ((revision or {}).get("changes") or {}).get("sessions") or []
+    before = next((i["before"] for i in items if i["id"] == row["id"]), None)
+    if revision is None or not before or before.get("status") != SKIPPED:
+        return None
+    return (
+        conn.execute(
+            select(plan_version)
+            .where(
+                plan_version.c.plan_id == plan_id,
+                plan_version.c.n < revision["version"],
+                plan_version.c.summary["skip"].as_string() == row["id"],
+            )
+            .order_by(plan_version.c.n.desc())
+        )
+        .mappings()
+        .first()
+    )
+
+
 def put_back_check(
     conn: Any, plan_id: str, row: dict[str, Any], today: date
 ) -> tuple[dict[str, Any] | None, str | None]:
@@ -1060,6 +1093,7 @@ def put_back_check(
         .mappings()
         .first()
     )
+    skip = _skip_put_back(conn, plan_id, row, skip) or skip
     summary = (skip or {}).get("summary")
     summary = summary if isinstance(summary, dict) else {}
     if row["date"] < today:
@@ -1071,7 +1105,7 @@ def put_back_check(
             _planned(plan_id),
             plan_session.c.date == row["date"],
             plan_session.c.id != row["id"],
-            plan_session.c.version > row["version"],
+            plan_session.c.version > (skip or row).get("n", row["version"]),
         )
     ).all()
     if any(family(o.sport) == family(row["sport"]) for o in others):

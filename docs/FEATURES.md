@@ -873,6 +873,8 @@ Details: [SOURCES.md](SOURCES.md).
   recomputed inside that window only, and what the build would otherwise have changed after it
   is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
   not applied. Say so and the plan is rebuilt from that day on.
+  A replan that starts in a later week goes on from the weeks that stay before it: the rhythm,
+  the hours of the last load weeks, and the recovery days after a B or C race just before it.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season once a day, at the time of the evening report, with all of the day's

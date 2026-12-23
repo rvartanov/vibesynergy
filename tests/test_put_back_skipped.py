@@ -364,3 +364,32 @@ def test_a_coach_skip_on_the_athletes_word_still_shows(runtime) -> None:
     assert [
         s["session_id"] for s in plan_model.skipped_sessions(rt.engine, day, day, _today(rt))
     ] == [session]
+
+
+def test_a_skip_that_an_undo_put_back_still_shows_as_skipped(runtime) -> None:
+    rt = runtime
+    session = _plan(rt)
+    row = _row(rt, session)
+    plan_model.skip_session(rt.engine, session_id=session, reason="busy", author="portal")
+    done = plan_revision.apply(
+        rt.engine,
+        reason="made-up",
+        author="coach",
+        cause={"kind": "disruption"},
+        today=_today(rt),
+        horizon_end=_today(rt) + timedelta(days=14),
+        sessions=[
+            {
+                "id": session,
+                "date": row["date"],
+                "name": row["name"],
+                "sport": row["sport"],
+                "description": "- 30m Z1 HR",
+            }
+        ],
+    )
+    assert _row(rt, session)["status"] == "planned"
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=_today(rt))
+    assert _row(rt, session)["status"] == plan_model.SKIPPED
+    shown = plan_model.skipped_sessions(rt.engine, row["date"], row["date"], _today(rt))
+    assert [s["session_id"] for s in shown] == [session]
