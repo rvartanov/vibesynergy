@@ -91,7 +91,8 @@ A review bot's findings are answered before the merge: fix it and name the commi
 finding's thread, or say there why it is no defect. The check `review-findings`
 (`tools/check_review_findings.py`) stays red while a finding has no answer from a collaborator
 and is not resolved. An answer updates it at once; resolving alone does with the next push or
-answer. Wait for a review you asked for before you merge.
+answer. A cancelled `look` job was replaced by a newer one; only `review-findings` counts. Wait
+for a review you asked for before you merge.
 
 ## Conventions
 
