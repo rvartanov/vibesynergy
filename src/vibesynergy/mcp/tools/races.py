@@ -709,6 +709,14 @@ def register(kit: ToolKit) -> None:
         one day each get their own. A sport or minutes other than the event's change its
         workout first (that date only). Approval as for vibesynergy_race_update. A reason is
         required."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.query import public_health
+
+        try:
+            public_health.check_plan_name(engine, name)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         return _write(
             "vibesynergy_event_workout",
             {

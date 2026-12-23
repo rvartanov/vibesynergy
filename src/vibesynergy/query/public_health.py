@@ -1,9 +1,10 @@
 """Health details in a text an AI writes for others to read (INS-2, #922).
 
 One check in code, whatever model writes: the public insight and the workout name
-(``publication_insight``), and the name and public text an AI proposes in the chat or writes
-over MCP (``check_texts``). What the athlete types in the portal is the athlete's own choice
-and never comes here.
+(``publication_insight``), the name and public text an AI proposes in the chat or writes
+over MCP (``check_texts``), and the name it gives a planned session or an own workout
+(``check_plan_name``, #937), since a watch can make that the title of the activity. What the
+athlete types in the portal is the athlete's own choice and never comes here.
 
 It refuses a detail and its absence alike: "pain-free" and "the calf held up" also tell that
 there was a complaint. Matching is on stems and compounds, Dutch and English. The figures of the
@@ -19,6 +20,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any
+
+from sqlalchemy import select
 
 REFUSED = (
     "mentions private health, diary or injury details (INS-2). Leave out pain, complaints, "
@@ -43,7 +46,7 @@ _HEALTH = _words(
     r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)|"
     r"spe(?:elt|elde|elden)\s+(?:(?:weer|niet|wat|even|nog)\s+){0,2}op(?!\s+\w)|blisters?|blaren|"
     r"meniscus|spasms?|palpitations?|hartklopping\w*|benauwd\w*",
-    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon\w*|tendin\w*|fasci?itis|shin\s+splints?",
+    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon|tendon[io]\w*|tendin\w*|fasci?itis|shin\s+splints?",
     r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn\s+(?:muscle|ligament)|kneuzing\w*|"
     r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|gezwollen|zwelling\w*|swelling|swollen(?!\s+(?:river|stream|creek))|"
     r"upset|van\s+streek",
@@ -80,7 +83,7 @@ _HEALTH = _words(
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
 _PART_WORDS = (
     r"(?:(?:linker|rechter)?(?:knie|kuit)|knie(?:ën|en)|knees?|kuiten|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
-    r"(?:knie|kuit)?pe(?:es|zen)|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
+    r"(?:knie|kuit)pe(?:es|zen)|pees|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
     r"hiel(?:en)?|heels|groins?|liezen|it[\s-]band)"
 )
 _PART = _words(
@@ -111,7 +114,7 @@ _LOOSE_FELT = _words(
 # does a club's name. A list inside a sentence does count: it is what the sentence is about.
 _MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
 _START = r"(?:(?<=[:.;]\s)|(?<![\s\S]))"
-_END = r"(?=\s*(?:[.;]|$))"
+_END = r"(?=\s*(?:\(?\d+\s*(?:'|min\w*)?\)?\s*)?(?:[.;]|$))"  # a length may follow: "calves 20 min"
 _MORE = rf"(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE})"
 _WORK = (
     r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
@@ -120,7 +123,9 @@ _WORK = (
     r"\d+\s*x\s*\d+)"
 )
 _EXERCISE = re.compile(
-    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_MUSCLE}{_MORE}{{1,9}}{_END}"
+    rf"{_START}{_MUSCLE}{_MORE}{{1,9}}{_END}"
+    r"|(?<!\w)(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?|kracht(?:training)?|focus|"
+    rf"strength|core):?\s+{_MUSCLE}{_MORE}{{0,9}}{_END}"
     rf"|(?<!\w){_MUSCLE}{_MORE}{{0,9}}[\s-]*{_WORK}(?!\w)"
     r"|(?<!\w)nordic\s+hamstrings?(?!\w)"
     r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
@@ -173,3 +178,29 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
                 f"{label} {REFUSED} If the athlete wants it public, the athlete types it on "
                 "the workout's page in VibeSynergy."
             )
+
+
+def check_plan_name(engine: Any, name: str | None, *known: str | None) -> None:
+    """Refuse (``ValueError``) the name an AI gives a planned session, or a workout to plan,
+    when it has a health detail. ``known``: names the athlete already has for it (the stored
+    session's, the own workout's); what they say may stay. The description is not checked: it
+    stays private, and "stop if it hurts" belongs there."""
+    from vibesynergy.query import publication_insight
+
+    there = publication_insight.private_words(" \n ".join(str(k or "") for k in known), engine)
+    if name and publication_insight.private_words(name, engine) - there:
+        raise ValueError(
+            f"the name {REFUSED} A watch can use this name as the activity's public title. Name "
+            "the session only; what to watch for goes in the description."
+        )
+
+
+def check_session_name(engine: Any, name: str | None, session_id: str | None = None) -> None:
+    """``check_plan_name`` for a session of the plan: ``session_id`` when it is there already."""
+    from vibesynergy.store.schema import plan_session
+
+    known = None
+    if name and session_id:
+        with engine.connect() as conn:
+            known = conn.scalar(select(plan_session.c.name).where(plan_session.c.id == session_id))
+    check_plan_name(engine, name, known)

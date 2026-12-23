@@ -55,6 +55,7 @@ Kuit en knie deden zeer.
 Calf, knee still swollen.
 Mobility: knee is much better.
 Heel lifts hurt.
+Core: knee still sore.
 Linkerkuit bleef rustig.
 Calf. Held up well.
 Your stomach was upset in the second half.
@@ -85,6 +86,8 @@ Hamstrings and glutes
 Morning ride in Spain, painted roads.
 Your hips were stable on the climbs.
 Kuiten 3x15 en core
+Kracht: kuiten
+Strength: calves and hamstrings
 Legs: quads, hamstrings, calves
 Mobiliteit: heupen, enkels, schouders
 Nordic hamstrings, ankle weights walk
