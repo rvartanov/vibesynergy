@@ -81,7 +81,7 @@ def test_tools_listed_with_annotations(rt) -> None:
             return (await client.list_tools()).tools
 
     tools = {t.name: t for t in anyio.run(go)}
-    assert len(tools) == 170
+    assert len(tools) == 164
     assert not {
         "vibesynergy_coach_propose",
         "vibesynergy_plan_status",
@@ -90,7 +90,8 @@ def test_tools_listed_with_annotations(rt) -> None:
     assert tools["vibesynergy_events"].annotations.read_only_hint is True
     assert tools["vibesynergy_coach_prompt"].annotations.read_only_hint is True
     assert tools["vibesynergy_activity_set_effort"].annotations.read_only_hint is False
-    assert tools["vibesynergy_icu_events"].annotations.read_only_hint is True
+    # intervals.icu only gets the copy of the plan (#207): no tool reads or writes it.
+    assert not [name for name in tools if name.startswith("vibesynergy_icu_")]
     assert tools["vibesynergy_weather"].annotations.read_only_hint is True
     assert tools["vibesynergy_model_run_write"].annotations.read_only_hint is False
     assert tools["vibesynergy_model_runs"].annotations.read_only_hint is True
@@ -372,13 +373,6 @@ def test_diary_in_analyses(rt) -> None:
     assert "method" not in kept["meta"]
     stats = call(rt, "vibesynergy_stats", metrics=["hr.resting"], exclude_tags=["sick"])
     assert "sick" in stats["meta"]["method"]
-
-
-def test_icu_events_reads_the_cache(rt) -> None:
-    out = call(rt, "vibesynergy_icu_events", start="2026-03-01", end="2026-03-03")
-    assert out["data"]["events"] == []
-    with pytest.raises(ValueError, match="before start"):
-        call(rt, "vibesynergy_icu_events", start="2026-03-03", end="2026-03-01")
 
 
 def test_plan_writes_are_refused_without_a_plan(rt) -> None:

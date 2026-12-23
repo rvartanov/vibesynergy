@@ -255,6 +255,13 @@ def _hours_option(value: str) -> dict[str, Any]:
     }
 
 
+def _needs(defn: Any) -> set[str]:
+    """The gear a KB method cannot do without (``needs.gear.required``)."""
+    needs = defn.data.get("needs") if defn is not None else None
+    gear = needs.get("gear") if isinstance(needs, dict) else None
+    return set((gear.get("required") if isinstance(gear, dict) else None) or [])
+
+
 def _span(value: Any) -> bool:
     """Whether a KB method's ``hours`` is a ``[least, most]`` pair."""
     return (
@@ -328,13 +335,16 @@ def plan_form(rt, today: date) -> dict[str, Any]:
         if str(r.get("date") or "") > today.isoformat()
     ]
     defs = plan_methods.definitions(rt.engine)
+    workout = workout_method.load(rt.engine)
+    switched_off = set((stored.get("equipment") or {}).get("off") or [])
+    no_power = set(workout_method.ride_kit(workout)) & switched_off
     formats = race_formats.load(rt.engine)
     judged = plan_custom_distance.read(formats, settings, strict=False)[0]
     methods = plan_methods.offered(
         rt.engine,
         judged.get("sport"),
         judged.get("distance"),
-        workout_method.load(rt.engine),
+        workout,
         defs=defs,
     )
     judge = plan_builder.FormJudge(
@@ -401,6 +411,8 @@ def plan_form(rt, today: date) -> dict[str, Any]:
                 ),
                 # Not complete in the knowledge base: never chosen, the reason shown.
                 **({"incomplete": True} if m["missing"] else {}),
+                # It needs power and the athlete has nothing that measures it (#256).
+                **({"no_power": True} if _needs(defs.get(m["id"])) & no_power else {}),
             }
             for m in methods
             if m["season"]

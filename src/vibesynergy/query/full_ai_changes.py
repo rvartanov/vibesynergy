@@ -114,16 +114,6 @@ REFUSED = {
     "vibesynergy_media_delete": "deleting is the athlete's own choice",
     "vibesynergy_media_restore": "showing a hidden photo again is the athlete's own choice",
     "vibesynergy_kb_upsert": "suggest it with vibesynergy_kb_propose_change instead",
-    **dict.fromkeys(
-        (
-            "vibesynergy_icu_create_event",
-            "vibesynergy_icu_update_event",
-            "vibesynergy_icu_move_event",
-            "vibesynergy_icu_delete_event",
-            "vibesynergy_icu_revert",
-        ),
-        "make the change in VibeSynergy's plan instead, it reaches intervals.icu by itself",
-    ),
     "vibesynergy_edit_note": "his notes are his own; add one with vibesynergy_add_note",
     "vibesynergy_harness_run": "a paid run is started by the athlete or the schedule",
 }

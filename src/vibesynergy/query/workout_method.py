@@ -147,6 +147,13 @@ SWIM_DRILLS = "swim_drills"
 # ``instead`` the exercise is left out. An article without the table, or with a part in the
 # wrong form, takes the seed's.
 STRENGTH_KIT = "strength_kit"
+# The [ride_power] table (#256): a ride for an athlete without what measures power.
+# ``equipment``: the items to tick off; ``heart_rate``: points (% FTP, % LTHR), ascending, a
+# target between two points on the line between them; ``above``: from this % FTP up heart rate
+# says too little and the step goes on feel, with ``rpe``; ``band``: how many % FTP under a
+# single value the range starts; ``note``: the workout's words for it. From the article as a
+# whole, else the seed's.
+RIDE_POWER = "ride_power"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
 # them to check a workout's steps and to grey a field that does not fit; the values and
@@ -177,6 +184,7 @@ SETTING_TABLES = (
     GROUP_TRAINING,
     SWIM_DRILLS,
     STRENGTH_KIT,
+    RIDE_POWER,
     PROFILES,
 )
 
@@ -939,6 +947,46 @@ def _strength_kit_settings(mine: Any, seed: Any, problems: list[str]) -> dict[st
     return out if set(out) == set(STRENGTH_KIT_FIELDS) else None
 
 
+def _points(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) > 1
+        and all(isinstance(p, list) and len(p) == 2 and all(map(_number, p)) for p in value)
+        and all(a[0] < b[0] and a[1] <= b[1] for a, b in itertools.pairwise(value))
+    )
+
+
+RIDE_POWER_FIELDS = {
+    "equipment": lambda v: _swim_kit(v) and bool(v),
+    "heart_rate": _points,
+    "above": _number,
+    "rpe": _bounds,
+    "band": _number,
+    "note": _text,
+    "test": lambda v: isinstance(v, str) and bool(v),
+}
+
+
+def _ride_power_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
+    """The [ride_power] table (#256), whole: the article's when it is right, else the seed's."""
+    for source in (mine, seed):
+        if source is None:
+            continue
+        if (
+            isinstance(source, dict)
+            and set(source) == set(RIDE_POWER_FIELDS)
+            and all(check(source[key]) for key, check in RIDE_POWER_FIELDS.items())
+        ):
+            return dict(source)
+        problems.append(f"{RIDE_POWER} has the wrong form")
+    return None
+
+
+def ride_kit(method: Method) -> list[str]:
+    """What a ride can need (#256)."""
+    return list((method.settings.get(RIDE_POWER) or {}).get("equipment") or [])
+
+
 def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
     """The [fixed_kinds] table from the article alone (#249): kind -> category."""
     if not isinstance(mine, dict):
@@ -1044,6 +1092,10 @@ def merge_all(
         found = _strength_kit_settings(data.get(STRENGTH_KIT), seed[STRENGTH_KIT], problems)
         if found is not None:
             settings[STRENGTH_KIT] = found
+    if RIDE_POWER in seed:
+        found = _ride_power_settings(data.get(RIDE_POWER), seed[RIDE_POWER], problems)
+        if found is not None:
+            settings[RIDE_POWER] = found
     if PROFILES in seed:
         found = _profiles_settings(data.get(PROFILES), seed[PROFILES], problems)
         if found is not None:

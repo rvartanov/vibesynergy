@@ -90,8 +90,8 @@ ROLE_MAY: dict[str, str] = {
         "event changes, and your knowledge-base changes even with a basis, are stored as "
         "proposals the athlete approves; only a plan change he explicitly agreed to in the "
         "chat applies at once, when he allowed your app to (athlete_confirmed with his words, "
-        "see approval.chat_agreement). You cannot write to "
-        "intervals.icu, publish, change the knowledge base directly, or write the AI coach's "
+        "see approval.chat_agreement). You cannot "
+        "publish, change the knowledge base directly, or write the AI coach's "
         "memory."
     ),
 }
@@ -103,7 +103,6 @@ ENTRY = "entry"  # vibesynergy_coach_write: an advisory entry is a second opinio
 # own: direct. primary: approval reference, else a proposal. advisory: proposal. Both AI
 # coaches: direct when the athlete agreed in the chat and allowed the app (#319).
 PLAN = "plan"
-APPROVAL = "approval"  # own: direct. primary: approval reference required. advisory: refused
 TRUSTED = "trusted"  # own and primary; advisory refused
 
 WRITE_POLICY: dict[str, str] = {
@@ -201,12 +200,6 @@ WRITE_POLICY: dict[str, str] = {
     # The plan builder settings (#245): the athlete's own agent, or the primary AI coach on
     # his request (requested_by_athlete), writes at once; anything else is a proposal.
     "vibesynergy_plan_settings_set": PLAN,
-    # Writes outside VibeSynergy's plan: intervals.icu itself.
-    "vibesynergy_icu_create_event": APPROVAL,
-    "vibesynergy_icu_update_event": APPROVAL,
-    "vibesynergy_icu_move_event": APPROVAL,
-    "vibesynergy_icu_delete_event": APPROVAL,
-    "vibesynergy_icu_revert": APPROVAL,
     # Direct changes an advisory AI coach suggests instead.
     "vibesynergy_coach_memory_write": TRUSTED,
     # Moving a coach-memory item into Limits (#332) retires it in memory too.
@@ -224,16 +217,6 @@ WRITE_POLICY: dict[str, str] = {
 
 # What an advisory AI coach does instead, per refused tool.
 _INSTEAD: dict[str, str] = {
-    "vibesynergy_icu_create_event": "propose the change in VibeSynergy's plan with "
-    "vibesynergy_plan_session_set; it is stored as a proposal the athlete approves",
-    "vibesynergy_icu_update_event": "propose the change in VibeSynergy's plan with "
-    "vibesynergy_plan_session_set; it is stored as a proposal the athlete approves",
-    "vibesynergy_icu_move_event": "propose the move with vibesynergy_plan_session_move; it is "
-    "stored as a proposal the athlete approves",
-    "vibesynergy_icu_delete_event": "propose it with vibesynergy_plan_session_skip; it is "
-    "stored as a proposal the athlete approves",
-    "vibesynergy_icu_revert": "say what should be undone in a note (vibesynergy_coach_write, "
-    "entry_type note)",
     "vibesynergy_coach_memory_write": "write what you noticed as a note "
     "(vibesynergy_coach_write, entry_type note); the primary AI coach keeps the memory",
     "vibesynergy_limit_from_memory": "say in a note which memory item is really a limit "
@@ -264,10 +247,10 @@ def refusal(tool: str, role: str, what: str) -> str:
 
 
 def check_tool(tool: str, role: str) -> None:
-    """Refuse a tool a role may never call. Tools that depend on an approval reference
-    (``PLAN``, ``APPROVAL``) decide in their handler (``query.plan_proposals.gate``)."""
+    """Refuse a tool a role may never call. The plan tools (``PLAN``) decide in their
+    handler (``query.plan_proposals.gate``)."""
     policy = WRITE_POLICY.get(tool)
-    if role != ADVISORY or policy not in (TRUSTED, APPROVAL):
+    if role != ADVISORY or policy != TRUSTED:
         return
     instead = _INSTEAD.get(tool, "write a note or a proposal instead")
     raise RoleError(

@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -1766,6 +1766,8 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
     if plan is None or not limit or not case.settings().get("tests"):
         return []
     late = rules["retest_late_weeks"] or 0
+    kit = case.settings().get("equipment")
+    fitted = replace(ctx.workout, equipment=kit) if kit else None
     out = []
     for sport in _sports(case):
         test = plan.tests(sport)
@@ -1775,7 +1777,15 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
         last, percent = 0, False
         for i, w in enumerate(season["weeks"]):
             mine = [s for s in w["sessions"] if s.get("role") == "test" and _family(s) == sport]
-            if mine:
+            # Without what measures power there is no FTP test to miss (#256).
+            powerless = (
+                sport == "ride"
+                and len(
+                    plan_builder._no_power(date.fromisoformat(w["start"]), fitted, test["template"])
+                )
+                == 7
+            )
+            if mine or powerless:
                 last = i
                 continue
             seen = percent  # the sport's key sessions in the weeks before this one
@@ -2857,7 +2867,7 @@ SEASON_CHECKS = (
 
 _TARGETS = {
     "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "none"},
-    "ride": {"pct_ftp", "hr_zone", "none"},
+    "ride": {"pct_ftp", "pct_lthr", "hr_zone", "none"},
     "swim": {"pace_zone", "none"},
 }
 

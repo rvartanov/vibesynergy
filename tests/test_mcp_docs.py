@@ -26,7 +26,7 @@ GONE = {
 def test_the_document_and_the_registry_name_the_same_tools(runtime) -> None:
     registered = set(build_server(runtime).vibesynergy_tool_scopes)  # type: ignore[attr-defined]
     named = set(NAME.findall(DOC.read_text()))
-    # `vibesynergy_icu_*` stands for a family: the prefix must match a registered tool.
+    # `vibesynergy_plan_*` stands for a family: the prefix must match a registered tool.
     families = {n for n in named if n.endswith("_")}
     unknown_family = sorted(f for f in families if not any(t.startswith(f) for t in registered))
     assert not registered & GONE, sorted(registered & GONE)

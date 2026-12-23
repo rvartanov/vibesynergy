@@ -1,18 +1,17 @@
 """#312: the intervals.icu mirror recovers from a crash between creating a copy and storing
-its link, puts back a copy removed in intervals.icu, undoes a log entry only once, runs one
-at a time, and refuses an undo when intervals.icu changed the session since."""
+its link, puts back a copy removed in intervals.icu, and runs one at a time."""
 
 from __future__ import annotations
 
 import threading
 import time
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import delete, select
-from test_icu_writes import DAY, EVENT, Api, _client, _seed
+from test_icu_writes import EVENT, Api, _client, _seed
 
-from vibesynergy.query import icu_plan, plan_model
+from vibesynergy.query import plan_model
 from vibesynergy.store.schema import icu_event, plan_link
 
 MONDAY = date(2026, 11, 2)
@@ -146,94 +145,6 @@ def test_a_removed_copy_of_a_past_session_is_not_made_again(leading, monkeypatch
     monkeypatch.setattr(plan_model, "utc_now", lambda: datetime(2026, 11, 3, 6, 0, tzinfo=UTC))
     out = plan_model.mirror(engine, _client(api))
     assert out["created"] == [] and out["errors"] == []
-
-
-def test_undoing_a_delete_twice_adds_the_session_once(runtime) -> None:
-    version = _seed(runtime)
-    api = Api(EVENT)
-    client = _client(api)
-    deleted = icu_plan.delete_event(
-        runtime.engine,
-        client,
-        reason="Drop the easy run",
-        expected_version=version,
-        event_id="1001",
-    )
-    first = icu_plan.revert(
-        runtime.engine, client, audit_id=deleted["audit_id"], reason="Put it back"
-    )
-    # The session is back under a new id, so the old id alone no longer stops a repeat.
-    second = icu_plan.revert(
-        runtime.engine, client, audit_id=deleted["audit_id"], reason="Put it back again"
-    )
-    assert sum(1 for c in api.calls if c[0] == "POST") == 1
-    assert second["repeat"] is True
-    assert second["event_id"] == first["event_id"] and second["audit_id"] == first["audit_id"]
-    assert len(api.events) == 1
-
-
-def test_undoing_a_create_twice_deletes_once(runtime) -> None:
-    _seed(runtime)
-    api = Api(EVENT)
-    client = _client(api)
-    created = icu_plan.create_event(
-        runtime.engine,
-        client,
-        reason="Add strides",
-        category="WORKOUT",
-        start_date=DAY,
-        name="Strides",
-        sport="Run",
-        external_id="2026-11-02:Run:strides",
-    )
-    icu_plan.revert(runtime.engine, client, audit_id=created["audit_id"], reason="Off")
-    again = icu_plan.revert(runtime.engine, client, audit_id=created["audit_id"], reason="Off")
-    assert again["repeat"] is True
-    assert sum(1 for c in api.calls if c[0] == "DELETE") == 1
-
-
-def test_undo_of_a_create_is_refused_when_intervals_changed_it(runtime) -> None:
-    _seed(runtime)
-    api = Api(EVENT)
-    client = _client(api)
-    created = icu_plan.create_event(
-        runtime.engine,
-        client,
-        reason="Add strides",
-        category="WORKOUT",
-        start_date=DAY,
-        name="Strides",
-        sport="Run",
-        external_id="2026-11-02:Run:strides",
-    )
-    eid = created["event_id"]
-    api.events[eid].update(name="Strides x8", updated="2026-10-31T07:00:00.000Z")
-    with pytest.raises(icu_plan.IcuWriteError, match="changed since"):
-        icu_plan.revert(runtime.engine, client, audit_id=created["audit_id"], reason="Off")
-    assert not any(c[0] == "DELETE" for c in api.calls)
-    assert eid in api.events
-
-
-def test_undo_of_a_move_is_refused_when_intervals_changed_it(runtime) -> None:
-    version = _seed(runtime)
-    api = Api(EVENT)
-    client = _client(api)
-    moved = icu_plan.move_event(
-        runtime.engine,
-        client,
-        reason="Move it a day",
-        expected_version=version,
-        start_date=DAY + timedelta(days=1),
-        event_id="1001",
-    )
-    puts = sum(1 for c in api.calls if c[0] == "PUT")
-    api.events["1001"].update(
-        start_date_local="2026-11-05T09:00:00", updated="2026-10-31T07:00:00.000Z"
-    )
-    with pytest.raises(icu_plan.IcuWriteError, match="changed since"):
-        icu_plan.revert(runtime.engine, client, audit_id=moved["audit_id"], reason="Back")
-    assert sum(1 for c in api.calls if c[0] == "PUT") == puts
-    assert api.events["1001"]["start_date_local"] == "2026-11-05T09:00:00"
 
 
 def test_a_second_mirror_run_waits_for_the_first(runtime, monkeypatch) -> None:
