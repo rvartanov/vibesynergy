@@ -212,7 +212,7 @@ const sameUnit = (a, b) => cleanUnit(a).toLowerCase() === cleanUnit(b).toLowerCa
 export function toItem(raw, today, options) {
   const amount = parseAmount(raw.value);
   const written = raw.unit || amount.unit || "";
-  const unit = isUnit(written) ? cleanUnit(written) : "";
+  const unit = isUnit(written) && !raw.unsure ? cleanUnit(written) : "";
   let { problem = null } = amount;
   // A unit cell with a number in it is another column; two different units contradict.
   const shifted = /^\d/.test(written) && !isUnit(written);
@@ -244,6 +244,19 @@ export function toItem(raw, today, options) {
 // A heading between the results has a name only.
 const isResult = (raw) => raw.name && (raw.value || raw.unit || raw.range || raw.low || raw.high);
 
+// Another sample than blood: sodium in urine is not the listed sodium. It can stand in the row
+// or in a heading over it, and then the athlete checks the name.
+const OTHER_SAMPLE = /urine|liquor|faeces|feces|ontlasting|stool|speeksel|saliva/i;
+function sampleWatch() {
+  let under = false;
+  return (raw, cells) => {
+    const other = OTHER_SAMPLE.test(cells.join(" "));
+    if (raw.name && !isResult(raw)) under = other;
+    else if ((under || other) && !OTHER_SAMPLE.test(raw.name)) raw.guessed = true;
+    return raw;
+  };
+}
+
 const EMPTY = Object.fromEntries(Object.keys(COLUMNS).map((key) => [key, ""]));
 
 /** ``{items, shared}``, or ``{problem}``: ``columns`` (no test and value column) or ``empty``.
@@ -258,40 +271,48 @@ export function readCsv(text, { today }) {
   // In a file with commas a decimal comma can split a value, and then nothing is where the
   // header says: the row is longer than the header, or a bare number follows the value.
   const isSplit = (cells) => delimiter === "," && (cells.length > width || (/^\d+$/.test(cells[columns.value + 1] ?? "") && !used.has(columns.value + 1)));
+  const watch = sampleWatch();
   const raws = rows
     .slice(at + 1)
     .map((cells) => {
       const raw = { ...EMPTY, ...Object.fromEntries(Object.entries(columns).map(([key, index]) => [key, cells[index] ?? ""])) };
       // The row's own text is shown, for the athlete to fill in.
-      return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : raw;
+      return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : watch(raw, cells);
     })
     .filter(isResult);
   return toItems(raws, today);
 }
 
-// The items of all results in a file, with one date for all when it names at most one.
-function toItems(raws, today) {
+// The items of all results in a file, with one date for all when it names at most one
+// (``apart``: it names more, outside the results).
+function toItems(raws, today, apart = false) {
   if (!raws.length) return { problem: "empty" };
   const monthFirst = raws.some((raw) => /^\d{1,2}-(?:1[3-9]|[23]\d)-\d{4}/.test(raw.date));
   const items = raws.map((raw) => toItem(raw, today, { monthFirst }));
   const days = new Set(raws.map((raw, i) => items[i].date ?? raw.date).filter(Boolean));
-  const shared = days.size < 2;
+  const shared = !apart && days.size < 2;
   const day = items.find((item) => item.date)?.date ?? null;
   return { items: shared ? items.map((item) => ({ ...item, date: day })) : items, shared };
 }
 
-const isRaised = (word, { y, size }) => word.size < size * 0.85 && word.y > y;
-// A raised mark behind a number is a footnote or a power; it never joins the number.
-const isMark = (word, line, cell) => isRaised(word, line) && /\d$/.test(cell.text) && !cell.text.endsWith("10");
+// A word off the line of its cell, or smaller: a footnote, a power or an index.
+const isOff = (word, first) => Math.abs(word.y - first.y) > first.size * 0.08 || Math.abs(word.size - first.size) > first.size * 0.1;
+const isRaised = (word, first) => isOff(word, first) && word.y > first.y;
 
-// What stands between a word and the cell it continues.
-function joint(word, text, { y, size, gap, cell }) {
-  const line = { y, size };
-  if (isMark(word, line, cell)) return " (";
-  // A raised 9 behind 10 is a power: 10^9, not 109.
-  if (isRaised(word, line)) return cell.text.endsWith("10") ? "^" : "";
+// Puts a word behind the text of its cell. What is off the line never joins a number: it can
+// be a footnote. Behind a name or unit a raised word is one too (``marked``: the athlete
+// checks), but for 10⁹ and the m² of an eGFR; a lowered one belongs to it (HbA₁c).
+function extend(cell, word, text, size, gap) {
+  if (isOff(word, cell.first)) {
+    const raised = isRaised(word, cell.first);
+    if (/10$/.test(cell.text) && raised) cell.text += `^${text}`;
+    else if (/\d$/.test(cell.text)) cell.text += ` (${text})`;
+    else if (raised && !(/1[.,]73 ?m$/.test(cell.text) && text === "2")) cell.marked = true;
+    else cell.text += text;
+    return;
+  }
   // Words over each other are not one word either.
-  return gap > size * 0.12 || gap < size * -0.2 || /^\s/.test(word.text) || cell.open ? " " : "";
+  cell.text += (gap > size * 0.12 || gap < size * -0.2 || /^\s/.test(word.text) || cell.open ? " " : "") + text;
 }
 
 // The words of a page as lines of cells, top to bottom. A word is ``{text, x, width, y, size}``
@@ -314,9 +335,9 @@ function linesOf(words) {
         if (cell && cell.last.text === word.text && Math.abs(cell.last.x - word.x) < size * 0.2) continue;
         const gap = cell ? word.x - cell.end : Infinity;
         const text = word.text.trim();
-        if (gap > size * 0.6) cells.push({ text, x: word.x, end: word.x + word.width });
+        if (gap > size * 0.6) cells.push({ text, x: word.x, end: word.x + word.width, first: word });
         else {
-          cell.text += joint(word, text, { y, size, gap, cell }) + text + (isMark(word, { y, size }, cell) ? ")" : "");
+          extend(cell, word, text, size, gap);
           cell.end = Math.max(cell.end, word.x + word.width);
         }
         cells.at(-1).last = word;
@@ -353,6 +374,8 @@ function pdfRow(cells, columns) {
     const gap = (c) => Math.max(c.x - cell.end, cell.x - c.end);
     const column = under[0] ?? (columns[0].x === -Infinity && cell.end <= columns[1].x && cell === cells[0] ? columns[0] : columns.reduce((a, b) => (gap(b) < gap(a) ? b : a)));
     if (column.key) raw[column.key] = `${raw[column.key]} ${cell.text}`.trim();
+    if (cell.marked && column.key === "name") raw.guessed = true;
+    if (cell.marked && column.key === "unit") raw.unsure = true;
   }
   return raw;
 }
@@ -360,31 +383,56 @@ function pdfRow(cells, columns) {
 // The day the sample was taken, only right behind its label: a report also names a day of
 // birth and of printing.
 const TAKEN = /(?:afname(?: ?datum)?|datum (?:van )?afname|afgenomen(?: op)?|collect(?:ed|ion)(?: date| on)?|(?:specimen|sample) date|date (?:of )?collect(?:ed|ion))\s*:?\s*(\d{1,4}[-./]\d{1,2}[-./]\d{1,4})/i;
+function takenOn(text) {
+  const [label, day] = text.match(TAKEN) ?? [];
+  // English writes the month first as often: 02-01-2030 then means two days.
+  return day && /collect|specimen|sample/i.test(label) ? day.replace(/^(\d{1,2})-(\d{1,2})-/, "$1/$2/") : day;
+}
 
-// A line with column names or dates for columns that is no header this reader can use: what
-// follows is another table.
-const isOtherTable = (cells) => cells.filter((c) => COLUMN_OF.has(flat(c.text))).length > 1 || cells.filter((c) => /^\d{1,2}[-./]\d{1,2}[-./]\d{4}$/.test(c.text)).length > 1;
+// A line with column names, or dates for columns, that is no header this reader can use: what
+// follows is another table. "Name … Date …" alone is the line about the person.
+const isOtherTable = (cells, inTable) => {
+  const keys = cells.map((c) => COLUMN_OF.get(flat(c.text))).filter(Boolean);
+  const days = cells.filter((c) => /^\d{1,2}[-./]\d{1,2}[-./]\d{4}$/.test(c.text)).length;
+  return (keys.length > 1 && keys.some((key) => key !== "name" && key !== "date")) || (days > 1 && (inTable || keys.some((key) => key !== "date")));
+};
 
-// The rows of a table with the names that run over two lines put together. A name put together
-// is a guess (the second line can be a remark), so the athlete checks it; "(urine)" is not.
+// Lines that are no result: a heading over some results, and what a page says of the person.
+const HEADINGS = new Set(
+  "hematologie haematologie hematology haematology chemie klinischechemie chemistry clinicalchemistry nierfunctie renalfunction kidneyfunction leverfunctie liverfunction schildklier schildklierfunctie thyroid thyroidfunction lipiden lipids vetten vitamines vitaminen vitamins hormonen hormones elektrolyten electrolytes endocrinologie endocrinology immunologie immunology bloedbeeld bloodcount ijzerstatus eiwitten proteins enzymen enzymes".split(" "),
+);
+const PERSON = new Set("leeftijd age geslacht sex gender lengte height gewicht weight pagina page bladzijde patient patientnummer".split(" "));
+
+// The rows of a table with the names that run over two lines put together. A name with a
+// loose line right above or below it can be longer than it looks, so the athlete checks it.
 function wholeNames(rows) {
   const near = (a, b) => a && b && Math.abs(a.y - b.y) < a.size * 1.7;
-  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw);
+  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw) && !HEADINGS.has(flat(row.raw.name));
+  const goesOn = (name) => /^[(\p{Ll}]/u.test(name);
   rows.forEach((row, i) => {
     const { raw } = row;
-    if (isName(row) || !(raw.value || raw.unit || raw.range || raw.low || raw.high)) return;
+    if (row.used || !isResult({ ...raw, name: "?" })) return;
     const [above, below] = [rows[i - 1], rows[i + 1]];
-    const join = (other, name, guessed) => {
+    // A second reference below the first (women, men): nobody knows which one holds.
+    if (near(row, below) && raw.range && below.raw.range && !below.raw.name && !below.raw.value) {
+      below.used = true;
+      raw.range += ` / ${below.raw.range}`;
+    }
+    const join = (other, name) => {
       other.used = true;
-      raw.name = name;
-      raw.guessed ||= guessed;
+      raw.name = name.trim();
     };
-    if (!raw.name || /^\p{Ll}/u.test(raw.name)) if (near(row, above) && isName(above)) join(above, `${above.raw.name} ${raw.name}`.trim(), true);
-    const goesOn = near(row, below) && isName(below) && (row.nameless || /^[(\p{Ll}]/u.test(below.raw.name));
-    if (goesOn) join(below, `${raw.name} ${below.raw.name}`.trim(), !below.raw.name.startsWith("("));
+    if (near(row, above) && isName(above)) {
+      raw.guessed = true;
+      if (!raw.name || goesOn(raw.name)) join(above, `${above.raw.name} ${raw.name}`);
+    }
+    if (near(row, below) && isName(below)) {
+      raw.guessed = true;
+      if (row.nameless || goesOn(below.raw.name)) join(below, `${raw.name} ${below.raw.name}`);
+    }
     if (!raw.name) Object.assign(raw, { name: "?", guessed: true });
   });
-  return rows.map((row) => row.raw).filter(isResult);
+  return rows.filter((row) => !row.used).map((row) => row.raw).filter((raw) => isResult(raw) && !PERSON.has(flat(raw.name)));
 }
 
 /** The results in the words of a PDF, page by page: as ``readCsv``, with ``partial`` when the
@@ -392,33 +440,46 @@ function wholeNames(rows) {
 export function readPages(pages, { today }) {
   const lines = pages.map(linesOf);
   if (!lines.some((page) => page.length)) return { problem: "scan" };
-  const raws = [];
+  const tables = [];
   const days = new Set();
+  const watch = sampleWatch();
   let columns = null;
   let seen = false;
   let partial = false;
   for (const page of lines) {
     const rows = [];
+    const here = new Set();
+    // Above its own header a page has no results; without one the table goes on.
+    if (page.some(({ cells }) => pdfColumns(cells))) columns = null;
     for (const { y, size, cells } of page) {
-      const day = cells.map((c) => c.text).join(" ").match(TAKEN);
+      const day = takenOn(cells.map((c) => c.text).join(" "));
       const header = pdfColumns(cells);
       if (header) {
         columns = header;
         seen = true;
-      } else if (day) days.add(day[1]);
-      else if (isOtherTable(cells)) {
+      } else if (day) {
+        days.add(day);
+        here.add(day);
+      } else if (isOtherTable(cells, columns)) {
         columns = null;
         partial = true;
       } else if (columns) {
-        const raw = pdfRow(cells, columns) ?? { ...EMPTY, name: cells[0].text, value: `? ${cells.slice(1).map((c) => c.text).join(" ")}` };
-        rows.push({ y, size, raw, nameless: !raw.name });
+        const texts = cells.map((c) => c.text);
+        const raw = pdfRow(cells, columns) ?? { ...EMPTY, name: texts[0], value: `? ${texts.slice(1).join(" ")}` };
+        rows.push({ y, size, raw: watch(raw, texts), nameless: !raw.name });
       }
     }
-    raws.push(...wholeNames(rows));
+    tables.push({ raws: wholeNames(rows), here });
   }
   if (!seen) return { problem: "columns" };
-  const day = days.size === 1 ? [...days][0] : "";
-  const found = toItems(raws.map((raw) => ({ ...raw, date: raw.date || day })), today);
+  // One day in the whole file is the day of all results; with more, only that of its own page.
+  const apart = days.size > 1;
+  const raws = tables.flatMap(({ raws: found, here }) => {
+    const from = apart ? here : days;
+    const day = from.size === 1 ? [...from][0] : "";
+    return found.map((raw) => ({ ...raw, date: raw.date || day }));
+  });
+  const found = toItems(raws, today, apart);
   return found.problem ? found : { ...found, partial };
 }
 

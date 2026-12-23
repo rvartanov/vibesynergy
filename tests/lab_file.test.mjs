@@ -157,7 +157,7 @@ test("a PDF leaves open what its layout does not settle", () => {
   // A wrapped name is one name; text in another column (the previous result) is not the value.
   const old = [700, [50, "Test"], [150, "Vorige uitslag"], [260, "Uitslag"], [320, "Eenheid"]];
   assert.deepEqual(brief(pdf(page(old, [685, [50, "Natrium"], [160, "9"], [265, "50"], [320, "mmol/L"]], [673, [50, "(urine)"]], [650, [50, "Kalium"], [160, "8"], [320, "mmol/L"]]))), [
-    ["custom", "Natrium (urine)", 50, "mmol/L", null, null, null],
+    ["custom", "Natrium (urine)", 50, "mmol/L", null, null, "name"],
     ["potassium", "Kalium", null, "mmol/L", null, null, "unreadable"],
   ]);
   // One cell under two columns.
@@ -189,6 +189,55 @@ test("a PDF never joins what does not belong together", () => {
   assert.deepEqual(values(first, [664, [50, "Cholesterol"]], [652, [50, "totaal"], [205, "6,1"], [260, "mmol/L"]], last), wrapped);
   assert.deepEqual(values(first, [664, [50, "Cholesterol"], [205, "6,1"], [260, "mmol/L"]], [652, [50, "totaal"]], last), wrapped);
   assert.deepEqual(values([685, [205, "5"], [260, "mmol/L"]]), [["?", 5, "mmol/L", null, null, "name"]]);
+});
+
+test("a result of another sample than blood is not taken for the listed test", () => {
+  const { items } = read("Test;Uitslag;Eenheid;Materiaal\nUrine;;;\nNatrium;50;mmol/L;\nBloed;;;\nNatrium;140;mmol/L;serum\nKalium;30;mmol/L;24-uurs urine");
+  assert.deepEqual(items.map((i) => i.problem), ["name", null, "name"]);
+  const row = (y) => [y, [50, "Natrium"], [205, "5"], [260, "mmol/L"]];
+  assert.deepEqual(brief(pdf(page(HEAD, [685, [50, "Urineonderzoek"]], row(655), row(630), [600, [50, "Chemie"]], row(570)))).map((i) => i[6]), ["name", "name", null]);
+});
+
+test("a mark in a PDF is seen by its place too, not only by its size", () => {
+  const one = (...cells) => brief(pdf(page(HEAD, [685, ...cells])))[0];
+  const up = (more) => ({ y: 689, width: 5, ...more });
+  const unit = [260, "mmol/L"];
+  for (const more of [up({}), up({ size: 9 }), { size: 6, width: 3 }]) assert.equal(one([50, "Natrium"], [205, "4.2"], [220, "1", more], unit)[6], "unreadable");
+  assert.deepEqual(one([50, "eGFR"], [70, "2", up({ size: 6 })], [205, "90"], [260, "ml/min/1,73 m"], [325, "2", up({ size: 6 })]), ["egfr", "eGFR", 90, "ml/min/1,73 m2", null, null, "name"]);
+  assert.equal(one([50, "Natrium"], [205, "140"], unit, [290, "1", up({ size: 6 })])[6], "unit");
+  // An index below the line is part of the name; a column in a smaller type is no mark.
+  assert.equal(one([50, "HbA"], [65, "1c", { y: 683, size: 6, width: 6 }], [205, "38"], [260, "mmol/mol"])[0], "hba1c");
+  assert.deepEqual(one([50, "Natrium"], [205, "140"], unit, [340, "135", { y: 686, size: 8, width: 12 }], [354, "-", { y: 686, size: 8, width: 3 }], [359, "145", { y: 686, size: 8, width: 12 }]).slice(4), [135, 145, null]);
+});
+
+test("a loose line beside a name in a PDF leaves the name open", () => {
+  const names = (...rows) => brief(pdf(page(HEAD, ...rows))).map(([, name, , , , , problem]) => [name, problem]);
+  const row = (y, name) => [y, [50, name], [205, "5"], [260, "mmol/L"]];
+  for (const [first, second] of [["Hemoglobine", "A1c"], ["Cholesterol", "HDL"]]) assert.deepEqual(names(row(685, first), [673, [50, second]]), [[first, "name"]]);
+  assert.deepEqual(names([685, [50, "Non-HDL"]], row(673, "Cholesterol")), [["Cholesterol", "name"]]);
+  assert.deepEqual(names([685, [50, "Glucose"]], row(673, "(nuchter)")), [["Glucose (nuchter)", "name"]]);
+  // A heading over some results is no part of a name.
+  assert.deepEqual(names([685, [50, "Nierfunctie"]], row(673, "eGFR"), [661, [50, "Lipiden"]], row(649, "Kalium")), [["eGFR", null], ["Kalium", null]]);
+});
+
+test("two references for one result in a PDF are left open", () => {
+  const { items } = pdf(page(HEAD, [685, [50, "Hemoglobine"], [205, "9"], [260, "mmol/L"], [340, "8,5-11,0"]], [673, [340, "7,5-10,0"]], [661, [50, "Natrium"], [205, "140"], [260, "mmol/L"], [340, "135-145"]]));
+  assert.deepEqual(items.map((i) => [i.name, i.ref_low, i.unclear]), [["Hemoglobine", null, "8,5-11,0 / 7,5-10,0"], ["Natrium", 135, null]]);
+});
+
+test("the results of two days in one PDF keep their own day", () => {
+  const row = (name) => [685, [50, name], [205, "5"], [260, "mmol/L"]];
+  const first = page([760, [50, "Afnamedatum: 01-02-2030"]], HEAD, row("Natrium"));
+  const second = page([760, [50, "Afnamedatum: 05-01-2029"]], HEAD, row("Kalium"));
+  const days = ({ shared, items }) => [shared, items.map((i) => i.date)];
+  assert.deepEqual(days(pdf(first, second, page(HEAD, row("CRP")))), [false, ["2030-02-01", "2029-01-05", null]]);
+  assert.deepEqual(days(pdf(first, page(row("Kalium")))), [true, ["2030-02-01", "2030-02-01"]]);
+  // What the next page says of the person is no result, nor is that line another table.
+  const person = [760, [50, "Leeftijd"], [205, "34"], [260, "jaar"]];
+  assert.equal(pdf(first, page(person, HEAD, row("Kalium"))).items.length, 2);
+  assert.equal(pdf(first, page(person, row("Kalium"))).items.length, 2);
+  assert.equal(pdf(page([760, [50, "Naam"], [120, "person-a"], [300, "Datum"], [360, "03-02-2030"]], HEAD, row("Kalium"))).partial, false);
+  assert.equal(pdf(page([760, [50, "Collected: 02-01-2030"]], HEAD, row("Kalium"))).items[0].date, null);
 });
 
 test("a day counts only right behind its label", () => {
