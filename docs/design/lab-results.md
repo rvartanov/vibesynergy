@@ -1,6 +1,8 @@
 # Lab results under Health (#219)
 
-Status: proposal, not approved.
+Status: built with the recommended defaults below (#219): the store, the MCP tools with their
+own rights, and the page ([FEATURES.md](../FEATURES.md#health)). Not built: girth and skinfolds on
+Body, and CSV import.
 
 ## Purpose
 

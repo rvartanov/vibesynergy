@@ -281,7 +281,7 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
   // The calendar's Overview (not the grid, not the tile on Today): every day open as a block,
-  // none folded (Robert, 13-12-2026).
+  // none folded, so the whole period reads without a tap.
   const ctx = { today, canEdit, data, filter, dayLinks, flat: list && !compact };
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
