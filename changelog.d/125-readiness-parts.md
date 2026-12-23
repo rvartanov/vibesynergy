@@ -1,0 +1,1 @@
+- Recovery & sleep has a closed row This morning's readiness with Garmin's score and its parts. After a badly measured night only the parts from that night drop out; recovery time, training load and stress still count, also for your AI coach (`readiness_parts` in `vibesynergy_today`) (part of #125).

@@ -1611,7 +1611,9 @@ Details: [SOURCES.md](SOURCES.md).
   against your own normal band (each night in the colour of where it falls, below the band
   also marked), resting heart rate, sleep per night (stages and score) and readiness with
   Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
-  Closed rows hold the detail: sleep stages and regularity (bed and wake times, hypnograms),
+  Closed rows hold the detail: this morning's readiness (Garmin's score and its six parts;
+  after a night marked bad or incomplete the parts from that night are greyed with the reason,
+  and recovery time, training load and stress still count, for your AI coach too), sleep stages and regularity (bed and wake times, hypnograms),
   during sleep (the other nightly measurements), the recovery markers your AI coach reads
   and the nights the sleep check marked, with the reason. Badly recorded or incomplete
   nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are
