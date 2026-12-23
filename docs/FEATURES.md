@@ -650,9 +650,10 @@ Details: [SOURCES.md](SOURCES.md).
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
   **Another route**: loop or out and back, surface, flat or hilly, along the water, start
-  point, or your own words to your AI coach. A new route applies at once, with Undo. **Start
-  points** (Training → Zones & thresholds) are places you pick on the map and name; they
-  stay in your database, and an AI sees only the names. When five or more runs and rides of
+  point, past one of your places or a spot you tap on the map for this route only, or your
+  own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
+  Zones & thresholds) are where a route starts or passes: you pick them on the map and name
+  them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
   calendar's, with one line under the title on where the item comes from (your plan, you,

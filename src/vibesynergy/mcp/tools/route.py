@@ -1,5 +1,5 @@
 """MCP tools: the route of a planned run or ride (#315). They never give a place: no
-coordinates and no GPX, only the name of a start point."""
+coordinates and no GPX, only the name of a saved place."""
 
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ def register(kit: ToolKit) -> None:
         time, so say "probably" about them. params.crossings_at_m and crossings_in_blocks: busy
         roads crossed without lights. wind: the forecast for that day on this route (wind_ms;
         against, behind or mixed for blocks, out and back), null when unknown or light. Also
-        can_suggest and the athlete's start points by name. There are no
-        coordinates here: the athlete sees the map and downloads the GPX in the portal,
+        can_suggest and the athlete's saved places by name (starts: to start from or to pass);
+        params.via names the place this route passes, via_on_map=true a spot they tapped.
+        There are no coordinates here: the athlete sees the map and downloads the GPX in the portal,
         at the session in Plan."""
         return envelope(
             {
@@ -43,6 +44,7 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_session_route_suggest(
         session_id: str,
         start_id: str | None = None,
+        via_id: str | None = None,
         distance_km: float | None = None,
         out_and_back: bool = False,
         surface: Literal["any", "paved", "unpaved"] = "any",
@@ -58,8 +60,11 @@ def register(kit: ToolKit) -> None:
         Choose distance_km only when the planned length is not right for this route, and
         out_and_back where loops repeat much of their way or for long blocks. hills
         and near_water are preferences: read ascent_m and params.water_share (part along water)
-        in the answer and say honestly what came out. It cannot pass a named place. The session
-        itself does not change. undo=true takes back the last change (route null: there was
+        in the answer and say honestly what came out. via_id (an id from
+        starts) makes a route past that saved place and back; when it is too far away for the
+        length the answer says so. Another named place cannot be passed: the athlete adds it under
+        Places or taps it on the map in the portal. The session itself does not change.
+        undo=true takes back the last change (route null: there was
         none before). Takes up to a minute. Tell the athlete the length, climb and stops in
         plain words."""
         if undo:
@@ -72,6 +77,7 @@ def register(kit: ToolKit) -> None:
                 today=today(),
                 author=current_connection().author,
                 start_id=start_id,
+                via_id=via_id,
                 distance_m=distance_km * 1000 if distance_km else None,
                 out_and_back=out_and_back,
                 surface=surface,
