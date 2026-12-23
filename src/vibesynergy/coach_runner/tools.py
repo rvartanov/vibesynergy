@@ -293,6 +293,41 @@ def _shrink_check(text: str, limit: int) -> str:
     return out
 
 
+def slim_schema(schema: Any, *, required: bool = True) -> Any:
+    """A tool's input schema without what only repeats itself (#913): the generated titles
+    (a parameter's own name again), and the null form of an optional parameter whose default
+    is null, which means the same as leaving it out. Names, types, enums, other defaults and
+    the required list stay, and the server still takes null. ``required``: whether this
+    parameter must be given."""
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: v for k, v in schema.items() if not (k == "title" and isinstance(v, str))}
+    if isinstance(out.get("properties"), dict):
+        needed = out.get("required") or []
+        out["properties"] = {
+            name: slim_schema(part, required=name in needed)
+            for name, part in out["properties"].items()
+        }
+    if isinstance(out.get("$defs"), dict):
+        out["$defs"] = {name: slim_schema(part) for name, part in out["$defs"].items()}
+    for key in ("items", "additionalProperties"):
+        if key in out:
+            out[key] = slim_schema(out[key])
+    if isinstance(out.get("anyOf"), list):
+        forms = [slim_schema(part) for part in out["anyOf"]]
+        if not required and out.get("default", "") is None:
+            left = [part for part in forms if part != {"type": "null"}]
+            if left and len(left) < len(forms):
+                forms = left
+                del out["default"]
+        if len(forms) == 1:
+            del out["anyOf"]
+            out = {**forms[0], **out}
+        else:
+            out["anyOf"] = forms
+    return out
+
+
 COMPACT = {"vibesynergy_plan_concept_check": _shrink_check}
 
 
@@ -355,7 +390,8 @@ class ToolBox:
 
     def definitions(self) -> list[dict[str, Any]]:
         """Tool definitions for the Messages API, sorted by name so the prefix (and the
-        prompt cache) stays byte-identical between runs."""
+        prompt cache) stays byte-identical between runs. The schemas are slimmed
+        (``slim_schema``): every call pays for them. An AI app over MCP gets them whole."""
         tools = anyio.run(self._server.list_tools)
         out = []
         for item in sorted(tools, key=lambda t: t.name):
@@ -365,7 +401,7 @@ class ToolBox:
                 {
                     "name": item.name,
                     "description": (item.description or item.name).strip(),
-                    "input_schema": item.input_schema,
+                    "input_schema": slim_schema(item.input_schema),
                 }
             )
         return out
