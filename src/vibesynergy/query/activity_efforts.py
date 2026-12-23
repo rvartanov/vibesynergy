@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
-from vibesynergy.query import training
+from vibesynergy.query import sport_family, training
 from vibesynergy.query.views import resolve_activity
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified
@@ -75,7 +75,7 @@ def for_activity(engine: Engine, parquet: ParquetStore, activity_id: str) -> dic
     try:
         table = parquet.read_stream(row.stream_key)
         curve = power_curve(table)
-        splits = fastest_splits(table) if "run" in (row.sport or "").lower() else []
+        splits = fastest_splits(table) if sport_family.classify(row.sport) == "run" else []
     except (ArithmeticError, IndexError, KeyError, OSError, TypeError, ValueError):
         # An odd stream (times out of order, a broken file) costs the efforts, never the
         # activity's other details.
