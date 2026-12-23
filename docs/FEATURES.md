@@ -1216,7 +1216,7 @@ Details: [SOURCES.md](SOURCES.md).
   place as the plan form's. Save writes the planned sessions of the coming 14 days again
   where the equipment decides them, as one plan revision, and says how many changed; Undo
   puts the sessions and the ticks back. The season itself is not rebuilt. Later sessions
-  follow by themselves when they come near (a daily check). A strength session
+  follow by themselves when they come near (a daily check). A session
   with a text of its own and a session you set or moved yourself stay as they are, and the row
   says how many still use something you do not have. An AI coach's change
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.

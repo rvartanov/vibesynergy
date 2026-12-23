@@ -129,8 +129,24 @@ def register(kit: ToolKit) -> None:
             "flags": found.get("flags"),
             "queued": found.get("queued"),
             "plan_note": found.get("error"),
+            **_fitted(found.get("equipment")),
             **_behind(found),
         }
+
+    def _fitted(found: dict[str, Any] | None) -> dict[str, Any]:
+        """The sessions of the coming days that followed the equipment (#256)."""
+        if found is None:
+            return {}
+        out: dict[str, Any] = {
+            "equipment": {"sessions_changed": found["changed"], "still_ask": found["by_hand"]}
+        }
+        if found["by_hand"]:
+            out["equipment"]["note"] = (
+                "still_ask: planned sessions with their own text, or set or moved by the "
+                "athlete, that ask for something the athlete cannot use. They were not "
+                "changed; look at them and adjust them with the athlete."
+            )
+        return out
 
     def _behind(found: dict[str, Any]) -> dict[str, Any]:
         """A change that waits for the running plan revision (#267): saved, and the plan

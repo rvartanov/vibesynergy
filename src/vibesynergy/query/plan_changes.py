@@ -1168,7 +1168,9 @@ def follow(
         )
         out["queued"] = {"queued": False, "why": "behind"}
         return out
-    if settings == [equipment_plan.KEY] and not races and not limits:
+    # Other weights to load the bar with change the loads, which the replan tunes.
+    weighed = equipment_before is not None and equipment_plan.weighed(data_dir, equipment_before)
+    if settings == [equipment_plan.KEY] and not weighed and not races and not limits:
         mine = int(run["revision"]) if in_replan and run.get("revision") else None
         try:
             out["equipment"] = equipment_plan.fit(

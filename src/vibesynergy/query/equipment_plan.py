@@ -39,6 +39,11 @@ def _choice(data_dir: Any) -> dict[str, Any]:
     return plan_builder.chosen_settings(data_dir).get(KEY) or {}
 
 
+def weighed(data_dir: Any, before: dict[str, Any]) -> bool:
+    """Whether the athlete's own weights are others than ``before``."""
+    return (_choice(data_dir).get("weights") or {}) != (before.get("weights") or {})
+
+
 def groups(method: Any) -> dict[str, list[str]]:
     """The items to tick, each once: per kind of session what the method's sessions need."""
     from vibesynergy.query import workout_method
@@ -63,22 +68,40 @@ def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
     }
 
 
-def save(rt: Any, off: list[str], away: list[dict[str, Any]], today: date) -> dict[str, Any]:
-    """Save the row and let the plan follow (``plan_changes.follow``)."""
+def _merged(stored: list[Any], seen: list[Any], sent: list[Any]) -> list[Any]:
+    """``sent`` over ``stored``: what the form changed since ``seen``; what someone else (the
+    AI coach) stored in the meantime stays."""
+    return [x for x in stored if x in sent or x not in seen] + [
+        x for x in sent if x not in stored and x not in seen
+    ]
+
+
+def save(
+    rt: Any,
+    off: list[str],
+    away: list[dict[str, Any]],
+    today: date,
+    seen: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Save the row and let the plan follow (``plan_changes.follow``), also when the choice
+    is the stored one: a plan that could not follow the first time does then. ``seen``: the
+    choice the form was opened with."""
     from vibesynergy.query import plan_changes
 
     before = _choice(rt.settings.data_dir)
-    saved = plan_changes.save_settings(
-        rt.settings.data_dir, {KEY: equipment.validate({"off": off, "away": away})}
-    )
-    after = _choice(rt.settings.data_dir)
-    if not saved["changed"] or _same(before, after):
-        return {"revision": None, "changed": 0, "by_hand": 0}
+    sent = equipment.validate({"off": off, "away": away})
+    if seen is not None:
+        known = equipment.validate({"off": seen["off"], "away": seen["away"]})
+        for key in ("off", "away"):
+            sent[key] = _merged(before.get(key) or [], known[key], sent[key])
+    sent["away"] = [p for p in sent["away"] if p["to"] >= today.isoformat()]
+    plan_changes.save_settings(rt.settings.data_dir, {KEY: sent})
     done = plan_changes.follow(
         rt, settings=[KEY], author="athlete", today=today, equipment_before=before
     )
     fitted = done.get(KEY) or {}
     return {
+        **{k: sent[k] for k in ("off", "away")},
         "revision": done.get("revision"),
         "changed": fitted.get("changed", 0),
         "by_hand": fitted.get("by_hand", 0),
@@ -95,9 +118,14 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return said(a) == said(b)
 
 
-def _undos(engine: Engine, plan_id: str, choice: dict[str, Any]) -> tuple[set[int], set[int]]:
-    """The plan versions an undo wrote: all of them, and those that put sessions back from
-    exactly this ``choice`` (what the athlete put back stays, until the choice changes)."""
+def _history(
+    engine: Engine, plan_id: str, choice: dict[str, Any]
+) -> tuple[set[int], set[str], set[int], set[int]]:
+    """What stays as it is: the plan versions that are the athlete's own edit of one session
+    (not everything a revision they agreed to wrote), the sessions they edited so, the versions
+    an undo wrote (one of those sessions put back is still their own), and of those the ones
+    that undid a revision for exactly this ``choice`` (they stay until the choice changes)."""
+    from vibesynergy.query import plan_builder
     from vibesynergy.store.schema import plan_revision, plan_version
 
     with engine.connect() as conn:
@@ -106,11 +134,8 @@ def _undos(engine: Engine, plan_id: str, choice: dict[str, Any]) -> tuple[set[in
                 plan_version.c.plan_id == plan_id
             )
         ).all()
-        undos = {
-            r.n: r.summary["revert"]
-            for r in rows
-            if isinstance(r.summary, dict) and "revert" in r.summary
-        }
+        summaries = {r.n: r.summary for r in rows if isinstance(r.summary, dict)}
+        undos = {n: s["revert"] for n, s in summaries.items() if "revert" in s}
         causes = dict(
             conn.execute(
                 select(plan_revision.c.id, plan_revision.c.cause).where(
@@ -118,24 +143,17 @@ def _undos(engine: Engine, plan_id: str, choice: dict[str, Any]) -> tuple[set[in
                 )
             ).all()
         )
+    own = plan_builder.agreements(engine, plan_id, release=True) - set(undos)
+    edited = set()
+    for n in own & set(summaries):
+        said = summaries[n]
+        edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
     same = {
         n
         for n, revision in undos.items()
         if (kit := (causes.get(revision) or {}).get(KEY)) and _same(kit["after"], choice)
     }
-    return set(undos), same
-
-
-def _still_asks(method: Any, change: dict[str, Any]) -> bool:
-    """Whether a session that stays, with ``change`` what it would have become, asks for
-    something the athlete cannot use that day."""
-    from vibesynergy.query import workout_method
-
-    if equipment.touched(change["description"]):
-        return True
-    swim = (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
-    off = equipment.unavailable(method.equipment, date.fromisoformat(change["date"]))
-    return change["template"]["id"] == "swim_technique" and bool(off & set(swim))
+    return own, edited - {None}, set(undos), same
 
 
 def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, dict[str, Any]]:
@@ -153,20 +171,45 @@ def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, di
         return {r["id"]: dict(r) for r in rows}
 
 
-def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
-    """How many sessions with their own text still name a strength exercise the athlete
-    cannot do that day."""
-    from vibesynergy.query import plan_model, workout_method
+def _asks(method: Any, text: str, off: set[str]) -> bool:
+    """Whether a session's text asks for something in ``off``: a strength exercise by its
+    Garmin code, a mobility or core exercise by its label, a swim drill by its cue."""
+    from vibesynergy.query import workout_method
 
+    lines = [x.strip() for x in text.splitlines() if x.strip() and not equipment.touched(x)]
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
-    count = 0
-    for ident, row in rows.items():
-        off = equipment.unavailable(method.equipment, row["date"])
-        if not off or ident in changed:
-            continue
-        codes = {x.split(" ", 1)[0] for x in plan_model.session_text(row).splitlines() if x}
-        count += any(set(needs[code]["any"]) <= off for code in codes & set(needs))
-    return count
+    if any(set(needs[c]["any"]) <= off for c in {x.split(" ", 1)[0] for x in lines} & set(needs)):
+        return True
+    labels = {
+        f'"{label}"'
+        for values in method.templates.values()
+        for exercise in values.get("exercises") or []
+        if (kit := exercise.get("kit")) and set(kit["any"]) <= off
+        for label in exercise["label"].values()
+    }
+    if any(label in x for label in labels for x in lines):
+        return True
+    focus = (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("focus") or {}
+    cues = {
+        cue
+        for item in focus.values()
+        for drill in item.get("drills") or []
+        if off & set(drill["equipment"])
+        for cue in drill["cue"].values()
+    }
+    return any(x.startswith(f"- {cue} ") for cue in cues for x in lines)
+
+
+def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
+    """How many sessions that stay as they are ask for something the athlete cannot use that
+    day."""
+    from vibesynergy.query import plan_model
+
+    return sum(
+        _asks(method, plan_model.session_text(row), off)
+        for ident, row in rows.items()
+        if ident not in changed and (off := equipment.unavailable(method.equipment, row["date"]))
+    )
 
 
 def fit(
@@ -187,7 +230,6 @@ def fit(
     hand stays as it is, like in every other rebuild."""
     from vibesynergy.query import (
         horizon,
-        plan_builder,
         plan_changes,
         plan_model,
         plan_revision,
@@ -205,17 +247,17 @@ def fit(
         engine, first, today, last=last, only_equipment=True, data_dir=data_dir
     )["changes"]
     choice = _choice(data_dir)
-    undos, put_back = _undos(engine, plan_id, choice)
-    # The athlete's own edits, not everything a revision they agreed to wrote, or an undo.
-    own = plan_builder.agreements(engine, plan_id, release=True) - undos
-    found = [c for c in found if c["session_id"] in rows]
-    version = {c["session_id"]: rows[c["session_id"]]["version"] for c in found}
+    own, edited, undone, put_back = _history(engine, plan_id, choice)
     method = equipment.athlete(workout_method.load(engine), data_dir)
-    out["by_hand"] = _by_hand(method, rows, set(version)) + sum(
-        version[c["session_id"]] in own and _still_asks(method, c) for c in found
-    )
-    kept = own | (put_back if near is not None else set())
-    found = [c for c in found if version[c["session_id"]] not in kept]
+
+    def stays(ident: str) -> bool:
+        version = rows[ident]["version"]
+        if version in own or (version in undone and ident in edited):
+            return True
+        return near is not None and version in put_back
+
+    found = [c for c in found if c["session_id"] in rows and not stays(c["session_id"])]
+    out["by_hand"] = _by_hand(method, rows, {c["session_id"] for c in found})
     if near is not None:
         soon = (today + timedelta(days=near)).isoformat()
         if not any(c["date"] <= soon for c in found):

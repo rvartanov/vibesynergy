@@ -213,14 +213,21 @@ def _race_info(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     }
 
 
+_WEIGHTS = "weights:"  # marks a hash of the weights alone
+
+
 def _settings(rt) -> dict[str, str]:
-    """One hash per stored plan builder setting. Not the equipment (#256): the sessions
-    follow it by themselves (``equipment_plan``), the season does not change for it."""
+    """One hash per stored plan builder setting. Of the equipment (#256) only the athlete's
+    own weights, which decide the loads: the sessions follow the rest by themselves
+    (``equipment_plan``)."""
     from vibesynergy.portal import prefs
 
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     stored = prefs.load(data_dir).get("plan_builder") if data_dir is not None else None
-    return {key: _digest(value) for key, value in (stored or {}).items() if key != "equipment"}
+    out = {key: _digest(value) for key, value in (stored or {}).items() if key != "equipment"}
+    if weights := ((stored or {}).get("equipment") or {}).get("weights"):
+        out["equipment"] = _WEIGHTS + _digest(weights)
+    return out
 
 
 def _injuries(rt) -> list[str]:
@@ -337,9 +344,13 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     races.pop("removed", None)
     if races:
         out["races"] = races
-    # A fingerprint from before the row "What you can use" (#256) still has the equipment.
-    known = {k: v for k, v in (before.get("settings") or {}).items() if k != "equipment"}
-    settings = _keyed(known, after["settings"])
+    known, now = dict(before.get("settings") or {}), dict(after["settings"])
+    # A fingerprint from before the row "What you can use" (#256) has all of the equipment in
+    # one hash: that is no change.
+    if not known.get("equipment", _WEIGHTS).startswith(_WEIGHTS):
+        known.pop("equipment")
+        now.pop("equipment", None)
+    settings = _keyed(known, now)
     if settings:
         out["settings"] = settings
     started = sorted(set(after["injury"]) - set(before.get("injury") or []))

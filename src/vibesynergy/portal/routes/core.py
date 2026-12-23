@@ -828,7 +828,8 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import equipment_plan
 
         try:
-            return envelope(equipment_plan.save(rt, request.off, request.away, today()))
+            seen = {"off": request.seen_off, "away": request.seen_away}
+            return envelope(equipment_plan.save(rt, request.off, request.away, today(), seen))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 

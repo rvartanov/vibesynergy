@@ -81,6 +81,7 @@ export function bindAvailable(view, data) {
   const add = form.querySelector("#away-add");
   const opener = find("away-open");
   let away = [...data.away];
+  let seen = { off: data.off, away: data.away }; // what this form last read or sent
   const drawAway = () => { find("away-list").innerHTML = awayHtml(away); };
   const show = (open) => { add.hidden = !open; opener.setAttribute("aria-expanded", String(open)); };
 
@@ -156,9 +157,10 @@ export function bindAvailable(view, data) {
     save.disabled = true;
     status.textContent = t("Saving…");
     try {
-      const { data: done } = await post("gear-available", { off, away });
+      const { data: done } = await post("gear-available", { off, away, seen_off: seen.off, seen_away: seen.away });
+      seen = { off, away };
       markClean(KEY);
-      card.querySelector("[data-available-summary]").textContent = availableSummary(off, away);
+      card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;
       if (done.changed && done.revision) status.append(undoButton(done.revision));
     } catch (error) {
