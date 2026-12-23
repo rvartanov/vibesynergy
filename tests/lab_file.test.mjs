@@ -196,7 +196,7 @@ test("a result of another sample than blood is not taken for the listed test", (
   const { items } = read("Test;Uitslag;Eenheid;Materiaal\nUrine;;;\nNatrium;50;mmol/L;\nBloed;;;\nNatrium;140;mmol/L;serum\nKalium;30;mmol/L;24-uurs urine");
   assert.deepEqual(items.map((i) => i.problem), ["name", null, "name"]);
   const row = (y) => [y, [50, "Natrium"], [205, "5"], [260, "mmol/L"]];
-  assert.deepEqual(brief(pdf(page(HEAD, [685, [50, "Urineonderzoek"]], row(655), row(630), [600, [50, "Chemie"]], row(570)))).map((i) => i[6]), ["name", "name", null]);
+  assert.deepEqual(brief(pdf(page(HEAD, [685, [50, "Urineonderzoek"]], row(655), row(630), [600, [50, "Hematologie"]], row(570)))).map((i) => i[6]), ["name", "name", null]);
 });
 
 test("another sample holds until a heading says otherwise", () => {
@@ -214,6 +214,7 @@ test("another sample holds until a heading says otherwise", () => {
   assert.equal(last([685, [50, "Urine"]], [660, [50, "Bloed (erytrocyten)"]], row(635, "Natrium")), "name");
   assert.equal(brief(pdf(page([740, [50, "Aanvrager: huisartsenpraktijk"], [300, "Materiaal: urine"]], HEAD, row(655, "Natrium"))))[0][6], "name");
   assert.equal(read("Aanvrager: huisartsenpraktijk person-a;Materiaal: urine\nTest;Uitslag;Eenheid\nNatrium;80;mmol/L").items[0].problem, "name");
+  assert.equal(last([685, [50, "Urine"]], [660, [50, "Chemie"]], row(635, "Natrium")), "name");
   // A result of urine between those of blood says nothing about its neighbours.
   assert.equal(last(row(685, "Albumine urine"), row(655, "Natrium")), null);
   assert.equal(last([685, [50, "Urine"]], row(655, "Kreatinine"), [625, [50, "Bloed"]], row(595, "Natrium")), null);
