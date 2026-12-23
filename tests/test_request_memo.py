@@ -150,7 +150,8 @@ def test_warm_up_asks_the_first_pages_and_never_fails() -> None:
             raise RuntimeError("synthetic failure")
 
     warm_up(app)
-    assert asked == ["/api/dashboard", "/api/today", "/api/day", "/api/planning"]
+    first_pages = ["/api/dashboard", "/api/today", "/api/day", "/api/planning"]
+    assert asked == [*first_pages, "/api/daily-coaching"]
 
 
 def test_warm_up_runs_behind_the_login_gate(web, monkeypatch) -> None:

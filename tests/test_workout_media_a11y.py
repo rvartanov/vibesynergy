@@ -11,7 +11,14 @@ import json
 import shutil
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    forget_open_parts,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_evidence import START, put
 from test_workout_media import picture
 
@@ -63,6 +70,7 @@ def test_workout_photos_by_keyboard_and_axe(runtime, tmp_path):
             photo = tmp_path / f"photo{n}.jpg"
             photo.write_bytes(picture(10 + n))
             copy = COPY[language]
+            forget_open_parts(runtime)
             context = browser.new_context(
                 viewport={"width": width, "height": 900},
                 locale="nl-NL" if language == "nl" else "en-GB",

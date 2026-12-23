@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from browser_helpers import (
     axe_script,
+    forget_open_parts,
     layout_settled,
     open_plan_group,
     portal_server,
@@ -703,6 +704,7 @@ class Portal:
     base: str
     seeded: dict
     routes: list[str]
+    runtime: Runtime
 
 
 @pytest.fixture(scope="module")
@@ -729,7 +731,7 @@ def portal(tmp_path_factory) -> Iterator[Portal]:
             rt.migrate()
             seeded = populate(rt)
             with portal_server(create_portal_app(rt)) as base:
-                yield Portal(base, seeded, _routes(seeded["activity"]))
+                yield Portal(base, seeded, _routes(seeded["activity"]), rt)
         finally:
             rt.close()
 
@@ -740,6 +742,13 @@ def browser(portal):
 
     with sync_playwright() as playwright:
         launched = playwright.chromium.launch(executable_path=require_browser(), headless=True)
+        new_context = launched.new_context
+
+        def fresh_context(**options):
+            forget_open_parts(portal.runtime)  # each walk starts from the pages' defaults
+            return new_context(**options)
+
+        launched.new_context = fresh_context
         yield launched
         launched.close()
 

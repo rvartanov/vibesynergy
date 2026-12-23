@@ -1423,20 +1423,24 @@ The route of a planned run or ride, without places: no coordinates and no GPX. T
 sees the map and downloads the GPX in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
-  the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
+  the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
   `params` with `hard_blocks_m`, `stops_in_blocks`, `crossings_at_m` and `crossings_in_blocks` =
   busy roads crossed without lights, and `blocks_estimated` = true when steps go
-  by time, so the places are an estimate), `can_suggest` (a router is configured
+  by time, so the places are an estimate; `via` = the name of the saved place it passes,
+  `via_on_map` = true when the athlete tapped a spot), `can_suggest` (a router is configured
   and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
-  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts` (id, name, default).
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts`
+  (the saved places: id, name, default start).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
 Makes a route for a planned session and sets it at once; the session does not change.
-- Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
+- Params: `session_id`, `start_id`, `via_id` (a saved place to pass, an id from `starts`),
+  `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
   `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
   along water), `undo` (true takes back the last change; `route` null: there was none before).
-- Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
+- Returns: the route as in `vibesynergy_session_route`. It compares four directions, or a
+  few ways past the place of `via_id` (an error when it is too far for the length), and can
   take up to a minute.
 
 #### Lab results *(scopes `lab.read`, `lab.write`)*

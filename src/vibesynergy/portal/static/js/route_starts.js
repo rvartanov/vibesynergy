@@ -1,13 +1,13 @@
-// Training → Zones & thresholds → Start points (#315): the places a route starts from, each
-// with a name, one of them the default. A new one is a point on the map: look up a place or
+// Training → Zones & thresholds → Places (#315): where a route starts or passes, each with a
+// name, one of them the default start. A new one is a point on the map: look up a place or
 // use this device's location, tap the exact spot, name it and Save. The place stays in this
 // app; an AI coach sees the name only.
-import { get, meta, post } from "./api.js";
+import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { N, language, t } from "./i18n.js";
-import { cssToken, loadMapLibrary, mapStyle } from "./map_base.js";
+import { focusMap, pickMap } from "./map_base.js";
 
-N("there is a start point with this name already");
+N("there is a place with this name already");
 
 function rowHtml(start) {
   return `<li class="route-start"><span class="route-start-name"><strong>${esc(start.name)}</strong>${start.default ? ` <span class="sub">${esc(t("default"))}</span>` : ""}</span>
@@ -18,14 +18,14 @@ function rowHtml(start) {
 
 function formHtml(start) {
   return `<form class="route-start-form" data-start-form novalidate>
-    <h3>${esc(start ? t("Change {name}", { name: start.name }) : t("New start point"))}</h3>
+    <h3>${esc(start ? t("Change {name}", { name: start.name }) : t("New place"))}</h3>
     <div class="settings-field"><label for="route-start-find">${esc(t("Look up a place"))}</label>
       <div class="settings-save"><input class="btn" id="route-start-find" type="search" autocomplete="off">
         <button class="btn" type="button" data-start-find>${esc(t("Search"))}</button>
         <button class="btn" type="button" data-start-here>${esc(t("Use my location"))}</button></div>
       <ul class="trends" data-start-found></ul></div>
-    <p class="sub" id="route-start-hint">${esc(t("Tap the map where you start, or move the map with the arrow keys and press Enter for its centre."))}</p>
-    <div class="route-start-map" data-start-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the start point"))}" aria-describedby="route-start-hint"></div>
+    <p class="sub" id="route-start-hint">${esc(t("Tap the place on the map, or move the map with the arrow keys and press Enter for its centre."))}</p>
+    <div class="route-start-map" data-start-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the place"))}" aria-describedby="route-start-hint"></div>
     <div class="settings-field"><label for="route-start-name">${esc(t("Name"))}</label>
       <input class="btn" id="route-start-name" name="name" maxlength="60" autocomplete="off" value="${esc(start?.name || "")}"></div>
     <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
@@ -46,13 +46,12 @@ export async function routeStarts(el, { stale }) {
   let starts = data.starts;
   let place = null;
   let map = null;
-  let marker = null;
   let editing = null;
 
   const say = (html) => { el.querySelector("[data-start-status]").innerHTML = html; };
   const closeForm = () => {
     map?.remove();
-    map = marker = place = editing = null;
+    map = place = editing = null;
     el.querySelector("[data-start-slot]").innerHTML = "";
     el.querySelector("[data-start-add]").hidden = false;
   };
@@ -75,48 +74,30 @@ export async function routeStarts(el, { stale }) {
     suggest().catch(() => {});
   };
 
-  el.innerHTML = `<h2 id="route-starts-title">${esc(t("Start points"))}</h2>
-    <p class="sub">${esc(t("Where your routes start. Your AI coach only sees the name, not the place."))}</p>
+  el.innerHTML = `<h2 id="route-starts-title">${esc(t("Places"))}</h2>
+    <p class="sub">${esc(t("Where your routes start or pass. Your AI coach only sees the names, not where they are."))}</p>
     <ul class="route-start-list" data-start-list></ul>
     <p data-start-suggested hidden></p>
     <p data-start-status role="status" aria-live="polite"></p>
-    <button class="btn" type="button" data-start-add>${esc(t("Add start point"))}</button>
+    <button class="btn" type="button" data-start-add>${esc(t("Add place"))}</button>
     <div data-start-slot></div>`;
   list();
   suggest().catch(() => {}); // only a help: without it the card works the same
 
-  const pick = (lngLat, maplibregl) => {
-    place = { latitude: lngLat.lat, longitude: lngLat.lng };
-    marker ??= new maplibregl.Marker({ color: cssToken("action") });
-    marker.setLngLat(lngLat).addTo(map);
-    say(esc(t("Start point chosen on the map.")));
+  const onPick = (spot) => {
+    place = spot;
+    say(esc(t("Place chosen on the map.")));
   };
   const openForm = async (start, at = null) => {
     if (map) closeForm();
     editing = start;
+    place = start || at ? { latitude: (start || at).latitude, longitude: (start || at).longitude } : null;
     say("");
     el.querySelector("[data-start-add]").hidden = true;
     el.querySelector("[data-start-slot]").innerHTML = formHtml(start);
     el.querySelector(at ? "#route-start-name" : "#route-start-find").focus();
     const box = el.querySelector("[data-start-map]");
-    const [maplibregl, m] = await Promise.all([loadMapLibrary(), meta()]);
-    if (stale() || !box.isConnected) return;
-    const from = start || at || starts[0];
-    map = new maplibregl.Map({
-      container: box,
-      style: mapStyle(m.data.tiles),
-      center: from ? [from.longitude, from.latitude] : [5, 50],
-      zoom: from ? 14 : 4,
-      attributionControl: { compact: true },
-    });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    if (start || at) pick(map.getCenter(), maplibregl);
-    map.on("click", (event) => pick(event.lngLat, maplibregl));
-    box.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.target.closest("button, a, summary")) return;
-      event.preventDefault();
-      pick(map.getCenter(), maplibregl);
-    });
+    map = await pickMap(box, { from: start || at || starts[0], chosen: start || at, gone: stale, onPick });
   };
   const show = (longitude, latitude, zoom) => map?.jumpTo({ center: [longitude, latitude], zoom });
   const find = async () => {
@@ -132,7 +113,7 @@ export async function routeStarts(el, { stale }) {
         const p = found[Number(button.dataset.startShow)];
         show(p.longitude, p.latitude, 13);
         box.innerHTML = "";
-        el.querySelector("[data-start-map]").focus();
+        focusMap(el.querySelector("[data-start-map]"));
       });
     }
     return say(esc(found.length ? t("{n} places found. Choose one.", { n: found.length }) : t("No place found. Try another spelling.")));
@@ -189,11 +170,11 @@ export async function routeStarts(el, { stale }) {
     const name = field.value.trim();
     if (!place) {
       say(esc(t("Choose the place on the map first.")));
-      el.querySelector("[data-start-map]").focus();
+      focusMap(el.querySelector("[data-start-map]"));
       return;
     }
     if (!name) {
-      say(esc(t("Give the start point a name.")));
+      say(esc(t("Give the place a name.")));
       field.focus();
       return;
     }

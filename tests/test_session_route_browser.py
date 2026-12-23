@@ -1,6 +1,6 @@
-"""The route of a planned run in the item sheet and the start points (#315), in the browser:
-no start point, add one on the map, make a route, another one, undo. Axe clean and no sideways
-scroll at phone and laptop width, in Dutch. A fake router and made-up places."""
+"""The route of a planned run in the item sheet and the places (#315), in the browser: no
+place yet, add one on the map, make a route, another one, undo, one past a place. Axe clean and
+no sideways scroll at phone and laptop width, in Dutch. A fake router and made-up places."""
 
 import json
 from dataclasses import replace
@@ -48,7 +48,11 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
         made.append((latitude, longitude, target_m, kwargs))
         return [_loop(90, 10_000 + 1000 * len(made))]
 
+    def fake_past(settings, start, place, target_m, **kwargs):
+        return fake(settings, *start, target_m, place=place, **kwargs)
+
     monkeypatch.setattr(brouter, "suggest_routes", fake)
+    monkeypatch.setattr(brouter, "suggest_past", fake_past)
     often = {"latitude": 50.0, "longitude": 5.0, "times": 7}
     monkeypatch.setattr(
         route_frequent,
@@ -102,7 +106,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             card.locator("[data-start-map] canvas").wait_for(timeout=15000)
             card.locator("[type=submit]").click()
             assert card.locator("[data-start-status]").inner_text()  # says what is missing
-            card.locator("[data-start-map]").press("Enter")
+            card.locator("[data-start-map] canvas").press("Enter")
             card.locator(".maplibregl-marker").wait_for()
             clean()
             card.locator("[name=name]").fill("Home")
@@ -138,6 +142,39 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             with page.expect_download() as download:
                 box.locator("a[download]").click()
             assert download.value.suggested_filename == "route.gpx"
+            # Past a saved place, and past a spot tapped on the map for this once.
+            routes.add_start(rt.engine, name="Park", latitude=50.01, longitude=5.01)
+            page.locator(f"{sheet} [data-item-close]").click()
+            page.locator("dialog.item-sheet").wait_for(state="detached")
+            opener.click()
+            box.locator("[data-route-other]").click(timeout=15000)
+            assert box.locator("[name=route-via][disabled]").count() == 1  # the start itself
+            box.locator("[name=route-via]").nth(2).check(force=True)
+            assert box.locator("[data-route-spot]").is_hidden()
+            box.locator("[data-route-make]").click()
+            box.locator("[data-route-undo]").wait_for()
+            assert made[-1][3]["place"] == (50.01, 5.01)
+            assert "Park" in box.locator(".session-route-text .sub").first.inner_text()
+            box.locator("[data-route-other]").click()
+            box.locator("[name=route-via][value=map]").check(force=True)
+            box.locator("[data-route-spot-map] canvas").wait_for(timeout=15000)
+            asked = len(made)
+            box.locator("[data-route-make]").click()  # no spot yet: it says so
+            assert box.locator("[data-route-spot-status]").inner_text()
+            assert box.locator("[data-route-undo]").count() == 1  # the hint leaves it there
+            box.locator("[data-route-spot-map] canvas").press("ArrowRight")
+            page.wait_for_timeout(500)  # the map glides
+            box.locator("[data-route-spot-map] canvas").press("Enter")
+            box.locator("[data-route-spot-map] .maplibregl-marker").wait_for()
+            clean()
+            assert len(made) == asked
+            box.locator("[data-route-make]").click()
+            box.locator("[data-route-undo]").wait_for()
+            latitude, longitude = made[-1][3]["place"]
+            assert latitude == pytest.approx(50.0, abs=0.001) and 5.001 < longitude < 5.1
+            assert routes.current(rt.engine, session)["params"]["via_on_map"] is True
+            box.locator("[data-route-other]").click()  # the spot is still there
+            box.locator("[data-route-spot-map] .maplibregl-marker").wait_for(timeout=15000)
             # The choices are no edit of the session: closing asks nothing.
             page.locator(f"{sheet} [data-item-close]").click()
             page.locator("dialog.item-sheet").wait_for(state="detached")

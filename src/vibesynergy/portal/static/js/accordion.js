@@ -21,30 +21,12 @@ export const summarySpan = (text, attr = "data-summary") => `<span class="sub" $
 
 const bound = new WeakSet();
 
-// Compact or All open (#618), per screen and per device. Compact: at most one part of a group
-// open (the default). All open: any number. The browser itself closes the others of a
+// Compact or All open (#618), per screen (kept by open_parts.js). Compact: at most one part of
+// a group open (the default). All open: any number. The browser itself closes the others of a
 // `<details name>` group, so All open takes the name off (kept in `data-group`) and Compact
 // puts it back. The More menu is outside this: its sections stay one at a time.
-const COMPACT_KEY = "vibesynergy.compact.";
 const OUTSIDE = ".more-menu";
 let compact = true;
-
-export function compactFor(page) {
-  try {
-    return globalThis.localStorage?.getItem(COMPACT_KEY + page) !== "all";
-  } catch {
-    return true;
-  }
-}
-
-export function rememberCompact(page, on) {
-  try {
-    if (on) globalThis.localStorage?.removeItem(COMPACT_KEY + page);
-    else globalThis.localStorage?.setItem(COMPACT_KEY + page, "all");
-  } catch {
-    // Storage blocked: the choice holds until the page is left.
-  }
-}
 
 const parts = (root) => [...root.querySelectorAll("details[name], details[data-group]")].filter((d) => !d.closest(OUTSIDE));
 

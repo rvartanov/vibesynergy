@@ -589,6 +589,8 @@ class InjuryRequest(BaseModel):
     # From the athlete's own words and the one line for training (#461).
     source_text: str | None = None
     advice: str | None = None
+    score_only: bool = False  # change the day's score, keep the rest of its entry (#959)
+    sick_until: str | None = None  # undo of closing an illness: its last sick day before that
 
 
 class InjuryEntryRequest(BaseModel):
