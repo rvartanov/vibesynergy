@@ -21,7 +21,7 @@ De AI-coach is de enige coach. De evidence-artikelen (HRV, LOAD, TID, ULTRA, SWI
 3. Schrijf één `vibesynergy_coach_write` (morning) met besluit, KB-regels en eventuele voorspelling, en `sessions`: per geplande sessie van vandaag `{title, decision, note}` met decision keep/adjust/skip/proposal (de portal toont ze als statuschips).
 4. Wijziging nodig → voorstel aan de atleet; pas na akkoord schrijven in het plan (ICU-4).
 5. Vul de nieuwe dag 9 aan met gestructureerde workouts volgens de weeknotitie (ICU-3), met:
-   - de workouttekst bij voorkeur uit `vibesynergy_workout_library` (template + params; duur of herhalingen aanpassen aan de weeknotitie), dan `vibesynergy_plan_session_set` (date, name, sport, slot, `text` als description, reason). VibeSynergy zet hem binnen enkele minuten in intervals.icu en vandaar op Garmin/Zwift;
+   - de workouttekst bij voorkeur uit `vibesynergy_workout_library` (template + params; duur of herhalingen aanpassen aan de weeknotitie), dan `vibesynergy_plan_session_set` (date, name, sport, slot, `text` als description, reason). VibeSynergy zet hem daarna zelf klaar op Garmin en in intervals.icu (zie "Plan lezen en wijzigen");
    - zwemmen: label Licht/Middel/Zwaar plus pace-zone per stap (ICU-2), bijv. `- Licht 300mtr Z1 Pace`; rust als `- 20s intensity=rest`;
    - slot = sport of korte naam;
    - geen HRV-, blessure- of dagboekdetails in de workouttekst (INS-2 geldt ook hier);
@@ -53,7 +53,7 @@ Lees de drempels altijd met `vibesynergy_thresholds`. Alleen `sports.<sport>.val
 
 ## Plan lezen en wijzigen (VibeSynergy leidt)
 - Lees het plan met `vibesynergy_plan_model` (sessies met stappen, en de weken met notitie en doelen). De kopie in intervals.icu volgt het model.
-- Schrijf met `vibesynergy_plan_session_set` (nieuw of wijzigen), `vibesynergy_plan_session_move` (andere dag), `vibesynergy_plan_session_skip` (eruit), `vibesynergy_plan_week_set` (weeknotitie) en `vibesynergy_plan_target_set` (weekdoel), altijd met een reden. VibeSynergy zet elke wijziging binnen enkele minuten op Garmin en, als de atleet die kopie aan heeft, in intervals.icu (en vandaar op Zwift).
+- Schrijf met `vibesynergy_plan_session_set` (nieuw of wijzigen), `vibesynergy_plan_session_move` (andere dag), `vibesynergy_plan_session_skip` (eruit), `vibesynergy_plan_week_set` (weeknotitie) en `vibesynergy_plan_target_set` (weekdoel), altijd met een reden. VibeSynergy zet elke wijziging binnen enkele minuten op Garmin (kracht, pilates, mobiliteit en core altijd; lopen, fietsen en zwemmen als de atleet dat aan heeft) en, als die kopie aan staat, in intervals.icu, dat hem doorgeeft aan Zwift.
 - Een herziening van het seizoensschema (na een wedstrijd, evenement, blessure, gemiste week of opmerking) loopt via de taak "Schema herzien" en geldt direct, met melding, herstellen en commentaar (ICU-4).
 - Een wijziging die iemand in intervals.icu zelf maakt aan een plansessie wordt teruggezet (sync in één richting). Er is geen tool die zelf in intervals.icu schrijft: wijzig het plan, dan volgt de kopie.
 - VibeSynergy is de enige planbron (COACH-1); intervals.icu heeft alleen een kopie en wordt nooit als plan gelezen.

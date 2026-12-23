@@ -322,7 +322,7 @@ handbook); the athlete changes it in Settings → AI coach, so read it, never as
 | Run | When | Reads (in this order) | Writes | Report |
 | --- | --- | --- | --- | --- |
 | **Morning** | `tasks` `morning`: `due`, `days` | `vibesynergy_today` (incl. `horizon`: mention missing, doubled or `outdated` sessions on Garmin with their `cause`, not the `pending` ones; `fill.behind` means the plan stops too early, so fill it first), `vibesynergy_recovery(last_14d)`, `vibesynergy_notes`, `vibesynergy_injuries`, `vibesynergy_plan_model` (today … the horizon's last day, with the weeks), `vibesynergy_coach_entries(last_7d)`, `vibesynergy_thresholds`; `vibesynergy_weather` for outdoor sessions | One `vibesynergy_coach_write` `morning`; new workouts on the horizon's last day with `vibesynergy_plan_session_set` | Recovery in 2–3 lines, decision per session (keep / adjust / skip), proposals, what was added on the last horizon day |
-| **Evening** | `tasks` `evening`: `due`, `days` | `vibesynergy_plan_vs_done` (today), `vibesynergy_activities` (today) and `vibesynergy_activity` per activity, `vibesynergy_recovery(last_7d)`, `vibesynergy_notes`, `vibesynergy_injuries`, today's morning entry, `vibesynergy_activity_insights(days=2)` | One `evening` entry (with a 1-day prediction where useful); the public insight for each activity still in `missing` | Planned vs done per session, notable deviations, expectation for tomorrow, proposals |
+| **Evening** | `tasks` `evening`: `due`, `days` | `vibesynergy_plan` (today), `vibesynergy_activities` (today) and `vibesynergy_activity` per activity, `vibesynergy_recovery(last_7d)`, `vibesynergy_notes`, `vibesynergy_injuries`, today's morning entry, `vibesynergy_activity_insights(days=2)` | One `evening` entry (with a 1-day prediction where useful); the public insight for each activity still in `missing` | Planned vs done per session, notable deviations, expectation for tomorrow, proposals |
 | **Weekly** | `tasks` `weekly`: `due`, `days` | `vibesynergy_week`, `vibesynergy_volume`, `vibesynergy_intensity_distribution`, `vibesynergy_training_load`, `vibesynergy_recovery(last_14d)`, `vibesynergy_coach_entries(last_7d)`, `vibesynergy_prediction_scores`, `vibesynergy_injuries`, `vibesynergy_notes`, `vibesynergy_weather` | One `note` entry, summary `Weekreview <ISO week>`; also list missing morning or evening entries of the week | Planned vs done per sport, hard days, recovery, proposal for next week |
 | **Insight** | on `coach.due` for `insight` (`vibesynergy_events`): `activity.ready` with the default timing "Right away", else `activity.published` | `vibesynergy_activity_insights(days=2)`; per activity in `missing`: `vibesynergy_activity`, `vibesynergy_plan` for that day, `vibesynergy_week` if needed | One `activity_assessment` per activity with `activity_id` and `public_insight` | None: no message to the athlete |
 
@@ -428,10 +428,9 @@ key (`morning-YYYY-MM-DD`).
 | Approved change or other note | `note` | `note-YYYY-MM-DD-<short slug>` |
 | Threshold proposal | (`vibesynergy_coach_threshold_propose`) | `threshold-<sport>-<metric>-YYYY-MM-DD` |
 
-Plan writes have no idempotency key: they carry a `reason` and are protected by
-`expected_version`. Before creating, read the plan and look for the `external_id` you are
-about to use (the plan model's sessions show the scheme, for example `<plan>:<date>:<slot>`
-and week notes `<plan>:week:NN`, tag `<plan>`). Found it: update instead of creating.
+Plan writes carry a `reason`; an `idempotency_key` goes only with a change the athlete agreed
+to in the chat. Before creating a session, read the plan and look for one on that day and in
+that slot (a session id reads `<plan>:<date>:<slot>`). Found it: change it instead of creating.
 
 **Multisport.** A brick, duathlon or triathlon is one session per sport on the same day,
 linked by `slot` in order: `ms1-swim`, `ms2-ride`, `ms3-run` (a duathlon `ms1-run`,
@@ -620,8 +619,7 @@ message the built-in coach answers (or is answering) is not in the inbox.
 | Sync stale (`vibesynergy_sync_status`) | Coach on what is there, say so in the first line, no decision that rests on the missing data |
 | Tool error | Read the message (it is written for you), fix the call once; otherwise report it |
 | Scope refused | Do not work around it; report which scope is missing (the handbook lists yours) |
-| `expected_version` refused | Re-read with `refresh=true`, check the change still makes sense, try once more |
-| intervals.icu unreachable | No plan writes; propose in the entry and report |
+| intervals.icu unreachable | Write the plan as usual: it is VibeSynergy's own, and the copy follows when intervals.icu is back |
 | A plan write went wrong | write the session back as it was (`vibesynergy_plan_session_set` with the earlier text; each version is kept) and report |
 | MCP unreachable | Do not guess from memory; report through your channel; the next run catches up |
 | Data looks wrong (swim artefacts, duplicates) | Treat it as uncertain (`swim-data-quality`), report duplicates, delete nothing |

@@ -80,7 +80,7 @@ provider or model, and the server enforces them for every write tool
   level of the whole plan it also applies its own concept for the weeks beyond the horizon
   (`vibesynergy_plan_concept_submit`); one that may not apply stays a concept, with
   `held_because`.
-- **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
+- **Approval reference.** `approval_id` on the plan tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A
   reference that does not hold is refused, never turned into a proposal. One approval is
@@ -2480,8 +2480,7 @@ is stored here and calls no service.
   `sign_in_needed`, `paused` with `retry_at` when Strava asked VibeSynergy to wait,
   `not_linked`), `here`, `elsewhere` and `not_supported`.
 - `here` lists VibeSynergy's own tools for the service: `allowed` for this connection,
-  `missing` (`scope <name>`, `role`) when it is not, and `needs` `approval_id` when each call
-  needs the athlete's approval.
+  `missing` (`scope <name>`, `role`) when it is not.
 - `elsewhere` is the MCP server of the service itself, or Slurp for Garmin; the athlete
   connects it to the agent. `not_supported` says what cannot be done, with the reason: there
   is no pass-through to a service's API.
