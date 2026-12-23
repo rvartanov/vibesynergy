@@ -50,14 +50,14 @@ def words(text: str) -> set[str]:
 def test_no_english_left_in_the_dutch_catalogue() -> None:
     same = {key for key, value in dutch().items() if key == value}
     untranslated = sorted(key for key in same if words(key) - SAME_IN_BOTH)
-    assert not untranslated, f"translate in nl.json, or add to SAME_IN_BOTH: {untranslated}"
+    assert not untranslated, f"translate in static/i18n/nl/, or add to SAME_IN_BOTH: {untranslated}"
     mixed = {
         key: value
         for key, value in dutch().items()
         # A note about the MCP tools names their fields in English.
         if "vibesynergy_" not in value and words(_CODE.sub(" ", value)) & ENGLISH_WORDS
     }
-    assert not mixed, f"English left in nl.json: {mixed}"
+    assert not mixed, f"English left in the Dutch texts: {mixed}"
 
 
 def test_no_dutch_in_the_english_interface() -> None:

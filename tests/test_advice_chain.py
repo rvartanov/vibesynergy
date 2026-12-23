@@ -28,6 +28,7 @@ from vibesynergy.coach_runner import report
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.core.user_datetime import format_user_short_day
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal.app import create_portal_app
@@ -397,12 +398,8 @@ def test_the_why_line_names_what_came_in(rt):
 
 
 def test_every_view_text_has_a_dutch_translation():
-    import json
-    from pathlib import Path
 
-    nl = json.loads(
-        (Path(__file__).parents[1] / "src/vibesynergy/portal/static/i18n/nl.json").read_text()
-    )
+    nl = dutch_catalogue()
     texts = [*advice_view.WHY.values(), *advice_view.SHORT_LABELS.values(), advice_view.DONE]
     texts += list(daily_advice.DAY_LABELS.values())
     assert not [t for t in texts if t not in nl]
