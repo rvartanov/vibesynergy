@@ -251,8 +251,10 @@ const OTHER_SAMPLE = /(?<!p)urin|liquor|faeces|feces|ontlasting|stool|speeksel|s
 // What a heading over another sample can say besides the sample: "Urine portie (24 uur)".
 const SAMPLE_WORDS = /(?:portie|ochtend|onderzoek|sediment|materiaal|material|monster|sample|specimen|soort|type|uurs?|hours?|random|spot|van|of|in)/gi;
 const isOnlySample = (name) => !/\p{L}{2}/u.test(name.replace(new RegExp(`\\p{L}*(?:${OTHER_SAMPLE.source})\\p{L}*`, "giu"), "").replace(SAMPLE_WORDS, ""));
-// Only a line that is nothing but a field or the word blood ends the other sample.
-const isBlood = (text) => /^(?:(?:materiaal|material|monster|sample|specimen)(?:soort|type)?[:\s]*)?(?:bloed|blood|serum|plasma)(?:onderzoek)?$/i.test(text.trim()) || HEADINGS.has(flat(text));
+// Only a line that is nothing but the word blood, or a field that is always of blood, ends the
+// other sample: "Chemistry" can stand under "Urine" too.
+const OF_BLOOD = /^(?:ha?ematolog|bloedbeeld|(?:full)?bloodcount|lipid|vetten|vitamin|hormon|schildklier|thyroid|ijzerstatus)/;
+const isBlood = (text) => /^(?:(?:materiaal|material|monster|sample|specimen)(?:soort|type)?[:\s]*)?(?:bloed|blood|serum|plasma)(?:onderzoek)?$/i.test(text.trim()) || (HEADINGS.has(flat(text)) && OF_BLOOD.test(flat(text)));
 function sampleWatch() {
   let under = false;
   const line = (text) => {
@@ -268,8 +270,9 @@ function sampleWatch() {
     if (heading || ((under || other) && !OTHER_SAMPLE.test(raw.name))) raw.guessed = true;
     return raw;
   };
-  // Above the results a letter can mention anything; only a short text says what the sample is.
-  const above = (cells) => cells.filter((text) => text.length <= 40).forEach(line);
+  // Above the results a letter can mention anything; a short text, or one that names the
+  // material, says what the sample is.
+  const above = (cells) => cells.filter((text) => text.length <= 40 || /materia|monster|sample|specimen/i.test(text)).forEach(line);
   return { line, row, above };
 }
 
