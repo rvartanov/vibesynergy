@@ -16,11 +16,12 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its running or pending CI. Each main push gets its own group
-# (keyed by sha), so no main run is ever cancelled or replaced while pending.
+# A new push to a PR cancels its running or pending CI. On main one run goes on to its end and
+# one waits; a newer commit takes the place of the one that waits, so main always gets a result
+# and pull requests keep room (#951). A commit whose run was replaced is tested by the next one.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
