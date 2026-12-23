@@ -1,0 +1,1 @@
+- An AI app can no longer copy your own private words into the public insight or name of a workout: text from your notes, check-in, complaints, limits, private workout text and corrections of that day is refused, as it was for the built-in AI coach with part of these. Ordinary training words such as "10 km in zone 2" pass (#937).
