@@ -202,6 +202,15 @@ def _version(row, text: str | None) -> dict[str, Any]:
     }
 
 
+def standing(row: Any) -> str:
+    """The text a ledger row (or None) says is on the platform: its section, or while a write
+    is unfinished what was there before it."""
+    if row is None:
+        return ""
+    row = getattr(row, "_mapping", row)
+    return (row["owned_block"] if row["state"] == "verified" else row["base_description"]) or ""
+
+
 def _held(engine, group: str, text: str) -> tuple[bool, bool]:
     """(left out, only where it already is) for a stored line. A line from before the wider
     health check (#922) that it would refuse is not published any more, but where it already
@@ -221,34 +230,36 @@ def _held(engine, group: str, text: str) -> tuple[bool, bool]:
                 )
             )
         ]
-    # An unfinished write counts only when the text was there before it.
-    there = any(
-        text in ((row.owned_block if row.state == "verified" else row.base_description) or "")
-        for row in rows
-    )
+    there = any(text in standing(row) for row in rows)
     return not there, there
 
 
 def for_activity(engine, activity_id: str, *, subject_id: int = 1) -> dict[str, Any] | None:
     """The current public insight: ``{"text", "entry_id", "at"}`` or None. ``only_there``:
-    the line stays where it is published and goes nowhere else (``for_place``)."""
+    the line stays where it is published and goes nowhere else; ``elsewhere`` is then the
+    earlier line for the other places, when there is one (``for_place``)."""
     group = views.resolve_activity(engine, activity_id)
+    kept: dict[str, Any] | None = None  # the newest line, when it only stays where it is
     for row in _entries(engine, group, subject_id):
         about, text = _from_entry(engine, row, group)
-        if about:
-            if text is None:
-                return None
-            left_out, only_there = _held(engine, group, text)
-            if left_out:
-                continue  # an earlier line stands: the check never takes that one away
-            return _version(row, text) | ({"only_there": True} if only_there else {})
-    return None
+        if not about:
+            continue
+        if text is None:
+            break
+        left_out, only_there = _held(engine, group, text)
+        if left_out:
+            continue  # an earlier line stands: the check never takes that one away
+        if not only_there:
+            found = _version(row, text)
+            return kept | {"elsewhere": found} if kept else found
+        kept = kept or _version(row, text) | {"only_there": True}
+    return kept
 
 
-def for_place(insight: dict[str, Any] | None, owned: str | None) -> dict[str, Any] | None:
-    """The insight for one place, whose published section is ``owned`` (None: none yet)."""
-    if insight and insight.get("only_there") and insight["text"] not in (owned or ""):
-        return None
+def for_place(insight: dict[str, Any] | None, there: str) -> dict[str, Any] | None:
+    """The insight for one place, where ``there`` stands now (``standing``)."""
+    if insight and insight.get("only_there") and insight["text"] not in there:
+        return insight.get("elsewhere")
     return insight
 
 

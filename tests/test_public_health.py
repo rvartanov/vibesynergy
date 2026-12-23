@@ -46,6 +46,17 @@ De enkel voelde goed.
 Kuit en hamstring voelden goed.
 Je trainingsparaatheid was laag.
 No hip trouble today.
+Good run, knee and calf are fine.
+Geen last van kuit en achilles.
+Knie en kuit zijn weer in orde.
+Calf and achilles holding up well.
+Easy run to spare the knee and calf.
+Kuit en knie deden zeer.
+Calf, knee still swollen.
+Mobility: knee is much better.
+Heel lifts hurt.
+Your stomach was upset in the second half.
+Still a slight ache in the hip.
 First run on the new meds.
 Rustig gelopen, geen p\u00adijn.""".splitlines()
 
@@ -69,6 +80,8 @@ What lies ahead is the build phase; I'll take this one.
 A short night run in the cold.
 Threshold ride with a training stress score of 85.
 Hamstrings and glutes
+Morning ride in Spain, painted roads.
+Your hips were stable on the climbs.
 Kuiten 3x15 en core
 Legs: quads, hamstrings, calves
 Mobiliteit: heupen, enkels, schouders
@@ -114,6 +127,25 @@ def _stored_before(runtime, monkeypatch, line: str) -> None:
     with monkeypatch.context() as before:
         before.setattr(public_health, "found", lambda _text: set())
         write(runtime, "old", activity_id="garmin:1", public_insight=line)
+
+
+def _put(
+    runtime, source: str, source_id: str, *, owned_block: str, base="", state="verified"
+) -> None:
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            publication_ledger.insert().values(
+                source=source,
+                source_id=source_id,
+                assessment_id="a",
+                preview_version="v",
+                owned_block=owned_block,
+                base_description=base,
+                description=owned_block,
+                state=state,
+                updated_at=NOW,
+            )
+        )
 
 
 def test_an_older_line_is_not_published_any_more(runtime, fakes, monkeypatch) -> None:
@@ -175,12 +207,25 @@ def test_a_refused_later_line_leaves_the_clean_one(runtime, fakes, monkeypatch) 
 
 def test_an_unfinished_write_is_not_published_text(runtime, fakes, monkeypatch) -> None:
     _stored_before(runtime, monkeypatch, DETAILS[0])
-    with runtime.engine.begin() as conn:
-        conn.execute(
-            publication_ledger.insert().values(
-                source="strava", source_id="2", assessment_id="a", preview_version="v",
-                owned_block=DETAILS[0], base_description="", description=DETAILS[0],
-                state="pending", updated_at=NOW,
-            )
-        )  # fmt: skip
+    _put(runtime, "strava", "2", owned_block=DETAILS[0], state="pending")
     assert publication_insight.for_activity(runtime.engine, "garmin:1") is None
+
+
+def test_a_clean_line_stays_on_the_second_place(runtime, fakes, monkeypatch) -> None:
+    """Strava was ahead: it has the line the wider check refuses, Garmin the clean one."""
+    write(runtime, "clean", activity_id="garmin:1", public_insight=PUBLIC)
+    _put(runtime, "garmin", "1", owned_block=f"-AI: {PUBLIC}")
+    _stored_before(runtime, monkeypatch, DETAILS[0])
+    _put(runtime, "strava", "2", owned_block=f"-AI: {DETAILS[0]}")
+    found = publication_insight.for_activity(runtime.engine, "garmin:1")
+    assert found["text"] == DETAILS[0] and found["elsewhere"]["text"] == PUBLIC
+    assert publication_insight.for_place(found, PUBLIC)["text"] == PUBLIC
+    assert publication_auto.refresh_candidates(runtime, now=NOW) == []
+
+
+def test_an_interrupted_write_brings_the_line_nowhere(runtime, fakes, monkeypatch) -> None:
+    _stored_before(runtime, monkeypatch, DETAILS[0])
+    _put(runtime, "strava", "2", owned_block=DETAILS[0])
+    _put(runtime, "garmin", "1", owned_block=DETAILS[0], base=fakes[1].text, state="pending")
+    item = publication.preview(runtime, "garmin:1", "garmin")
+    assert DETAILS[0] not in item["description"] and item["insight"] == {"state": "missing"}

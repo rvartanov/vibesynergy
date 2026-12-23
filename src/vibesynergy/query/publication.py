@@ -345,7 +345,7 @@ def preview(
     # Only the sentence the coach marked public; never other coach, diary or health text.
     insight = publication_insight.for_place(
         publication_insight.for_activity(rt.engine, activity_id),
-        previous["owned_block"] if previous else None,
+        publication_insight.standing(previous),
     )
     if insight:
         block_id = evidence.digest({"block": block_id, "insight": insight["entry_id"]})

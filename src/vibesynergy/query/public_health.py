@@ -36,7 +36,8 @@ _HEALTH = _words(
     # Pain and complaints. Pijnacker and Pijnenburg are places, a pijnboom is a tree, and
     # "pijngrens" and "pain cave" say how hard it was.
     r"(?!\w*pijn(?:acker|enburg|bo?om|grens))\w*pijn\w*|zere",
-    r"\w*pain(?!\s+cave)\w*|aches|ached|aching|achy|(?:head|stomach|back|tooth)aches?|sore|soreness|niggl\w*",
+    r"pain(?!\s+cave|t)\w*|\w+pain(?<!spain)s?|hurt(?:s|ing)?|dee?d(?:en)?\s+zeer|"
+    r"ach(?:e|es|ed)|aching|achy|(?:head|stomach|back|tooth)aches?|sore|soreness|niggl\w*",
     r"\w*kramp(?:en)?|cramp(?:s|ed|ing)?|\w*klacht(?:en)?\w*|complaints?|sympto\w*",
     r"\w*blessure\w*|geblesseerd\w*|injur\w*|\w*letsels?|overbelast(?:ing)?|overuse",
     r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)|"
@@ -44,7 +45,8 @@ _HEALTH = _words(
     r"meniscus|spasms?|palpitations?|hartklopping\w*|benauwd\w*",
     r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon\w*|tendin\w*|fasci?itis|shin\s+splints?",
     r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn\s+(?:muscle|ligament)|kneuzing\w*|"
-    r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|zwelling\w*|swelling",
+    r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|gezwollen|zwelling\w*|swelling|swollen(?!\s+(?:river|stream|creek))|"
+    r"upset|van\s+streek",
     r"rehab\w*|revalid\w*",
     # Illness and care.
     r"ziek|zieke|ziekte\w*|ziekenhuis\w*|sick\w*|illness\w*|unwell",
@@ -58,7 +60,7 @@ _HEALTH = _words(
     r"medicijn\w*|medicatie\w*|medications?|antibiotic\w*|paracetamol|ibuprofen|meds|insulin\w*|"
     r"(?:maag|buik|darm)problemen|"
     r"(?:stomach|gut|hip|back|foot|shoulder|neck)\s+(?:problems?|trouble|issues?)",
-    r"zwanger\w*|pregnan\w*|ongesteld\w*|menstru\w*|depressi\w*|burn-?out|gestrest|"
+    r"zwanger\w*|pregnan\w*|ongesteld\w*|menstru\w*|depressi\w*|burn-?out|gestrest|(?:were|was|are|felt|feeling)\s+stressed|"
     r"stress-?niveau\w*|stress\s+levels?",
     # Sleep and the diary.
     r"\w*slaap|slaap\w*|\w*slapen|slapeloze?|sliep(?:en)?|nachtrust|"
@@ -99,27 +101,28 @@ _WELL = (
 _LOOSE_FELT = _words(
     rf"(?:gevoelige|stijve|stramme|tender|stiff|tight)\s+{_LOOSE}"
     r"(?!\s*(?:wind|flexors?|corners?|turns?))",
-    rf"{_LOOSE}\s+"
+    rf"(?!(?:heup|hip|schouder|shoulder)\w*\s+\w+\s+(?:stabiel|stable)){_LOOSE}\s+"
     r"(?:(?:voel\w*|bleef|bleven|was|waren|felt|feels?|were|is|are)\s+(?:\w+\s+)?"
     rf"{_WELL}|hield(?:en)?\s+(?:het|zich)|held\s+up|(?:is|was)\s+heal\w*|zeurt|zeurde|"
     r"protesteer\w*|grumbled|behaved?)",
 )
-# A body part or a weight in the name of an exercise, in a list of muscle groups or as a
-# measure ("knee-high") says nothing about the athlete's health; nor does a club's name.
+# A body part or a weight in the name of an exercise, as a measure ("knee-high") or in a bare
+# list of muscle groups ("Legs: quads, calves") says nothing about the athlete's health; nor
+# does a club's name. A list inside a sentence does count: it is what the sentence is about.
 _MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
-_NOT_FELT = r"(?!\s+(?:voel|hield|bleef|bleven|waren|was|were|felt|feel|held|zeur|protest))"
+_START = r"(?:(?<=[:.;]\s)|(?<![\s\S]))"
+_END = r"(?=\s*(?:[.;]|$))"
+_LIST = rf"{_MUSCLE}(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE}){{0,9}}"
 _WORK = (
     r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
-    r"mobility|strength|stability|stretch\w*|warm-?up|work|flexors?|rekken|hef\w*|buiging\w*|"
+    r"mobility|strength|stability|stretch\w*|warm-?up|work(?!\s+(?:fine|well|again|ok|okay))|flexors?|rekken|hef\w*|buiging\w*|"
     r"inzet|mobiliteit\w*|kracht\w*|oefening\w*|stabiliteit\w*|high|deep|over\s+toes|"
     r"\d+\s*x\s*\d+)"
 )
 _EXERCISE = re.compile(
-    rf"(?<!\w)(?:{_MUSCLE}\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?)+{_MUSCLE}"
-    rf"(?:[\s-]*{_WORK})?(?!\w){_NOT_FELT}"
-    rf"|(?<!\w){_MUSCLE}[\s-]*{_WORK}(?!\w)"
-    rf"|(?<!\w)(?:nordic|foam\s+roll\w*:?|mobility:?|mobiliteit:?|stretch\w*:?)\s+{_MUSCLE}(?!\w)"
-    rf"{_NOT_FELT}"
+    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_LIST}{_END}"
+    rf"|(?<!\w){_LIST}[\s-]*{_WORK}(?!\w)"
+    r"|(?<!\w)nordic\s+hamstrings?(?!\w)"
     r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
     r"|(?<!\w)weight[\s-]*(?:training|lifting|session|room|vest)(?!\w)"
     r"|(?<!\w)body[\s-]?weight\s+(?:training|session|circuit|strength|exercises?|squats?)(?!\w)"

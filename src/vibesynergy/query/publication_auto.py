@@ -351,7 +351,7 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             owned = there.owned_block or ""
             if found is None:
                 found = publication_insight.for_activity(rt.engine, row["group_id"]) or {}
-            insight = publication_insight.for_place(found, owned)
+            insight = publication_insight.for_place(found, publication_insight.standing(there))
             if not interrupted:
                 if insight and insight["text"] in owned:
                     continue
