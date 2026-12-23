@@ -746,7 +746,8 @@ def _highest_hr(
     an artefact: the best sustained value of the stream (see ``hr_peak``), or, for an activity
     without a stream (or with too few readings in it to tell), the summary maximum when
     another session of the year is within ``SUMMARY_AGREE_BPM`` of it (by its stream, when it
-    has one). A (sport, activity, value) the athlete ignored is skipped, and so is a peak too low to be saved as a maximum."""
+    has one). A (sport, activity, value) the athlete ignored is skipped, and so is a peak too
+    low to be saved as a maximum."""
     with engine.connect() as conn:
         rows = (
             conn.execute(
