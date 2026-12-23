@@ -71,6 +71,8 @@ CORE = _names(
     "event_add",
     "activity_set_purpose",
     "activity_set_effort",
+    # named by the chat's own index of its other sessions
+    "chat_history",
 )
 # What a function's prompt names beyond the core, by function id; its own ``tools`` and
 # ``checks`` are always shown.
@@ -84,7 +86,6 @@ LINES = {
     "calendar": "Table of a few weeks, one row per day, one column per metric",
     "catalog": "Search the metrics there are: ids, units, coverage",
     "chat_function": "The brief of a chat message sent with a function's form",
-    "chat_history": "Earlier messages and summaries of this chat and the extra sessions",
     "coach_handbook": "The coach protocol: roles, runs, privacy rules for public text",
     "coach_state": "His coaching preferences, the coach memory and availability",
     "coach_threshold_propose": "Propose a new threshold (FTP, threshold heart rate, pace)",

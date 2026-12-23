@@ -41,7 +41,7 @@ An ordinary message, without an active function, on an empty database. Tokens ar
 |---|---|---|---|
 | Every tool in full | 104 | 124,000 | 31,000 |
 | Slimmed schemas | 104 | 99,000 | 25,000 |
-| Core and lookup, with the chat's own tools | 31 | 44,000 | 11,000 |
+| Core and lookup, with the chat's own tools | 32 | 45,000 | 11,000 |
 
 `tests/test_chat_tools.py` fails when the set of an ordinary message grows past 50,000
 characters. A new chat tool therefore goes to the lookup by itself; it enters the core only when
