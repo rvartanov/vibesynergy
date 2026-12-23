@@ -66,8 +66,11 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    race), `measure` (test, thresholds), `replan` and `kb`; what their prompts and the harness
    rules name, on a common core of read tools and the coach's own writes. Tasks of one family
    share the cached prefix (#260); a tool outside the list is refused when called, like an
-   unknown one. Knowledge-base articles are never preloaded: the task finds and reads one
-   with `vibesynergy_kb_search` and `vibesynergy_kb_get` (the harness rules say so). Never
+   unknown one. The tool schemas the model gets are slimmed (`tools.slim_schema`): without
+   the generated titles and the null form of optional parameters, about a fifth of the
+   definitions; an AI app over MCP gets them whole. Knowledge-base articles are never
+   preloaded: the task finds and reads one with `vibesynergy_kb_search` and
+   `vibesynergy_kb_get` (the harness rules say so). Never
    offered: `sql`, `publish`, `sync` (`vibesynergy_refresh`), `diary.write`.
    The insight run only gets the activity, plan and knowledge tools and `vibesynergy_coach_write`
    (no diary, health or earlier entries), may only write `activity_assessment` for the
