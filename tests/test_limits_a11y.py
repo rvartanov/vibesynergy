@@ -4,7 +4,7 @@ than a phone. Synthetic limits only."""
 
 import json
 
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
@@ -30,6 +30,7 @@ def test_limits_by_keyboard_on_a_phone_and_a_desktop(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (1280, 375):
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 800})
             context.add_init_script(axe_script())
             page = context.new_page()

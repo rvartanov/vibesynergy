@@ -1,0 +1,2 @@
+- Today: on the tile of an open complaint you can now also change today's pain score and mark the complaint as resolved, with Undo (#959).
+- Fixed: "better / same / worse today" on a complaint no longer clears what the day's entry already said, such as "changes how you move", and that warning stays on the next days until an entry says otherwise or a day ended without pain. Undo of closing an illness also takes back the extra sick days (#959).

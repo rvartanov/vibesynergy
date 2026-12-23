@@ -4,7 +4,14 @@ import json
 from datetime import date
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    forget_open_parts,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from fastapi.testclient import TestClient
 from test_caldav import response
 from test_caldav_setup import WRITE, FakeHTTP, connect, icloud_routes
@@ -54,6 +61,7 @@ def test_calendar_preview_and_classification_keyboard_and_axe(runtime, monkeypat
     with portal_server(app) as base:
         axe = axe_script()
         with sync_playwright() as playwright:
+            forget_open_parts(runtime)
             browser = playwright.chromium.launch(executable_path=chrome, headless=True)
             for language, theme, width in [
                 ("en", "light", 1280),
@@ -69,6 +77,7 @@ def test_calendar_preview_and_classification_keyboard_and_axe(runtime, monkeypat
                     },
                     headers=WRITE,
                 )
+                forget_open_parts(runtime)
                 context = browser.new_context(
                     viewport={"width": width, "height": 900},
                     locale="nl-NL" if language == "nl" else "en-GB",

@@ -5,7 +5,7 @@ axe clean and no sideways scroll at 390 and 320 px. A throwaway portal, syntheti
 import json
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 
 from vibesynergy.api import oauth
 from vibesynergy.portal import prefs
@@ -31,6 +31,7 @@ def test_the_rights_card_at_phone_width(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (390, 320):
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 900})
             context.add_init_script(axe_script())
             page = context.new_page()

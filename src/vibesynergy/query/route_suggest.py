@@ -1,7 +1,8 @@
 """Suggest a route for a planned run or ride (#315).
 
 The planned length (or the planned time at the athlete's usual speed) is the length asked of
-the router. ``brouter.suggest_routes`` gives one candidate per direction; the order here is a
+the router. ``brouter.suggest_routes`` gives one candidate per direction and
+``brouter.suggest_past`` a few that pass a chosen place; the order here is a
 measure of what was asked, not advice: the right length, no traffic signal or busy road to
 cross in the hard blocks, the wanted surface, water and little or much climb when asked for,
 little repeated way, few stops.
@@ -157,13 +158,18 @@ def suggest(
     today: date,
     author: str,
     start_id: str | None = None,
+    via_id: str | None = None,
+    via: tuple[float, float] | None = None,
     distance_m: float | None = None,
     out_and_back: bool = False,
     surface: str = "any",
     hills: str = "any",
     near_water: bool = False,
 ) -> dict[str, Any]:
-    """Make a route for the session and store it as its route; ``routes.undo`` takes it back."""
+    """Make a route for the session and store it as its route; ``routes.undo`` takes it back.
+
+    ``via_id`` is a saved place to pass, ``via`` a spot for this once (latitude, longitude). An
+    AI reads ``params``: they name a saved place and never say where the spot is."""
     if surface not in SURFACES:
         raise ValueError(f"surface is one of {', '.join(SURFACES)}")
     if hills not in HILLS:
@@ -174,10 +180,15 @@ def suggest(
         raise ValueError("a route is for a run or ride outdoors")
     places = {s["id"]: s for s in routes.starts(engine)}
     if not places:
-        raise ValueError("there is no start point yet")
+        raise ValueError("there is no place to start from yet")
     start = places.get(start_id) if start_id else next(iter(places.values()))
     if start is None:
-        raise ValueError(f"no start point {start_id!r}")
+        raise ValueError(f"no place {start_id!r}")
+    past = places.get(via_id) if via_id else None
+    if via_id and past is None:
+        raise ValueError(f"no place {via_id!r}")
+    if past:
+        via = (past["latitude"], past["longitude"])
     speed = usual_speed(engine, family, today)
     target = distance_m or session["distance_m"]
     if not target and session["duration_s"] and speed:
@@ -187,17 +198,18 @@ def suggest(
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, speed)
     profile = _PROFILES[family][surface]
+    here = (start["latitude"], start["longitude"])
+    asked: dict[str, Any] = {
+        "profile": profile,
+        "out_and_back": out_and_back,
+        "hills": hills,
+        "near_water": near_water,
+    }
     try:
-        found = brouter.suggest_routes(
-            settings,
-            start["latitude"],
-            start["longitude"],
-            target,
-            profile=profile,
-            out_and_back=out_and_back,
-            hills=hills,
-            near_water=near_water,
-        )
+        if via:
+            found = brouter.suggest_past(settings, here, via, target, **asked)
+        else:
+            found = brouter.suggest_routes(settings, *here, target, **asked)
     except brouter.RoutingError as exc:
         raise ValueError(str(exc)) from None
 
@@ -226,6 +238,8 @@ def suggest(
             "profile": profile,
             "hills": hills,
             "near_water": near_water,
+            "via": past["name"] if past else None,
+            "via_on_map": bool(via) and past is None,
             "water_share": None if best.water_share is None else round(best.water_share, 2),
             "hard_blocks_m": [list(b) for b in blocks],
             "blocks_estimated": bool(blocks) and by_time(steps),

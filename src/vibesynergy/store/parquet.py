@@ -74,8 +74,9 @@ class ParquetStore:
         _write(path, table)
         return path
 
-    def read_stream(self, fit_id: str) -> pa.Table:
-        return pq.read_table(self.stream_path(fit_id))
+    def read_stream(self, fit_id: str, columns: list[str] | None = None) -> pa.Table:
+        """The stream, or only the given columns of it (those it has)."""
+        return pq.read_table(self.stream_path(fit_id), columns=columns)
 
     def stream_stamp(self, fit_id: str) -> str | None:
         """Which version of the stream file there is (modified time and size), or None when it

@@ -1,5 +1,7 @@
 """Compact or All open per screen, Refresh and Compact as icon buttons, a collapsed More (#618).
 
+Which parts are open is kept per screen for every device (#960).
+
 Synthetic data, a phone-sized Chrome (375 and 320 px)."""
 
 import pytest
@@ -88,4 +90,68 @@ def test_compact_toggle_and_collapsed_more(runtime, width: int) -> None:
         groups.first.locator("summary").click()
         assert groups.first.evaluate("d => d.open")
         assert groups.first.locator("a").first.is_visible()
+        browser.close()
+
+
+TILES = "() => [...document.querySelectorAll('details[data-tile][open]')].map(d => d.dataset.tile)"
+
+
+def _tap(page, tile: str) -> None:
+    with page.expect_response(lambda r: r.url.endswith("/api/open-parts") and r.ok):
+        page.locator(f"details[data-tile='{tile}'] > summary").click()
+
+
+def test_open_parts_are_the_same_on_every_device(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+
+        def device(path: str, width: int = 375):
+            page = browser.new_context(viewport={"width": width, "height": 812}).new_page()
+            page.goto(f"{base}/#/{path}")
+            _ready(page)
+            return page
+
+        phone = device("dashboard")
+        assert phone.evaluate(TILES) == ["advice"]  # the page's own default
+        _tap(phone, "recovery")
+        assert phone.evaluate(TILES) == ["recovery"]
+
+        # Another device, and another day on the same screen, open the same way.
+        laptop = device("dashboard", 1280)
+        assert laptop.evaluate(TILES) == ["recovery"]
+        # A link to one tile still opens that tile.
+        assert device("dashboard?section=calendar").evaluate(TILES) == ["ahead"]
+
+        # Closed by hand stays closed, the default included.
+        _tap(laptop, "recovery")
+        assert laptop.evaluate(TILES) == []
+        assert device("dashboard").evaluate(TILES) == []
+
+        # Leaving the screen and coming back in the same tab.
+        _tap(laptop, "ahead")
+        laptop.goto(f"{base}/#/schedule?view=week")
+        _ready(laptop)
+        laptop.goto(f"{base}/#/dashboard")
+        _ready(laptop)
+        assert laptop.evaluate(TILES) == ["ahead"]
+
+        # All open goes along too, with every part that was open.
+        with laptop.expect_response(lambda r: r.url.endswith("/api/open-parts")):
+            laptop.locator("[data-page-compact]").click()
+        _tap(laptop, "recovery")
+        other = device("dashboard")
+        assert other.locator("[data-page-compact]").get_attribute("aria-pressed") == "false"
+        assert sorted(other.evaluate(TILES)) == ["ahead", "recovery"]
+
+        # A day in the week view belongs to its date: today is open again on the next visit.
+        week = device("schedule?view=week")
+        today = "() => [...document.querySelectorAll('.wv-day details[open]')].length"
+        before = week.evaluate(today)
+        week.locator(".wv-day details:not([open]) > summary").first.click()
+        assert device("schedule?view=week").evaluate(today) == before
         browser.close()

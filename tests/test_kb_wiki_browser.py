@@ -6,7 +6,7 @@ and 1280 px. A throwaway portal; every text is made up."""
 import json
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -101,6 +101,7 @@ def test_knowledge_base_section(runtime) -> None:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width, height in ((1280, 900), (375, 800)):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": height})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -260,6 +261,7 @@ def test_a_note_that_departs_from_a_rule_shows_the_marker(runtime) -> None:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width, height in ((1280, 900), (375, 800), (320, 700)):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": height})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -288,6 +290,7 @@ def test_notes_and_custom_articles(runtime) -> None:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width, height in ((1280, 900), (375, 800)):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": height})
             context.add_init_script(axe_script())
             page = context.new_page()
