@@ -44,7 +44,6 @@ RUN = {
 def freeze(monkeypatch) -> None:
     """Every clock the chat, the concept tools and the plan read: ``NOW`` and ``DAY``."""
     from vibesynergy.core import timeutil
-    from vibesynergy.mcp.tools import orientation
     from vibesynergy.query import plan_proposals
 
     for module in (
@@ -59,7 +58,7 @@ def freeze(monkeypatch) -> None:
     ):
         monkeypatch.setattr(module, "utc_now", lambda: NOW)
     monkeypatch.setattr(plan_concepts, "utc_now", lambda: NOW)
-    for module in (mcp_server, timeutil, orientation):
+    for module in (mcp_server, timeutil):
         monkeypatch.setattr(module, "today_in", lambda zone=None: DAY)
 
 
