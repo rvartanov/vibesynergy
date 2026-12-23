@@ -262,7 +262,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         pass
     try:
         from vibesynergy.portal import prefs
-        from vibesynergy.query import garmin_strength
+        from vibesynergy.query import garmin_strength, plan_model
 
         stored = prefs.load(rt.settings.data_dir)
         guard = horizon.status(
@@ -271,6 +271,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
             prefs.horizon_days(rt.settings.data_dir),
             tuple(stored.get("garmin_delivery") or ()),
             mark=garmin_strength.marks_from(stored),
+            copy_on=plan_model.copy_enabled(rt.settings.data_dir),
         )
         for key in ("missing", "duplicates", "outdated"):
             for item in guard.get(key) or []:

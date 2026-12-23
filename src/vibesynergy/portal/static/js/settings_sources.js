@@ -58,7 +58,7 @@ export function connectionCard(src, { shared, settings }) {
     ${shared ? "" : id === "intervals_icu" ? icuConnectHtml(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuNotesHtml(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuRidesHtml(src.send_missing_garmin) : ""}
-    ${shared ? "" : id === "intervals_icu" ? icuPlanCopyHtml(src.plan_copy) + icuCopyErrorsHtml(src.plan_copy_errors) : ""}
+    ${shared ? "" : id === "intervals_icu" ? icuPlanSwitchHtml(src) + icuPlanCopyHtml(src.plan_copy) + (src.plan_copy_on === false ? "" : icuCopyErrorsHtml(src.plan_copy_errors)) : ""}
     ${shared ? "" : id === "runsynergy" ? runsynergyConnectHtml(src) : ""}
     ${shared ? "" : id === "garmin" ? garminDeliveryHtml(src) : ""}
     ${shared ? "" : `<p><button class="btn" type="button" data-sync-now="${esc(id)}">${t("Sync now")}</button></p>
@@ -137,6 +137,14 @@ export function icuNotesHtml(src) {
   return `<label class="check"><input type="checkbox" name="icu_private_notes" data-autosave-skip${src.private_notes ? " checked" : ""}> ${t("Copy my diary notes to intervals.icu")}</label>
   <p class="sub">${t("They go to the day's wellness comments, only while those are private on intervals.icu (Settings → Private wellness data → Comments). Otherwise they stay in VibeSynergy.")}</p>
   <p class="sub" data-icu-notes-status role="status"></p>`;
+}
+
+// The copy of the plan to intervals.icu (#207): on unless switched off.
+export function icuPlanSwitchHtml(src) {
+  const connected = src.login?.state === "logged in";
+  return `<label class="check"><input type="checkbox" name="icu_plan_copy" data-autosave-skip aria-describedby="icu-plan-copy-note"${connected ? " data-connected" : ""}${src.plan_copy_on === false ? "" : " checked"}> ${t("Copy my plan to intervals.icu")}</label>
+  <p class="sub" id="icu-plan-copy-note">${t("Your workouts, week notes, races and events, so intervals.icu can pass them on, for example to Zwift. When you switch this off, the copies from tomorrow on are removed there; your plan in VibeSynergy stays as it is.")}</p>
+  <p class="sub" data-icu-plan-copy-status role="status"></p>`;
 }
 
 // Missing activities go to Garmin (#477, #559): the switch lives on Settings → Publishing and

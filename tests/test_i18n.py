@@ -17,9 +17,12 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
 def texts() -> dict[str, str]:
-    """English text -> the file it first appears in."""
+    """English text -> the file it first appears in. The vendored icon file is left out: its
+    keys are the design system's ids, and the ones the portal shows are checked below."""
     found: dict[str, str] = {}
     for path in sorted((STATIC / "js").rglob("*.js")):
+        if path.name == "ds_icons.js":
+            continue
         for match in CALL.finditer(path.read_text()):
             raw = next(g for g in match.groups() if g is not None)
             text = json.loads(f'"{raw}"') if "\\" in raw else raw

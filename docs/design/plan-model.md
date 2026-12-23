@@ -55,7 +55,9 @@ Tables (`store/schema.py`):
   `vibesynergy_plan_week_set`, `vibesynergy_plan_target_set`), each with a reason and the
   version it read, and with note, targets and sessions changed together (COACH-5).
 - A mirror job pushes each change to intervals.icu through the `icu_plan` writes, with
-  `plan_link` as the idempotency record. A repeat run writes nothing.
+  `plan_link` as the idempotency record. A repeat run writes nothing. The copy runs only while
+  intervals.icu is connected and the copy is switched on (`intervals_icu.plan_copy`); switched
+  off, the job removes VibeSynergy's own copies after today.
 - `vibesynergy plan import` copies a plan from intervals.icu into the model once
   (`--prefix` for the external_id prefix, `--name`, `--dry-run`); from then on VibeSynergy
   leads it. A plan VibeSynergy already leads is left alone.
