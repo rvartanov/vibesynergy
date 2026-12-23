@@ -7647,7 +7647,7 @@ def merge(
                     season.get("language") or "nl",
                 )
                 if s.get("instead_of"):
-                    stamp["instead_of"] = s["instead_of"]  # what it stands in for (#256)
+                    stamp["instead_of"] = s["instead_of"]  # the FTP test it stands in for (#256)
                 if s.get("optional"):
                     stamp["optional"] = True  # the week's day off in a long run (#785)
                 if s.get("time"):

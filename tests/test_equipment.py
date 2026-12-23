@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
+from pathlib import Path
 
 import pytest
 
@@ -536,29 +537,24 @@ def test_a_zone_ride_gets_no_target_from_the_running_lthr() -> None:
 
 
 def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
-    flat = workout_library.stand_in(
-        "run_hills",
-        {"reps": 6},
-        replace(workout_method.load(None), equipment={"off": ["hills"]}),
-        DAY,
-    )
-    assert flat == (
-        "run_flat_intervals",
-        {"reps": 6, "work_min": 1, "rest_min": 2, "low": 100, "high": 106},
-    )
-    method = replace(workout_method.load(None), lang="en", equipment={"off": ["hills"]})
-    done = workout_library.render("run_hills", "en", method, reps=6)
-    week = [
-        {
-            "date": DAY.isoformat(),
-            "template": "run_hills",
-            "params": done["params"],
-            "role": "key1",
-            "description": done["text"],
-        }
-    ]
-    [found] = equipment.refit(week, method)
-    assert (found["template"], found["role"]) == ("run_flat_intervals", "key1")
-    assert found["name"] == "Flat repeats 6x1'"
-    assert "phill" not in found["description"] and "100-106% LTHR" in found["description"]
-    assert equipment.refit(week, replace(method, equipment={})) == week
+    found = workout_method.load(None)
+    templates = dict(found.templates)
+    for article in ("method-lydiard", "method-norwegian"):
+        path = Path(__file__).parents[1] / "docs/plan-methods" / f"{article}.md"
+        data, _ = workout_method.parse(path.read_text())
+        templates |= (data or {})["templates"]
+    base = replace(found, lang="en", templates=templates)
+    away = {"away": [{"item": "hills", "from": DAY.isoformat(), "to": DAY.isoformat()}]}
+    for tid in ("run_hills", "lydiard_hills", "nor_hills"):
+        up = workout_library.render(tid, "en", base, on=DAY)
+        flat = workout_library.render(tid, "en", replace(base, equipment=away), on=DAY)
+        assert flat["name"].startswith("Flat repeats")
+        assert (
+            "Uphill" not in flat["text"]
+            and "Hill" not in flat["text"]
+            and equipment.touched(flat["text"])
+        )
+        assert (flat["seconds"], flat["params"]) == (up["seconds"], up["params"])
+        week = [{"date": DAY.isoformat(), "template": tid, **up, "description": up["text"]}]
+        [there] = equipment.refit(week, replace(base, equipment=away))
+        assert (there["name"], there["description"]) == (flat["name"], flat["text"])

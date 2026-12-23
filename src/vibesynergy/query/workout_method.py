@@ -155,8 +155,9 @@ STRENGTH_KIT = "strength_kit"
 # whole, else the seed's.
 RIDE_POWER = "ride_power"
 # The [run_flat] table (#256): hill sessions for an athlete without a hill. ``equipment``: the
-# items to tick off; ``templates``: the ones that need them; ``instead``: the template in their
-# place, with the same parameters. From the article as a whole, else the seed's.
+# items to tick off; ``templates``: the ones that need them; ``name``, ``cue``, ``work`` and
+# ``recovery``: their words on the flat (steps, targets and rest stay); ``note``: the workout's
+# words for the change. From the article as a whole, else the seed's.
 RUN_FLAT = "run_flat"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
@@ -975,7 +976,11 @@ RIDE_POWER_FIELDS = {
 RUN_FLAT_FIELDS = {
     "equipment": lambda v: _swim_kit(v) and bool(v),
     "templates": lambda v: _swim_kit(v) and bool(v),
-    "instead": lambda v: isinstance(v, str) and bool(v),
+    "name": _text,
+    "cue": _text,
+    "work": _text,
+    "recovery": _text,
+    "note": _text,
 }
 
 

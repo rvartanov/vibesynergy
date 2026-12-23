@@ -607,7 +607,7 @@ def test_a_hill_session_follows_the_hill_and_comes_back(rt) -> None:
     before = _rows(rt)[3]
     assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 1
     flat = _rows(rt)[3]
-    assert flat["workout"]["template"]["instead_of"]["id"] == "run_hills"
+    assert flat["workout"]["template"]["id"] == "run_hills"  # so it keeps its role
     assert flat["name"] == "Flat repeats 8x1'" and flat["duration_s"] == before["duration_s"]
     assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 0
     assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 1

@@ -151,8 +151,9 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   meet, wordt niet omgezet: die plant de planbouwer dan niet, en een al geplande wordt de rit
   `test`, even lang.
 - `[run_flat]` (#256): heuveltraining zonder heuvel. `equipment` is wat de atleet kan
-  uitvinken, `templates` zijn de sjablonen die een heuvel nodig hebben en `instead` is het
-  sjabloon dat ervoor in de plaats komt, met dezelfde `params`.
+  uitvinken, `templates` zijn de sjablonen die een heuvel nodig hebben. Die houden hun stappen,
+  hartslag en rust en krijgen de `name`, `cue` en stapteksten (`work`, `recovery`) uit deze
+  tabel; `note` is hoe de training het zegt.
 - `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
   bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
   met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder
@@ -1205,28 +1206,16 @@ work = { target = "lthr_pct", cue = { nl = "Bergop", en = "Uphill" } }
 recovery = { hr_zone = [1], cue = { nl = "Terug naar beneden", en = "Back down" } }
 cooldown = { minutes = 10, hr_zone = [1] }
 
-# Heuveltraining zonder heuvel (#256): dezelfde herhalingen op het vlakke, met dezelfde
-# hartslag en rust. Interpretatie: de hartslagprikkel blijft, de extra kracht van bergop niet.
+# Heuveltraining zonder heuvel (#256): dezelfde stappen, hartslag en rust, op het vlakke.
+# Interpretatie: de hartslagprikkel blijft, de extra kracht van bergop niet.
 [run_flat]
 equipment = ["hills"]
 templates = ["run_hills", "lydiard_hills", "nor_hills"]
-instead = "run_flat_intervals"
-
-[run_flat_intervals]
-structure = "intervals"
 name = { nl = "Vlakke herhalingen {reps}x{work_min}'", en = "Flat repeats {reps}x{work_min}'" }
-purpose = { nl = "Dezelfde inspanning als de heuveltraining, op het vlakke.", en = "The same effort as the hill session, on the flat." }
-cue = { nl = "In plaats van heuvels: stevig en gelijkmatig met een vlotte pas, niet sprinten; ertussen dribbelen.", en = "Instead of hills: strong and even with a quick step, not a sprint; jog in between." }
-phases = ["base", "build", "peak"]
-load = "hard"
-params = { reps = 8, work_min = 1, rest_min = 2, low = 100, high = 106 }   # neemt de waarden van de heuveltraining over
-easier = "run_strides"
-
-[run_flat_intervals.steps]
-warmup = { minutes = 15, hr_zone = [1, 2] }
-work = { target = "lthr_pct", cue = { nl = "Stevig, gelijkmatig", en = "Strong, even" } }
-recovery = { hr_zone = [1], cue = { nl = "Dribbelen", en = "Jog" } }
-cooldown = { minutes = 10, hr_zone = [1] }
+cue = { nl = "Stevig en gelijkmatig met een vlotte pas, niet sprinten; ertussen dribbelen.", en = "Strong and even with a quick step, not a sprint; jog in between." }
+work = { nl = "Stevig, gelijkmatig", en = "Strong, even" }
+recovery = { nl = "Dribbelen", en = "Jog" }
+note = { nl = "op het vlakke in plaats van bergop", en = "on the flat instead of uphill" }
 
 [run_mp]
 structure = "two_part"

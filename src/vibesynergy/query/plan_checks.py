@@ -356,7 +356,7 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
                     wanted.setdefault(template, []).append("brick")
         groups: dict[str, list[dict[str, Any]]] = {}
         for s in mine:
-            groups.setdefault(s.get("instead_of") or s["template"], []).append(s)
+            groups.setdefault(s["template"], []).append(s)
         for template, sessions in groups.items():
             _assign(sessions, wanted.get(template) or [])
 
@@ -729,11 +729,6 @@ def _session(
     out.update(template=template, params=params, load=built["load"] if built else None)
     if out["load"] is None:
         unknown["load"].append(where)
-    from vibesynergy.query import workout_library
-
-    asked = (stamp.get("instead_of") or {}).get("id")
-    if asked and not workout_library.measures_power(asked, workout):
-        out["instead_of"] = asked  # a hill session done on the flat keeps its role (#256)
     out["role"] = None  # set per week (``_week_roles``)
     if stamp.get("block"):
         # A race block's session (#254): the draft gives it no pattern role, so neither

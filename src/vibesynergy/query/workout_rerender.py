@@ -216,16 +216,18 @@ def changes(
         params = dict(made.get("params") or {})
         if made["id"] == "swim_technique":
             params["week"] = row["date"].isocalendar()[1]
-        # A session the athlete cannot do (a hill session, an FTP test) becomes the method's one
-        # for it (#256), and itself again once they can.
-        first, swapped = made.get("instead_of"), None
+        # A planned FTP test the athlete cannot do becomes the method's ride for it (#256),
+        # and the test again once they can.
+        test, swapped = made.get("instead_of"), None
         if not only_limits:
-            asked = first or {"id": made["id"], "params": params}
-            stand_in = workout_library.stand_in(asked["id"], asked["params"], current, row["date"])
-            if first and stand_in is None:
-                swapped, first = (first["id"], dict(first["params"])), None
-            elif stand_in and not first:
-                swapped, first = stand_in, asked
+            asked = test or {"id": made["id"], "params": params}
+            stand_in = workout_library.without_power(
+                asked["id"], asked["params"], current, row["date"]
+            )
+            if test and stand_in is None:
+                swapped, test = (test["id"], dict(test["params"])), None
+            elif stand_in and not test:
+                swapped, test = stand_in, asked
         ident = made["id"]
         if swapped is not None:
             ident, params = swapped
@@ -256,8 +258,8 @@ def changes(
             continue
         head, body = _optional(text)
         if fixed:  # its first line says which moment it is
-            line, _, body = text.partition("\n")
-            head = line + "\n"
+            first, _, body = text.partition("\n")
+            head = first + "\n"
         written = head + fresh["text"]
         if older is None:
             older = workout_method.versions(engine)
@@ -271,7 +273,7 @@ def changes(
             continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
-        if swapped is not None or name == _template_name(older, made, lang, params):
+        if swapped is not None or name in _template_names(older, made, lang, params):
             name = fresh["name"]
         if _normalised(written) == _normalised(text) and name == row["name"]:
             if retime is not None and not only_limits and not only_equipment:
@@ -282,7 +284,7 @@ def changes(
         template = {
             # What the builder marked on it: optional, time, double, block.
             **{k: v for k, v in made.items() if k != "instead_of"},
-            **({"instead_of": first} if first else {}),
+            **({"instead_of": test} if test else {}),
             **stamp(fresh, current, lang),
         }
         out.append(
@@ -378,14 +380,20 @@ def _retime_entry(
     }
 
 
-def _template_name(
+def _template_names(
     methods: list[Method], made: dict[str, Any], lang: str, params: dict[str, Any]
-) -> str | None:
-    """The name the method version that built the session gave it."""
+) -> set[str]:
+    """The names the method version that built the session can have given it: a hill session
+    has another one without a hill (#256)."""
     for method in methods:
         if method.version == made.get("method_version"):
             try:
-                return workout_library.render(made["id"], lang, method, **params)["name"]
+                return {
+                    workout_library.render(
+                        made["id"], lang, replace(method, equipment={"off": off}), **params
+                    )["name"]
+                    for off in ([], workout_method.run_kit(method))
+                }
             except ValueError:
-                return None
-    return None
+                return set()
+    return set()
