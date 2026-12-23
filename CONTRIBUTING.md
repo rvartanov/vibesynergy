@@ -246,8 +246,10 @@ Decisions the maintainer has made once; they apply to every screen and flow.
 - Migration numbers collide when two open pull requests each add one: look at the open pull
   requests first and renumber the later one after the earlier merges.
 - After a fix lands on `main`, merge `origin/main` into every open branch; re-running a failed
-  check alone reuses the old merge ref. A union merge of `nl.json` can bring back a key you
-  renamed; `tests/test_i18n.py` catches that.
+  check alone reuses the old merge ref.
+- New Dutch texts go in a file of their own, `portal/static/i18n/nl/<number>-<word>.json`
+  ([how](src/vibesynergy/portal/static/i18n/nl/README.md)); in `nl.json` open pull requests
+  conflict.
 - A date-dependent test fails around midnight UTC and at month and season boundaries; freeze
   the clock.
 - Keep tasks bounded: one issue per branch, name the files and the approach, run only the
@@ -281,8 +283,8 @@ In a pull request:
 - **What changed** (only for a change that noticeably changes use): one or more `Item`s at the
   end of `ITEMS` in `src/vibesynergy/releases.py`: an id (`"<number>-<word>"`), the audience
   (`"you"`, the person using the portal, or `"ai"`, AI coaches and AI apps, for MCP and
-  harness changes) and a short English text by the communication rule, with its Dutch in
-  `portal/static/i18n/nl.json` (`en.json` only holds the few texts whose English is not the
+  harness changes) and a short English text by the communication rule, with its Dutch in a
+  file in `portal/static/i18n/nl/` (`en.json` only holds the few texts whose English is not the
   key itself). Items for `you` show once in the "What changed" card after the update and
   then under Waiting for you → Notices; items for `ai` go into `vibesynergy_coach_handbook`
   (`what_changed`) and the MCP server information. Small fixes get no items.

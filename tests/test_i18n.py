@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.query import catalog, journal
 
 STATIC = Path(__file__).parents[1] / "src" / "vibesynergy" / "portal" / "static"
@@ -31,7 +32,7 @@ def texts() -> dict[str, str]:
 
 
 def dutch() -> dict[str, str]:
-    return json.loads((STATIC / "i18n" / "nl.json").read_text())
+    return dutch_catalogue()
 
 
 def english() -> dict[str, str]:
@@ -42,7 +43,7 @@ def english() -> dict[str, str]:
 def test_every_portal_text_has_a_dutch_translation() -> None:
     nl = dutch()
     missing = {text: where for text, where in texts().items() if text not in nl}
-    assert not missing, f"add to static/i18n/nl.json: {json.dumps(missing, indent=1)}"
+    assert not missing, f"add to a file in static/i18n/nl/: {json.dumps(missing, indent=1)}"
 
 
 # The design system's catalog keys: msg.* message types and sport.* sport names. They
@@ -75,7 +76,7 @@ def test_metric_labels_have_a_dutch_translation() -> None:
     nl = dutch()
     labels = {m.label for m in catalog.KNOWN.values() if m.label}
     missing = sorted(label for label in labels if label not in nl)
-    assert not missing, f"add to static/i18n/nl.json: {missing}"
+    assert not missing, f"add to a file in static/i18n/nl/: {missing}"
 
 
 def test_translations_keep_the_placeholders() -> None:
@@ -95,7 +96,7 @@ def test_diary_choices_have_a_dutch_translation() -> None:
     words += [*journal.FREQUENCIES, *journal.DURATIONS, *journal.CHARACTERS, *journal.COURSES]
     words += [*injury_assessment.WHY_TEXT.values(), *injury_assessment.SPORT_NAMES.values()]
     missing = sorted({w.replace("_", " ") for w in words} - set(nl))
-    assert not missing, f"add to static/i18n/nl.json: {missing}"
+    assert not missing, f"add to a file in static/i18n/nl/: {missing}"
 
 
 def test_server_texts_shown_in_the_portal_have_a_dutch_translation() -> None:
@@ -107,7 +108,7 @@ def test_server_texts_shown_in_the_portal_have_a_dutch_translation() -> None:
     texts += list(history.ARCHIVES.values())
     texts += [label for label, _ in alerts.KINDS.values()]
     missing = [text for text in texts if text not in nl]
-    assert not missing, f"add to static/i18n/nl.json: {missing}"
+    assert not missing, f"add to a file in static/i18n/nl/: {missing}"
 
 
 SHADOW = re.compile(
@@ -149,7 +150,7 @@ def test_server_sentences_have_a_dutch_translation() -> None:
     found = server_texts()
     assert len(found) > 30  # the Dashboard's and the injury rules' sentences
     missing = {text: where for text, where in found.items() if text not in nl}
-    assert not missing, f"add to static/i18n/nl.json: {json.dumps(missing, indent=1)}"
+    assert not missing, f"add to a file in static/i18n/nl/: {json.dumps(missing, indent=1)}"
 
 
 # t(`sport: ${name}`): a key built on the page; its fixed parts decide which keys it can reach.
@@ -218,7 +219,7 @@ def test_every_catalogue_key_is_used() -> None:
     """A text that no page or server code asks for any more leaves both catalogues."""
     unused = unused_keys(sorted(set(dutch()) | set(english())))
     assert not unused, (
-        f"remove from static/i18n/nl.json (and en.json) ({len(unused)} unused): "
+        f"remove from static/i18n/nl.json or nl/ (and en.json) ({len(unused)} unused): "
         f"{json.dumps(unused, indent=1, ensure_ascii=False)}"
     )
 
@@ -237,7 +238,7 @@ def test_oauth_ui_strings_have_a_dutch_translation() -> None:
 
     nl = dutch()
     missing = [text for text in oauth.UI_STRINGS if text not in nl]
-    assert not missing, f"add to static/i18n/nl.json: {missing}"
+    assert not missing, f"add to a file in static/i18n/nl/: {missing}"
 
 
 def test_oauth_ui_translations_keep_placeholders() -> None:
