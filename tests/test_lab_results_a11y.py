@@ -3,6 +3,7 @@ out-of-range icon with its name, the history with its chart, change, delete with
 question and undo, and unsaved input offered back. Axe clean and no sideways scroll at
 320, 375 and 1280 px, in Dutch. Synthetic values only."""
 
+import io
 import json
 from datetime import date
 
@@ -170,7 +171,7 @@ def test_results_from_a_file(runtime, width):
         _clean(page, width)
 
         def choose(text: str, name: str = "person-a.csv") -> None:
-            page.locator("[data-lab-import-host] input[type=file]").set_input_files(
+            page.locator("[data-lab-import-host] input[type=file]:not([capture])").set_input_files(
                 {"name": name, "mimeType": "text/csv", "buffer": text.encode()}
             )
 
@@ -245,7 +246,7 @@ sup{font-size:7px}</style><p>person-a &middot; Geboortedatum: 01-01-1990</p>
 
 
 def test_results_from_a_pdf(runtime):
-    """A PDF with text is read in the browser; one without text is named a scan."""
+    """A PDF with text is read in the browser and goes nowhere."""
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -255,8 +256,6 @@ def test_results_from_a_pdf(runtime):
         maker = browser.new_page()
         maker.set_content(PDF_PAGE)
         report = maker.pdf()
-        maker.set_content("<svg width=99 height=99><rect width=99 height=99 /></svg>")
-        scan = maker.pdf()
         page = browser.new_page()
         errors: list[str] = []
         posts: list[str] = []
@@ -265,9 +264,7 @@ def test_results_from_a_pdf(runtime):
         page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
         page.goto(f"{base}/#/lab")
         page.locator("[data-lab-import]").click()
-        file = page.locator("[data-lab-import-host] input[type=file]")
-        file.set_input_files({"name": "a.pdf", "mimeType": "application/pdf", "buffer": scan})
-        page.get_by_role("alert").filter(has_text="waarschijnlijk is het een scan").wait_for()
+        file = page.locator("[data-lab-import-host] input[type=file]:not([capture])")
         file.set_input_files({"name": "a.pdf", "mimeType": "application/pdf", "buffer": report})
         page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
         assert page.locator("#lab-import-date").input_value() == "2026-09-01"
@@ -280,4 +277,277 @@ def test_results_from_a_pdf(runtime):
         page.locator("[data-lab-status]", has_text="2 uitslagen opgeslagen.").wait_for()
         assert [r["value"] for r in lab_results.results(runtime.engine)] == [140, 5.5]
         assert not errors, errors
+        browser.close()
+
+
+def _picture():
+    """A made-up report as a picture: white, with a black line where a name would stand."""
+    from PIL import Image, ImageDraw
+
+    picture = Image.new("RGB", (600, 800), "white")
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((40, 40, 300, 60), fill="red")
+    draw.rectangle((40, 400, 560, 410), fill="blue")
+    return picture
+
+
+def _saved(picture, form: str, **more) -> bytes:
+    out = io.BytesIO()
+    picture.save(out, form, **more)
+    return out.getvalue()
+
+
+def _scan_pdf(picture) -> bytes:
+    """Two pages as scanners write them: one in JPEG 2000, one in fax compression."""
+    width, height = picture.size
+    fax = picture.convert("L").point(lambda v: 255 if v > 200 else 0).convert("1")
+    strips = _fax_strip(fax)
+    pages = [
+        (_saved(picture, "JPEG2000"), "/JPXDecode", ""),
+        (
+            strips,
+            "/CCITTFaxDecode",
+            f"/ColorSpace /DeviceGray /BitsPerComponent 1 "
+            f"/DecodeParms << /K -1 /Columns {width} /Rows {height} /BlackIs1 true >>",
+        ),
+    ]
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>",
+    ]
+    for n, (data, how, more) in enumerate(pages):
+        first = 3 + 3 * n
+        draw = f"q {width} 0 0 {height} 0 0 cm /I Do Q".encode()
+        objects += [
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] "
+            f"/Contents {first + 1} 0 R "
+            f"/Resources << /XObject << /I {first + 2} 0 R >> >> >>".encode(),
+            b"<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw),
+            f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+            f"/Filter {how} {more} /Length {len(data)} >>\nstream\n".encode()
+            + data
+            + b"\nendstream",
+        ]
+    out, places = b"%PDF-1.7\n", []
+    for n, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % place for place in places)
+    return out + b"trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        table,
+    )
+
+
+def _fax_strip(fax) -> bytes:
+    """The fax data of a one-strip TIFF."""
+    from PIL import Image
+
+    data = _saved(fax, "TIFF", compression="group4", strip_size=10**9)
+    tags = Image.open(io.BytesIO(data)).tag_v2
+    (start,), (size,) = tags[273], tags[279]
+    return data[start : start + size]
+
+
+COPIED = {
+    "date": "01-09-2026",
+    "results": [
+        {"name": "Ferritine", "value": "50", "unit": "µg/L", "range": "20 - 200"},
+        {"name": "Kalium", "value": None, "unit": "mmol/L"},
+        {"name": "Natrium", "value": "40", "unit": "mmol/L", "sample": "urine"},
+    ],
+}
+
+
+class Reader:
+    """The AI coach's model, scripted; keeps the pictures it got."""
+
+    def __init__(self):
+        self.pictures = []
+
+    def create(self, request):
+        import base64
+
+        from PIL import Image
+
+        source = request["messages"][0]["content"][0]["source"]
+        data = base64.b64decode(source["data"])
+        self.pictures.append((data, Image.open(io.BytesIO(data)).convert("RGB")))
+        text = json.dumps(COPIED if len(self.pictures) == 1 else {"date": None, "results": []})
+        return {
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 10, "output_tokens": 10},
+        }
+
+
+@pytest.fixture
+def reader(monkeypatch):
+    from vibesynergy.coach_runner import lab_reader, runner
+
+    made = Reader()
+    monkeypatch.setattr(lab_reader, "state", lambda _rt: "ok")
+    monkeypatch.setattr("vibesynergy.coach_runner.chat.unavailable", lambda _rt: None)
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": made)
+    return made
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_photo_goes_to_the_ai_only_on_a_tap_and_without_the_covered_parts(runtime, reader, width):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    exif = _picture().getexif()
+    exif[0x010E] = "made-up place"
+    photo = _saved(_picture(), "JPEG", exif=exif, quality=95)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(viewport={"width": width, "height": 900}).new_page()
+        page.add_init_script(axe_script())
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.goto(f"{base}/#/lab")
+        page.locator("[data-lab-import]").click()
+        page.get_by_role("button", name="Foto maken").wait_for()
+        page.locator("[data-import-camera]").set_input_files(
+            {"name": "a.jpg", "mimeType": "image/jpeg", "buffer": photo}
+        )
+        page.get_by_role("heading", name="Dit is een scan of foto").wait_for()
+        covers = page.locator(".lab-cover")
+        assert covers.count() == 1
+        _clean(page, width)
+
+        # Two taps make a cover, a drag too; from the keyboard one appears to be moved.
+        more = page.get_by_role("button", name="Nog een stuk afdekken")
+        inside = page.locator(".lab-page-in")
+        more.click()
+        inside.scroll_into_view_if_needed()
+        inside.click(position={"x": 20, "y": 150})
+        inside.click(position={"x": 120, "y": 190})
+        assert covers.count() == 2
+        more.focus()
+        page.keyboard.press("Enter")
+        assert covers.count() == 3
+        before = covers.nth(2).bounding_box()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Shift+ArrowRight")
+        after = covers.nth(2).bounding_box()
+        assert after["y"] > before["y"] and after["width"] > before["width"]
+        page.keyboard.press("Enter")
+        assert covers.count() == 2
+        page.wait_for_timeout(200)
+        assert reader.pictures == []
+
+        # "From a file" once more keeps the picture and its covers.
+        page.locator("[data-lab-import]").click()
+        assert covers.count() == 2
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
+        ((sent, picture),) = reader.pictures
+        assert b"made-up place" not in sent and b"Exif" not in sent
+        assert max(picture.getpixel((100, 50))) < 20  # the name, under the first cover
+        assert picture.getpixel((300, 405))[2] > 150  # the rest is as it was
+        assert min(picture.getpixel((300, 700))) > 240
+        rows = page.locator("[data-import-row]")
+        assert page.locator("#lab-import-date").input_value() == "2026-09-01"
+        assert "50 µg/L" in rows.nth(0).inner_text()
+        assert "Vul die zelf in" in rows.nth(1).inner_text()
+        assert "naam van de test is niet duidelijk" in rows.nth(2).inner_text()
+        assert page.get_by_text("Gelezen door AI. Vergelijk elke waarde").is_visible()
+        assert page.locator(".lab-page img").count() == 1
+        _clean(page, width)
+        # The results wait for the athlete after a reload; the picture is gone.
+        page.reload()
+        page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
+        assert page.locator(".lab-page").count() == 0
+        kept = page.evaluate("JSON.stringify([{...sessionStorage}, {...localStorage}])")
+        assert "blob:" not in kept and "data:image" not in kept
+        page.locator("[data-import-save]").click()
+        page.locator("[data-lab-status]", has_text="1 uitslag opgeslagen.").wait_for()
+        assert len(lab_results.results(runtime.engine, test="ferritin")) >= 1
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_scanned_pdf_shows_its_pages_and_sends_the_chosen_ones(runtime, reader):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.goto(f"{base}/#/lab")
+        page.locator("[data-lab-import]").click()
+        file = page.locator("[data-lab-import-host] input[type=file]:not([capture])")
+        scan = {"name": "a.pdf", "mimeType": "application/pdf", "buffer": _scan_pdf(_picture())}
+        file.set_input_files(scan)
+        page.get_by_role("heading", name="Dit is een scan of foto").wait_for()
+        assert page.locator(".lab-page img").count() == 2
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
+        first, second = (picture for _, picture in reader.pictures)
+        assert first.size == second.size == (1800, 2400)
+        assert first.getpixel((900, 1215))[2] > 150 and max(second.getpixel((900, 1215))) < 60
+        assert min(first.getpixel((900, 2000))) > 240 and min(second.getpixel((900, 2000))) > 240
+
+        # Cancel right after the tap: nothing goes any more.
+        page.locator("[data-import-cancel]").click()
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(scan)
+        page.get_by_role("heading", name="Dit is een scan of foto").wait_for()
+        assert page.locator(".lab-cover").count() == 2  # every page starts with one
+        page.evaluate(
+            """() => { document.querySelector("[data-scan-read]").click();
+                       document.querySelector("[data-import-cancel]").click(); }"""
+        )
+        page.wait_for_timeout(1000)
+        assert len(reader.pictures) == 2
+
+        # Only the ticked page goes; after Cancel nothing is left to go on with.
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(scan)
+        page.get_by_role("checkbox", name="Pagina 1 versturen").uncheck()
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        page.get_by_role("alert").filter(has_text="AI vond geen uitslagen").wait_for()
+        assert len(reader.pictures) == 3
+        page.locator("[data-import-cancel]").click()
+        assert page.locator("[data-lab-import-host]").inner_html() == ""
+        assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.parametrize(
+    ("state", "says"),
+    [("off", "is een AI-coach nodig"), ("budget", "maandlimiet"), ("no_images", "geen beelden")],
+)
+def test_without_an_ai_that_reads_images_the_button_says_why(runtime, monkeypatch, state, says):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.coach_runner import lab_reader
+
+    monkeypatch.setattr(lab_reader, "state", lambda _rt: state)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(viewport={"width": 390, "height": 900}).new_page()
+        page.add_init_script(axe_script())
+        page.goto(f"{base}/#/lab")
+        page.locator("[data-lab-import]").click()
+        page.locator("[data-import-camera]").set_input_files(
+            {"name": "a.png", "mimeType": "image/png", "buffer": _saved(_picture(), "PNG")}
+        )
+        assert page.get_by_role("button", name="Laat AI dit lezen").is_disabled()
+        assert says in page.locator("#lab-scan-why").inner_text()
+        _clean(page, 390)
+        page.locator("[data-scan-manual]").click()
+        page.locator("[data-lab-form]:visible, form.lab-form:visible").first.wait_for()
         browser.close()

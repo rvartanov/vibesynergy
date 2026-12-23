@@ -286,6 +286,7 @@ def test_anthropic_list_goes_through_the_sdk(monkeypatch) -> None:
             "name": "Claude Test Big 1",
             "created": "2026-01-01T00:00:00Z",
             "reasoning": {"kind": "effort", "values": ["low", "medium", "high"], "adaptive": True},
+            "images": True,
         }
     ]
 

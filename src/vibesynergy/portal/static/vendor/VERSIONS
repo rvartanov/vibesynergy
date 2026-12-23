@@ -1,4 +1,4 @@
 echarts 6.1.0 (Apache-2.0) from npm: dist/echarts.esm.min.mjs
 maplibre-gl 6.11.2 (BSD-3-Clause) from npm: dist/maplibre-gl{,-shared,-worker}.mjs, maplibre-gl.css
-pdfjs-dist 6.5.438 (Apache-2.0) from npm: legacy/build/pdf{,.worker}.min.mjs -> pdfjs/
+pdfjs-dist 6.5.438 (Apache-2.0) from npm: legacy/build/pdf{,.worker}.min.mjs -> pdfjs/; wasm/{jbig2,openjpeg}_nowasm_fallback.js and their licences -> pdfjs/wasm/
 lucide icons (ISC, LICENSE kept) via rvartanov/design-system @ 95c6dd561e96: icons/lucide/*.svg -> lucide/ (the same shapes as js/ds_icons.js; only the message icons design.css loads)

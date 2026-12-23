@@ -63,8 +63,14 @@ every result to check, and stores only what the athlete saves, in one go with on
 - **Leaving loses nothing.** The results being checked are kept in the tab until Save or
   Cancel; the file and its name are not.
 
-Steps: 1. CSV and the check screen (built). 2. PDF with text
-(built). 3. Scans and photos.
+All three steps are built: CSV and the check screen, PDF with text, and scans and photos.
+
+How a picture travels: the browser draws the page on a canvas with the covers painted in and
+makes a new JPEG of it (no EXIF, at most 2400 pixels and 3.5 MB), one request per page. The
+server (`coach_runner/lab_reader.py`) holds it in memory for one model call with a fixed
+instruction and no data of the athlete, and returns the copied texts. The browser reads those
+with the same rules as a CSV or PDF. The run row holds only counts and cost; a provider's own
+error text is not kept, because it can repeat what was sent.
 
 ## Open questions
 

@@ -121,12 +121,35 @@ def too_long(text: Any) -> bool:
     return bool(_TOO_LONG.search(str(text or "")))
 
 
+IMAGE_CHARS = 15_000  # what one image counts for in an estimate: about 5,000 tokens
+
+
+def _measured(value: Any) -> Any:
+    """A request with each image as ``IMAGE_CHARS`` characters: a provider bills an image by
+    its size on the page, not by the length of its encoded text."""
+    if isinstance(value, dict):
+        if value.get("type") == "base64" and "data" in value:
+            return {**value, "data": "x" * IMAGE_CHARS}
+        return {k: _measured(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_measured(v) for v in value]
+    if isinstance(value, str) and value.startswith("data:image/"):
+        return "x" * IMAGE_CHARS
+    return value
+
+
+def _image_url(block: dict[str, Any]) -> str:
+    """An image block of the Messages format as the data address the other formats take."""
+    source = block["source"]
+    return f"data:{source['media_type']};base64,{source['data']}"
+
+
 def estimate(body: Any, asked: int | None) -> dict[str, int]:
     """A conservative usage for a call whose cost is not known: everything sent as input
     (about three characters a token) and the whole output asked for."""
     import json
 
-    sent = len(json.dumps(body, default=str)) // 3
+    sent = len(json.dumps(_measured(body), default=str)) // 3
     return {"input_tokens": sent, "output_tokens": int(asked or UNKNOWN_OUTPUT)}
 
 
@@ -175,7 +198,7 @@ def with_usage(answer: dict[str, Any], body: Any, provider: str = "") -> dict[st
             produced += len(json.dumps(block.get("input") or {}, default=str))
         else:
             produced += len(json.dumps(block, default=str))
-    sent = len(json.dumps(body, default=str)) // 2 + 1
+    sent = len(json.dumps(_measured(body), default=str)) // 2 + 1
     written = produced // 2 + 1
     price = pricing.dearest()
     cost = (sent * price["input"] + written * price["output"]) / 1_000_000
@@ -232,8 +255,13 @@ class AnthropicClient:
         token: TokenSource | None = None,
         base_url: str | None = None,
     ) -> None:
+        import logging
+
         import anthropic
 
+        # At debug level this library writes whole requests to the log: chats, or the picture
+        # of a lab report. Its own import can set that level (ANTHROPIC_LOG), so after it.
+        logging.getLogger("anthropic").setLevel(logging.INFO)
         self._sdk = anthropic
         self._token = token
         self._base_url = base_url or None
@@ -504,7 +532,15 @@ class OpenAICompatClient:
                             "content": str(value or ""),
                         }
                     )
-            if texts:
+            images = [
+                {"type": "image_url", "image_url": {"url": _image_url(b)}}
+                for b in content
+                if b.get("type") == "image"
+            ]
+            if images:
+                parts = [*images, {"type": "text", "text": "\n".join(texts)}]
+                messages.append({"role": "user", "content": parts})
+            elif texts:
                 messages.append({"role": "user", "content": "\n".join(texts)})
         body: dict[str, Any] = {"model": request["model"], "messages": messages}
         if request.get("tools"):
@@ -847,7 +883,15 @@ class ResponsesClient:
                             "output": str(value or ""),
                         }
                     )
-            if texts:
+            images = [
+                {"type": "input_image", "image_url": _image_url(b)}
+                for b in content
+                if b.get("type") == "image"
+            ]
+            if images:
+                parts = [*images, {"type": "input_text", "text": "\n".join(texts)}]
+                items.append({"role": "user", "content": parts})
+            elif texts:
                 items.append({"role": "user", "content": "\n".join(texts)})
         body: dict[str, Any] = {
             "model": request["model"],
