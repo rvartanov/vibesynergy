@@ -67,10 +67,13 @@ def _seed(runtime) -> None:
 
 
 def _open(page, base: str, route: str) -> None:
-    page.evaluate("() => document.querySelector('#view h1')?.setAttribute('data-old', '')")
+    """Open a page and wait until that page is drawn: a page opened just before it, still
+    loading, can show its heading first."""
     page.goto(f"{base}/{route}")
     page.wait_for_function(
-        "() => document.querySelector('#view h1:not([data-old])')", timeout=20000
+        "() => location.hash && document.querySelector('#view')?.dataset.renderedRoute"
+        " === location.hash && document.querySelector('#view h1')",
+        timeout=20000,
     )
 
 
