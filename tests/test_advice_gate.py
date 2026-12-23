@@ -120,6 +120,9 @@ def test_skip_keeps_the_advice_and_is_never_asked_twice(rt, model):
     (row,) = _gate_rows(rt)
     assert row["status"] == "done" and row["cost_usd"] > 0 and row["trigger"] == "event"
     assert row["harness"]["decision"] == "skip"
+    # The run log shows why a short call stopped, and after how many tokens.
+    (logged,) = runner_q.harness_runs(rt, gate.TASK)
+    assert (logged["output_tokens"], logged["stop_reason"]) == (row["output_tokens"], "end_turn")
     found = triggers.check(rt, runner_settings.load(rt), at(9, 30))
     assert found["gated"] == "HRV within the normal range" and found["due"] is False
     assert triggers.pending(rt, DAY, at(9, 30)) is None

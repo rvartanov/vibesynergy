@@ -99,7 +99,8 @@ All open plans and known problems: [the issue list](https://github.com/rvartanov
 
 - Sources and what each one collects: [docs/SOURCES.md](docs/SOURCES.md)
 - The MCP interface for AI apps: [docs/MCP.md](docs/MCP.md)
-- The AI coach: [docs/AI_HARNESS.md](docs/AI_HARNESS.md), [docs/COACH_RUNNER.md](docs/COACH_RUNNER.md)
+- The AI coach: [docs/AI_HARNESS.md](docs/AI_HARNESS.md), [docs/COACH_RUNNER.md](docs/COACH_RUNNER.md),
+  [comparison of models](docs/MODEL_COMPARISON.md)
 - Running it as a service: [deploy/README.md](deploy/README.md)
 - Map of the code: [docs/OVERVIEW.md](docs/OVERVIEW.md)
 - Everything it does: [docs/FEATURES.md](docs/FEATURES.md); what changed: [CHANGELOG.md](CHANGELOG.md)
