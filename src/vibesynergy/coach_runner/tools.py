@@ -5,7 +5,7 @@ tools directly, so every call runs the same handler, goes through ``vibesynergy.
 the same scope and lands in the audit log (``actor="mcp"``, client ``coach-runner``) like a
 call over HTTP, without leaving the process. The model only sees the tools its scopes allow:
 the same as an AI app that coaches (read, coach.write with the knowledge base and the public
-insight, plan.write for intervals.icu). The insight run gets a smaller set without diary,
+insight, plan.write for the plan). The insight run gets a smaller set without diary,
 health or earlier coach entries, so private data never reaches a public line (INS-2).
 """
 

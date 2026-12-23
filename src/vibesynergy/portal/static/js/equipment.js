@@ -12,10 +12,11 @@ const NAMES = {
   pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
   barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
   band: N("Resistance band"), foam_roller: N("Foam roller"),
+  power_meter: N("Power meter or smart trainer"),
 };
 export const equipmentName = (key) => (NAMES[key] ? t(NAMES[key]) : key.replaceAll("_", " "));
 
-const GROUPS = [["swim", N("Swimming")], ["strength", N("Strength")], ["light", N("Mobility and core")]];
+const GROUPS = [["swim", N("Swimming")], ["ride", N("Cycling")], ["strength", N("Strength")], ["light", N("Mobility and core")]];
 
 export const availableSummary = (off, away) => [
   off.length ? t("{n} not available", { n: off.length }) : "",

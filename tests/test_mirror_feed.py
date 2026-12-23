@@ -42,27 +42,12 @@ def test_a_mirror_copy_is_an_audit_row_and_not_on_the_coach_feed(runtime) -> Non
         detail = conn.execute(
             select(audit_log.c.detail).where(audit_log.c.id == saved["audit_id"])
         ).scalar_one()
-    assert detail["mirror_run"] == "run-1" and detail["revertable"] is True
+    assert detail["mirror_run"] == "run-1"
     assert _log(runtime) == []
     copy = plan_model.last_copy(runtime.engine)
     assert copy is not None and copy["changes"] == 1
     assert copy["items"][0]["action"] == "icu.update"
     assert copy["items"][0]["name"] == "Easy run 45'"
-
-
-def test_a_coach_write_to_intervals_is_still_on_the_feed(runtime) -> None:
-    version = _seed(runtime)
-    icu_plan.update_event(
-        runtime.engine,
-        _client(Api(EVENT)),
-        reason="Make it shorter",
-        expected_version=version,
-        event_id="1001",
-        changes={"name": "Shorter"},
-        author="Claude",
-    )
-    assert [e["text"] for e in _plan_changes(runtime)] == ["Make it shorter"]
-    assert plan_model.last_copy(runtime.engine) is None  # not a mirror copy
 
 
 def test_the_old_mirror_rows_stay_in_the_log_but_are_not_shown(runtime) -> None:

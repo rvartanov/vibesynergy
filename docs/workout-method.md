@@ -144,6 +144,12 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   kan zelf ook materiaal nodig hebben. Zonder `instead`, of als de vervanger al in de training
   zit, valt de oefening weg. Ontbreekt een waarde of klopt ze niet, dan geldt die uit de
   meegeleverde basiswaarden.
+- `[ride_power]` (#256): fietsen zonder vermogensmeter. `equipment` is wat de atleet kan
+  uitvinken. `heart_rate` zijn punten (% FTP, % LTHR), oplopend; een doel ertussen ligt op de
+  lijn ertussen. Boven `above` (% FTP) gaat een stap op gevoel, met `rpe`. `band` is hoeveel %
+  FTP onder één enkele waarde de marge begint, `note` hoe de training het zegt. Een test die FTP
+  meet, wordt niet omgezet: die plant de planbouwer dan niet, en een al geplande wordt de rit
+  `test`, even lang.
 - `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
   bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
   met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder
@@ -596,6 +602,19 @@ equipment = ["barbell", "dumbbells", "cable_machine", "pull_up_bar"]
 "LEG_RAISE/HANGING_KNEE_RAISE" = { any = ["pull_up_bar"], instead = { code = "HIP_STABILITY/DEAD_BUG", reps = 10, rest_s = 30, label = { nl = "Dead bug", en = "Dead bug" } } }
 "CALF_RAISE/STANDING_BARBELL_CALF_RAISE" = { any = ["barbell"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
 "CALF_RAISE/WEIGHTED_SEATED_CALF_RAISE" = { any = ["barbell", "dumbbells"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
+
+# Fietsen zonder vermogensmeter (#256). `heart_rate` zijn punten (% FTP, % LTHR) op de grenzen van
+# Coggans niveaus: 55/68, 75/83, 90/94, 105/105 (Coggan, Power Training Levels). Daartussen loopt
+# de waarde recht door; het punt 45/55 en `band` zijn interpretatie. Boven `above` loopt de
+# hartslag te ver achter en stuurt de rit op gevoel (`rpe`).
+[ride_power]
+equipment = ["power_meter"]
+heart_rate = [[45, 55], [55, 68], [75, 83], [90, 94], [105, 105]]
+above = 105
+rpe = [8, 9]
+band = 5
+note = { nl = "op hartslag in plaats van vermogen", en = "by heart rate instead of power" }
+test = "ride_endurance"
 
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }

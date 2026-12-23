@@ -492,3 +492,111 @@ def test_the_hundreds_of_a_technique_swim_count_too() -> None:
     hundreds = text.split("5x")[-1]
     assert equipment_plan._asks(method, hundreds, {"pull_buoy"})
     assert not equipment_plan._asks(method, hundreds, {"fins"})
+
+
+def test_rides_follow_a_power_meter_and_a_structured_template_too(rt) -> None:
+    for n, template in ((3, "ride_endurance"), (4, "ride_tempo")):
+        new = _session(n, template)
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name=new["name"],
+            sport="Ride",
+            description=new["description"],
+            reason="made up",
+            author="mcp",
+            template=new["template"],
+        )
+    before = _texts(rt)
+    done = equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (2, 0)
+    assert all("LTHR" in _texts(rt)[n] for n in (3, 4))
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 2
+    assert _texts(rt) == before
+
+
+def test_a_ride_with_its_own_power_target_is_counted() -> None:
+    method = workout_method.load(None)
+    off = {"power_meter"}
+    assert equipment_plan._asks(method, "- 20m 85-90% 90rpm", off, "ride")
+    assert equipment_plan._asks(method, "- 20m 200w", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m 85-90% LTHR", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m Z2 HR", off, "ride")
+    assert not equipment_plan._asks(method, "- 20m 85-90%", set(), "ride")
+
+
+def _put(rt, n: int, template: str, note: str = "") -> None:
+    new = _session(n, template)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(n),
+        name=new["name"],
+        sport="Ride",
+        description=note + new["description"],
+        reason="made up",
+        author="mcp",
+        template=new["template"] | ({"optional": True, "time": "morning"} if note else {}),
+    )
+
+
+def test_a_planned_ftp_test_becomes_a_ride_of_the_same_length(rt) -> None:
+    _put(rt, 3, "ride_ftp_test")
+    before = _rows(rt)[3]
+    done = equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (1, 0)
+    after = _rows(rt)[3]
+    assert after["workout"]["template"]["id"] == "ride_endurance"
+    assert "FTP" not in after["name"]
+    assert abs(after["duration_s"] - before["duration_s"]) <= 300
+    equipment_plan.save(rt, [], [], TODAY)  # there again: the test is back
+    back = _rows(rt)[3]
+    assert back["workout"]["template"]["id"] == "ride_ftp_test"
+    assert (back["name"], back["duration_s"]) == (before["name"], before["duration_s"])
+
+
+def test_an_optional_ride_keeps_the_reason(rt) -> None:
+    note = plan_builder.STREAK_REASON["en"].format(n=7) + "\n"
+    _put(rt, 3, "ride_endurance", note)
+    before = _texts(rt)[3]
+    equipment_plan.save(rt, ["power_meter"], [], TODAY)
+    row = _rows(rt)[3]
+    assert _texts(rt)[3].startswith(note) and "LTHR" in _texts(rt)[3]
+    assert row["workout"]["template"]["optional"] is True
+    assert row["workout"]["template"]["time"] == "morning"
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _texts(rt)[3] == before
+
+
+def test_a_fixed_ride_follows_the_power_meter(rt) -> None:
+    moment = {
+        "kind": "ride",
+        "name": "Club",
+        "time": "morning",
+        "load": "easy",
+        "minutes": 90,
+        "counts_toward_hours": True,
+        "day": 0,
+        "frequency": "weekly",
+    }
+    method = replace(workout_method.load(None), lang="en")
+    new = plan_builder._moment_session(moment, _day(3).isoformat(), method)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Ride",
+        description=new["description"],
+        reason="made up",
+        author="mcp",
+        template={"id": "fixed", "moment": "m", "built": new["built"]},
+    )
+    before = _texts(rt)[3]
+    assert equipment_plan.save(rt, ["power_meter"], [], TODAY)["changed"] == 1
+    row, text = _rows(rt)[3], _texts(rt)[3]
+    assert text.splitlines()[0] == before.splitlines()[0] and "LTHR" in text
+    assert row["workout"]["template"]["moment"] == "m" and row["name"] == new["name"]
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _texts(rt)[3] == before

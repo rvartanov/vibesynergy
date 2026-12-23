@@ -18,7 +18,7 @@ and two of them do not allow a pass-through proxy.
 |---|---|---|
 | Strava | No. Strava's [API policy](https://www.strava.com/legal/api_policy) forbids a pass-through proxy and any MCP server that exposes its API or data (section 5.16) | Strava's own MCP connector, for personal use of one's own data (section 3.5). It needs a Strava subscription and only reads |
 | Garmin | No. It would be a second copy of the same tools | [Slurp](https://github.com/rvartanov/slurp-garmin-mcp), a separate Garmin MCP server: the full Garmin toolset, OAuth sign-in, read or write per connection, ended at once by its owner |
-| intervals.icu | No. Its [API terms](https://www.intervals.icu/api-terms/) do not allow an app to simply proxy, mirror or repackage the API as an equivalent service (clause 4.2) | Its own [MCP connector](https://www.intervals.icu/connector/), which reads and writes. For the copy of VibeSynergy's plan there are the `vibesynergy_icu_*` tools, with scope, role, approval, version check, audit and undo |
+| intervals.icu | No. Its [API terms](https://www.intervals.icu/api-terms/) do not allow an app to simply proxy, mirror or repackage the API as an equivalent service (clause 4.2) | Its own [MCP connector](https://www.intervals.icu/connector/), which reads and writes. VibeSynergy copies its own plan there, and no VibeSynergy tool writes to it (#207) |
 
 What VibeSynergy itself does with these services (sync, publishing, sending workouts) does
 not change. Strava's policy also keeps its API data out of an AI's context (section 5.3): what

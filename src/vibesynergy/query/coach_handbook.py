@@ -195,8 +195,6 @@ def approval_index() -> dict[str, Any]:
             "approval_id, else a proposal is stored; an advisory AI coach proposes. Either "
             "AI coach applies a change the athlete agreed to in the chat when he allowed the "
             "app (chat_agreement)",
-            roles.APPROVAL: "the athlete's own agent writes; the primary AI coach needs "
-            "approval_id; an advisory AI coach is refused",
             roles.TRUSTED: "the athlete's own agent and the primary AI coach; an advisory "
             "AI coach is refused and told what to do instead",
         },

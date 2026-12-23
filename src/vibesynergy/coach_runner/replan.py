@@ -120,6 +120,12 @@ RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
 SERIES_FIELDS = ("repeat", "series_id", "occurrence", "duration_min", "session")
 DEBOUNCE = timedelta(minutes=5)
 MAX_WAIT = timedelta(minutes=30)
+# The week note of today or tomorrow (#942): the daily advice reads it, so it does not wait
+# for the evening, only until the athlete is done changing. Both stay under the advice's own
+# wait (``triggers.DEFAULT_COLLAPSE_MINUTES``, 30): a queued replan holds the advice, so the
+# new advice reads the new note.
+NOTE_QUIET = timedelta(minutes=20)
+NOTE_MAX_WAIT = timedelta(minutes=25)
 # Once a day since the AI cost proposal (part B): the changes of a day wait for the evening
 # moment (``batching``) and go in one run. An injury or an illness does not wait, and neither
 # does the athlete's own comment on a revision: he asked for an answer.
@@ -563,11 +569,33 @@ def run_key(pending: dict[str, Any]) -> str:
     return f"replan-{_digest([pending.get('changes'), pending.get('first')])}"
 
 
+def _near_note(rt, pending: dict[str, Any], now: datetime) -> bool:
+    """A week note waits for its rewrite and its week holds today or tomorrow (#942)."""
+    from vibesynergy.coach_runner import runner
+
+    today = now.astimezone(runner.zone(rt)).date()
+    near = {
+        (day - timedelta(days=day.weekday())).isoformat()
+        for day in (today, today + timedelta(days=1))
+    }
+    return bool(near & set((pending["changes"].get("week_notes") or {}).get("weeks") or []))
+
+
+def _urgent(rt, pending: dict[str, Any], now: datetime) -> bool:
+    """These changes do not wait for the evening moment or the day's limit."""
+    if URGENT_KINDS & set(pending["changes"]) or pending.get("now"):
+        return True
+    return _near_note(rt, pending, now) and (
+        now - datetime.fromisoformat(pending["last"]) >= NOTE_QUIET
+        or now - datetime.fromisoformat(pending["first"]) >= NOTE_MAX_WAIT
+    )
+
+
 def ready(rt, cfg, now: datetime) -> dict[str, Any] | None:
     """The pending changes a replan may take now, or None: they waited out the quiet time,
-    the evening moment has come unless an injury, an illness or a change carried out on
-    purpose is among them, no replan runs and the day's limit is not reached. The state is
-    only read."""
+    the evening moment has come unless an injury, an illness, the week note of today or
+    tomorrow or a change carried out on purpose is among them, no replan runs and the day's
+    limit is not reached. The state is only read."""
     pending = state(rt).get("pending")
     if not isinstance(pending, dict) or not pending.get("changes"):
         return None
@@ -578,9 +606,10 @@ def ready(rt, cfg, now: datetime) -> dict[str, Any] | None:
     if not (quiet or waited or pending.get("now")):
         return None
     # The day's changes go in one run at the evening moment (AI cost part B). An injury or
-    # an illness, and a change the athlete carried out on purpose (#245), do not wait and do
-    # not count toward the day's limit.
-    urgent = bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now"))
+    # an illness, a change the athlete carried out on purpose (#245), and the week note of
+    # today or tomorrow once its own wait is over (#942), do not wait and are not held back
+    # by the day's limit. They are in the day's count all the same.
+    urgent = _urgent(rt, pending, now)
     if not urgent and batching.replan_waits(rt, cfg, now):
         return None
     limit = MAX_PER_DAY if urgent else per_day(rt)
@@ -669,7 +698,7 @@ def inbox_item(rt, cfg, now: datetime) -> dict[str, Any] | None:
         "context": {
             "changes": pending["changes"],
             "cause": cause["text"],
-            "urgent": bool(URGENT_KINDS & set(pending["changes"])) or bool(pending.get("now")),
+            "urgent": _urgent(rt, pending, now),
         },
     }
 
@@ -804,11 +833,19 @@ def queue_moment(rt, *, day: date, name: str, now: datetime | None = None) -> di
 
 
 def queue_stale_notes(
-    rt, *, revision: int | None, weeks: list[str], now: datetime | None = None
+    rt,
+    *,
+    revision: int | None,
+    weeks: list[str],
+    at_once: bool = True,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """A rebuild left week notes that describe another week (``week_note_stale``, #733, #755):
-    the change ``week_notes`` (the Mondays) joins the pending changes and the run is queued
-    at once (``queue_now``); the AI coach rewrites those notes. With the task off it is only
+    """A plan change left week notes that describe another week (``week_note_stale``, #733):
+    the change ``week_notes`` (the Mondays) joins the pending changes and the AI coach
+    rewrites those notes. After a rebuild (#755) the run is queued at once (``queue_now``).
+    Without ``at_once`` (a small change, #942) several changes give one run: the note of today
+    or tomorrow follows after ``NOTE_QUIET``, a later week's by the usual rules for plan
+    changes (the evening moment and the day's limit). With the task off it is only
     logged, like every change. Nothing is queued without weeks."""
     from vibesynergy.coach_runner import settings as runner_settings
 
@@ -822,6 +859,8 @@ def queue_stale_notes(
     store = runner_settings.store(rt)
     doc = dict(store.get(STATE_DOC) or {})
     waiting = dict(doc.get("pending") or {})
+    if revision and not at_once:  # the run tunes this revision when it comes
+        waiting["revisions"] = sorted({*(waiting.get("revisions") or []), int(revision)})
     doc["pending"] = {
         **waiting,
         "changes": _merge(waiting.get("changes") or {}, found),
@@ -831,6 +870,8 @@ def queue_stale_notes(
     doc["last"] = {"at": now.isoformat(), "changes": found}
     store.set(STATE_DOC, doc)
     _audit(rt, now, PENDING, {"changes": found, "kinds": ["week_notes"]})
+    if not at_once:
+        return {"queued": False, "why": "waits"}
     return queue_now(rt, revision=revision, now=now)
 
 
@@ -844,15 +885,17 @@ class NoteWatch:
         self.queued: dict[str, Any] | None = None
 
     def finish(self, revision: int | None = None) -> list[str]:
-        """Compare the plan with how it was and queue the AI coach's rewrite of every note
-        that no longer fits its week. Never fails the change itself."""
+        """Compare the plan with how it was and note every week whose note no longer fits,
+        for the AI coach's next replan run (#942). Never fails the change itself."""
         from vibesynergy.query import plan_revision
 
         try:
             after = plan_revision.note_state(self.rt.engine)
             self.weeks = plan_revision.stale_between(self.before, after)
             if self.weeks:
-                self.queued = queue_stale_notes(self.rt, revision=revision, weeks=self.weeks)
+                self.queued = queue_stale_notes(
+                    self.rt, revision=revision, weeks=self.weeks, at_once=False
+                )
         except Exception:
             log.warning("queueing the week-note rewrite failed", exc_info=True)
         return self.weeks

@@ -33,7 +33,7 @@ you yours under `connection` (`role`, `may`, `key_suffix`).
 | --- | --- | --- | --- |
 | **The athlete's own agent** (`own`) | An interactive session acting on the athlete's request | Its writes count as approved | Writes directly (with `plan.write`) |
 | **Primary AI coach** (`primary`) | The one AI coach that gives the daily advice; by default the AI coach inside VibeSynergy | Its morning and evening entry is *the* daily advice | Needs `approval_id`; without one the change is stored as a proposal, unless the athlete agreed in the chat and allowed the app (below) |
-| **Advisory AI coach** (`advisory`) | A second opinion: notes, assessments and proposals | Its morning and evening entry is shown as a **second opinion** beside the advice, never as the advice | A proposal, unless the athlete agreed in the chat and allowed the app (below); no intervals.icu writes, no publishing, no direct KB or memory writes |
+| **Advisory AI coach** (`advisory`) | A second opinion: notes, assessments and proposals | Its morning and evening entry is shown as a **second opinion** beside the advice, never as the advice | A proposal, unless the athlete agreed in the chat and allowed the app (below); no publishing, no direct KB or memory writes |
 
 There is **exactly one primary AI coach** at a time. A connection the athlete has not given a
 role is advisory. A write outside your role is refused with an error that says what to do
@@ -122,7 +122,8 @@ days, agreements or hand edits, and answers each open comment. `vibesynergy_revi
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
 It is off until the install switches it on (`[coach_runner] replan`). To keep the cost down it runs
 once a day, at the time of the evening report, with the day's changes together; a new injury or
-illness, the athlete's comment and a change he carried out himself do not wait
+illness, the athlete's comment and a rebuild he carried out himself do not wait; the week note
+that a small change leaves behind follows after 20 quiet minutes for the week of today or tomorrow
 (`[coach_runner] replan_batch = false` and `replans_per_day` change this).
 
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
@@ -194,7 +195,7 @@ puts it in the stats block (no `publish` scope needed).
 | Thresholds and zones | VibeSynergy (confirmed values) | `vibesynergy_thresholds` | `vibesynergy_coach_threshold_propose` |
 | Data: recovery, activities, diary | VibeSynergy | `vibesynergy_today`, `vibesynergy_recovery`, `vibesynergy_activity`, `vibesynergy_notes`, `vibesynergy_injuries`, … | — |
 | Races and their A/B/C priority | VibeSynergy's own race list (#111); the primary race is the next A race. Garmin and intervals.icu events are copies at most and are never read as races | `vibesynergy_coach_state` (`races`), `vibesynergy_plan` (`races`, `next_race`) | `vibesynergy_race_set_priority` (`plan.write`; a race change like `vibesynergy_race_update`: audited, a proposal unless approved, #229) |
-| The intervals.icu copy | intervals.icu, a one-way copy of the plan for other services; never read as the plan, the week notes, the targets or the races | `vibesynergy_icu_events` (only to check the copy) | `vibesynergy_icu_*` only for what is outside the plan and on the athlete's request; it never becomes part of the plan, and a change to a plan session there is put back by the mirror |
+| The intervals.icu copy | intervals.icu, a one-way copy of the plan for other services; never read as the plan, the week notes, the targets or the races | None: VibeSynergy checks the copy itself | Nothing writes there but the copy (#207): change the plan and the copy follows. A change made there to a plan session is put back |
 | Workouts on Garmin | VibeSynergy's own copies, built from the plan itself and not from its intervals.icu copy (#232): a session reaches Garmin also when intervals.icu refuses or is not set up (strength, pilates, mobility and core always; run, ride and swim when switched on under Settings → Sources → Garmin, else intervals.icu still delivers them). Switch intervals.icu's own Garmin push off, so there is one copy. Other workouts on the Garmin calendar (Garmin Coach, added by hand) are not VibeSynergy's: no tool shows them and they are no part of the plan or the advice (#153) | `vibesynergy_today.horizon` (are the coming days on Garmin; each `missing` session has a `cause`: `garmin_refused` or `mirror_refused` with the `error`, `copy_off` (only intervals.icu could pass it on and the athlete switched that copy off), `sent`, `not_sent`, or `no_steps` (no `[garmin]` block or no steps; `error` says which, #445); `pending` lists sessions changed minutes ago, no problem) | VibeSynergy builds them from the plan; you only write the plan. A write without the `[garmin]` block or steps a delivered sport needs is refused with what to add (#445). `sport` is intervals.icu's type (`Run`, `Ride`, `Swim`, `WeightTraining`, `Workout`, ...); `running`, `strength` or `mobility` (→ `Yoga`) is stored as that type, anything else is refused. Strength: `[garmin]` block with `weight=` and `src=` per loaded exercise, from `vibesynergy_strength_loads` (see *Strength loads* below). Mobility (#126): a `mobility_*` template from `vibesynergy_workout_library` (Garmin's mobility workout); light load: add, move or skip it like any session, never on a hard day. Core and stability (#250): a `core_*` template, `WeightTraining` in slot `core` (Garmin's strength workout without lap pauses); light to moderate load, the same rules |
 
 | Strength baselines: a working weight the athlete gave, or his initial test result (#448) | VibeSynergy (`strength_baseline`) | `vibesynergy_strength_loads` | `vibesynergy_strength_baseline_set` (`diary.write`) |
@@ -226,10 +227,11 @@ replaces real history.
 `vibesynergy_plan` and `vibesynergy_week` show planned against done. VibeSynergy is the only
 source of the plan (#111): the sync is one way, from VibeSynergy, only while the athlete has the copy switched on (Settings →
 Sources → intervals.icu), and a change made in intervals.icu to a plan session is put back. Nothing in intervals.icu (a workout added
-there, a week note, a target, a race) is advice input. There is no switch back. For a
-`vibesynergy_icu_*` write
-(outside the plan), never guess an `event_id`: take it and the `version` (as
-`expected_version`) from the last `vibesynergy_icu_events` read.
+there, a week note, a target, a race) is advice input. There is no switch back, and no
+tool that writes to intervals.icu itself (#207): move, change or skip the session in the plan
+(`vibesynergy_plan_session_move`, `_set`, `_skip`), undo a revision with
+`vibesynergy_plan_revision_revert`, and put anything that is no workout in the calendar
+(`vibesynergy_event_add`, `vibesynergy_race_add`).
 
 The KB articles that drive the loop today (the tool lists the current set):
 `ai-coach-loop` (the loop and COACH rules), the method the plan follows (`method-<id>`:
@@ -321,9 +323,9 @@ handbook); the athlete changes it in Settings → AI coach, so read it, never as
 | Run | When | Reads (in this order) | Writes | Report |
 | --- | --- | --- | --- | --- |
 | **Morning** | `tasks` `morning`: `due`, `days` | `vibesynergy_today` (incl. `horizon`: mention missing, doubled or `outdated` sessions on Garmin with their `cause`, not the `pending` ones; `fill.behind` means the plan stops too early, so fill it first), `vibesynergy_recovery(last_14d)`, `vibesynergy_notes`, `vibesynergy_injuries`, `vibesynergy_plan_model` (today … the horizon's last day, with the weeks), `vibesynergy_coach_entries(last_7d)`, `vibesynergy_thresholds`; `vibesynergy_weather` for outdoor sessions | One `vibesynergy_coach_write` `morning`; new workouts on the horizon's last day with `vibesynergy_plan_session_set` | Recovery in 2–3 lines, decision per session (keep / adjust / skip), proposals, what was added on the last horizon day |
-| **Evening** | `tasks` `evening`: `due`, `days` | `vibesynergy_icu_events` (today), `vibesynergy_activities` (today) and `vibesynergy_activity` per activity, `vibesynergy_recovery(last_7d)`, `vibesynergy_notes`, `vibesynergy_injuries`, today's morning entry, `vibesynergy_activity_insights(days=2)` | One `evening` entry (with a 1-day prediction where useful); the public insight for each activity still in `missing` | Planned vs done per session, notable deviations, expectation for tomorrow, proposals |
+| **Evening** | `tasks` `evening`: `due`, `days` | `vibesynergy_plan` (today), `vibesynergy_activities` (today) and `vibesynergy_activity` per activity, `vibesynergy_recovery(last_7d)`, `vibesynergy_notes`, `vibesynergy_injuries`, today's morning entry, `vibesynergy_activity_insights(days=2)` | One `evening` entry (with a 1-day prediction where useful); the public insight for each activity still in `missing` | Planned vs done per session, notable deviations, expectation for tomorrow, proposals |
 | **Weekly** | `tasks` `weekly`: `due`, `days` | `vibesynergy_week`, `vibesynergy_volume`, `vibesynergy_intensity_distribution`, `vibesynergy_training_load`, `vibesynergy_recovery(last_14d)`, `vibesynergy_coach_entries(last_7d)`, `vibesynergy_prediction_scores`, `vibesynergy_injuries`, `vibesynergy_notes`, `vibesynergy_weather` | One `note` entry, summary `Weekreview <ISO week>`; also list missing morning or evening entries of the week | Planned vs done per sport, hard days, recovery, proposal for next week |
-| **Insight** | on `coach.due` for `insight` (`vibesynergy_events`): `activity.ready` with the default timing "Right away", else `activity.published` | `vibesynergy_activity_insights(days=2)`; per activity in `missing`: `vibesynergy_activity`, `vibesynergy_icu_events` for that day, `vibesynergy_week` if needed | One `activity_assessment` per activity with `activity_id` and `public_insight` | None: no message to the athlete |
+| **Insight** | on `coach.due` for `insight` (`vibesynergy_events`): `activity.ready` with the default timing "Right away", else `activity.published` | `vibesynergy_activity_insights(days=2)`; per activity in `missing`: `vibesynergy_activity`, `vibesynergy_plan` for that day, `vibesynergy_week` if needed | One `activity_assessment` per activity with `activity_id` and `public_insight` | None: no message to the athlete |
 
 Decision rules come from the KB, not from this table: never decide on HRV alone (HRV-4); with
 suppressed recovery the hard session goes first (TID-4 and the adjust rules of the method the
@@ -427,10 +429,9 @@ key (`morning-YYYY-MM-DD`).
 | Approved change or other note | `note` | `note-YYYY-MM-DD-<short slug>` |
 | Threshold proposal | (`vibesynergy_coach_threshold_propose`) | `threshold-<sport>-<metric>-YYYY-MM-DD` |
 
-Plan writes have no idempotency key: they carry a `reason` and are protected by
-`expected_version`. Before creating, read the plan and look for the `external_id` you are
-about to use (the plan model's sessions show the scheme, for example `<plan>:<date>:<slot>`
-and week notes `<plan>:week:NN`, tag `<plan>`). Found it: update instead of creating.
+Plan writes carry a `reason`; an `idempotency_key` goes only with a change the athlete agreed
+to in the chat. Before creating a session, read the plan and look for one on that day and in
+that slot (a session id reads `<plan>:<date>:<slot>`). Found it: change it instead of creating.
 
 **Multisport.** A brick, duathlon or triathlon is one session per sport on the same day,
 linked by `slot` in order: `ms1-swim`, `ms2-ride`, `ms3-run` (a duathlon `ms1-run`,
@@ -625,9 +626,8 @@ message the built-in coach answers (or is answering) is not in the inbox.
 | Sync stale (`vibesynergy_sync_status`) | Coach on what is there, say so in the first line, no decision that rests on the missing data |
 | Tool error | Read the message (it is written for you), fix the call once; otherwise report it |
 | Scope refused | Do not work around it; report which scope is missing (the handbook lists yours) |
-| `expected_version` refused | Re-read with `refresh=true`, check the change still makes sense, try once more |
-| intervals.icu unreachable | No plan writes; propose in the entry and report |
-| A plan write went wrong | write the session back as it was (`vibesynergy_plan_session_set` with the earlier text; each version is kept) and report; an intervals.icu write outside the plan: `vibesynergy_icu_revert(audit_id, reason)` |
+| intervals.icu unreachable | Write the plan as usual: it is VibeSynergy's own, and the copy follows when intervals.icu is back |
+| A plan write went wrong | write the session back as it was (`vibesynergy_plan_session_set` with the earlier text; each version is kept) and report |
 | MCP unreachable | Do not guess from memory; report through your channel; the next run catches up |
 | Data looks wrong (swim artefacts, duplicates) | Treat it as uncertain (`swim-data-quality`), report duplicates, delete nothing |
 | A plan write returns `checks` | Fix what it names in the same run (another `vibesynergy_plan_session_set`), or say in the reason why it stays. `review_context`: read that session again and adjust its text or warm-up to the new situation |

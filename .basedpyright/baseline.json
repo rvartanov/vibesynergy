@@ -1006,30 +1006,6 @@
                     "endColumn": 84,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportCallIssue",
-                "range": {
-                    "startColumn": 29,
-                    "endColumn": 41,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportCallIssue",
-                "range": {
-                    "startColumn": 49,
-                    "endColumn": 64,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportCallIssue",
-                "range": {
-                    "startColumn": 71,
-                    "endColumn": 84,
-                    "lineCount": 1
-                }
             }
         ],
         "./src/vibesynergy/portal/chat_api.py": [

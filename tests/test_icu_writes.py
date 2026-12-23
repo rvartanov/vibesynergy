@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
@@ -80,6 +81,9 @@ class Api:
         raise AssertionError(method + " " + url)
 
 
+MIRROR: Any = {"author": "VibeSynergy", "mirror_run": "run-1"}  # what every copy carries
+
+
 def _client(api: Api, **kwargs) -> IntervalsIcuClient:
     return IntervalsIcuClient(
         KEY,
@@ -130,8 +134,9 @@ def test_update_uses_the_event_id_and_refuses_a_stale_version(runtime) -> None:
             client,
             reason="Make it shorter",
             expected_version="stale",
-            external_id="2026-11-02:Run",
+            event_id="1001",
             changes={"name": "Shorter"},
+            **MIRROR,
         )
     assert api.calls == []
 
@@ -142,8 +147,9 @@ def test_update_uses_the_event_id_and_refuses_a_stale_version(runtime) -> None:
             client,
             reason="Make it shorter",
             expected_version=version,
-            external_id="2026-11-02:Run",
+            event_id="1001",
             changes={"name": "Shorter"},
+            **MIRROR,
         )
     assert [call[0] for call in api.calls] == ["GET"]
 
@@ -153,8 +159,9 @@ def test_update_uses_the_event_id_and_refuses_a_stale_version(runtime) -> None:
         client,
         reason="Make it shorter",
         expected_version=version,
-        external_id="2026-11-02:Run",
+        event_id="1001",
         changes={"name": "Shorter"},
+        **MIRROR,
     )
     put = next(call for call in api.calls if call[0] == "PUT")
     assert put[1].endswith(f"/athlete/{ATHLETE}/events/1001")
@@ -163,14 +170,11 @@ def test_update_uses_the_event_id_and_refuses_a_stale_version(runtime) -> None:
     assert detail["before"]["name"] == "Easy run"
     assert detail["after"]["name"] == "Shorter"
     assert detail["reason"] == "Make it shorter"
-    assert detail["revertable"] is True
-    feed = coach_feed(runtime)
-    assert any(
-        row["entry_type"] == "plan_change" and row["text"] == "Make it shorter" for row in feed
-    )
+    assert detail["mirror_run"] == MIRROR["mirror_run"]
+    assert coach_feed(runtime) == []  # a copy is no plan change (#141)
 
 
-def test_create_posts_one_event_and_revert_deletes_it(runtime) -> None:
+def test_create_posts_one_event(runtime) -> None:
     _seed(runtime)
     api = Api(EVENT)
     client = _client(api)
@@ -182,9 +186,10 @@ def test_create_posts_one_event_and_revert_deletes_it(runtime) -> None:
             category="WORKOUT",
             start_date=DAY,
             name="Strides",
+            **MIRROR,
         )
     assert api.calls == []
-    created = icu_plan.create_event(
+    icu_plan.create_event(
         runtime.engine,
         client,
         reason="Add strides",
@@ -193,28 +198,15 @@ def test_create_posts_one_event_and_revert_deletes_it(runtime) -> None:
         name="Strides",
         sport="Run",
         external_id="2026-11-02:Run:strides",
+        **MIRROR,
     )
     post = api.calls[-1]
     assert post[0] == "POST"
     assert post[1].endswith(f"/athlete/{ATHLETE}/events")
     assert isinstance(json.loads(post[2]), dict)
-    undone = icu_plan.revert(
-        runtime.engine, client, audit_id=created["audit_id"], reason="Take strides off"
-    )
-    deleted = any(
-        call[0] == "DELETE" and call[1].endswith(f"/athlete/{ATHLETE}/events/{created['event_id']}")
-        for call in api.calls
-    )
-    assert deleted
-    assert undone["action"] == "icu.revert"
-    with runtime.engine.connect() as conn:
-        left = conn.execute(
-            select(icu_event.c.id).where(icu_event.c.id == created["event_id"])
-        ).first()
-    assert left is None
 
 
-def test_revert_of_a_delete_posts_the_before_snapshot(runtime) -> None:
+def test_a_delete_keeps_the_before_snapshot(runtime) -> None:
     version = _seed(runtime)
     api = Api(EVENT)
     client = _client(api)
@@ -224,42 +216,13 @@ def test_revert_of_a_delete_posts_the_before_snapshot(runtime) -> None:
         reason="Drop the easy run",
         expected_version=version,
         event_id="1001",
+        **MIRROR,
     )
     assert _audit(runtime, deleted["audit_id"])["before"]["external_id"] == "2026-11-02:Run"
     assert _audit(runtime, deleted["audit_id"])["after"] is None
-    restored = icu_plan.revert(
-        runtime.engine, client, audit_id=deleted["audit_id"], reason="Put the easy run back"
-    )
-    post = next(call for call in api.calls if call[0] == "POST")
-    body = json.loads(post[2])
-    assert body["external_id"] == "2026-11-02:Run"
-    assert "id" not in body
-    assert "bulk" not in post[1]
     with runtime.engine.connect() as conn:
-        row = conn.execute(select(icu_event).where(icu_event.c.id == restored["event_id"])).one()
-    assert row.external_id == "2026-11-02:Run"
-
-
-def test_move_shifts_the_end_and_revert_puts_the_old_day_back(runtime) -> None:
-    version = _seed(runtime)
-    api = Api(EVENT)
-    client = _client(api)
-    moved = icu_plan.move_event(
-        runtime.engine,
-        client,
-        reason="Move it a day",
-        expected_version=version,
-        start_date=DAY + timedelta(days=1),
-        external_id="2026-11-02:Run",
-    )
-    put = next(call for call in api.calls if call[0] == "PUT")
-    body = json.loads(put[2])
-    assert body["start_date_local"].startswith("2026-11-03T09:00:00")
-    assert body["end_date_local"].startswith("2026-11-03T10:00:00")
-    icu_plan.revert(runtime.engine, client, audit_id=moved["audit_id"], reason="Move it back")
-    last = [call for call in api.calls if call[0] == "PUT"][-1]
-    restored = json.loads(last[2])
-    assert restored["start_date_local"].startswith("2026-11-02T09:00:00")
+        left = conn.execute(select(icu_event.c.id).where(icu_event.c.id == "1001")).first()
+    assert left is None and "1001" not in api.events
 
 
 def test_writes_stay_about_a_second_apart() -> None:
@@ -328,41 +291,7 @@ def test_pushed_copy_is_folded_and_another_garmin_workout_is_not_shown(runtime) 
     assert "coach-1" not in json.dumps(data, default=str)
 
 
-def test_plan_write_scope_is_separate(runtime) -> None:
-    import anyio
-    from mcp import Client
-
-    from vibesynergy.mcp.identity import reset_connection, set_connection
-    from vibesynergy.mcp.server import build_server
-
-    arguments = {
-        "reason": "Add strides",
-        "category": "WORKOUT",
-        "start_date": "2026-11-02",
-        "name": "Strides",
-    }
-
-    def call(scopes: frozenset[str]):
-        async def go():
-            tokens = set_connection("reader", scopes=scopes, label="Reader", role="own")
-            try:
-                async with Client(build_server(runtime)) as client:
-                    return await client.call_tool("vibesynergy_icu_create_event", arguments)
-            finally:
-                reset_connection(tokens)
-
-        return anyio.run(go)
-
-    refused = call(frozenset({"plan.propose"}))
-    assert refused.is_error
-    assert "isn't allowed" in refused.content[0].text
-    missing = call(frozenset({"plan.write"}))
-    assert missing.is_error
-    assert "not set up" in missing.content[0].text
-    assert KEY not in missing.content[0].text
-
-
-def test_plan_snapshot_row_names_the_coach_app(runtime) -> None:
+def test_the_snapshot_row_names_who_wrote_it(runtime) -> None:
     from vibesynergy.mcp.identity import reset_connection, set_connection
 
     _seed(runtime)
@@ -377,6 +306,7 @@ def test_plan_snapshot_row_names_the_coach_app(runtime) -> None:
             name="Strides",
             sport="Run",
             external_id="2026-11-02:Run:strides",
+            **MIRROR,
         )
     finally:
         reset_connection(tokens)
@@ -384,7 +314,7 @@ def test_plan_snapshot_row_names_the_coach_app(runtime) -> None:
         row = conn.execute(select(audit_log).where(audit_log.c.id == created["audit_id"])).one()
     assert row.actor == icu_plan.PLAN_ACTOR == "plan"
     assert row.client_id == "pat:7"
-    assert row.author == "client:pat:7"
+    assert row.author == MIRROR["author"]
 
 
 def test_create_sends_weekly_targets_and_rejects_unknown_ones(runtime) -> None:
@@ -402,6 +332,7 @@ def test_create_sends_weekly_targets_and_rejects_unknown_ones(runtime) -> None:
                 name="Ride hours",
                 sport="Ride",
                 targets=bad,
+                **MIRROR,
             )
     assert api.calls == []
     icu_plan.create_event(
@@ -414,6 +345,7 @@ def test_create_sends_weekly_targets_and_rejects_unknown_ones(runtime) -> None:
         sport="Ride",
         for_week=True,
         targets={"time_target": 11700, "load_target": 180},
+        **MIRROR,
     )
     body = json.loads(api.calls[-1][2])
     assert body["time_target"] == 11700
@@ -421,7 +353,7 @@ def test_create_sends_weekly_targets_and_rejects_unknown_ones(runtime) -> None:
     assert body["category"] == "TARGET"
 
 
-def test_list_events_gives_handles_that_the_write_tools_accept(runtime) -> None:
+def test_list_events_gives_handles_that_a_write_accepts(runtime) -> None:
     _seed(runtime)
     events = icu_plan.list_events(runtime.engine, DAY, DAY + timedelta(days=7))
     found = next(e for e in events if e["external_id"] == "2026-11-02:Run")
@@ -431,34 +363,38 @@ def test_list_events_gives_handles_that_the_write_tools_accept(runtime) -> None:
     api = Api(EVENT)
     client = _client(api)
     with pytest.raises(icu_plan.IcuWriteError, match="changed since"):
-        icu_plan.move_event(
+        icu_plan.update_event(
             runtime.engine,
             client,
             reason="Move it a day",
             expected_version="2020-01-01T00:00:00+00:00",
-            start_date=DAY + timedelta(days=1),
+            changes={"start_date_local": f"{DAY + timedelta(days=1)}T00:00:00"},
             event_id=found["event_id"],
+            **MIRROR,
         )
-    icu_plan.move_event(
+    icu_plan.update_event(
         runtime.engine,
         client,
         reason="Move it a day",
         expected_version=found["version"],
-        start_date=DAY + timedelta(days=1),
+        changes={"start_date_local": f"{DAY + timedelta(days=1)}T00:00:00"},
         event_id=found["event_id"],
+        **MIRROR,
     )
     assert any(call[0] == "PUT" for call in api.calls)
 
 
-def test_missing_session_points_to_the_read_tool(runtime) -> None:
+def test_an_event_that_is_not_cached_is_refused(runtime) -> None:
     _seed(runtime)
-    client = _client(Api(EVENT))
-    with pytest.raises(icu_plan.IcuWriteError, match="vibesynergy_icu_events"):
-        icu_plan.move_event(
+    api = Api(EVENT)
+    with pytest.raises(icu_plan.IcuWriteError, match="not in the cache"):
+        icu_plan.update_event(
             runtime.engine,
-            client,
-            reason="Move",
+            _client(api),
+            reason="Change",
             expected_version="x",
-            start_date=DAY,
-            external_id="race27-2026-11-07-brick",
+            changes={"name": "Shorter"},
+            event_id="4242",
+            **MIRROR,
         )
+    assert api.calls == []

@@ -32,9 +32,8 @@ MONDAY = TODAY - timedelta(days=TODAY.weekday()) + timedelta(weeks=2)  # two wee
 def _freeze(monkeypatch, now: datetime) -> None:
     from vibesynergy.core import timeutil
     from vibesynergy.mcp import server
-    from vibesynergy.mcp.tools import orientation
 
-    for module in (timeutil, server, orientation):
+    for module in (timeutil, server):
         monkeypatch.setattr(module, "today_in", lambda _zone=None: now.date())
     for module in (timeutil, plan_proposals, plan_revision, plan_model, plan_concepts):
         monkeypatch.setattr(module, "utc_now", lambda: now)

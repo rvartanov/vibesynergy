@@ -274,7 +274,9 @@ def register(kit: ToolKit) -> None:
         or kettlebells the athlete has and the smallest plate, which strength weights are
         rounded down to; items are those of the workout method's [swim_drills] equipment, such
         as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and
-        core exercises, band and foam_roller; a list you pass replaces that list. A drill
+        core exercises, band and foam_roller, and [ride_power] equipment, power_meter
+        (without it rides go by heart rate and no FTP test is planned); a list you pass
+        replaces that list. A drill
         that needs one of them takes the method's cue without it and an exercise the method's
         substitute, on the dates it applies; when only the equipment changes, the season
         stays and the sessions of the coming 14 days follow, later ones when they come
