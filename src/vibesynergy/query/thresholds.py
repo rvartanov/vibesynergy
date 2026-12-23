@@ -719,10 +719,14 @@ class _Session:
         return self.summary if self.top is None else self.top
 
     def peak(self) -> float | None:
-        """The robust peak of the stream."""
+        """The robust peak of the stream, None when there is none or it cannot be read."""
         if self.stamp is None:
             return None
-        return _stream_peak(self.parquet, self.row["stream_key"], self.stamp)
+        try:
+            return _stream_peak(self.parquet, self.row["stream_key"], self.stamp)
+        except Exception:  # the footer was readable, the samples are not
+            log.info("stream %s not readable", self.row["stream_key"])
+            return None
 
     def supports(self, summary: float) -> bool:
         """Whether this session shows about the same maximum as another one's summary."""
