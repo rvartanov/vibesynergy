@@ -292,7 +292,7 @@ ran on.
 
 Loop routes come from [BRouter](https://github.com/abrensch/brouter), a routing service you
 run yourself. The app has no route screen or AI coach tool for it yet. It needs about 400 MB of
-memory and up to about 200 MB of disk per map file.
+memory and up to about 300 MB of disk per map file.
 
 1. Save [deploy/brouter.yaml](deploy/brouter.yaml) in a folder.
 2. Get the map file of your region. A file covers 5 by 5 degrees and is named after its
@@ -311,9 +311,14 @@ memory and up to about 200 MB of disk per map file.
    url = "http://127.0.0.1:17777"
    ```
 
-   If VibeSynergy runs in a container too, put both files in one folder, give both to each
-   command (`docker compose -f compose.yaml -f brouter.yaml …`) and use
-   `http://brouter:17777`.
+   If VibeSynergy runs in a container too, put both files in one folder and give both to each
+   command (`docker compose -f compose.yaml -f brouter.yaml …`). Add the setting once like
+   this; the config is in the volume:
+
+   ```bash
+   docker exec vibesynergy sh -c 'printf "\n[routing]\nurl = \"http://brouter:17777\"\n" >> /data/config/config.toml'
+   docker compose -f compose.yaml -f brouter.yaml restart vibesynergy
+   ```
 
 New map files appear weekly; once every few months is enough. Run the `map-data` line again and
 then `docker compose -f brouter.yaml restart brouter`.

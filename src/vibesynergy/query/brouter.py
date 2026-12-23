@@ -28,6 +28,7 @@ _FIRST_RADIUS_SHARE = 0.2  # a loop of five points runs about five times its rad
 _MIN_RADIUS_M = 100
 _TIMEOUT_S = 60
 _PROFILE = re.compile(r"[A-Za-z0-9_-]+")
+_NO_MAP_DATA = re.compile(rb"datafile \S+ not found")
 _ATTRIBUTION = (
     ' <metadata>\n  <copyright author="OpenStreetMap contributors">\n'
     "   <license>https://www.openstreetmap.org/copyright</license>\n"
@@ -69,6 +70,8 @@ def _get(url: str) -> str:
     except urllib.error.HTTPError as exc:
         with exc:
             if exc.code == 400:
+                if _NO_MAP_DATA.search(exc.read(1000)):
+                    raise RoutingError("the router has no map file for this area") from None
                 raise NoRouteFound("the router found no route here") from None
             raise RoutingError(f"the router answered HTTP {exc.code}") from None
     except (OSError, ValueError, http.client.HTTPException) as exc:

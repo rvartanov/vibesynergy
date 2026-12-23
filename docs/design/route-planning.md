@@ -143,5 +143,5 @@ four directions each.
   router found no loop at all, so a suggestion skips such a direction.
 - `trekking` and `fastbike` need the file `dummy.brf`, which the release zip lacks for 1.7.9 and
   the container image has.
-- The direction parameter is `direction`; BRouter ignores a name it does not know and then picks
-  a random direction.
+- The direction parameter is `direction`. BRouter 1.7.9 ignores `roundTripStartDirection`
+  (1.7.11 reads both) and picks a random direction without one.

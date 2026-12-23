@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import yaml
 
 from vibesynergy.core.config import ConfigError, Settings, load_settings
 from vibesynergy.query import brouter
@@ -37,6 +38,7 @@ class Router:
     # radius -> loop length, or an HTTP status
     loop: Callable[[int], int] = lambda radius: radius * 4
     status: Callable[[int], int] = lambda radius: 200
+    error_body: bytes = b""
     requests: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -54,6 +56,8 @@ def router() -> Iterator[Router]:
             if status == 302:
                 self.send_header("Location", "https://elsewhere.example.test/")
             self.end_headers()
+            if status == 400:
+                self.wfile.write(fake.error_body)
             if status == 200:
                 body = GPX if query["format"] == "gpx" else geojson(fake.loop(radius))
                 self.wfile.write(body.encode())
@@ -131,6 +135,25 @@ def test_errors_keep_the_start_point_out(
         suggest(tmp_path, router)
     assert "1.5" not in str(caught.value) and caught.value.__suppress_context__
     assert len(router.requests) == 1
+
+
+def test_missing_map_file_is_named(tmp_path: Path, router: Router) -> None:
+    router.status = lambda radius: 400
+    router.error_body = b"datafile E0_N0.rd5 not found\n"
+    with pytest.raises(brouter.RoutingError, match="no map file") as caught:
+        suggest(tmp_path, router)
+    assert not isinstance(caught.value, brouter.NoRouteFound)
+
+
+def test_router_service_stays_private() -> None:
+    """BRouter has no login and prints every start point: local port only, no log."""
+    text = (Path(__file__).parents[1] / "deploy" / "brouter.yaml").read_text()
+    services = yaml.safe_load(text)["services"]
+    router = services["brouter"]
+    assert router["logging"]["driver"] == "none"
+    assert router["ports"] and all(p.startswith("127.0.0.1:") for p in router["ports"])
+    assert router["volumes"] == ["brouter-maps:/segments4:ro"]
+    assert all("@sha256:" in service["image"] for service in services.values())
 
 
 def test_unreachable_router(tmp_path: Path) -> None:
