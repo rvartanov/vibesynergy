@@ -228,3 +228,22 @@ def test_a_session_with_its_own_id_after_the_window_does_not_stop_the_build(seas
     done = _build(season, end, "local")
     assert any(f["kind"] == "beyond_window" for f in done["flags"])
     assert _stored(season)["custom"][3] == "planned"
+
+
+def test_a_midweek_end_does_not_lose_what_the_build_moves_past_it(season) -> None:
+    """Wednesday becomes a rest day and the window ends that Wednesday: the build puts its
+    sessions on Thursday, which stays as stored, so Wednesday keeps them."""
+    end = TODAY + timedelta(days=7 * 3 - 5)
+    monday = end - timedelta(days=2)
+
+    def planned() -> int:
+        return sum(
+            monday <= day <= monday + timedelta(days=6) and status == "planned"
+            for day, _, _, status in _stored(season).values()
+        )
+
+    before = planned()
+    _settings(season, rest_days=[end.weekday()])
+    done = _build(season, end, "a new rest day")
+    assert planned() == before
+    assert any(k["why"] == "window" for k in done["kept"])

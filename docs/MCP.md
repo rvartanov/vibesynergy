@@ -1910,7 +1910,8 @@ its workout.
 - Params: `from_date` (default next Monday; not in the past), `to_date` (a local replan for a
   small change such as a B or C race: the sessions after that day stay exactly as stored, the
   long-session growth, test spacing and hours cap are recomputed only up to it, and what the
-  build would have changed later is named in `warnings` as `beyond_window`, not applied),
+  build would have changed later is named in `warnings` as `beyond_window`, not applied. When that day
+  falls midweek, a session the build would move past it stays where it is: nothing is lost),
   `release_agreed` (default
   false: also rebuild the weeks that are agreed only because a plan revision was applied, the
   answer to the `hours_cap` flag; the athlete's own single-session edits and hand-made

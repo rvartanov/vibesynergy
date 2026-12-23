@@ -173,3 +173,26 @@ def test_a_moment_without_a_group_workout_follows_the_season(runtime) -> None:
     )
     (item,) = [s for s in _merged(runtime, plan_id) if not s.get("remove")]
     assert item["name"] == "Training geven Run group" and item["description"] == "x"
+
+
+def test_a_second_fixed_run_on_the_day_gets_an_id_of_its_own(runtime) -> None:
+    plan_id = _plan(runtime)
+    ident = f"{plan_id}:{THURSDAY.isoformat()}:Run"
+    plan_model.set_session(
+        runtime.engine,
+        session_id=ident,
+        day=THURSDAY,
+        name=NAME,
+        sport="Run",
+        description=STEPS_45,
+        reason="made-up",
+        author="athlete",
+        template={"id": "fixed", "kind": "coaching"},
+    )
+    season = _season()
+    own = {**_moment(), "kind": "run", "name": "Own fixed run", "moment": "moment:other"}
+    season["weeks"][0]["sessions"].insert(0, own)
+    done = plan_builder.merge(runtime.engine, plan_id, season, first=TODAY, today=TODAY)
+    named = {s["id"]: s["name"] for s in done["sessions"]}
+    assert len(done["sessions"]) == 2
+    assert named == {ident: NAME, f"{ident}-2": "Own fixed run"}

@@ -7313,6 +7313,28 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     }
 
 
+def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int]]:
+    """The sessions the athlete edited one by one (set, moved, put back), and the versions
+    that undid a revision. One of those sessions that an undo put back is still their own."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_version
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_version.c.n, plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id
+            )
+        ).all()
+    summaries = {r.n: r.summary for r in rows if isinstance(r.summary, dict)}
+    undone = {n for n, said in summaries.items() if "revert" in said}
+    edited = set()
+    for n in agreements(engine, plan_id, release=True) & set(summaries):
+        said = summaries[n]
+        edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
+    return edited - {None}, undone
+
+
 def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
     """A session not from a template: the same check as ``workout_rerender``."""
     from vibesynergy.query import plan_model, workout_rerender
@@ -7323,6 +7345,44 @@ def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
         return False
     text = plan_model.session_text(row)
     return workout_rerender.recognise(row["name"], row["date"], text, methods) is None
+
+
+def _pushed_out(
+    replaceable: dict[str, dict[str, Any]],
+    ids: set[str],
+    current: list[dict[str, Any]],
+    wanted: list[dict[str, Any]],
+    later: dict[str, tuple[date, str | None]],
+    until: date,
+) -> set[str]:
+    """The stored sessions of the week the window cuts that the build would move to a day
+    after the window: writing nothing there and taking these out would lose them, so they
+    stay. One stored session per session the build has on such a day and the plan has not."""
+    monday = _monday(until)
+    have = Counter((day, fam) for day, fam in later.values())
+    short: Counter[str | None] = Counter()
+    for w in wanted:
+        for s in w["sessions"]:
+            day = date.fromisoformat(s["date"])
+            if day <= until:
+                continue
+            fam = _row_family(_SPORT_TYPE.get(s["sport"], s["sport"]), s["sport"])
+            if have[(day, fam)] > 0:
+                have[(day, fam)] -= 1
+            else:
+                short[fam] += 1
+    out = set()
+    for row in sorted(current, key=lambda r: (r["date"], r["id"]), reverse=True):
+        fam = _row_family(row["sport"], row.get("slot"))
+        if (
+            row["id"] in replaceable
+            and row["id"] not in ids
+            and row["date"] >= monday
+            and short[fam] > 0
+        ):
+            short[fam] -= 1
+            out.add(row["id"])
+    return out
 
 
 def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, dict[str, Any]]:
@@ -7531,6 +7591,7 @@ def merge(
 
     all_agreed = agreements(engine, plan_id)
     agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
+    edited, undone = own_edits(engine, plan_id) if release_agreed else (set(), set())
     methods = workout_method.versions(engine)
     method = workout_method.load(engine)
     first = max(first, today + timedelta(days=1))
@@ -7563,17 +7624,15 @@ def merge(
         ]
         # A session moved to a day after the window keeps the id of its first day: that id
         # is not free for a new session inside the window.
-        later = (
-            set(
-                conn.execute(
-                    select(plan_session.c.id).where(
-                        plan_session.c.plan_id == plan_id, plan_session.c.date > last
-                    )
-                ).scalars()
-            )
-            if until is not None
-            else set()
-        )
+        later: dict[str, tuple[date, str | None]] = {}
+        if until is not None:
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.date > last,
+                )
+            ).mappings():
+                later[r["id"]] = (r["date"], _row_family(r["sport"], r["slot"]))
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7609,7 +7668,7 @@ def merge(
         why = None
         if row["date"] <= today:
             why = "past"
-        elif row["version"] in agreed:
+        elif row["version"] in agreed or (row["version"] in undone and row["id"] in edited):
             why = "agreement"
         elif row["status"] == "planned" and _hand_made(engine, row, methods):
             why = "hand_edit"
@@ -7639,6 +7698,7 @@ def merge(
     out["sessions"].extend(_retimed(protected, {s["id"] for s in out["sessions"]}, first, only))
     ids: set[str] = set()
     filled = _filled_moments(list(replaceable.values()))
+    reserved = {row["id"] for row in filled.values()}
     sims = _simulation_days(protected)
     rule = season.get("race_sim")
     test_free = season.get("race_sim_tests")
@@ -7669,7 +7729,7 @@ def merge(
             if s.get("fixed") and s.get("kind") == "coaching":
                 stored = filled.pop(day, None)
             slot, k = s["sport"], 2
-            while f"{plan_id}:{day.isoformat()}:{slot}" in ids:
+            while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
                 slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
@@ -7716,13 +7776,18 @@ def merge(
                     ),
                     "slot": slot,
                     "template": stamp,
-                    "layer": "season",
+                    "layer": (stored["workout"] or {}).get("layer") if stored else "season",
                 }
             )
+    stay = (
+        _pushed_out(replaceable, ids, current, wanted, later, until) if until is not None else set()
+    )
     for ident, row in replaceable.items():
         if only is not None and slot_head(row.get("slot")) not in only:
             continue
-        if ident not in ids and row["date"] >= first:
+        if ident in stay:
+            kept.append({"session": ident, "date": row["date"].isoformat(), "why": "window"})
+        elif ident not in ids and row["date"] >= first:
             out["sessions"].append({"id": ident, "date": row["date"], "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
     season["notes"].extend(_simulation_test_notes(waited, test_free))

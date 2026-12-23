@@ -673,3 +673,54 @@ def test_a_release_that_was_undone_can_be_applied_again(agents) -> None:
     assert kept["counts"]["weeks"] == 0  # without the release the undone weeks stay agreed
     again = _data(_call(agents, OWN_AGENT, FULL, "vibesynergy_plan_replan_apply", **say))
     assert again["counts"] == first["counts"]
+
+
+def test_a_hand_move_that_an_undo_put_back_stays_when_agreed_weeks_are_released(agents) -> None:
+    from vibesynergy.query import horizon, plan_builder, plan_model
+    from vibesynergy.store.schema import plan_session
+
+    _season(agents)
+    today = _today(agents)
+    with agents.engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session)
+            .where(plan_session.c.date > today + timedelta(days=21))
+            .order_by(plan_session.c.date)
+        ).mappings()
+        rows = [dict(r) for r in rows if r["status"] == "planned"]
+    days = {r["date"] for r in rows}
+    day = timedelta(days=1)
+    row = next(r for r in rows if r["workout"].get("template") and r["date"] + day not in days)
+    moved = row["date"] + day
+    plan_model.move_session(
+        agents.engine, session_id=row["id"], day=moved, reason="own move", author="portal"
+    )
+    done = plan_revision.apply(
+        agents.engine,
+        reason="shorter",
+        author="coach",
+        cause={"kind": "build"},
+        today=today,
+        horizon_end=horizon.window(agents.settings.data_dir, today)[1],
+        sessions=[
+            {
+                "id": row["id"],
+                "date": moved,
+                "name": row["name"],
+                "sport": row["sport"],
+                "description": "- 20m Z1 HR",
+                "slot": row["slot"],
+            }
+        ],
+    )
+    plan_revision.revert(agents.engine, done["revision"], author="portal", today=today)
+    out = plan_builder.apply(
+        agents.engine,
+        agents.settings.data_dir,
+        today,
+        reason="release",
+        author="coach",
+        release_agreed=True,
+        dry_run=True,
+    )
+    assert any(k.get("session") == row["id"] for k in out["kept"])
