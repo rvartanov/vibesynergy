@@ -13,22 +13,15 @@ import { oneOpenPerGroup, shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms } from "../dirty_forms.js";
-import { complaintTitle, esc, isNum, number, shortDate, shortDay } from "../format.js";
-import { iconSvg } from "../ds_icons.js";
+import { isIllness, kindIcon, saveToday, titleOf, todayButtonsHtml, trendHtml } from "../complaint_parts.js";
+import { esc, isNum, number, shortDate, shortDay } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { bindSayBox, sayBoxHtml } from "../say_box.js";
 import { bindLimits, limitsHtml } from "./limits.js";
 
 const KEEP = "complaints";
-const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness"), pain: N("Pain") };
 const TIMING_LABELS = { during: N("During training"), after: N("After training"), morning: N("In the morning"), rest: N("At rest") };
 const FLAG_CLASS = { stop: "danger", warn: "warning", info: "info" };
-const TRENDS = {
-  better: { glyph: "↘", label: N("better") },
-  same: { glyph: "→", label: N("same") },
-  worse: { glyph: "↗", label: N("worse") },
-};
-const COURSE = { better: "better", same: "stable", worse: "worse" };
 const TREND_RANK = { worse: 0, same: 1, null: 1, better: 2 };
 const LOG_STEP = 20;
 
@@ -67,10 +60,6 @@ const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const partName = (part) => (part === "it_band" ? t("IT band") : cap(t(part.replace(/_/g, " "))));
 const formId = (item) => `complaint-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 
-const isIllness = (item) => item.kind === "illness";
-const titleOf = (item) => (isIllness(item) ? t(item.title) : complaintTitle(item));
-const kindName = (item) => t(KINDS[item.kind] || item.kind || "");
-
 function painColor(pain) {
   if (pain === null || pain === undefined) return token("muted");
   if (pain <= 3) return token("msg-success");
@@ -104,20 +93,6 @@ function bodyMap(parts, view, injuries) {
 }
 
 
-// A quiet icon with an accessible name: what kind of complaint it is.
-function kindIcon(item) {
-  const name = kindName(item);
-  return `<span class="complaint-icon" role="img" aria-label="${esc(name)}" title="${esc(name)}">${iconSvg(isIllness(item) ? "battery-charging" : "activity", { size: 18 })}</span>`;
-}
-
-// The trend as a quiet icon with its name; nothing when the trend is not known.
-function trendHtml(trend) {
-  const def = TRENDS[trend];
-  if (!def) return "";
-  const label = t(def.label);
-  return `<span class="complaint-trend ${trend}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${def.glyph}</span>`;
-}
-
 // The pattern of an entry (#328) in a few words; only what was filled in.
 function patternText(e) {
   const parts = [e.frequency, e.duration].filter(Boolean).map((w) => t(w));
@@ -142,8 +117,7 @@ function itemHtml(item, { canWrite, open = false, painRange = null }) {
   const score = isNum(item.latest_pain) ? `<span class="complaint-score">${esc(t("{n}/10", { n: number(item.latest_pain) }))}</span>` : "";
   const since = resolved ? t("healed on {date}", { date: shortDate(item.resolved_on) }) : t("since {date}", { date: shortDate(item.onset) });
   const today = canWrite && !resolved
-    ? `<div class="complaint-today" role="group" aria-label="${esc(t("How is it today?"))}"><span class="sub">${esc(t("today?"))}</span>
-        ${["better", "same", "worse"].map((k) => `<button class="btn small" type="button" data-today="${k}">${esc(t(k))}</button>`).join("")}</div>`
+    ? todayButtonsHtml()
     : "";
   const buttons = !canWrite
     ? ""
@@ -466,12 +440,7 @@ function bindItem(li, view, ctx, state) {
       const item = state.data.injuries.find((i) => i.id === id);
       const kind = button.dataset.today;
       try {
-        // The score of the last entry carries on: only the course is new.
-        await post("diary/injury", {
-          injury_id: id,
-          course: COURSE[kind],
-          ...(isNum(item?.latest_pain) ? { pain: item.latest_pain } : {}),
-        });
+        await saveToday(item, kind);
         await reload(view, ctx, state, { say: t("Saved: {title}, {how} today.", { title: titleOf(item), how: t(kind) }) });
         view.querySelector(`.complaint-item[data-id="${CSS.escape(id)}"] [data-today="${kind}"]`)?.focus();
       } catch (error) {
