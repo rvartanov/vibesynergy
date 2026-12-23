@@ -329,12 +329,14 @@ def _horizon_args(rt) -> tuple:
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     if data_dir is None:
         return prefs.HORIZON_DEFAULT, ()
+    from vibesynergy.query import plan_model
+
     stored = prefs.load(data_dir)
     sports = tuple(stored.get("garmin_delivery") or ())
     from vibesynergy.query import garmin_strength
 
     marks = garmin_strength.marks_from(stored)
-    return prefs.horizon_days(data_dir), sports, None, marks
+    return prefs.horizon_days(data_dir), sports, None, marks, plan_model.copy_enabled(data_dir)
 
 
 def _shown_day(day: Any) -> str:
@@ -608,6 +610,8 @@ def _open_injuries(injuries) -> list:
             for k in (
                 "id",
                 "title",
+                "body_part",
+                "side",
                 "kind",
                 "status",
                 "latest_pain",
