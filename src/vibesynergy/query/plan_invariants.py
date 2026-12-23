@@ -571,6 +571,12 @@ def _planned(week: dict[str, Any]) -> float:
     return week.get("planned_hours", week["hours"])
 
 
+def _slack(week: dict[str, Any]) -> float:
+    """How far ``_planned`` can be from the method's hours of a stored week with a B or C race:
+    they are worked back from hours the builder rounded (``plan_checks._before_races``)."""
+    return week.get("planned_slack", 0.0)
+
+
 # A week whose sessions hold this share of their most is read as one lowered to it (#755).
 NEAR_CAP = 0.8
 
@@ -620,15 +626,17 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     run = 0
     last_load: float | None = None
+    load_slack = 0.0
     load_capped = False
     for w in season["weeks"]:
         if w.get("method_phase") not in within:
             run, last_load = 0, _planned(w) if w["kind"] == "load" else last_load
+            load_slack = _slack(w) if w["kind"] == "load" else load_slack
             load_capped = _at_cap(w) if w["kind"] == "load" else load_capped
             continue
         if w["kind"] == "load":
             run += 1
-            last_load = _planned(w)
+            last_load, load_slack = _planned(w), _slack(w)
             load_capped = _at_cap(w)
             if run > cycle - 1:
                 out.append(_fail("season.recovery", case, w["start"], f"{run} load weeks in a row"))
@@ -637,7 +645,8 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
             run = 0
             if isinstance(share, (int, float)) and last_load and not load_capped:
                 want = last_load * share
-                if abs(_planned(w) - want) > ROUND_HOURS + 0.01 and not _cannot_hold(w, want):
+                room = ROUND_HOURS + 0.01 + _slack(w) + load_slack * share
+                if abs(_planned(w) - want) > room and not _cannot_hold(w, want):
                     out.append(
                         _fail(
                             "season.recovery",
@@ -675,7 +684,9 @@ def _taper(ctx, case, season, plan, kb) -> list[Failure]:
     if isinstance(shares, list) and shares:
         for i, w in enumerate(tapers):
             want = case.hours[1] * float(shares[min(i, len(shares) - 1)])
-            if abs(_planned(w) - want) > ROUND_HOURS + 0.01 and not _cannot_hold(w, want):
+            if abs(_planned(w) - want) > ROUND_HOURS + 0.01 + _slack(w) and not _cannot_hold(
+                w, want
+            ):
                 out.append(
                     _fail(
                         "season.taper",
@@ -699,7 +710,8 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
         ha, hb = _line(a), _line(b)
         if _at_cap(a):
             continue  # the first week was lowered to what it can hold: its line was higher
-        if ha and hb > ha * (1 + ramp) + ROUND_HOURS:
+        room = ROUND_HOURS + _slack(b) + _slack(a) * (1 + ramp)
+        if ha and hb > ha * (1 + ramp) + room:
             return [
                 _fail(
                     "season.ramp",
@@ -1942,7 +1954,8 @@ def _race_own_load(ctx, case, season, plan, kb) -> list[Failure]:
     hours for its sessions plus the race (at the KB's ``[races.<P>] race_load_share``, together
     at most ``race_load_max_share`` of the week's hours) fit the hours the week had before the
     race, after the B or C race's ``week_hours_share``. Without the rules or a race length
-    there is nothing to hold it to."""
+    there is nothing to hold it to. A stored week does not keep its hours before the race;
+    they were at most the athlete's maximum (``race_budget``), so it is held to that."""
     from vibesynergy.query import season_method
 
     out = []
@@ -1951,7 +1964,7 @@ def _race_own_load(ctx, case, season, plan, kb) -> list[Failure]:
         for r in w["races"]:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
             cut *= share if share else 1.0
-        target = _planned(w) * cut
+        target = w.get("race_budget", _planned(w)) * cut
         own = 0.0
         cap = 1.0
         for r in w.get("race_load", ()):
