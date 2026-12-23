@@ -1,0 +1,1 @@
+- Today opens faster when the AI coach has written advice and your workouts also come from Strava: the training load behind that advice is worked out once instead of several times per visit (#931).

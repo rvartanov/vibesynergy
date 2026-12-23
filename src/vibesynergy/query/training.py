@@ -14,11 +14,13 @@ exponentially weighted average of daily load. Loads:
 from __future__ import annotations
 
 import math
+import threading
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as pads
 from sqlalchemy import Engine, and_, func, select
@@ -27,10 +29,12 @@ from vibesynergy import ai_view
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import series as qs
 from vibesynergy.query.plan import family as plan_family
+from vibesynergy.store.db import write_if_free
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified, daily_unified, zone_set
 
 if TYPE_CHECKING:
+    from vibesynergy.query import own_load
     from vibesynergy.query.fitness_model import FormBands, Zones
 
 CURVE_DURATIONS = (5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600)
@@ -320,6 +324,67 @@ def activity_loads(
     return own_load.without_duplicates([item for item, _coaching in found])
 
 
+def _computed_load(
+    method: str,
+    fam: str,
+    seconds: float,
+    row: dict[str, Any],
+    inputs: own_load.Inputs,
+    stream: tuple[list[float], list[float | None]] | None = None,
+) -> tuple[float, str]:
+    from vibesynergy.query import own_load
+
+    return own_load.load_with_method(
+        method,
+        fam,
+        seconds,
+        np_watts=row["norm_power"],
+        avg_power=row["avg_power"],
+        avg_hr=row["avg_hr"],
+        speed=row["avg_speed"],
+        inputs=inputs,
+        stream=stream,
+    )
+
+
+# Loads worked out from a heart-rate stream in this process, by archive and fingerprint, oldest
+# first. ``activity_load`` cannot hold them all: a read-only snapshot stores nothing, and what
+# an AI may not read as stored is never stored for it. Without this the daily coaching page read
+# the same streams again several times per visit.
+_STREAM_LOADS: dict[tuple[str, str], tuple[float, str]] = {}
+_STREAM_LOADS_KEPT = 20_000
+_STREAM_LOADS_LOCK = threading.Lock()
+
+
+def _stream_load(
+    parquet: ParquetStore,
+    fingerprint: str,
+    fam: str,
+    seconds: float,
+    row: dict[str, Any],
+    inputs: own_load.Inputs,
+) -> tuple[float, str]:
+    """The load from the heart-rate stream, worked out once per fingerprint. The lock is held
+    for one stream at a time, so pages that need the same loads share the work."""
+    key = (str(parquet.root), fingerprint)
+    with _STREAM_LOADS_LOCK:
+        if (known := _STREAM_LOADS.get(key)) is not None:
+            return known
+        table = parquet.read_stream(row["stream_key"], ["t", "hr"])
+        if "hr" in table.column_names:
+            # Whole microseconds, as ``datetime.timestamp()`` divides them, without making a
+            # datetime for every second of the workout.
+            micros = table.column("t").cast(pa.timestamp("us", tz="UTC")).cast(pa.int64())
+            stream = ([v / 1_000_000 for v in micros.to_pylist()], table.column("hr").to_pylist())
+            found = _computed_load("hr_stream", fam, seconds, row, inputs, stream)
+        else:
+            found = _computed_load("hr", fam, seconds, row, inputs)
+        while len(_STREAM_LOADS) >= _STREAM_LOADS_KEPT:
+            del _STREAM_LOADS[next(iter(_STREAM_LOADS))]
+        _STREAM_LOADS[key] = found
+        return found
+
+
 def _loads_with_kind(
     engine: Engine,
     window: Window,
@@ -388,25 +453,10 @@ def _loads_with_kind(
         elif method is None:
             load = 0.0
         else:
-            stream = None
             if method == "hr_stream" and parquet is not None:
-                table = parquet.read_stream(row["stream_key"])
-                if "hr" in table.column_names:
-                    times = [v.timestamp() for v in table.column("t").to_pylist()]
-                    stream = (times, table.column("hr").to_pylist())
-                else:
-                    method = "hr"
-            load, method = own_load.load_with_method(
-                method,
-                fam,
-                float(seconds),
-                np_watts=row["norm_power"],
-                avg_power=row["avg_power"],
-                avg_hr=row["avg_hr"],
-                speed=row["avg_speed"],
-                inputs=inputs,
-                stream=stream,
-            )
+                load, method = _stream_load(parquet, key, fam, float(seconds), row, inputs)
+            else:
+                load, method = _computed_load(method, fam, float(seconds), row, inputs)
             if parquet is not None:
                 fresh.append(
                     {"group_id": row["group_id"], "inputs": key, "method": method,
@@ -427,7 +477,7 @@ def _loads_with_kind(
     if fresh and hasattr(engine, "begin"):
         keep = ai_view.same_load(engine, [item["group_id"] for item in fresh])
         fresh = [item for item in fresh if item["group_id"] in keep]
-        with engine.begin() as conn:
+        with write_if_free(engine) as conn:
             for chunk in range(0, len(fresh), 500):
                 statement = insert(activity_load).values(fresh[chunk : chunk + 500])
                 conn.execute(
