@@ -214,6 +214,9 @@ The base block `safety` (version 4) is in every task's context and carries:
   `ok` or null), `metrics` (per metric its own state), `not_counted_metrics` and `reasons`
   (sentences), or null when there is nothing to say. Since #100 it replaces
   `sleep_incomplete`; a night updated later is one of its reasons;
+- `readiness_parts` (#125), only after a night that takes some of them out: the morning
+  readiness `score` with `score_counts`, and `parts` (`sleep`, `sleep_history`, `hrv`,
+  `recovery_time`, `acute_load`, `stress_history`), each with Garmin's `pct` and `counts`;
 - `measurement`: whether the night was updated after its first reading and which readiness
   reading counts;
 - `checkin`, `complaints`, `pain_today`; in a run with block `recent_words` (#170) the

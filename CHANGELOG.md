@@ -282,6 +282,7 @@ The short "What changed" the portal shows after an update is in
 - Python dependencies updated to their latest releases.
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
+- Recovery & sleep has a closed row This morning's readiness with Garmin's score and its parts. After a badly measured night only the parts from that night drop out; recovery time, training load and stress still count, also for your AI coach (`readiness_parts` in `vibesynergy_today`) (part of #125).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

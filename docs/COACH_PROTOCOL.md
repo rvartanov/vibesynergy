@@ -404,7 +404,9 @@ The sleep check (`safety.sleep_check`): VibeSynergy checks every night and marks
 `suspect`, `incomplete` or `bad`, with the reasons. When it is `bad` or `incomplete`, the
 metrics in `not_counted_metrics` (sleep, HRV, readiness, resting HR) do not count: weigh
 them less, rely on the check-in, the resting heart rate and the trend, and say in one
-sentence that the night is uncertain. A `suspect` night still counts, with a caveat.
+sentence that the night is uncertain. `readiness_parts` then says which parts of the morning
+readiness still count, usually recovery time, acute load and stress history: weigh those, and
+the score as a whole only when `score_counts` is true. A `suspect` night still counts, with a caveat.
 `override` is the athlete's own choice and beats the check; set it with
 `vibesynergy_sleep_check_set` only on his word.
 

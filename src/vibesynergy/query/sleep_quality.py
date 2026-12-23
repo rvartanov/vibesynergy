@@ -81,6 +81,10 @@ _METRIC_PREFIXES = {
     "readiness": ("recovery.readiness",),
     "resting_hr": ("hr.resting",),
 }
+# Parts of the readiness that do not come from the night itself: they count after any night.
+_NOT_FROM_THE_NIGHT = frozenset(
+    f"recovery.readiness.{part}" for part in ("recovery_time", "acute_load", "stress_history")
+)
 # What does not count: these states drop the metric out of the floor and the baselines.
 NOT_COUNTED = frozenset({"incomplete", "bad"})
 # The athlete's "yes, incomplete" on a night the check found nothing on: as #53.
@@ -779,6 +783,8 @@ def not_counted_days(engine: Engine, metric: str, window: Window) -> set[date]:
 
 
 def group_of(metric: str) -> str | None:
+    if metric in _NOT_FROM_THE_NIGHT:
+        return None
     for group, prefixes in _METRIC_PREFIXES.items():
         if metric.startswith(prefixes):
             return group

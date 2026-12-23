@@ -32,6 +32,8 @@ from vibesynergy.query import (
     kb_language,
     periods,
     planning,
+    readiness_parts,
+    sleep_quality,
     thresholds,
     training,
     views,
@@ -591,6 +593,10 @@ def register(kit: PortalKit) -> None:
             {
                 "series": views.recovery(engine, span),
                 "markers": recovery_markers(engine, today()),
+                # Today's readiness in its parts, and which count after the sleep check (#125).
+                "readiness_parts": readiness_parts.for_day(
+                    engine, today(), sleep_quality.night(engine, rt.raw, today(), settings.timezone)
+                ),
                 # Where resting heart rate and readiness cross a limit, for the charts (#218).
                 "ranges": chart_ranges.daily(engine, span.end),
                 "checkins": checkins,

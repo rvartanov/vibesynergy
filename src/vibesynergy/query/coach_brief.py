@@ -6,6 +6,7 @@ The payload stays small enough that "how should I train today?" is one call.
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 from typing import Any
 
@@ -29,6 +30,8 @@ from vibesynergy.query.daily_coach import fixed_safety_summary
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity_unified, coach_decision_log
 
+log = logging.getLogger(__name__)
+
 _RECOVERY = (
     ("hrv.night_avg", "hrv"),
     ("hr.resting", "resting_hr"),
@@ -51,6 +54,17 @@ def _runsynergy(engine: Engine, day: date) -> dict[str, Any]:
         }
     except Exception:  # the brief never fails on RunSynergy
         return {"group_trainings": [], "results": []}
+
+
+def _readiness_parts(rt: Runtime, day: date) -> dict[str, Any] | None:
+    from vibesynergy.query import readiness_parts, sleep_quality
+
+    try:
+        mark = sleep_quality.night(rt.engine, rt.raw, day, rt.settings.timezone)
+        return readiness_parts.for_day(rt.engine, day, mark)
+    except Exception:  # the brief never fails on the parts of one score
+        log.exception("the parts of the readiness could not be read")
+        return None
 
 
 def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
@@ -145,6 +159,9 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
         # athlete's own choice (override) and the metrics that do not count. A night that
         # grew after its first reading (#88) is one of its reasons (rule "updated").
         "sleep_check": (board.get("verdict") or {}).get("sleep_check"),
+        # The parts of the morning readiness (#125), each with whether it counts after the
+        # night's sleep check; null without them.
+        "readiness_parts": _readiness_parts(rt, day),
         # Which readiness reading counts and whether the night was updated later (#88).
         "measurement": (board.get("verdict") or {}).get("measurement"),
         "planned_today": today_items[0] if today_items else None,
