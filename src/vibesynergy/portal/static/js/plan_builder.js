@@ -28,6 +28,7 @@
 // What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
+import { equipmentName } from "./equipment.js";
 import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
@@ -451,13 +452,6 @@ function sectionHtml(key, title, summary, body, open, hidden = false) {
 // What you can use (#256): the gear the method's swim drills and its strength, mobility and core exercises can need.
 // Ticked is available; unticked, a drill takes its cue without it and an exercise the method's
 // substitute. Periods away are set by the AI coach.
-const EQUIPMENT_NAMES = {
-  pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
-  barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
-  band: N("Resistance band"), foam_roller: N("Foam roller"),
-};
-const equipmentName = (key) => (EQUIPMENT_NAMES[key] ? t(EQUIPMENT_NAMES[key]) : key.replaceAll("_", " "));
-
 function equipmentGroupHtml(title, items, used, why, off, more = "") {
   if (!items.length) return "";
   return `<fieldset class="settings-field equipment-ticks"${used ? "" : " disabled"}><legend>${esc(title)}</legend>

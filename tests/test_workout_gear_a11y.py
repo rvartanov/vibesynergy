@@ -157,3 +157,96 @@ def test_workout_gear_and_mapping_by_keyboard_and_axe(runtime):
                 assert not errors
                 context.close()
             browser.close()
+
+
+def test_what_you_can_use_by_keyboard_and_axe(runtime):
+    """The row under Training → Gear (#256): closed with a summary; ticks and a period saved
+    with one button, the coming days adapted, and one Undo for both."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.core.timeutil import user_today
+    from vibesynergy.query import plan_builder, plan_revision, workout_library, workout_rerender
+    from vibesynergy.query.workout_method import load
+
+    today = user_today()
+    day = today + timedelta(days=3)
+    done = workout_library.render("strength_ms", "nl", load(None), on=day)
+    plan_revision.apply(
+        runtime.engine,
+        reason="made-up plan",
+        author="athlete",
+        cause={"kind": "build"},
+        today=today,
+        horizon_end=today + timedelta(days=13),
+        plan_id="made-up",
+        new_plan={"name": "Made up", "start": today, "end": today + timedelta(days=27)},
+        sessions=[
+            {
+                "date": day,
+                "name": done["name"],
+                "sport": done["type"],
+                "description": done["text"],
+                "template": workout_rerender.stamp(done, load(None), "nl"),
+            }
+        ],
+    )
+
+    def stored() -> dict:
+        return plan_builder.chosen_settings(runtime.settings.data_dir).get("equipment") or {}
+
+    with portal_server(create_portal_app(runtime)) as base:
+        axe = axe_script()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL")
+            context.add_init_script(axe)
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"{base}/#/gear")
+            card = page.locator("[data-available]")
+            card.wait_for()
+            summary = card.locator("[data-available-summary]")
+            assert summary.inner_text() == "Alles"
+            assert not card.evaluate("(x) => x.open")
+            card.locator("summary").focus()
+            page.keyboard.press("Enter")
+            card.locator('input[value="barbell"]').focus()
+            page.keyboard.press("Space")
+            card.locator("[data-away-open]").focus()
+            page.keyboard.press("Enter")
+            card.locator("[data-away-item]").select_option("band")
+            card.locator("[data-away-from]").fill((today + timedelta(days=5)).isoformat())
+            card.locator("[data-away-to]").fill(today.isoformat())
+            card.locator("[data-away-add]").click()
+            assert "laatste dag" in card.locator("[data-away-error]").inner_text()
+            card.locator("[data-away-to]").fill((today + timedelta(days=9)).isoformat())
+            card.locator("[data-away-add]").click()
+            assert card.locator("[data-away-remove]").count() == 1
+            assert run_axe(page) == []
+            assert (
+                page.evaluate(
+                    "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+                )
+                <= 0
+            )
+            assert stored() == {}  # nothing saves by itself
+            card.locator("[type=submit]").click()
+            undo = card.locator("[data-available-status] button")
+            undo.wait_for()
+            status = card.locator("[data-available-status]")
+            assert "1 training in de komende 14 dagen aangepast." in status.inner_text()
+            assert summary.inner_text() == "1 niet beschikbaar · 1 tijdelijk weg"
+            assert stored()["off"] == ["barbell"] and len(stored()["away"]) == 1
+            undo.click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-available-status]').textContent"
+                " === 'Ongedaan gemaakt.'"
+            )
+            assert summary.inner_text() == "Alles"
+            assert card.locator('input[value="barbell"]').is_checked()
+            assert not stored().get("off") and not stored().get("away")
+            assert run_axe(page) == []
+            assert not errors, errors
+            browser.close()

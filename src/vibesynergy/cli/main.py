@@ -938,6 +938,7 @@ def serve(
         from vibesynergy.query import (
             agent_events,
             calendar_mirror,
+            equipment_plan,
             garmin_rides,
             garmin_strength,
             intervals_uploads,
@@ -955,7 +956,11 @@ def serve(
             rt.registry,
             rt.jobs,
             # Expired and abandoned media uploads: their part files and rows (#624).
-            housekeeping=(lambda: media_upload.cleanup(rt.engine, rt.raw.blobs),),
+            # The sessions that came near follow what the athlete can use (#256).
+            housekeeping=(
+                lambda: media_upload.cleanup(rt.engine, rt.raw.blobs),
+                lambda: equipment_plan.keep(rt),
+            ),
             services={
                 # New workouts to Strava and/or Garmin, when Settings → Publishing and sync
                 # has "New workouts: public".

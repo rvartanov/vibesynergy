@@ -214,12 +214,13 @@ def _race_info(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def _settings(rt) -> dict[str, str]:
-    """One hash per stored plan builder setting."""
+    """One hash per stored plan builder setting. Not the equipment (#256): the sessions
+    follow it by themselves (``equipment_plan``), the season does not change for it."""
     from vibesynergy.portal import prefs
 
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     stored = prefs.load(data_dir).get("plan_builder") if data_dir is not None else None
-    return {key: _digest(value) for key, value in (stored or {}).items()}
+    return {key: _digest(value) for key, value in (stored or {}).items() if key != "equipment"}
 
 
 def _injuries(rt) -> list[str]:
@@ -336,7 +337,9 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     races.pop("removed", None)
     if races:
         out["races"] = races
-    settings = _keyed(before.get("settings") or {}, after["settings"])
+    # A fingerprint from before the row "What you can use" (#256) still has the equipment.
+    known = {k: v for k, v in (before.get("settings") or {}).items() if k != "equipment"}
+    settings = _keyed(known, after["settings"])
     if settings:
         out["settings"] = settings
     started = sorted(set(after["injury"]) - set(before.get("injury") or []))
@@ -1809,6 +1812,10 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             today=now.astimezone(runner.zone(rt)).date(),
             request=" / ".join(words)[: plan_changes.REQUEST_LIMIT] or None,
             interrupted=stopped,
+            equipment_before=next(
+                (i["equipment_before"] for i in follows if i.get("equipment_before") is not None),
+                None,
+            ),
         )
     _audit(
         rt,

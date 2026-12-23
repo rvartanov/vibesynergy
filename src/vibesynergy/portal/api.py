@@ -142,6 +142,15 @@ class GearDefaultRequest(BaseModel):
     ref: str | None = Field(default=None, max_length=100)  # None removes the default
 
 
+class GearAvailableRequest(BaseModel):
+    """What the athlete can use (#256): the items switched off and the periods away
+    (``{"item", "from", "to"}``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    off: list[str] = Field(default_factory=list, max_length=40)
+    away: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+
+
 class PlanSessionChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=3, max_length=200)

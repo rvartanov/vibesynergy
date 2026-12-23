@@ -283,6 +283,7 @@ The short "What changed" the portal shows after an update is in
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
 - Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
+- Training → Gear has a new row, What you can use: untick what you do not have, or say that something is away for a while, and the planned workouts of the coming 14 days adapt at once, with Undo; later workouts follow when they come near. When only your equipment changes, through this row or your AI coach, the season is no longer rebuilt (part of #256).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

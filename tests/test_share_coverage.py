@@ -103,6 +103,8 @@ OWNER_ONLY = {
     ("POST", "/gear-map"),
     ("POST", "/gear-own"),
     ("POST", "/gear-default"),
+    ("GET", "/gear-available"),  # what the athlete can use (#256)
+    ("POST", "/gear-available"),
     ("GET", "/settings"),  # configuration
     ("POST", "/settings"),
     ("POST", "/settings/restart"),
