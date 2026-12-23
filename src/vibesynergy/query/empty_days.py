@@ -9,6 +9,7 @@ day; and the kind of the week. Read only, from what the plan already stores.
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import (
     coach_decision_log,
     plan,
@@ -25,6 +27,8 @@ from vibesynergy.store.schema import (
     plan_week,
 )
 
+log = logging.getLogger(__name__)
+
 MAX_DAYS = 31  # a longer window lists no reasons: it is no question about one day
 _REVISIONS = 20
 _REASON = 800
@@ -32,18 +36,21 @@ _LOOK_BACK = timedelta(days=60)
 _TUNED = re.compile(r"\s*\(revision \d+, fine-tuned by the AI coach\)$")
 NOTE = (
     "Why the plan has no session on these days, as recorded. Answer from taken_out[].why. With "
-    "nothing in taken_out and no chosen_rest_day the plan builder simply placed the week's "
-    "sessions on the other days: say that. Readiness, a complaint or a holiday is the reason "
-    "only when why says so; today's advice is something else, so keep the two apart."
+    "nothing in taken_out and no chosen_rest_day no change is recorded for that day: the week's "
+    "sessions are on the other days. Say that, not a likely reason. Readiness, a "
+    "complaint or a holiday is the reason only when why says so; today's advice is something else, so keep the two apart."
 )
 
 
-def _off(name: Any, sport: Any, version: int, moved_to: str | None = None) -> dict[str, Any]:
-    return {"name": name, "sport": sport, "version": version, "moved_to": moved_to}
+def _off(name: Any, sport: Any, version: Any, ident: Any = None) -> dict[str, Any]:
+    return {"id": ident, "name": name, "sport": sport, "version": version}
 
 
-def _skipped(conn: Any, plan_id: str, days: list[date]) -> dict[date, list[dict[str, Any]]]:
-    out: dict[date, list[dict[str, Any]]] = {}
+Off = dict[date, list[dict[str, Any]]]
+
+
+def _skipped(conn: Any, plan_id: str, days: list[date]) -> Off:
+    out: Off = {}
     for r in conn.execute(
         select(plan_session).where(
             plan_session.c.plan_id == plan_id,
@@ -55,51 +62,81 @@ def _skipped(conn: Any, plan_id: str, days: list[date]) -> dict[date, list[dict[
     return out
 
 
-def _revised(conn: Any, plan_id: str, days: list[date]) -> dict[date, list[dict[str, Any]]]:
-    """The sessions a revision moved off a day or removed without a trace in the plan."""
+def _on(state: Any, wanted: dict[str, date]) -> date | None:
+    """The day of ``wanted`` a stored session state is planned on."""
+    if not isinstance(state, dict) or state.get("status") != "planned":
+        return None
+    return wanted.get(str(state.get("date")))
+
+
+def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> Off:
+    """The sessions a revision moved off a day or removed without a trace in the plan, and the
+    ones it had put there before it was undone."""
     wanted = {d.isoformat(): d for d in days}
-    out: dict[date, list[dict[str, Any]]] = {}
+    out: Off = {}
     for r in conn.execute(
-        select(plan_revision)
-        .where(plan_revision.c.plan_id == plan_id, plan_revision.c.status == "applied")
+        select(
+            plan_revision.c.changes,
+            plan_revision.c.tuning,
+            plan_revision.c.version,
+            plan_revision.c.status,
+            plan_revision.c.reverted_version,
+        )
+        .where(plan_revision.c.plan_id == plan_id)
         .order_by(plan_revision.c.id.desc())
         .limit(_REVISIONS)
-    ).mappings():
-        tuned = [t for t in r["tuning"] or [] if (t.get("counts") or {}).get("sessions")]
-        for item in (r["changes"] or {}).get("sessions") or []:
+    ):
+        own = {r.version, *(t.get("version") for t in r.tuning or [] if isinstance(t, dict))}
+        for item in (r.changes or {}).get("sessions") or []:
             before, after = item.get("before"), item.get("after")
-            if not before or before.get("status") != "planned" or before["date"] not in wanted:
+            was, put = _on(before, wanted), _on(after, wanted)
+            if r.status != "applied":
+                if put and put != was:
+                    out.setdefault(put, []).append(
+                        _off(after.get("name"), after.get("sport"), r.reverted_version)
+                    )
                 continue
-            if after and (after.get("status") != "planned" or after["date"] == before["date"]):
-                continue  # taken out: the stored session says by which version
-            version = tuned[-1]["version"] if tuned else r["version"]
-            out.setdefault(wanted[before["date"]], []).append(
-                _off(before["name"], before["sport"], version, after["date"] if after else None)
+            # Taken out on its own day: the stored session says by which version.
+            if not was or put == was or (after and after.get("status") != "planned"):
+                continue
+            row = now.get(item.get("id"))
+            version = row.version if row is not None and row.version in own else r.version
+            out.setdefault(was, []).append(
+                _off(before.get("name"), before.get("sport"), version, item.get("id"))
             )
     return out
 
 
-def _moved(conn: Any, days: list[date]) -> dict[date, list[dict[str, Any]]]:
-    """The sessions moved off a day one at a time."""
+def _moved(conn: Any, days: list[date], now: dict[str, Any]) -> Off:
+    """The sessions of this plan moved off a day one at a time."""
     wanted = {d.isoformat(): d for d in days}
-    out: dict[date, list[dict[str, Any]]] = {}
+    out: Off = {}
     for r in conn.execute(
-        select(coach_decision_log.c.meta).where(
+        select(coach_decision_log.c.meta, coach_decision_log.c.session_id).where(
             coach_decision_log.c.entry_type == "plan_change",
-            coach_decision_log.c.for_date >= days[0] - _LOOK_BACK,
+            coach_decision_log.c.at >= utc_now() - _LOOK_BACK,
+            coach_decision_log.c.session_id.is_not(None),
         )
     ):
         change = (r.meta or {}).get("plan") or {}
-        if change.get("action") in ("session_move", "session_change") and (
-            change.get("from_date") in wanted
-        ):
-            out.setdefault(wanted[change["from_date"]], []).append(
-                _off(change["name"], change["sport"], r.meta["version"], change["date"])
+        day = wanted.get(str(change.get("from_date")))
+        if day and r.session_id in now and change.get("date") != change.get("from_date"):
+            out.setdefault(day, []).append(
+                _off(change.get("name"), change.get("sport"), r.meta.get("version"), r.session_id)
             )
     return out
 
 
 def explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> dict[str, Any] | None:
+    """``_explain``; a failure leaves it out, never the plan read it is part of."""
+    try:
+        return _explain(engine, start, end, data_dir)
+    except Exception:
+        log.warning("why a day is empty could not be read", exc_info=True)
+        return None
+
+
+def _explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> dict[str, Any] | None:
     """``{"days": [...], "note"}`` for the days without a planned session from ``start`` to
     ``end``; None without a plan, for a long window, or when every day has one."""
     from vibesynergy.query import plan_builder, plan_model
@@ -127,7 +164,22 @@ def explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> dic
         ]
         if not days:
             return None
-        found = [_skipped(conn, plan_id, days), _revised(conn, plan_id, days), _moved(conn, days)]
+        now = {
+            r.id: r
+            for r in conn.execute(
+                select(
+                    plan_session.c.id,
+                    plan_session.c.date,
+                    plan_session.c.status,
+                    plan_session.c.version,
+                ).where(plan_session.c.plan_id == plan_id)
+            )
+        }
+        found = [
+            _skipped(conn, plan_id, days),
+            _revised(conn, plan_id, days, now),
+            _moved(conn, days, now),
+        ]
         kinds = {
             r.monday: r.kind
             for r in conn.execute(
@@ -151,7 +203,7 @@ def explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> dic
                 "date": day.isoformat(),
                 "week_kind": kinds.get(day - timedelta(days=day.weekday())),
                 "chosen_rest_day": day.weekday() in chosen,
-                "taken_out": _last(off[day], versions),
+                "taken_out": _last(off[day], versions, now),
             }
             for day in days
         ],
@@ -159,7 +211,9 @@ def explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> dic
     }
 
 
-def _last(items: list[dict[str, Any]], versions: dict[int, Any]) -> list[dict[str, Any]]:
+def _last(
+    items: list[dict[str, Any]], versions: dict[int, Any], now: dict[str, Any]
+) -> list[dict[str, Any]]:
     """What the last change of the day took off it: an older change is no reason any more."""
     known = [x for x in items if x["version"] in versions]
     if not known:
@@ -169,13 +223,16 @@ def _last(items: list[dict[str, Any]], versions: dict[int, Any]) -> list[dict[st
     why = _TUNED.sub("", row.reason.strip())
     out: dict[tuple, dict[str, Any]] = {}
     for x in known:
-        if x["version"] == last:
-            out[(x["name"], x["sport"], x["moved_to"])] = {
-                "name": x["name"],
-                "sport": x["sport"],
-                **({"moved_to": x["moved_to"]} if x["moved_to"] else {}),
-                "at": row.created_at.isoformat(),
-                "by": row.author,
-                "why": why if len(why) <= _REASON else why[: _REASON - 1] + "…",
-            }
+        if x["version"] != last:
+            continue
+        there = now.get(x["id"])  # where the session is now, also after another move
+        moved = there.date.isoformat() if there is not None and there.status == "planned" else None
+        out[(x["name"], x["sport"], moved)] = {
+            "name": x["name"],
+            "sport": x["sport"],
+            **({"moved_to": moved} if moved else {}),
+            "at": row.created_at.isoformat(),
+            "by": row.author,
+            "why": why if len(why) <= _REASON else why[: _REASON - 1] + "…",
+        }
     return list(out.values())

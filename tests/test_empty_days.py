@@ -129,3 +129,42 @@ def test_every_read_a_coach_uses_for_the_plan_carries_it(runtime, plan, day) -> 
         data = anyio.run(go, name, args)
         found = {d["date"]: d for d in data["empty_days"]["days"]}[day.isoformat()]
         assert found["taken_out"][0]["why"] == "Too much", name
+
+
+def test_a_moved_session_keeps_the_reason_of_its_own_change(runtime, plan, day) -> None:
+    moved, other = _run(runtime, day), _run(runtime, day + timedelta(days=4))
+    away = {"id": moved, "date": day + timedelta(days=1), "name": "Easy run", "sport": "Run",
+            "description": RUN, "slot": "run"}  # fmt: skip
+    revision = _revise(runtime, plan, [away], "The builder's reason")
+    today = user_today()
+    plan_revision.amend(
+        runtime.engine, revision, reason="About another session", author="Claude", today=today,
+        horizon_end=today + timedelta(days=9), sessions=[{"id": other, "remove": True}],
+    )  # fmt: skip
+    (out,) = _one(runtime, day)["taken_out"]
+    assert out["why"] == "The builder's reason"
+    # Moved on again: the day it is on now.
+    last = day + timedelta(days=2)
+    plan_model.move_session(
+        runtime.engine, session_id=moved, day=last, reason="Later", author="portal"
+    )
+    assert _one(runtime, day)["taken_out"][0]["moved_to"] == last.isoformat()
+
+
+def test_an_undone_revision_that_had_filled_the_day(runtime, plan, day) -> None:
+    ident = _run(runtime, day + timedelta(days=1))
+    here = {"id": ident, "date": day, "name": "Easy run", "sport": "Run", "description": RUN,
+            "slot": "run"}  # fmt: skip
+    revision = _revise(runtime, plan, [here], "New season")
+    plan_revision.revert(
+        runtime.engine, revision, author="portal", today=user_today(), reason="Put it back"
+    )
+    assert _one(runtime, day)["taken_out"][0]["why"] == "Put it back"
+
+
+def test_a_failure_never_takes_the_plan_read_with_it(runtime, plan, day, monkeypatch) -> None:
+    def broken(*_args):
+        raise KeyError("made up")
+
+    monkeypatch.setattr(empty_days, "_explain", broken)
+    assert empty_days.explain(runtime.engine, day, day) is None

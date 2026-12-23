@@ -1679,7 +1679,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
 - Also returns `empty_days` (#964; left out when every day has a planned session, or for more
   than 31 days): `days[]` without a planned session, each with `date`, `week_kind`,
   `chosen_rest_day` and `taken_out[]` (what the last change took off that day: `name`, `sport`,
-  `moved_to`, `at`, `by`, `why`), and a `note` on how to read it.
+  `moved_to`, `at`, `by`, `why`: the reason as the athlete or an AI coach wrote it, also for a
+  session skipped or moved by hand), and a `note` on how to read it.
 - Returns: `plan_id`, `source` (always `vibesynergy`), `version` (the plan's current
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
