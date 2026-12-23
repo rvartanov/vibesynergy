@@ -610,6 +610,8 @@ def _open_injuries(injuries) -> list:
             for k in (
                 "id",
                 "title",
+                "body_part",
+                "side",
                 "kind",
                 "status",
                 "latest_pain",
