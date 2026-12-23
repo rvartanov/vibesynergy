@@ -37,7 +37,7 @@ export function savedText({ changed, by_hand: byHand, waits, error }) {
   return [
     t("Saved."),
     changed === 1 ? t("1 session in the coming 14 days adapted.") : changed ? t("{n} sessions in the coming 14 days adapted.", { n: changed }) : "",
-    byHand === 1 ? t("1 session with its own text still uses something you do not have; ask your AI coach to change it.") : byHand ? t("{n} sessions with their own text still use something you do not have; ask your AI coach to change them.", { n: byHand }) : "",
+    byHand === 1 ? t("1 customised session still uses something you do not have; ask your AI coach to change it.") : byHand ? t("{n} customised sessions still use something you do not have; ask your AI coach to change them.", { n: byHand }) : "",
   ].filter(Boolean).join(" ");
 }
 
@@ -150,7 +150,9 @@ export function bindAvailable(view, data) {
       return;
     }
     const save = form.querySelector("[type=submit]");
-    const off = [...form.querySelectorAll('[name="available"]')].filter((box) => !box.checked).map((box) => box.value);
+    // What is switched off but has no tick here (the method does not list it now) stays off.
+    const boxes = [...form.querySelectorAll('[name="available"]')];
+    const off = [...data.off.filter((key) => !boxes.some((box) => box.value === key)), ...boxes.filter((box) => !box.checked).map((box) => box.value)];
     save.disabled = true;
     status.textContent = t("Saving…");
     try {

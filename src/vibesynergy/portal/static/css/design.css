@@ -1182,6 +1182,7 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .plain-services { list-style: none; padding: 0; margin: 0 0 var(--space-2); display: grid; gap: var(--space-1); }
 .plain-services li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .gear-service-add { display: grid; gap: var(--space-1); }
+.gear-service-add[hidden] { display: none; }
 
 /* Settings on a phone. A long line in the update log wraps instead of making the whole page
    wider than the screen, and a group of radio choices reads as rows: button, then label,

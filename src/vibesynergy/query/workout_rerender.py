@@ -222,12 +222,12 @@ def changes(
             continue
         if only_limits and not fresh.get("limits") and not limits.touched(text):
             continue
-        if only_equipment and not _equipment_decides(
-            made["id"], lang, current, text, fresh["text"], rules, row["date"], params
-        ):
-            continue
         if older is None:
             older = workout_method.versions(engine)
+        if only_equipment and not _equipment_decides(
+            made, lang, current, older, text, fresh["text"], rules, row["date"], params
+        ):
+            continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
         if name == _template_name(older, made, lang, params):
@@ -264,9 +264,10 @@ def changes(
 
 
 def _equipment_decides(
-    template_id: str,
+    made: dict[str, Any],
     lang: str,
     method: Method,
+    older: list[Method],
     text: str,
     fresh: str,
     rules: Any,
@@ -275,28 +276,38 @@ def _equipment_decides(
 ) -> bool:
     """Whether what the athlete can use makes the difference between a stored session and the
     same one built now. A strength, mobility or core session says so in its notes; a technique
-    swim does when another choice of the swim gear gives exactly the stored text."""
-    if equipment.touched(text) or equipment.touched(fresh):
-        return True
-    if template_id != "swim_technique":
-        return False
-    items = method.settings[workout_method.SWIM_DRILLS]["equipment"]
+    swim does when another choice of the swim gear gives exactly the stored text. The method
+    version that built the session is tried too: when that one gives the stored text for the
+    choice of now, only the method changed."""
+    built = next((m for m in older if m.version == made.get("method_version")), method)
     stored = _normalised(text)
-    return any(
-        _normalised(
-            workout_library.render(
-                template_id,
+
+    def gives(source: Method, choice: dict[str, Any]) -> bool:
+        try:
+            done = workout_library.render(
+                made["id"],
                 lang,
-                replace(method, equipment={"off": list(off)}),
+                replace(source, equipment=choice),
                 limits=rules,
                 on=day,
                 **params,
-            )["text"]
-        )
-        == stored
-        for n in range(len(items) + 1)
-        for off in combinations(items, n)
-    )
+            )
+        except ValueError:  # that version does not know the template
+            return False
+        return _normalised(done["text"]) == stored
+
+    if gives(built, method.equipment):
+        return False
+    if equipment.touched(text) or equipment.touched(fresh):
+        return True
+    if made["id"] != "swim_technique":
+        return False
+    for source in (method, built):
+        items = (source.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
+        for n in range(len(items) + 1):
+            if any(gives(source, {"off": list(off)}) for off in combinations(items, n)):
+                return True
+    return False
 
 
 def _retime_entry(

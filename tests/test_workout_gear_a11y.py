@@ -214,6 +214,7 @@ def test_what_you_can_use_by_keyboard_and_axe(runtime):
             page.keyboard.press("Enter")
             card.locator('input[value="barbell"]').focus()
             page.keyboard.press("Space")
+            assert not card.locator("[data-away-from]").is_visible()  # only when asked for
             card.locator("[data-away-open]").focus()
             page.keyboard.press("Enter")
             card.locator("[data-away-item]").select_option("band")

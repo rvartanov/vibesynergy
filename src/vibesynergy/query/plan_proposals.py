@@ -524,7 +524,8 @@ def _execute(
                 reason=reason,
                 today=utc_now().date(),
             )
-            equipment_plan.restore(engine, data_dir, int(a["revision_id"]))
+            where = data_dir if rt is None else rt.settings.data_dir
+            equipment_plan.restore(engine, where, int(a["revision_id"]))
             return done
         except LookupError as exc:
             raise ValueError(str(exc)) from exc

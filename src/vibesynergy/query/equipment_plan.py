@@ -4,8 +4,8 @@ Training → Gear, and an AI coach's change of only the equipment.
 A change is saved in the plan builder settings (``equipment``) and the planned sessions of
 the coming ``DAYS`` days are written again from their templates (``workout_rerender``), as
 one plan revision. The season is not rebuilt, and only a session whose text the equipment
-decides changes: one written or changed by hand stays (``by_hand`` counts those that still
-name something the athlete cannot use). The revision's cause carries the choice before and
+decides changes: one written, set or moved by hand stays (``by_hand`` counts those that still
+ask for something the athlete cannot use). The revision's cause carries the choice before and
 after, so its undo also puts the choice back (``restore``).
 
 Later sessions follow when they come near (``keep``, once a day): as soon as one in the
@@ -95,9 +95,10 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return said(a) == said(b)
 
 
-def _undone(engine: Engine, plan_id: str) -> set[int]:
-    """The plan versions an undo wrote: what the athlete put back stays."""
-    from vibesynergy.store.schema import plan_version
+def _undos(engine: Engine, plan_id: str, choice: dict[str, Any]) -> tuple[set[int], set[int]]:
+    """The plan versions an undo wrote: all of them, and those that put sessions back from
+    exactly this ``choice`` (what the athlete put back stays, until the choice changes)."""
+    from vibesynergy.store.schema import plan_revision, plan_version
 
     with engine.connect() as conn:
         rows = conn.execute(
@@ -105,7 +106,36 @@ def _undone(engine: Engine, plan_id: str) -> set[int]:
                 plan_version.c.plan_id == plan_id
             )
         ).all()
-    return {r.n for r in rows if isinstance(r.summary, dict) and "revert" in r.summary}
+        undos = {
+            r.n: r.summary["revert"]
+            for r in rows
+            if isinstance(r.summary, dict) and "revert" in r.summary
+        }
+        causes = dict(
+            conn.execute(
+                select(plan_revision.c.id, plan_revision.c.cause).where(
+                    plan_revision.c.id.in_(set(undos.values()))
+                )
+            ).all()
+        )
+    same = {
+        n
+        for n, revision in undos.items()
+        if (kit := (causes.get(revision) or {}).get(KEY)) and _same(kit["after"], choice)
+    }
+    return set(undos), same
+
+
+def _still_asks(method: Any, change: dict[str, Any]) -> bool:
+    """Whether a session that stays, with ``change`` what it would have become, asks for
+    something the athlete cannot use that day."""
+    from vibesynergy.query import workout_method
+
+    if equipment.touched(change["description"]):
+        return True
+    swim = (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
+    off = equipment.unavailable(method.equipment, date.fromisoformat(change["date"]))
+    return change["template"]["id"] == "swim_technique" and bool(off & set(swim))
 
 
 def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, dict[str, Any]]:
@@ -124,7 +154,8 @@ def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, di
 
 
 def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
-    """How many sessions still name a strength exercise the athlete cannot do that day."""
+    """How many sessions with their own text still name a strength exercise the athlete
+    cannot do that day."""
     from vibesynergy.query import plan_model, workout_method
 
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
@@ -152,9 +183,11 @@ def fit(
     """Write the planned sessions of the coming ``DAYS`` days again for the equipment, as one
     revision (or into ``revision``, a replan run's). ``before``: the choice before the change,
     for the undo. ``near`` (the daily check): only when one of the coming ``near`` days does
-    not fit, and never a session the athlete put back."""
+    not fit, and never a session the athlete put back. A session the athlete set or moved by
+    hand stays as it is, like in every other rebuild."""
     from vibesynergy.query import (
         horizon,
+        plan_builder,
         plan_changes,
         plan_model,
         plan_revision,
@@ -171,10 +204,18 @@ def fit(
     found = workout_rerender.changes(
         engine, first, today, last=last, only_equipment=True, data_dir=data_dir
     )["changes"]
-    kept = _undone(engine, plan_id) if near is not None else set()
-    found = [c for c in found if (r := rows.get(c["session_id"])) and r["version"] not in kept]
+    choice = _choice(data_dir)
+    undos, put_back = _undos(engine, plan_id, choice)
+    # The athlete's own edits, not everything a revision they agreed to wrote, or an undo.
+    own = plan_builder.agreements(engine, plan_id, release=True) - undos
+    found = [c for c in found if c["session_id"] in rows]
+    version = {c["session_id"]: rows[c["session_id"]]["version"] for c in found}
     method = equipment.athlete(workout_method.load(engine), data_dir)
-    out["by_hand"] = _by_hand(method, rows, {c["session_id"] for c in found})
+    out["by_hand"] = _by_hand(method, rows, set(version)) + sum(
+        version[c["session_id"]] in own and _still_asks(method, c) for c in found
+    )
+    kept = own | (put_back if near is not None else set())
+    found = [c for c in found if version[c["session_id"]] not in kept]
     if near is not None:
         soon = (today + timedelta(days=near)).isoformat()
         if not any(c["date"] <= soon for c in found):
@@ -190,7 +231,11 @@ def fit(
             "description": c["description"],
             "template": c["template"],
             "slot": rows[c["session_id"]].get("slot"),
-            "layer": rows[c["session_id"]].get("layer") or "season",
+            **{
+                k: v
+                for k in ("layer", "origin")
+                if (v := (rows[c["session_id"]].get("workout") or {}).get(k))
+            },
         }
         for c in found
     ]
@@ -201,8 +246,8 @@ def fit(
         "text": reason,
         "items": [item],
     }
-    if before is not None:
-        cause[KEY] = {"before": before, "after": _choice(data_dir)}
+    kit = {"after": choice} | ({"before": before} if before is not None else {})
+    cause[KEY] = kit
     shared: dict[str, Any] = {
         "reason": reason,
         "author": author,
@@ -212,7 +257,7 @@ def fit(
         "language": plan_changes.plan_language(data_dir),
     }
     if revision:
-        plan_revision.amend(engine, int(revision), **shared)
+        plan_revision.amend(engine, int(revision), equipment=kit, **shared)
     else:
         out["revision"] = plan_revision.apply(engine, cause=cause, **shared).get("revision")
     out["changed"] = len(sessions)
@@ -253,7 +298,9 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
             select(plan_revision.c.cause).where(plan_revision.c.id == int(revision))
         ).scalar()
     kit = (cause or {}).get(KEY)
-    if data_dir is None or not isinstance(kit, dict) or not _same(_choice(data_dir), kit["after"]):
+    if data_dir is None or not isinstance(kit, dict) or "before" not in kit:
+        return False
+    if not _same(_choice(data_dir), kit["after"]):
         return False
     stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
     prefs.save(data_dir, {"plan_builder": stored})

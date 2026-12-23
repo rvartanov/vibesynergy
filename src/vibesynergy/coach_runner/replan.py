@@ -1741,9 +1741,9 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
     the order they came, the athlete's waiting Doorvoeren (``plan_changes.commit``: one
     revision, the next ones held again behind it), then the AI coach's saved race and
     setting changes in one ``plan_changes.follow`` (one builder revision from the combined
-    state, and the replan queued at once to tune it)."""
+    state, and the replan queued at once to tune it; a change of the equipment on its own)."""
     from vibesynergy.coach_runner import runner
-    from vibesynergy.query import plan_changes, plan_proposals
+    from vibesynergy.query import equipment_plan, plan_changes, plan_proposals
 
     now = now or utc_now()
     if busy(rt):
@@ -1803,6 +1803,19 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
         for item in follows:
             for how, ids in (item.get("limits") or {}).items():
                 held_limits[how] = sorted({*(held_limits.get(how) or []), *ids})
+        before = next(
+            (i["equipment_before"] for i in follows if i.get("equipment_before") is not None), None
+        )
+        if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
+            # On its own it adapts the coming days and leaves the season (#256).
+            keys.remove(equipment_plan.KEY)
+            out["equipment"] = plan_changes.follow(
+                rt,
+                settings=[equipment_plan.KEY],
+                author=str(follows[-1].get("author") or "athlete"),
+                today=now.astimezone(runner.zone(rt)).date(),
+                equipment_before=before,
+            )
         out["follow"] = plan_changes.follow(
             rt,
             races=list(races.items()),
@@ -1812,10 +1825,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             today=now.astimezone(runner.zone(rt)).date(),
             request=" / ".join(words)[: plan_changes.REQUEST_LIMIT] or None,
             interrupted=stopped,
-            equipment_before=next(
-                (i["equipment_before"] for i in follows if i.get("equipment_before") is not None),
-                None,
-            ),
+            equipment_before=before,
         )
     _audit(
         rt,
