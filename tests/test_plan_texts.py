@@ -507,3 +507,47 @@ def test_english_numbers_follow_the_chosen_region(tmp_path, monkeypatch):
     prefs.save(tmp_path, {"localisation": {"region": "nl", "custom": {"decimal": "point"}}})
     monkeypatch.setattr(localisation, "_cache", None)
     check({})
+
+
+# --- one catalogue for both languages (#972) -----------------------------------------------
+
+
+def test_every_word_of_a_sentence_is_in_the_catalogue():
+    from vibesynergy import i18n
+
+    tables = [v for k, v in vars(plan_texts).items() if k.isupper() and isinstance(v, dict)]
+    words = {w for table in tables for w in table.values() if isinstance(w, str)}
+    words |= {*plan_texts.DAYS, *plan_texts.DAY_SHORT, "session"}
+    assert len(words) > 60
+    assert not sorted(words - set(i18n.dutch_catalogue()))
+
+
+# The words the builder's own Dutch sentences had, and what the catalogue says.
+_SAME = {
+    "tweede sleutelsessie": "tweede kernsessie",
+    "sleutelsessie": "kernsessie",
+    "lopen": "hardlopen",
+    " u ": " uur ",
+    "1 weken": "1 week",
+    "1.5 u": "1,5 u",
+    "je coach": "je AI-coach",
+}
+
+
+def _plain(text: str) -> str:
+    for old, new in _SAME.items():
+        text = text.replace(new, old)
+    return text
+
+
+@pytest.mark.parametrize("flags", [_flags, _rule_flags, _third_flags])
+def test_the_dutch_sentence_is_the_one_the_builder_stores(flags):
+    compared = 0
+    for flag in flags():
+        if len(flag.get("text") or "") < 20:  # a made-up text
+            continue
+        built = plan_texts.build(flag, "nl")
+        assert built is not None, flag["kind"]
+        assert _plain(built) == _plain(flag["text"])
+        compared += 1
+    assert compared >= 5
