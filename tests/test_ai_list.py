@@ -34,6 +34,7 @@ from vibesynergy.coach_runner.model import (
     request_options,
 )
 from vibesynergy.core import oauth_pkce
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.runtime import Runtime
 
@@ -80,7 +81,7 @@ def test_six_providers_in_the_lists_order_with_its_names() -> None:
         ("openrouter", "OpenRouter"),
         ("local", "Local server"),
     ]
-    nl = json.loads((STATIC / "i18n" / "nl.json").read_text(encoding="utf-8"))
+    nl = dutch_catalogue()
     assert nl["Local server"] == "Lokale server"
     # "Denkniveau" everywhere, never "Nadenken"; the six levels with their Dutch names.
     assert nl["Thinking level"] == "Denkniveau"

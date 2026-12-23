@@ -25,20 +25,24 @@ Guards, in addition to the tailnet boundary:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import mimetypes
 import re
 import time
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.datastructures import Headers
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from vibesynergy.core.config import DEFAULT_PORTAL_PORT
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.portal import share
 from vibesynergy.portal.api import build_router, tile_cache, tile_cache_enabled, tile_url
 from vibesynergy.portal.caldav_api import build_caldav_router
@@ -59,6 +63,26 @@ from vibesynergy.runtime import Runtime
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
+
+
+class PortalFiles(StaticFiles):
+    """The portal's files. The Dutch catalogue is kept as several files (``i18n.ADDITIONS``)
+    and goes to the page as one."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        if path != "i18n/nl.json" or scope["method"] not in ("GET", "HEAD"):
+            return await super().get_response(path, scope)
+        body, etag = _dutch_file()
+        headers = {"etag": etag}
+        if self.is_not_modified(Headers(headers), Headers(scope=scope)):
+            return Response(status_code=304, headers=headers)
+        return Response(body, media_type="application/json", headers=headers)
+
+
+@cache
+def _dutch_file() -> tuple[bytes, str]:
+    body = json.dumps(dutch_catalogue(), ensure_ascii=False, separators=(",", ":")).encode()
+    return body, f'"{hashlib.sha256(body).hexdigest()[:32]}"'
 
 
 def asset_version() -> str:
@@ -357,11 +381,11 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
                 return Response(status_code=503, headers={"retry-after": "60"})
             return Response(data, media_type="image/png", headers=TILE_HEADERS)
 
-    app.mount(f"/static/v/{version}", StaticFiles(directory=STATIC), name="versioned-static")
+    app.mount(f"/static/v/{version}", PortalFiles(directory=STATIC), name="versioned-static")
     # A tab opened before a deploy still asks for its own version's files. Serve them from
     # the current files, so clicking on in that tab keeps working ("Importing a module
     # script failed", 6-11-2026); the version notice offers the reload.
-    old_versions = StaticFiles(directory=STATIC)
+    old_versions = PortalFiles(directory=STATIC)
 
     @app.get("/static/v/", include_in_schema=False)
     @app.get("/static/v", include_in_schema=False)
@@ -388,7 +412,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
             html = (STATIC / "login.html").read_text().replace('"static/', f'"/static/v/{version}/')
             return HTMLResponse(html, headers={"cache-control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", PortalFiles(directory=STATIC), name="static")
     inner: ASGIApp = RequestMemo(app)
     if not share_mode:
         from vibesynergy.portal.auth_gate import AuthGate

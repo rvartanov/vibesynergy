@@ -17,7 +17,7 @@ One word per thing, in every text: the portal, the docs, the prompts and what a 
 | **Fixed rules** | vaste regels | The safety rules in code that compute a level without any model; the AI coach's advice is held against them. |
 
 Words the athlete sees on screen. The English term is the key of the translation catalogue
-(`portal/static/i18n/nl.json`), and a test holds each row to it, so a knowledge-base article
+(`portal/static/i18n/nl.json` and `nl/`), and a test holds each row to it, so a knowledge-base article
 and the interface use the same word:
 
 <!-- glossary:app -->
