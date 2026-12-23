@@ -14,6 +14,7 @@ import secrets
 import subprocess
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -32,7 +33,7 @@ from vibesynergy.core.config import (
     publication_targets,
 )
 from vibesynergy.core.secrets import SecretStore
-from vibesynergy.core.timeutil import utc_now
+from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE
 from vibesynergy.portal import auth_gate, prefs, share
 from vibesynergy.portal.hosts import (
@@ -61,6 +62,7 @@ from vibesynergy.query.publication_plugins import COLLECTIONS, PROVIDERS, THEMES
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources import oauth as source_oauth
 from vibesynergy.sources.base import DatasetKind
+from vibesynergy.sources.garmin import personal as garmin_personal
 from vibesynergy.sources.registry import SourceError
 from vibesynergy.sources.strava.client import AUTHORIZE_URL, SCOPES, budget_wait
 from vibesynergy.store.schema import audit_log
@@ -106,6 +108,13 @@ class IcuCredentials(BaseModel):
 
     api_key: str = Field(default="", max_length=200)
     athlete_id: str = Field(min_length=1, max_length=40)
+
+
+class GarminKey(BaseModel):
+    """The athlete's own key for Garmin's Personal API and the day it ends."""
+
+    api_key: str = Field(max_length=8192)
+    expires: date
 
 
 class GarminMfa(BaseModel):
@@ -375,6 +384,39 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         state["mfa"].put_nowait(request.code.strip())
         return {"data": {"state": "connecting"}}
 
+    def garmin_key_audit(action: str) -> None:
+        with rt.engine.begin() as conn:
+            conn.execute(
+                audit_log.insert().values(
+                    at=utc_now(), actor="portal", action=f"garmin.personal_key.{action}", detail={}
+                )
+            )
+
+    @router.get("/sources/garmin/key")
+    def garmin_key_status() -> dict[str, Any]:
+        """Whether a key is set, when it ends and the trial's findings; never the key."""
+        return {"data": garmin_personal.status(settings.secrets_dir, today_in(settings.timezone))}
+
+    @router.post("/sources/garmin/key")
+    def garmin_key_save(request: GarminKey) -> dict[str, Any]:
+        found = garmin_personal.save(
+            settings.secrets_dir, request.api_key, request.expires, today_in(settings.timezone)
+        )
+        garmin_key_audit("saved")
+        return {"data": found}
+
+    @router.post("/sources/garmin/key/remove")
+    def garmin_key_remove() -> dict[str, Any]:
+        garmin_personal.clear(settings.secrets_dir)
+        garmin_key_audit("removed")
+        return {"data": garmin_personal.status(settings.secrets_dir, today_in(settings.timezone))}
+
+    @router.post("/sources/garmin/key/trial")
+    def garmin_key_trial() -> dict[str, Any]:
+        return {
+            "data": garmin_personal.start_trial(settings.secrets_dir, today_in(settings.timezone))
+        }
+
     @router.get("/sources/intervals_icu/credentials")
     def icu_credentials_status() -> dict[str, Any]:
         """Whether a key is set and the athlete id; never the key."""
@@ -517,6 +559,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
 
                 row["send_missing_garmin"] = garmin_rides.enabled(settings.data_dir)
             if sid == "garmin":
+                row["personal_key"] = garmin_personal.status(
+                    settings.secrets_dir, today_in(settings.timezone)
+                )
                 from vibesynergy.portal import prefs as portal_prefs
                 from vibesynergy.query import garmin_strength
 
