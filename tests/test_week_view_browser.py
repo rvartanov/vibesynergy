@@ -16,7 +16,14 @@ import os
 from urllib.parse import urlparse
 
 import pytest
-from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_script,
+    forget_open_parts,
+    layout_settled,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from test_dashboard_phone import _seed
 
 from vibesynergy.portal.app import create_portal_app
@@ -382,6 +389,7 @@ def test_calendar_week_grid_overview_and_wide(runtime):
     _seed(runtime)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         for width in (375, 320):
+            forget_open_parts(runtime)
             browser, page, errors = _open(playwright, chrome, width)
             _serve_week(page)
             # Grid on a phone: every day on its own row, today open, the legend behind ⓘ.
@@ -575,6 +583,7 @@ def test_the_week_text_is_an_ordered_card(runtime):
     _seed(runtime)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         for width in (375, 320):
+            forget_open_parts(runtime)
             browser, page, errors = _open(playwright, chrome, width)
             _serve_week(page, note=WEEK_NOTE)
             page.goto(f"{base}/#/dashboard?section=week")
