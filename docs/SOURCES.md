@@ -673,6 +673,15 @@ and its compliance (raw archive, one payload per month). Fitness, fatigue, form,
 Writes (plan events, descriptions, opt-in private notes) are described under
 `query/icu_plan.py`, `query/icu_notes.py` and `query/activity_effort.py`.
 
+The plan is copied only when intervals.icu is connected and Settings → Sources →
+intervals.icu → "Copy my plan to intervals.icu" is on (the preference
+`intervals_icu.plan_copy`, on by default; #207). It covers workouts, week notes, weekly
+targets, races and events. Switched off, nothing is copied any more and the next mirror run
+removes the copies dated after today, so no other service keeps an old plan
+(`plan_model.withdraw`). It deletes only events VibeSynergy made or took over by
+`plan import` (the event carries the `external_id` of a plan or calendar item); today's and past copies stay, and one that could
+not be deleted is tried again at the next run. Switched on again, the copies are made anew.
+
 The API key and athlete id are entered on the intervals.icu card under Settings → Sources
 and stored encrypted (`secrets/intervals_icu/api.enc`). The page only sees whether a
 key is set and the athlete id. When `INTERVALS_ICU_API_KEY` and `INTERVALS_ICU_ATHLETE_ID`

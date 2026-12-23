@@ -218,7 +218,7 @@ def mirror(
             if r["deleted_at"] is not None:
                 if copy is None:
                     if link is not None:
-                        _forget(engine, ident)
+                        forget(engine, ident)
                     continue
                 if not dry_run:
                     icu_plan.delete_event(
@@ -230,7 +230,7 @@ def mirror(
                         author=AUTHOR,
                         mirror_run=run,
                     )
-                    _forget(engine, ident)
+                    forget(engine, ident)
                 out["removed"].append(ident)
                 continue
             want = desired(r, tr)
@@ -342,7 +342,7 @@ def _remember(engine: Engine, race_id: str, remote_id: str, version: str | None,
             )
 
 
-def _forget(engine: Engine, race_id: str) -> None:
+def forget(engine: Engine, race_id: str) -> None:
     key = _link_key(race_id)
     with engine.begin() as conn:
         conn.execute(
