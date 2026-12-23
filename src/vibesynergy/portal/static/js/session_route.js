@@ -5,7 +5,7 @@
 import { get, meta, post, url } from "./api.js";
 import { elevation, esc, km } from "./format.js";
 import { N, t } from "./i18n.js";
-import { cssToken, loadMapLibrary, mapStyle, pickMap } from "./map_base.js";
+import { cssToken, focusMap, loadMapLibrary, mapStyle, pickMap } from "./map_base.js";
 import { windText } from "./weather_units.js";
 
 const SHAPES = [["loop", N("Loop")], ["back", N("Out and back")]];
@@ -109,7 +109,8 @@ function formHtml(state, spot) {
     ${starts.length > 1 ? `<fieldset class="item-row"><legend class="visually-hidden">${esc(t("Start point"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Start point"))}</span><span class="item-picks">${choices("route-start", starts.map((s) => [s.id, s.name]), start)}</span></fieldset>` : ""}
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Past"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Past"))}</span><span class="item-picks">${choices("route-via", [["any", t("Anywhere")], ...saved, ["map", t("Choose on the map")]], via)}</span></fieldset>
     <div data-route-spot hidden><p class="session-route-text sub" id="route-spot-hint">${esc(t("Tap the place on the map, or move the map with the arrow keys and press Enter for its centre."))}</p>
-      <div class="session-route-map route-start-map" data-route-spot-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the place"))}" aria-describedby="route-spot-hint"></div></div>
+      <div class="session-route-map route-start-map" data-route-spot-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the place"))}" aria-describedby="route-spot-hint"></div>
+      <p class="session-route-status sub" role="status" data-route-spot-status></p></div>
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
     <div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
       <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("flat, and along the water"))}">
@@ -176,6 +177,7 @@ export function mountSessionRoute(el, sessionId, ask) {
   let spot = null; // tapped on the map for this once; it stays on this screen
   let spotMap = null;
   let spotMapOpens = 0;
+  let names = new Map(); // of the saved places, by id
   const free = () => {
     map?.remove();
     spotMap?.remove();
@@ -183,6 +185,7 @@ export function mountSessionRoute(el, sessionId, ask) {
     spotMapOpens += 1;
   };
   const status = (text) => { el.querySelector("[data-route-status]").textContent = text; };
+  const hint = (text) => { el.querySelector("[data-route-spot-status]").textContent = text; }; // the Undo stays
   // The start's own place cannot be passed too; the map to tap on shows when it is asked for.
   const showVia = async () => {
     const form = el.querySelector("[data-route-form]");
@@ -190,7 +193,8 @@ export function mountSessionRoute(el, sessionId, ask) {
     const start = chosen("route-start");
     for (const input of form.querySelectorAll('[name="route-via"]')) {
       input.disabled = input.value === start;
-      input.closest("label").title = input.disabled ? t("Your route starts here already.") : "";
+      const saved = names.get(input.value);
+      if (saved) input.nextElementSibling.textContent = input.disabled ? t("{name} (start)", { name: saved }) : saved;
       if (input.disabled && input.checked) form.querySelector('[name="route-via"][value="any"]').checked = true;
     }
     const box = form.querySelector("[data-route-spot]");
@@ -209,14 +213,14 @@ export function mountSessionRoute(el, sessionId, ask) {
         gone: over,
         onPick: (at) => {
           spot = at;
-          status(t("Place chosen on the map."));
+          hint(t("Place chosen on the map."));
         },
       });
       if (made) spotMap = made;
     } catch {
       if (over()) return;
       delete box.dataset.ready;
-      status(t("The map does not load. Try again."));
+      hint(t("The map does not load. Try again."));
     }
   };
   const draw = (state, message = "", undo = false) => {
@@ -224,6 +228,7 @@ export function mountSessionRoute(el, sessionId, ask) {
     el.hidden = !state.available && !message; // after a removal the Undo stays
     if (el.hidden) return;
     el.innerHTML = blockHtml(state, sessionId, spot);
+    names = new Map(state.starts.map((s) => [s.id, s.name]));
     showVia();
     el.querySelector("[data-route-status]").innerHTML = message ? `${esc(message)}${undo ? ` <button class="btn small" type="button" data-route-undo>${esc(t("Undo"))}</button>` : ""}` : "";
     const windBox = el.querySelector("[data-route-wind]");
@@ -276,8 +281,8 @@ export function mountSessionRoute(el, sessionId, ask) {
       const had = Boolean(el.querySelector("[data-route-map], [data-route-other]"));
       const via = chosen("route-via");
       if (via === "map" && !spot) {
-        status(t("Choose the place on the map first."));
-        el.querySelector("[data-route-spot-map]").focus();
+        hint(t("Choose the place on the map first."));
+        focusMap(el.querySelector("[data-route-spot-map]"));
         return;
       }
       const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), hills: chosen("route-hills"), start_id: chosen("route-start") || null, via_id: via === "any" || via === "map" ? null : via, via: via === "map" ? spot : null };

@@ -49,12 +49,26 @@ export async function pickMap(box, { from, zoom = 14, chosen = null, gone, onPic
   };
   if (chosen) marker.setLngLat([chosen.longitude, chosen.latitude]).addTo(map);
   map.on("click", (event) => pick(event.lngLat));
+  // The library listens for the arrow keys on its canvas, so that is what gets the focus and the name.
+  const canvas = map.getCanvas();
+  const focused = document.activeElement === box;
+  for (const name of ["role", "aria-label", "aria-describedby"]) {
+    canvas.setAttribute(name, box.getAttribute(name));
+    box.removeAttribute(name);
+  }
+  box.removeAttribute("tabindex");
+  if (focused) canvas.focus();
   box.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.target.closest("button, a, summary")) return;
     event.preventDefault();
     pick(map.getCenter());
   });
   return map;
+}
+
+/** Focus the map of `pickMap` in `box`, also while it still loads. */
+export function focusMap(box) {
+  (box.querySelector("canvas") || box).focus();
 }
 
 /** The map style for the tile address `tiles` (from /api/meta), in light or dark. */

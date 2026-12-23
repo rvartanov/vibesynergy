@@ -1,7 +1,7 @@
 """Loop routes from a self-hosted BRouter (#315, docs/design/route-planning.md).
 
-Off unless ``[routing] url`` names a router. The start point is personal data: it goes only to
-that address (no proxy, no redirect) and never into a log or an error message.
+Off unless ``[routing] url`` names a router. The start point and a place to pass are personal
+data: they go only to that address (no proxy, no redirect) and never into a log or an error message.
 
 BRouter's ``roundTripDistance`` is not the length of the loop but the radius at which it places
 its via points, so ``suggest_loop`` adjusts the radius and asks again until the length fits.
@@ -419,9 +419,14 @@ def suggest_routes(
     )
 
 
+def _turn(degrees: float) -> float:
+    """A longitude or a difference of two, between -180 and 180."""
+    return (degrees + 180) % 360 - 180
+
+
 def _apart_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     """Metres between two near points (latitude, longitude)."""
-    east = (b[1] - a[1]) * math.cos(math.radians(a[0]))
+    east = _turn(b[1] - a[1]) * math.cos(math.radians(a[0]))
     return _DEGREE_M * math.hypot(b[0] - a[0], east)
 
 
@@ -435,7 +440,7 @@ def _shapes(
     """Ways to go from ``start`` past ``place`` and back; each gives the points for a size in
     metres, and a larger size gives a longer route."""
     cos = math.cos(math.radians(start[0]))
-    north, east = (place[0] - start[0]) * _DEGREE_M, (place[1] - start[1]) * _DEGREE_M * cos
+    north, east = (place[0] - start[0]) * _DEGREE_M, _turn(place[1] - start[1]) * _DEGREE_M * cos
     apart = math.hypot(north, east)
     ahead = (north / apart, east / apart) if apart else (1.0, 0.0)
     right = (-ahead[1], ahead[0])
@@ -443,7 +448,7 @@ def _shapes(
     def move(point: tuple[float, float], way: tuple[float, float], metres: float):
         return (
             point[0] + way[0] * metres / _DEGREE_M,
-            point[1] + way[1] * metres / (_DEGREE_M * cos),
+            _turn(point[1] + way[1] * metres / (_DEGREE_M * cos)),
         )
 
     middle = move(start, ahead, apart / 2)

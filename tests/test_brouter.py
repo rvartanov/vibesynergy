@@ -347,3 +347,10 @@ def test_a_route_that_misses_the_place_is_left_out(tmp_path: Path, monkeypatch) 
         settings(tmp_path, "http://router.test"), (1.5, 2.5), (1.52, 2.51), 10_000
     )
     assert routes and all(r.out_and_back for r in routes)
+
+
+def test_a_place_across_the_date_line(tmp_path: Path, monkeypatch) -> None:
+    _roads(monkeypatch, [])
+    config = settings(tmp_path, "http://router.test")
+    routes = brouter.suggest_past(config, (1.5, 179.99), (1.5, -179.99), 10_000)
+    assert len(routes) == 4 and all(r.within_tolerance for r in routes)

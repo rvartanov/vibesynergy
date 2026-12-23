@@ -106,7 +106,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             card.locator("[data-start-map] canvas").wait_for(timeout=15000)
             card.locator("[type=submit]").click()
             assert card.locator("[data-start-status]").inner_text()  # says what is missing
-            card.locator("[data-start-map]").press("Enter")
+            card.locator("[data-start-map] canvas").press("Enter")
             card.locator(".maplibregl-marker").wait_for()
             clean()
             card.locator("[name=name]").fill("Home")
@@ -160,14 +160,18 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             box.locator("[data-route-spot-map] canvas").wait_for(timeout=15000)
             asked = len(made)
             box.locator("[data-route-make]").click()  # no spot yet: it says so
-            assert box.locator("[data-route-status]").inner_text()
-            box.locator("[data-route-spot-map]").press("Enter")
+            assert box.locator("[data-route-spot-status]").inner_text()
+            assert box.locator("[data-route-undo]").count() == 1  # the hint leaves it there
+            box.locator("[data-route-spot-map] canvas").press("ArrowRight")
+            page.wait_for_timeout(500)  # the map glides
+            box.locator("[data-route-spot-map] canvas").press("Enter")
             box.locator("[data-route-spot-map] .maplibregl-marker").wait_for()
             clean()
             assert len(made) == asked
             box.locator("[data-route-make]").click()
             box.locator("[data-route-undo]").wait_for()
-            assert made[-1][3]["place"] == pytest.approx((50.0, 5.0), abs=0.001)
+            latitude, longitude = made[-1][3]["place"]
+            assert latitude == pytest.approx(50.0, abs=0.001) and 5.001 < longitude < 5.1
             assert routes.current(rt.engine, session)["params"]["via_on_map"] is True
             box.locator("[data-route-other]").click()  # the spot is still there
             box.locator("[data-route-spot-map] .maplibregl-marker").wait_for(timeout=15000)

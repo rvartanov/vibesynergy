@@ -5,7 +5,7 @@
 import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { N, language, t } from "./i18n.js";
-import { pickMap } from "./map_base.js";
+import { focusMap, pickMap } from "./map_base.js";
 
 N("there is a place with this name already");
 
@@ -113,7 +113,7 @@ export async function routeStarts(el, { stale }) {
         const p = found[Number(button.dataset.startShow)];
         show(p.longitude, p.latitude, 13);
         box.innerHTML = "";
-        el.querySelector("[data-start-map]").focus();
+        focusMap(el.querySelector("[data-start-map]"));
       });
     }
     return say(esc(found.length ? t("{n} places found. Choose one.", { n: found.length }) : t("No place found. Try another spelling.")));
@@ -170,7 +170,7 @@ export async function routeStarts(el, { stale }) {
     const name = field.value.trim();
     if (!place) {
       say(esc(t("Choose the place on the map first.")));
-      el.querySelector("[data-start-map]").focus();
+      focusMap(el.querySelector("[data-start-map]"));
       return;
     }
     if (!name) {
