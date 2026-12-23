@@ -1,6 +1,7 @@
 // One activity: summary, route map (MapLibre), stream charts as aligned panels sharing the
 // elapsed-time axis (hovering a chart moves a marker along the route), laps, time in zones
 // and the copy from each source.
+import { effortsHtml } from "../activity_efforts.js";
 import { activityChatRequest, activityTalkButtonHtml } from "../activity_chat.js";
 import { summarySpan } from "../accordion.js";
 import { annotationPreview } from "../annotation_preview.js";
@@ -108,6 +109,7 @@ export async function render(view, { args, meta, stale }) {
     ${hasRoute ? `<section class="card map-card"><div class="map" role="region" aria-label="${esc(t("Route map"))}"></div></section>` : ""}
     ${panels.length ? `<section class="card"><h2>${t("Over time")}</h2><div class="streams" role="img" aria-label="${esc(t("{channels} over the activity", { channels: panels.map((p) => p[1]).join(", ") }))}"></div>${streamZoneLegend(zones, panels, a.sport)}</section>` : ""}
     ${laps.length > 1 ? `<section class="card">${lapsHtml(laps, a.sport, zones)}</section>` : ""}
+    <details class="card collapsible activity-efforts" name="activity-cards" data-activity-efforts hidden></details>
     ${zones.length ? `<section class="card">${zonesHtml(zones, a.sport)}</section>` : ""}
     ${meta.data.share ? "" : powerSourceHtml(a)}
     ${meta.data.share ? "" : markCardHtml(a)}
@@ -195,6 +197,12 @@ export async function render(view, { args, meta, stale }) {
   get("activity-weather", { id }).then((r) => {
     const el = view.querySelector("[data-activity-weather]");
     if (el && !stale() && r.data?.line) el.textContent = `${t("Weather")}: ${r.data.line}`;
+  }, () => {});
+  // The best stretches read the whole stream, so they follow after the page shows.
+  if (streams) get("activity-efforts", { id }).then((r) => {
+    const el = view.querySelector("[data-activity-efforts]");
+    const html = el && !stale() ? effortsHtml(r.data, a.sport) : "";
+    if (html) { el.innerHTML = html; el.hidden = false; }
   }, () => {});
   if (!meta.data.share) annotationPreview(view.querySelector("[data-annotation-preview]"), id, stale,
     sources.filter((source) => !source.removed_at).map((source) => source.id.split(":")[0])
