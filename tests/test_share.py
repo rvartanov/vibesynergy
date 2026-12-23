@@ -68,6 +68,17 @@ def test_shared_view_shows_only_its_pages(public) -> None:
     assert client.get(f"/vibesynergy/share/{'a' * 43}/").status_code == 404
 
 
+def test_the_best_efforts_follow_the_activities_page(public) -> None:
+    rt, client = public
+    path = "/api/activity-efforts?id=strava:1234567"
+    activities, _ = share.create(rt.engine, "Coach Anna", ["activities"])
+    training, _ = share.create(rt.engine, "Coach Anna", ["training"])
+    # Allowed, but there is no such activity.
+    assert client.get(f"/vibesynergy/share/{activities}{path}").status_code == 400
+    assert client.get(f"/vibesynergy/share/{training}{path}").status_code == 403
+    assert client.get(f"/vibesynergy{path}").status_code == 404  # no share link
+
+
 def test_data_history_and_sources_shares_gate_their_apis(public) -> None:
     rt, client = public
     data_code, _ = share.create(rt.engine, "Sync reader", ["data"])
