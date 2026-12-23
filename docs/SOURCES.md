@@ -126,6 +126,8 @@ version.
 | `running_tolerance` | `training.running_tolerance`, `training.running_impact_load` per week, dated to its first day |
 | `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km) and `.power` (W) per day, running series. Garmin's threshold speed, here and in the profile's `lactateThresholdSpeed`, is m/s divided by ten (12.0 km/h = 0.33333; its own values move in steps of 0.1 km/h): pace = 100 / speed (`sources/garmin/lactate_speed.py`) |
 | `cycling_ftp` | `fitness.cycling_ftp` (W) on the day Garmin set it (history dataset) |
+| `running_economy` | `fitness.running_economy` (ml/kg/km, lower is better) on the day Garmin set it (history dataset). The reply names no unit, so a number outside 100 to 400 is left out |
+| `cycling_ability` | `fitness.cycling_ability.aerobic_endurance/aerobic_capacity/anaerobic_capacity` (score) on the day Garmin set them (history dataset) |
 | `max_metrics`, `fitness_age` | `fitness.vo2max.run/ride`, `fitness.fitness_age` |
 | `hydration` | `nutrition.hydration` |
 | `naps` | `sleep.nap_duration` (s, all naps of the day) and `sleep.nap_count`; Garmin files a nap under the day it ended, and a nap is not part of `sleep.duration` |
@@ -141,7 +143,7 @@ version.
 | `heart_rate` | wellness Parquet `hr.sample` (every 2 min, from the API; complements the FIT files, which arrive days later) |
 | `stress` | wellness Parquet `stress.sample` (every 3 min; "not measured" values dropped) and `bodybattery.sample` |
 
-Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
+Archived but not mapped: `stamina` (the stamina curve for running and cycling; it answers only "latest as of today", so it is fetched at most once a day and stored as a history of changes), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
 badges, personal records, goals and `device_solar` (no daily measurement), and datasets
 whose values already come from a mapped one: `rhr` and `body_battery` (the daily summary),
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`
@@ -417,7 +419,8 @@ every sync, fetch or import that changed data (or on demand with `vibesynergy de
   Defaults: `body.*` and `bp.*` Withings, then Garmin; `sleep.*` Garmin, then Withings;
   Garmin's own models (`training.*`, `recovery.readiness.*`, `recovery.recovery_time`,
   `fitness.acclimation.*`, `fitness.endurance_score`, `fitness.hill_score*`,
-  `fitness.lactate_threshold.*`, `fitness.cycling_ftp`) Garmin only; everything else Garmin,
+  `fitness.lactate_threshold.*`, `fitness.cycling_ftp`, `fitness.running_economy`,
+  `fitness.cycling_ability.*`) Garmin only; everything else Garmin,
   then Withings, Strava, files. Settings → System → Best source per
   measurement shows, per metric, the sources that deliver it, the order in use and the source
   the value comes from now, and saves an order for one metric at once (`best-source.json` in

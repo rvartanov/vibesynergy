@@ -1834,6 +1834,20 @@ ITEMS: tuple[Item, ...] = (
         "Let your AI coach write the name and public text of an activity, with Undo; a "
         "published one you see first.",
     ),
+    Item(
+        "125-economy-ability",
+        "you",
+        "Garmin's running economy and the three scores of its cycling ability are now "
+        "measurements you can follow over time, from the day Garmin set them.",
+    ),
+    Item(
+        "125-ai-economy-ability",
+        "ai",
+        "New Garmin metric ids in vibesynergy_catalog, vibesynergy_series and "
+        "vibesynergy_day: fitness.running_economy (ml/kg/km, lower is better) and "
+        "fitness.cycling_ability.aerobic_endurance, .aerobic_capacity and .anaerobic_capacity "
+        "(score).",
+    ),
 )
 
 VERSION = RELEASES[0].version

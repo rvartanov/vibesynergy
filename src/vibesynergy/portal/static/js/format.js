@@ -214,6 +214,7 @@ const UNIT_LABEL = {
   brpm: "brpm",
   min: "min",
   ml_kg_min: "ml/kg/min",
+  ml_kg_km: "ml/kg/km",
   count: "",
   score: "",
   load: "",

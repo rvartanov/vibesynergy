@@ -547,7 +547,7 @@ DATASETS: list[GarminDataset] = [
     _snapshot("training_plans", "Training plans", lambda api: api.get_training_plans()),
     _snapshot("activity_types", "Activity type catalogue", lambda api: api.get_activity_types()),
     # Fitness models Garmin only publishes as "latest as of today": archived as history of
-    # changes, once a day, and not mapped until the archive shows the reply shape (#125).
+    # changes, once a day. The stamina curve has no mapper (#125).
     _snapshot(
         "running_economy",
         "Running economy (history of changes)",

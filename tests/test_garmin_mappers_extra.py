@@ -61,6 +61,8 @@ def test_mappers_are_registered() -> None:
         "running_tolerance",
         "lactate_threshold",
         "cycling_ftp",
+        "running_economy",
+        "cycling_ability",
     ):
         assert name in built
 
@@ -259,6 +261,25 @@ def test_cycling_ftp_on_the_day_it_was_set() -> None:
     assert list(mappers.map_cycling_ftp(raw("cycling_ftp", "current", None))) == []
 
 
+def test_running_economy_on_the_day_it_was_set() -> None:
+    def got(score: Any) -> dict:
+        payload = {"calendarDate": "2026-09-02", "score": score, "classification": "TRAINED"}
+        return metrics(mappers.map_running_economy(raw("running_economy", "current", payload)))
+
+    assert got(210) == {("2026-09-02", "fitness.running_economy"): 210}
+    assert got(62) == got(None) == {}  # another scale, or nothing measured
+
+
+def test_cycling_ability_on_the_day_it_was_set() -> None:
+    payload = {"calendarDate": "2026-09-02", "aerobicEndurance": 50, "aerobicCapacity": 40,
+               "anaerobicCapacity": None, "profileType": "TEXT", "deviceId": 1}  # fmt: skip
+    got = metrics(mappers.map_cycling_ability(raw("cycling_ability", "current", payload)))
+    assert got == {
+        ("2026-09-02", "fitness.cycling_ability.aerobic_endurance"): 50,
+        ("2026-09-02", "fitness.cycling_ability.aerobic_capacity"): 40,
+    }
+
+
 @pytest.mark.parametrize(
     "dataset, key",
     [
@@ -270,6 +291,8 @@ def test_cycling_ftp_on_the_day_it_was_set() -> None:
         ("running_tolerance", "2026-09"),
         ("lactate_threshold", "2026-09"),
         ("cycling_ftp", "current"),
+        ("running_economy", "current"),
+        ("cycling_ability", "current"),
         ("naps", "2026-09-20"),
     ],
 )
@@ -290,6 +313,8 @@ def test_garmin_models_take_garmin_as_their_source() -> None:
         "fitness.hill_score.strength",
         "fitness.lactate_threshold.pace",
         "fitness.cycling_ftp",
+        "fitness.running_economy",
+        "fitness.cycling_ability.aerobic_capacity",
     ):
         assert source_order(metric) == ["garmin"], metric
     # The day's readiness keeps the general order; a VO2max from Withings is unaffected.
