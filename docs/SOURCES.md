@@ -67,7 +67,7 @@ Garmin's login.
 | entity | `activities` (summary + splits, typed splits, HR/power time in zone, weather, gear, exercise sets; workout steps for a structured workout and rounds for HIIT, boxing and cardio classes, asked once per new or changed activity), `activity_files` (original download zip, fetched once) | activityId |
 | daily | `wellness_files` (monitoring FIT zip; days ≥ 3 days old are fetched once; today skipped), `user_summary`, `heart_rate`, `rhr`, `sleep`, `hrv`, `stress`, `body_battery_events`, `respiration`, `spo2`, `steps`, `floors`, `intensity_minutes`, `all_day_events`, `lifestyle_logging`, `hydration`, `training_readiness`, `morning_training_readiness`, `training_status`, `max_metrics`, `fitness_age`; off by default: `nutrition_food_log`, `nutrition_meals`, `menstrual` | date |
 | range (per month) | `body_composition`, `weigh_ins`, `blood_pressure`, `body_battery`, `endurance_score`, `hill_score`, `race_predictions`, `running_tolerance`, `lactate_threshold`, `scheduled_workouts`, `sleep_summary`, `hrv_range`, `max_metrics_range`, `weekly_steps`, `weekly_stress`, `weekly_intensity_minutes`, `device_solar`; off by default: `health_snapshots` (the Health Snapshot sessions and their samples), `ecg` (the ECG recordings per day), both at most once a day | `YYYY-MM` |
-| snapshot | `profile`, `heart_rate_zones`\*, `power_zones`\*, `cycling_ftp`\*, `critical_swim_speed`\*, `lactate_threshold_latest`\*, `devices`, `gear`, `personal_records`, `badges`, `challenges` (including available and non-completed badge challenges), `goals`, `workouts`, `training_plans`, `activity_types`, `courses`\* (saved courses, favourites and each route, once a day), `gear_details`\* (the v2 gear list and each piece of gear's record, once a day); off by default: `pregnancy` | `current` |
+| snapshot | `profile`, `heart_rate_zones`\*, `power_zones`\*, `cycling_ftp`\*, `critical_swim_speed`\*, `lactate_threshold_latest`\*, `devices`, `gear`, `personal_records`, `badges`, `challenges` (including available and non-completed badge challenges), `goals`, `workouts`, `training_plans`, `activity_types`, `courses`\* (saved courses, favourites and each route, once a day), `gear_details`\* (the v2 gear list and each piece of gear's record, once a day), `sync_timestamp`\* (when a device last synced to Garmin, asked first in every sync); off by default: `pregnancy` | `current` |
 
 Garmin's monthly `scheduled_workouts` response can temporarily omit every
 `fbtAdaptiveWorkout` for a still active training plan. The raw response is archived, but
@@ -141,7 +141,7 @@ version.
 | `heart_rate` | wellness Parquet `hr.sample` (every 2 min, from the API; complements the FIT files, which arrive days later) |
 | `stress` | wellness Parquet `stress.sample` (every 3 min; "not measured" values dropped) and `bodybattery.sample` |
 
-Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
+Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `sync_timestamp` (shows whether data changes while no device has synced; every sync still fetches everything), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
 badges, personal records, goals and `device_solar` (no daily measurement), and datasets
 whose values already come from a mapped one: `rhr` and `body_battery` (the daily summary),
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`
@@ -192,6 +192,49 @@ and elevation centimetres. The activityId of a FIT file is read from its name
 
 Garmin does not document the export format. After a mapper changes, `vibesynergy normalise
 garmin_export` maps the archived files again; nothing needs to be imported again.
+
+### Garmin's official Personal API (not used)
+
+Garmin offers a personal API key for a person's own data. VibeSynergy does not use it; this
+is what is known for a possible optional source next to the current one.
+
+Garmin's own [overview](https://developer.garmin.com/gc-developer-program/overview/),
+[Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)
+and [FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) pages say:
+
+- It is for personal, non-commercial use and not for commercial apps that serve several
+  users. Training advice from your own data is allowed.
+- On sending data to an outside AI service the FAQ gives no plain yes or no: you are
+  responsible for knowing how that service stores and uses it.
+- It covers activities (JSON and FIT), health and women's health data, to be fetched on
+  request. Courses and training are listed only for the business tiers. The pages do not say
+  how far back the data goes.
+- Storing the data yourself is your own responsibility; no retention period is named.
+- A key lasts 30, 90 or 180 days or one year and is renewed by hand. An access token lasts at
+  most 24 hours. Rate limits exist, without published numbers.
+
+Garmin's supplemental terms, shown when a key is created (version of October 2026), say:
+
+- A key is personal: only the person it was issued to may use it, for applications, services or
+  tools they develop or use for their own use. It may not be shared with anyone else in any
+  way, so an installation should not hold the key of another athlete.
+- Garmin may set and change rate limits, and slow down or refuse requests without notice.
+  Breaking the terms can end the access and the key.
+- They do not mention AI, storage or how far back the data goes. Garmin's general terms of use
+  apply as well.
+
+Which data the key gives, according to others who describe it
+([1](https://note.com/run_programmer/n/n94e1b5a7a950?hl=en),
+[2](https://appsforstrava.com/blog/garmin-connect-developer-program-personal-api-key),
+[3](https://watchfacekit.com/guides/garmin-personal-api/)):
+
+| | Personal API |
+|---|---|
+| Available | activities with details and the original FIT file, sleep, HRV, heart rate, stress, Body Battery, steps, SpO2, weight, hydration, heart rate zones, fitness age |
+| Unclear | VO2max (the descriptions disagree) |
+| Missing | training readiness, training status, race predictions, gear, saved workouts and the training calendar; one description also misses load balance, recovery time, lactate threshold, endurance score and heat acclimation |
+| Writing | none: no workouts, no activity edits |
+| History | activities: all, page by page; daily values: only a maximum per request is described (28 days for steps and stress, about a month for sleep and Body Battery), not how far back they go |
 
 ## Withings (`withings`)
 
