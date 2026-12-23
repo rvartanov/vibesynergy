@@ -1777,15 +1777,15 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
         last, percent = 0, False
         for i, w in enumerate(season["weeks"]):
             mine = [s for s in w["sessions"] if s.get("role") == "test" and _family(s) == sport]
-            # Without what measures power there is no FTP test to miss (#256).
-            powerless = (
-                sport == "ride"
+            # No test to miss in a week the athlete cannot do it (#256).
+            undoable = (
+                sport in ("ride", "swim")
                 and len(
-                    plan_builder._no_power(date.fromisoformat(w["start"]), fitted, test["template"])
+                    plan_builder._no_test(date.fromisoformat(w["start"]), fitted, test["template"])
                 )
                 == 7
             )
-            if mine or powerless:
+            if mine or undoable:
                 last = i
                 continue
             seen = percent  # the sport's key sessions in the weeks before this one

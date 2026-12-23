@@ -641,3 +641,82 @@ def test_an_own_uphill_session_is_counted() -> None:
     assert equipment_plan._asks(method, text, {"hills"}, "run")
     assert not equipment_plan._asks(method, text, {"fins"}, "run")
     assert not equipment_plan._asks(method, "- Easy 30m Z2 HR", {"hills"}, "run")
+
+
+def _status(rt, n: int) -> str:
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(n), _day(n), status=None)
+    [row] = [r for r in rows.values() if r["slot"] == "swim"]
+    return row["status"]
+
+
+def _pool(first: int, last: int) -> list[dict]:
+    return [{"item": "pool", "from": _day(first).isoformat(), "to": _day(last).isoformat()}]
+
+
+def _swims(rt, *days: int) -> None:
+    for n in days:
+        new = _session(n, "swim_endurance")
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name=new["name"],
+            sport="Swim",
+            description=new["description"],
+            slot="swim",
+            reason="made up",
+            author="mcp",
+            template=new["template"],
+        )
+
+
+def test_swims_go_without_a_pool_and_come_back_with_it(rt) -> None:
+    _swims(rt, 3, 6, 25)
+    done = equipment_plan.save(rt, [], _pool(2, 4), TODAY)
+    assert (done["dropped"], done["changed"], done["by_hand"]) == (1, 0, 0)
+    assert [_status(rt, n) for n in (3, 6, 25)] == ["skipped", "planned", "planned"]
+    before = _texts(rt)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)  # the whole plan, not 14 days
+    assert done["dropped"] == 2 and _status(rt, 25) == "skipped"
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["revision"] is None
+    done = equipment_plan.save(rt, [], [], TODAY)
+    assert done["back"] == 3
+    assert {n: t for n, t in _texts(rt).items() if n != 3} == before
+
+
+def test_the_undo_brings_the_swims_and_the_pool_back(rt) -> None:
+    _swims(rt, 3)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    plan_revision.revert(rt.engine, done["revision"], author="athlete", today=TODAY)
+    assert equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _status(rt, 3) == "planned" and not _choice(rt).get("off")
+
+
+def test_open_water_and_a_swim_of_your_own_stay(rt) -> None:
+    for n, sport in ((3, "OpenWaterSwim"), (4, "Swim")):
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name="My own swim",
+            sport=sport,
+            description="- 20m Z2 Pace",
+            slot="swim",
+            reason="made up",
+            author="mcp",
+        )
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert (done["dropped"], done["by_hand"]) == (0, 1)
+    assert [_status(rt, n) for n in (3, 4)] == ["planned", "planned"]
+
+
+def test_a_swim_stays_out_while_a_limit_pauses_swimming(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    limits.add(
+        rt.engine, "no swimming for 2 weeks", author="portal", today=TODAY, confirm_sports=True
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0
+    assert _status(rt, 3) == "skipped"

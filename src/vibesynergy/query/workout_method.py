@@ -159,6 +159,9 @@ RIDE_POWER = "ride_power"
 # ``recovery``: their words on the flat (steps, targets and rest stay); ``note``: the workout's
 # words for the change. From the article as a whole, else the seed's.
 RUN_FLAT = "run_flat"
+# The [swim_pool] table (#256): ``equipment``, what a swim session needs; without it the session
+# is left out. From the article as a whole, else the seed's.
+SWIM_POOL = "swim_pool"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
 # them to check a workout's steps and to grey a field that does not fit; the values and
@@ -191,6 +194,7 @@ SETTING_TABLES = (
     STRENGTH_KIT,
     RIDE_POWER,
     RUN_FLAT,
+    SWIM_POOL,
     PROFILES,
 )
 
@@ -984,6 +988,9 @@ RUN_FLAT_FIELDS = {
 }
 
 
+SWIM_POOL_FIELDS = {"equipment": lambda v: _swim_kit(v) and bool(v)}
+
+
 def _whole_table(
     table: str, fields: dict[str, Any], mine: Any, seed: Any, problems: list[str]
 ) -> dict[str, Any] | None:
@@ -1004,6 +1011,16 @@ def _whole_table(
 def ride_kit(method: Method) -> list[str]:
     """What a ride can need (#256)."""
     return list((method.settings.get(RIDE_POWER) or {}).get("equipment") or [])
+
+
+def pool_kit(method: Method) -> list[str]:
+    """What every swim session needs (#256)."""
+    return list((method.settings.get(SWIM_POOL) or {}).get("equipment") or [])
+
+
+def swim_kit(method: Method) -> list[str]:
+    """What a swim can need (#256): the pool and the drills' gear."""
+    return pool_kit(method) + list((method.settings.get(SWIM_DRILLS) or {}).get("equipment") or [])
 
 
 def run_kit(method: Method) -> list[str]:
@@ -1116,7 +1133,11 @@ def merge_all(
         found = _strength_kit_settings(data.get(STRENGTH_KIT), seed[STRENGTH_KIT], problems)
         if found is not None:
             settings[STRENGTH_KIT] = found
-    for table, fields in ((RIDE_POWER, RIDE_POWER_FIELDS), (RUN_FLAT, RUN_FLAT_FIELDS)):
+    for table, fields in (
+        (RIDE_POWER, RIDE_POWER_FIELDS),
+        (RUN_FLAT, RUN_FLAT_FIELDS),
+        (SWIM_POOL, SWIM_POOL_FIELDS),
+    ):
         if table in seed:
             found = _whole_table(table, fields, data.get(table), seed[table], problems)
             if found is not None:

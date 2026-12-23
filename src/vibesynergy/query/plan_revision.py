@@ -94,6 +94,10 @@ REASON_LIMIT = 4000
 # --- states as stored in a revision (JSON) ---------------------------------------------------
 
 
+# In a session's ``workout``: the item it needs and the athlete cannot use (#256).
+LEFT_OUT = "left_out"
+
+
 def _session_state(row: Any) -> dict[str, Any] | None:
     if row is None:
         return None
@@ -183,15 +187,17 @@ def _monday(day: date) -> date:
 
 def _prepare_sessions(
     engine: Engine, plan_id: str, sessions: list[dict[str, Any]]
-) -> list[tuple[str, dict[str, Any] | None]]:
-    """(id, wanted row or None to take it out) per session change; rows checked as every
-    plan write checks them."""
-    out: list[tuple[str, dict[str, Any] | None]] = []
+) -> list[tuple[str, dict[str, Any] | None, dict[str, Any]]]:
+    """(id, wanted row or None to take it out or put it back, the change) per session change;
+    rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
+    use that keeps the session out of the plan (#256); the row says so, and ``put_back``
+    brings it back as it was."""
+    out: list[tuple[str, dict[str, Any] | None, dict[str, Any]]] = []
     for item in sessions:
-        if item.get("remove"):
+        if item.get("remove") or item.get("put_back"):
             if not item.get("id"):
                 raise ValueError("a session to take out needs its id")
-            out.append((str(item["id"]), None))
+            out.append((str(item["id"]), None, item))
             continue
         ident, row = plan_model.session_row(
             engine,
@@ -206,7 +212,10 @@ def _prepare_sessions(
             layer=item.get("layer"),
             origin=item.get("origin"),
         )
-        out.append((ident, row))
+        if item.get("left_out"):
+            row["status"] = plan_model.SKIPPED
+            row["workout"][LEFT_OUT] = item["left_out"]
+        out.append((ident, row, item))
     return out
 
 
@@ -301,7 +310,7 @@ def _diff(
                     "after": after,
                 }
             )
-        for ident, row in wanted_sessions:
+        for ident, row, item in wanted_sessions:
             current = (
                 conn.execute(
                     select(plan_session).where(
@@ -320,9 +329,14 @@ def _diff(
                 raise ValueError(f"session {ident!r} belongs to another plan")
             before = _session_state(current)
             if row is None:
-                if before is None or before["status"] != "planned":
-                    continue  # nothing planned there to take out
-                after = {**before, "status": plan_model.SKIPPED}
+                back = bool(item.get("put_back"))
+                if before is None or (before["status"] == "planned") is back:
+                    continue  # nothing planned there to take out, or it is back already
+                workout = {k: v for k, v in (before["workout"] or {}).items() if k != LEFT_OUT}
+                if item.get("left_out"):
+                    workout[LEFT_OUT] = item["left_out"]
+                status = "planned" if back else plan_model.SKIPPED
+                after = {**before, "status": status, "workout": workout}
             else:
                 after = _session_state(row)
             days = [d for d in ((before or {}).get("date"), (after or {}).get("date")) if d]
@@ -742,7 +756,8 @@ def apply(
     ``weeks``: ``{"monday", "phase"?, "kind"?, "hours"?, "note"?}`` (only the fields given
     change). ``targets``: ``{"monday", "sport", "time_s", "distance_m", "load"}`` (no values
     takes the target out). ``sessions``: ``{"id"?, "date", "name", "sport", "description",
-    "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out.
+    "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out
+    (``_prepare_sessions`` for ``left_out`` and ``put_back``).
     ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
     "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
     ``{"setting", "text"}``. Without any change nothing is written (``revision`` None)."""

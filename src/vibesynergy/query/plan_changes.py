@@ -1189,7 +1189,7 @@ def follow(
         if in_replan and out["revision"] and not mine:
             run["revision"] = out["revision"]
         jobs = getattr(rt, "jobs", None)
-        if out["equipment"]["changed"] and jobs is not None and not in_replan:
+        if out["equipment"]["revision"] and jobs is not None and not in_replan:
             plan_model.mirror_soon(jobs)
         # Other weights to lift change the loads, which only the replan sets.
         if queue and not in_replan and equipment_plan.weighed(data_dir, equipment_before):
