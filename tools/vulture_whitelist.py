@@ -103,7 +103,7 @@ _.UI_STRINGS  # the i18n catalogue guard reads the OAuth page's strings
 # Remove these in a follow-up (with the tests that only test them), then drop them here.
 
 _.AUDIENCES  # releases.py
-_.suggest_loop  # query/brouter.py: the route tools that call it are the next step (#315)
+_.suggest_routes  # query/brouter.py: the route tools that call it are the next step (#315)
 _.radius_m  # query/brouter.py: read by those route tools (#315)
 _.within_tolerance  # query/brouter.py: read by those route tools (#315)
 _.redirect_request  # query/brouter.py: urllib calls it

@@ -10,12 +10,14 @@ its via points, so ``suggest_loop`` adjusts the radius and asks again until the 
 from __future__ import annotations
 
 import http.client
+import itertools
 import json
 import math
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +27,8 @@ TOLERANCE = 0.10  # the loop may differ this much from the wanted length
 MAX_ATTEMPTS = 8  # length requests per suggestion (the GPX takes one more)
 ROUND_TRIP_POINTS = 5
 _FIRST_RADIUS_SHARE = 0.2  # a loop of five points runs about five times its radius
+_FIRST_TURN_SHARE = 0.4  # out and back: the turning point, with some detour on the way
+DIRECTIONS = (0, 90, 180, 270)  # suggest_routes compares these
 _MIN_RADIUS_M = 100
 _TIMEOUT_S = 60
 _PROFILE = re.compile(r"[A-Za-z0-9_-]+")
@@ -50,7 +54,10 @@ class LoopRoute:
     distance_m: int
     ascent_m: int
     surface_m: dict[str, int]  # OSM surface value ("unknown" without one) to metres
-    traffic_signals: int
+    signals_at_m: tuple[int, ...]  # distance from the start to each traffic signal
+    repeated_share: float  # part of the route on a stretch it passes more than once
+    direction: int
+    out_and_back: bool
     radius_m: int
     attempts: int
     within_tolerance: bool  # False: the closest loop found is further off than TOLERANCE
@@ -83,7 +90,22 @@ class _Stats:
     distance_m: int
     ascent_m: int
     surface_m: dict[str, int]
-    traffic_signals: int
+    signals_at_m: tuple[int, ...]
+    repeated_share: float
+
+
+def _repeated_share(points: list[list[float]]) -> float:
+    """The part of the length on stretches (either way) that the route passes more than once."""
+    times: Counter[tuple[tuple[float, float], ...]] = Counter()
+    length: dict[tuple[tuple[float, float], ...], float] = {}
+    for a, b in itertools.pairwise(points):
+        stretch = tuple(sorted(((a[0], a[1]), (b[0], b[1]))))
+        east = (a[0] - b[0]) * math.cos(math.radians(a[1]))
+        times[stretch] += 1
+        length[stretch] = math.hypot(east, a[1] - b[1])
+    total = sum(length[s] * n for s, n in times.items())
+    repeated = sum(length[s] * n for s, n in times.items() if n > 1)
+    return repeated / total if total else 0.0
 
 
 def _tags(text: str) -> dict[str, str]:
@@ -91,23 +113,28 @@ def _tags(text: str) -> dict[str, str]:
 
 
 def _stats(text: str) -> _Stats:
-    """Length, climb, surface split and signals from a BRouter GeoJSON answer."""
+    """Length, climb, surface split, signals and retracing from a BRouter GeoJSON answer."""
     try:
-        properties: dict[str, Any] = json.loads(text)["features"][0]["properties"]
+        feature: dict[str, Any] = json.loads(text)["features"][0]
+        properties: dict[str, Any] = feature["properties"]
         header, *rows = properties["messages"]
         distance, ways, nodes = (header.index(k) for k in ("Distance", "WayTags", "NodeTags"))
         surface: dict[str, int] = {}
-        signals = 0
+        signals: list[int] = []
+        travelled = 0
         for row in rows:
             name = _tags(row[ways]).get("surface", "unknown")
             surface[name] = surface.get(name, 0) + int(row[distance])
             node = _tags(row[nodes])
-            signals += "traffic_signals" in (node.get("highway"), node.get("crossing"))
+            travelled += int(row[distance])  # a row's node tags belong to the end of its stretch
+            if "traffic_signals" in (node.get("highway"), node.get("crossing")):
+                signals.append(travelled)
         return _Stats(
             int(properties["track-length"]),
             int(properties["filtered ascend"]),
             surface,
-            signals,
+            tuple(signals),
+            _repeated_share(feature["geometry"]["coordinates"]),
         )
     except (ValueError, KeyError, IndexError, TypeError):
         raise RoutingError("the router's answer cannot be read") from None
@@ -147,8 +174,11 @@ def suggest_loop(
     *,
     profile: str = "trekking",
     direction: int = 0,
+    out_and_back: bool = False,
 ) -> LoopRoute:
     """A loop of about ``target_m`` metres from the start point, heading ``direction`` degrees.
+
+    ``out_and_back`` gives one way out and the same way home instead of a loop.
 
     Returns the closest loop found within ``MAX_ATTEMPTS``; ``within_tolerance`` says whether
     it is close enough. Raises ``RoutingError`` without a loop.
@@ -173,13 +203,15 @@ def suggest_loop(
                 "roundTripPoints": ROUND_TRIP_POINTS,
                 # Always given: without it BRouter picks one at random per request.
                 "direction": direction % 360,
+                "allowSamewayback": int(out_and_back),
                 "alternativeidx": 0,
                 "format": fmt,
             }
         )
         return f"{base}/brouter?{query}"
 
-    radius = max(_MIN_RADIUS_M, round(target_m * _FIRST_RADIUS_SHARE))
+    first_share = _FIRST_TURN_SHARE if out_and_back else _FIRST_RADIUS_SHARE
+    radius = max(_MIN_RADIUS_M, round(target_m * first_share))
     best: tuple[int, _Stats] | None = None
     short: tuple[int, int] | None = None
     long: tuple[int, int] | None = None
@@ -218,8 +250,49 @@ def suggest_loop(
         distance_m=stats.distance_m,
         ascent_m=stats.ascent_m,
         surface_m=stats.surface_m,
-        traffic_signals=stats.traffic_signals,
+        signals_at_m=stats.signals_at_m,
+        repeated_share=stats.repeated_share,
+        direction=direction % 360,
+        out_and_back=out_and_back,
         radius_m=best_radius,
         attempts=attempts,
         within_tolerance=abs(stats.distance_m - target_m) <= TOLERANCE * target_m,
+    )
+
+
+def suggest_routes(
+    settings: Settings,
+    latitude: float,
+    longitude: float,
+    target_m: float,
+    *,
+    profile: str = "trekking",
+    out_and_back: bool = False,
+) -> list[LoopRoute]:
+    """One route per direction in ``DIRECTIONS``; a direction without a route is left out.
+
+    The order is a plain measure, not advice: routes of the wanted length first, then the least
+    repeated way, then the fewest signals. Raises ``NoRouteFound`` when no direction has one.
+    """
+    routes: list[LoopRoute] = []
+    for direction in DIRECTIONS:
+        try:
+            route = suggest_loop(
+                settings,
+                latitude,
+                longitude,
+                target_m,
+                profile=profile,
+                direction=direction,
+                out_and_back=out_and_back,
+            )
+        except NoRouteFound:
+            continue
+        if all(route.gpx != other.gpx for other in routes):
+            routes.append(route)
+    if not routes:
+        raise NoRouteFound("the router found no route here")
+    return sorted(
+        routes,
+        key=lambda r: (not r.within_tolerance, round(r.repeated_share, 2), len(r.signals_at_m)),
     )

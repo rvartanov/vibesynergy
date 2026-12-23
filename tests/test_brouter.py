@@ -20,7 +20,7 @@ HEADER = ["Longitude", "Latitude", "Distance", "WayTags", "NodeTags"]
 GPX = '<?xml version="1.0"?>\n<gpx \n creator="BRouter" version="1.1">\n <trk/>\n</gpx>\n'
 
 
-def geojson(length: int) -> str:
+def geojson(length: int, direction: int = 0) -> str:
     part = length // 4
     rows = [
         ["1", "1", str(part), "highway=residential surface=asphalt", "highway=traffic_signals"],
@@ -29,7 +29,12 @@ def geojson(length: int) -> str:
         ["1", "1", str(length - 3 * part), "highway=path", "highway=crossing"],
     ]
     properties = {"track-length": str(length), "filtered ascend": "42", "messages": [HEADER, *rows]}
-    return json.dumps({"features": [{"properties": properties}]})
+    # North-south there and back over the first stretch, except when heading east: a square.
+    points = [[1.0, 1.0], [1.0, 1.1], [1.1, 1.1], [1.0, 1.1], [1.0, 1.0]]
+    if direction == 90:
+        points = [[1.0, 1.0], [1.0, 1.1], [1.1, 1.1], [1.1, 1.0], [1.0, 1.0]]
+    feature = {"properties": properties, "geometry": {"coordinates": points}}
+    return json.dumps({"features": [feature]})
 
 
 @dataclass
@@ -39,6 +44,7 @@ class Router:
     loop: Callable[[int], int] = lambda radius: radius * 4
     status: Callable[[int], int] = lambda radius: 200
     error_body: bytes = b""
+    closed: tuple[int, ...] = ()  # directions without a route
     requests: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -51,7 +57,8 @@ def router() -> Iterator[Router]:
             query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             fake.requests.append(query)
             radius = int(query["roundTripDistance"])
-            status = fake.status(radius)
+            direction = int(query["direction"])
+            status = 400 if direction in fake.closed else fake.status(radius)
             self.send_response(status)
             if status == 302:
                 self.send_header("Location", "https://elsewhere.example.test/")
@@ -59,7 +66,11 @@ def router() -> Iterator[Router]:
             if status == 400:
                 self.wfile.write(fake.error_body)
             if status == 200:
-                body = GPX if query["format"] == "gpx" else geojson(fake.loop(radius))
+                body = (
+                    GPX.replace("BRouter", f"BRouter-{direction}")
+                    if query["format"] == "gpx"
+                    else geojson(fake.loop(radius), direction)
+                )
                 self.wfile.write(body.encode())
 
         def log_message(self, format: str, *args: object) -> None:
@@ -91,7 +102,8 @@ def test_loop_is_calibrated_and_measured(tmp_path: Path, router: Router) -> None
     route = suggest(tmp_path, router)
     assert route.within_tolerance and route.distance_m == 10_000
     assert route.radius_m == 2500 and route.attempts == 2
-    assert route.ascent_m == 42 and route.traffic_signals == 2
+    assert route.ascent_m == 42 and route.signals_at_m == (2500, 7500)
+    assert route.repeated_share == 1 and not route.out_and_back
     assert route.surface_m == {"asphalt": 5000, "gravel": 2500, "unknown": 2500}
     assert 'author="OpenStreetMap contributors"' in route.gpx
     assert route.gpx.index("<metadata>") < route.gpx.index("<trk/>")
@@ -99,6 +111,26 @@ def test_loop_is_calibrated_and_measured(tmp_path: Path, router: Router) -> None
     assert first["lonlats"] == "2.500000,1.500000"
     assert first["engineMode"] == "4" and first["direction"] == "0"
     assert last == {**first, "format": "gpx", "roundTripDistance": "2500"}
+
+
+def test_routes_are_compared_over_the_directions(tmp_path: Path, router: Router) -> None:
+    router.closed = (180,)
+    routes = brouter.suggest_routes(settings(tmp_path, router.url), 1.5, 2.5, 10_000)
+    assert [route.direction for route in routes] == [90, 0, 270]
+    assert routes[0].repeated_share == 0
+
+    router.closed = brouter.DIRECTIONS
+    with pytest.raises(brouter.NoRouteFound):
+        brouter.suggest_routes(settings(tmp_path, router.url), 1.5, 2.5, 10_000)
+
+
+def test_out_and_back(tmp_path: Path, router: Router) -> None:
+    router.loop = lambda radius: radius * 2
+    route = brouter.suggest_loop(
+        settings(tmp_path, router.url), 1.5, 2.5, 10_000, out_and_back=True
+    )
+    assert route.out_and_back and route.within_tolerance and route.radius_m == 5000
+    assert {request["allowSamewayback"] for request in router.requests} == {"1"}
 
 
 def test_calibration_between_a_short_and_a_long_loop(tmp_path: Path, router: Router) -> None:
