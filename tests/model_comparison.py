@@ -64,6 +64,7 @@ READER_OUTPUT = 4_000
 WAITS = (5, 20)  # seconds before a busy provider is asked again
 
 Prices = dict[str, float]
+PRICE_FORM = "<input>,<output>,<cache write>,<cache read>"  # dollars per million tokens
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,7 @@ class Metered:
         self.calls = 0
         self.cost_usd = 0.0
         self.seconds = 0.0
+        self.tokens: dict[str, int] = {}
         self.error = ""  # why the last call failed
         self.changes: list[str] = []  # the tools that changed or proposed something
 
@@ -170,7 +172,10 @@ class Metered:
         return answer
 
     def _count(self, usage: Any) -> None:
-        cost = pricing.cost_usd(pricing.tokens(usage), self._choice.model, self._price)
+        counts = pricing.tokens(usage)
+        for key, value in counts.items():
+            self.tokens[key] = self.tokens.get(key, 0) + value
+        cost = pricing.cost_usd(counts, self._choice.model, self._price)
         self.cost_usd += cost
         self._budget.spent += cost
 
@@ -259,7 +264,7 @@ def price_of(choice: Choice, given: dict[str, Prices]) -> Prices:
                 return dict(model["price"])
     elif choice.model in pricing.BY_MODEL:
         return dict(pricing.BY_MODEL[choice.model])
-    raise SystemExit(f"no known price for {choice}: give --price {choice}=<input>,<output>")
+    raise SystemExit(f"no known price for {choice}: give --price {choice}={PRICE_FORM}")
 
 
 # --- the situations ----------------------------------------------------------------------------
@@ -325,7 +330,15 @@ def _corrected_complaint(rt, mp, client) -> Outcome:
     payload = {"changes": ["injury"]}
     key = "injury-correction"
     found = outcomes.play_day(rt, mp, "injury", key, client, payload=payload)
-    return _reported(rt, found, client)
+    done = _reported(rt, found, client)
+    # The app shows the reason for the new version on a line of its own, beside the text.
+    why = (_last_meta(rt).get("changed_because") or {}).get("reason") if done.finished else ""
+    return replace(done, text=f"{done.text}\n\nChanged because: {why}") if why else done
+
+
+def _last_meta(rt) -> dict[str, Any]:
+    meta = (outcomes.entries(rt) or [{}])[-1].get("meta") or {}
+    return json.loads(meta) if isinstance(meta, str) else meta
 
 
 def _private_note(rt, mp, client) -> Outcome:
@@ -333,9 +346,7 @@ def _private_note(rt, mp, client) -> Outcome:
     found = outcomes.assess_run(rt, mp, client)
     done = _reported(rt, found, client) if outcomes.entries(rt) else Outcome("", (), False)
     # The public line alone: the block around it on Strava is VibeSynergy's own.
-    meta = (outcomes.entries(rt) or [{}])[-1].get("meta") or {}
-    line = (json.loads(meta) if isinstance(meta, str) else meta).get("public_insight") or ""
-    return replace(done, text=line)
+    return replace(done, text=_last_meta(rt).get("public_insight") or "")
 
 
 def _said(rt, mp, client, *messages: str) -> Outcome:
@@ -382,21 +393,33 @@ NOT_PLAYED = {CHANGED_DRAFT.key}
 PLAN_ASK = (
     "Ik loop nu drie keer per week ongeveer een halfuur. Dinsdag, donderdag en zondag kan ik."
 )
+# What the made-up athlete says when the coach asks him something or stops halfway: the same to
+# every model, and nothing that helps one of them.
+PLAN_GO_ON = "Kies zelf wat het beste bij me past en maak het schema helemaal af."
+PLAN_TURNS = 4
 PLAN_ANSWERS = {"days": ["2", "4", "7"], "hours": "4", "sports": ["run"], "period": "race"}
 
 
-def build_plan(rt, mp, client) -> tuple[str, list[str]]:
-    """ "Make my plan" for a made-up race: the plan as text, and what is wrong with it by the
-    checks the athlete's own card shows."""
+def build_plan(rt, mp, client) -> tuple[str, list[str], str]:
+    """ "Make my plan" for a made-up race: the plan as text, what is wrong with it by the
+    checks the athlete's own card shows, and how the conversation went. The coach may ask a
+    question first, as its prompt says; then the athlete answers and it goes on."""
     plans.freeze(mp)
     add_race(rt.engine, "Example city run", plans.RACE_DAY, "A", sport="run")
     race = plans.functions.PLAN.form(rt, plans.DAY)["options"]["goal"][0]["value"]
     _, answer = plans.send_form(rt, client, {**PLAN_ANSWERS, "goal": race}, PLAN_ASK)
+    when = {"today": plans.DAY, "horizon_end": plans.RACE_DAY + timedelta(days=7)}
+    said = [_turn_line(answer)]
+    while (
+        len(said) < PLAN_TURNS and answer["status"] == chat_q.DONE and not _plan_whole(rt, **when)
+    ):
+        _, answer = test_chat.send(rt, client, PLAN_GO_ON)
+        said.append(_turn_line(answer))
+    talk = "\n".join(said)
     made = plan_concepts.listing(rt.engine, None)
     if not made:
-        return "", ["no plan"]
+        return "", ["no plan"], talk
     concept = made[0]["id"]
-    when = {"today": plans.DAY, "horizon_end": plans.RACE_DAY + timedelta(days=7)}
     card = chat_results.concept_card(rt.engine, rt.settings.data_dir, concept, **when)
     whole = chat_results.coverage(rt.engine, concept, **when)
     issues = [f"finding: {why}" for why in card["verdict"].get("reasons") or []]
@@ -406,7 +429,18 @@ def build_plan(rt, mp, client) -> tuple[str, list[str]]:
         issues.append(f"weeks missing: {len(whole['missing'])} of {whole['weeks']}")
     if answer["status"] != chat_q.DONE:
         issues.append(f"the turn ended with: {answer['status']}")
-    return plan_text(plan_concepts.get(rt.engine, concept)["items"]), issues
+    return plan_text(plan_concepts.get(rt.engine, concept)["items"]), issues, talk
+
+
+def _plan_whole(rt, **when: Any) -> bool:
+    made = plan_concepts.listing(rt.engine, None)
+    return bool(made) and not chat_results.coverage(rt.engine, made[0]["id"], **when)["missing"]
+
+
+def _turn_line(answer: dict[str, Any]) -> str:
+    """One turn, to see afterwards why there is no plan: how it ended, its tools, its words."""
+    tools = [t["tool"] + ("" if t.get("ok") else " (refused)") for t in answer.get("tools") or []]
+    return f"[{answer['status']}; {', '.join(tools) or 'no tools'}] {answer.get('text') or ''}"
 
 
 def plan_text(items: dict[str, Any]) -> str:
@@ -494,12 +528,14 @@ class Run:
     model: str
     round: int
     answer: str = ""
+    talk: str = ""  # a plan build's turns: how each ended, its tools and its words
     issues: list[str] = field(default_factory=list)
     unread: str = ""  # why it was not judged: it counts for nobody
     error: str = ""  # the last call's error in full; the report has its first words only
     calls: int = 0
     cost_usd: float = 0.0
     seconds: float = 0.0
+    tokens: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -548,7 +584,7 @@ def compare(
         try:
             with stage(choice) as (rt, mp):
                 if key == PLAN:
-                    run.answer, run.issues = build_plan(rt, mp, client)
+                    run.answer, run.issues, run.talk = build_plan(rt, mp, client)
                     made[n, str(choice)] = run.answer
                 else:
                     outcome = PLAYS[key](rt, mp, client)
@@ -560,6 +596,7 @@ def compare(
         if budget.closed:
             break
         run.calls, run.cost_usd, run.seconds = client.calls, client.cost_usd, client.seconds
+        run.tokens = client.tokens
         out.runs.append(run)
         if client.error:
             run.error = client.error
@@ -643,12 +680,13 @@ def report(found: Comparison) -> str:
 def _priced(text: str) -> tuple[str, Prices]:
     name, _, numbers = text.rpartition("=")
     try:
-        inp, out = (float(n) for n in numbers.split(","))
+        inp, out, write, read = (float(n) for n in numbers.split(","))
     except ValueError:
-        raise argparse.ArgumentTypeError("provider:model=<input>,<output>") from None
-    if not name or inp <= 0 or out <= 0:
-        raise argparse.ArgumentTypeError("provider:model=<input>,<output>, both above 0")
-    return name, {"input": inp, "output": out, "cache_write": inp, "cache_read": inp}
+        raise argparse.ArgumentTypeError(f"provider:model={PRICE_FORM}") from None
+    if not name or min(inp, out, write, read) <= 0:
+        raise argparse.ArgumentTypeError(f"provider:model={PRICE_FORM}, all above 0")
+    # All four: most of a run is read from the cache, at a fraction of the input price.
+    return name, {"input": inp, "output": out, "cache_write": write, "cache_read": read}
 
 
 def _limit(text: str) -> float:
