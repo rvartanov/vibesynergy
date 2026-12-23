@@ -2303,7 +2303,8 @@ def _same_target(
     of one value (``Z2 HR``, ``90% LTHR``) has no width: it is shared by the same value, by a
     range around it and, for a zone, by a range of zones that names it. A hard session with
     other targets too, or work without one, may have easy work beside its hard work (easy
-    kilometres around a tempo block): there the shared single value is that easy part, no contradiction."""
+    kilometres around a tempo block): there the shared single value is that easy part, no
+    contradiction."""
     (kind, al, ah), (other, bl, bh) = easy, hard
     if kind != other:
         return False
