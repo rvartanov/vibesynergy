@@ -172,7 +172,8 @@ def _stats(text: str) -> _Stats:
             tuple(signals),
             _repeated_share(feature["geometry"]["coordinates"]),
             water,
-            tuple(crossings),
+            # Lights just before the junction and the junction itself are one stop.
+            tuple(c for c in crossings if all(abs(c - s) > _ONE_STOP_M for s in signals)),
         )
     except (ValueError, KeyError, IndexError, TypeError):
         raise RoutingError("the router's answer cannot be read") from None

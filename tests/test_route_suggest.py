@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from sqlalchemy import insert
 
+from vibesynergy.coach_runner import context
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal import share
@@ -314,3 +315,10 @@ def test_a_place_with_many_starts_is_offered(rt, monkeypatch) -> None:
 
     routes.add_start(rt.engine, name="Home", latitude=1.501, longitude=2.5)
     assert route_frequent.suggested_start(rt, DAY) is None
+
+
+def test_a_coach_run_leaves_the_cached_forecast_whole(rt, monkeypatch) -> None:
+    value = {"location": {"kind": "none"}, "days": [{"date": str(i)} for i in range(14)]}
+    monkeypatch.setattr(activity_weather, "forecast", lambda rt: value)
+    assert len(context._weather(rt, DAY, {})["days"]) < 14
+    assert len(value["days"]) == 14

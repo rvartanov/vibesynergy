@@ -1,2 +1,2 @@
 - Routes for a planned run or ride: choose flat or hilly, busy roads to cross in your hard blocks count as a stop just like traffic lights, and one line tells where to expect headwind or tailwind on the day (#944).
-- For AI apps: `vibesynergy_session_route_suggest` takes `hills` (any, flat, hilly) instead of `flat`, and `vibesynergy_session_route` also gives busy crossings and the wind on the route (#944).
+- For AI apps: `vibesynergy_session_route_suggest` takes `hills` (any, flat, hilly) instead of `flat`, and `vibesynergy_session_route` also gives busy crossings and the wind on the route. `vibesynergy_weather` gives the wind direction (#944).

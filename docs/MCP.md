@@ -2320,7 +2320,7 @@ the knowledge base once by migration 0058); the lint warns `workout_value` and
 #### `vibesynergy_weather`
 `days` (1–14, default 9). Daily forecast from Open-Meteo (no key; independent of
 intervals.icu) at the start of the last outdoor session, rounded to about 1 km:
-`temp_min_c`, `temp_max_c`, `wind_ms`, `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
+`temp_min_c`, `temp_max_c`, `wind_ms`, `wind_from_deg` (0 = from the north), `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
 (`rain` ≥ 2 mm, `snow`, `gusts` ≥ 12 m/s, `cold` minimum ≤ 2 °C). Cached for an hour, not
 stored; empty without an outdoor session. Scope `read`. The coach uses it to suggest outdoor
 or Zwift. The weather of a done outdoor session is on the training calendar (Garmin's, else

@@ -267,8 +267,9 @@ def test_busy_crossings_and_stops_close_together() -> None:
         row(1000, "secondary", "estimated_crossing_class=6"),  # along the road
         row(500, "path", "highway=traffic_signals"),
         row(30, "path", "highway=crossing crossing=traffic_signals"),
+        row(5, "path", "estimated_crossing_class=5"),  # the junction behind the lights
     ]
-    feature = json.loads(geojson(3530))["features"][0]
+    feature = json.loads(geojson(3535))["features"][0]
     feature["properties"]["messages"] = [HEADER, *rows]
     stats = brouter._stats(json.dumps({"features": [feature]}))
     assert stats.crossings_at_m == (1000,) and stats.signals_at_m == (3500,)

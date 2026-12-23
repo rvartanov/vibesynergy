@@ -262,8 +262,8 @@ def register(kit: ToolKit) -> None:
         Settings (location.kind "chosen"), else where they last trained outside, for outdoor or
         indoor choices. Independent of intervals.icu.
 
-        Per day: temperature, wind and gusts (m/s), rain/snow (mm) and flags (rain, snow,
-        gusts, cold). The flags are plain thresholds; decide outdoor or Zwift yourself.
+        Per day: temperature, wind and gusts (m/s), where the wind comes from (degrees),
+        rain/snow (mm) and flags (rain, snow, gusts, cold). The flags are plain thresholds; decide outdoor or Zwift yourself.
         """
         from vibesynergy.query import activity_weather
 

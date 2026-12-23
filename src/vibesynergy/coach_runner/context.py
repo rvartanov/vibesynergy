@@ -493,8 +493,8 @@ def _weather(rt, day, cache):
     from vibesynergy.query import activity_weather
 
     found = activity_weather.forecast(rt)
-    found["days"] = (found.get("days") or [])[: _horizon_days(rt)]  # the plan horizon
-    return found
+    # The plan horizon; a new dict, because the forecast is cached for the other readers.
+    return {**found, "days": (found.get("days") or [])[: _horizon_days(rt)]}
 
 
 def _replies(rt, day, cache):
