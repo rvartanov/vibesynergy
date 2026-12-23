@@ -353,11 +353,16 @@ def register(kit: ToolKit) -> None:
         test and its tokens). Write the returned tokens (weight=… src=…) on the exercise
         line of the [garmin] block; for step 4 ask the athlete for a working weight he
         knows (vibesynergy_strength_baseline_set) or plan the test, never invent one.
-        exercise: an id, name or Garmin code, with reps and rir (default: the method's).
-        block: a description with a [garmin] block: one load per loaded exercise line, at
-        that line's reps. Neither: every loaded library exercise and every exercise with
+        The plan fills in missing weights itself when it stores a session of the coming weeks
+        and keeps them current (#963): leave weight= out unless you or the athlete choose it.
+        exercise: an id, name or Garmin code, with reps (default: the planned session's, else
+        the method's) and rir. For a question about a planned session pass its text as
+        block: one load per loaded exercise line, at that line's reps; without_load names the
+        exercise lines that take no weight. Neither: every loaded library exercise and every exercise with
         history. date: the session's day (default today); history counts before it. Each
-        load has from (the lift it is based on) and why.
+        load has from (the lift it is based on; reps_known false: only the weight is known),
+        why, limits (the athlete's own words of each limit on that exercise: weigh them) and
+        hold (true: not above the last weight, for a limit or a recovery, taper or race week).
         Every loaded exercise has a max (1RM) its weights follow from (#457): one the
         athlete gave (source max), the initial test (test; ramping sets of 8 up to 2 reps
         in reserve, converted with the %1RM table) or your estimate (estimate; from recent

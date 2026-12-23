@@ -204,7 +204,11 @@ puts it in the stats block (no `publish` scope needed).
 from `vibesynergy_strength_loads` (pass the session's `block`, or one `exercise` with its
 `reps`), which follows the order in the knowledge-base article `strength-load-method`: the
 same exercise recently, then longer ago (reduced), then a related exercise (an estimate on the
-low side), and with no usable history no weight at all. Write its `tokens` (`weight=22.5kg
+low side), and with no usable history no weight at all. The plan does this itself (#963): a
+session of the coming weeks written without weights gets them when it is stored
+(`weights_filled` in the reply), and they are worked out again after each done session. A weight
+you write stays as you wrote it, so write one only when you or the athlete choose another; then
+write its `tokens` (`weight=22.5kg
 src=recent`) on each loaded exercise line. With no history (`ask: "baseline_or_test"`): ask
 the athlete for a working weight he knows and store it with `vibesynergy_strength_baseline_set`
 (his own numbers: weight, reps and how hard it felt), or plan the initial test (the `test`
