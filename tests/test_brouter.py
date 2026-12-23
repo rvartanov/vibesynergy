@@ -24,7 +24,7 @@ def geojson(length: int, direction: int = 0) -> str:
     part = length // 4
     rows = [
         ["1", "1", str(part), "highway=residential surface=asphalt", "highway=traffic_signals"],
-        ["1", "1", str(part), "highway=path surface=gravel", ""],
+        ["1", "1", str(part), "highway=path surface=gravel estimated_river_class=4", ""],
         ["1", "1", str(part), "highway=cycleway surface=asphalt", "crossing=traffic_signals"],
         ["1", "1", str(length - 3 * part), "highway=path", "highway=crossing"],
     ]
@@ -46,6 +46,7 @@ class Router:
     error_body: bytes = b""
     closed: tuple[int, ...] = ()  # directions without a route
     requests: list[dict[str, str]] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -56,6 +57,7 @@ def router() -> Iterator[Router]:
         def do_GET(self) -> None:
             query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             fake.requests.append(query)
+            fake.paths.append(self.path)
             radius = int(query["roundTripDistance"])
             direction = int(query["direction"])
             status = 400 if direction in fake.closed else fake.status(radius)
@@ -221,3 +223,28 @@ def test_routing_url_setting(tmp_path: Path) -> None:
     path.write_text('[routing]\nurl = "brouter.example.test"\n')
     with pytest.raises(ConfigError, match="routing"):
         load_settings(path)
+
+
+def test_flat_and_along_the_water_are_asked_of_the_router(tmp_path: Path, router: Router) -> None:
+    route = brouter.suggest_loop(
+        settings(tmp_path, router.url),
+        1.5,
+        2.5,
+        10_000,
+        profile="hiking-mountain",
+        flat=True,
+        near_water=True,
+    )
+    asked = router.requests[-1]
+    assert asked["profile:consider_elevation"] == "1" and asked["profile:consider_river"] == "1"
+    assert "&profile:consider_river=1" in router.paths[-1]  # BRouter reads no escaped colon
+    assert route.water_share == pytest.approx(0.25, abs=0.01)
+
+    brouter.suggest_loop(
+        settings(tmp_path, router.url), 1.5, 2.5, 10_000, profile="gravel", near_water=True
+    )
+    assert router.requests[-1]["profile:prefer_rivers"] == "1"
+
+    plain = suggest(tmp_path, router)
+    assert plain.water_share is None
+    assert not any(key.startswith("profile:") for key in router.requests[-1])

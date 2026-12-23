@@ -133,6 +133,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_media_delete": OPEN,
     # Lab results (#219): the lab.write scope is the athlete's own explicit grant.
     "vibesynergy_lab_result_set": OPEN,
+    # A route beside a planned session (#315): the session does not change, and undo is there.
+    "vibesynergy_session_route_suggest": OPEN,
     # Bug reports and requests (#316): a draft the user submits; nothing is stored or sent.
     "vibesynergy_issue_search": OPEN,
     "vibesynergy_issue_list": OPEN,

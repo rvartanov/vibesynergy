@@ -417,7 +417,7 @@ favicon of the connector's site instead, is up to the app.
   handles it: `builtin`, `mcp` or `both`, see COACH_PROTOCOL.md §7; absent for a task an agent
   does not do) and last run, and in `audit` the weekly look back at them (#61);
   `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
-  what was preloaded and the output-contract result; `vibesynergy_harness_run(task, activity_id?)`
+  what was preloaded, the output-contract result, the output tokens and why the model stopped; `vibesynergy_harness_run(task, activity_id?)`
   (`coach.write`) starts one run of a report task now, like Test now (it costs like any run);
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
@@ -1415,6 +1415,25 @@ Records and performance curves.
 - Returns: best value per duration/distance with the activity it came from and date;
   with `compare_period`, the curve for both periods and the gap; modelled CP/W′ (critical
   power) and critical speed where enough data exists.
+
+#### `vibesynergy_session_route`
+The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
+sees the map and downloads the GPX in the portal.
+- Params: `session_id`.
+- Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
+  the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
+  `params` with `hard_blocks_m`, `stops_in_blocks` and `blocks_estimated` = true when steps go
+  by time, so the places are an estimate), `can_suggest` (a router is configured
+  and the session is a run or ride outdoors) and `starts` (id, name, default).
+
+#### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
+Makes a route for a planned session and sets it at once; the session does not change.
+- Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
+  planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
+  `unpaved`), `flat` and `near_water` (preferences; `params.water_share` in the answer is the part
+  along water), `undo` (true takes back the last change; `route` null: there was none before).
+- Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
+  take up to a minute.
 
 #### Lab results *(scopes `lab.read`, `lab.write`)*
 Lab results the athlete stored. Both rights are opt-in: no token or app has them unless its
@@ -2583,7 +2602,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 168 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 170 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
