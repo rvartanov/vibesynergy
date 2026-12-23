@@ -358,10 +358,10 @@ def register(kit: ToolKit) -> None:
         exercise: an id, name or Garmin code, with reps (default: the planned session's, else
         the method's) and rir. For a question about a planned session pass its text as
         block: one load per loaded exercise line, at that line's reps; without_load names the
-        exercise lines that take no weight. Neither: every loaded library exercise and every exercise with
-        history. date: the session's day (default today); history counts before it. Each
-        load has from (the lift it is based on; reps_known false: only the weight is known),
-        why, limits (the athlete's own words of each limit on that exercise: weigh them) and
+        exercise lines that take no weight. Neither: every loaded library exercise and every
+        exercise with history. date: the session's day (default today); history counts before
+        it. Each load has from (the lift it is based on; reps_known false: only its weight is
+        known), why, limits (the athlete's own words of each limit on that exercise: weigh them) and
         hold (true: not above the last weight, for a limit or a recovery, taper or race week).
         Every loaded exercise has a max (1RM) its weights follow from (#457): one the
         athlete gave (source max), the initial test (test; ramping sets of 8 up to 2 reps

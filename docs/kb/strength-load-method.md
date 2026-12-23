@@ -19,8 +19,8 @@ Elke belaste oefening in een `[garmin]`-blok krijgt `weight=` (`22.5kg` of `bw`)
    de coach uit van `unknown_rir`. Nooit meer dan `max_increase_percent` boven het vorige
    gewicht, ook niet als er nu minder herhalingen staan; één stap van `round_kg` mag altijd.
    Een training die je op het horloge volgt, geeft wel het gewicht maar niet de herhalingen: die
-   komen dan uit de geplande sessie van die dag. Staan ze daar ook niet, dan blijft het gewicht
-   hooguit gelijk.
+   komen dan uit de geplande sessie van die dag. Staan ze daar ook niet, dan telt de set als
+   `default_reps` herhalingen en blijft het gewicht hooguit gelijk.
 2. **Dezelfde oefening, langer geleden** (tot `history_weeks`): hetzelfde, min
    `percent_per_period` per begonnen `period_weeks` buiten het recente venster, samen
    hooguit `max_percent`.

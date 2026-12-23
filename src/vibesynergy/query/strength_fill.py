@@ -14,6 +14,7 @@ gives the text as it was written: a filled weight never makes a session look cha
 from __future__ import annotations
 
 import logging
+import shlex
 import threading
 import weakref
 from collections.abc import Callable
@@ -24,7 +25,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.engine import Engine
 
 from vibesynergy.query import garmin_strength, strength_load
-from vibesynergy.store.schema import activity, plan_session, strength_baseline
+from vibesynergy.store.schema import (
+    activity,
+    activity_effort,
+    plan,
+    plan_session,
+    strength_baseline,
+)
 
 log = logging.getLogger(__name__)
 
@@ -61,14 +68,21 @@ def stored(engine: Engine, session_id: str | None) -> Filled:
     return (workout or {}).get(KEY) or []
 
 
+def written(workout: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A stored ``workout`` as it was written, so a new weight is no change of the session."""
+    if not workout or KEY not in workout:
+        return workout
+    block_text = restore(workout.get("garmin_block") or "", workout[KEY])
+    return {**{k: v for k, v in workout.items() if k != KEY}, "garmin_block": block_text}
+
+
 def _with(line: str, tokens: str, cue: str | None) -> str:
     """The exercise line with its tokens before the label, and the cue after the label."""
-    kept = " ".join(p for p in line.split(" ") if not p.lower().startswith("src="))
-    head, quote, label = kept.partition('"')
-    if not quote:
-        return f"{head.strip()} {tokens}" + (f' "{cue}"' if cue else "")
-    text = label.rstrip().removesuffix('"')
-    return f'{head.strip()} {tokens} "{text}{": " + cue if cue else ""}"'
+    head, *rest = shlex.split(line)
+    options = [p for p in rest if "=" in p and not p.lower().startswith("src=")]
+    label = next((p for p in rest if "=" not in p), "")
+    text = ": ".join(p for p in (label, cue) if p).replace("\\", "\\\\").replace('"', '\\"')
+    return " ".join([head, *options, tokens, *([f'"{text}"'] if text else [])])
 
 
 def block(checker: strength_load.Checker, text: str, day: date, lang: str) -> tuple[str, Filled]:
@@ -88,6 +102,7 @@ def block(checker: strength_load.Checker, text: str, day: date, lang: str) -> tu
         found = checker.decide(exercise, step.reps, day)
         cue = method.cue(lang) if found["weight_kg"] is None else None
         filled.append({"was": line, "now": _with(line, found["tokens"], cue)})
+        garmin_strength.parse_block(f"{garmin_strength.MARKER}\n{filled[-1]['now']}")
     now = {item["was"]: item["now"] for item in filled}
     return "\n".join(now.get(line.strip(), line) for line in text.split("\n")), filled
 
@@ -192,12 +207,23 @@ _lock = threading.Lock()
 
 
 def after_derive(rt: Any) -> list[str]:
-    """After new data: ``refresh`` when the day, a strength session or a starting weight
-    changed since the last look, and let the copies follow."""
+    """``_after_derive``, and a failure never stops what else follows new data."""
+    try:
+        return _after_derive(rt)
+    except Exception:
+        log.warning("filling the strength weights after new data failed", exc_info=True)
+        return []
+
+
+def _after_derive(rt: Any) -> list[str]:
+    """After new data: ``refresh`` when the day, a strength session, how it felt, a starting
+    weight or the plan changed since the last look, and let the copies follow."""
     from vibesynergy import i18n
     from vibesynergy.core.timeutil import today_in
     from vibesynergy.query import plan_model
 
+    if plan_model.revision_in_progress(rt.engine):
+        return []  # the next look does it
     today = today_in(rt.settings.timezone)
     with rt.engine.connect() as conn:
         state = (
@@ -208,6 +234,8 @@ def after_derive(rt: Any) -> list[str]:
                 )
             ).scalar(),
             conn.execute(select(func.max(strength_baseline.c.id))).scalar(),
+            conn.execute(select(func.max(activity_effort.c.updated_at))).scalar(),
+            conn.execute(select(func.max(plan.c.current_version))).scalar(),
         )
     with _lock:
         if _seen.get(rt.engine) == state:

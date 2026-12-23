@@ -10,10 +10,12 @@ from sqlalchemy import select, update
 
 from vibesynergy.core.timeutil import user_today
 from vibesynergy.query import (
+    chat_approval,
     garmin_strength,
     plan_builder,
     plan_lint,
     plan_model,
+    plan_revision,
     strength_fill,
     workout_library,
     workout_method,
@@ -222,3 +224,65 @@ def test_loads_names_lines_without_a_load_and_the_limits(runtime, today) -> None
     data = sl.loads(runtime.engine, today, block=block)
     assert [x["exercise"] for x in data["loads"]] == ["SQUAT/LEG_PRESS"]
     assert data["without_load"] == ["Dead bug"] and data["loads"][0]["limits"] == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'SQUAT/LEG_PRESS sets=2 "Leg press" reps=10 rest=90s',
+        "SQUAT/LEG_PRESS sets=2 reps=10 'Leg press'",
+        "SQUAT/LEG_PRESS sets=2 reps=10 src=recent",
+        'SQUAT/LEG_PRESS sets=2 reps=10 "Leg \\"press\\""',
+    ],
+)
+def test_every_way_to_write_a_line_stays_valid(runtime, today, line) -> None:
+    _plan(runtime, today)
+    text = _block(runtime, _write(runtime, today + timedelta(days=2), line)["session_id"])
+    parsed = garmin_strength.parse_block(text)
+    assert parsed is not None
+    step = parsed.steps[0]
+    assert (step.reps, step.bodyweight, step.source) == (10, True, "basic")
+    assert step.label.endswith("kies een gewicht waarmee je nog 2 herhalingen over hebt")
+
+
+def test_a_new_weight_keeps_the_undo_of_a_revision_and_of_a_chat_change(runtime, today) -> None:
+    _plan(runtime, today)
+    day = today + timedelta(days=2)
+    ident = _write(runtime, day, PRESS)["session_id"]
+    inverse = chat_approval.inverse(
+        runtime.engine, "vibesynergy_plan_session_set", {"session_id": ident}
+    )
+    assert inverse is not None and "weight=" not in inverse["arguments"]["description"]
+    changed = {
+        "id": ident, "date": day, "name": "Kracht", "sport": "WeightTraining", "slot": "s",
+        "description": f"Kracht.\n\n[garmin]\n{PRESS.replace('reps=10', 'reps=6')}\n",
+    }  # fmt: skip
+    done = plan_revision.apply(
+        runtime.engine, plan_id=ident.split(":")[0], sessions=[changed], cause={"kind": "test"},
+        author="Claude", reason="r", today=today, horizon_end=today + timedelta(days=9),
+    )  # fmt: skip
+    _guided(runtime, "1", today - timedelta(days=1), ("SQUAT", "LEG_PRESS", 80.0))
+    assert strength_fill.refresh(runtime.engine, today) == [ident]
+    back = plan_revision.revert(runtime.engine, done["revision"], author="portal", today=today)
+    assert back["restored"]["sessions"] == 1 and "reps=10" in _block(runtime, ident)
+    # The weight of then follows the newest history again.
+    assert strength_fill.refresh(runtime.engine, today) == [ident]
+    assert "weight=72.5kg" in _block(runtime, ident)
+
+
+def test_a_failure_never_stops_what_follows_new_data(runtime, monkeypatch) -> None:
+    def broken(*_args):
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(strength_fill, "refresh", broken)
+    assert strength_fill.after_derive(runtime) == []
+
+
+def test_a_running_revision_is_looked_at_again_later(runtime, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(strength_fill, "refresh", lambda *a: calls.append(a) or [])
+    monkeypatch.setattr(plan_model, "revision_in_progress", lambda *a: True)
+    assert strength_fill.after_derive(runtime) == [] and not calls
+    monkeypatch.setattr(plan_model, "revision_in_progress", lambda *a: False)
+    strength_fill.after_derive(runtime)
+    assert len(calls) == 1
