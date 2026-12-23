@@ -216,3 +216,19 @@ def test_leaving_during_save_does_not_offer_it_again(runtime, opened) -> None:
     page.evaluate("location.hash = '#/body'")
     row.locator("summary", has_text="Taille 84,0 cm").first.wait_for()
     assert page.get_by_role("button", name="Terugzetten").count() == 0
+
+
+def test_a_tap_before_the_form_has_loaded_is_not_lost(runtime, opened) -> None:
+    page = opened(at="#/settings")
+    page.get_by_role("heading", level=1).first.wait_for()
+
+    def slow(route):
+        page.wait_for_timeout(1500)
+        route.continue_()
+
+    page.route("**/calendar_item.js*", slow)
+    page.goto(page.url.split("#")[0] + "?again=1#/body")
+    row = page.locator('[data-body-row="sizes"]')
+    row.locator("summary").first.click()
+    row.locator("[data-sizes-add]").click()
+    row.locator("#sizes-girth-waist").fill("84", timeout=5000)

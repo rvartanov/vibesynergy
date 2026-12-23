@@ -102,11 +102,12 @@ export function sizesSummary({ latest }) {
 
 const sumName = (sum) => (sum.places.length === 1 ? placeName(sum.places[0]) : t("Skinfolds, sum of {n}", { n: sum.places.length }));
 
+// The buttons work once mountSizes has loaded the form; until then a tap would be lost.
 export function sizesPanelHtml() {
   return `<div data-sizes-list></div>
     <form class="quick-form sizes-form" id="${FORM}" data-keep novalidate hidden></form>
-    <p class="actions" data-sizes-actions><button class="btn primary" type="button" data-sizes-add>${esc(t("Add measurement"))}</button>
-      <button class="btn" type="button" data-sizes-all aria-expanded="false" aria-controls="sizes-entries">${esc(t("All measurements"))}</button></p>
+    <p class="actions" data-sizes-actions><button class="btn primary" type="button" data-sizes-add disabled>${esc(t("Add measurement"))}</button>
+      <button class="btn" type="button" data-sizes-all aria-expanded="false" aria-controls="sizes-entries" disabled>${esc(t("All measurements"))}</button></p>
     <p role="status" aria-live="polite" data-sizes-status></p>
     <ul class="lab-entries" id="sizes-entries" data-sizes-entries hidden></ul>`;
 }
@@ -357,6 +358,7 @@ export async function mountSizes(details, { view, sizes: first, today, stale }) 
   details.addEventListener("toggle", showChart);
   draw();
   drawForm(null);
+  add.disabled = all.disabled = false;
   keepForms(view, KEEP, {
     reveal: () => {
       details.open = true;
