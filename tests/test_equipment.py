@@ -298,3 +298,86 @@ def test_own_weights_are_stored_in_order_once_and_a_change_keeps_the_rest() -> N
     needs = workout_method.load(None).settings[workout_method.STRENGTH_KIT]["needs"]
     for code in ("SQUAT/GOBLET_SQUAT", "SQUAT/BARBELL_BACK_SQUAT"):
         assert equipment.liftable(20, [code], needs, after, DAY) == (False, None)
+
+
+# --- mobility and core ------------------------------------------------------------------------
+
+LIGHT = {"off": ["band", "foam_roller"]}
+
+
+def _light_templates(method) -> list[str]:
+    return [t for t in method.templates if t.startswith(("mobility_", "core_"))]
+
+
+def test_a_mobility_session_without_a_band_or_roller_takes_the_methods_substitute() -> None:
+    full, without = _strength("mobility_ankle", {}), _strength("mobility_ankle", LIGHT)
+    assert "Gear: mat, band, foam roller" in full["text"]
+    assert "Gear: mat\n" in without["text"]
+    assert (
+        "Fits what you can use: Single-leg calf raise instead of Foam roll calf; "
+        "Knee to wall instead of Knee to wall with a band on the ankle." in without["text"]
+    )
+    assert "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE sets=2 reps=10 side=both" in without["text"]
+    assert full["seconds"] == without["seconds"]
+
+
+def test_an_exercise_without_a_substitute_is_left_out_and_the_cue_follows() -> None:
+    text = _strength("mobility_activate_swim", {"off": ["band"]})["text"]
+    assert "with a light band" not in text.split("[garmin]")[0]
+    assert "BANDED_EXERCISES/EXTERNAL_ROTATION" not in text
+    assert "without Band external rotation, elbow against your side.\n" in text
+
+
+def test_no_light_session_names_what_you_do_not_have() -> None:
+    from vibesynergy.query import exercise_library, garmin_strength, gear_line
+
+    method = workout_method.load(None)
+    library = exercise_library.load(None)
+    assert set(workout_method.light_kit(method)) == {"band", "foam_roller", "dumbbells"}
+    kinds = {"band": "band", "foam roller": "foam_roller"}
+    for tid in _light_templates(method):
+        for exercise in method.values(tid)["exercises"]:
+            for lang in ("nl", "en"):
+                label = workout_method.word(exercise["label"], lang)
+                # "Easier: no band" is a variant, not a need.
+                named = gear_line.found([{"cue": label}], tid.split("_")[0])
+                needs = {kinds[g] for g in named if g in kinds}
+                assert needs <= set((exercise.get("kit") or {}).get("any", [])), (tid, label)
+                swap = (exercise.get("kit") or {}).get("instead")
+                if swap:
+                    label = workout_method.word(swap["label"], lang)
+                    assert exercise_library.resolve(library, swap["code"], label), (tid, label)
+        for lang in ("nl", "en"):
+            fitted = replace(method, equipment=LIGHT)
+            text = workout_library.render(tid, lang, fitted, on=DAY)["text"]
+            block = text.split("[garmin]\n")[1]
+            assert garmin_strength.parse_block(text)
+            assert not set(gear_line.found([{"cue": block}], tid.split("_")[0])) & set(kinds)
+            first = text.splitlines()[0]
+            assert not any(word in first for word in ("band", "roller")), (tid, first)
+
+
+def test_a_band_that_is_away_applies_on_its_dates_only() -> None:
+    away = {"away": [{"item": "band", "from": "2027-01-04", "to": "2027-01-04"}]}
+    method = replace(workout_method.load(None), equipment=away)
+    monday, tuesday = date(2027, 1, 4), date(2027, 1, 5)
+    made = plan_builder._render(monday, 0, "core", "core_hip_stability", {}, method)
+    assert "LATERAL_BAND_WALKS" not in made["description"]
+    (moved,) = equipment.refit([{**made, "date": tuesday.isoformat()}], method)
+    assert "LATERAL_BAND_WALKS" in moved["description"]
+
+
+def test_a_fitted_light_workout_is_recognised_as_the_templates() -> None:
+    from vibesynergy.query import workout_rerender
+
+    methods = [workout_method.load(None)]
+    method = replace(methods[0], equipment={"off": ["foam_roller", "fins"]})
+    done = workout_library.render("mobility_ankle", "nl", method, on=DAY)
+    found = workout_rerender.recognise(done["name"], DAY, done["text"], methods)
+    assert found and found["id"] == "mobility_ankle"
+
+
+def test_a_kit_in_the_wrong_form_is_reported() -> None:
+    body = workout_method.seed_body().replace('any = ["foam_roller"]', 'any = "foam_roller"', 1)
+    broken = workout_method.from_body(body, version=3)
+    assert "mobility_ankle.exercises has the wrong form" in broken.problems

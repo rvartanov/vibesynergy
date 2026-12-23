@@ -32,6 +32,8 @@ from vibesynergy.query import (
     kb_language,
     periods,
     planning,
+    readiness_parts,
+    sleep_quality,
     thresholds,
     training,
     views,
@@ -237,6 +239,14 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import activity_weather
 
         return envelope(activity_weather.for_activity(rt, id, lang))
+
+    @router.get("/activity-efforts")
+    def activity_efforts_route(id: str) -> dict[str, Any]:
+        """The best stretches inside one activity: a run's fastest time per distance and
+        the best average power per duration, from its stored stream."""
+        from vibesynergy.query import activity_efforts
+
+        return envelope(activity_efforts.for_activity(engine, rt.parquet, id))
 
     @router.get("/schedule/weather")
     def schedule_weather(date: str, lang: str = "en") -> dict[str, Any]:
@@ -591,6 +601,10 @@ def register(kit: PortalKit) -> None:
             {
                 "series": views.recovery(engine, span),
                 "markers": recovery_markers(engine, today()),
+                # Today's readiness in its parts, and which count after the sleep check (#125).
+                "readiness_parts": readiness_parts.for_day(
+                    engine, today(), sleep_quality.night(engine, rt.raw, today(), settings.timezone)
+                ),
                 # Where resting heart rate and readiness cross a limit, for the charts (#218).
                 "ranges": chart_ranges.daily(engine, span.end),
                 "checkins": checkins,

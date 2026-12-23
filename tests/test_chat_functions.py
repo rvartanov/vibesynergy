@@ -2038,3 +2038,97 @@ def test_only_the_workout_function_offers_the_workout_write(rt):
     names = [d["name"] for d in chat.local_definitions(functions.DIARY)]
     assert chat.WORKOUT_TOOL not in names
     assert chat.WORKOUT_TOOL in [d["name"] for d in chat.local_definitions(functions.WORKOUT)]
+
+
+# --- the model's thinking in a turn whose function changes (#921) -------------------------------
+
+
+def thinks(response, sign="sig"):
+    """The response with a thinking block first, signed with everything that came before it."""
+    block = {"type": "thinking", "thinking": "", "signature": sign}
+    return {**response, "content": [block, *response["content"]]}
+
+
+def prefix(request):
+    return json.dumps([request["system"], request["tools"]], sort_keys=True)
+
+
+def thought(request):
+    return [
+        b["signature"]
+        for m in request["messages"]
+        if isinstance(m["content"], list)
+        for b in m["content"]
+        if b.get("type") == "thinking"
+    ]
+
+
+def adaptive(monkeypatch):
+    spec = {"kind": "effort", "values": ["low", "medium", "high"], "adaptive": True}
+    monkeypatch.setattr(chat.catalog, "reasoning", lambda rt, provider, model: spec)
+
+
+def test_a_question_in_an_active_function_changes_nothing_before_the_thinking(rt, monkeypatch):
+    """A provider refuses a thinking block when the system prompt or the tools before it
+    changed: asking the athlete something leaves both as they were."""
+    adaptive(monkeypatch)
+    enable(rt)
+    # The function's block holds the state of now, so built again it reads differently.
+    built = []
+    block = chat.function_block
+
+    def as_of_now(*args, **kwargs):
+        built.append(1)
+        return f"{block(*args, **kwargs)}\nBuilt: {len(built)}"
+
+    monkeypatch.setattr(chat, "function_block", as_of_now)
+    question = {"question": "Made-up question?", "options": ["7 days", "10 days"]}
+    open_, write, *_ = build_script(rt)
+    ask = tool_use("chat_function_start", {"function": "plan", "questions": [question]}, 3)
+    model = FakeModel(
+        lambda r: thinks(open_(r), "one"),
+        lambda r: thinks(write(r), "two"),
+        thinks(ask, "three"),
+        said("Eén keuze voor je."),
+    )
+    _, answer = send_form(rt, model)
+    assert answer["status"] == chat_q.DONE
+    assert len({prefix(r) for r in model.requests}) == 1
+    assert thought(model.requests[-1]) == ["one", "two", "three"]
+
+
+def test_a_function_started_in_a_turn_drops_the_thinking_before_it(rt, monkeypatch):
+    """Its tools and prompt are new, so the earlier thinking no longer fits; what the model
+    thinks after that goes back as usual."""
+    adaptive(monkeypatch)
+    enable(rt)
+    model = FakeModel(
+        thinks(tool_use("vibesynergy_overview", {}, 1), "old"),
+        thinks(tool_use("chat_function_start", {"function": "plan"}, 2), "older"),
+        thinks(tool_use("vibesynergy_races", {}, 3), "new"),
+        said("Klaar."),
+    )
+    chat.send(rt, "Maak een schema voor mij", None, client=model, background=False)
+    first, second, third, last = model.requests
+    assert prefix(first) == prefix(second) != prefix(third) == prefix(last)
+    assert [thought(r) for r in (second, third, last)] == [["old"], [], ["new"]]
+    calls = [b["id"] for m in third["messages"][1:] for b in m["content"] if b.get("id")]
+    assert calls == ["tu_1", "tu_2"]  # the calls themselves stay
+
+
+def test_only_thinking_bound_to_the_prefix_is_dropped():
+    details = {"type": model_mod.REASONING_DETAILS, "details": [{"text": "made up"}]}
+    call = {"type": "tool_use", "id": "tu_1", "name": "x", "input": {}}
+
+    def left(content, **request):
+        messages = [{"role": "user", "content": "x"}, {"role": "assistant", "content": content}]
+        guards.drop_thinking(messages, request)
+        return [b["type"] for b in messages[1]["content"]]
+
+    signed = {"type": "thinking", "thinking": "", "signature": "sig"}
+    assert left([signed, call], thinking={"type": "adaptive"}) == ["tool_use"]
+    assert left([signed]) == ["text"]  # never an empty message
+    # A thinking budget needs its block back; another maker's details are not bound.
+    assert left([signed, call], thinking={"type": "enabled"}) == ["thinking", "tool_use"]
+    assert left([details, call], model="example/one") == [details["type"], "tool_use"]
+    assert left([details, call], model="anthropic/example") == ["tool_use"]

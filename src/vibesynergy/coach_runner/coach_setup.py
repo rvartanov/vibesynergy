@@ -13,13 +13,12 @@ from typing import Any
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import one_call, report
-from vibesynergy.coach_runner.model import ModelClient
+from vibesynergy.coach_runner.model import SHORT_OUTPUT, ModelClient
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import coach_runner as runner_q
 from vibesynergy.query import coach_setup as setup_q
 
 TASK = "coach_setup"
-MAX_TOKENS = 600
 MAX_TEXT = 1000
 
 
@@ -37,7 +36,7 @@ def propose(rt, text: Any, client: ModelClient | None = None) -> dict[str, Any]:
         setup_q.instruction(rt, lang),
         words,
         lambda answer: setup_q.clean(answer, rt, runner_q.cache_report(rt)),
-        max_tokens=MAX_TOKENS,
+        max_tokens=SHORT_OUTPUT,
         client=client,
     )
     return {"state": state, **(result or empty)}

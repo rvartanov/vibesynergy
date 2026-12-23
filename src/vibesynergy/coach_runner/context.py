@@ -39,8 +39,9 @@ log = logging.getLogger(__name__)
 # ``level_meaning`` and ``rule_meanings``, the codes in plain words, #766; 15: the laps of a
 # structured workout name their step, and the evening review gets ``done_laps``, #125;
 # 16: a session whose match is uncertain names the activities it could be, ``could_be``;
-# 17: an activity carries ``intensity``, and a rewrite says what was ``added_after_it``).
-VERSION = 17
+# 17: an activity carries ``intensity``, and a rewrite says what was ``added_after_it``;
+# 18: after a night that does not count, ``readiness_parts`` says which parts still do, #125).
+VERSION = 18
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -231,6 +232,7 @@ def _safety(rt, day, cache):
         # The night's sleep check (#100): the mark, the reasons, the metrics that do not
         # count and the athlete's own choice (override), which beats the check.
         "sleep_check": _sleep_check(brief.get("sleep_check")),
+        **_readiness_parts(brief.get("readiness_parts")),
         "measurement": brief.get("measurement"),
         "checkin": checkin,
         "complaints": brief.get("complaints") or [],
@@ -318,6 +320,13 @@ def _checkin(found: Any, cache: dict[str, Any]) -> Any:
     if isinstance(found, dict) and found.get("note") and recent_words.in_chain(cache):
         return {**found, "note": NOTE_IN_RECENT_WORDS}
     return found
+
+
+def _readiness_parts(found: Any) -> dict[str, Any]:
+    """The parts of the morning readiness, only after a night that takes some of them out."""
+    if not isinstance(found, dict) or all(p.get("counts") for p in found.get("parts") or []):
+        return {}
+    return {"readiness_parts": found}
 
 
 def _sleep_check(found: Any) -> dict[str, Any] | None:

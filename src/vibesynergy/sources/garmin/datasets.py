@@ -22,6 +22,10 @@ DAILY, RANGE, ENTITY, SNAPSHOT = (
 )
 # Garmin revises sleep, HRV and readiness after later watch syncs.
 REFETCH_DAYS = 7
+# Those revisions are rare for the days before yesterday, and one call per dataset and day adds
+# up to most of a sync: a plain sync asks for the older days this often, or when yesterday
+# changed (a watch that synced again after days). Nothing is skipped for good.
+OLDER_DAYS_MINUTES = 60
 # Weekly totals and other range summaries move slowly. A plain 15-minute sync leaves them
 # until they are this old; an explicit sync or backfill still fetches them.
 TREND_REFRESH_MINUTES = 60
@@ -48,6 +52,7 @@ def _daily(
         refetch_days=REFETCH_DAYS,
         default_enabled=enabled,
         min_age_minutes=min_age_minutes,
+        older_days_minutes=OLDER_DAYS_MINUTES,
     )
     return GarminDataset(spec, call)
 

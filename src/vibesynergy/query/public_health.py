@@ -1,0 +1,175 @@
+"""Health details in a text an AI writes for others to read (INS-2, #922).
+
+One check in code, whatever model writes: the public insight and the workout name
+(``publication_insight``), and the name and public text an AI proposes in the chat or writes
+over MCP (``check_texts``). What the athlete types in the portal is the athlete's own choice
+and never comes here.
+
+It refuses a detail and its absence alike: "pain-free" and "the calf held up" also tell that
+there was a complaint. Matching is on stems and compounds, Dutch and English. The figures of the
+workout itself (heart rate, RPE, power, pace, training effect) are public and always allowed.
+Ordinary training words stay allowed as well: the name of an exercise ("calf raises"), and a body
+part that is mostly used otherwise ("back", "heup"), unless the text says how it felt.
+
+A refusal names no word from the text: refusals are logged, and logs hold no health data.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+REFUSED = (
+    "mentions private health, diary or injury details (INS-2). Leave out pain, complaints, "
+    "injuries and the body parts they are about, illness, medication, sleep, recovery scores "
+    "and body values, also when all is well (not 'pain-free' either). The workout's own figures "
+    "(heart rate, RPE, power, pace) may be named."
+)
+
+
+def _words(*parts: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<!\w)(?:{'|'.join(parts)})(?!\w)", re.IGNORECASE)
+
+
+_HEALTH = _words(
+    # Pain and complaints. Pijnacker and Pijnenburg are places, a pijnboom is a tree, and
+    # "pijngrens" and "pain cave" say how hard it was.
+    r"(?!\w*pijn(?:acker|enburg|bo?om|grens))\w*pijn\w*|zere",
+    r"pain(?!\s+cave|t)\w*|\w+pain(?<!spain)s?|hurt(?:s|ing)?|dee?d(?:en)?\s+zeer|"
+    r"ach(?:e|es|ed)|aching|achy|(?:head|stomach|back|tooth)aches?|sore|soreness|niggl\w*",
+    r"\w*kramp(?:en)?|cramp(?:s|ed|ing)?|\w*klacht(?:en)?\w*|complaints?|sympto\w*",
+    r"\w*blessure\w*|geblesseerd\w*|injur\w*|\w*letsels?|overbelast(?:ing)?|overuse",
+    r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)|"
+    r"spe(?:elt|elde|elden)\s+(?:(?:weer|niet|wat|even|nog)\s+){0,2}op(?!\s+\w)|blisters?|blaren|"
+    r"meniscus|spasms?|palpitations?|hartklopping\w*|benauwd\w*",
+    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon\w*|tendin\w*|fasci?itis|shin\s+splints?",
+    r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn\s+(?:muscle|ligament)|kneuzing\w*|"
+    r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|gezwollen|zwelling\w*|swelling|swollen(?!\s+(?:river|stream|creek))|"
+    r"upset|van\s+streek",
+    r"rehab\w*|revalid\w*",
+    # Illness and care.
+    r"ziek|zieke|ziekte\w*|ziekenhuis\w*|sick\w*|illness\w*|unwell",
+    r"\w*griep\w*|flu|influenza|koorts\w*|fever(?:ish)?|verkoud\w*|snotter\w*|hoest\w*|cough\w*|"
+    r"(?:head|chest)\s+cold|(?:had|have|having|caught|after|from|with)\s+(?:a|your)\s+cold(?!\s+\w)",
+    r"covid\w*|corona(?!\s+(?:beach|strand))|\w*virus\w*|infecti(?:e|on)\w*|bronchit\w*|migraine\w*|allerg\w*|"
+    r"hooikoorts|hay\s+fever|astma\w*|asthma\w*|diabet\w*|misselijk\w*|nause\w*|diarree|"
+    r"diarrh\w*|duizelig\w*|dizzy|dizziness|vomit\w*",
+    r"\w*huisarts\w*|sportarts\w*|(?:de|je|een)\s+arts|dokter\w*|doctors?|fysio\w*|physio|"
+    r"physiotherap\w*|geopereerd|(?:een|je|de)\s+operatie|surger\w*|hospitali[sz]\w*|diagnos\w*",
+    r"medicijn\w*|medicatie\w*|medications?|antibiotic\w*|paracetamol|ibuprofen|meds|insulin\w*|"
+    r"(?:maag|buik|darm)problemen|"
+    r"(?:stomach|gut|hip|back|foot|shoulder|neck)\s+(?:problems?|trouble|issues?)",
+    r"zwanger\w*|pregnan\w*|ongesteld\w*|menstru\w*|depressi\w*|burn-?out|gestrest|(?:were|was|are|felt|feeling)\s+stressed|"
+    r"stress-?niveau\w*|stress\s+levels?",
+    # Sleep and the diary.
+    r"\w*slaap|slaap\w*|\w*slapen|slapeloze?|sliep(?:en)?|nachtrust|"
+    r"(?:korte|slechte|onrustige|gebroken|slapeloze)\s+nacht(?:en)?",
+    r"sleep(?:s|ing|less|iness)?|slept|asleep|your\s+night's\s+rest|"
+    r"(?:short|bad|poor|rough|restless)\s+nights?(?!\s+(?:run|ride|swim|walk|session))",
+    r"(?<!de\s)kater|hangover|hungover|alcohol",
+    # Recovery scores and body values.
+    r"hrv\w*|hartslagvariab\w*|heart\s+rate\s+variab\w*|\w*paraatheid\w*|\w*gereedheid|"
+    r"slecht\s+hersteld|overtrain(?:ed|ing)|overtraind|oververmoeid\w*|body\s+battery|"
+    r"herstel(?:score|status)\w*|recovery\s+(?:score|status)",
+    r"rusthartslag\w*|rustpols\w*|(?:hartslag|pols)\s+in\s+rust|resting\s+(?:hr|pulse)",
+    r"bloeddruk\w*|hartritmestoornis\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
+    r"lichaamsgewicht|(?:kilo|kg)\s+afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
+)
+# Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
+# for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
+_PART_WORDS = (
+    r"(?:(?:linker|rechter)?(?:knie|kuit)|knie(?:ën|en)|knees?|kuiten|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
+    r"(?:knie|kuit)?pe(?:es|zen)|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
+    r"hiel(?:en)?|heels|groins?|liezen|it[\s-]band)"
+)
+_PART = _words(
+    _PART_WORDS,
+    r"(?:je|jouw|linker|rechter)\s+(?:enkel|scheen|lies)|(?:your|left|right)\s+heel|"
+    r"linkerlies|rechterlies|onderrug|lower\s+back",
+)
+# Body parts that are ordinary words in a line about a session, unless it says how they felt.
+_LOOSE = (
+    r"(?:rug|heup(?:en)?|voet(?:en)?|te(?:en|nen)|schouders?|nek|bil(?:len)?|buik|maag|darmen|"
+    r"enkel|borst|pols(?:en)?|elleboog|bovenbe(?:en|nen)|hoofd|back|hips?|foot|feet|toes?|"
+    r"shoulders?|neck|glutes?|quads?|stomach|gut|chest|wrists?|elbows?|head)"
+)
+_WELL = (
+    r"(?:goed|beter|prima|stabiel|gevoelig|stijf|stram|fine|good|better|ok|okay|sore|stable|stiff|"
+    r"tight|tender)"
+)
+_LOOSE_FELT = _words(
+    rf"(?:gevoelige|stijve|stramme|tender|stiff|tight)\s+{_LOOSE}"
+    r"(?!\s*(?:wind|flexors?|corners?|turns?))",
+    rf"(?!(?:heup|hip|schouder|shoulder)\w*\s+\w+\s+(?:stabiel|stable)){_LOOSE}\s+"
+    r"(?:(?:voel\w*|bleef|bleven|was|waren|felt|feels?|were|is|are)\s+(?:\w+\s+)?"
+    rf"{_WELL}|hield(?:en)?\s+(?:het|zich)|held\s+up|(?:is|was)\s+heal\w*|zeurt|zeurde|"
+    r"protesteer\w*|grumbled|behaved?)",
+)
+# A body part or a weight in the name of an exercise, as a measure ("knee-high") or in a bare
+# list of muscle groups ("Legs: quads, calves") says nothing about the athlete's health; nor
+# does a club's name. A list inside a sentence does count: it is what the sentence is about.
+_MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
+_START = r"(?:(?<=[:.;]\s)|(?<![\s\S]))"
+_END = r"(?=\s*(?:[.;]|$))"
+_MORE = rf"(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE})"
+_WORK = (
+    r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
+    r"mobility|strength|stability|stretch\w*|warm-?up|work(?!\s+(?:fine|well|again|ok|okay))|flexors?|rekken|hef\w*|buiging\w*|"
+    r"inzet|mobiliteit\w*|kracht\w*|oefening\w*|stabiliteit\w*|high|deep|over\s+toes|"
+    r"\d+\s*x\s*\d+)"
+)
+_EXERCISE = re.compile(
+    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_MUSCLE}{_MORE}{{1,9}}{_END}"
+    rf"|(?<!\w){_MUSCLE}{_MORE}{{0,9}}[\s-]*{_WORK}(?!\w)"
+    r"|(?<!\w)nordic\s+hamstrings?(?!\w)"
+    r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
+    r"|(?<!\w)weight[\s-]*(?:training|lifting|session|room|vest)(?!\w)"
+    r"|(?<!\w)body[\s-]?weight\s+(?:training|session|circuit|strength|exercises?|squats?)(?!\w)"
+    r"|(?<!\w)\w+'ll(?!\w)",  # "I'll" is not "ill"
+    re.IGNORECASE,
+)
+
+
+def _flat(text: str) -> str:
+    """The text as a reader sees it: no invisible characters, one form of each letter."""
+    seen = unicodedata.normalize("NFKC", str(text or ""))
+    seen = "".join(ch for ch in seen if unicodedata.category(ch) != "Cf")
+    return " ".join(seen.replace("\u2019", "'").split())
+
+
+def plain(text: str) -> str:
+    """``text`` without the names of exercises: what is left to check."""
+    return _EXERCISE.sub(" ", _flat(text))
+
+
+def found(text: str) -> set[str]:
+    """The health details in ``text``, in lower case; empty when there are none."""
+    left = plain(text)
+    return {
+        " ".join(m.group(0).split()).casefold()
+        for pattern in (_HEALTH, _PART, _LOOSE_FELT)
+        for m in pattern.finditer(left)
+    }
+
+
+def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
+    """Refuse (``ValueError``) an AI's ``name`` or ``public`` text for a workout when it brings
+    a health detail that the workout's name and public text do not already have: what the
+    athlete made public may stay when an AI edits the rest."""
+    from vibesynergy import ai_view
+    from vibesynergy.query import publication_insight, workout_texts
+
+    given = {field: text for field, text in texts.items() if text}
+    if not given:
+        return
+    current = workout_texts.texts(ai_view.full_engine(engine), activity_id)
+    there = " \n ".join(str(current[field]["text"] or "") for field in ("name", "public"))
+    known = publication_insight.private_words(there, engine)
+    for field, text in given.items():
+        if publication_insight.private_words(text, engine) - known:
+            label = "the name" if field == "name" else "the public text"
+            raise ValueError(
+                f"{label} {REFUSED} If the athlete wants it public, the athlete types it on "
+                "the workout's page in VibeSynergy."
+            )

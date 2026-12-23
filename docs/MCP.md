@@ -696,8 +696,11 @@ favicon of the connector's site instead, is up to the app.
   Strava/Garmin descriptions without VibeSynergy's block (a note that repeats the
   description is given once), and the first change stores those as `seed` versions.
   `vibesynergy_activity_set_texts` (`diary.write`) writes name, public and/or private
-  (source `vs`); `vibesynergy_activity_restore_text` (`diary.write`) makes an old version
-  current again as a new version. The private text is context only: it is never published,
+  (source `vs`); a name or public text that adds a health detail is refused
+  ([COACH_PROTOCOL.md](COACH_PROTOCOL.md), Privacy), except what the workout's name or public
+  text already says; the athlete can type it on the workout's page.
+  `vibesynergy_activity_restore_text` (`diary.write`) makes an old version
+  current again as a new version, with the same check. The private text is context only: it is never published,
   never in a share link and never in `vibesynergy_activity`. With Settings → Publishing and
   sync → *Keep name, texts and gear the same everywhere* on, a published workout's name and
   public text are kept the same on the places it is published to (two-way): edits made there come in as
@@ -1670,7 +1673,8 @@ The five plan writes share these rules (scope `plan.write`):
 - They are refused unless VibeSynergy leads the plan ("intervals.icu still leads the plan",
   with the `vibesynergy_icu_*` tool to use instead).
 - Every write makes a new plan version and returns its number as `version`. The change
-  reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror; a
+  reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror, while
+  the athlete has that copy switched on (Settings → Sources → intervals.icu); a
   change made in intervals.icu itself is put back. Garmin gets its workouts from the plan
   itself, also when intervals.icu refuses a copy (#232).
 - Keep the week's note, targets and sessions in step: change them together.
@@ -1786,7 +1790,7 @@ the long ride); the method places every other session, and `vibesynergy_plan_ses
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
 empty list or null clears it).
 
@@ -2122,6 +2126,9 @@ One call for "how should I train today?".
   and the baselines), `auto_state`, `override` (`incomplete`, `ok` or null), `headline`,
   `reasons` (sentences), `effect`, `metrics`, `rules`, `checked_at`. Relay it as
   uncertainty about the night, not as a short night.
+  `readiness_parts` (#125): the morning readiness `score` with `score_counts`, and its
+  `parts` (`key`, Garmin's `pct`, `counts`), or null. After a bad or incomplete night the
+  parts from that night do not count; `recovery_time`, `acute_load` and `stress_history` do.
   `date_label` is `dd-mm-yyyy`; other dates stay ISO. Items carry `source` and `in_plan`;
   `plan_source` says where the plan comes from (`vibesynergy`, or `garmin` before the plan
   starts or without a plan; never intervals.icu, #111). Garmin workouts that are not

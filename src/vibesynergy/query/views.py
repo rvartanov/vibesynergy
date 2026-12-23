@@ -1093,12 +1093,12 @@ def _sleep_mark(engine: Engine, metric: str, when: date, raw, timezone: str) -> 
     """The night's sleep check (#100) for a metric that comes from the night. The value stays
     as the source measured it; ``counts`` says whether it counts for that day's advice and
     the baselines."""
-    group = sleep_quality.group_of(metric)
-    if group is None:
+    if sleep_quality.group_of(metric) is None:
         return {}
     mark = sleep_quality.nights(engine, raw, Window(when, when), timezone).get(when)
     if mark is None:
         return {}
+    group = sleep_quality.group_in(metric, mark)
     out: dict[str, Any] = {
         "sleep_check": {
             **(sleep_quality.for_context(mark) or {}),

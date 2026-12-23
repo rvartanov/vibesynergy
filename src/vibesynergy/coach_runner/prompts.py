@@ -49,8 +49,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # settles plan-check findings itself (#465). 23: every text the athlete reads follows the
 # writing style article (#501). 25: each task sees only its own tools, KB articles on request,
 # the day's insights written together (AI cost part B). 26: no internal names (floor, levels,
-# rule ids, setting keys) in text for the athlete (#766).
-RULES_VERSION = 26
+# rule ids, setting keys) in text for the athlete (#766). 27: the parts of the readiness that
+# still count after a badly measured night (#125).
+RULES_VERSION = 27
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -160,7 +161,9 @@ SAFETY_STEPS = """\
    b. Meetgaten en de slaapcheck. Is sleep_check.state "bad" of "incomplete", dan tellen
       de metingen in not_counted_metrics (slaap, HRV, readiness, rustpols) niet mee: weeg
       ze minder, steun op de check-in, de rustpols en de trend, en zeg in één zin dat de
-      nacht onzeker gemeten is. Bij "suspect" tellen ze nog wel mee, maar met een
+      nacht onzeker gemeten is. Staat readiness_parts erbij, dan zegt score_counts of
+      de totaalscore meetelt; de onderdelen met counts true mag je altijd meewegen.
+      Bij "suspect" tellen ze nog wel mee, maar met een
       voorbehoud. override is de keuze van {name} zelf en gaat boven de check. Ook
       measurement (de nacht is later bijgewerkt; de readiness is van na de training of van
       een halve nacht): een getal uit een meetgat is geen signaal. Zeg dat je het niet

@@ -6,6 +6,7 @@ in the handbook and the MCP server information."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tomllib
@@ -152,6 +153,35 @@ def test_stamped_changelog() -> None:
     )
 
 
+def test_waiting_changelog_lines_follow_the_unreleased_ones() -> None:
+    day = date(2026, 11, 23)
+    old = "## 0.1.0-beta.0.1 – 22-11-2026\n\n- Old (#1).\n"
+    head = "# Changelog\n\n## Unreleased\n\n"
+    stamped = f"{head}## 0.1.0-beta.0.2 – 23-11-2026\n\n"
+    waiting = ["- Two (#142).\n", "\n- Three (#143).\n- Four (#143).\n\n"]
+    lines = "- Two (#142).\n- Three (#143).\n- Four (#143).\n"
+    out = releases.stamp_changelog(f"{head}- One (#141).\n\n{old}", "0.1.0-beta.0.2", day, waiting)
+    assert out == f"{stamped}- One (#141).\n{lines}\n{old}"
+    # Nothing under Unreleased itself: only the waiting lines, no "behind the scenes".
+    assert releases.stamp_changelog(head + old, "0.1.0-beta.0.2", day, waiting) == (
+        f"{stamped}{lines}\n{old}"
+    )
+
+
+def test_waiting_changelog_files_are_plain_lines_with_a_number() -> None:
+    """The release copies them as they are, so a wrong file would end up in CHANGELOG.md."""
+    folder = ROOT / cut_release.WAITING
+    assert (folder / "README.md").is_file()
+    for path in folder.iterdir():
+        if path.name == "README.md":
+            continue
+        assert re.fullmatch(r"\d+-[a-z0-9-]+\.md", path.name), f"name it <number>-<word>.md: {path}"
+        lines = [line for line in path.read_text().splitlines() if line.strip()]
+        assert lines, f"{path} is empty"
+        wrong = [line for line in lines if not line.startswith(("- ", "  "))]
+        assert not wrong and lines[0].startswith("- "), f"start each line with '- ': {path}"
+
+
 def test_the_changelog_heading_is_a_whole_line() -> None:
     intro = "# Changelog\n\nAdd a line under ## Unreleased\nas `## Unreleased` says.\n\n"
     text = intro + "## Unreleased\n\n- New thing (#141).\n"
@@ -220,6 +250,15 @@ def test_update_makes_one_release_of_several_pull_requests(origin) -> None:
     pending = releases.unreleased()
     _add_item(work, "141-plan", "Plan item.", "Plan line (#141).")
     _add_item(work, "142-sleep", "Sleep item.", "Sleep line (#142).")
+    # Two more with a file of their own; the order is by number, not by name.
+    folder = work / cut_release.WAITING
+    folder.mkdir()
+    (folder / "README.md").write_text("How it works.\n")
+    (folder / "1000-late.md").write_text("- Late line (#1000).\n")
+    (folder / "150-early.md").write_text("- Early line (#150).\n")
+    _git(work, "add", ".")
+    _git(work, "commit", "-qm", "PR 150 and 1000")
+    _git(work, "push", "-q", "origin", "main")
     said: list[str] = []
     made = cut_release.cut(str(bare), today=date(2026, 11, 23), say=said.append)
     assert made == {
@@ -241,6 +280,9 @@ def test_update_makes_one_release_of_several_pull_requests(origin) -> None:
     log = (work / "CHANGELOG.md").read_text()
     head = f"## Unreleased\n\n## {new} – 23-11-2026\n\n- Sleep line (#142).\n- Plan line (#141).\n"
     assert head in log
+    before, late = log.index("- Early line (#150).\n"), log.index("- Late line (#1000).\n")
+    assert log.index(f"## {new}") < before < late < log.index(f"## {releases.VERSION} ")
+    assert [p.name for p in folder.iterdir()] == ["README.md"]
     # The same main again (an update that failed after the release): no new number.
     again = cut_release.cut(str(bare), today=date(2026, 11, 24), say=said.append)
     assert again and again["to"] == new and not again["new"] and again["items"] == made["items"]

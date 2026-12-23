@@ -530,3 +530,62 @@ def test_the_cache_key_follows_the_exact_usual_bedtime_and_the_time_zone():
     assert key != sq._inputs(day, ["a"], {}, None, {**usual, "bed": 660.5}, "Europe/Amsterdam")
     assert key != sq._inputs(day, ["a"], {}, None, usual, "America/New_York")
     assert key != sq._inputs(day, ["a"], {}, None, None, "Europe/Amsterdam")
+
+
+# --- the parts of the readiness (#125) --------------------------------------------------------
+
+
+def _parts(rt, mark):
+    from vibesynergy.query import readiness_parts
+
+    found = readiness_parts.for_day(rt.engine, DAY, mark)
+    return found["score_counts"], {p["key"] for p in found["parts"] if not p["counts"]}
+
+
+def test_only_the_parts_from_a_broken_night_drop_out(runtime):
+    from vibesynergy.query import readiness_parts
+
+    assert readiness_parts.for_day(runtime.engine, DAY, None) is None
+    _daily(runtime, "recovery.readiness.morning", {DAY: 41.0}, "score")
+    for key in sq.READINESS_PARTS:
+        _daily(runtime, f"recovery.readiness.{key}", {DAY: 60.0}, "pct")
+    assert _parts(runtime, None) == (True, set())
+    broken = check(_17_11())
+    assert _parts(runtime, sq.decide(broken, None)) == (False, {"sleep", "sleep_history", "hrv"})
+    assert _parts(runtime, sq.decide(broken, "ok")) == (True, set())  # the athlete's choice
+    hrv_only = check(night(hrv_until="2026-11-17T00:30:00"))
+    assert _parts(runtime, sq.decide(hrv_only, None)) == (True, {"hrv"})
+    assert _parts(runtime, sq.decide(None, "incomplete")) == (False, {"sleep", "sleep_history"})
+    partial = check(night(), gap={"readiness": {"partial_night": True}})
+    assert _parts(runtime, sq.decide(partial, None)) == (False, {"sleep", "sleep_history", "hrv"})
+    # The same split for the baselines and the explanation of a value.
+    readiness = "recovery.readiness"
+    groups = {key: sq.group_of(f"{readiness}.{key}") for key in ("acute_load", "sleep", "hrv")}
+    assert groups == {"acute_load": None, "sleep": "sleep", "hrv": "hrv"}
+    assert sq.group_of(readiness) == sq.group_of(f"{readiness}.morning") == "readiness"
+    half = sq.decide(partial, None)
+    assert sq.group_in(f"{readiness}.sleep", half) == "readiness"
+    assert sq.group_in(f"{readiness}.acute_load", half) is None
+    assert sq.group_in("sleep.score", half) == "sleep"  # the night itself was completed later
+
+
+def test_the_parts_reach_the_page_the_brief_and_the_coach(runtime):
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.coach_runner import context
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.portal.app import create_portal_app
+    from vibesynergy.query import coach_brief
+
+    day = today_in(runtime.settings.timezone)
+    _daily(runtime, "recovery.readiness.sleep", {day: 20.0}, "pct")
+    _daily(runtime, "recovery.readiness.acute_load", {day: 80.0}, "pct")
+    whole = coach_brief.today_brief(runtime, day)["readiness_parts"]
+    assert all(p["counts"] for p in whole["parts"])
+    assert context._readiness_parts(whole) == {}  # an ordinary night adds nothing
+    sq.set_override(runtime.engine, day, "incomplete")
+    broken = coach_brief.today_brief(runtime, day)["readiness_parts"]
+    assert {p["key"]: p["counts"] for p in broken["parts"]} == {"sleep": False, "acute_load": True}
+    assert context._readiness_parts(broken) == {"readiness_parts": broken}
+    api = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    assert api.get("/api/recovery").json()["data"]["readiness_parts"] == broken

@@ -7,7 +7,7 @@ import { speedText } from "./sport_units.js";
 
 // Best running efforts ----------------------------------------------------------------------
 
-const BEST_NAMES = { 400: "400 m", 1000: "1 km", 1609.34: N("Mile"), 5000: "5 km", 10000: "10 km", 21097.5: N("Half marathon") };
+export const BEST_NAMES = { 400: "400 m", 1000: "1 km", 1609.34: N("Mile"), 5000: "5 km", 10000: "10 km", 21097.5: N("Half marathon") };
 
 const BEST_SPORTS = [
   ["run", N("Running")],
@@ -62,7 +62,7 @@ function activityCell(ref, linkActivities) {
   return `${link} <span class="muted">${esc(shortDate(ref.date))}</span>`;
 }
 
-function durationLabel(seconds) {
+export function durationLabel(seconds) {
   return seconds < 60 ? t("{n} s", { n: seconds }) : t("{n} min", { n: Math.round(seconds / 60) });
 }
 

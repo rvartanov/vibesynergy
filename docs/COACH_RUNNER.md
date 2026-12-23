@@ -72,7 +72,9 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    The insight run only gets the activity, plan and knowledge tools and `vibesynergy_coach_write`
    (no diary, health or earlier entries), may only write `activity_assessment` for the
    event's activities, and a `public_insight` naming health, diary or injury details is
-   refused back to the model (INS-2).
+   refused back to the model (INS-2). The check is code (`query/public_health.py`), the same
+   for every model and for AI apps over MCP; the chat's name and public text go through it too.
+   A line it would refuse that is already on Strava or Garmin stays there, and goes nowhere else.
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
    provider, model and thinking level the task has in Settings → AI coach (see "A model per
@@ -214,6 +216,9 @@ The base block `safety` (version 4) is in every task's context and carries:
   `ok` or null), `metrics` (per metric its own state), `not_counted_metrics` and `reasons`
   (sentences), or null when there is nothing to say. Since #100 it replaces
   `sleep_incomplete`; a night updated later is one of its reasons;
+- `readiness_parts` (#125), only after a night that takes some of them out: the morning
+  readiness `score` with `score_counts`, and `parts` (`sleep`, `sleep_history`, `hrv`,
+  `recovery_time`, `acute_load`, `stress_history`), each with Garmin's `pct` and `counts`;
 - `measurement`: whether the night was updated after its first reading and which readiness
   reading counts;
 - `checkin`, `complaints`, `pain_today`; in a run with block `recent_words` (#170) the
@@ -619,7 +624,9 @@ is named).
 new version is queued, a change in the sleep-check mark alone makes none (a fixed rule, no
 cost), and otherwise one short call to the task's own model (a light one is recommended,
 thinking off) gets the current advice, the kinds that changed and today's and recovery data,
-and answers `RUN` or `SKIP` with a short reason. `SKIP` keeps the advice for that state of the
+and answers `RUN` or `SKIP` with a short reason. Like every call with a short answer it gets
+room for 4,000 tokens (`model.SHORT_OUTPUT`): some models always think first, inside that
+number, and only the tokens used are paid. `SKIP` keeps the advice for that state of the
 data (stored in the `advice_triggers` state document, so it is never asked twice); the next
 change asks again. A note, pain or an injury, the check-in and a reply are never held back.
 Without a model chosen for the task, with its switch off, over the monthly budget, or on a
@@ -937,7 +944,10 @@ decides that from the message. When the plan model runs on the same provider wit
 thinking setting (and, with thinking, the same model), the rest of the turn runs on it.
 Otherwise the turn's tool loop stays on its model, since the other client would get parts it
 does not take (thinking blocks, cache hints) or miss one it needs, and the next turn of that
-conversation starts on the plan model. The run row keeps the task (`harness.task`, with
+conversation starts on the plan model. A thinking block is signed together with the system
+prompt and the tools before it. A question in an active function therefore changes neither,
+and when a function starts or ends within the turn the earlier thinking is left out
+(`guards.drop_thinking`); without that the provider refuses the next call. The run row keeps the task (`harness.task`, with
 `harness.raised` when the AI coach moved within the turn, `harness.raise_next` when from the
 next turn, and `harness.segments` with each model's tokens and cost when a turn ran on two);
 the cost report groups by task and model and splits such a turn over both. The rolling

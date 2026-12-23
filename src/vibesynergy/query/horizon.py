@@ -22,7 +22,8 @@ Two more checks:
   ``PENDING``, or just delivered and not yet seen by a calendar sync) is listed apart and is
   no warning; else ``garmin_refused`` (VibeSynergy delivers it and Garmin refused, with
   Garmin's error), ``mirror_refused`` (intervals.icu delivers it and refused the copy, with
-  its error), ``sent`` (delivered, but the last Garmin calendar sync did not list it yet) or
+  its error), ``copy_off`` (only intervals.icu could pass it on and the copy is switched
+  off, #207), ``sent`` (delivered, but the last Garmin calendar sync did not list it yet) or
   ``not_sent`` (nothing went wrong that VibeSynergy knows of: not sent yet). ``no_steps``
   (#445): the session has no ``[garmin]`` block or no steps, so it cannot reach the watch
   (an earlier copy may still be there); ``error`` says what is missing.
@@ -54,6 +55,7 @@ PENDING = timedelta(minutes=15)
 # Why a session is not on Garmin, for the pages (``cause_text``).
 CAUSES = {
     "mirror_refused": "intervals.icu did not accept it, so it cannot pass it on.",
+    "copy_off": "The copy to intervals.icu is off, so nothing passes it on.",
     "garmin_refused": "Garmin did not accept it.",
     "sent": "It was sent; it shows here after the next Garmin sync.",
     "not_sent": "It has not been sent yet.",
@@ -84,6 +86,7 @@ def status(
     vibesynergy_sports: tuple[str, ...] = (),
     now: datetime | None = None,
     mark: str | dict[str, str] | None = None,
+    copy_on: bool = True,
 ) -> dict[str, Any]:
     end = today + timedelta(days=days - 1)
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
@@ -126,7 +129,7 @@ def status(
             # athlete sees it here and removes it by hand if it is a second copy.
             duplicates.append(entry)
     now = now or utc_now()
-    missing, pending = _causes(engine, absent, now)
+    missing, pending = _causes(engine, absent, now, copy_on)
     missing = sorted(no_steps + missing, key=lambda e: e["date"])
     outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark)
     has_plan = bool(checked) or _has_plan(engine, today)
@@ -147,7 +150,10 @@ def status(
 
 
 def _causes(
-    engine: Any, absent: list[tuple[dict[str, Any], dict[str, Any], bool]], now: datetime
+    engine: Any,
+    absent: list[tuple[dict[str, Any], dict[str, Any], bool]],
+    now: datetime,
+    copy_on: bool = True,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The sessions not on Garmin, split into missing (with their cause) and pending."""
     ids = [str(item["session_id"]) for item, _, _ in absent if item.get("session_id")]
@@ -199,6 +205,8 @@ def _causes(
             missing.append({**found, "cause": "garmin_refused", "error": row.last_error})
         elif own and row is not None and row.state == "delivered":
             missing.append({**found, "cause": "sent", "error": None})
+        elif not own and not copy_on:
+            missing.append({**found, "cause": "copy_off", "error": None})
         elif not own and key in refused:
             missing.append({**found, "cause": "mirror_refused", "error": refused[key]})
         else:
