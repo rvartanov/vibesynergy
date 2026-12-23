@@ -254,7 +254,7 @@ Details: [SOURCES.md](SOURCES.md).
   "uncertain" until you say what an activity was (its purpose on the activity page, or in
   the chat with your AI coach).
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Resolved, its tile is gone. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card
@@ -263,7 +263,7 @@ Details: [SOURCES.md](SOURCES.md).
   is kept while you use the page (a refresh, coming back to the app), not for the next visit.
   Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
   risk", the zone named by the server from the knowledge base, never colour alone); how the
-  week goes and the next day with something planned; each complaint with its last pain. Opened: Recovery
+  week goes and the next day with something planned; in a shared view that may not write, each complaint with its last pain. Opened: Recovery
   shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
   fitness and fatigue against a week ago, the last six weeks with the projection to the races,
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
@@ -1610,7 +1610,7 @@ Details: [SOURCES.md](SOURCES.md).
   step. *Limits*, the *Body map* (a region filters the log) and *Healed* are closed rows. An
   illness keeps the `sick` tag on its days, so baselines skip them. Entries from before keep
   working and show without "Your words". Unsaved input is offered back after a reload. A link
-  that shares the diary also shows the complaints. The Today tile shows the same status lines.
+  that shares the diary also shows the complaints. On Today each open complaint is a tile next to the check-in with the same status line and the same "today?" buttons (#911).
 - **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
   something you train around for longer ("no jumping while my knee is sore", "no overhead
   pressing"). A limit is one free text in your own words. VibeSynergy reads it when you
