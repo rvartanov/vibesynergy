@@ -363,9 +363,8 @@ VALIDATORS = {
     # the blocks and their default order; an id it no longer has is ignored.
     "dashboard_order": lambda value: _ids(value, "dashboard_order"),
     "dashboard_hidden": lambda value: _ids(value, "dashboard_hidden"),
-    # Folded and opened blocks (#247). No longer read: since #168 the start page does not
-    # remember its open tile between visits. Kept so saved values and an open older page
-    # still validate.
+    # Folded and opened blocks (#247). No longer read: open_parts.py keeps what is open on
+    # every screen (#960). Kept so saved values and an open older page still validate.
     "dashboard_collapsed": lambda value: _ids(value, "dashboard_collapsed"),
     "dashboard_expanded": lambda value: _ids(value, "dashboard_expanded"),
     # Blocks kept on the start page even while they have no data (otherwise left out).

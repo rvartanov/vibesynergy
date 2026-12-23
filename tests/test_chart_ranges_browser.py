@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.derive import unify
@@ -112,6 +112,7 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for theme, width in (("light", 1280), ("dark", 390)):
+            forget_open_parts(runtime)
             context = browser.new_context(
                 viewport={"width": width, "height": 900}, color_scheme=theme
             )

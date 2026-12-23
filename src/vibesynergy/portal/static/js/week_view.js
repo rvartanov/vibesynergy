@@ -69,7 +69,7 @@ export function weekBarHtml(start, data, planWeek, { always = false, below = "",
   // With the week's progress (the calendar's week view) the summary says the hours done
   // against the plan; otherwise the hours planned.
   const line = [lead, done || (amount ? t("{amount} planned", { amount }) : "")].filter(Boolean).join(" · ");
-  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}"${open ? " open" : ""}>
+  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}"${always ? "" : ' data-open-key="week-text"'}${open ? " open" : ""}>
     <summary><h2>${esc(title)}</h2> ${summarySpan(line || t("Nothing planned yet"))}</summary>
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${note ? `<div class="wp-focus" data-week-note>${richTextHtml(note)}</div>` : ""}

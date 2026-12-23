@@ -230,9 +230,15 @@ Details: [SOURCES.md](SOURCES.md).
 - **Refresh and Compact** (#618): two small icon buttons (each with an accessible name and a
   tooltip) on the left under the header. Refresh draws the page again. Compact, shown only on a
   screen with collapsible parts, switches between Compact (one part open at a time, the default)
-  and All open; it is remembered per screen on each device (`localStorage`). The More menu
+  and All open; it is remembered per screen, the same on every device. The More menu
   shows its sections collapsed, one open at a time; it opens on the section of the page you
   are on.
+- **Each screen remembers what you opened** (#960): the sections you open or close by hand stay
+  that way the next time you open that screen, in every browser and on every device (kept on the
+  server in `portal-open-parts.json`, next to the preferences). The day, activity or article
+  shown does not matter: the screen is the same. A link to one section still opens that one.
+  The days in the week view, menus and small forms keep their own default, so today is the day
+  that is open. A shared view starts from the defaults and changes nothing.
 - **Coming back keeps your place** (#340): back from another app, the page keeps the
   sections you had open and where you scrolled, through the automatic refresh of a data
   page and also when the phone threw the page away and loads it anew (kept per tab in
@@ -256,14 +262,19 @@ Details: [SOURCES.md](SOURCES.md).
   sport are paired by length when the lengths tell them clearly apart; otherwise both stay
   "uncertain" until you say what an activity was (its purpose on the activity page, or in
   the chat with your AI coach).
+- **Length and distance of a planned session**: its own fields come first. Without them the
+  title is read: "90 min" or "13.5 km" is the total, and "1 hour 30 min" is one length of 90
+  minutes. "6 x 3 min" or "4 x 1 km" names only the main set (18 minutes, 4 km): the total
+  stays unknown, because warm-up, recovery and cool-down are not in the title, so the main
+  set is never shown or counted as the whole session.
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Resolved, its tile is gone. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Below it, **Change pain score** changes today's score and keeps the rest of the day's entry, and **Resolved** closes the complaint, with Undo (#959). Resolved, its tile is gone the next time the page is drawn. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
-  time. The page opens with today's advice open; a check-in still to fill in stays an open card
+  time. The first time, the page opens with today's advice open; a check-in still to fill in stays an open card
   until it is done, then becomes a tile whose line gives the answers. A link with
-  `?section=<tile>` (also the former `calendar`, `week` and `upcoming`, which open Ahead) opens that tile. Which tile is open
-  is kept while you use the page (a refresh, coming back to the app), not for the next visit.
+  `?section=<tile>` (also the former `calendar`, `week` and `upcoming`, which open Ahead) opens that tile. Once you open
+  or close a tile yourself, the page opens that way on every visit and device (#960).
   Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
   risk", the zone named by the server from the knowledge base, never colour alone); how the
   week goes and the next day with something planned; in a shared view that may not write, each complaint with its last pain. Opened: Recovery
@@ -653,9 +664,10 @@ Details: [SOURCES.md](SOURCES.md).
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
   **Another route**: loop or out and back, surface, flat or hilly, along the water, start
-  point, or your own words to your AI coach. A new route applies at once, with Undo. **Start
-  points** (Training → Zones & thresholds) are places you pick on the map and name; they
-  stay in your database, and an AI sees only the names. When five or more runs and rides of
+  point, past one of your places or a spot you tap on the map for this route only, or your
+  own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
+  Zones & thresholds) are where a route starts or passes: you pick them on the map and name
+  them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
   calendar's, with one line under the title on where the item comes from (your plan, you,
@@ -755,6 +767,10 @@ Details: [SOURCES.md](SOURCES.md).
   steps is refused with what to add, and a session that lost them anyway keeps its earlier
   workout on the watch instead of disappearing from it (#445); an AI app with `plan.write` retries one session with `vibesynergy_garmin_retry` (one workout on Garmin however often it is retried; the whole plan only with an explicit scope, #444); Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
+  VibeSynergy's own words on the watch (the rest and lap instructions of a strength workout)
+  are in the language from Settings → System, Dutch when none is chosen; changing the
+  language does not send a delivered workout again, it applies from the next time the workout
+  is sent;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
   the workout method's `[garmin_swim]` table, without it the step has only its text), never a

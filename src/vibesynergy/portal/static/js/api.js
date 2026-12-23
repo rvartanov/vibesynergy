@@ -87,10 +87,12 @@ export async function get(path, params, options = {}) {
 
 // Writes carry the X-VibeSynergy header; the server refuses writes without it, which stops
 // other web pages from triggering actions here.
-export async function post(path, body = {}) {
+// `keepalive`: the save goes on when the page is left right after it.
+export async function post(path, body = {}, { keepalive = false } = {}) {
   const reply = await call("POST", url(path), () =>
     fetch(url(path), {
       method: "POST",
+      keepalive,
       headers: { "content-type": "application/json", "x-vibesynergy": "portal" },
       body: JSON.stringify(body),
     }),
