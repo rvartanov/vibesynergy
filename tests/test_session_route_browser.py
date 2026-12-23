@@ -13,7 +13,7 @@ from test_calendar_overview_browser import _plan
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import brouter, plan_model, routes
+from vibesynergy.query import brouter, plan_model, route_frequent, routes
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -49,6 +49,12 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
         return [_loop(90, 10_000 + 1000 * len(made))]
 
     monkeypatch.setattr(brouter, "suggest_routes", fake)
+    often = {"latitude": 50.0, "longitude": 5.0, "times": 7}
+    monkeypatch.setattr(
+        route_frequent,
+        "suggested_start",
+        lambda rt, day: None if routes.starts(rt.engine) else often,
+    )
     settings = replace(runtime.settings, routing={"url": "https://brouter.example.test"})
     rt = Runtime.open(settings)
     day = today_in(settings.timezone) + timedelta(days=1)
@@ -85,6 +91,11 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             # A start point, chosen on the map by keyboard, then named and saved.
             page.goto(f"{base}/#/zones")
             card = page.locator("#route-starts")
+            card.locator("[data-start-suggest]").click()  # the place they often start from
+            card.locator(".maplibregl-marker").wait_for(timeout=15000)
+            assert "7" in card.locator("[data-start-suggested]").inner_text()
+            clean()
+            card.locator("[data-start-cancel]").click()
             card.locator("[data-start-add]").click()
             card.locator("[data-start-map] canvas").wait_for(timeout=15000)
             card.locator("[type=submit]").click()
@@ -96,6 +107,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             card.locator("[type=submit]").click()
             card.locator("[data-start-edit]").wait_for()
             assert [s["name"] for s in routes.starts(rt.engine)] == ["Home"]
+            card.locator("[data-start-suggested]").wait_for(state="hidden")
             clean()
 
             page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")

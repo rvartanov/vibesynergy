@@ -6011,6 +6011,8 @@
  "the router cannot be reached": "de routeservice is niet bereikbaar",
  "the length is not known: give a distance": "de lengte is niet bekend; zet een afstand of duur bij de training",
  "Where your routes start. Your AI coach only sees the name, not the place.": "Hier beginnen je routes. Je AI-coach ziet alleen de naam, niet de plek.",
+ "You often start at a place that is not in this list ({n} times in 3 months).": "Je start vaak op een plek die hier niet bij staat ({n} keer in 3 maanden).",
+ "Show and add": "Bekijk en voeg toe",
  "Add start point": "Startpunt toevoegen",
  "New start point": "Nieuw startpunt",
  "Change {name}": "{name} wijzigen",

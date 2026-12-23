@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 import anyio
 import pytest
@@ -17,9 +17,9 @@ from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal import share
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import brouter, route_suggest, routes
+from vibesynergy.query import brouter, publication_plugins, route_frequent, route_suggest, routes
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import plan_session
+from vibesynergy.store.schema import activity_unified, plan_session
 
 DAY = date(2026, 3, 16)
 WRITE = {"x-vibesynergy": "portal"}
@@ -214,3 +214,39 @@ def test_no_share_link_sees_routes(rt) -> None:
     assert link is not None
     for path in ("/route-starts", "/plan/session/run/route", "/plan/session/run/route.gpx"):
         assert not link.allows("GET", path) and not link.allows("POST", path)
+
+
+def _activity(group: str, sport: str) -> dict:
+    now = datetime(DAY.year, DAY.month, DAY.day, 8, tzinfo=UTC)
+    return {
+        "group_id": group,
+        "subject_id": 1,
+        "start_utc": now,
+        "local_date": DAY,
+        "sport": sport,
+        "primary_source": "garmin",
+        "sources": [f"garmin:{group}"],
+        "updated_at": now,
+    }
+
+
+def test_a_place_with_many_starts_is_offered(rt, monkeypatch) -> None:
+    places = {f"a{i}": (1.5 + i / 100_000, 2.5) for i in range(5)}  # a metre apart
+    places |= {f"b{i}": (3.0, 4.0) for i in range(4)}
+    places |= {f"c{i}": (6.0, 7.0) for i in range(6)}  # swims do not count
+    with rt.engine.begin() as conn:
+        for group in places:
+            conn.execute(
+                insert(activity_unified).values(
+                    **_activity(group, "Swim" if group.startswith("c") else "Run")
+                )
+            )
+    monkeypatch.setattr(publication_plugins, "_location", lambda rt, group: (*places[group], None))
+    offered = route_frequent.suggested_start(rt, DAY)
+    assert offered == {"latitude": 1.50002, "longitude": 2.5, "times": 5}
+    assert route_frequent.suggested_start(rt, date(2026, 9, 1)) is None  # long ago
+    client = TestClient(create_portal_app(rt), base_url="http://127.0.0.1")
+    assert client.get("/api/route-starts/suggested").status_code == 200
+
+    routes.add_start(rt.engine, name="Home", latitude=1.501, longitude=2.5)
+    assert route_frequent.suggested_start(rt, DAY) is None

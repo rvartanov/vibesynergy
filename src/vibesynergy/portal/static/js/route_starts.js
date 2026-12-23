@@ -59,18 +59,31 @@ export async function routeStarts(el, { stale }) {
   const list = () => {
     el.querySelector("[data-start-list]").innerHTML = starts.map(rowHtml).join("");
   };
+  // A place where many workouts start and that is not in the list: a quiet line, never a must.
+  let suggested = null;
+  const suggest = async () => {
+    suggested = data.on ? (await get("route-starts/suggested")).data.suggested : null;
+    const line = el.querySelector("[data-start-suggested]");
+    if (stale() || !line) return;
+    line.hidden = !suggested;
+    line.innerHTML = suggested ? `${esc(t("You often start at a place that is not in this list ({n} times in 3 months).", { n: suggested.times }))} <button class="btn small" type="button" data-start-suggest>${esc(t("Show and add"))}</button>` : "";
+  };
   const reload = async () => {
     starts = (await get("route-starts")).data.starts;
-    if (!stale()) list();
+    if (stale()) return;
+    list();
+    suggest().catch(() => {});
   };
 
   el.innerHTML = `<h2 id="route-starts-title">${esc(t("Start points"))}</h2>
     <p class="sub">${esc(t("Where your routes start. Your AI coach only sees the name, not the place."))}</p>
     <ul class="route-start-list" data-start-list></ul>
+    <p data-start-suggested hidden></p>
     <p data-start-status role="status" aria-live="polite"></p>
     <button class="btn" type="button" data-start-add>${esc(t("Add start point"))}</button>
     <div data-start-slot></div>`;
   list();
+  suggest().catch(() => {}); // only a help: without it the card works the same
 
   const pick = (lngLat, maplibregl) => {
     place = { latitude: lngLat.lat, longitude: lngLat.lng };
@@ -78,17 +91,17 @@ export async function routeStarts(el, { stale }) {
     marker.setLngLat(lngLat).addTo(map);
     say(esc(t("Start point chosen on the map.")));
   };
-  const openForm = async (start) => {
+  const openForm = async (start, at = null) => {
     if (map) closeForm();
     editing = start;
     say("");
     el.querySelector("[data-start-add]").hidden = true;
     el.querySelector("[data-start-slot]").innerHTML = formHtml(start);
-    el.querySelector("#route-start-find").focus();
+    el.querySelector(at ? "#route-start-name" : "#route-start-find").focus();
     const box = el.querySelector("[data-start-map]");
     const [maplibregl, m] = await Promise.all([loadMapLibrary(), meta()]);
     if (stale() || !box.isConnected) return;
-    const from = start || starts[0];
+    const from = start || at || starts[0];
     map = new maplibregl.Map({
       container: box,
       style: mapStyle(m.data.tiles),
@@ -97,7 +110,7 @@ export async function routeStarts(el, { stale }) {
       attributionControl: { compact: true },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    if (start) pick(map.getCenter(), maplibregl);
+    if (start || at) pick(map.getCenter(), maplibregl);
     map.on("click", (event) => pick(event.lngLat, maplibregl));
     box.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.target.closest("button, a, summary")) return;
@@ -144,6 +157,7 @@ export async function routeStarts(el, { stale }) {
     const id = button.dataset.startDefault || button.dataset.startEdit || button.dataset.startDelete || button.dataset.startRestore;
     const start = starts.find((s) => s.id === id);
     if (button.matches("[data-start-add]")) openForm(null).catch(failed);
+    else if (button.matches("[data-start-suggest]")) openForm(null, suggested).catch(failed);
     else if (button.matches("[data-start-edit]")) openForm(start).catch(failed);
     else if (button.matches("[data-start-cancel]")) {
       closeForm();

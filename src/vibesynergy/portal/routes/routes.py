@@ -10,7 +10,7 @@ from fastapi import Response
 from pydantic import BaseModel
 
 from vibesynergy.portal.api import PortalKit
-from vibesynergy.query import route_suggest, routes
+from vibesynergy.query import route_frequent, route_suggest, routes
 
 AUTHOR = "portal"
 _POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"')
@@ -43,6 +43,7 @@ def _line(gpx: str) -> list[tuple[float, float]]:
 
 def register(kit: PortalKit) -> None:
     router = kit.router
+    rt = kit.rt
     engine = kit.engine
     settings = kit.settings
     today = kit.today
@@ -69,6 +70,12 @@ def register(kit: PortalKit) -> None:
     @router.get("/route-starts")
     def route_starts() -> dict[str, Any]:
         return envelope({"starts": routes.starts(engine), "on": route_suggest.is_on(settings)})
+
+    @router.get("/route-starts/suggested")
+    def route_start_suggested() -> dict[str, Any]:
+        """A place where many runs and rides start and that is no start point yet, or null."""
+        on = route_suggest.is_on(settings)
+        return envelope({"suggested": route_frequent.suggested_start(rt, today()) if on else None})
 
     @router.post("/route-starts")
     def route_start_add(request: StartRequest) -> dict[str, Any]:

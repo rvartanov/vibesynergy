@@ -3,8 +3,7 @@
 Status: approved, with GPX download only. Built: the optional router service
 ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints or named places, a wish for flat or hilly, the wind note, and offering a place where many workouts start as a
-start point.
+routes through waypoints or named places, a wish for flat or hilly, and the wind note.
 
 ## Purpose
 

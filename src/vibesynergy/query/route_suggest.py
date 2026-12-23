@@ -35,7 +35,7 @@ def is_on(settings: Settings) -> bool:
     return bool(settings.routing.get("url"))
 
 
-def _family(sport: str | None) -> str | None:
+def outdoor_family(sport: str | None) -> str | None:
     """``run`` or ``ride`` for a sport done on a route outdoors, else None."""
     if any(word in (sport or "").lower() for word in _INDOOR):
         return None
@@ -54,7 +54,7 @@ def _session(engine: Engine, session_id: str) -> dict[str, Any]:
 
 def fits(engine: Engine, session_id: str) -> bool:
     """Whether the session is a run or ride outdoors."""
-    return _family(_session(engine, session_id)["sport"]) is not None
+    return outdoor_family(_session(engine, session_id)["sport"]) is not None
 
 
 def usual_speed(engine: Engine, family: str, today: date) -> float | None:
@@ -69,7 +69,9 @@ def usual_speed(engine: Engine, family: str, today: date) -> float | None:
                 t.c.moving_s > 0,
             )
         ).all()
-    speeds = [metres / seconds for sport, metres, seconds in rows if _family(sport) == family]
+    speeds = [
+        metres / seconds for sport, metres, seconds in rows if outdoor_family(sport) == family
+    ]
     return median(speeds) if len(speeds) >= _MIN_ACTIVITIES else None
 
 
@@ -161,7 +163,7 @@ def suggest(
     if surface not in SURFACES:
         raise ValueError(f"surface is one of {', '.join(SURFACES)}")
     session = _session(engine, session_id)
-    family = _family(session["sport"])
+    family = outdoor_family(session["sport"])
     if family is None:
         raise ValueError("a route is for a run or ride outdoors")
     places = {s["id"]: s for s in routes.starts(engine)}
