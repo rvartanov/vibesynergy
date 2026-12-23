@@ -21,5 +21,15 @@
  "Training is no longer in RunSynergy": "Training staat niet meer in RunSynergy",
  "Group schedule from RunSynergy": "Groepsschema uit RunSynergy",
  "Rest {s}s": "Rust {s}s",
- "Rest at least {rest}, then Lap": "Herstel minstens {rest}, dan Lap"
+ "Rest at least {rest}, then Lap": "Herstel minstens {rest}, dan Lap",
+ "afternoon": "middag",
+ "evening": "avond",
+ "easy load": "belasting licht",
+ "moderate load": "belasting gemiddeld",
+ "hard load": "belasting zwaar",
+ "Fixed moment": "Vast moment",
+ "{name}: fixed moment, {time}, {load}. One open step: stop it when the class is over.": "{name}: vast moment, {time}, {load}. Eén open stap: stop hem als de les klaar is.",
+ "{name}: fixed moment, {time}.": "{name}: vast moment, {time}.",
+ "{name}: fixed moment, {time}, {load}.": "{name}: vast moment, {time}, {load}.",
+ "Optional: this is day {n} in a row with endurance training; you may skip it to recover.": "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te herstellen."
 }

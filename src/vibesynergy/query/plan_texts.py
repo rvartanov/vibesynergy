@@ -14,6 +14,7 @@ portal, else Dutch.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -21,6 +22,8 @@ from typing import Any
 from vibesynergy import i18n
 from vibesynergy.core import localisation
 from vibesynergy.core.user_datetime import format_user_date
+
+log = logging.getLogger(__name__)
 
 ROLE = {
     "key1": "key session",
@@ -34,7 +37,7 @@ ROLE = {
     "steady": "steady session",
     "recovery": "recovery session",
 }
-# The catalogue has the sports as labels; in a sentence they are in lower case (``_sport``).
+# The catalogue has the sports as labels; in a sentence they are in lower case (``sport_word``).
 SPORT = {"run": "Running", "ride": "Cycling", "swim": "Swimming", "strength": "Strength"}
 WHY = {
     "fixed": "a fixed moment or a light day",
@@ -143,7 +146,8 @@ def _number(value: float, tr: i18n.Translator, digits: int | None = None) -> str
     return localisation.number(value, digits, loc)
 
 
-def _sport(sport: Any, tr: i18n.Translator) -> str:
+def sport_word(sport: Any, tr: i18n.Translator) -> str:
+    """A sport's name inside a sentence: "running"."""
     name = SPORT.get(str(sport or ""))
     return tr(name).lower() if name else str(sport or "")
 
@@ -290,7 +294,7 @@ def _rule_missing(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
             "The knowledge base gives no step per week for the long {sport} session ({rule}): "
             "it follows your hours and the build of the last weeks, with no limit on the step "
             "from week to week.",
-            sport=_sport(parts[1], tr),
+            sport=sport_word(parts[1], tr),
             rule=rule,
         )
     if parts[0] == "limits" and len(parts) >= 3:
@@ -319,7 +323,7 @@ def _recent_floor(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     return tr(
         "The first weeks keep {sports} below your recent average: your hours do not allow more "
         "without bringing another sport below its own average.",
-        sports=", ".join(_sport(x, tr) for x in sports),
+        sports=", ".join(sport_word(x, tr) for x in sports),
     )
 
 
@@ -376,7 +380,7 @@ def _incomplete(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     problem = flag.get("problem")
     if problem not in PROBLEM or not flag.get("weeks"):
         return None
-    sport = _sport(flag.get("sport"), tr)
+    sport = sport_word(flag.get("sport"), tr)
     text = tr(
         PROBLEM[problem],
         what=f"{_word(ROLE, flag.get('role') or 'session', tr)} {sport}".strip(),
@@ -391,7 +395,7 @@ def _limits(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if not sports or not weeks:
         return None
     parts = [
-        tr("{sport} up to {hours} h", sport=_sport(s, tr), hours=_number(h, tr, 1))
+        tr("{sport} up to {hours} h", sport=sport_word(s, tr), hours=_number(h, tr, 1))
         for s, h in sorted(sports.items())
     ]
     return tr(
@@ -460,7 +464,7 @@ def _days(days: list[int], joiner: str, tr: i18n.Translator) -> str:
 
 
 def _wish(key: str, days: list[int], tr: i18n.Translator) -> str:
-    what = _sport("swim", tr) if key == "swim_days" else _word(WISH, key, tr)
+    what = sport_word("swim", tr) if key == "swim_days" else _word(WISH, key, tr)
     return tr("{what} on {days}", what=what, days=_days(days, f" {tr('or')} ", tr))
 
 
@@ -503,7 +507,7 @@ def _conflict(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if not found:
         return None
     parts = [
-        f"{_sport(c['sport'], tr)}: {tr(CONFLICT[c['kind']], days=_days(c['days'], ', ', tr))}"
+        f"{sport_word(c['sport'], tr)}: {tr(CONFLICT[c['kind']], days=_days(c['days'], ', ', tr))}"
         for c in found
     ]
     return tr("Your day choices contradict each other: {parts}.", parts="; ".join(parts))
@@ -512,7 +516,7 @@ def _conflict(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
 def _long_start(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if "hours" not in flag:
         return None
-    name = _sport(flag["sport"], tr)
+    name = sport_word(flag["sport"], tr)
     reasons = []
     if flag.get("limit") is not None:
         reasons.append(
@@ -536,7 +540,7 @@ def _long_start(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
 def _grow(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if "target" not in flag:
         return None
-    name = _sport(flag["sport"], tr)
+    name = sport_word(flag["sport"], tr)
     weeks = flag["weeks"]
     why = (
         tr("it does not grow faster per week than the step in the knowledge base")
@@ -696,7 +700,7 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
         hours=_hours(info["average"], tr),
     )
     split = " · ".join(
-        f"{_sport(s, tr)} {_hours(h, tr)}" for s, h in info["sports"].items() if h > 0
+        f"{sport_word(s, tr)} {_hours(h, tr)}" for s, h in info["sports"].items() if h > 0
     )
     out += f" ({split})" if split else ""
     first = info["first"]
@@ -736,7 +740,9 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
             if missed == 1
             else tr("{n} missed weeks do not count in the average", n=missed)
         )
-    longest = " · ".join(f"{_sport(s, tr)} {m} min" for s, m in (info.get("longest") or {}).items())
+    longest = " · ".join(
+        f"{sport_word(s, tr)} {m} min" for s, m in (info.get("longest") or {}).items()
+    )
     if longest:
         extra.append(tr("your longest session now: {sessions}", sessions=longest))
     if extra:
@@ -780,6 +786,14 @@ def build(flag: dict[str, Any], language: str) -> str | None:
     except (KeyError, TypeError, ValueError):
         return None
     return None if built is None else str(built)
+
+
+def with_text(flag: dict[str, Any]) -> dict[str, Any]:
+    """The builder's flag with its sentence in Dutch, the plan's source language."""
+    built = build(flag, "nl")
+    if built is None:  # the plan stands; only its sentence is missing
+        log.warning("no sentence for the plan warning %s", flag.get("kind"))
+    return {**flag, "text": built or ""}
 
 
 def text(flag: dict[str, Any], language: str) -> str | None:

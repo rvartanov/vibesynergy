@@ -82,7 +82,7 @@ def test_the_long_run_starts_from_the_long_run_the_athlete_does_now(kb) -> None:
     season = _draft(kb)
     point = season["start_point"]
     assert point["longest"] == {"ride": 150, "run": 75, "swim": 45}
-    assert "je langste sessie nu: " in point["text"] and "loop 75 min" in point["text"]
+    assert "je langste sessie nu: " in point["text"] and "hardlopen 75 min" in point["text"]
     first = next(w for w in season["weeks"] if w["kind"] == "load")
     assert _role(first, "run", "long")[0]["minutes"] >= 75 - ROUND
     assert _role(first, "ride", "long")[0]["minutes"] >= 150 - ROUND
