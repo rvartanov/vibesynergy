@@ -4,9 +4,9 @@ What changed in VibeSynergy for you and your AI apps, newest first, in plain lan
 version has its own section, `## <version> – <date>`. Every release adds one to the last
 number (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …); `1.0.0` is the version out of beta.
 
-A pull request that changes something you or an AI app notice adds a line under
-the Unreleased heading; the **Release** workflow (or `vibesynergy release`) turns those lines into the next
-version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
+A pull request that changes something you or an AI app notice adds its line as a file in
+[changelog.d/](changelog.d/README.md); the **Release** workflow (or `vibesynergy release`) turns those lines,
+and any under the Unreleased heading, into the next version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
