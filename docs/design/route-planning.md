@@ -2,7 +2,8 @@
 
 Status: approved, with GPX download only. Built: the client (`query/brouter.py`, off by default)
 and the optional router service ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)).
-Not built: the route store, the MCP tools and the screen.
+Built too: the store, the suggestion (`query/route_suggest.py`) and the MCP tools. Not built: the
+screen.
 
 ## Purpose
 
@@ -31,10 +32,10 @@ folder, never in public text, publications or logs.
 
 ## Data shape
 
-- `route_start` (id, name, lat, lon, default).
-- `route` (id, session id, engine, gpx, distance_m, ascent_m, surface summary, params,
-  created_at).
-- MCP: `vibesynergy_route_suggest` (session, preferences) and `vibesynergy_route_gpx`.
+- `route_start` (name, place, default) and `route` (session, start point, GPX, measures, what
+  was asked). A replaced or deleted row stays, so undo brings it back. Not readable over SQL.
+- MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
+  coordinates or the GPX: the athlete downloads that in the portal.
 
 The AI coach picks distance and shape from the workout structure; code routes, measures and
 checks.

@@ -444,6 +444,7 @@ def build_router(rt: Runtime) -> APIRouter:
     from vibesynergy.portal.routes import health as routes_health
     from vibesynergy.portal.routes import kb as routes_kb
     from vibesynergy.portal.routes import lab as routes_lab
+    from vibesynergy.portal.routes import routes as routes_routes
     from vibesynergy.portal.routes import views as routes_views
     from vibesynergy.portal.routes import workouts as routes_workouts
 
@@ -464,6 +465,7 @@ def build_router(rt: Runtime) -> APIRouter:
     routes_health.register(kit)
     routes_data.register(kit)
     routes_lab.register(kit)
+    routes_routes.register(kit)
 
     return router
 

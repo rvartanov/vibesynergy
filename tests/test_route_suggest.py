@@ -1,0 +1,212 @@
+"""Suggesting a route for a planned session (#315), and its portal API. A fake router and
+made-up places; no network."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import date
+
+import anyio
+import pytest
+from fastapi.testclient import TestClient
+from mcp import Client
+from sqlalchemy import insert
+
+from vibesynergy.mcp.identity import reset_connection, set_connection
+from vibesynergy.mcp.server import build_server
+from vibesynergy.portal import share
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import brouter, route_suggest, routes
+from vibesynergy.runtime import Runtime
+from vibesynergy.store.schema import plan_session
+
+DAY = date(2026, 3, 16)
+WRITE = {"x-vibesynergy": "portal"}
+HARD = {"type": "pace_zone", "low": 4, "high": 4}
+STEPS = [
+    {"kind": "warmup", "distance_m": 2000},
+    {
+        "kind": "repeat",
+        "times": 2,
+        "steps": [
+            {"kind": "work", "distance_m": 1000, "target": HARD},
+            {"kind": "recovery", "duration_s": 100},
+        ],
+    },
+]
+
+
+def _found(direction: int, **changes) -> brouter.LoopRoute:
+    base = brouter.LoopRoute(
+        gpx=f'<gpx><trkpt lon="2.5" lat="1.{direction}"></trkpt></gpx>',
+        distance_m=10_000,
+        ascent_m=40,
+        surface_m={"asphalt": 6000, "gravel": 3000, "unknown": 1000},
+        signals_at_m=(),
+        repeated_share=0.0,
+        direction=direction,
+        out_and_back=False,
+        radius_m=2000,
+        attempts=1,
+        within_tolerance=True,
+    )
+    return replace(base, **changes)
+
+
+@pytest.fixture
+def rt(runtime):
+    settings = replace(runtime.settings, routing={"url": "https://brouter.example.test"})
+    opened = Runtime.open(settings)
+    with opened.engine.begin() as conn:
+        for session_id, sport, metres in (
+            ("run", "Run", 10_000),
+            ("timed", "Run", None),
+            ("swim", "Swim", 2000),
+            ("indoor", "VirtualRide", 30_000),
+        ):
+            conn.execute(
+                insert(plan_session).values(
+                    id=session_id,
+                    plan_id="season",
+                    date=DAY,
+                    sport=sport,
+                    duration_s=3600,
+                    distance_m=metres,
+                    workout={"steps": STEPS},
+                    status="planned",
+                    version=1,
+                )
+            )
+    yield opened
+    opened.close()
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """The candidates the fake router gives, and what it was asked."""
+    state = {"found": [_found(0)], "calls": []}
+
+    def fake(settings, latitude, longitude, target_m, **kwargs):
+        state["calls"].append((latitude, longitude, target_m, kwargs))
+        return state["found"]
+
+    monkeypatch.setattr(brouter, "suggest_routes", fake)
+    monkeypatch.setattr(route_suggest, "usual_speed", lambda *a: 3.0)
+    return state
+
+
+def _suggest(rt, session_id: str = "run", **kwargs):
+    return route_suggest.suggest(
+        rt.settings, rt.engine, session_id, today=DAY, author="user", **kwargs
+    )
+
+
+def test_hard_blocks_follow_the_steps() -> None:
+    assert route_suggest.hard_blocks(STEPS, 3.0) == [(2000, 3000), (3300, 4300)]
+    assert route_suggest.hard_blocks(STEPS, None) == []  # a recovery of unknown length
+    easy = [{"kind": "work", "distance_m": 5000, "target": {"type": "pct_ftp", "low": 60}}]
+    assert route_suggest.hard_blocks(easy, 3.0) == []
+
+
+def test_the_route_without_stops_in_the_blocks_wins(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    asked["found"] = [
+        _found(0, signals_at_m=(2500,)),
+        _found(90, signals_at_m=(100, 200), repeated_share=0.3),
+        _found(180, within_tolerance=False),
+    ]
+    made = _suggest(rt)
+    assert made["params"]["direction"] == 90 and made["params"]["stops_in_blocks"] == 0
+    assert asked["calls"][0][:3] == (1.5, 2.5, 10_000)
+
+
+def test_length_from_time_and_the_wanted_surface(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    asked["found"] = [_found(0), _found(90, surface_m={"gravel": 9000, "asphalt": 1000})]
+    made = _suggest(rt, "timed", surface="unpaved")
+    assert asked["calls"][0][2] == 10_800
+    assert made["params"]["direction"] == 90
+
+
+def test_what_cannot_have_a_route(rt, asked) -> None:
+    with pytest.raises(ValueError, match="no start point yet"):
+        _suggest(rt)
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    for session_id in ("swim", "indoor"):
+        with pytest.raises(ValueError, match="outdoors"):
+            _suggest(rt, session_id)
+
+
+def test_portal_flow(rt, asked) -> None:
+    client = TestClient(create_portal_app(rt), base_url="http://127.0.0.1")
+    base = "/api/plan/session/run/route"
+    before = client.get(base).json()["data"]
+    assert before["can_suggest"] and before["route"] is None and before["starts"] == []
+    assert client.get("/api/plan/session/swim/route").json()["data"]["available"] is False
+
+    place = {"name": "Home", "latitude": 1.5, "longitude": 2.5}
+    start = client.post("/api/route-starts", json=place, headers=WRITE).json()["data"]
+    assert client.post(base, json={}).status_code == 403  # no header
+    made = client.post(base, json={"start_id": start["id"]}, headers=WRITE)
+    assert made.status_code == 200, made.text
+    shown = made.json()["data"]["route"]
+    assert shown["line"] == [[2.5, 1.0]]
+    assert shown["surface"] == {"paved": 0.6, "unpaved": 0.3, "unknown": 0.1}
+
+    download = client.get(f"{base}.gpx")
+    assert download.headers["content-type"] == "application/gpx+xml"
+    assert "attachment" in download.headers["content-disposition"]
+    gone = client.post(f"{base}/delete", json={}, headers=WRITE).json()["data"]
+    assert gone["route"] is None
+    assert client.post(f"{base}/undo", json={}, headers=WRITE).json()["data"]["route"]
+
+    one = f"/api/route-starts/{start['id']}"
+    changed = client.post(one, json={"name": "Hut"}, headers=WRITE).json()["data"]
+    assert changed["name"] == "Hut" and changed["latitude"] == 1.5
+    client.post(f"{one}/delete", json={}, headers=WRITE)
+    assert client.get("/api/route-starts").json()["data"]["starts"] == []
+    client.post(f"{one}/restore", json={}, headers=WRITE)
+    assert len(client.get("/api/route-starts").json()["data"]["starts"]) == 1
+
+
+def test_mcp_tools_give_no_place(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.234, longitude=2.345)
+
+    async def go():
+        tokens = set_connection("pat:own", scopes=frozenset({"read", "plan.write"}), label="App")
+        try:
+            async with Client(build_server(rt)) as client:
+                made = await client.call_tool(
+                    "vibesynergy_session_route_suggest", {"session_id": "run", "distance_km": 8}
+                )
+                read = await client.call_tool("vibesynergy_session_route", {"session_id": "run"})
+                return made, read
+        finally:
+            reset_connection(tokens)
+
+    made, read = anyio.run(go)
+    text = made.content[0].text + read.content[0].text
+    assert not made.is_error and not read.is_error, text
+    assert asked["calls"][0][2] == 8000
+    assert json.loads(read.content[0].text)["data"]["starts"][0]["name"] == "Home"
+    for hidden in ("1.234", "2.345", "trkpt"):
+        assert hidden not in text
+
+
+def test_a_router_error_is_told(rt, monkeypatch) -> None:
+    def fail(*args, **kwargs):
+        raise brouter.NoRouteFound("the router found no route here")
+
+    monkeypatch.setattr(brouter, "suggest_routes", fail)
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    with pytest.raises(ValueError, match="no route here"):
+        _suggest(rt)
+
+
+def test_no_share_link_sees_routes(rt) -> None:
+    code, _ = share.create(rt.engine, "Synthetic reader", [share.ALL], can_write=True)
+    link = share.resolve(rt.engine, code)
+    assert link is not None
+    for path in ("/route-starts", "/plan/session/run/route", "/plan/session/run/route.gpx"):
+        assert not link.allows("GET", path) and not link.allows("POST", path)

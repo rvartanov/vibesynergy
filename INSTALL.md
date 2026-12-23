@@ -291,8 +291,8 @@ ran on.
 ## Route router (optional)
 
 Loop routes come from [BRouter](https://github.com/abrensch/brouter), a routing service you
-run yourself. The app has no route screen or AI coach tool for it yet. It needs about 400 MB of
-memory and up to about 300 MB of disk per map file.
+run yourself. An AI app can make routes with it; the app has no route screen yet. It needs about
+400 MB of memory and up to about 300 MB of disk per map file.
 
 1. Save [deploy/brouter.yaml](deploy/brouter.yaml) in a folder.
 2. Get the map file of your region. A file covers 5 by 5 degrees and is named after its

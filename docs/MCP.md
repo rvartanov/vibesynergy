@@ -1413,6 +1413,23 @@ Records and performance curves.
   with `compare_period`, the curve for both periods and the gap; modelled CP/W′ (critical
   power) and critical speed where enough data exists.
 
+#### `vibesynergy_session_route`
+The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
+sees the map and downloads the GPX in the portal.
+- Params: `session_id`.
+- Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
+  the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
+  `params` with `hard_blocks_m` and `stops_in_blocks`), `can_suggest` (a router is configured
+  and the session is a run or ride outdoors) and `starts` (id, name, default).
+
+#### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
+Makes a route for a planned session and sets it at once; the session does not change.
+- Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
+  planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
+  `unpaved`), `undo` (true brings back the route from before the last change).
+- Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
+  take up to a minute.
+
 #### Lab results *(scopes `lab.read`, `lab.write`)*
 Lab results the athlete stored. Both rights are opt-in: no token or app has them unless its
 owner adds them, and `read` does not include them.
@@ -2578,7 +2595,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 168 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 170 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
