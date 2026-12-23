@@ -144,6 +144,11 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   kan zelf ook materiaal nodig hebben. Zonder `instead`, of als de vervanger al in de training
   zit, valt de oefening weg. Ontbreekt een waarde of klopt ze niet, dan geldt die uit de
   meegeleverde basiswaarden.
+- `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
+  bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
+  met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder
+  dat materiaal. `cue_plain` bij het sjabloon is de `cue` zodra een oefening is vervangen of
+  weggelaten. Noemt een label een band of foamroller, geef de oefening dan ook een `kit`.
 - Mobiliteit, core en stabiliteit en de tabellen voor vaste momenten komen **alleen** uit dit
   artikel, nooit uit de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de
   planbouwer geen mobiliteitssessies, zonder `[core]` en de `core_*`-sjablonen geen
@@ -722,7 +727,7 @@ exercises = [
   { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "45s", side = "both", label = { nl = "90/90-heup: borst hoog, draai rustig", en = "90/90 hip stretch: chest up, turn slowly" } },
   { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = "sets", time = "45s", side = "both", label = { nl = "Heupbuiger in uitvalspas: bil aanspannen, bekken recht", en = "Half-kneeling hip flexor stretch in a lunge: squeeze the glute, pelvis level" } },
   { code = "WARM_UP/STRETCH_PIGEON_POSE", sets = "sets", time = "45s", side = "both", label = { nl = "Duif: heup recht naar de mat, rustig uitademen", en = "Pigeon: hip straight down to the mat, breathe out slowly" } },
-  { code = "WARM_UP/STRETCH_HAMSTRING", sets = "sets", time = "45s", side = "both", label = { nl = "Hamstring met band: knie licht gebogen, rug lang", en = "Hamstring stretch with band: knee slightly bent, long back" } },
+  { code = "WARM_UP/STRETCH_HAMSTRING", sets = "sets", time = "45s", side = "both", label = { nl = "Hamstring met band: knie licht gebogen, rug lang", en = "Hamstring stretch with band: knee slightly bent, long back" }, kit = { any = ["band"], instead = { code = "WARM_UP/STRETCH_HAMSTRING", time = "45s", side = "both", label = { nl = "Hamstring met handdoek: knie licht gebogen, rug lang", en = "Hamstring stretch with a towel: knee slightly bent, long back" } } } },
 ]
 
 [mobility_ankle]
@@ -734,9 +739,9 @@ load = "easy"
 params = { minutes = 15 }
 round_minutes = 8
 exercises = [
-  { code = "timed", sets = "sets", time = "60s", side = "both", label = { nl = "Foamroller kuit: langzaam rollen, even stil op een gevoelige plek", en = "Foam roll calf: roll slowly, pause on a tender spot" } },
+  { code = "timed", sets = "sets", time = "60s", side = "both", label = { nl = "Foamroller kuit: langzaam rollen, even stil op een gevoelige plek", en = "Foam roll calf: roll slowly, pause on a tender spot" }, kit = { any = ["foam_roller"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 10, side = "both", label = { nl = "Kuitheffing op één been: rustig omhoog, langzaam zakken", en = "Single-leg calf raise: up gently, lower slowly" } } } },
   { code = "WARM_UP/ANKLE_CIRCLES", sets = 1, reps = 10, side = "both", label = { nl = "Enkelcirkels, beide richtingen", en = "Ankle circles, both directions" } },
-  { code = "WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND", sets = "sets", reps = 12, side = "both", label = { nl = "Enkel met band: knie over de tenen naar voren, hiel blijft neer", en = "Knee to wall with a band on the ankle: knee forward over the toes, heel stays down" } },
+  { code = "WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND", sets = "sets", reps = 12, side = "both", label = { nl = "Enkel met band: knie over de tenen naar voren, hiel blijft neer", en = "Knee to wall with a band on the ankle: knee forward over the toes, heel stays down" }, kit = { any = ["band"], instead = { code = "WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND", reps = 12, side = "both", label = { nl = "Knie naar de muur: knie over de tenen naar voren, hiel blijft neer", en = "Knee to wall: knee forward over the toes, heel stays down" } } } },
   { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = { nl = "Kuit tegen de muur, achterste knie gestrekt", en = "Calf stretch against the wall, back knee straight" } },
   { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = { nl = "Kuit tegen de muur, achterste knie gebogen", en = "Calf stretch against the wall, back knee bent" } },
 ]
@@ -750,11 +755,11 @@ load = "easy"
 params = { minutes = 15 }
 round_minutes = 8
 exercises = [
-  { code = "timed", sets = "sets", time = "60s", label = { nl = "Foamroller bovenrug: armen gekruist, rol van schouderbladen tot midden rug", en = "Foam roll upper back: arms crossed, roll from shoulder blades to mid back" } },
+  { code = "timed", sets = "sets", time = "60s", label = { nl = "Foamroller bovenrug: armen gekruist, rol van schouderbladen tot midden rug", en = "Foam roll upper back: arms crossed, roll from shoulder blades to mid back" }, kit = { any = ["foam_roller"], instead = { code = "WARM_UP/STRETCH_LUNGE_WITH_SPINAL_TWIST", reps = 5, side = "both", label = { nl = "Uitvalspas met draai: elleboog naar de voet, dan open naar het plafond", en = "Lunge with spinal twist: elbow to the foot, then open to the ceiling" } } } },
   { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 10, label = { nl = "Kat-koe: wervel voor wervel", en = "Cat-cow: one vertebra at a time" } },
   { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 8, side = "both", label = { nl = "Open boek in zijlig: volg je hand met je ogen", en = "Open book: follow your hand with your eyes" } },
   { code = "WARM_UP/STRETCH_LAT", sets = "sets", time = "45s", side = "both", label = { nl = "Lat: heupen naar achteren, arm lang vooruit", en = "Lat stretch: hips back, arms long forward" } },
-  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 15, label = { nl = "Band uit elkaar trekken: schouderbladen samen, schouders laag", en = "Band pull-apart: shoulder blades together, shoulders low" } },
+  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 15, label = { nl = "Band uit elkaar trekken: schouderbladen samen, schouders laag", en = "Band pull-apart: shoulder blades together, shoulders low" }, kit = { any = ["band"], instead = { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", reps = 10, label = { nl = "Y-heffen op de buik: duimen omhoog, borst blijft laag", en = "Prone Y raise: thumbs up, chest stays low" } } } },
   { code = "WARM_UP/STRETCH_PECTORAL", sets = "sets", time = "45s", side = "both", label = { nl = "Borst in een deuropening, elleboog op schouderhoogte", en = "Chest stretch in a doorway, elbow at shoulder height" } },
 ]
 
@@ -936,6 +941,7 @@ exercises = [
 name = { nl = "Activatie voor het zwemmen {minutes}'", en = "Activation before swimming {minutes}'" }
 purpose = { nl = "Schouders en bovenrug opwarmen op de kant, vlak voor het zwemmen.", en = "Warm up the shoulders and upper back on the side, just before swimming." }
 cue = { nl = "Staand, op de kant of thuis, met een lichte band. Vloeiend en gecontroleerd.", en = "Standing, on the pool side or at home, with a light band. Smooth and controlled." }
+cue_plain = { nl = "Staand, op de kant of thuis. Vloeiend en gecontroleerd.", en = "Standing, on the pool side or at home. Smooth and controlled." }
 phases = ["base", "build", "peak", "recovery", "taper", "race"]
 load = "easy"
 params = { minutes = 5 }
@@ -943,8 +949,8 @@ round_minutes = 5
 kb_rules = ["MOB-2"]
 exercises = [
   { code = "WARM_UP/ARM_CIRCLES", sets = "sets", reps = 10, label = { nl = "Armcirkels, groot en rustig, 5 vooruit en 5 achteruit. Lichter: kleiner. Zwaarder: één arm tegelijk, zo groot mogelijk", en = "Arm circles, big and slow, 5 forward and 5 back. Easier: smaller. Harder: one arm at a time, as big as you can" } },
-  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 12, label = { nl = "Band uit elkaar trekken: schouderbladen samen, schouders laag. Lichter: lichtere band. Zwaarder: zwaardere band", en = "Band pull-apart: shoulder blades together, shoulders low. Easier: lighter band. Harder: heavier band" } },
-  { code = "BANDED_EXERCISES/EXTERNAL_ROTATION", sets = "sets", reps = 10, side = "both", label = { nl = "Buitenwaarts draaien met de band, elleboog tegen de zij. Lichter: lichtere band. Zwaarder: 2 s buiten vasthouden", en = "Band external rotation, elbow against your side. Easier: lighter band. Harder: hold 2 s out" } },
+  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 12, label = { nl = "Band uit elkaar trekken: schouderbladen samen, schouders laag. Lichter: lichtere band. Zwaarder: zwaardere band", en = "Band pull-apart: shoulder blades together, shoulders low. Easier: lighter band. Harder: heavier band" }, kit = { any = ["band"], instead = { code = "BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION", reps = 8, label = { nl = "Langs de muur omhoog: onderarmen tegen de muur, ribben laag. Lichter: minder hoog. Zwaarder: 2 s boven, handen even van de muur", en = "Wall slide: forearms on the wall, ribs down. Easier: less high. Harder: 2 s at the top, hands briefly off the wall" } } } },
+  { code = "BANDED_EXERCISES/EXTERNAL_ROTATION", sets = "sets", reps = 10, side = "both", label = { nl = "Buitenwaarts draaien met de band, elleboog tegen de zij. Lichter: lichtere band. Zwaarder: 2 s buiten vasthouden", en = "Band external rotation, elbow against your side. Easier: lighter band. Harder: hold 2 s out" }, kit = { any = ["band"] } },
   { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 5, side = "both", label = { nl = "Bovenrug draaien, staand: handen op de borst, heupen stil. Lichter: kleinere draai. Zwaarder: armen gestrekt", en = "Upper back rotation, standing: hands on your chest, hips still. Easier: smaller turn. Harder: arms straight" } },
 ]
 
@@ -962,7 +968,7 @@ exercises = [
   { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = 2, time = "30s", side = "both", label = { nl = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht. Lichter: kleinere pas. Zwaarder: arm omhoog en licht opzij", en = "Half-kneeling hip flexor stretch: glute on, pelvis level. Easier: smaller step. Harder: arm up and slightly to the side" } },
   { code = "WARM_UP/STRETCH_90_90", sets = 3, time = "30s", side = "both", label = { nl = "90/90 met PNF: 5 s de voorste knie licht in de mat drukken, ontspan en kantel iets verder. Lichter: zonder PNF, handen achter je. Zwaarder: zonder handen", en = "90/90 with PNF: press the front knee lightly into the mat for 5 s, relax and tip a little further. Easier: without PNF, hands behind you. Harder: no hands" } },
   { code = "HIP_STABILITY/QUADRUPED_HIP_EXTENSION", sets = 2, reps = 8, side = "both", label = { nl = "Heupstrekken op handen en knieën: bil aan, onderrug stil, 2 s boven. Lichter: kleinere beweging. Zwaarder: 3 s boven, knie gebogen", en = "Quadruped hip extension: glute on, lower back still, 2 s at the top. Easier: smaller movement. Harder: 3 s at the top, knee bent" } },
-  { code = "SQUAT/GOBLET_SQUAT", sets = 2, reps = 6, label = { nl = "Diepe squat met gewicht voor de borst: 3 s onder, knieën over de tenen, rug lang. Lichter: zonder gewicht, aan een paal. Zwaarder: 5 s onder", en = "Goblet squat, deep, weight in front of your chest: 3 s at the bottom, knees over toes, long back. Easier: no weight, holding a post. Harder: 5 s at the bottom" } },
+  { code = "SQUAT/GOBLET_SQUAT", sets = 2, reps = 6, label = { nl = "Diepe squat met gewicht voor de borst: 3 s onder, knieën over de tenen, rug lang. Lichter: zonder gewicht, aan een paal. Zwaarder: 5 s onder", en = "Goblet squat, deep, weight in front of your chest: 3 s at the bottom, knees over toes, long back. Easier: no weight, holding a post. Harder: 5 s at the bottom" }, kit = { any = ["dumbbells"], instead = { code = "SQUAT/GOBLET_SQUAT", reps = 6, label = { nl = "Diepe squat zonder gewicht: 3 s onder, knieën over de tenen, rug lang. Lichter: aan een paal. Zwaarder: 5 s onder", en = "Deep squat without weight: 3 s at the bottom, knees over toes, long back. Easier: hold on to a post. Harder: 5 s at the bottom" } } } },
 ]
 
 [mobility_focus_ankle]
@@ -986,6 +992,7 @@ exercises = [
 name = { nl = "Focus bovenrug {minutes}'", en = "Focus upper back {minutes}'" }
 purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it and strength in the new range." }
 cue = { nl = "Op een matje met een foamroller, op een rustige dag. Lichte spanning, nooit pijn; adem uit aan het eind van elke beweging.", en = "On a mat with a foam roller, on an easy day. Light tension, never pain; breathe out at the end of every movement." }
+cue_plain = { nl = "Op een matje, op een rustige dag. Lichte spanning, nooit pijn; adem uit aan het eind van elke beweging.", en = "On a mat, on an easy day. Light tension, never pain; breathe out at the end of every movement." }
 phases = ["base", "build", "recovery"]
 load = "easy"
 params = { minutes = 15 }
@@ -993,7 +1000,7 @@ round_minutes = 15
 kb_rules = ["MOB-1", "MOB-5"]
 exercises = [
   { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 8, label = { nl = "Kat-koe: wervel voor wervel. Lichter: kleinere beweging. Zwaarder: 2 s in elke stand", en = "Cat-cow: one vertebra at a time. Easier: smaller movement. Harder: 2 s in each position" } },
-  { code = "timed", sets = 2, time = "60s", label = { nl = "Foamroller bovenrug in strekking: roller onder de schouderbladen, handen achter het hoofd, 5 keer rustig achterover. Lichter: alleen rollen. Zwaarder: 3 s achterover vasthouden", en = "Foam roll upper back into extension: roller under your shoulder blades, hands behind your head, lean back slowly 5 times. Easier: rolling only. Harder: hold 3 s back" } },
+  { code = "timed", sets = 2, time = "60s", label = { nl = "Foamroller bovenrug in strekking: roller onder de schouderbladen, handen achter het hoofd, 5 keer rustig achterover. Lichter: alleen rollen. Zwaarder: 3 s achterover vasthouden", en = "Foam roll upper back into extension: roller under your shoulder blades, hands behind your head, lean back slowly 5 times. Easier: rolling only. Harder: hold 3 s back" }, kit = { any = ["foam_roller"], instead = { code = "WARM_UP/STRETCH_LUNGE_WITH_SPINAL_TWIST", reps = 5, side = "both", label = { nl = "Uitvalspas met draai: elleboog naar de voet, dan arm open naar het plafond. Lichter: achterste knie op de mat. Zwaarder: 2 s open vasthouden", en = "Lunge with spinal twist: elbow to the foot, then arm open to the ceiling. Easier: back knee on the mat. Harder: hold 2 s open" } } } },
   { code = "WARM_UP/THORACIC_ROTATION", sets = 3, reps = 6, side = "both", label = { nl = "Open boek in zijlig: 3 s open, uitademen, bovenste knie blijft op de mat. Lichter: kleinere boog. Zwaarder: 5 s vasthouden", en = "Open book: 3 s open, breathe out, top knee stays on the mat. Easier: smaller arc. Harder: hold 5 s" } },
   { code = "LUNGE/REVERSE_LUNGE_WITH_TWIST_AND_OVERHEAD_REACH", sets = 2, reps = 5, side = "both", label = { nl = "Uitvalspas achteruit met draai en reiken boven het hoofd: draai naar het voorste been. Lichter: zonder reiken. Zwaarder: 2 s vasthouden", en = "Reverse lunge with twist and overhead reach: turn towards the front leg. Easier: no reach. Harder: hold 2 s" } },
   { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = 3, reps = 8, label = { nl = "Y-heffen op de buik: duimen omhoog, borst blijft laag, 2 s boven. Lichter: kleinere boog. Zwaarder: 3 s boven", en = "Prone Y raise: thumbs up, chest stays low, 2 s at the top. Easier: smaller arc. Harder: 3 s at the top" } },
@@ -1003,6 +1010,7 @@ exercises = [
 name = { nl = "Focus schouders {minutes}'", en = "Focus shoulders {minutes}'" }
 purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden met PNF en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it with PNF and strength in the new range." }
 cue = { nl = "Op een matje met een lichte band, op een rustige dag. Lichte spanning, nooit pijn. PNF: licht aanspannen tegen de rek in (ongeveer een vijfde van je kracht), 5 s, ontspannen, uitademen en iets dieper.", en = "On a mat with a light band, on an easy day. Light tension, never pain. PNF: tense lightly against the stretch (about a fifth of your strength), 5 s, relax, breathe out and go a little deeper." }
+cue_plain = { nl = "Op een matje, op een rustige dag. Lichte spanning, nooit pijn. PNF: licht aanspannen tegen de rek in (ongeveer een vijfde van je kracht), 5 s, ontspannen, uitademen en iets dieper.", en = "On a mat, on an easy day. Light tension, never pain. PNF: tense lightly against the stretch (about a fifth of your strength), 5 s, relax, breathe out and go a little deeper." }
 phases = ["base", "build", "recovery"]
 load = "easy"
 params = { minutes = 15 }
@@ -1012,7 +1020,7 @@ exercises = [
   { code = "WARM_UP/ARM_CIRCLES", sets = 1, reps = 10, label = { nl = "Schoudercirkels: arm gestrekt, langzaam zo groot als gaat, romp stil; 5 per richting. Lichter: kleiner. Zwaarder: 3 s per cirkel", en = "Arm circles from the shoulder: arm straight, slow and as big as you can, trunk still; 5 each way. Easier: smaller. Harder: 3 s per circle" } },
   { code = "WARM_UP/STRETCH_PECTORAL", sets = 2, time = "30s", side = "both", label = { nl = "Borst in een deuropening, elleboog op schouderhoogte. Lichter: elleboog lager. Zwaarder: kleine stap verder door", en = "Chest stretch in a doorway, elbow at shoulder height. Easier: elbow lower. Harder: small step further through" } },
   { code = "WARM_UP/STRETCH_LAT", sets = 3, time = "30s", side = "both", label = { nl = "Lat met PNF: handen op een bank, 5 s licht in de bank drukken, ontspan, borst iets dieper. Lichter: zonder PNF, hogere steun. Zwaarder: lagere steun", en = "Lat stretch with PNF: hands on a bench, press lightly into the bench for 5 s, relax, chest a little deeper. Easier: without PNF, higher support. Harder: lower support" } },
-  { code = "BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION", sets = 2, reps = 8, label = { nl = "Langs de muur omhoog met een band om de polsen: duw de band iets uit elkaar, ribben laag. Lichter: zonder band. Zwaarder: 2 s boven, handen even van de muur", en = "Banded wall slide, band around your wrists: push the band slightly apart, ribs down. Easier: no band. Harder: 2 s at the top, hands briefly off the wall" } },
+  { code = "BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION", sets = 2, reps = 8, label = { nl = "Langs de muur omhoog met een band om de polsen: duw de band iets uit elkaar, ribben laag. Lichter: zonder band. Zwaarder: 2 s boven, handen even van de muur", en = "Banded wall slide, band around your wrists: push the band slightly apart, ribs down. Easier: no band. Harder: 2 s at the top, hands briefly off the wall" }, kit = { any = ["band"], instead = { code = "BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION", reps = 8, label = { nl = "Langs de muur omhoog: onderarmen tegen de muur, ribben laag. Lichter: minder hoog. Zwaarder: 2 s boven, handen even van de muur", en = "Wall slide: forearms on the wall, ribs down. Easier: less high. Harder: 2 s at the top, hands briefly off the wall" } } } },
   { code = "SHOULDER_STABILITY/LYING_EXTERNAL_ROTATION", sets = 2, reps = 12, side = "both", label = { nl = "Buitenwaarts draaien in zijlig, elleboog tegen de zij, rustig 3 s terug. Lichter: zonder gewicht. Zwaarder: een licht gewicht", en = "Side-lying external rotation, elbow against your side, 3 s slowly back. Easier: no weight. Harder: a light weight" } },
 ]
 
@@ -1027,6 +1035,7 @@ rotation = { run = ["core_runner", "core_hip_stability", "core_anti_rotation"], 
 name = { nl = "Core anti-rotatie {minutes}'", en = "Core anti-rotation {minutes}'" }
 purpose = { nl = "Een romp die niet meedraait: stabiel bekken en rechte lijn bij elke pas en slag.", en = "A trunk that does not twist along: a steady pelvis and a straight line with every stride and stroke." }
 cue = { nl = "Op een matje, met een band. Rustig en gecontroleerd; adem door, onderrug neutraal. Stop een oefening als je de houding verliest.", en = "On a mat, with a band. Slow and controlled; keep breathing, lower back neutral. Stop an exercise when you lose the position." }
+cue_plain = { nl = "Op een matje. Rustig en gecontroleerd; adem door, onderrug neutraal. Stop een oefening als je de houding verliest.", en = "On a mat. Slow and controlled; keep breathing, lower back neutral. Stop an exercise when you lose the position." }
 phases = ["base", "build", "peak", "recovery", "taper"]
 load = "moderate"
 params = { minutes = 20 }
@@ -1034,7 +1043,7 @@ round_minutes = 10
 exercises = [
   { code = "PLANK/PLANK", sets = "sets", time = "30s", rest_s = 15, label = { nl = "Plank op de onderarmen: lijn van hoofd tot hielen, buik en billen aan", en = "Forearm plank: a line from head to heels, abs and glutes on" } },
   { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = { nl = "Zijplank: heup hoog, schouder boven de elleboog", en = "Side plank: hips high, shoulder above the elbow" } },
-  { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = { nl = "Pallof-hold met band: armen gestrekt voor de borst, laat de band je niet draaien", en = "Pallof hold with band: arms straight in front of your chest, do not let the band turn you" } },
+  { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = { nl = "Pallof-hold met band: armen gestrekt voor de borst, laat de band je niet draaien", en = "Pallof hold with band: arms straight in front of your chest, do not let the band turn you" }, kit = { any = ["band"], instead = { code = "HIP_RAISE/MARCHING_HIP_RAISE", reps = 10, label = { nl = "Heupbrug met marcheren: bekken blijft hoog en recht terwijl je de knieën om de beurt optilt", en = "Marching glute bridge: pelvis stays high and level as you lift your knees in turn" } } } },
   { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Dead bug: onderrug blijft op de mat, arm en been langzaam uitstrekken", en = "Dead bug: lower back stays on the mat, extend arm and leg slowly" } },
   { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = { nl = "Bird dog: tegenovergestelde arm en been lang, bekken stil", en = "Bird dog: opposite arm and leg long, pelvis still" } },
   { code = "PLANK/STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Hoge plank met schoudertik: voeten breed, heupen draaien niet mee", en = "High plank with shoulder tap: feet wide, hips do not rotate" } },
@@ -1044,6 +1053,7 @@ exercises = [
 name = { nl = "Heupstabiliteit {minutes}'", en = "Hip stability {minutes}'" }
 purpose = { nl = "Sterke bilspieren en een stabiele heup, zodat de knie recht blijft bij de landing.", en = "Strong glutes and a stable hip, so the knee stays in line on landing." }
 cue = { nl = "Op een matje, met een miniband. Langzaam, voel de zijkant van je bil werken; nooit pijn.", en = "On a mat, with a mini band. Slowly, feel the side of your glute work; never pain." }
+cue_plain = { nl = "Op een matje. Langzaam, voel de zijkant van je bil werken; nooit pijn.", en = "On a mat. Slowly, feel the side of your glute work; never pain." }
 phases = ["base", "build", "peak", "recovery", "taper"]
 load = "easy"
 params = { minutes = 20 }
@@ -1051,9 +1061,9 @@ round_minutes = 10
 exercises = [
   { code = "HIP_RAISE/HIP_RAISE", sets = "sets", reps = 12, rest_s = 15, label = { nl = "Heupbrug: knieën heupbreed, druk door de hielen, bekken recht", en = "Glute bridge: knees hip-width, push through your heels, pelvis level" } },
   { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", sets = "sets", reps = 8, side = "both", rest_s = 15, label = { nl = "Heupbrug op een been: bekken zakt niet weg", en = "Single-leg glute bridge: pelvis does not drop" } },
-  { code = "BANDED_EXERCISES/CLAM_SHELLS", sets = "sets", reps = 15, side = "both", rest_s = 15, label = { nl = "Clamshell met miniband: voeten tegen elkaar, bekken rolt niet terug", en = "Clamshell with mini band: feet together, pelvis does not roll back" } },
+  { code = "BANDED_EXERCISES/CLAM_SHELLS", sets = "sets", reps = 15, side = "both", rest_s = 15, label = { nl = "Clamshell met miniband: voeten tegen elkaar, bekken rolt niet terug", en = "Clamshell with mini band: feet together, pelvis does not roll back" }, kit = { any = ["band"], instead = { code = "BANDED_EXERCISES/CLAM_SHELLS", reps = 15, side = "both", label = { nl = "Clamshell: voeten tegen elkaar, bekken rolt niet terug", en = "Clamshell: feet together, pelvis does not roll back" } } } },
   { code = "HIP_STABILITY/SIDE_LYING_LEG_RAISE", sets = "sets", reps = 12, side = "both", rest_s = 15, label = { nl = "Been heffen in zijlig: tenen naar voren, been iets achter de romp", en = "Side-lying leg raise: toes forward, leg slightly behind your body" } },
-  { code = "BANDED_EXERCISES/LATERAL_BAND_WALKS", sets = "sets", reps = 12, rest_s = 15, label = { nl = "Zijwaarts stappen met miniband: licht door de knieën, knieën naar buiten", en = "Lateral band walk: knees soft, knees pushed out" } },
+  { code = "BANDED_EXERCISES/LATERAL_BAND_WALKS", sets = "sets", reps = 12, rest_s = 15, label = { nl = "Zijwaarts stappen met miniband: licht door de knieën, knieën naar buiten", en = "Lateral band walk: knees soft, knees pushed out" }, kit = { any = ["band"], instead = { code = "HIP_RAISE/MARCHING_HIP_RAISE", reps = 10, label = { nl = "Heupbrug met marcheren: bekken blijft hoog en recht terwijl je de knieën om de beurt optilt", en = "Marching glute bridge: pelvis stays high and level as you lift your knees in turn" } } } },
   { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = { nl = "Op één been staan: knie licht gebogen, bekken recht; lukt het, doe dan je ogen dicht", en = "Single-leg balance: knee slightly bent, pelvis level; if that works, close your eyes" } },
 ]
 

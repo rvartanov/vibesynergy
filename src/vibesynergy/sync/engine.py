@@ -8,7 +8,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -68,6 +68,10 @@ class SyncEngine:
         self._raw = raw
         self._registry = registry
         self._normaliser = normaliser
+        # When a planned sync last asked for every day of its window, per source and dataset
+        # (``DatasetSpec.older_days_minutes``). In memory: after a restart the first sync asks
+        # for everything.
+        self._all_days_at: dict[tuple[str, str], datetime] = {}
         # Called after a sync, fetch or import that changed canonical data (derived tables).
         self.on_change: Callable[[], None] | None = None
         # Called after every sync, including one that wrote nothing, so open predictions
@@ -103,7 +107,9 @@ class SyncEngine:
         try:
             for spec in specs:
                 _check_sync_deadline(deadline)
-                results.append(self.sync_dataset(source, spec, window, deadline=deadline))
+                results.append(
+                    self.sync_dataset(source, spec, window, deadline=deadline, plain=not datasets)
+                )
                 if results[-1].stop_source:
                     # Every further dataset would be one more refused call, which only
                     # lengthens a rate-limit block. The job is retried as a whole later.
@@ -171,6 +177,7 @@ class SyncEngine:
         window: Window | None = None,
         *,
         deadline: float | None = None,
+        plain: bool = False,
     ) -> DatasetResult:
         lock = (
             source.ctx.secrets.lock("calendar-read-write")
@@ -178,7 +185,7 @@ class SyncEngine:
             else nullcontext()
         )
         with lock:
-            return self._sync_dataset(source, spec, window, deadline=deadline)
+            return self._sync_dataset(source, spec, window, deadline=deadline, plain=plain)
 
     def _sync_dataset(
         self,
@@ -187,7 +194,10 @@ class SyncEngine:
         window: Window | None,
         *,
         deadline: float | None = None,
+        plain: bool = False,
     ) -> DatasetResult:
+        planned = window is None
+        older: Window | None = None  # days this plain sync leaves for later
         if spec.kind is DatasetKind.FILE:
             result = DatasetResult(source.id, spec.name, None)
             result.error = "imported with `vibesynergy import`, not fetched by sync"
@@ -196,6 +206,8 @@ class SyncEngine:
             window = None
         elif window is None:
             window = self.plan_window(source.id, spec)
+            if plain:
+                window, older = self._split_older(source.id, spec, window)
         result = DatasetResult(source.id, spec.name, window)
         started = utc_now()
         calendar = (source.id, spec.name) == ("garmin", "scheduled_workouts")
@@ -212,7 +224,7 @@ class SyncEngine:
                 )
         try:
             _check_sync_deadline(deadline)
-            for item in source.fetch(spec, window):
+            for item in self._items(source, spec, result, older):
                 _check_sync_deadline(deadline)
                 if source.id in {"garmin", "strava"} and spec.name == "activities":
                     latency.stamp(self._engine, source.id, item.item_key, fetch_started_at=started)
@@ -225,6 +237,10 @@ class SyncEngine:
         except Exception as exc:
             log.exception("sync %s.%s failed", source.id, spec.name)
             _failed(result, exc)
+        if result.error is not None:  # the next sync asks for every day again
+            self._all_days_at.pop((source.id, spec.name), None)
+        elif planned and (older is None or result.window != window):
+            self._all_days_at[(source.id, spec.name)] = started
         self.record_state(result, started)
         if calendar and result.error is None and window is not None:
             from vibesynergy.sources.garmin import calendar_read
@@ -234,6 +250,39 @@ class SyncEngine:
             with self._engine.begin() as conn:
                 calendar_read.record(conn, started, window.start, window.end, doubtful)
         return result
+
+    def _split_older(
+        self, source_id: str, spec: DatasetSpec, window: Window
+    ) -> tuple[Window, Window | None]:
+        """The days a plain sync asks for now, and the older ones it can leave because they
+        were all asked less than ``older_days_minutes`` ago."""
+        yesterday = window.end - timedelta(days=1)
+        done = self._all_days_at.get((source_id, spec.name))
+        if (
+            spec.kind is not DatasetKind.DAILY
+            or done is None
+            or utc_now() - done >= timedelta(minutes=spec.older_days_minutes)
+            or window.start >= yesterday
+        ):
+            return window, None
+        older = Window(window.start, yesterday - timedelta(days=1))
+        return Window(yesterday, window.end), older
+
+    def _items(
+        self, source: Source, spec: DatasetSpec, result: DatasetResult, older: Window | None
+    ) -> Iterator[FetchedItem]:
+        """What to ingest, one by one. When yesterday turns out to be new or changed, for
+        example because a watch synced again after days, the ``older`` days follow at once."""
+        window = result.window
+        if older is None or window is None:
+            yield from source.fetch(spec, window)
+            return
+        key = window.start.isoformat()
+        before = self._raw.current_id(source.id, spec.name, key)
+        yield from source.fetch(spec, window)
+        if self._raw.current_id(source.id, spec.name, key) != before:
+            yield from source.fetch(spec, older)
+            result.window = Window(older.start, window.end)
 
     def _calendar_doubtful(self, source_id: str, dataset: str, item: FetchedItem) -> bool:
         """Garmin answered a month with every scheduled workout left out (#323)."""

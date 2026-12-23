@@ -257,9 +257,10 @@ def register(kit: ToolKit) -> None:
         "from", "to"}], "weights": {"dumbbells": [kg], "plate": kg}}; weights: the dumbbells
         or kettlebells the athlete has and the smallest plate, which strength weights are
         rounded down to; items are those of the workout method's [swim_drills] equipment, such
-        as fins, and [strength_kit] equipment, such as barbell; a list you pass replaces that
-        list. A drill that needs one of them takes the method's cue without it and a strength
-        exercise the method's substitute, on the dates it applies),
+        as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and
+        core exercises, band and foam_roller; a list you pass replaces that list. A drill
+        that needs one of them takes the method's cue without it and an exercise the method's
+        substitute, on the dates it applies),
         preferences (#270, #335: the athlete's day preferences, all optional and soft: the
         builder follows them when the method's spacing and hard-day rules, rest days, races
         and fixed moments allow, else it takes the nearest day that fits and the preview and

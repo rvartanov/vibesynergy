@@ -151,6 +151,12 @@ days). Their history stays in the archive for a later mapper. A plain sync fetch
 range datasets at most once an hour. `challenges` also stores available and non-completed badge challenges.
 Solar and challenges use the same `errors` field as an activity detail bundle.
 
+A plain sync asks for today and yesterday of every daily dataset. The six days before that
+follow once an hour, and at once when yesterday's reply is new or changed (a watch that
+synced again after days), so a late correction to an older day arrives at most an hour later.
+The first sync after a restart, a sync after an error, a sync of a named dataset and a backfill
+ask for every day.
+
 ### FIT files
 
 `vibesynergy.fit` decodes FIT files with fitdecode:
