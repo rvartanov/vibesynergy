@@ -153,7 +153,14 @@ days). Their history stays in the archive for a later mapper. A plain sync fetch
 range datasets at most once an hour. `challenges` also stores available and non-completed badge challenges.
 Solar and challenges use the same `errors` field as an activity detail bundle.
 
-A plain sync asks for today and yesterday of every daily dataset. The six days before that
+A plain sync leaves what moves slowly until it is an hour old: the profile, zones and
+thresholds, devices, gear, personal records, badges, challenges, goals, the workout library,
+the scores and predictions, `fitness_age`, `weigh_ins`, `body_battery`, and the dailies `rhr`,
+`steps`, `floors` and `intensity_minutes` (the activity type catalogue: a day). Activities,
+sleep, HRV, readiness, stress, weight, blood pressure and the training calendar come with
+every sync.
+
+A plain sync asks for today and yesterday of the other daily datasets. The six days before that
 follow once an hour, and at once when yesterday's reply is new or changed (a watch that
 synced again after days), so a late correction to an older day arrives at most an hour later.
 The first sync after a restart, a sync after an error, a sync of a named dataset and a backfill
