@@ -1,11 +1,11 @@
 """Whether a public line quotes what the athlete wrote in private (#937).
 
-An AI app reads the diary and may write the public insight of a workout. ``check`` compares the
+An AI app reads the diary and may write the public insight of a workout. ``refusal`` compares the
 line with the athlete's private words about that workout and that day. A quote is a run of
 ``RUN`` words in the same order, or a whole sentence of ``SENTENCE`` characters, with at least
 ``TELLING`` words that are not ordinary for training ("ran 10 km in zone 2" is nobody's secret).
-It is about copied words only: a retelling in other words is for the instructions to the AI, and a
-health detail for ``public_health``.
+It is about copied words only: a short remark or a retelling in other words is for the instructions
+to the AI, and a health detail for ``public_health``.
 """
 
 from __future__ import annotations
@@ -31,8 +31,9 @@ TELLING = 2
 SENTENCE = 24
 
 REFUSED = (
-    "quotes the athlete's private text or correction (also notes, check-in, complaints). Those are "
-    "context only: write the public line in your own words about the session."
+    "from the athlete's private text or correction (also notes, check-in, complaints, limits and "
+    "lab notes). Those are context only: say it in your own words, about the session, or leave "
+    "it out."
 )
 
 # Words that any line about a workout may share with a diary note, Dutch and English: function
@@ -58,8 +59,11 @@ _ORDINARY = re.compile(
     r"begin|start(?:te|ed)?|eind(?:e)?|end(?:ed)?|midden|middle|kort(?:e|er)?|lang(?:e|er)?|short(?:er)?|"
     r"long(?:er)?|twee|drie|vier|vijf|zes|acht|tien|one|two|three|four|five|six|eight|ten|per|"
     # The session.
-    r"\w*(?:loop|lopen|run|runs|rit|ride|rides|training|trainingen|workout|sessie|session|interval|"
-    r"intervals|intervallen|blok|blokken|tempo|zone|hartslag|fietsen|zwemmen|kilomet(?:er|re)s?|"
+    r"(?:duur|tempo|herstel|heuvel|trail|interval|groeps?|baan|bos|weg|wissel|drempel|kracht|zwem|"
+    r"fiets|koppel|marathon|mountainbike|gravel|wandel|start|loop|week|dag|kern)*"
+    r"(?:loop|loopje|lopen|run|runs|rit|ritje|ride|rides|rond(?:e|je|jes)|trainings?|trainingen|"
+    r"workouts?|sessies?|sessions?|intervals?|intervallen|blok|blokken|tempo|zone|slag|hartslag|fietsen|"
+    r"fietstocht|tocht|zwemmen|groep|pauzes?|sprints?|kilomet(?:er|re)s?|"
     r"herhaling|herhalingen)|"
     r"liep|gelopen|ran|running|rode|riding|fiets(?:te)?|gefietst|bike|cycling|swim|swam|swimming|"
     r"zwom|gezwommen|baantjes|bad|pool|training?s?|trained|getraind|kracht|strength|core|"
@@ -82,6 +86,18 @@ _ORDINARY = re.compile(
     r"beetje|little|bit|lot|slightly|techniek|technique|vorm|form|squats?|lunges?|planks?|deadlifts?|"
     r"oefening(?:en)?|exercises?|finish(?:ed)?|back|way|terug\w*|heen\w*|return|side|kant|despite|ondanks|"
     r"lovely|heerlijk(?:e)?|leuk(?:e)?|fun|solid|consistent|even|evenly|verdeling|verdeeld|energie|energy|"
+    # Where, with what and which kind of session.
+    r"bos(?:sen)?|park|strand|beach|duin(?:en)?|dunes?|dijk|kanaal|canal|rivier|river|lake|meer|zee|"
+    r"sea|coast|kust|woods?|forest|heide|heath|brug|bridge|pad|paden|path|road|weg|stad|city|local|"
+    r"buiten\w*|binnen|outdoors?|indoors?|outside|inside|open|water|langs|along|around|through|rond|"
+    r"donker|dark|mist(?:ig)?|fog(?:gy)?|storm|wood|zand|sand|modder(?:ig)?|mud(?:dy)?|parcours|course|"
+    r"club|group|\w*groep|loopgroep|fartlek|jog(?:ging)?|parkrun|estafette|relay|haas|pacing|paced|leg|"
+    r"etappe|gravel|racefiets|wetsuit|loopband|treadmill|gym|sportschool|yoga|pull|ups|push|pullbuoy|"
+    r"\w*crawl|surges?|versnelling(?:en)?|\w*oefeningen|triat(?:h)?lon|\w*pace|\w*tempo|gemiddelde?|average|"
+    r"horloge|watch|recording|stopped|stopte|stop|lekke|band|flat|tyre|tire|puncture|afstand|distance|"
+    r"under|below|onder|boven|above|finally|eindelijk|record|persoonlijk|personal|pr|pb|halfway|"
+    r"halverwege|walk(?:ing|ed)?|wandelend|stroke|strokes|practice|expected|verwacht|than|"
+    r"straight|direct|then|early|vroeg(?:e)?|work|werk|"
     r"steil\w*|steep|elk(?:e)?|every|each|paar|few|begonnen|began|overgang|change|transition|brick|"
     r"\w*klimmetjes?|trail|crawl|freestyle|schoen(?:en)?|shoes?|new|nieuw(?:e)?|"
     r"sun(?:ny)?|warm(?:th)?|koud(?:e)?|cold|heat|hot|weer|weather|nat|wet|droog|dry)",
@@ -103,20 +119,22 @@ def _contains(words: list[str], part: list[str]) -> bool:
     return f" {' '.join(part)} " in f" {' '.join(words)} "
 
 
-def quotes(line: str, private: str, public: str = "") -> bool:
-    """Whether ``line`` has words copied from ``private`` that ``public`` does not have."""
+def copied(line: str, private: str, public: str = "", *, own: bool = False) -> str:
+    """The words of ``line`` copied from ``private`` that ``public`` does not have, or "".
+    ``own``: the private text is about the public text itself (a correction), so its facts may
+    come back; only a whole sentence counts then, whatever its words."""
     said, open_words = _tokens(line), _tokens(public)
     if not said:
-        return False
+        return ""
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", private or ""):
         words = _tokens(sentence)
         whole = len(" ".join(words)) >= SENTENCE and _contains(said, words)
-        if whole and _telling(words) and not _contains(open_words, words):
-            return True
-        for run in _shared(said, words):
+        if whole and (own or _telling(words)) and not _contains(open_words, words):
+            return " ".join(words)
+        for run in [] if own else _shared(said, words):
             if _telling(run) >= TELLING and not _contains(open_words, run):
-                return True
-    return False
+                return " ".join(run)
+    return ""
 
 
 def _shared(said: list[str], words: list[str]) -> Iterator[list[str]]:
@@ -133,17 +151,19 @@ def _shared(said: list[str], words: list[str]) -> Iterator[list[str]]:
         before = now
 
 
-def _private(engine: Any, group: str) -> tuple[list[str], str]:
-    """(the athlete's private words about the workout and its day, what is public already)."""
+def _private(engine: Any, group: str) -> tuple[list[str], list[str], str]:
+    """(the athlete's private words about the workout and its day, the corrections of its
+    insight, what is public already)."""
     from vibesynergy.query import workout_texts
 
     private: list[str | None] = []
+    corrections: list[str] = []
     public = ""
     try:
         current = workout_texts.texts(engine, group)
         public = f"{current['name']['text']} \n {current['public']['text']}"
         private.append(current["private"]["text"])
-        private += [v["text"] for v in workout_texts.corrections(engine, group)]
+        corrections = [v["text"] for v in workout_texts.corrections(engine, group)]
     except (LookupError, ValueError):
         pass
     with engine.connect() as conn:
@@ -177,14 +197,20 @@ def _private(engine: Any, group: str) -> tuple[list[str], str]:
             ):
                 private += [row.title, row.notes]
         private += conn.scalars(select(note.c.text).where(or_(*about)))
-    return [text for text in private if text], public
+    return [text for text in private if text], corrections, public
 
 
-def found(engine: Any, group: str, line: str | None) -> bool:
-    """Whether ``line`` quotes the athlete's private words about this workout or its day."""
+def refusal(engine: Any, group: str, line: str | None) -> str | None:
+    """Why ``line`` may not be public: it quotes the athlete's private words about this workout
+    or its day. It names the copied words, which the writer of the line has already."""
     from vibesynergy import ai_view
 
     if not (line or "").strip():
-        return False
-    private, public = _private(ai_view.full_engine(engine), group)
-    return any(quotes(line or "", text, public) for text in private)
+        return None
+    private, corrections, public = _private(ai_view.full_engine(engine), group)
+    for texts, own in ((private, False), (corrections, True)):
+        for text in texts:
+            words = copied(line or "", text, public, own=own)
+            if words:
+                return f'copies "{words}" {REFUSED}'
+    return None

@@ -323,15 +323,19 @@ def coach_write(
         if workout_name is not None:
             link["workout_name"] = publication_insight.validate_name(workout_name, engine)
         for field in ("public_insight", "workout_name"):
-            if private_quotes.found(engine, link["activity_id"], link.get(field)):
-                raise ValueError(f"{field} {private_quotes.REFUSED}")
+            why = private_quotes.refusal(engine, link["activity_id"], link.get(field))
+            if why:
+                raise ValueError(f"{field} {why}")
     if entry_type == "activity_assessment" and "public_insight" not in link:
         from vibesynergy.query import private_quotes, publication_insight
 
-        # The earlier convention: the summary's first line is the public line then.
+        # The earlier convention: the first line of the stored text is the public line then.
+        line = _format_coach_text(summary, caveat).split("\n", 1)[0]
+        line = line if len(line) <= publication_insight.MAX_CHARS else ""  # longer: never public
         for group in publication_insight.marked_for(engine, details, evidence_refs):
-            if private_quotes.found(engine, group, summary.split("\n", 1)[0]):
-                raise ValueError(f"the summary, public here, {private_quotes.REFUSED}")
+            why = private_quotes.refusal(engine, group, line)
+            if why:
+                raise ValueError(f"the summary, public here, {why}")
     if idempotency_key is not None and not str(idempotency_key).strip():
         raise ValueError("idempotency_key must not be blank")
     from vibesynergy.query import predictions as prediction_store

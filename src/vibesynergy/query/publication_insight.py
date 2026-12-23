@@ -150,7 +150,8 @@ def marked_for(engine: Any, details: str | None, refs: list | None) -> list[str]
     for ref in refs or [] if isinstance(details, str) and MARKER.match(details) else []:
         if isinstance(ref, str) and ":" in ref:
             try:
-                out.append(views.resolve_activity(engine, ref))
+                # The full engine, as publication reads it: an AI's view can hide the workout.
+                out.append(views.resolve_activity(ai_view.full_engine(engine), ref))
             except (LookupError, ValueError):
                 continue
     return out

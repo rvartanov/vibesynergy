@@ -92,8 +92,10 @@ def insight_guard(
                 + "."
             )
         line = str(arguments.get("public_insight") or "")
-        if any(private_quotes.found(engine, group, line) for group in allowed):
-            return f"public_insight {private_quotes.REFUSED}"
+        for group in sorted(allowed):
+            why = private_quotes.refusal(engine, group, line)
+            if why:
+                return f"public_insight {why}"
         if publication_insight.private(line, engine):
             return (
                 f"public_insight {public_health.REFUSED} Rewrite it about the session only, or "

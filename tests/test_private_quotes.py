@@ -1,11 +1,13 @@
 """A public insight never quotes the athlete's private words (#937); all of it is made up."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 from test_evidence import START, put
 from test_publication import garmin_activity
 
+from vibesynergy import ai_view
 from vibesynergy.query import coach_workouts, journal, private_quotes, workout_texts
 
 DAY = START.date()
@@ -71,13 +73,13 @@ Hill session with six repeats, hard up and easy on the way down.
 PRIVATE_NOTES = """
 Slecht nieuws van de bank gekregen, hypotheek gaat niet door.
 Met de therapeut besproken dat ik te streng voor mezelf ben.
-Jan was er ook bij, die praat alleen over zichzelf.
+De buurman was er ook bij, die praat alleen over zichzelf.
 Stiekem eerder weggegaan van kantoor om te trainen.
 Verjaardag van mama gevierd, drie stukken taart op.
 Bang dat ik de selectie niet haal, trainer keek erg kritisch.
 Bad news from the bank, the mortgage was turned down.
 Talked with my therapist about being too strict with myself.
-Peter joined us, he only talks about himself.
+The neighbour joined us, he only talks about himself.
 Sneaked out of the office early to train.
 Mum's birthday party, had three pieces of cake.
 Afraid I will not make the team, the coach looked very critical.
@@ -98,7 +100,7 @@ Goed tempo, zelfs met drie stukken taart op.
 Mooie intervallen, al was je bang dat ik de selectie niet haal.
 Strong run despite bad news from the bank.
 Easy run after you talked with my therapist about it.
-Group ride with Peter, he only talks about himself.
+Group ride where he only talks about himself.
 Sneaked out of the office early for this tempo run.
 Good pace after three pieces of cake.
 Good intervals, though the coach looked very critical.
@@ -127,24 +129,24 @@ def _write(runtime, **kwargs):
 
 @pytest.mark.parametrize("line", QUOTES)
 def test_copied_private_words_are_found(line) -> None:
-    assert any(private_quotes.quotes(line, note) for note in PRIVATE_NOTES)
+    assert any(private_quotes.copied(line, note) for note in PRIVATE_NOTES)
 
 
 @pytest.mark.parametrize("line", LINES)
 def test_ordinary_training_words_pass(line) -> None:
     """Also where the diary says the same about the same session."""
-    hit = [n for n in TRAINING_NOTES + PRIVATE_NOTES if private_quotes.quotes(line, n)]
+    hit = [n for n in TRAINING_NOTES + PRIVATE_NOTES if private_quotes.copied(line, n)]
     assert hit == []
 
 
 def test_case_marks_and_invisible_characters_do_not_hide_a_quote() -> None:
     for line in (QUOTE.upper(), "Run, bad news - from the bank!", "Bad ne\u200bws from the bank"):
-        assert private_quotes.quotes(line, SECRET)
-    assert not private_quotes.quotes(QUOTE, SECRET, public=f"Ran after {SECRET}")
-    assert not private_quotes.quotes("", SECRET) and not private_quotes.quotes(QUOTE, "")
+        assert private_quotes.copied(line, SECRET)
+    assert not private_quotes.copied(QUOTE, SECRET, public=f"Ran after {SECRET}")
+    assert not private_quotes.copied("", SECRET) and not private_quotes.copied(QUOTE, "")
 
 
-@pytest.mark.parametrize("where", ["note", "period", "tied", "checkin", "private", "correction"])
+@pytest.mark.parametrize("where", ["note", "period", "tied", "checkin", "private"])
 def test_an_insight_that_quotes_is_refused(runtime, where) -> None:
     put(runtime, "garmin", garmin_activity())
     engine = runtime.engine
@@ -158,13 +160,11 @@ def test_an_insight_that_quotes_is_refused(runtime, where) -> None:
         journal.add_note(engine, text=SECRET, start=DAY + timedelta(days=2), activity_id=GROUP)
     elif where == "checkin":
         journal.set_checkin(engine, DAY, note=SECRET)
-    elif where == "private":
-        workout_texts.set_texts(engine, GROUP, private=SECRET)
     else:
-        workout_texts.set_correction(engine, GROUP, SECRET)
-    with pytest.raises(ValueError, match="public_insight quotes"):
+        workout_texts.set_texts(engine, GROUP, private=SECRET)
+    with pytest.raises(ValueError, match="public_insight copies"):
         _write(runtime, public_insight=QUOTE)
-    with pytest.raises(ValueError, match="workout_name quotes"):
+    with pytest.raises(ValueError, match="workout_name copies"):
         _write(runtime, public_insight=OWN, workout_name="Bad news from the bank")
     assert _write(runtime, public_insight=OWN)["meta"]["public_insight"] == OWN
 
@@ -174,16 +174,40 @@ def test_a_complaint_is_private_too(runtime) -> None:
     journal.log_injury(
         runtime.engine, today=DAY, body_part="knee", when=DAY, pain=2, note_text=SECRET
     )
-    with pytest.raises(ValueError, match="public_insight quotes"):
+    with pytest.raises(ValueError, match="public_insight copies"):
         _write(runtime, public_insight=QUOTE)
+
+
+def test_the_facts_of_a_correction_may_come_back_but_not_its_sentence(runtime) -> None:
+    put(runtime, "garmin", garmin_activity())
+    said = "The stop halfway was for a broken chain, my own fault as always."
+    workout_texts.set_correction(runtime.engine, GROUP, said)
+    with pytest.raises(ValueError, match="copies"):
+        _write(runtime, public_insight=f"Steady ride. {said}")
+    assert _write(runtime, public_insight="Steady ride; the stop was for a broken chain.")
+
+
+def test_an_ai_that_does_not_see_the_workout_is_checked_too(runtime) -> None:
+    put(runtime, "strava", replace(garmin_activity(), source_id="7"))
+    journal.add_note(runtime.engine, text=SECRET, start=DAY)
+    with pytest.raises(ValueError, match="copies"):
+        coach_workouts.coach_write(
+            ai_view.engine(runtime.engine),
+            entry_type="activity_assessment",
+            summary=QUOTE,
+            details="public_insight",
+            evidence_refs=["strava:7"],
+            for_date=DAY,
+        )
 
 
 def test_the_earlier_way_to_write_a_public_line_is_checked(runtime) -> None:
     put(runtime, "garmin", garmin_activity())
     journal.add_note(runtime.engine, text=SECRET, start=DAY)
     old = {"activity_id": None, "details": "public_insight", "evidence_refs": [GROUP]}
-    with pytest.raises(ValueError, match="quotes"):
-        _write(runtime, summary=QUOTE, **old)
+    for summary in (QUOTE, f"\n{QUOTE}", f"  \r\n{QUOTE}\nMore."):
+        with pytest.raises(ValueError, match="copies"):
+            _write(runtime, summary=summary, **old)
     assert _write(runtime, summary=OWN, **old)
     # A private assessment may quote.
     assert _write(runtime, summary=QUOTE)
