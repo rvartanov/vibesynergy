@@ -195,6 +195,8 @@ def test_plan_write_refuses_an_invalid_block_before_calling_intervals(runtime) -
             name="Kracht",
             sport="WeightTraining",
             description="[garmin]\nNOT_AN_EXERCISE reps=5",
+            author="VibeSynergy",
+            mirror_run="run-1",
         )
 
 

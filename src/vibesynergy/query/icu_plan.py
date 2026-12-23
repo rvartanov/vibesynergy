@@ -1,36 +1,33 @@
-"""AI coach writes to the intervals.icu plan.
+"""The writes of the plan's copy on intervals.icu.
 
-Writes go to one event id. An ``external_id`` only finds that id in the cache.
-Nothing bulk-upserts. Every write stores a before and after snapshot on
-``audit_log`` and a line on the coach feed. Revert puts the before snapshot
-back through the API. The plan mirror's copies (``mirror_run``) are audit rows only: a copy
-of VibeSynergy's plan is no plan change, so it is not on the coach feed (#141).
+Only the mirror (``plan_model.run_mirror`` and ``race_mirror``) writes here; no MCP tool or page
+does (#207). A write goes to one event id, checked against the version that was read, and
+nothing bulk-upserts. Every write stores a before and after snapshot on ``audit_log``, with the
+mirror run it belongs to. A copy is no plan change, so it is not on the coach feed (#141).
 
 intervals.icu is never the plan (#111): the plan is VibeSynergy's own model, and these
-events are its copy, which intervals.icu passes on to other services. An event written here
-that is not in VibeSynergy's plan never becomes a planned session or a race.
+events are its copy, which intervals.icu passes on to other services.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, select
 
-from vibesynergy.core.timeutil import user_today, utc_now
-from vibesynergy.mcp.identity import current_author, current_connection
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.mcp.identity import current_connection
 from vibesynergy.model import IcuEvent
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient, IntervalsIcuError
 from vibesynergy.sources.intervals_icu.mappers import TARGET_KEYS, _updated, map_events
 from vibesynergy.store.raw import RawRecord
-from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, raw_item
+from vibesynergy.store.schema import audit_log, icu_event, raw_item
 
-# Actor on the revertable before/after snapshot rows. The MCP call itself is a separate
-# ``actor="mcp"`` row; ``author`` and ``client_id`` say which coach app made the change.
+# Actor on the before/after snapshot rows.
 PLAN_ACTOR = "plan"
 
 
@@ -74,8 +71,8 @@ def create_event(
     for_week: bool = False,
     tags: list[str] | None = None,
     targets: dict[str, float] | None = None,
-    author: str | None = None,
-    mirror_run: str | None = None,
+    author: str,
+    mirror_run: str,
 ) -> dict[str, Any]:
     _reason(reason)
     if not category.strip() or not name.strip():
@@ -120,9 +117,8 @@ def create_event(
         after=stored,
         event_id=str(stored["id"]),
         raw_id=raw_id,
-        author=author or current_author(),
+        author=author,
         mirror_run=mirror_run,
-        day=start_date,
     )
 
 
@@ -133,15 +129,14 @@ def update_event(
     reason: str,
     expected_version: str,
     changes: dict[str, Any],
-    event_id: str | None = None,
-    external_id: str | None = None,
-    author: str | None = None,
-    mirror_run: str | None = None,
+    event_id: str,
+    author: str,
+    mirror_run: str,
 ) -> dict[str, Any]:
     _reason(reason)
     _check_block(changes.get("description"))
     with engine.connect() as conn:
-        row = _resolve(conn, event_id, external_id)
+        row = _resolve(conn, event_id)
         raw_id = _calendar_raw_id(conn)
     _require_current(client, row, expected_version)
     body = dict(row["raw"] or {})
@@ -159,49 +154,8 @@ def update_event(
         after=stored,
         event_id=str(stored["id"]),
         raw_id=raw_id,
-        author=author or current_author(),
+        author=author,
         mirror_run=mirror_run,
-        day=row["date"],
-    )
-
-
-def move_event(
-    engine: Engine,
-    client: IntervalsIcuClient,
-    *,
-    reason: str,
-    expected_version: str,
-    start_date: date,
-    event_id: str | None = None,
-    external_id: str | None = None,
-    author: str | None = None,
-    mirror_run: str | None = None,
-) -> dict[str, Any]:
-    _reason(reason)
-    with engine.connect() as conn:
-        row = _resolve(conn, event_id, external_id)
-        raw_id = _calendar_raw_id(conn)
-    _require_current(client, row, expected_version)
-    body = dict(row["raw"] or {})
-    old = _day(body.get("start_date_local"), row["date"])
-    delta = start_date - old
-    body["start_date_local"] = _shift(body.get("start_date_local"), delta, start_date)
-    if body.get("end_date_local"):
-        body["end_date_local"] = _shift(body.get("end_date_local"), delta, None)
-    body.pop("id", None)
-    updated = _merged(client.update_event(row["id"], body), row["id"], body)
-    stored = updated
-    return _finish(
-        engine,
-        action="icu.move",
-        reason=reason,
-        before=row["raw"],
-        after=stored,
-        event_id=str(stored["id"]),
-        raw_id=raw_id,
-        author=author or current_author(),
-        mirror_run=mirror_run,
-        day=start_date,
     )
 
 
@@ -211,14 +165,13 @@ def delete_event(
     *,
     reason: str,
     expected_version: str,
-    event_id: str | None = None,
-    external_id: str | None = None,
-    author: str | None = None,
-    mirror_run: str | None = None,
+    event_id: str,
+    author: str,
+    mirror_run: str,
 ) -> dict[str, Any]:
     _reason(reason)
     with engine.connect() as conn:
-        row = _resolve(conn, event_id, external_id)
+        row = _resolve(conn, event_id)
         raw_id = _calendar_raw_id(conn)
     _require_current(client, row, expected_version)
     client.delete_event(row["id"])
@@ -230,132 +183,10 @@ def delete_event(
         after=None,
         event_id=row["id"],
         raw_id=raw_id,
-        author=author or current_author(),
+        author=author,
         mirror_run=mirror_run,
-        day=row["date"],
         remove=True,
     )
-
-
-def revert(
-    engine: Engine,
-    client: IntervalsIcuClient,
-    *,
-    audit_id: int,
-    reason: str,
-    author: str | None = None,
-) -> dict[str, Any]:
-    _reason(reason)
-    with engine.connect() as conn:
-        found = conn.execute(select(audit_log).where(audit_log.c.id == audit_id)).mappings().first()
-    if found is None:
-        raise IcuWriteError("That change is not in the audit log.")
-    detail = found["detail"] or {}
-    if not detail.get("revertable"):
-        raise IcuWriteError("That audit entry cannot be reverted.")
-    action = detail.get("action")
-    before = detail.get("before")
-    after = detail.get("after")
-    who = author or current_author()
-    if action == "icu.wellness":
-        raise IcuWriteError(
-            "Check-ins are no longer copied to intervals.icu, so that copy can't be undone here."
-        )
-    with engine.connect() as conn:
-        earlier = _earlier_revert(conn, audit_id)
-        if earlier is not None:
-            # One undo per log entry (#312): a second undo of a delete would add the session
-            # to intervals.icu twice. The repeat gets the first undo's result.
-            return earlier
-        raw_id = _calendar_raw_id(conn)
-    if before is None and isinstance(after, dict):
-        event_id = str(after.get("id") or detail.get("event_id"))
-        _require_live(client, event_id, after)
-        client.delete_event(event_id)
-        return _finish(
-            engine,
-            action="icu.revert",
-            reason=reason,
-            before=after,
-            after=None,
-            event_id=event_id,
-            raw_id=raw_id,
-            author=who,
-            day=_day((after or {}).get("start_date_local"), user_today()),
-            remove=True,
-            extra={"reverts": audit_id},
-        )
-    if after is None and isinstance(before, dict):
-        if _still_there(client, str(before.get("id") or "")):
-            raise IcuWriteError("That session is already on the plan. Not adding it again.")
-        body = {key: value for key, value in before.items() if key != "id"}
-        created = _object(client.create_event(body))
-        stored = {**body, **created}
-        return _finish(
-            engine,
-            action="icu.revert",
-            reason=reason,
-            before=None,
-            after=stored,
-            event_id=str(stored["id"]),
-            raw_id=raw_id,
-            author=who,
-            day=_day(stored.get("start_date_local"), user_today()),
-            extra={"reverts": audit_id},
-        )
-    if not isinstance(before, dict) or not isinstance(after, dict):
-        raise IcuWriteError("That audit entry has no snapshot to restore.")
-    event_id = str(before.get("id") or after.get("id") or detail.get("event_id"))
-    _require_live(client, event_id, after)
-    body = {key: value for key, value in before.items() if key != "id"}
-    stored = _merged(client.update_event(event_id, body), event_id, body)
-    return _finish(
-        engine,
-        action="icu.revert",
-        reason=reason,
-        before=after,
-        after=stored,
-        event_id=str(stored["id"]),
-        raw_id=raw_id,
-        author=who,
-        day=_day(stored.get("start_date_local"), user_today()),
-        extra={"reverts": audit_id},
-    )
-
-
-def _earlier_revert(conn, audit_id: int) -> dict[str, Any] | None:
-    """The result of an undo already done for that log entry, if any."""
-    found = (
-        conn.execute(
-            select(audit_log.c.id, audit_log.c.detail)
-            .where(
-                audit_log.c.actor == PLAN_ACTOR,
-                audit_log.c.action == "icu.revert",
-                audit_log.c.outcome == "ok",
-                func.json_extract(audit_log.c.detail, "$.reverts") == audit_id,
-            )
-            .order_by(audit_log.c.id)
-            .limit(1)
-        )
-        .mappings()
-        .first()
-    )
-    if found is None:
-        return None
-    detail = found["detail"] or {}
-    after = detail.get("after")
-    before = detail.get("before")
-    version = None
-    if isinstance(after, dict):
-        version = version_token(_updated(after.get("updated")), after)
-    return {
-        "event_id": str(detail.get("event_id")),
-        "external_id": _external(after, before),
-        "version": version,
-        "audit_id": found["id"],
-        "action": "icu.revert",
-        "repeat": True,
-    }
 
 
 def gone(client: IntervalsIcuClient, event_id: str) -> bool:
@@ -374,20 +205,7 @@ def _require_current(client: IntervalsIcuClient, row: dict, expected: str) -> No
     live = _object(client.get_event(row["id"]))
     live_version = version_token(_updated(live.get("updated")), live)
     if live_version != actual:
-        raise IcuWriteError(
-            "intervals.icu has a newer copy. Read it again with vibesynergy_icu_events "
-            "(refresh=true), then change it."
-        )
-
-
-def _require_live(client: IntervalsIcuClient, event_id: str, snapshot: dict) -> None:
-    live = _object(client.get_event(event_id))
-    expected = version_token(_updated(snapshot.get("updated")), snapshot)
-    actual = version_token(_updated(live.get("updated")), live)
-    if not versions_match(expected, actual) and expected != actual:
-        raise IcuWriteError(
-            "This session changed since that edit. Read it again before undoing it."
-        )
+        raise IcuWriteError("intervals.icu has a newer copy; it is read again at the next sync.")
 
 
 def _still_there(client: IntervalsIcuClient, event_id: str) -> bool:
@@ -412,13 +230,9 @@ def _finish(
     event_id: str,
     raw_id: str,
     author: str,
-    day: date | None,
     remove: bool = False,
-    extra: dict | None = None,
-    mirror_run: str | None = None,
+    mirror_run: str,
 ) -> dict[str, Any]:
-    if mirror_run:
-        extra = {**(extra or {}), "mirror_run": mirror_run}
     with engine.begin() as conn:
         if remove:
             conn.execute(icu_event.delete().where(icu_event.c.id == str(event_id)))
@@ -432,16 +246,8 @@ def _finish(
             after=after,
             event_id=str(event_id),
             author=author,
-            extra=extra,
+            mirror_run=mirror_run,
         )
-        if not mirror_run:  # a mirror copy is no plan change: audit only (#141)
-            _feed(
-                conn,
-                reason=reason,
-                day=day,
-                author=author,
-                meta={"audit_id": audit_id, "action": action, "event_id": str(event_id)},
-            )
     version = None
     if isinstance(after, dict):
         version = version_token(_updated(after.get("updated")), after)
@@ -486,7 +292,7 @@ def _audit(
     after: dict | None,
     event_id: str,
     author: str,
-    extra: dict | None = None,
+    mirror_run: str,
 ) -> int:
     detail = {
         "reason": reason,
@@ -494,10 +300,8 @@ def _audit(
         "after": after,
         "event_id": event_id,
         "action": action,
-        "revertable": True,
+        "mirror_run": mirror_run,
     }
-    if extra:
-        detail.update(extra)
     return conn.execute(
         audit_log.insert()
         .values(
@@ -515,27 +319,12 @@ def _audit(
     ).scalar_one()
 
 
-def _feed(conn, *, reason: str, day: date | None, author: str, meta: dict) -> None:
-    conn.execute(
-        coach_decision_log.insert().values(
-            subject_id=1,
-            at=utc_now(),
-            kind="note",
-            author=author or "user",
-            entry_type="plan_change",
-            for_date=day,
-            text=reason[:4000],
-            meta=meta,
-        )
-    )
-
-
 def list_events(
     engine: Engine, start: date, end: date, category: str | None = None
 ) -> list[dict[str, Any]]:
     """Cached intervals.icu plan events in the inclusive date window, with write handles.
 
-    ``version`` is the token the write tools expect as ``expected_version``.
+    ``version`` is the token a write expects as ``expected_version``.
     """
     query = select(icu_event).where(icu_event.c.date >= start, icu_event.c.date <= end)
     if category:
@@ -567,33 +356,11 @@ def list_events(
     return out
 
 
-def _resolve(conn, event_id: str | None, external_id: str | None) -> dict:
-    if event_id:
-        row = (
-            conn.execute(select(icu_event).where(icu_event.c.id == str(event_id)))
-            .mappings()
-            .first()
-        )
-        if row is None:
-            raise IcuWriteError(
-                "That session is not in the cache. Read it with vibesynergy_icu_events "
-                "(refresh=true) and use its event_id and version."
-            )
-        found = dict(row)
-        external = (external_id or "").strip()
-        if external and found.get("external_id") != external:
-            raise IcuWriteError("That event id does not belong to that session key.")
-        return found
-    external = (external_id or "").strip()
-    if not external:
-        raise IcuWriteError("Give the event id or the session key.")
-    found = _by_external(conn, external)
-    if found is None:
-        raise IcuWriteError(
-            "That session key is not in the cache. Read it with vibesynergy_icu_events "
-            "(refresh=true) and use its event_id and version."
-        )
-    return found
+def _resolve(conn, event_id: str) -> dict:
+    row = conn.execute(select(icu_event).where(icu_event.c.id == str(event_id))).mappings().first()
+    if row is None:
+        raise IcuWriteError("That event is not in the cache; the next sync reads it again.")
+    return dict(row)
 
 
 def _by_external(conn, external_id: str) -> dict | None:
@@ -669,17 +436,3 @@ def _day(value: Any, fallback: date) -> date:
         except ValueError:
             return fallback
     return fallback
-
-
-def _shift(value: Any, delta: timedelta, fallback: date | None) -> str:
-    if not isinstance(value, str) or not value:
-        day = fallback or user_today()
-        return f"{day.isoformat()}T00:00:00"
-    try:
-        day = date.fromisoformat(value[:10]) + delta
-    except ValueError:
-        day = fallback or user_today()
-        return f"{day.isoformat()}T00:00:00"
-    if "T" in value:
-        return day.isoformat() + value[10:]
-    return day.isoformat()
