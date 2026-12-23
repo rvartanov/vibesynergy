@@ -168,11 +168,12 @@ _FROM_LEVEL = {"plan_chat": "heavy", "chat_summary": "light"}
 # and economical, medium = balanced, heavy = most thorough) and the thinking level. Product
 # configuration, shown under each task as a hint and used for the suggestion in the model
 # dropdown; never applied by itself. Starting values: #382 step 3c's level per task and the
-# per-task thinking defaults (#291).
+# per-task thinking defaults (#291); the comparison of #552 (docs/MODEL_COMPARISON.md) set the
+# kind for the chat, morning, evening, weekly and insight tasks.
 RECOMMENDED: dict[str, tuple[str, str]] = {
-    "morning": ("medium", "medium"),
-    "evening": ("medium", "medium"),
-    "weekly": ("medium", "high"),
+    "morning": ("light", "medium"),
+    "evening": ("light", "medium"),
+    "weekly": ("light", "high"),
     "monthly": ("medium", "high"),
     "block": ("heavy", "high"),
     "race": ("medium", "high"),
@@ -181,9 +182,9 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "kb": ("medium", "high"),
     "injury": ("medium", "medium"),
     "checkin": ("light", "low"),
-    "insight": ("light", "low"),
+    "insight": ("medium", "low"),
     "replan": ("heavy", "high"),
-    "chat": ("medium", "medium"),
+    "chat": ("light", "medium"),
     "plan_chat": ("heavy", "high"),
     "chat_summary": ("light", "low"),
     "advice_gate": ("light", "off"),

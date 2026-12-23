@@ -100,25 +100,25 @@ def test_task_rows_at_phone_width(runtime):
             assert names == NAMES
             page.goto(base + "/#/coach/tasks")
             page.locator("[data-unchosen]").wait_for()
-            page.locator("[data-task-card=morning]").wait_for()
+            page.locator("[data-task-card=injury]").wait_for()
             assert not page.locator("[data-level]").count()
             assert not page.locator("datalist").count()
 
             # Nothing chosen: the recommended model is preselected and marked, not saved.
-            morning = page.locator("[data-task-card=morning]")
-            assert "Kies een model" in morning.locator(":scope > summary").inner_text()
-            morning.locator(":scope > summary").click()
-            model = morning.locator("select[data-pick=model]")
+            injury = page.locator("[data-task-card=injury]")
+            assert "Kies een model" in injury.locator(":scope > summary").inner_text()
+            injury.locator(":scope > summary").click()
+            model = injury.locator("select[data-pick=model]")
             assert model.input_value() == "claude-made-up-sonnet-2"
             texts = model.locator("option").all_inner_texts()
             assert texts == ["Opus 2", "Sonnet 2 (aanbevolen)", "Haiku 2"]
-            advice = morning.locator("[data-pick=advice]")
+            advice = injury.locator("[data-pick=advice]")
             assert "Aanbevolen: een middelzwaar model, denkniveau middel." in advice.inner_text()
             assert "lichter" not in advice.inner_text()
-            assert morning.locator("label", has_text="Denkniveau").is_visible()
-            assert _chosen(runtime, "morning")[1] == ""
+            assert injury.locator("label", has_text="Denkniveau").is_visible()
+            assert _chosen(runtime, "injury")[1] == ""
             # Only providers that are set up can be chosen.
-            provider = morning.locator("[data-pick=provider]")
+            provider = injury.locator("[data-pick=provider]")
             xai = provider.locator("option[value=xai]")
             assert xai.is_disabled() and "niet gekoppeld" in xai.inner_text()
             assert not provider.locator("option[value=openai]").is_disabled()
@@ -127,34 +127,34 @@ def test_task_rows_at_phone_width(runtime):
             assert not violations, json.dumps(violations, indent=2)
 
             # Confirming saves it; a lighter model saves at once and the line says so.
-            morning.locator("[data-pick=use]").click()
+            injury.locator("[data-pick=use]").click()
             page.wait_for_function(SAVED)
-            assert _chosen(runtime, "morning")[:2] == ("anthropic", "claude-made-up-sonnet-2")
-            assert "Sonnet 2" in morning.locator("[data-task-line]").inner_text()
+            assert _chosen(runtime, "injury")[:2] == ("anthropic", "claude-made-up-sonnet-2")
+            assert "Sonnet 2" in injury.locator("[data-task-line]").inner_text()
             page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
             model.select_option("claude-made-up-haiku-2")
             page.wait_for_function(SAVED)
-            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "injury")[1] == "claude-made-up-haiku-2"
             assert "lichter dan aanbevolen" in advice.inner_text()
 
             # Another provider refills the dropdown at once; without a model of the
             # recommended kind it asks for one, and nothing is saved.
             provider.select_option("openai")
-            texts = morning.locator("select[data-pick=model] option").all_inner_texts()
+            texts = injury.locator("select[data-pick=model] option").all_inner_texts()
             assert texts == ["Kies een model", "gpt-made-up-5", "gpt-made-up-5-mini"]
-            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "injury")[1] == "claude-made-up-haiku-2"
             # Back to a provider with a suggestion: preselected, still not saved until
             # it is confirmed.
             provider.select_option("anthropic")
             assert model.input_value() == "claude-made-up-sonnet-2"
-            assert morning.locator("[data-pick=confirm]").is_visible()
+            assert injury.locator("[data-pick=confirm]").is_visible()
             page.wait_for_timeout(300)
-            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "injury")[1] == "claude-made-up-haiku-2"
             page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
-            morning.locator("[data-pick=use]").click()
+            injury.locator("[data-pick=use]").click()
             page.wait_for_function(SAVED)
-            assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
-            assert morning.locator("[data-pick=confirm]").is_hidden()
+            assert _chosen(runtime, "injury")[1] == "claude-made-up-sonnet-2"
+            assert injury.locator("[data-pick=confirm]").is_hidden()
 
             # Refreshing a provider's list is on Settings (with the provider); the Tasks
             # page reads the list it was drawn with.
@@ -200,6 +200,9 @@ def test_task_rows_at_phone_width(runtime):
             assert _chosen(runtime, "checkin")[:2] == ("anthropic", "claude-made-up-haiku-2")
             assert _chosen(runtime, "plan_chat")[1] == "claude-made-up-opus-2"
             assert _chosen(runtime, "chat_summary")[1] == "claude-made-up-haiku-2"
+            # The daily texts and the chat take a light model (docs/MODEL_COMPARISON.md).
+            assert _chosen(runtime, "chat")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "insight")[1] == "claude-made-up-sonnet-2"
             assert not page.locator("[data-unchosen]").count()
             assert KEY not in page.content()
             assert page.evaluate(NO_OVERFLOW)
