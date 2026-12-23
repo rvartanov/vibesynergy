@@ -148,6 +148,29 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     ).wait_for()
     assert phone.evaluate("() => document.activeElement.tagName") == "TEXTAREA"
 
+    # A score chosen and saved while another answer is still on its way is saved after it.
+    phone.evaluate("() => { window.letGo = null; }")
+    tile.locator('[data-today="worse"]').click()
+    phone.wait_for_function("() => window.letGo")
+    tile.locator("[data-pain-open]").click()
+    tile.locator("[data-pain-today] select").select_option("7")
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    tile.locator('[data-today="worse"][aria-pressed="true"]').wait_for()
+    assert tile.locator("[data-pain-today] select").input_value() == "7"
+    assert phone.evaluate("() => document.activeElement.name") == "pain"
+    tile.locator('[data-today="same"]').click()
+    phone.wait_for_function("() => window.letGo")
+    tile.locator("[data-pain-today] button").click()
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    phone.wait_for_function("() => window.letGo")
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    tile.locator(".complaint-score", has_text="7/10").wait_for()
+    assert not tile.locator("[data-pain-today]").is_visible()
+    entry = {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[knee]["pain_log"][-1]
+    assert (entry["pain"], entry["course"]) == (7, "stable")
+    phone.reload()
+    phone.locator("[data-say-box]").wait_for(state="attached")
+
     # Hidden in the arrange panel, the tiles stay away and the check-in no longer waits.
     phone.click("[data-arrange-toggle]")
     assert phone.locator('[data-move="1"][data-id="complaints"]').is_disabled()

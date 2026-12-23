@@ -488,6 +488,7 @@ def log_injury(
     """
     author = _choice(author or "user", AUTHORS, "author")
     found_pattern = _pattern(pattern)
+    said_timing = timing is not None
     if kind == "illness" or (injury_id and _kind_of(engine, injury_id) == "illness"):
         # An illness has no pain score: the course may be said without one.
         found_pattern = {k: v for k, v in found_pattern.items() if k == "course"}
@@ -604,25 +605,34 @@ def log_injury(
                 # A new entry for the day replaces the old one, pattern and all.
                 **{name: found_pattern.get(name) for name in PATTERN_FIELDS},
             }
-            only_course = (
+            # A tap on "better / same / worse" or a new score (#959) says only that.
+            tap = score_only or (
                 set(found_pattern) == {"course"}
-                and timing is None
+                and not said_timing
                 and affects_movement is None
                 and not (note_text or "").strip()
                 and not words
             )
-            if old and only_course:
-                # "Better / same / worse today" on a day that has an entry: only the course
-                # is new, the score, pattern and words of the day stay.
-                for name in ("pain", "timing", "affects_movement", "note", *PATTERN_FIELDS):
-                    if name != "course":
-                        values[name] = old[name]
-            elif old and score_only:
+            if old and tap:
                 for name in ("timing", "affects_movement", "note", *PATTERN_FIELDS):
-                    values[name] = old[name]
-                for name in PATTERN_SCORES:
-                    if old[name] is not None and old[name] > pain:
+                    if name not in found_pattern:
+                        values[name] = old[name]
+                if affects_movement is not None:
+                    values["affects_movement"] = affects_movement
+                for name in PATTERN_SCORES:  # a part above the day's new maximum is unknown
+                    if values[name] is not None and values[name] > pain:
                         values[name] = None
+            elif tap and affects_movement is None and pain:
+                # It does not say that moving is normal again: the warning of the latest entry
+                # stays until an entry says so, or the pain is gone.
+                values["affects_movement"] = bool(
+                    conn.execute(
+                        select(injury_log.c.affects_movement)
+                        .where(injury_log.c.injury_id == row["id"], injury_log.c.date < when)
+                        .order_by(injury_log.c.date.desc())
+                        .limit(1)
+                    ).scalar()
+                )
             conn.execute(
                 insert(injury_log)
                 .values(injury_id=row["id"], date=when, **values)
@@ -631,7 +641,12 @@ def log_injury(
         elif not changes and injury_id:
             raise ValueError("nothing to change: give pain, status or notes_text")
     if (changes.get("kind") or row["kind"]) == "illness":
-        _sick_days(engine, row["id"], when)
+        reopened = row["status"] == "resolved" and changes.get("status", "resolved") != "resolved"
+        _sick_days(
+            engine,
+            row["id"],
+            _last_entry(engine, row["id"]) or row["onset"] if reopened else when,
+        )
     return _injury_out(engine, row["id"], today)
 
 
@@ -1075,11 +1090,7 @@ def entry_undo(engine: Engine, injury_id: str, when: date) -> dict[str, Any]:
                 )
         else:
             # The illness stays: its sick days end at the latest entry that is left.
-            with engine.connect() as conn:
-                latest = conn.execute(
-                    select(func.max(injury_log.c.date)).where(injury_log.c.injury_id == injury_id)
-                ).scalar()
-            _sick_days(engine, injury_id, latest or row["onset"])
+            _sick_days(engine, injury_id, _last_entry(engine, injury_id) or row["onset"])
     return {"removed": removed}
 
 
@@ -1188,6 +1199,13 @@ def _words(text: str | None) -> str | None:
 def _advice(text: str | None) -> str | None:
     text = " ".join((text or "").split())
     return text[:300] or None
+
+
+def _last_entry(engine: Engine, injury_id: str) -> date | None:
+    with engine.connect() as conn:
+        return conn.execute(
+            select(func.max(injury_log.c.date)).where(injury_log.c.injury_id == injury_id)
+        ).scalar()
 
 
 def _sick_days(engine: Engine, injury_id: str, when: date) -> None:

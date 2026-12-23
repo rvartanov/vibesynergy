@@ -486,8 +486,44 @@ def test_a_new_score_keeps_the_rest_of_the_day(engine):
     assert entry["affects_movement"] and entry["note"] == "On the stairs"
     assert entry["course"] == "worse" and entry["pain_rest"] == 2
     assert not entry.get("pain_exercise")
+    # "Better today" says only that, too.
+    better = journal.log_injury(
+        engine, today=TODAY, injury_id=item["id"], pain=4, pattern={"course": "better"}
+    )["pain_log"][-1]
+    assert better == {**entry, "course": "better"}
     # Without an entry for the day it is a new one.
     later = journal.log_injury(
         engine, today=TODAY + timedelta(days=1), injury_id=item["id"], pain=1, score_only=True
     )
     assert [e["pain"] for e in later["pain_log"]] == [4, 1]
+
+
+@pytest.mark.parametrize("tap", [{"score_only": True}, {"pattern": {"course": "better"}}])
+def test_a_tap_on_a_new_day_keeps_the_movement_warning(engine, tap) -> None:
+    item = journal.log_injury(
+        engine, today=TODAY, body_part="knee", side="left", pain=5, affects_movement=True
+    )
+
+    def day(n: int, **values):
+        when = TODAY + timedelta(days=n)
+        out = journal.log_injury(engine, today=when, injury_id=item["id"], **values)
+        return out["pain_log"][-1]["affects_movement"]
+
+    assert day(1, pain=4, **tap)
+    assert not day(2, pain=4, affects_movement=False, **tap)  # said so
+    assert not day(3, pain=3, **tap)
+    assert day(4, pain=4, affects_movement=True)
+    assert not day(5, pain=0, **tap)  # gone
+
+
+def test_reopening_an_illness_takes_back_the_sick_days_of_closing_it(engine) -> None:
+    item = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
+    later = TODAY + timedelta(days=6)
+
+    def sick() -> set[date]:
+        return journal.tagged_days(engine, Window(TODAY, later), ["sick"])
+
+    before = sick()
+    journal.log_injury(engine, today=later, injury_id=item["id"], status="resolved")
+    journal.log_injury(engine, today=later, injury_id=item["id"], status="active")
+    assert sick() == before == {TODAY}
