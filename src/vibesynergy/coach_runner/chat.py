@@ -66,6 +66,7 @@ from vibesynergy import ai_view
 from vibesynergy.coach_runner import (
     caching,
     catalog,
+    chat_tools,
     context,
     functions,
     guards,
@@ -1439,6 +1440,8 @@ def turn(
 
     def is_write(name: str) -> bool:
         # The concept tools count by what they change in the concept (``concept_state``).
+        if name == chat_tools.FIND_TOOL:
+            return False
         return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
 
     guard = guards.LoopGuard(is_write, state=concept_state)
@@ -1525,7 +1528,13 @@ def turn(
             max_result_chars=cfg.chat_tool_result_chars,
             guard=function_guard(rt, state) if fn is not None else None,
         )
-        definitions = live["box"].definitions()
+        # Shown in full: the core and the function's own (#913); the rest is looked up. What
+        # may run stays the whole list (``function_tools``).
+        every = live["box"].definitions()
+        in_full = chat_tools.shown(fn, function_tools(fn))
+        definitions = [d for d in every if d["name"] in in_full]
+        definitions += chat_tools.definitions(d for d in every if d["name"] not in in_full)
+        live["every"], live["described"] = every, set(in_full)
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
         live["definitions"] = (
             definitions
@@ -1636,6 +1645,8 @@ def turn(
             return to_plan_model(item)
         if name == INSIGHT_TOOL:
             return correct_insight(rt, args, item)
+        if name == chat_tools.FIND_TOOL:
+            return chat_tools.find(args.get("names"), live["every"])
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -1901,7 +1912,8 @@ def turn(
             for block in uses:
                 if lane.stop.is_set():
                     break
-                name = str(block.get("name") or "")
+                # A looked-up tool (#913) is from here on the tool it names.
+                name, given = chat_tools.unwrap(str(block.get("name") or ""), block.get("input"))
                 lane.publish("tool", {"tool": name})
                 calls += 1
                 if name in LOCAL_TOOLS or name in (
@@ -1909,13 +1921,19 @@ def turn(
                     WORKOUT_TOOL,
                     TEXTS_TOOL,
                     INSIGHT_TOOL,
+                    chat_tools.FIND_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
-                    text, is_error = local(name, block.get("input"), item)
+                    text, is_error = local(name, given, item)
                     item["ok"] = not is_error
                 else:
-                    text, is_error = live["box"].call(name, block.get("input"))
-                    item = tool_item(name, text, is_error, block.get("input"), rt.engine)
+                    text, is_error = live["box"].call(name, given)
+                    if is_error and name not in live["described"]:
+                        # Called without its parameters at hand: they come with the refusal.
+                        found, missing = chat_tools.find([name], live["every"])
+                        text += "" if missing else f"\n{found}"
+                        live["described"].add(name)
+                    item = tool_item(name, text, is_error, given, rt.engine)
                     concept = item.get("concept")
                     if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
                         live["worked"] = True
@@ -1938,8 +1956,8 @@ def turn(
                             )
                 # The same call with the same answer again, the same error again, or nothing
                 # new (``guards.LoopGuard``); text in the round never counts as progress.
-                tripped = guard.tool(name, block.get("input"), text, is_error) or tripped
-                calls_made.append(restart.call_record(name, block.get("input"), text, is_error))
+                tripped = guard.tool(name, given, text, is_error) or tripped
+                calls_made.append(restart.call_record(name, given, text, is_error))
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(

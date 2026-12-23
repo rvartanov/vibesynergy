@@ -672,6 +672,11 @@ provider is an adapter and tests run on a scripted fake with no network.
 - **Per run:** no token limit of its own (see Guards): `max_turns` (default 40) is a
   last-resort backstop, and `max_output_tokens` in `[coach_runner]` sets a total only when
   given (it stops the run before the next call; it never cuts a response short).
+- **The chat's tools** (#913, `coach_runner/chat_tools.py`): the model gets a fixed core of
+  tools in full, plus what the active function needs; every other tool the chat may use is
+  listed with one line and found and run in the same turn through `chat_tool_find` and
+  `chat_tool_call`. The tool list does not change with a lookup, so the cache stays valid. The
+  choice, the sizes and the cost are in [design/chat-tool-set.md](design/chat-tool-set.md).
 - **Per chat turn** (#382): each tool result is cut at `chat_tool_result_chars` characters
   (default 8 000). A breakpoint on the last message before the new one lets the next turn
   read the conversation so far from the cache. The newest `chat_history_messages` messages

@@ -49,8 +49,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # settles plan-check findings itself (#465). 23: every text the athlete reads follows the
 # writing style article (#501). 25: each task sees only its own tools, KB articles on request,
 # the day's insights written together (AI cost part B). 26: no internal names (floor, levels,
-# rule ids, setting keys) in text for the athlete (#766).
-RULES_VERSION = 26
+# rule ids, setting keys) in text for the athlete (#766). 27: the chat looks up the tools it is
+# not shown in full (#913).
+RULES_VERSION = 27
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -436,7 +437,10 @@ CHAT_RULES = """\
 2. Het laatste bericht begint met de context van nu (datum en tijd, de pagina waar {name}
    is, veiligheid, wedstrijden en de dagdraad met het advies van vandaag); daaronder staat
    zijn bericht. De berichten erboven zijn het gesprek tot nu; wat ouder is, staat in de
-   samenvatting bovenaan. Haal met de tools op wat je verder nodig hebt.
+   samenvatting bovenaan. Haal met de tools op wat je verder nodig hebt. Je hebt meer tools
+   dan er volledig getoond worden: de rest staat met één regel bij chat_tool_find; vraag daar
+   de parameters op en voer de tool in dezelfde beurt uit met chat_tool_call. Kijk daar
+   altijd eerst voordat je zegt dat iets niet kan of niet bekend is.
 3. Wat {name} in het gesprek vraagt, is zijn eigen verzoek: voer het meteen uit met de
    gewone tools. Het geldt als zijn akkoord, zonder approval_id, en elke wijziging komt in
    het log en is te herstellen. Vraag niet of hij het zeker weet. Bij een instelling van de
