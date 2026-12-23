@@ -130,11 +130,9 @@ def test_here_matches_the_scopes_and_the_role(rt, role, scopes) -> None:
         for item in row["here"]:
             policy = roles.WRITE_POLICY.get(item["tool"])
             scope_ok = server_scopes[item["tool"]] in scopes
-            role_ok = role != roles.ADVISORY or policy not in (roles.TRUSTED, roles.APPROVAL)
+            role_ok = role != roles.ADVISORY or policy != roles.TRUSTED
             assert item["allowed"] is (scope_ok and role_ok), item
             assert ("missing" in item) is not item["allowed"]
-            approval = item["allowed"] and role == roles.PRIMARY and policy == roles.APPROVAL
-            assert (item.get("needs") == "approval_id") is approval
 
 
 def test_every_listed_tool_exists_and_every_service_has_its_own_door(rt) -> None:

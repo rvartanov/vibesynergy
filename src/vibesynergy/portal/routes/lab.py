@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from vibesynergy.portal.api import PortalKit, _date
 from vibesynergy.query import lab_results
@@ -23,6 +23,29 @@ class LabResultRequest(BaseModel):
     ref_low: float | None = None
     ref_high: float | None = None
     note: str | None = None
+
+
+class LabImportRequest(BaseModel):
+    """The results the athlete checked and saved from a file; the file itself stays in the
+    browser and is never sent."""
+
+    results: list[LabResultRequest] = Field(min_length=1, max_length=5000)
+
+
+class LabImportUndoRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000)
+
+
+def _entry(request: LabResultRequest) -> dict[str, Any]:
+    return {
+        "day": _date(request.date),
+        "test": request.test,
+        "value": request.value,
+        "unit": request.unit,
+        "ref_low": request.ref_low,
+        "ref_high": request.ref_high,
+        "note": request.note,
+    }
 
 
 def register(kit: PortalKit) -> None:
@@ -46,20 +69,18 @@ def register(kit: PortalKit) -> None:
 
     @router.post("/lab-results")
     def lab_add(request: LabResultRequest) -> dict[str, Any]:
+        return envelope(lab_results.add(engine, **_entry(request), author=AUTHOR, today=today()))
+
+    @router.post("/lab-results/import")
+    def lab_import(request: LabImportRequest) -> dict[str, Any]:
+        entries = [_entry(r) for r in request.results]
         return envelope(
-            lab_results.add(
-                engine,
-                day=_date(request.date),
-                test=request.test,
-                value=request.value,
-                unit=request.unit,
-                ref_low=request.ref_low,
-                ref_high=request.ref_high,
-                note=request.note,
-                author=AUTHOR,
-                today=today(),
-            )
+            {"results": lab_results.add_many(engine, entries, author=AUTHOR, today=today())}
         )
+
+    @router.post("/lab-results/import/undo")
+    def lab_import_undo(request: LabImportUndoRequest) -> dict[str, Any]:
+        return envelope({"deleted": lab_results.take_back(engine, request.ids, author=AUTHOR)})
 
     @router.post("/lab-results/{result_id}")
     def lab_change(result_id: str, request: LabResultRequest) -> dict[str, Any]:

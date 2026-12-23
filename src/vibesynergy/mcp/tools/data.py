@@ -45,7 +45,7 @@ def register(kit: ToolKit) -> None:
 
         scope = kit.server.vibesynergy_tool_scopes[name]
         missing = [] if scope in current_scopes() else [f"scope {scope}"]
-        role, policy = roles.current(engine), roles.WRITE_POLICY.get(name)
+        role = roles.current(engine)
         try:
             roles.check_tool(name, role)
         except roles.RoleError:
@@ -53,8 +53,6 @@ def register(kit: ToolKit) -> None:
         found: dict[str, Any] = {"tool": name, "allowed": not missing}
         if missing:
             found["missing"] = missing
-        elif policy == roles.APPROVAL and role == roles.PRIMARY:
-            found["needs"] = "approval_id"
         return found
 
     @tool(READ, "read")

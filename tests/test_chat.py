@@ -534,9 +534,6 @@ WRITES = {
     "vibesynergy_session_route_suggest",
 }
 NEVER_IN_CHAT = (
-    "vibesynergy_icu_create_event",
-    "vibesynergy_icu_delete_event",
-    "vibesynergy_icu_revert",
     "vibesynergy_harness_run",
     "vibesynergy_kb_upsert",
     "vibesynergy_coach_retract",

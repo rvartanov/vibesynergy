@@ -162,7 +162,6 @@ READ_TOOLS = frozenset(
         "vibesynergy_gear",
         "vibesynergy_harness_runs",
         "vibesynergy_harness_tasks",
-        "vibesynergy_icu_events",
         "vibesynergy_injuries",
         "vibesynergy_intensity_distribution",
         "vibesynergy_intervals",

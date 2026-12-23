@@ -1682,7 +1682,12 @@ Details: [SOURCES.md](SOURCES.md).
   its date, a small trend and a quiet icon when it is outside its range (those rows first).
   A row opens a chart with the latest reference range as a band and every result with Edit
   and Delete; one form adds and changes a result with an explicit Save, and a save or delete
-  can be undone. An AI app you give the separate `lab.read` and `lab.write` rights can do the
+  can be undone. **From a file** reads a PDF or CSV file of your lab or patient portal in the browser:
+  the file is never uploaded or kept and goes to no AI service. You see every result it found,
+  change or untick any of them, and save the rest together, with one Undo. A test that is not
+  in the list is added under the lab's own name. What the file leaves unclear (a value, a unit,
+  a date such as 01/02/2030) you fill in yourself; a result that is there already or has no
+  exact number ("< 5") is greyed with its reason. A scanned PDF has no text to read, and says so. An AI app you give the separate `lab.read` and `lab.write` rights can do the
   same from what you tell it from a lab report. Your AI coach weighs the
   latest result that is outside its range without naming the test or its value in what it
   writes. Lab results are never published, shared or sent to another service, and the public
@@ -2208,7 +2213,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 170 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 164 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

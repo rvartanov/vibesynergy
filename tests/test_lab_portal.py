@@ -47,6 +47,39 @@ def test_add_change_delete_and_undo(runtime) -> None:
     assert client.post("/api/lab-results", json=ENTRY).status_code == 403  # no header
 
 
+def test_results_from_a_file_are_stored_together_and_taken_back(runtime) -> None:
+    client = TestClient(create_portal_app(runtime), base_url="http://127.0.0.1")
+
+    def send(path: str, body: dict) -> dict:
+        reply = client.post(f"/api/lab-results/{path}", json=body, headers=WRITE)
+        assert reply.status_code == 200, reply.text
+        return reply.json()["data"]
+
+    def listed() -> list[str]:
+        return [r["id"] for r in client.get("/api/lab-results").json()["data"]["results"]]
+
+    other = {"date": "2026-09-01", "test": "Synthetic marker", "value": 1.5, "unit": "mmol/L"}
+    # One that is refused stores none of them.
+    refused = {**other, "date": "2999-01-01"}
+    reply = client.post(
+        "/api/lab-results/import", json={"results": [ENTRY, refused]}, headers=WRITE
+    )
+    assert reply.status_code == 400
+    assert listed() == []
+    first = send("import", {"results": [ENTRY]})["results"][0]
+    saved = send("import", {"results": [ENTRY, other, {**other, "value": 2}]})["results"]
+    assert [bool(r.get("already_stored")) for r in saved] == [True, False, False]
+    # The same result with the unit written another way is there already.
+    again = send("import", {"results": [{**ENTRY, "unit": "ug/l"}]})["results"][0]
+    assert (again["id"], again["already_stored"]) == (first["id"], True)
+    # Undo takes back what this import added; a result changed since stays.
+    mine = [r["id"] for r in saved[1:]]
+    send(mine[1], {**other, "value": 3})
+    assert send("import/undo", {"ids": mine})["deleted"] == mine[:1]
+    assert set(listed()) == {first["id"], mine[1]}
+    assert client.post("/api/lab-results/import", json={"results": [ENTRY]}).status_code == 403
+
+
 def test_no_share_link_sees_the_lab_results(runtime) -> None:
     settings = replace(runtime.settings, server={"public_url": f"https://{PUBLIC}"})
     rt = Runtime.open(settings)
@@ -65,7 +98,7 @@ def test_no_share_link_sees_the_lab_results(runtime) -> None:
         assert "lab" not in client.get(f"{base}/meta").json()["data"]["share"]["pages"]
         assert client.get(f"{base}/lab-results").status_code == 403
         headers = {**WRITE, "origin": f"https://{PUBLIC}"}
-        for path in ("lab-results", "lab-results/x", "lab-results/x/delete"):
+        for path in ("lab-results", "lab-results/x", "lab-results/x/delete", "lab-results/import"):
             assert client.post(f"{base}/{path}", json=ENTRY, headers=headers).status_code == 403
         assert not [
             route

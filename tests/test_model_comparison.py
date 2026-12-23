@@ -4,6 +4,7 @@ Nothing here reaches a provider."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -132,7 +133,10 @@ def test_a_refused_output_limit_of_the_tool_is_lowered_once() -> None:
 def test_a_price_must_be_known(monkeypatch) -> None:
     with pytest.raises(SystemExit, match="no known price for anthropic:example-one"):
         mc.price_of(ONE, {})
-    assert mc.price_of(ONE, dict([mc._priced("anthropic:example-one=2,8")]))["output"] == 8
+    given = dict([mc._priced("anthropic:example-one=2,8,2.5,0.1")])
+    assert mc.price_of(ONE, given)["cache_read"] == 0.1
+    with pytest.raises(argparse.ArgumentTypeError, match="cache read"):
+        mc._priced("anthropic:example-one=2,8")  # cached reads would count at the full price
     monkeypatch.setenv("OPENROUTER_API_KEY", "made-up")
     listed = [{"id": TWO.model, "price": PRICE}, {"id": "example/none", "price": None}]
     monkeypatch.setattr(mc.catalog, "fetch_models", lambda *_: listed)
@@ -274,11 +278,30 @@ def test_a_second_yes_is_a_new_message(ride) -> None:
 
 def test_a_plan_is_held_against_its_own_checks(monkeypatch) -> None:
     with mc.stage(ONE) as (rt, mp):
-        text, issues = mc.build_plan(rt, mp, Scripted(steps(*plans.build_script(rt))))
+        text, issues, talk = mc.build_plan(rt, mp, Scripted(steps(*plans.build_script(rt))))
+    assert "vibesynergy_plan_concept_open" in talk
     assert "Easy run 40'" in text and plans.MONDAY.isoformat() in text
     assert not any("missing" in i or "ended" in i or "did not run" in i for i in issues), issues
     with mc.stage(ONE) as (rt, mp):
-        assert mc.build_plan(rt, mp, Scripted(steps(done("Geen plan."))))[1] == ["no plan"]
+        never = Scripted(steps(*[done(f"Geen plan {n}.") for n in range(mc.PLAN_TURNS)]))
+        _, issues, talk = mc.build_plan(rt, mp, never)
+    assert issues == ["no plan"] and "no tools] Geen plan 3." in talk
+
+
+def test_a_model_that_asks_first_gets_its_answer_and_builds_the_plan() -> None:
+    """The coach's prompt lets it ask before it starts (#921): that is not "no plan"."""
+    question = {"question": "Hoe lang wil je afbouwen?", "options": ["7 dagen", "10 dagen"]}
+    asks = tool_use("chat_function_start", {"function": "plan", "questions": [question]}, 9)
+    with mc.stage(ONE) as (rt, mp):
+        open_, *rest = plans.build_script(rt)
+
+        def opens(request):  # on the message that asked for the plan, as the prompt names it
+            return open_({"messages": [{"content": request["system"][-1]["text"]}]})
+
+        client = Scripted(steps(asks, done("Eén keuze voor je."), opens, *rest))
+        text, issues, _ = mc.build_plan(rt, mp, client)
+    assert "Easy run 40'" in text and "no plan" not in issues
+    assert mc.PLAN_GO_ON in json.dumps(client.requests[2]["messages"], ensure_ascii=False)
 
 
 def test_a_pair_of_plans_is_read_in_both_orders() -> None:
@@ -407,7 +430,7 @@ def test_the_plan_table_counts_from_each_models_side() -> None:
 # --- the command ------------------------------------------------------------------------------
 
 ARGS = ["--model", str(ONE), "--model", str(TWO), "--reader", str(READER), "--case", "no_sleep"]
-GIVEN = [a for c in (ONE, TWO, READER) for a in ("--price", f"{c}=1,10")]
+GIVEN = [a for c in (ONE, TWO, READER) for a in ("--price", f"{c}=1,10,1,0.1")]
 
 
 def test_the_command_writes_its_files_outside_the_repository(tmp_path, capsys) -> None:
