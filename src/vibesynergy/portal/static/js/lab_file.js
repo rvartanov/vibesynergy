@@ -101,12 +101,14 @@ const columnsOf = (cells) => {
   cells.forEach((cell, index) => {
     const key = COLUMN_OF.get(flat(cell));
     if (key && !(key in found)) found[key] = index;
+    // Two columns with results: the file does not say here which one is meant.
+    else if (key === "value") found.twice = true;
     // Beside a column that says "test", one that only says "name" can be a person's.
     else if (key === "name" && PLAIN_NAME.has(flat(cells[found.name]))) found.name = index;
   });
   return found;
 };
-const isHeader = (found) => "name" in found && "value" in found;
+const isHeader = (found) => "name" in found && "value" in found && !found.twice;
 
 /** Rows of cells; the delimiter is the one that gives a header, else the most cells. */
 export const parseTable = (text) => tableOf(text).rows;
@@ -134,12 +136,12 @@ function toNumber(text) {
   return Number(text.replace(",", "."));
 }
 
-const FLAG = /^(?:[*!↑↓]+|HH?|LL?|hoog|laag|high|low)$/i;
+const FLAG = /^(?:[*!↑↓]+|HH?|LL?|A|N|hoog|laag|high|low|normaal|normal|abnormaal|abnormal)$/i;
 const MAX_UNIT = 30; // what the store takes
 
 // What can be a unit: it starts as one (mmol, %, /L, 10^9), never as a second number.
 // Nor does a number follow in it, but for "x 10^9": that would be the next column.
-const isUnit = (text) => text.length <= MAX_UNIT && !/\s\d/.test(text.replace(/^[x×]\s+(?=10)/, "x")) && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
+const isUnit = (text) => text.length <= MAX_UNIT && !FLAG.test(text.split(" ")[0]) && !/\s\d/.test(text.replace(/^[x×]\s+(?=10)/, "x")) && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
 // The same behind a number, where a remark can stand too: one word.
 const isUnitWord = (text) => isUnit(text) && !/\s/.test(text.replace(/^[x×]\s+(?=10)/, "x"));
 
@@ -205,7 +207,7 @@ export const cleanUnit = (text) =>
 const sameUnit = (a, b) => cleanUnit(a).toLowerCase() === cleanUnit(b).toLowerCase();
 
 /** An item to check, from the texts a file has for one result. ``problem`` says what is open:
- * ``unreadable`` or ``unit`` can be filled in, ``inexact`` cannot be stored. ``unclear`` is a
+ * ``unreadable``, ``unit`` or ``name`` can be filled in, ``inexact`` cannot be stored. ``unclear`` is a
  * reference the file gives but that could not be read. */
 export function toItem(raw, today, options) {
   const amount = parseAmount(raw.value);
@@ -234,7 +236,7 @@ export function toItem(raw, today, options) {
     ref_high: high,
     unclear: reference && low === null && high === null ? reference : null,
     date: parseDate(raw.date, today, options),
-    problem: problem ?? (unit ? null : "unit"),
+    problem: problem ?? (unit ? (raw.guessed ? "name" : null) : "unit"),
     shown: String(raw.value ?? "").trim(),
   };
 }
@@ -278,6 +280,20 @@ function toItems(raws, today) {
   return { items: shared ? items.map((item) => ({ ...item, date: day })) : items, shared };
 }
 
+const isRaised = (word, { y, size }) => word.size < size * 0.85 && word.y > y;
+// A raised mark behind a number is a footnote or a power; it never joins the number.
+const isMark = (word, line, cell) => isRaised(word, line) && /\d$/.test(cell.text) && !cell.text.endsWith("10");
+
+// What stands between a word and the cell it continues.
+function joint(word, text, { y, size, gap, cell }) {
+  const line = { y, size };
+  if (isMark(word, line, cell)) return " (";
+  // A raised 9 behind 10 is a power: 10^9, not 109.
+  if (isRaised(word, line)) return cell.text.endsWith("10") ? "^" : "";
+  // Words over each other are not one word either.
+  return gap > size * 0.12 || gap < size * -0.2 || /^\s/.test(word.text) || cell.open ? " " : "";
+}
+
 // The words of a page as lines of cells, top to bottom. A word is ``{text, x, width, y, size}``
 // (``y`` runs up, as in a PDF); a gap wider than a space starts a new cell.
 function linesOf(words) {
@@ -294,16 +310,16 @@ function linesOf(words) {
       const cells = [];
       for (const word of found.sort((a, b) => a.x - b.x)) {
         const cell = cells.at(-1);
+        // Bold drawn by printing the word twice.
+        if (cell && cell.last.text === word.text && Math.abs(cell.last.x - word.x) < size * 0.2) continue;
         const gap = cell ? word.x - cell.end : Infinity;
         const text = word.text.trim();
         if (gap > size * 0.6) cells.push({ text, x: word.x, end: word.x + word.width });
         else {
-          // A raised 9 behind 10 is a power: 10^9, not 109.
-          const power = word.size < size * 0.85 && word.y > y && cell.text.endsWith("10") ? "^" : "";
-          const space = !power && (gap > size * 0.12 || /^\s/.test(word.text) || cell.open) ? " " : "";
-          cell.text += power + space + text;
+          cell.text += joint(word, text, { y, size, gap, cell }) + text + (isMark(word, { y, size }, cell) ? ")" : "");
           cell.end = Math.max(cell.end, word.x + word.width);
         }
+        cells.at(-1).last = word;
         cells.at(-1).open = /\s$/.test(word.text);
       }
       return { y, size, cells };
@@ -314,7 +330,7 @@ function linesOf(words) {
 // result) keeps its place, so its text goes nowhere else.
 function pdfColumns(cells) {
   const found = columnsOf(cells.map((c) => c.text));
-  if (!("value" in found)) return null;
+  if (!("value" in found) || found.twice || cells.filter((c) => COLUMN_OF.get(flat(c.text)) === "name" && !PLAIN_NAME.has(flat(c.text))).length > 1) return null;
   const columns = cells.map((c, i) => ({ x: c.x, end: c.end, key: Object.keys(found).find((key) => found[key] === i) ?? null }));
   // The names can stand under no header of their own, left of the rest.
   if (!("name" in found)) {
@@ -330,6 +346,10 @@ function pdfRow(cells, columns) {
   for (const cell of cells) {
     const under = columns.filter((c) => cell.x < c.end && cell.end > c.x);
     if (under.length > 1) return null;
+    const next = columns.findIndex((c) => c.x >= cell.end);
+    // A flag has often no header of its own, and a number can stand right of its header.
+    if (!under.length && FLAG.test(cell.text)) continue;
+    if (!under.length && next > 0 && columns[next].key === "unit" && columns[next - 1].key === "value" && /^[<>≤≥\d]/.test(cell.text)) under.push(columns[next - 1]);
     const gap = (c) => Math.max(c.x - cell.end, cell.x - c.end);
     const column = under[0] ?? (columns[0].x === -Infinity && cell.end <= columns[1].x && cell === cells[0] ? columns[0] : columns.reduce((a, b) => (gap(b) < gap(a) ? b : a)));
     if (column.key) raw[column.key] = `${raw[column.key]} ${cell.text}`.trim();
@@ -337,42 +357,69 @@ function pdfRow(cells, columns) {
   return raw;
 }
 
-const TAKEN = /(?:afname|afgenomen|collect|specimen date|sample date)/i;
+// The day the sample was taken, only right behind its label: a report also names a day of
+// birth and of printing.
+const TAKEN = /(?:afname(?: ?datum)?|datum (?:van )?afname|afgenomen(?: op)?|collect(?:ed|ion)(?: date| on)?|(?:specimen|sample) date|date (?:of )?collect(?:ed|ion))\s*:?\s*(\d{1,4}[-./]\d{1,2}[-./]\d{1,4})/i;
 
-/** The results in the words of a PDF, page by page. ``scan`` when it holds no words, else as
- * ``readCsv``. A date counts only behind a label for the day the sample was taken: a report
- * also names a day of birth and of printing. */
+// A line with column names or dates for columns that is no header this reader can use: what
+// follows is another table.
+const isOtherTable = (cells) => cells.filter((c) => COLUMN_OF.has(flat(c.text))).length > 1 || cells.filter((c) => /^\d{1,2}[-./]\d{1,2}[-./]\d{4}$/.test(c.text)).length > 1;
+
+// The rows of a table with the names that run over two lines put together. A name put together
+// is a guess (the second line can be a remark), so the athlete checks it; "(urine)" is not.
+function wholeNames(rows) {
+  const near = (a, b) => a && b && Math.abs(a.y - b.y) < a.size * 1.7;
+  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw);
+  rows.forEach((row, i) => {
+    const { raw } = row;
+    if (isName(row) || !(raw.value || raw.unit || raw.range || raw.low || raw.high)) return;
+    const [above, below] = [rows[i - 1], rows[i + 1]];
+    const join = (other, name, guessed) => {
+      other.used = true;
+      raw.name = name;
+      raw.guessed ||= guessed;
+    };
+    if (!raw.name || /^\p{Ll}/u.test(raw.name)) if (near(row, above) && isName(above)) join(above, `${above.raw.name} ${raw.name}`.trim(), true);
+    const goesOn = near(row, below) && isName(below) && (row.nameless || /^[(\p{Ll}]/u.test(below.raw.name));
+    if (goesOn) join(below, `${raw.name} ${below.raw.name}`.trim(), !below.raw.name.startsWith("("));
+    if (!raw.name) Object.assign(raw, { name: "?", guessed: true });
+  });
+  return rows.map((row) => row.raw).filter(isResult);
+}
+
+/** The results in the words of a PDF, page by page: as ``readCsv``, with ``partial`` when the
+ * file holds a table that was not read. The problem ``scan``: there are no words in it. */
 export function readPages(pages, { today }) {
   const lines = pages.map(linesOf);
   if (!lines.some((page) => page.length)) return { problem: "scan" };
   const raws = [];
   const days = new Set();
   let columns = null;
+  let seen = false;
+  let partial = false;
   for (const page of lines) {
-    let above = null;
-    for (const line of page) {
-      const text = line.cells.map((c) => c.text).join(" ");
-      const day = TAKEN.test(text) ? text.slice(text.search(TAKEN)).match(/\d{1,4}[-./]\d{1,2}[-./]\d{1,4}/) : null;
-      const header = pdfColumns(line.cells);
-      if (header) columns = header;
-      else if (day) days.add(day[0]);
-      else if (columns) {
-        const raw = pdfRow(line.cells, columns);
-        const last = raws.at(-1);
-        if (!raw) raws.push({ ...EMPTY, name: line.cells[0].text, value: `? ${line.cells.slice(1).map((c) => c.text).join(" ")}` });
-        else if (isResult(raw)) raws.push(raw);
-        // The rest of a name that did not fit on its line: "(urine)" makes it another test.
-        else if (raw.name && above && above.y - line.y < above.size * 1.7 && /^[(\p{Ll}]/u.test(raw.name) && last) last.name += ` ${raw.name}`;
-        above = line;
-        continue;
+    const rows = [];
+    for (const { y, size, cells } of page) {
+      const day = cells.map((c) => c.text).join(" ").match(TAKEN);
+      const header = pdfColumns(cells);
+      if (header) {
+        columns = header;
+        seen = true;
+      } else if (day) days.add(day[1]);
+      else if (isOtherTable(cells)) {
+        columns = null;
+        partial = true;
+      } else if (columns) {
+        const raw = pdfRow(cells, columns) ?? { ...EMPTY, name: cells[0].text, value: `? ${cells.slice(1).map((c) => c.text).join(" ")}` };
+        rows.push({ y, size, raw, nameless: !raw.name });
       }
-      above = null;
     }
+    raws.push(...wholeNames(rows));
   }
-  if (!columns) return { problem: "columns" };
-  if (!raws.length) return { problem: "empty" };
+  if (!seen) return { problem: "columns" };
   const day = days.size === 1 ? [...days][0] : "";
-  return toItems(raws.map((raw) => ({ ...raw, date: raw.date || day })), today);
+  const found = toItems(raws.map((raw) => ({ ...raw, date: raw.date || day })), today);
+  return found.problem ? found : { ...found, partial };
 }
 
 /** Per item whether that result is stored already (day, test, value and unit, as the

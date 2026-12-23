@@ -173,6 +173,46 @@ test("a raised 9 in a PDF is a power, and names can stand under no header", () =
   assert.deepEqual(brief(found), [["leukocytes", "Leukocyten", 5.5, "10^9/L", null, null, null]]);
 });
 
+test("a PDF never joins what does not belong together", () => {
+  const values = (...rows) => brief(pdf(page(HEAD, ...rows))).map(([, name, value, unit, low, high, problem]) => [name, value, unit, low, high, problem]);
+  // A footnote mark behind a number, and a word printed twice or over another.
+  assert.deepEqual(values([685, [50, "Natrium"], [205, "4.2"], [220, "1", { y: 689, size: 6, width: 3 }], [260, "mmol/L"], [340, "3.5 - 5.0"], [385, "2", { y: 689, size: 6, width: 3 }]]), [["Natrium", null, "mmol/L", null, null, "unreadable"]]);
+  assert.deepEqual(values([685, [50, "Natrium"], [205, "12"], [205.3, "12"], [260, "mmol/L"]]), [["Natrium", 12, "mmol/L", null, null, null]]);
+  assert.equal(values([685, [50, "Natrium"], [205, "12"], [208, "34"], [260, "mmol/L"]])[0][5], "unreadable");
+  // A flag without a header, and a number at the far side of its column.
+  assert.deepEqual(values([685, [50, "Natrium"], [205, "155"], [245, "H"], [260, "mmol/L"]]), [["Natrium", 155, "mmol/L", null, null, null]]);
+  assert.equal(values([685, [50, "Natrium"], [238, "140", { width: 14 }], [260, "mmol/L"]])[0][1], 140);
+  // Names over two lines, with the values beside the middle, the last or the first one.
+  const wrapped = [["Glucose", 5, "mmol/L", null, null, null], ["Cholesterol totaal", 6.1, "mmol/L", null, null, "name"], ["Natrium", 140, "mmol/L", null, null, null]];
+  const [first, last] = [[685, [50, "Glucose"], [205, "5,0"], [260, "mmol/L"]], [630, [50, "Natrium"], [205, "140"], [260, "mmol/L"]]];
+  assert.deepEqual(values(first, [664, [50, "Cholesterol"]], [658, [205, "6,1"], [260, "mmol/L"]], [652, [50, "totaal"]], last), wrapped);
+  assert.deepEqual(values(first, [664, [50, "Cholesterol"]], [652, [50, "totaal"], [205, "6,1"], [260, "mmol/L"]], last), wrapped);
+  assert.deepEqual(values(first, [664, [50, "Cholesterol"], [205, "6,1"], [260, "mmol/L"]], [652, [50, "totaal"]], last), wrapped);
+  assert.deepEqual(values([685, [205, "5"], [260, "mmol/L"]]), [["?", 5, "mmol/L", null, null, "name"]]);
+});
+
+test("a day counts only right behind its label", () => {
+  const row = [685, [50, "Natrium"], [205, "140"], [260, "mmol/L"]];
+  for (const text of ["Afname: veneus Rapportdatum: 15-02-2030", "Collected by: nurse Date of birth: 01-02-1990"]) {
+    assert.equal(pdf(page([760, [50, text]], HEAD, row)).items[0].date, null, text);
+  }
+  for (const text of ["Afnamedatum: 01-02-2030", "Datum van afname 01-02-2030 08:15", "Collection date: 2030-02-01", "Afgenomen op 01-02-2030"]) {
+    assert.equal(pdf(page([760, [50, text]], HEAD, row)).items[0].date, "2030-02-01", text);
+  }
+});
+
+test("a table this reader does not know is not read, and that is said", () => {
+  const row = [685, [50, "Natrium"], [205, "140"], [260, "mmol/L"]];
+  const several = page([700, [50, "Bepaling"], [150, "05-01-2029"], [260, "Eenheid"], [340, "10-10-2028"]], [685, [50, "Kalium"], [160, "9"], [260, "mmol/L"], [350, "8"]]);
+  const both = pdf(page(HEAD, row), several);
+  assert.deepEqual([both.items.map((i) => i.name), both.partial], [["Natrium"], true]);
+  assert.equal(pdf(page(HEAD, row)).partial, false);
+  assert.equal(pdf(several).problem, "columns");
+  // Two results on a line: side by side, or two days.
+  assert.equal(pdf(page([700, [50, "Test"], [100, "Uitslag"], [150, "Eenheid"], [250, "Test"], [300, "Uitslag"], [350, "Eenheid"]], row)).problem, "columns");
+  assert.equal(read("Bepaling;Uitslag;Uitslag;Eenheid\nNatrium;9;140;mmol/L").problem, "columns");
+});
+
 test("a PDF without words is a scan; one without the columns says so", () => {
   assert.equal(pdf([], []).problem, "scan");
   assert.equal(pdf(page([700, [50, "Beste lezer"]])).problem, "columns");

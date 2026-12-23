@@ -15,7 +15,8 @@ const MAX_BYTES = 20 * 1024 * 1024; // far above any lab report; a wrong file mu
 
 /** ``state`` is the page's own (results, tests, today); ``onSaved`` gets the stored results. */
 export function labImport(host, { state, onSaved, onClose }) {
-  // {items, shared}: ``shared`` when one date holds for all results in the file.
+  // {items, shared, partial}: ``shared`` when one date holds for all results in the file,
+  // ``partial`` when it holds a table that was not read.
   let work = null;
 
   const keep = () => {
@@ -68,7 +69,7 @@ export function labImport(host, { state, onSaved, onClose }) {
     }
     if (!host.isConnected) return;
     if (found.problem) return open(PROBLEMS[found.problem]());
-    work = { shared: found.shared, items: found.items.map((item) => ({ ...item, picked: true })) };
+    work = { shared: found.shared, partial: found.partial, items: found.items.map((item) => ({ ...item, picked: true })) };
     keep();
     review();
     host.querySelector("h2").focus();
@@ -82,6 +83,7 @@ export function labImport(host, { state, onSaved, onClose }) {
       if (stored[i]) return { kind: "blocked", text: t("Already there.") };
       if (item.problem === "unreadable") return { kind: "open", text: t("The value is not clear. Fill it in yourself.") };
       if (item.problem === "unit") return { kind: "open", text: t("The unit is not clear. Fill it in yourself.") };
+      if (item.problem === "name") return { kind: "open", text: t("The name of the test is not clear. Check it.") };
       if (!item.date && !work.shared) return { kind: "open", text: t("The date is not clear. Fill it in yourself.") };
       const notes = [item.unclear ? t("Reference not clear: {text}", { text: item.unclear }) : rangeText(item)];
       if (item.test === CUSTOM) notes.push(t("Not in the list, added as a test of your own"));
@@ -137,7 +139,7 @@ export function labImport(host, { state, onSaved, onClose }) {
     const n = work.items.length;
     host.innerHTML = cardHtml(
       n === 1 ? t("Check 1 result") : t("Check {n} results", { n }),
-      `${work.shared ? `<div class="field"><label for="lab-import-date">${esc(t("Date of the test"))}</label><input class="btn" id="lab-import-date" type="date" max="${esc(state.today)}" value="${esc(work.items[0].date || "")}" required></div>` : ""}
+      `${work.partial ? `<p class="notice">${esc(t("Part of this file could not be read. Compare the list with your report."))}</p>` : ""}${work.shared ? `<div class="field"><label for="lab-import-date">${esc(t("Date of the test"))}</label><input class="btn" id="lab-import-date" type="date" max="${esc(state.today)}" value="${esc(work.items[0].date || "")}" required></div>` : ""}
       <ul class="lab-entries" data-import-rows></ul>
       <p class="sub">${esc(t("Your AI coach weighs values outside the reference range, as when you add them by hand."))}</p>
       <p class="notice error" role="alert" data-import-error hidden></p>
@@ -199,7 +201,7 @@ export function labImport(host, { state, onSaved, onClose }) {
       item.draft = snapshotOf(form);
       keep();
       drawRows();
-      const first = item.problem === "unit" ? "unit" : item.problem || item.date || work.shared ? "value" : "date";
+      const first = item.problem === "unit" ? "unit" : item.problem === "name" ? (item.test === CUSTOM ? "custom" : "test") : item.problem || item.date || work.shared ? "value" : "date";
       host.querySelector(`${again} form`).elements[first].focus();
     } else if (button.matches("[data-import-row-cancel]")) {
       const { item, again } = rowOf(button);

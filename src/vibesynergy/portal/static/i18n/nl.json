@@ -5984,6 +5984,8 @@
  "The value is not clear. Fill it in yourself.": "De waarde is niet duidelijk. Vul die zelf in.",
  "Reference not clear: {text}": "Referentie niet duidelijk: {text}",
  "In the file: {name}": "In het bestand: {name}",
+ "The name of the test is not clear. Check it.": "De naam van de test is niet duidelijk. Kijk die na.",
+ "Part of this file could not be read. Compare the list with your report.": "Een deel van dit bestand is niet gelezen. Vergelijk de lijst met je uitslag.",
  "The unit is not clear. Fill it in yourself.": "De eenheid is niet duidelijk. Vul die zelf in.",
  "The date is not clear. Fill it in yourself.": "De datum is niet duidelijk. Vul die zelf in.",
  "Not in the list, added as a test of your own": "Niet in de lijst, komt erbij als eigen test",
