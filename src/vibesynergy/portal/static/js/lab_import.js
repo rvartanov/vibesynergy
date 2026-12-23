@@ -54,7 +54,8 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   const cancelHtml = () => `<button class="btn" type="button" data-import-cancel>${esc(t("Cancel"))}</button>`;
 
   const open = (error = "") => {
-    if (work) {
+    // What is being checked, or shown to cover and read, stays until Save or Cancel.
+    if (work || pictures.length) {
       host.querySelector("h2")?.focus();
       return;
     }
@@ -86,6 +87,9 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   };
 
   const scan = (pages, partial = false) => {
+    // Another file was chosen before this one was ready to show: only the last one counts.
+    reading?.abort();
+    dropPages(pictures);
     pictures = pages;
     reading = new AbortController();
     return labScan(host, {

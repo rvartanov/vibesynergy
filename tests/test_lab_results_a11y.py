@@ -442,6 +442,9 @@ def test_a_photo_goes_to_the_ai_only_on_a_tap_and_without_the_covered_parts(runt
         page.wait_for_timeout(200)
         assert reader.pictures == []
 
+        # "From a file" once more keeps the picture and its covers.
+        page.locator("[data-lab-import]").click()
+        assert covers.count() == 2
         page.get_by_role("button", name="Laat AI dit lezen").click()
         page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
         ((sent, picture),) = reader.pictures
