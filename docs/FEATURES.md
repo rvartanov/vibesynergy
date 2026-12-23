@@ -152,7 +152,10 @@ Details: [SOURCES.md](SOURCES.md).
   plan workout an activity was paired with, and its calendar to check the copy. Not read:
   fitness, load, zones, RPE/Feel, compliance. The copies are kept in the audit log, not on
   the Coach page: Settings → Sources → intervals.icu shows when the last copy changed
-  something and how many changes it made, with what was copied under Details (#141).
+  something and how many changes it made, with what was copied under Details (#141). The
+  copy is optional (#207): **Copy my plan to intervals.icu** on that card, on by default.
+  Switched off, nothing is copied and the copies from tomorrow on are removed there; your
+  plan, and the workouts VibeSynergy puts on your Garmin itself, stay as they are.
 - **RunSynergy** (the running-group app): the group trainings you give, read from your personal
   calendar link (Settings → Sources → RunSynergy). **Which trainings come in** (#425): tick
   "I am a coach", "I am an athlete" or both. Each training of a ticked role becomes an event
@@ -726,10 +729,10 @@ Details: [SOURCES.md](SOURCES.md).
   session for every training day (#229); delivery of the plan's workouts to Garmin (per
   sport, with a mark in front of the name: one for all, ⚡ by default, one per workout type with multisport joining its sports' marks, or none) and to intervals.icu;
   Garmin delivery reads the plan itself, so a workout reaches the watch also when
-  intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
+  intervals.icu refuses its copy, is not set up or its copy is switched off; a session's sport is one of intervals.icu's
   types (`running` is stored as `Run`, an unknown sport is refused); the calendar's
   "Are your workouts on your watch?" (on Today) says per missing workout why (intervals.icu or Garmin did
-  not accept it, not sent yet, or the session has no steps, with **Let the AI coach make the
+  not accept it, the copy to intervals.icu is off, not sent yet, or the session has no steps, with **Let the AI coach make the
   steps**), shows one changed minutes ago as on its way, and has **Try again**, which says in
   one line what it sent, what was already on the watch and what it could not send (the
   reasons under Details); a plan write that would leave a session without its Garmin block or

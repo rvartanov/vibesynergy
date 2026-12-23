@@ -316,7 +316,8 @@ def register(kit: ToolKit) -> None:
         leftovers) is not listed; include_superseded=true adds them, marked superseded. A
         session skipped by hand stays, with status skipped. Change it
         with vibesynergy_plan_session_set / _move / _skip and vibesynergy_plan_week_set /
-        vibesynergy_plan_target_set; intervals.icu gets a copy within minutes."""
+        vibesynergy_plan_target_set; intervals.icu gets a copy within minutes, while
+        the athlete has that copy switched on."""
         from vibesynergy.query import plan_model
 
         first = _date(start) if start else today()

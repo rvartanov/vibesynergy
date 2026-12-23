@@ -507,6 +507,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 # The plan mirror's last copy: a quiet line, not the coach feed (#141).
                 from vibesynergy.query import plan_model
 
+                row["plan_copy_on"] = plan_model.copy_enabled(settings.data_dir)
                 row["plan_copy"] = plan_model.last_copy(rt.engine)
                 # Sessions intervals.icu did not take, with its reason (#232).
                 row["plan_copy_errors"] = plan_model.copy_errors(rt.engine)
@@ -1088,7 +1089,24 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                         intervals_uploads.set_enabled(settings.data_dir, entry["on"])
                 else:
                     raise HTTPException(422, f"unknown sync target {target!r}")
-        return {"data": prefs.save(settings.data_dir, changes)}
+        saved = prefs.save(settings.data_dir, changes)
+        from vibesynergy.query import plan_model
+
+        if plan_model.COPY_PREF in changes:  # copy now, or take the copies ahead away (#207)
+            if not plan_model.copy_enabled(settings.data_dir):
+                # Nothing is put back there any more: a held mirror has nothing to confirm.
+                from vibesynergy import alerts
+                from vibesynergy.query import plan_conflict
+
+                if plan_conflict.held(rt.engine, plan_conflict.INTERVALS):
+                    plan_conflict.resume(rt.engine, plan_conflict.INTERVALS, by="athlete")
+                    alerts.note_athlete_resolved(
+                        settings,
+                        kind="plan_conflict",
+                        key=f"plan_conflict:{plan_conflict.INTERVALS}",
+                    )
+            plan_model.mirror_soon(rt.jobs)
+        return {"data": saved}
 
     @router.post("/garmin_rides/remove")
     def garmin_ride_remove(request: RideRemove) -> dict[str, Any]:
