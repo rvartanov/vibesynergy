@@ -16,8 +16,9 @@ gets one alert, the fixed rules give the advice (``daily_advice``), and VibeSyne
 starts paid API runs in its place.
 
 ``messages_per_day`` limits the chat messages the holder starts itself (``chat_start``).
-``level`` (what the holder may change by itself) is stored here but gives no rights yet: that
-comes with a later build step of the design.
+``level`` says what the holder may change by itself: nothing (``ask``), the sessions inside the
+plan horizon (``days``) or the whole plan (``plan``). ``query/full_ai_changes`` and
+``query/full_ai_season`` enforce it, with what always stays the athlete's.
 """
 
 from __future__ import annotations

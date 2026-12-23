@@ -1,7 +1,7 @@
 # Full AI mode (#844)
 
-Status: approved design; steps 1 to 4 of section 11 are built,
-the mode has no switch in the portal yet. The choice of how much the AI coach may change on its own is
+Status: approved design; every step of section 11 is built. The mode is off until the athlete
+switches it on. The choice of how much the AI coach may change on its own is
 made: the whole plan (section 4, C).
 
 ## 1. Purpose

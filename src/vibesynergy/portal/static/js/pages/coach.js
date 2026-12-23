@@ -7,6 +7,7 @@ import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from ".
 import { coachMemory } from "../coach_settings.js";
 import { coachHeadHtml, coachShell } from "../coach_tabs.js";
 import { coachSettingsPage } from "../coach_setup.js";
+import { fullAiChanges } from "../full_ai.js";
 import { bindReplies, repliesHtml } from "../coach_replies.js";
 import { bindChangeEntries, changeEntryHtml } from "../change_entry.js";
 import {
@@ -201,10 +202,15 @@ export async function render(view, { args = [], query, meta, stale }) {
   if (stale()) return;
   view.innerHTML = `${coachHeadHtml("")}
     ${share ? "" : `<section class="card coach-section" data-coach-advice aria-labelledby="coach-advice-title" hidden><h2 id="coach-advice-title">${t("Today's advice: earlier versions")}</h2><p class="sub"><a href="#/dashboard">${t("Today's advice is on Today.")}</a></p><div data-coach-advice-body></div></section>`}
+    ${share ? "" : `<section class="card coach-section" data-full-ai-section aria-labelledby="full-ai-changes-title" hidden><h2 id="full-ai-changes-title">${esc(t("Changed by your AI coach"))}</h2><div data-full-ai-changes></div></section>`}
     <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${t("Messages from your AI coach")}</h2>
       <div data-coach-feed></div></section>
     <section class="card coach-section" aria-labelledby="coach-goals"><h2 id="coach-goals">${t("What your AI coach knows about you")}</h2><div data-profile></div></section>
     <section class="card coach-section" aria-labelledby="coach-rhythm"><h2 id="coach-rhythm">${t("Week and training block")}</h2><div data-rhythm></div></section>`;
+
+  // What the AI coach changed by itself in full AI mode (#844), with Undo; else out of sight.
+  const changed = view.querySelector("[data-full-ai-section]");
+  if (changed) fullAiChanges(changed, stale).catch((error) => console.error("Changes failed to load", error));
 
   // Today's advice itself is on Today (#463); here only what Today does not hold: its earlier
   // versions and the continuity check (#115, shown only when the thread and what was sent

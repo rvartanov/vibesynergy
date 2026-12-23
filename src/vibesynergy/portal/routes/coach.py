@@ -108,6 +108,13 @@ def register(kit: PortalKit) -> None:
 
         return envelope({"tasks": coach_tasks.status_for(rt)})
 
+    @router.get("/coach/full-ai/changes")
+    def coach_full_ai_changes() -> dict[str, Any]:
+        """What the AI coach changed by itself in full AI mode (#844), with Undo per item."""
+        from vibesynergy.query import full_ai_page
+
+        return envelope(full_ai_page.changes(rt, today()))
+
     @router.post("/coach/threshold-confirm/{entry_id}")
     def coach_threshold_confirm(entry_id: int) -> dict[str, Any]:
         try:

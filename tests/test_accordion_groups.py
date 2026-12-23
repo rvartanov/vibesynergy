@@ -27,6 +27,7 @@ UNGROUPED = {
     "coach_settings.js": 1,  # provenance inside one open note
     "daily_review.js": 1,  # one coach note per card
     "form_block.js": 1,
+    "full_ai.js": 2,  # what the mode may change, on its card; older changes on the Coach page
     "pages/activities.js": 1,  # "Period and order" on a phone (#463)
     "pages/workouts.js": 1,  # "What a step can have" inside one open workout (#443)
     "pages/coach.js": 2,  # coach note per message; the archive of earlier messages

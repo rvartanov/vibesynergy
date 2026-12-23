@@ -37,7 +37,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from vibesynergy.coach_runner import chat as chat_runner
-from vibesynergy.coach_runner import handler, runner, trigger_inbox
+from vibesynergy.coach_runner import full_ai, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import agent_events
@@ -215,6 +215,10 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 # instead of the API coach's error.
                 "agent": agent,
                 "seen": seen,
+                # Full AI mode (#844) in the main chat: ``off``, ``active`` or ``away``.
+                "full_ai": full_ai.status(rt, runner_settings.load(rt))["state"]
+                if _is_main(session)
+                else "off",
                 "settings_link": SETTINGS_LINK,
                 "session": chat_q.session_view(session_row) if session_row else None,
                 "running": running,
