@@ -122,7 +122,8 @@ days, agreements or hand edits, and answers each open comment. `vibesynergy_revi
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
 It is off until the install switches it on (`[coach_runner] replan`). To keep the cost down it runs
 once a day, at the time of the evening report, with the day's changes together; a new injury or
-illness, the athlete's comment and a change he carried out himself do not wait
+illness, the athlete's comment and a rebuild he carried out himself do not wait; the week note
+that a small change leaves behind follows after 20 quiet minutes for the week of today or tomorrow
 (`[coach_runner] replan_batch = false` and `replans_per_day` change this).
 
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
