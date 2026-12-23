@@ -285,6 +285,7 @@ The short "What changed" the portal shows after an update is in
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
+- Pages wait much less while VibeSynergy syncs or computes in the background: Today and Plan read far fewer rows for your resting heart rate, and background work makes room for a page sooner (#931).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
