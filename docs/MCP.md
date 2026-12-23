@@ -2145,6 +2145,9 @@ One call for "how should I train today?".
   and the baselines), `auto_state`, `override` (`incomplete`, `ok` or null), `headline`,
   `reasons` (sentences), `effect`, `metrics`, `rules`, `checked_at`. Relay it as
   uncertainty about the night, not as a short night.
+  `readiness_parts` (#125): the morning readiness `score` with `score_counts`, and its
+  `parts` (`key`, Garmin's `pct`, `counts`), or null. After a bad or incomplete night the
+  parts from that night do not count; `recovery_time`, `acute_load` and `stress_history` do.
   `date_label` is `dd-mm-yyyy`; other dates stay ISO. Items carry `source` and `in_plan`;
   `plan_source` says where the plan comes from (`vibesynergy`, or `garmin` before the plan
   starts or without a plan; never intervals.icu, #111). Garmin workouts that are not
