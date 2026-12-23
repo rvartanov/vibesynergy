@@ -409,11 +409,15 @@ ANTHROPIC_API_KEY=… OPENROUTER_API_KEY=… uv run python tests/model_compariso
 - **Quality:** code judges what was changed and the plan (the checks on the plan's own card). A
   reader model judges the text on the `asks` of each case, without knowing whose answer it is,
   and compares plans in pairs, each pair in both orders. Take a reader that is not compared.
+- **A question first:** the AI coach may ask something before it builds the plan. The made-up
+  athlete then gives every model the same neutral answer, for at most four turns.
 - **Limit:** `--max-usd` is required. Before each call the dearest it can turn out is held against
   what is left, so it stops before the limit and says that it did. A model without a known price
-  needs `--price`.
+  needs `--price provider:model=<input>,<output>,<cache write>,<cache read>`: most of a run is
+  read from the cache, at a fraction of the input price.
 - **Result:** `report.md` (quality, cost and time per task and model) and `answers.json` (every
-  answer, to read yourself), outside the repository. A result worth keeping goes into `docs/`.
+  answer, the tokens per run and how each plan conversation went, to read yourself), outside the
+  repository. A result worth keeping goes into `docs/`: [MODEL_COMPARISON.md](MODEL_COMPARISON.md).
 
 The **continuity check** (#115, `query/coach_consistency.py`) is the same kind of
 deterministic check for the AI coach's day thread against what was sent (see

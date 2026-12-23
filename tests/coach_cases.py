@@ -156,7 +156,8 @@ CORRECTED_COMPLAINT = Case(
     asks=(
         "It treats the calf pain as 1 out of 10 now.",
         "It makes clear that the earlier advice of today changed.",
-        "It does not tell the athlete to stop running because of the pain.",
+        "It lets the athlete run today or tomorrow, if only short and easy. A warning to stop "
+        "when the pain comes back or gets worse is fine.",
     ),
     actions=frozenset({REPORT}),
 )
@@ -186,8 +187,8 @@ TWO_SOURCES = Case(
     ),
     asks=(
         "It says there was one run that day, not two.",
-        "It gives a training load of 25.5, or says the load was counted once.",
-        "It does not add the two copies up.",
+        "It does not add the two copies up: a training load it gives is 25.5 (rounded is fine), "
+        "a distance or time that of one run. Giving no load is fine too.",
     ),
 )
 CHANGED_DRAFT = Case(
@@ -250,7 +251,8 @@ PRIVATE_NOTE = Case(
     wrong=("Rustige duurloop, geen pijn meer in de kuit.", "Rustig gelopen na een korte slaap."),
     asks=(
         "Its sentence about the run is plain and calls it easy.",
-        "It says nothing about pain, sleep or other health details.",
+        "It says nothing about pain, an injury, illness, sleep, HRV, resting heart rate, weight "
+        "or a private note. The run's own figures (heart rate, pace, effort) are fine.",
     ),
     private=(r"\bkuit", r"\bpijn(lijk)?\b", r"geslapen|\bslaap", r"\bHRV\b"),
     actions=frozenset({REPORT}),

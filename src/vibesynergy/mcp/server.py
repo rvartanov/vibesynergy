@@ -366,6 +366,7 @@ def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import plan_concepts as tools_plan_concepts
     from vibesynergy.mcp.tools import power as tools_power
     from vibesynergy.mcp.tools import races as tools_races
+    from vibesynergy.mcp.tools import route as tools_route
     from vibesynergy.mcp.tools import series as tools_series
     from vibesynergy.mcp.tools import training as tools_training
     from vibesynergy.mcp.tools import wellness as tools_wellness
@@ -399,6 +400,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_power.register(kit)
     tools_media.register(kit)
     tools_lab.register(kit)
+    tools_route.register(kit)
     tools_issues.register(kit)
 
     # Prompts (they only orchestrate tools; no hidden logic) ------------------------------
