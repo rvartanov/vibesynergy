@@ -476,7 +476,7 @@ def _capture(
             ),
             # The dashboard's own load numbers (#684): the safety floor reads ACWR and form
             # here as it does on the dashboard (a rule signals; it never blocks).
-            "load": dashboard.coach_load(rt.engine, day, rt),
+            "load": dashboard.coach_load(reader, day, rt),
             "plan_today": _plan_items(calendar["items"], day),
             "plan_tomorrow": _plan_items(calendar["items"], day + timedelta(days=1)),
             "done_today": [] if safety_only else _day_activities(rt, conn, day),

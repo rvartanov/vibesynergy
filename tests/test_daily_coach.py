@@ -429,3 +429,40 @@ def test_a_capture_without_history_has_an_empty_load_and_stays_ok(runtime):
     captured = q.capture(runtime, DAY, "morning")
     assert captured["inputs"]["load"]["acwr"] is None
     assert captured["inputs"]["safety"]["level"] == "ok"
+
+
+def test_the_load_is_read_from_the_snapshot_of_the_capture(runtime, monkeypatch):
+    """An activity that lands during a capture is in none of its numbers, the load included."""
+    from vibesynergy.query import dashboard, snapshot
+    from vibesynergy.store.schema import activity_unified
+
+    runtime.settings.athlete.update(max_hr=190, resting_hr=50)
+
+    def add(ident: str, day) -> None:
+        with runtime.engine.begin() as conn:
+            conn.execute(
+                activity_unified.insert().values(
+                    group_id=ident, subject_id=1, sport="running", local_date=day,
+                    start_utc=START + (day - DAY), moving_s=3600.0, elapsed_s=3600.0, avg_hr=150.0,
+                    primary_source="files", sources=[ident], updated_at=utc_now(),
+                )
+            )  # fmt: skip
+
+    add("earlier", DAY - timedelta(days=10))
+    with runtime.engine.connect() as conn:
+        conn.exec_driver_sql("BEGIN")
+        reader = snapshot.SnapshotReader(conn)
+        before = dashboard.coach_load(reader, DAY, runtime)
+        add("landed-during-the-capture", DAY)
+        assert dashboard.coach_load(reader, DAY, runtime) == before
+    assert dashboard.coach_load(runtime.engine, DAY, runtime)["acwr"] > before["acwr"]
+    # The capture hands its own reader over.
+    seen = []
+    real = dashboard.coach_load
+    monkeypatch.setattr(
+        dashboard,
+        "coach_load",
+        lambda engine, day, rt: seen.append(engine) or real(engine, day, rt),
+    )
+    q.capture(runtime, DAY, "morning")
+    assert [type(e) for e in seen] == [snapshot.SnapshotReader]
