@@ -84,6 +84,8 @@ def test_setup_resumes_both_methods_and_sign_in_choice(runtime, monkeypatch):
             page.locator("#account-mfa-current").fill(GOOD)
             page.locator("[data-mfa=totp]").click()
             page.locator("[data-mfa=totp-cancel]").click()
+            # The reload would otherwise cut the request off.
+            page.locator("[data-totp-secret]").wait_for(state="detached")
             page.reload()
             page.locator("[data-mfa=totp]").wait_for()
             assert page.locator("[data-totp-secret]").count() == 0

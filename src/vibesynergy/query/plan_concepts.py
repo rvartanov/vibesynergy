@@ -129,6 +129,7 @@ def parse_items(
     ValueError with what is wrong."""
     from vibesynergy.query import (
         equipment,
+        public_health,
         self_contained,
         workout_library,
         workout_method,
@@ -149,6 +150,7 @@ def parse_items(
         if not raw.get("date"):
             raise ValueError("each session needs a date")
         name = str(raw.get("name") or "").strip()
+        public_health.check_session_name(engine, name, str(ident) if ident else None)
         sport = raw.get("sport")
         description = str(raw.get("description") or "")
         template = None

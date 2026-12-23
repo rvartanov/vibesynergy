@@ -1,0 +1,1 @@
+- The AI coach and AI apps can no longer put a health detail in the name of a planned session or an own workout, such as "Easy run, calf still sore": your watch can use that name as the title of the activity on Garmin and Strava. The description is not checked, and what you type yourself is never blocked (#937).
