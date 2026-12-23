@@ -13,7 +13,6 @@ from __future__ import annotations
 import itertools
 import json
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from test_chat import WRITE, FakeModel, enable, said
@@ -22,12 +21,11 @@ from test_plan_methods import _method_kb, _workout_kb
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat, functions
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.query import plan_builder
 from vibesynergy.runtime import Runtime
 
-NL = json.loads(
-    (Path(__file__).parents[1] / "src/vibesynergy/portal/static/i18n/nl.json").read_text()
-)
+NL = dutch_catalogue()
 PLAN = functions.PLAN
 
 

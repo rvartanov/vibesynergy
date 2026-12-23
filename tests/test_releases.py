@@ -5,7 +5,6 @@ in the handbook and the MCP server information."""
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import subprocess
@@ -21,13 +20,14 @@ from typer.testing import CliRunner
 
 from vibesynergy import __version__, cut_release, releases
 from vibesynergy.cli.main import app
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_handbook, release_news
 from vibesynergy.store.schema import auth_account, release_seen
 
 ROOT = Path(__file__).resolve().parents[1]
-NL = json.loads((ROOT / "src/vibesynergy/portal/static/i18n/nl.json").read_text())
+NL = dutch_catalogue()
 
 FAKE_ITEMS = (
     releases.Item("1-old", "you", "Old item for you."),
@@ -96,7 +96,7 @@ def test_pyproject_keeps_a_pep440_version_for_the_line() -> None:
 
 def test_every_item_has_a_dutch_text() -> None:
     missing = [item.text for item in releases.ITEMS if item.text not in NL]
-    assert not missing, f"add to static/i18n/nl.json: {missing}"
+    assert not missing, f"add to static/i18n/nl/: {missing}"
 
 
 def test_the_changelog_has_a_section_per_version() -> None:

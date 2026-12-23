@@ -24,6 +24,7 @@ from vibesynergy.coach_runner import chat, functions, guards, runner
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.mcp import server as mcp_server
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal.app import create_portal_app
@@ -756,11 +757,8 @@ def test_results_only_for_concepts_made_in_the_chat(rt):
 def test_every_text_of_a_form_has_a_dutch_translation(rt):
     """The form's words live in the declaration (English, one place); the portal translates
     them, so each has its Dutch entry."""
-    from pathlib import Path
 
-    nl = json.loads(
-        (Path(__file__).parents[1] / "src/vibesynergy/portal/static/i18n/nl.json").read_text()
-    )
+    nl = dutch_catalogue()
     for fn in functions.FUNCTIONS.values():
         texts = {fn.title, fn.request}
         built = fn.form(rt, DAY)
