@@ -10,6 +10,12 @@ from vibesynergy import i18n
 from vibesynergy.portal import app as portal_app
 
 
+def _forget() -> None:
+    """The catalogue is read once per process: read it again."""
+    i18n._dutch.cache_clear()
+    portal_app._dutch_file.cache_clear()
+
+
 @pytest.fixture
 def addition(tmp_path, monkeypatch):
     base = tmp_path / "nl.json"
@@ -19,9 +25,9 @@ def addition(tmp_path, monkeypatch):
     (tmp_path / "nl" / "README.md").write_text("not a catalogue")
     monkeypatch.setattr(i18n, "CATALOGUE", base)
     monkeypatch.setattr(i18n, "ADDITIONS", tmp_path / "nl")
-    portal_app._dutch_file.cache_clear()
+    _forget()
     yield
-    portal_app._dutch_file.cache_clear()
+    _forget()
 
 
 def test_the_files_are_one_catalogue(addition) -> None:

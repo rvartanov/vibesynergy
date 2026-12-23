@@ -31,6 +31,7 @@ from vibesynergy.coach_runner import model as runner_model
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.core.timeutil import Window
+from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.mcp import server as mcp_server
 from vibesynergy.query import coach, coach_handbook, coach_log, coach_prompts, journal, knowledge
 from vibesynergy.query.neutral import MODEL_NAMES, named_models
@@ -201,6 +202,8 @@ HUMAN_COACH_TEXTS = {
 
 
 def _catalogue(lang: str) -> dict[str, str]:
+    if lang == "nl":
+        return dutch_catalogue()
     return json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
 
 
