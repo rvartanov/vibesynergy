@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 
 import anyio
@@ -16,6 +17,7 @@ from vibesynergy.coach_runner import context, runner, schedule
 from vibesynergy.core.timeutil import Window
 from vibesynergy.derive import unify
 from vibesynergy.mcp.server import build_server
+from vibesynergy.model import Stream
 from vibesynergy.query import (
     activity_effort,
     agent_events,
@@ -23,6 +25,7 @@ from vibesynergy.query import (
     coach,
     coach_workouts,
     journal,
+    own_load,
     publication,
     session_purpose,
     sql,
@@ -31,6 +34,7 @@ from vibesynergy.query import (
     workout_texts,
 )
 from vibesynergy.query.snapshot import SnapshotReader
+from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import (
     activity,
     activity_lap,
@@ -524,6 +528,55 @@ def test_the_ai_does_not_change_the_load_the_portal_shows(rt) -> None:
         for reader in (ai, SnapshotReader(conn)):
             (load,) = training.own_loads(reader, day, ["garmin:1"]).values()
             assert load > 0 and {"garmin:1": load} != shown
+
+
+def test_a_load_an_ai_may_not_read_as_stored_is_worked_out_once(rt, monkeypatch) -> None:
+    """The daily coaching page reads as the AI several times per visit. It read the streams of
+    every workout that Strava added something to again each time, seconds per page."""
+    seconds = [START + timedelta(seconds=s, milliseconds=s % 7) for s in range(3500)]
+    pulse = [None if s % 50 == 0 else 130.0 + s % 40 for s in range(3500)]
+    columns = {"t": seconds, "hr": pulse, "speed": [3.0] * 3500}
+    rt.parquet.write_stream(Stream("file-1", columns))
+    with rt.engine.begin() as conn:
+        conn.execute(text("UPDATE activity SET fit_id = 'file-1' WHERE source = 'garmin'"))
+    unify.rebuild(rt.engine)
+    reads: list[str] = []
+    real = ParquetStore.read_stream
+
+    def counted(self, fit_id, columns=None):
+        reads.append(fit_id)
+        return real(self, fit_id, columns)
+
+    monkeypatch.setattr(ParquetStore, "read_stream", counted)
+    day, athlete = Window(DAY, DAY), {"max_hr": 190, "resting_hr": 50}
+    ai = ai_view.engine(rt.engine)
+
+    def as_the_ai(_n: int) -> dict:
+        with ai.connect() as conn:
+            found = training.activity_loads(SnapshotReader(conn), day, athlete, parquet=rt.parquet)
+        return next(item for item in found if item["id"] == "garmin:1")
+
+    with ThreadPoolExecutor(4) as pool:  # pages that ask at the same moment share the work
+        items = list(pool.map(as_the_ai, range(8)))
+    assert reads == ["file-1"]
+    assert items[0]["method"] == "hr_stream" and all(item == items[0] for item in items)
+    # Reading only two columns, and whole numbers for the times, changes nothing in the load.
+    inputs = training.ThresholdTimeline(rt.engine, athlete).on(DAY)
+    detail = own_load.hr_stream_detail(
+        [t.timestamp() for t in seconds],
+        pulse,
+        inputs.effective_lthr("run")[0],
+        inputs.rest_hr,
+        inputs.top("run"),
+    )
+    assert detail is not None and items[0]["load"] == detail[0]
+    # A new threshold is a new load, not the remembered one.
+    athlete["resting_hr"] = 60
+    changed = as_the_ai(0)["load"]
+    assert changed != items[0]["load"] and len(reads) == 2
+    # So is a stream that was written again.
+    rt.parquet.write_stream(Stream("file-1", {"t": seconds[:3400], "hr": [150.0] * 3400}))
+    assert as_the_ai(0)["load"] != changed and len(reads) == 3
 
 
 def test_the_portal_does_not_call_the_ais_advice_out_of_date(rt) -> None:
