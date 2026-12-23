@@ -5,12 +5,11 @@ Synthetic data."""
 
 import pytest
 from browser_helpers import (
+    axe_at_top,
     axe_script,
     describe_violations,
-    layout_settled,
     portal_server,
     require_browser,
-    run_axe,
 )
 from test_chat import DAY, NOW, rt  # noqa: F401
 from test_chat_functions import freeze
@@ -97,8 +96,7 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     assert first.locator("[data-today]").count() == 3
     assert {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[calf]["latest_pain"] == 2
 
-    layout_settled(phone)
-    violations = run_axe(phone)
+    violations = axe_at_top(phone)
     assert not violations, describe_violations(violations)
     assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390
 
@@ -163,10 +161,12 @@ def test_an_illness_logged_on_today_gets_its_tile_at_once(rt, phone) -> None:
     phone.locator("[data-ill-open]").click()
     phone.locator("[data-ill-choice]").first.click()
     phone.locator(TILE).wait_for()
+    # The page was drawn again for its first tile; the check-in in it loads after that.
+    phone.locator("[data-dash-checkin] .ql-dot").first.wait_for()
+    phone.locator("[data-say-box]").wait_for()
     assert phone.eval_on_selector_all("[data-block]", BLOCKS)[1:3] == ["checkin", "complaints"]
     assert "vandaag?" in phone.locator(TILE).inner_text()
-    layout_settled(phone)
-    violations = run_axe(phone)
+    violations = axe_at_top(phone)
     assert not violations, describe_violations(violations)
     # Arranging the page keeps the new tile, and lists it.
     phone.click("[data-arrange-toggle]")
