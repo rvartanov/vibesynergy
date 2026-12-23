@@ -2,9 +2,9 @@
 // so only one tile is open at a time (accordion.js, the same as every other accordion).
 // Closed, a tile shows its title and one live line with its key figures (the row summary of
 // accordion.js: `.sub` with `data-summary`); open, its details.
-// Which tile is open is not remembered between visits (the athlete's choice on #168): the
-// page opens with today's advice, a link with `?section=<tile>` opens that tile instead, and
-// a redraw of the same page keeps the one you had open.
+// The page opens with today's advice until you open or close a tile yourself: that is kept for
+// every visit and device (open_parts.js, #960). A link with `?section=<tile>` opens that tile
+// instead, and a redraw of the same page keeps the one you had open.
 import { oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { esc } from "./format.js";
 

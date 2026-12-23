@@ -11,7 +11,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import today_in
@@ -111,6 +111,7 @@ def test_the_training_home_by_keyboard(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (1280, 390):
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 900})
             context.add_init_script(axe_script())
             page = context.new_page()

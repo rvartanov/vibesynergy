@@ -167,12 +167,13 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         assert page.locator(TEXT).input_value() == "No pool on Fridays"
         assert not page.locator("[data-unsaved-restore]").count()
 
-        # Opening the page again without a discard asks first, and the groups start as drawn.
+        # Opening the page again without a discard asks first; the group you opened last is
+        # open on every visit (#960).
         page.goto("about:blank")
         _load(page, base)
         prompt = page.locator("[data-unsaved-restore='plan-form']")
         prompt.wait_for(timeout=5000)
-        assert _open_groups(page) == ["goal"], _open_groups(page)
+        assert _open_groups(page) == ["time"], _open_groups(page)
         assert page.locator(SAT).get_attribute("aria-pressed") == was
         prompt.locator("[data-unsaved-yes]").click()
         page.wait_for_function(

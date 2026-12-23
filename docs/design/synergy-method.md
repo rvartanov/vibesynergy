@@ -47,7 +47,9 @@ them; Synergy is the choice for "build it around me".
 ### 3.1 What it holds
 
 A flat, small, typed set. Every key has a range, a default and a rule id in the article;
-a value outside a range is refused by the check, never clamped silently.
+an unknown key or a value of the wrong type is refused by the check. A value outside its
+range is kept and named, with the rule behind the range, never clamped silently: the range is
+knowledge the coach weighs, not a block.
 
 | Group | Keys (examples) | Range comes from |
 |---|---|---|
@@ -97,9 +99,9 @@ never picks a coaching value on its own, it signals.
   its reason, the diff of the parameters in plain words, undo and room for a comment. There
   is no approval queue and no extra "are you sure". The athlete's own edits that have
   consequences get a preview first, as for every setting.
-- **Bounds.** The coach works inside the article's ranges. A change that needs a value
-  outside a range is not applied; the coach says so and proposes the nearest valid set. The
-  athlete may deviate from a default; the app says why only when a value is dangerous or
+- **Bounds.** The coach works inside the article's ranges and may leave one when the athlete
+  or the context gives a reason: the change applies, and its revision says which range it
+  leaves and why. The athlete may deviate from a default; the app says why only when a value is dangerous or
   extreme (for example a ramp far above `max_ramp`), and then offers a workable alternative.
 - **Rate.** The replan's own debounce and daily limit apply; the coach changes the fewest
   parameters that answer the signal, and prefers the lightest action (`tune`, `rerender`,
@@ -157,7 +159,8 @@ thresholds come from the KB. Synergy joins the matrix like any method:
   cases; the parameter set adds cases at both ends of every range and at its default;
 - the invariants stay those of `plan_invariants` (hours, ramp, recovery week, taper,
   intensity split, hard days, add-on placement); no invariant is specific to Synergy;
-- cases just outside a range must be refused or named, never built silently;
+- cases just outside a range must be named, never built silently; an unknown key or a wrong
+  type must be refused;
 - `tests/test_plan_audit.py` runs the fast set on the seed KB and the method check
   (`plan_methods.check`) covers the new article, including that every key has a rule id.
 
@@ -180,7 +183,8 @@ Each step is one small pull request.
    `docs/plan-methods/README.md` with the `[params.<key>]` table shape. Seed it; the method
    check passes.
 2. **Resolve.** `plan_methods` reads `[params]` and resolves a definition with a parameter
-   set (deep merge, range check, named errors); the builder receives the resolved
+   set (deep merge, named errors for a broken set, a named signal for a value outside its
+   range); the builder receives the resolved
    definition. Unit tests on synthetic data; builds with defaults only.
 3. **Store and version.** `method_params` in the plan settings; revisions store before and
    after; undo restores it. MCP read and write of the set through the plan settings tool.

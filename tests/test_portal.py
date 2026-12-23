@@ -751,6 +751,39 @@ def test_settings_page(runtime, tmp_path) -> None:
     rt.close()
 
 
+def test_open_parts_are_kept_per_screen(portal) -> None:
+    """Which parts are open on a screen (#960): merged per change, only for the owner's page."""
+    _, client, _ = portal
+    write = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}
+
+    def change(**body):
+        return client.post("/api/open-parts", json=body, headers=write)
+
+    assert client.get("/api/open-parts").json()["data"] == {}
+    first = {"screen": "zones/form", "parts": {"a": True, "b": False}}
+    assert client.post("/api/open-parts", json=first).status_code == 403
+    assert change(**first).status_code == 200
+    change(screen="dashboard", all_open=True)
+    change(screen="zones/form", parts={"a": False, "c": True})
+    data = client.get("/api/open-parts").json()["data"]
+    assert data["zones/form"] == {"parts": {"a": False, "b": False, "c": True}}
+    assert list(data["zones/form"]["parts"]) == ["b", "a", "c"]  # the latest last
+    assert data["dashboard"] == {"parts": {}, "all_open": True}
+    change(screen="dashboard", parts={"x": True})  # leaves All open as it is
+    assert client.get("/api/open-parts").json()["data"]["dashboard"]["all_open"] is True
+    assert "all_open" not in change(screen="dashboard", all_open=False).json()["data"]["dashboard"]
+    for i in range(3):
+        change(screen="body", parts={f"p{i}-{n}": True for n in range(100)})
+    kept = client.get("/api/open-parts").json()["data"]["body"]["parts"]
+    assert len(kept) == 200 and "p0-0" not in kept and "p2-99" in kept
+    for bad in (
+        {"screen": "../x", "parts": {"a": True}},
+        {"screen": "body", "parts": {"": True}},
+        {"screen": "body", "parts": {"x" * 201: True}},
+    ):
+        assert change(**bad).status_code == 400
+
+
 def test_menu_order_is_kept_on_server(portal) -> None:
     _, client, _ = portal
     write = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}

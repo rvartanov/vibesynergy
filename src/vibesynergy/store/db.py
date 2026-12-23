@@ -2,17 +2,44 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Connection, Engine, create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import QueuePool
+
+log = logging.getLogger(__name__)
 
 # Open connections kept for reuse. A portal page makes many small queries; opening SQLite
 # for each one (and reading its schema again) was a large part of a page's time.
 POOL_SIZE = 16
+BUSY_TIMEOUT_MS = 10_000
+
+
+@contextmanager
+def write_if_free(engine: Engine, wait_ms: int = 50) -> Iterator[Connection]:
+    """A transaction for something that is only kept to save work later: when another writer
+    has the database for longer than ``wait_ms``, nothing is stored and nobody waits. A
+    rebuild after a sync can hold the write lock for seconds; a page must not wait for it."""
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"PRAGMA busy_timeout={wait_ms}")
+        try:
+            yield conn
+            conn.commit()
+        except OperationalError as exc:
+            conn.rollback()
+            if "locked" not in str(exc.orig).lower():
+                raise
+            log.debug("the database is busy; stored by a later read")
+        finally:
+            conn.rollback()
+            conn.exec_driver_sql(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
 
 
 def create_db_engine(db_path: Path) -> Engine:
@@ -40,7 +67,7 @@ def create_db_engine(db_path: Path) -> Engine:
         cur.execute("PRAGMA journal_mode=WAL")
         cur.execute("PRAGMA synchronous=NORMAL")
         cur.execute("PRAGMA foreign_keys=ON")
-        cur.execute("PRAGMA busy_timeout=10000")
+        cur.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
         cur.close()
 
     return engine

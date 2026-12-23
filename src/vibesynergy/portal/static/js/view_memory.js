@@ -7,25 +7,30 @@
 //   the page goes out of view, `rememberView` keeps the route, the open sections and the
 //   scroll position in this tab's sessionStorage; the next load of the same route puts them
 //   back (`takeView`): after a discard, a reload by hand and back/forward, not when you
-//   simply open the page again. Unsaved input is kept by dirty_forms.js (#266); a form may
+//   simply open the page again. Which sections a screen opens with on any later visit, on
+//   every device, is open_parts.js (#960). Unsaved input is kept by dirty_forms.js (#266); a form may
 //   put it back without asking only after a real discard (`returning()`).
 //
 // A collapsible is known by its `data-refresh-key`, `data-open-key` or id, else by its title
-// and how many before it have the same title.
+// (without its live summary line and a count such as "(12)") and how many before it have the
+// same title.
 
 const KEY = "vibesynergy-view";
 const MAX_AGE_MS = 12 * 60 * 60_000;
 
 function detailsKey(el, seen) {
   const own = el.dataset.refreshKey || el.dataset.openKey || el.id;
-  if (own) return own;
-  const title = (el.querySelector(":scope > summary")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (own) return own.slice(0, 200);
+  const summary = el.querySelector(":scope > summary")?.cloneNode(true);
+  for (const live of summary?.querySelectorAll("[data-summary], .sub") || []) live.remove();
+  const title = (summary?.textContent || "").replace(/\(\d+\)/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
   const n = seen.get(title) || 0;
   seen.set(title, n + 1);
   return `~${title}#${n}`;
 }
 
-function keyed(root) {
+/** Every collapsible in `root` with its key: [key, element]. */
+export function keyed(root) {
   const seen = new Map();
   return [...root.querySelectorAll("details")].map((el) => [detailsKey(el, seen), el]);
 }

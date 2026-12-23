@@ -311,6 +311,11 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
   `data-refresh-key`, `data-open-key`, id, or else its title); when the page goes out of view
   the route, open sections and scroll are kept in `sessionStorage`, and the next load of the
   same route (a phone that discarded the tab) puts them back.
+- **A screen opens the way it was left, on every device** (#960): `js/open_parts.js` keeps each
+  `details` opened or closed by hand, and Compact or All open, per screen (page and tab) on the
+  server. New collapsibles take part by themselves; give one a `data-open-key` when its title
+  changes with the data. Rows of a date, menus and one-off forms are listed there as
+  `OWN_DEFAULT` and keep the page's default. A link that asks for a part (`?section=`) wins.
 
 ## 5. Zones, charts and evidence
 

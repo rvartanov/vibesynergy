@@ -1,0 +1,2 @@
+- Plan warnings in English write numbers with the decimal separator of your Localisation region (6,5 h with a Dutch region) (#972).
+- A changed knowledge base note shows "Departs from" as a heading instead of the internal field name (#972).

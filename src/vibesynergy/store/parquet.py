@@ -73,8 +73,9 @@ class ParquetStore:
         _write(path, table)
         return path
 
-    def read_stream(self, fit_id: str) -> pa.Table:
-        return pq.read_table(self.stream_path(fit_id))
+    def read_stream(self, fit_id: str, columns: list[str] | None = None) -> pa.Table:
+        """The stream, or only the given columns of it (those it has)."""
+        return pq.read_table(self.stream_path(fit_id), columns=columns)
 
     def wellness_files(self, start: datetime, end: datetime) -> list[Path]:
         """The wellness files with samples in [start, end)."""
