@@ -59,6 +59,13 @@ def test_fastest_splits_of_a_run(runtime) -> None:
     assert out["power_curve"] == []
 
 
+def test_a_swimrun_has_no_running_splits(runtime) -> None:
+    dist = [i * 3.0 for i in range(1201)]
+    _run(runtime, "sr-1", "swimrun", dist=dist)
+    got = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:sr-1")
+    assert got["fastest_splits"] == []
+
+
 def test_no_stream_gives_empty(runtime) -> None:
     _put(runtime, [Activity("x1", T0, DAY, "running", elapsed_s=600.0, fit_id="x1")], "x1")
     unify.rebuild(runtime.engine)

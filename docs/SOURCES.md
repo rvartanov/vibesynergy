@@ -151,6 +151,12 @@ days). Their history stays in the archive for a later mapper. A plain sync fetch
 range datasets at most once an hour. `challenges` also stores available and non-completed badge challenges.
 Solar and challenges use the same `errors` field as an activity detail bundle.
 
+A plain sync asks for today and yesterday of every daily dataset. The six days before that
+follow once an hour, and at once when yesterday's reply is new or changed (a watch that
+synced again after days), so a late correction to an older day arrives at most an hour later.
+The first sync after a restart, a sync after an error, a sync of a named dataset and a backfill
+ask for every day.
+
 ### FIT files
 
 `vibesynergy.fit` decodes FIT files with fitdecode:
@@ -672,6 +678,15 @@ and its compliance (raw archive, one payload per month). Fitness, fatigue, form,
 `wellness` dataset is not synced.
 Writes (plan events, descriptions, opt-in private notes) are described under
 `query/icu_plan.py`, `query/icu_notes.py` and `query/activity_effort.py`.
+
+The plan is copied only when intervals.icu is connected and Settings → Sources →
+intervals.icu → "Copy my plan to intervals.icu" is on (the preference
+`intervals_icu.plan_copy`, on by default; #207). It covers workouts, week notes, weekly
+targets, races and events. Switched off, nothing is copied any more and the next mirror run
+removes the copies dated after today, so no other service keeps an old plan
+(`plan_model.withdraw`). It deletes only events VibeSynergy made or took over by
+`plan import` (the event carries the `external_id` of a plan or calendar item); today's and past copies stay, and one that could
+not be deleted is tried again at the next run. Switched on again, the copies are made anew.
 
 The API key and athlete id are entered on the intervals.icu card under Settings → Sources
 and stored encrypted (`secrets/intervals_icu/api.enc`). The page only sees whether a

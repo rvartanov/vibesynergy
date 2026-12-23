@@ -28,7 +28,7 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.query import series as qs
 from vibesynergy.query.plan import family as plan_family
 from vibesynergy.store.parquet import ParquetStore
-from vibesynergy.store.schema import activity_unified, zone_set
+from vibesynergy.store.schema import activity_unified, daily_unified, zone_set
 
 if TYPE_CHECKING:
     from vibesynergy.query.fitness_model import FormBands, Zones
@@ -78,13 +78,21 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
         max_from = "heart-rate zones"
     rest_hr, rest_from = athlete.get("resting_hr"), "config"
     if rest_hr is None:
-        resting = sorted(
-            qs.daily_values(engine, ["hr.resting"], Window(date(1900, 1, 1), date(2100, 1, 1)))[
-                "hr.resting"
-            ].values()
-        )
-        rest_hr = resting[len(resting) // 2] if resting else DEFAULT_REST_HR
-        rest_from = "median resting HR" if resting else "default"
+        # The database sorts and hands over one row. Reading every day here (years of them,
+        # several times a page) made a page wait for a computing job at each row. One statement,
+        # so a rebuild of the daily values cannot land between counting and picking.
+        resting_days = daily_unified.c.metric == "hr.resting"
+        middle = select(func.count() // 2).where(resting_days).scalar_subquery()
+        with engine.connect() as conn:
+            resting = conn.execute(
+                select(daily_unified.c.value)
+                .where(resting_days)
+                .order_by(daily_unified.c.value)
+                .limit(1)
+                .offset(middle)
+            ).scalar()
+        rest_hr = DEFAULT_REST_HR if resting is None else resting
+        rest_from = "default" if resting is None else "median resting HR"
     return {
         "max_hr": float(max_hr) if max_hr else None,
         "rest_hr": float(rest_hr),

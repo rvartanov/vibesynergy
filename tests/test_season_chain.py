@@ -211,6 +211,14 @@ def test_a_replan_run_mirrors_its_revision_once_when_it_ends(rt, monkeypatch) ->
     b_race = add_race(rt.engine, "Hometown 10K", b_day, "B")
     payload = {"changes": {"races": {"added": [b_race]}}, "race_before": {}}
     seen: dict[str, Any] = {}
+    monkeypatch.setattr(
+        "vibesynergy.sources.intervals_icu.credentials.load", lambda *a, **k: object()
+    )
+    monkeypatch.setattr(
+        "vibesynergy.sources.intervals_icu.client.IntervalsIcuClient.from_env",
+        staticmethod(lambda: None),
+    )
+    monkeypatch.setattr("vibesynergy.query.race_mirror.mirror", lambda *a, **k: {"errors": []})
 
     def step(request):
         # While the run writes, the mirror waits, and nothing is queued per change.

@@ -1640,7 +1640,7 @@ def summary(found: dict[str, Any]) -> str:
         what = {
             "builder": "the plan builder rebuilds the season",
             "coach": "the AI coach fine-tunes it",
-            "mirror": "it is copied to intervals.icu and Garmin",
+            "mirror": "its workouts go out to the connected services",
         }[found["phase"]]
         text = (
             f"A plan revision is running (step {found['step']} of {found['steps']}: {what}), "

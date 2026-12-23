@@ -662,7 +662,7 @@ export async function mountRequest(host, id = "plan") {
   // What the other choices say: the sport, the days left out and the method's defaults.
   const follow = (now) => {
     details?.sport(planSport(data, now));
-    details?.strength((now.extras || []).includes("strength"));
+    details?.extras(now.extras || []);
     details?.days(now.days);
     details?.method(now.method);
   };

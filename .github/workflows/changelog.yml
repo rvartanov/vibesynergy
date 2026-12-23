@@ -1,6 +1,6 @@
 name: Changelog
 
-# A pull request that changes the app says so in CHANGELOG.md (CONTRIBUTING.md#versions-and-changelog).
+# A pull request that changes the app says so in changelog.d/ (CONTRIBUTING.md#versions-and-changelog).
 # Its own workflow, so adding the no-changelog label re-runs only this.
 on:
   pull_request:
@@ -18,14 +18,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: CHANGELOG.md updated, or labelled no-changelog
+      - name: A line in changelog.d/ (or CHANGELOG.md), or labelled no-changelog
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD)
           if ! grep -qE '^(src/|Dockerfile|deploy/)' <<<"$changed"; then exit 0; fi
+          added=$(git diff --name-only --diff-filter=d "$BASE"...HEAD -- changelog.d ':!changelog.d/README.md')
+          if grep -qE '^changelog\.d/[^/]+\.md$' <<<"$added"; then exit 0; fi
+          # A line under Unreleased still counts, for pull requests opened before changelog.d/.
           if grep -qx 'CHANGELOG.md' <<<"$changed"; then exit 0; fi
           if [[ ",$LABELS," == *",no-changelog,"* ]]; then exit 0; fi
-          echo "::error::This pull request changes the app but not CHANGELOG.md. Add a line under Unreleased, or the label no-changelog for internal-only changes (CONTRIBUTING.md)."
+          echo "::error::This pull request changes the app without a changelog line. Add changelog.d/<number>-<word>.md, or the label no-changelog for internal-only changes (CONTRIBUTING.md)."
           exit 1

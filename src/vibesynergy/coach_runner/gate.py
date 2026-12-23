@@ -29,7 +29,7 @@ from typing import Any
 from sqlalchemy import insert, select, update
 
 from vibesynergy import ai_view
-from vibesynergy.coach_runner.model import ModelClient
+from vibesynergy.coach_runner.model import SHORT_OUTPUT, ModelClient
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import coach_run
 
@@ -37,7 +37,6 @@ log = logging.getLogger(__name__)
 
 TASK = "advice_gate"
 TRIGGER = "event"
-MAX_TOKENS = 80
 MAX_DATA_CHARS = 6000
 MAX_ADVICE_CHARS = 1500
 
@@ -203,7 +202,7 @@ def decide(
         response = model.create(
             {
                 "model": pick["model"],
-                "max_tokens": MAX_TOKENS,
+                "max_tokens": SHORT_OUTPUT,
                 "system": [{"type": "text", "text": INSTRUCTION}],
                 "messages": [{"role": "user", "content": asked}],
             }

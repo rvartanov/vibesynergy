@@ -240,6 +240,14 @@ def register(kit: PortalKit) -> None:
 
         return envelope(activity_weather.for_activity(rt, id, lang))
 
+    @router.get("/activity-efforts")
+    def activity_efforts_route(id: str) -> dict[str, Any]:
+        """The best stretches inside one activity: a run's fastest time per distance and
+        the best average power per duration, from its stored stream."""
+        from vibesynergy.query import activity_efforts
+
+        return envelope(activity_efforts.for_activity(engine, rt.parquet, id))
+
     @router.get("/schedule/weather")
     def schedule_weather(date: str, lang: str = "en") -> dict[str, Any]:
         """The weather of each outdoor session on one day: Garmin's, else Open-Meteo

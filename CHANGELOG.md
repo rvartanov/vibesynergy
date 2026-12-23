@@ -4,15 +4,17 @@ What changed in VibeSynergy for you and your AI apps, newest first, in plain lan
 version has its own section, `## <version> – <date>`. Every release adds one to the last
 number (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …); `1.0.0` is the version out of beta.
 
-A pull request that changes something you or an AI app notice adds a line under
-the Unreleased heading; the **Release** workflow (or `vibesynergy release`) turns those lines into the next
-version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
+A pull request that changes something you or an AI app notice adds its line as a file in
+[changelog.d/](changelog.d/README.md); the **Release** workflow (or `vibesynergy release`) turns those lines,
+and any under the Unreleased heading, into the next version ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-changelog)).
 The short "What changed" the portal shows after an update is in
 [`src/vibesynergy/releases.py`](src/vibesynergy/releases.py); everything VibeSynergy does is in
 [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Unreleased
 
+- Groundwork for routes: `deploy/brouter.yaml` runs the optional route router on your own machine (INSTALL.md), and a loop starts in the direction that was asked for on older BRouter versions too. Suggestions compare four directions, or go out and back. There is no route screen yet (part of #315).
+- The copy of your plan to intervals.icu is now optional: Settings → Sources → intervals.icu → "Copy my plan to intervals.icu", on by default. Switch it off and nothing is copied any more; the copies from tomorrow on are removed there, your plan in VibeSynergy stays as it is (part of #207).
 - New: full AI mode, one switch on top of Settings → AI coach, off by default. One AI coach follows you all day: it messages you when something matters, answers in the chat and adjusts your plan by itself, as far as you choose (your whole plan, only the coming days, or ask first). The card shows who the AI coach is, when it was last active, what always stays yours, how many messages a day it may start and an estimate of the cost from your own runs. While it is on the chat shows a quiet icon, and the Coach page lists what the AI coach changed in the last four weeks, each with Undo (#844).
 - The AI coach and AI apps no longer read data from Strava's API, which Strava's API policy does not allow: activities, laps, streams, gear, photos, and titles and texts typed on Strava. They use the copy from your watch, imported files and your own Strava account export instead; a workout that is only on Strava gets no insight and is not in their answers. The portal, the sync and publishing to Strava stay as they are. The training load the AI coach reads also leaves such a workout out. The update builds the merged workouts once more. This update carries a small database migration (0113; your texts stay as they are).
 - Full AI mode can now change your plan by itself, as far as you choose: sessions and weeks inside the plan horizon each with Undo, and the weeks after it as one change with one Undo; what you set, edited or undid yourself, races, settings, limits and publishing stay yours. The mode is off by default. This version changes the database (part of #844).
@@ -274,16 +276,22 @@ The short "What changed" the portal shows after an update is in
 - Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
 - AI apps can file a bug report, feature request or comment on GitHub by themselves, if you want that: store a GitHub token for it (`vibesynergy support issue-token`) and give the app the new `issues.file` permission. Off by default, screened for personal data, at most five reports and twenty comments a day (#316).
+- A Garmin sync takes much less time: it asks for today and yesterday every time, and for the six days before that once an hour or as soon as yesterday changes. A late correction by Garmin to an older day can arrive up to an hour later (part of #125).
 - Once a week VibeSynergy checks how your AI coach did, without AI cost: reports that did not come or did not finish, tasks that got dearer, proposals that wait, rules that are not in use and predictions that drift. See Settings → AI coach → Advanced (#61).
 - Settings → AI coach → Advanced shows what keeping the cache warm cost again; amounts below a cent showed as $0.
+- An activity's page has a closed row Best efforts: a run's fastest time per distance, and the best average power per duration when the activity has power (part of #125).
 - Health → Lab results: type in results from a lab report, see each test over time against its reference range, and change, delete or undo them. Tests outside their range come first; no share link shows this page (#219).
 - Tapping a push notification opens the page it is about. Alert pushes name that page instead of the Inbox, an iPhone or iPad (iOS 18.4 or later) opens it itself, and an app installed on another of the portal's addresses no longer falls back to the start page.
 - Chat with the AI coach: tell it what a done activity was or how it felt and it saves the purpose and effort with that activity, and when a public insight is not right it passes your correction on so the insight is written again. Two sessions of one sport on a day are matched to the two activities by length when that is clear; when it is not, your AI coach sees which activities a session could be and asks.
 - Python dependencies updated to their latest releases.
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
-- Recovery & sleep has a closed row This morning's readiness with Garmin's score and its parts. After a badly measured night only the parts from that night drop out; recovery time, training load and stress still count, also for your AI coach (`readiness_parts` in `vibesynergy_today`) (part of #125).
+- Fixed: "make my plan" and other chat functions could stop with an error on newer models when the AI coach asked you a question or started a function halfway through its answer (#921).
+- Fixed: on newer models that always think first, the check whether new data changes your advice ended without an answer, so every change made a new version. The chat summary, the AI coach setup and the diary draft had the same tight limit and now have room too (#921).
+- Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
+- Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
+- Health details stay out of your public texts more reliably. The check on the AI coach's insight and workout name now also catches forms such as "pain-free", "slept badly" or "the calf held up", whatever model you use, and it now covers the name and public text that the AI coach writes in the chat or an AI app writes. Heart rate, RPE, pace and other figures of the workout stay fine. What you type yourself is never blocked, and nothing already on Strava or Garmin changes (#922).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
