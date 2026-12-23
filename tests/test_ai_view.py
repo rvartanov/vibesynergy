@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import anyio
@@ -43,6 +44,9 @@ from vibesynergy.store.schema import (
 DAY = date(2026, 3, 2)
 START = datetime(2026, 3, 2, 8, tzinfo=UTC)
 PLANTED = "planted by strava"  # in every text that comes from Strava's API below
+LAP_M = 7771.0  # the length of a lap from Strava's API
+# That number at the start of a value, however it is rounded; never the fraction of a timestamp.
+LAP_SHOWN = re.compile(r"(?<![\d.])7771(?!\d)")
 OWN_WORDS = "from my own export"
 
 
@@ -106,7 +110,7 @@ def rt(runtime):
         lap = {"extra": {}, "raw_item_id": raw, "updated_at": datetime.now(UTC)}
         conn.execute(
             activity_lap.insert().values(
-                source="strava", activity_source_id="11", lap_index=1, distance_m=777.0, **lap
+                source="strava", activity_source_id="11", lap_index=1, distance_m=LAP_M, **lap
             )
         )
     unify.rebuild(runtime.engine)
@@ -179,7 +183,7 @@ def test_no_tool_gives_strava_data(rt, tool, arguments) -> None:
             )
     answer = json.dumps(call(rt, tool, **arguments))
     assert PLANTED not in answer
-    assert "777" not in answer
+    assert not LAP_SHOWN.search(answer)
 
 
 def add_media(rt) -> None:
@@ -227,7 +231,7 @@ def test_sql_reads_the_same_view(rt, query) -> None:
     found = sql.run(rt.settings.db_path, query)
     assert found["columns"]
     assert PLANTED not in json.dumps(found, default=str)
-    assert "777" not in json.dumps(found, default=str)
+    assert not LAP_SHOWN.search(json.dumps(found, default=str))
 
 
 @pytest.mark.parametrize(

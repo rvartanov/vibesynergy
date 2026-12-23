@@ -152,7 +152,10 @@ Details: [SOURCES.md](SOURCES.md).
   plan workout an activity was paired with, and its calendar to check the copy. Not read:
   fitness, load, zones, RPE/Feel, compliance. The copies are kept in the audit log, not on
   the Coach page: Settings → Sources → intervals.icu shows when the last copy changed
-  something and how many changes it made, with what was copied under Details (#141).
+  something and how many changes it made, with what was copied under Details (#141). The
+  copy is optional (#207): **Copy my plan to intervals.icu** on that card, on by default.
+  Switched off, nothing is copied and the copies from tomorrow on are removed there; your
+  plan, and the workouts VibeSynergy puts on your Garmin itself, stay as they are.
 - **RunSynergy** (the running-group app): the group trainings you give, read from your personal
   calendar link (Settings → Sources → RunSynergy). **Which trainings come in** (#425): tick
   "I am a coach", "I am an athlete" or both. Each training of a ticked role becomes an event
@@ -251,7 +254,7 @@ Details: [SOURCES.md](SOURCES.md).
   "uncertain" until you say what an activity was (its purpose on the activity page, or in
   the chat with your AI coach).
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). A check-in filled in for today moves to the bottom. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Resolved, its tile is gone. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
   time. The page opens with today's advice open; a check-in still to fill in stays an open card
@@ -260,7 +263,7 @@ Details: [SOURCES.md](SOURCES.md).
   is kept while you use the page (a refresh, coming back to the app), not for the next visit.
   Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
   risk", the zone named by the server from the knowledge base, never colour alone); how the
-  week goes and the next day with something planned; each complaint with its last pain. Opened: Recovery
+  week goes and the next day with something planned; in a shared view that may not write, each complaint with its last pain. Opened: Recovery
   shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
   fitness and fatigue against a week ago, the last six weeks with the projection to the races,
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
@@ -726,10 +729,10 @@ Details: [SOURCES.md](SOURCES.md).
   session for every training day (#229); delivery of the plan's workouts to Garmin (per
   sport, with a mark in front of the name: one for all, ⚡ by default, one per workout type with multisport joining its sports' marks, or none) and to intervals.icu;
   Garmin delivery reads the plan itself, so a workout reaches the watch also when
-  intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
+  intervals.icu refuses its copy, is not set up or its copy is switched off; a session's sport is one of intervals.icu's
   types (`running` is stored as `Run`, an unknown sport is refused); the calendar's
   "Are your workouts on your watch?" (on Today) says per missing workout why (intervals.icu or Garmin did
-  not accept it, not sent yet, or the session has no steps, with **Let the AI coach make the
+  not accept it, the copy to intervals.icu is off, not sent yet, or the session has no steps, with **Let the AI coach make the
   steps**), shows one changed minutes ago as on its way, and has **Try again**, which says in
   one line what it sent, what was already on the watch and what it could not send (the
   reasons under Details); a plan write that would leave a session without its Garmin block or
@@ -1607,7 +1610,7 @@ Details: [SOURCES.md](SOURCES.md).
   step. *Limits*, the *Body map* (a region filters the log) and *Healed* are closed rows. An
   illness keeps the `sick` tag on its days, so baselines skip them. Entries from before keep
   working and show without "Your words". Unsaved input is offered back after a reload. A link
-  that shares the diary also shows the complaints. The Today tile shows the same status lines.
+  that shares the diary also shows the complaints. On Today each open complaint is a tile next to the check-in with the same status line and the same "today?" buttons (#911).
 - **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
   something you train around for longer ("no jumping while my knee is sore", "no overhead
   pressing"). A limit is one free text in your own words. VibeSynergy reads it when you
