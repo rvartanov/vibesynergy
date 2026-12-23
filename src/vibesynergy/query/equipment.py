@@ -198,8 +198,18 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
             continue
         if found.sport in (*FITTED, "ride") or found.id == "swim_technique":
             day = date.fromisoformat(s["date"])
-            params = s.get("params") or {}
-            done = workout_library.render(found.id, method.lang, method, on=day, **params)
+            made = {"id": found.id, "params": s.get("params") or {}}
+            stand_in = workout_library.without_power(made["id"], made["params"], method, day)
+            ident, params = stand_in or (made["id"], made["params"])
+            done = workout_library.render(ident, method.lang, method, on=day, **params)
+            if stand_in:  # an FTP test that found no other day
+                s = {
+                    **s,
+                    **{k: done[k] for k in ("template", "name", "params", "load", "easier")},
+                    "minutes": round(done["seconds"] / 60),
+                    "role": "easy",
+                    "instead_of": made,
+                }
             # The reason a session is optional stays on top of its text (#785).
             head = f"{s['optional']}\n\n" if s.get("optional") else ""
             s = {**s, "description": f"{head}{done['text']}"}

@@ -1779,7 +1779,10 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
             # Without what measures power there is no FTP test to miss (#256).
             powerless = (
                 sport == "ride"
-                and len(plan_builder._no_power(date.fromisoformat(w["start"]), fitted)) == 7
+                and len(
+                    plan_builder._no_power(date.fromisoformat(w["start"]), fitted, test["template"])
+                )
+                == 7
             )
             if mine or powerless:
                 last = i

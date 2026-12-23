@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date, timedelta
+from functools import partial
 
 import pytest
 
@@ -462,10 +463,15 @@ def test_an_ftp_test_moves_off_a_day_without_a_power_meter() -> None:
     iso = DAY.isoformat()
     away = {"away": [{"item": "power_meter", "from": iso, "to": iso}]}
     method = replace(workout_method.load(None), equipment=away)
-    assert plan_builder._no_power(DAY, method) == {0}
-    for sport, stays in (("ride:test", False), ("run:test", True)):
-        specs = [(0, sport, "x_test", None, "test")]
-        found = plan_builder._test_days(specs, {}, frozenset(), {0})
+    no_power = partial(plan_builder._no_power, DAY, method)
+    assert no_power("ride_ftp_test") == {0}
+    for sport, test, stays in (
+        ("ride:test", "ride_ftp_test", False),
+        ("ride:test", "ride_endurance", True),  # one by heart rate
+        ("run:test", "run_test", True),
+    ):
+        specs = [(0, sport, test, None, "test")]
+        found = plan_builder._test_days(specs, {}, frozenset(), no_power)
         assert (found[0][0] == 0) is stays
 
 
@@ -498,3 +504,32 @@ def test_a_ride_without_a_known_lthr_says_what_it_asks() -> None:
 
     step = {"kind": "work", "duration_s": 60, "target": {"type": "pct_lthr", "low": 70, "high": 80}}
     assert garmin_endurance._step(step, ("ride", {}))["description"] == "70-80% LTHR"
+
+
+def test_an_ftp_test_without_another_day_becomes_the_ride_for_it() -> None:
+    away = {"away": [{"item": "power_meter", "from": "2027-01-04", "to": "2027-01-09"}]}
+    method = replace(workout_method.load(None), equipment=away)
+    done = workout_library.render("ride_ftp_test", method.lang, method)
+    week = [
+        {
+            "date": day,
+            "template": "ride_ftp_test",
+            "params": done["params"],
+            "role": "test",
+            "description": done["text"],
+        }
+        for day in ("2027-01-09", "2027-01-10")
+    ]
+    swapped, kept = equipment.refit(week, method)
+    assert (swapped["template"], swapped["role"]) == ("ride_endurance", "easy")
+    assert swapped["instead_of"]["id"] == "ride_ftp_test"
+    assert kept == week[1]
+
+
+def test_a_zone_ride_gets_no_target_from_the_running_lthr() -> None:
+    from vibesynergy.query import garmin_endurance
+
+    zone = {"target": {"type": "hr_zone", "low": 1, "high": 2}}
+    share = {"target": {"type": "pct_lthr", "low": 70, "high": 80}}
+    assert garmin_endurance._target(zone, "ride", {"run_lthr": 160.0}) == {}
+    assert garmin_endurance._target(share, "ride", {"run_lthr": 160.0})["range"] == (112.0, 128.0)

@@ -197,6 +197,10 @@ def changes(
                 older = workout_method.versions(engine)
             made = recognise(row["name"], row["date"], text, older)
         retime = retimed(row)
+        # A fixed ride's own workout follows only what the athlete can use (#256).
+        fixed = made if only_equipment and (made or {}).get("built") else None
+        if fixed:
+            made = fixed["built"]
         known = bool(made) and made.get("id") in workout_library.BY_ID
         # A template the method defines (swim_steady, #736) follows a limit and the equipment;
         # every mobility session of the method (#292) follows a method change too (#845).
@@ -212,19 +216,25 @@ def changes(
         params = dict(made.get("params") or {})
         if made["id"] == "swim_technique":
             params["week"] = row["date"].isocalendar()[1]
-        # A planned FTP test the athlete cannot do becomes the method's ride for it (#256).
-        swapped = (
-            None
-            if only_limits
-            else workout_library.without_power(made["id"], params, current, row["date"])
-        )
-        built = made
+        # A planned FTP test the athlete cannot do becomes the method's ride for it (#256),
+        # and the test again once they can.
+        test, swapped = made.get("instead_of"), None
+        if not only_limits:
+            asked = test or {"id": made["id"], "params": params}
+            stand_in = workout_library.without_power(
+                asked["id"], asked["params"], current, row["date"]
+            )
+            if test and stand_in is None:
+                swapped, test = (test["id"], dict(test["params"])), None
+            elif stand_in and not test:
+                swapped, test = stand_in, asked
+        ident = made["id"]
         if swapped is not None:
-            built, params = {**made, "id": swapped[0]}, swapped[1]
+            ident, params = swapped
         rules = limits.exercise_rules(in_force, row["date"])
         try:
             fresh = workout_library.render(
-                built["id"], lang, current, limits=rules, on=row["date"], **params
+                ident, lang, current, limits=rules, on=row["date"], **params
             )
         except workout_library.EmptiedByLimits as exc:
             if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
@@ -247,6 +257,9 @@ def changes(
         if only_limits and not fresh.get("limits") and not limits.touched(text):
             continue
         head, body = _optional(text)
+        if fixed:  # its first line says which moment it is
+            first, _, body = text.partition("\n")
+            head = first + "\n"
         written = head + fresh["text"]
         if older is None:
             older = workout_method.versions(engine)
@@ -268,6 +281,11 @@ def changes(
             else:
                 same += 1
             continue
+        template = {
+            **({"optional": True} if made.get("optional") else {}),
+            **({"instead_of": test} if test else {}),
+            **stamp(fresh, current, lang),
+        }
         out.append(
             {
                 "session_id": row["id"],
@@ -276,10 +294,7 @@ def changes(
                 "name": name,
                 "before": {"name": row["name"], "text": text},
                 "description": written,
-                "template": {
-                    **({"optional": True} if made.get("optional") else {}),
-                    **stamp(fresh, current, lang),
-                },
+                "template": {**fixed, "built": template} if fixed else template,
                 "built_with": made.get("method_version"),
             }
         )

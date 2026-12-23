@@ -459,15 +459,22 @@ def sized(
     return {**params, name: best}
 
 
+def measures_power(template_id: str, method: Method) -> bool:
+    """Whether a template is a test of FTP; a ride test by heart rate (MAF) is not."""
+    found = template(template_id, method)
+    evaluation = method.values(template_id).get("evaluation") if found else None
+    return found is not None and found.sport == "ride" and "ftp_pct" in (evaluation or {})
+
+
 def without_power(template_id: str, params: dict[str, Any], method: Method, day: date) -> Any:
     """The template and parameters that stand in for a test of FTP on a day without what
     measures power (#256): the method's ``[ride_power] test`` at the test's length. None when
     the test can go on, or is not one of power."""
     rule = method.settings.get(workout_method.RIDE_POWER)
     found = template(template_id, method)
-    if not rule or found is None or found.sport != "ride" or not method.has(rule["test"]):
+    if not rule or found is None or not method.has(rule["test"]):
         return None
-    if not method.values(template_id).get("evaluation"):
+    if not measures_power(template_id, method):
         return None
     if not equipment.missing(rule["equipment"], method.equipment, day):
         return None

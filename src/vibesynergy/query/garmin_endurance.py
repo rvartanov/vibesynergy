@@ -114,8 +114,8 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
     if sport == "run" and kind == "hr_zone":
         bpm = run_bpm(values, target["low"], target["high"])
         return {"targetType": dict(_HR), "range": bpm} if bpm else {}
-    if sport in ("run", "ride") and kind == "pct_lthr" and values.get("lthr"):
-        lthr = values["lthr"]
+    lthr = values.get("lthr") or (values.get("run_lthr") if sport == "ride" else None)
+    if sport in ("run", "ride") and kind == "pct_lthr" and lthr:
         bpm = (round(lthr * target["low"] / 100.0), round(lthr * target["high"] / 100.0))
         return {"targetType": dict(_HR), "range": (float(bpm[0]), float(bpm[1]))}
     if sport == "ride" and kind == "pct_ftp" and values.get("ftp"):
@@ -424,9 +424,10 @@ def desired(
     for sport in (s for s in sports if s in SPORTS):
         values, _ids, _zones = threshold_push.plan_for(engine, _THRESHOLD_SPORT[sport])
         if sport == "ride" and not values.get("lthr"):
-            # No cycling LTHR: the running one, as the planned load does (``planned_load``).
+            # No cycling LTHR: the running one for a step in % of it, as the planned load does
+            # (``planned_load``); a zone stays without a target.
             run = threshold_push.plan_for(engine, "run")[0].get("lthr")
-            values = values | ({"lthr": run} if run else {})
+            values = values | ({"run_lthr": run} if run else {})
         rows = [
             r
             for r in plan_model.delivery_rows(engine, today, today + timedelta(days=lookahead))

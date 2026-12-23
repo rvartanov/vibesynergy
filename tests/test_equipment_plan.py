@@ -550,6 +550,10 @@ def test_a_planned_ftp_test_becomes_a_ride_of_the_same_length(rt) -> None:
     assert after["workout"]["template"]["id"] == "ride_endurance"
     assert "FTP" not in after["name"]
     assert abs(after["duration_s"] - before["duration_s"]) <= 300
+    equipment_plan.save(rt, [], [], TODAY)  # there again: the test is back
+    back = _rows(rt)[3]
+    assert back["workout"]["template"]["id"] == "ride_ftp_test"
+    assert (back["name"], back["duration_s"]) == (before["name"], before["duration_s"])
 
 
 def test_an_optional_ride_keeps_the_reason(rt) -> None:
@@ -560,5 +564,38 @@ def test_an_optional_ride_keeps_the_reason(rt) -> None:
     row = _rows(rt)[3]
     assert _texts(rt)[3].startswith(note) and "LTHR" in _texts(rt)[3]
     assert row["workout"]["template"]["optional"] is True
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _texts(rt)[3] == before
+
+
+def test_a_fixed_ride_follows_the_power_meter(rt) -> None:
+    moment = {
+        "kind": "ride",
+        "name": "Club",
+        "time": "morning",
+        "load": "easy",
+        "minutes": 90,
+        "counts_toward_hours": True,
+        "day": 0,
+        "frequency": "weekly",
+    }
+    method = replace(workout_method.load(None), lang="en")
+    new = plan_builder._moment_session(moment, _day(3).isoformat(), method)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Ride",
+        description=new["description"],
+        reason="made up",
+        author="mcp",
+        template={"id": "fixed", "moment": "m", "built": new["built"]},
+    )
+    before = _texts(rt)[3]
+    assert equipment_plan.save(rt, ["power_meter"], [], TODAY)["changed"] == 1
+    row, text = _rows(rt)[3], _texts(rt)[3]
+    assert text.splitlines()[0] == before.splitlines()[0] and "LTHR" in text
+    assert row["workout"]["template"]["moment"] == "m" and row["name"] == new["name"]
     equipment_plan.save(rt, [], [], TODAY)
     assert _texts(rt)[3] == before
