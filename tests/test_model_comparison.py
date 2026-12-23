@@ -436,3 +436,14 @@ def test_it_starts_as_a_script() -> None:
         [sys.executable, str(script), "--help"], capture_output=True, text=True, env=env, timeout=60
     )
     assert found.returncode == 0 and "--max-usd" in found.stdout
+
+
+def test_a_change_through_the_chats_lookup_counts_as_that_change():
+    call = {"type": "tool_use", "id": "a", "name": "chat_tool_call"}
+    call["input"] = {"name": "race_add", "arguments": {}}
+    went = {"type": "tool_result", "tool_use_id": "a", "content": "{}"}
+    messages = [{"role": "assistant", "content": [call]}, {"role": "user", "content": [went]}]
+    assert mc._changed(messages) == ["vibesynergy_race_add"]
+    assert mc._tools_called(messages[0]) == {"vibesynergy_race_add"}
+    messages[1]["content"] = [{**went, "is_error": True}]
+    assert mc._changed(messages) == []

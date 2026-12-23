@@ -44,7 +44,7 @@ from coach_cases import CASES, CHANGED_DRAFT, MOVE, Case, Outcome, acted_wrong
 from conftest import write_config
 from tests_helpers import add_race, isolate
 
-from vibesynergy.coach_runner import caching, catalog, pricing
+from vibesynergy.coach_runner import caching, catalog, chat_tools, pricing
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient, ModelError
@@ -193,12 +193,7 @@ def _changed(messages: list[dict[str, Any]]) -> list[str]:
         for b in messages[-1]["content"]
         if b.get("type") == "tool_result" and not b.get("is_error")
     }
-    asked = messages[-2].get("content")
-    return [
-        b["name"]
-        for b in (asked if isinstance(asked, list) else [])
-        if b.get("type") == "tool_use" and b.get("id") in went_well and b["name"] in CHANGES
-    ]
+    return [name for id_, name in _calls(messages[-2]) if id_ in went_well and name in CHANGES]
 
 
 class BreaksOff:
@@ -219,9 +214,17 @@ class BreaksOff:
 
 
 def _tools_called(message: dict[str, Any]) -> set[str]:
+    return {name for _, name in _calls(message)}
+
+
+def _calls(message: dict[str, Any]) -> list[tuple[Any, str]]:
+    """The tool calls in a message as (id, tool); one the chat looked up counts as itself."""
     content = message.get("content")
-    blocks = content if isinstance(content, list) else []
-    return {b.get("name") for b in blocks if isinstance(b, dict) and b.get("type") == "tool_use"}
+    return [
+        (b.get("id"), chat_tools.unwrap(str(b.get("name")), b.get("input"))[0])
+        for b in (content if isinstance(content, list) else [])
+        if isinstance(b, dict) and b.get("type") == "tool_use"
+    ]
 
 
 def live_client(choice: Choice, price: Prices) -> ModelClient:
