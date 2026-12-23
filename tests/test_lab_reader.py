@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_chat import WRITE, FakeModel, enable, rt, said  # noqa: F401
 
-from vibesynergy.coach_runner import catalog, chat, lab_reader, runner
+from vibesynergy.coach_runner import catalog, chat, lab_reader, one_call, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
     AnthropicClient,
@@ -55,6 +55,15 @@ def test_a_page_is_one_counted_call_with_only_the_picture(rt):
     (run,) = runs(rt)
     assert (run["status"], run["harness"]["task"]) == ("done", "lab_reader")
     assert run["cost_usd"] > 0
+
+
+def test_two_pages_at_the_same_moment_are_both_read_and_counted(rt, monkeypatch):
+    enable(rt)
+    now = one_call.utc_now()
+    monkeypatch.setattr(one_call, "utc_now", lambda: now)
+    model = FakeModel(page(ROW), page(ROW))
+    assert [lab_reader.read(rt, JPEG, client=model)["state"] for _ in range(2)] == ["ok", "ok"]
+    assert len(runs(rt)) == 2
 
 
 def test_numbers_stay_as_printed_and_unclear_stays_empty():

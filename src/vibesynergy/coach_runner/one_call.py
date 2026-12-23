@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat, pricing, runner
@@ -111,7 +112,9 @@ def ask(
     day = utc_now().astimezone(runner.zone(rt)).date()
     try:
         with chat._LOCK:
-            run = chat._new_run(rt, f"{task}-{utc_now().timestamp():.6f}", day, pick["model"])
+            # Two calls can start at the same moment (the pages of a scan): the key stays unique.
+            key = f"{task}-{utc_now().timestamp():.6f}-{uuid4().hex[:8]}"
+            run = chat._new_run(rt, key, day, pick["model"])
             chat._SUMMARIES.add(run["id"])
         chat._save_run(rt, run["id"], harness={"task": task, "job": task})
     except Exception:
