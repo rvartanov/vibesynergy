@@ -1250,10 +1250,17 @@ def _swim_sessions(season: dict[str, Any], phases: tuple[str, ...]):
     ]
 
 
+def _swims_left_out(season: dict[str, Any], phases: tuple[str, ...]) -> bool:
+    """Whether swims of these load weeks are left out for want of a pool (#256)."""
+    return any(
+        w.get("left_out") for w in season["weeks"] if w["kind"] == "load" and w["phase"] in phases
+    )
+
+
 def _swim_css_set(ctx, case, season, plan, kb) -> list[Failure]:
     """A season with swims in its build or peak load weeks has a CSS-pace set among them
     (#738): a ``swim_css`` session, whatever the method calls its role."""
-    if "swim" not in _sports(case):
+    if "swim" not in _sports(case) or _swims_left_out(season, ("build", "peak")):
         return []
     swims = _swim_sessions(season, ("build", "peak"))
     if swims and not any(s.get("template") == "swim_css" for s in swims):
@@ -1282,7 +1289,7 @@ def _swim_continuous(ctx, case, season, plan, kb) -> list[Failure]:
     if case.distance not in applies or not isinstance(wanted, (int, float)):
         return []
     swims = _swim_sessions(season, ("build", "peak"))
-    if not swims:
+    if not swims or _swims_left_out(season, ("build", "peak")):
         return []
     got = max((_longest_continuous(s) for s in swims), default=0.0)
     if got < wanted:

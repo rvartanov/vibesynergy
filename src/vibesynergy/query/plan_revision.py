@@ -191,7 +191,7 @@ def _prepare_sessions(
     """(id, wanted row or None to take it out or put it back, the change) per session change;
     rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
     use that keeps the session out of the plan (#256); the row says so, and ``put_back``
-    brings it back as it was."""
+    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out."""
     out: list[tuple[str, dict[str, Any] | None, dict[str, Any]]] = []
     for item in sessions:
         if item.get("remove") or item.get("put_back"):
@@ -330,8 +330,11 @@ def _diff(
             before = _session_state(current)
             if row is None:
                 back = bool(item.get("put_back"))
-                if before is None or (before["status"] == "planned") is back:
-                    continue  # nothing planned there to take out, or it is back already
+                marked = bool(((before or {}).get("workout") or {}).get(LEFT_OUT))
+                if before is None or not (
+                    marked if back else before["status"] == "planned" or marked
+                ):
+                    continue  # nothing there to take out or to put back
                 workout = {k: v for k, v in (before["workout"] or {}).items() if k != LEFT_OUT}
                 if item.get("left_out"):
                     workout[LEFT_OUT] = item["left_out"]

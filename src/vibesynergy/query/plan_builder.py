@@ -7518,7 +7518,7 @@ def merge(
     (the long-session path, test spacing, the hours cap) is recomputed inside the window only."""
     from sqlalchemy import select
 
-    from vibesynergy.query import sport_types, workout_method, workout_rerender
+    from vibesynergy.query import plan_revision, sport_types, workout_method, workout_rerender
     from vibesynergy.store.schema import plan_session, plan_week
 
     all_agreed = agreements(engine, plan_id)
@@ -7594,7 +7594,9 @@ def merge(
             protected.append(row)
             if row["status"] == "planned":
                 kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})
-        elif row["status"] == "planned":
+        elif row["status"] == "planned" or (row["workout"] or {}).get(plan_revision.LEFT_OUT):
+            # A swim left out for want of a pool (#256) goes for good when the season no
+            # longer has it.
             replaceable[row["id"]] = row
     # A planned multisport is one workout (#806): when any part is protected the whole group
     # stays, so no part is replaced and the group keeps no hole.

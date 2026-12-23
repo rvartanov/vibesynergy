@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from vibesynergy.query import equipment, plan_builder, swim_drills, workout_library, workout_method
 
@@ -579,8 +580,9 @@ def test_a_week_without_a_pool_keeps_its_swims_apart() -> None:
 
 def test_a_season_leaves_the_swims_out_without_a_pool_and_keeps_them_for_later(runtime) -> None:
     from vibesynergy.portal import prefs
-    from vibesynergy.query import equipment_plan, plan_model
+    from vibesynergy.query import equipment_plan, plan_checks, plan_model
     from vibesynergy.query.plan_revision import LEFT_OUT
+    from vibesynergy.store.schema import plan_week
 
     data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
     first, last = date(2027, 1, 11), date(2027, 1, 24)
@@ -632,16 +634,51 @@ def test_a_season_leaves_the_swims_out_without_a_pool_and_keeps_them_for_later(r
     build()
     plan_id = plan_model.current_plan_id(runtime.engine)
 
-    def swims() -> dict[str, str]:
+    def swims(marked: bool = False) -> dict[str, str]:
         rows = equipment_plan._rows(runtime.engine, plan_id, first, last, status=None)
-        for r in rows.values():
-            assert bool(r["workout"].get(LEFT_OUT)) == (r["status"] == "skipped")
-        return {k: r["status"] for k, r in rows.items() if r["sport"] == "Swim"}
+        return {
+            k: r["status"]
+            for k, r in rows.items()
+            if r["sport"] == "Swim" and (not marked or r["workout"].get(LEFT_OUT))
+        }
+
+    def hours() -> list[float]:
+        with runtime.engine.connect() as conn:
+            query = select(plan_week.c.hours, plan_week.c.monday).order_by(plan_week.c.monday)
+            return [
+                r.hours.get("swim", 0) for r in conn.execute(query) if first <= r.monday <= last
+            ]
 
     assert swims() and set(swims().values()) == {"skipped"}
     assert build()["revision"] is None  # the same choice changes nothing
+    low = hours()
+    # The plan check judges those weeks, without the rules about their swims.
+    read = plan_checks.stored(runtime.engine, data_dir)
+    assert not read.closed_weeks
+    assert [w["start"] for w in read.season["weeks"] if w["left_out"]] == [
+        "2027-01-11",
+        "2027-01-18",
+    ]
+
+    # Swims the season no longer wants stay out when the pool is back.
+    def day(ident: str) -> int:
+        return date.fromisoformat(ident.split(":")[1]).weekday()
+
+    old = day(min(swims()))
+    settings["training_days"] = [d for d in range(7) if d != old]
+    prefs.save(data_dir, {"plan_builder": {**settings, "equipment": {"away": away}}})
+    build()
+    out = {k for k, v in swims(marked=True).items() if v == "skipped"}
+    assert out and old not in {day(k) for k in out}
     done = equipment_plan.save(runtime, [], [], today)
-    assert done["back"] == len(swims()) and set(swims().values()) == {"planned"}
+    assert done["back"] == len(out)
+    assert {k for k, v in swims().items() if v == "planned"} == out
+    # The week's hours are those of a plan built with a pool.
+    built = plan_builder.draft(runtime.engine, data_dir, today)["weeks"]
+    full = [
+        w["sports"]["swim"] for w in built if first.isoformat() <= w["start"] <= last.isoformat()
+    ]
+    assert hours() == pytest.approx(full, abs=0.05) and low != full
 
 
 def test_a_method_that_needs_a_pool_is_greyed_with_its_reason() -> None:

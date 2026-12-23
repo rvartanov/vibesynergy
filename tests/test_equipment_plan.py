@@ -319,8 +319,8 @@ def _stamped_with(monkeypatch, version: int) -> None:
 
     planned = workout_rerender._planned
 
-    def rows(engine, start):
-        out = [dict(r) for r in planned(engine, start)]
+    def rows(engine, start, also=frozenset()):
+        out = [dict(r) for r in planned(engine, start, also)]
         for r in out:
             made = (r.get("workout") or {}).get("template")
             if made:
@@ -720,3 +720,49 @@ def test_a_swim_stays_out_while_a_limit_pauses_swimming(rt) -> None:
     )
     assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0
     assert _status(rt, 3) == "skipped"
+
+
+def test_an_undone_return_of_a_swim_is_not_done_again(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    paused = limits.add(
+        rt.engine, "no swimming for 2 weeks", author="portal", today=TODAY, confirm_sports=True
+    )
+    equipment_plan.save(rt, [], [], TODAY)
+    limits.end(rt.engine, paused["limit"]["id"], author="portal", today=TODAY)
+    done = equipment_plan.keep(rt, TODAY)
+    assert done and done["back"] == 1 and _status(rt, 3) == "planned"
+    plan_revision.revert(rt.engine, done["revision"], author="athlete", today=TODAY)
+    again = equipment_plan.keep(rt, TODAY)
+    assert again and again["revision"] is None and _status(rt, 3) == "skipped"
+
+
+def test_a_swim_that_comes_back_follows_the_rest_of_the_equipment(rt) -> None:
+    new = _session(3, "swim_technique")
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Swim",
+        description=new["description"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    gear = [x for x in equipment_plan.groups(workout_method.load(None))["swim"] if x != "pool"]
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    before = plan_model.session_text(
+        next(
+            r
+            for r in equipment_plan._rows(
+                rt.engine, "made-up", _day(3), _day(3), status="skipped"
+            ).values()
+        )
+    )
+    done = equipment_plan.save(rt, gear, [], TODAY)
+    assert (done["back"], done["changed"]) == (1, 0) and _status(rt, 3) == "planned"
+    assert _texts(rt)[3] != before

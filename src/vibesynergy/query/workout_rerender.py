@@ -21,7 +21,7 @@ from datetime import date
 from itertools import combinations
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.engine import Engine
 
 from vibesynergy.query import equipment, workout_library, workout_method
@@ -142,7 +142,9 @@ def retimed(row: dict[str, Any]) -> float | None:
     return float(seconds) if stored is None or abs(seconds - float(stored)) >= 1 else None
 
 
-def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
+def _planned(
+    engine: Engine, start: date, also: set[str] | frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
     from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_session
 
@@ -154,7 +156,7 @@ def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
             select(plan_session)
             .where(
                 plan_session.c.plan_id == plan_id,
-                plan_session.c.status == "planned",
+                or_(plan_session.c.status == "planned", plan_session.c.id.in_(also)),
                 plan_session.c.date >= start,
             )
             .order_by(plan_session.c.date, plan_session.c.id)
@@ -171,6 +173,7 @@ def changes(
     only_equipment: bool = False,
     last: date | None = None,
     data_dir: Any = None,  # the athlete's unavailable equipment (#256)
+    also: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """What building the planned sessions from ``from_date`` again with the current method
     would change. Nothing is written. The athlete's limits in force on each session's day
@@ -178,7 +181,8 @@ def changes(
 
     ``only_limits``: only the sessions a limit changes now, or changed before (its line is
     in the workout), so a limit's revision carries no change of the method itself.
-    ``only_equipment``: the same for what the athlete can use. ``last``: the last day."""
+    ``only_equipment``: the same for what the athlete can use. ``last``: the last day.
+    ``also``: ids of sessions that are out of the plan and come back."""
     from vibesynergy.query import limits, plan_model
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
@@ -187,7 +191,7 @@ def changes(
     older: list[Method] | None = None
     out: list[dict[str, Any]] = []
     same, by_hand = 0, 0
-    for row in _planned(engine, start):
+    for row in _planned(engine, start, also):
         if last is not None and row["date"] > last:
             continue
         text = plan_model.session_text(row)
