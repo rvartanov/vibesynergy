@@ -44,6 +44,8 @@ DAY = date(2026, 3, 2)
 START = datetime(2026, 3, 2, 8, tzinfo=UTC)
 PLANTED = "planted by strava"  # in every text that comes from Strava's API below
 OWN_WORDS = "from my own export"
+# Only on the Strava lap. With its decimals it cannot turn up in a random id, hash or clock time.
+LAP_M = 777.25
 
 
 def raw_id(rt, source: str) -> str:
@@ -106,7 +108,7 @@ def rt(runtime):
         lap = {"extra": {}, "raw_item_id": raw, "updated_at": datetime.now(UTC)}
         conn.execute(
             activity_lap.insert().values(
-                source="strava", activity_source_id="11", lap_index=1, distance_m=777.0, **lap
+                source="strava", activity_source_id="11", lap_index=1, distance_m=LAP_M, **lap
             )
         )
     unify.rebuild(runtime.engine)
@@ -179,7 +181,7 @@ def test_no_tool_gives_strava_data(rt, tool, arguments) -> None:
             )
     answer = json.dumps(call(rt, tool, **arguments))
     assert PLANTED not in answer
-    assert "777" not in answer
+    assert str(LAP_M) not in answer
 
 
 def add_media(rt) -> None:
@@ -227,7 +229,7 @@ def test_sql_reads_the_same_view(rt, query) -> None:
     found = sql.run(rt.settings.db_path, query)
     assert found["columns"]
     assert PLANTED not in json.dumps(found, default=str)
-    assert "777" not in json.dumps(found, default=str)
+    assert str(LAP_M) not in json.dumps(found, default=str)
 
 
 @pytest.mark.parametrize(
