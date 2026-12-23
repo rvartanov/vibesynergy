@@ -24,7 +24,13 @@ def geojson(length: int, direction: int = 0) -> str:
     part = length // 4
     rows = [
         ["1", "1", str(part), "highway=residential surface=asphalt", "highway=traffic_signals"],
-        ["1", "1", str(part), "highway=path surface=gravel estimated_river_class=4", ""],
+        [
+            "1",
+            "1",
+            str(part),
+            "highway=path surface=gravel estimated_river_class=4",
+            "estimated_crossing_class=5",
+        ],
         ["1", "1", str(part), "highway=cycleway surface=asphalt", "crossing=traffic_signals"],
         ["1", "1", str(length - 3 * part), "highway=path", "highway=crossing"],
     ]
@@ -232,7 +238,7 @@ def test_flat_and_along_the_water_are_asked_of_the_router(tmp_path: Path, router
         2.5,
         10_000,
         profile="hiking-mountain",
-        flat=True,
+        hills="flat",
         near_water=True,
     )
     asked = router.requests[-1]
@@ -248,3 +254,27 @@ def test_flat_and_along_the_water_are_asked_of_the_router(tmp_path: Path, router
     plain = suggest(tmp_path, router)
     assert plain.water_share is None
     assert not any(key.startswith("profile:") for key in router.requests[-1])
+
+
+def test_busy_crossings_and_stops_close_together() -> None:
+    def row(metres: int, way: str, node: str) -> list[str]:
+        return ["1", "1", str(metres), f"highway={way}", node]
+
+    rows = [
+        row(1000, "path", "estimated_crossing_class=5"),
+        row(20, "path", "estimated_crossing_class=4"),  # the other lane: one stop
+        row(980, "path", "estimated_crossing_class=3"),  # quiet
+        row(1000, "secondary", "estimated_crossing_class=6"),  # along the road
+        row(500, "path", "highway=traffic_signals"),
+        row(30, "path", "highway=crossing crossing=traffic_signals"),
+        row(5, "path", "estimated_crossing_class=5"),  # the junction behind the lights
+    ]
+    feature = json.loads(geojson(3535))["features"][0]
+    feature["properties"]["messages"] = [HEADER, *rows]
+    stats = brouter._stats(json.dumps({"features": [feature]}))
+    assert stats.crossings_at_m == (1000,) and stats.signals_at_m == (3500,)
+
+
+def test_a_hilly_route_does_not_avoid_climbs(tmp_path: Path, router: Router) -> None:
+    brouter.suggest_loop(settings(tmp_path, router.url), 1.5, 2.5, 10_000, hills="hilly")
+    assert router.requests[-1]["profile:consider_elevation"] == "0"

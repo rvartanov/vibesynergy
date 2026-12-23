@@ -26,8 +26,9 @@ REFETCH_DAYS = 7
 # up to most of a sync: a plain sync asks for the older days this often, or when yesterday
 # changed (a watch that synced again after days). Nothing is skipped for good.
 OLDER_DAYS_MINUTES = 60
-# Weekly totals and other range summaries move slowly. A plain 15-minute sync leaves them
-# until they are this old; an explicit sync or backfill still fetches them.
+# Weekly totals, scores, zones, gear, devices, records and the dailies that repeat a mapped
+# dataset move slowly. A plain sync leaves them until they are this old; an explicit sync or
+# backfill still fetches them.
 TREND_REFRESH_MINUTES = 60
 DAY_MINUTES = 24 * 60
 # Authentication and rate-limit errors stop the dataset. Anything else stays inside the
@@ -387,7 +388,12 @@ DATASETS: list[GarminDataset] = [
         lambda api, d: api.get_user_summary(d),
     ),
     _daily("heart_rate", "All-day heart rate (2 min)", lambda api, d: api.get_heart_rates(d)),
-    _daily("rhr", "Resting heart rate for one day", lambda api, d: api.get_rhr_day(d)),
+    _daily(
+        "rhr",
+        "Resting heart rate for one day",
+        lambda api, d: api.get_rhr_day(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _daily(
         "sleep",
         "Sleep: score, stages, SpO2, respiration, HRV, restlessness",
@@ -418,10 +424,23 @@ DATASETS: list[GarminDataset] = [
         lambda api, d: api.get_respiration_data(d),
     ),
     _daily("spo2", "Pulse Ox, intraday and summary", lambda api, d: api.get_spo2_data(d)),
-    _daily("steps", "Intraday steps (15 min)", lambda api, d: api.get_steps_data(d)),
-    _daily("floors", "Intraday floors", lambda api, d: api.get_floors(d)),
     _daily(
-        "intensity_minutes", "Intensity minutes", lambda api, d: api.get_intensity_minutes_data(d)
+        "steps",
+        "Intraday steps (15 min)",
+        lambda api, d: api.get_steps_data(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _daily(
+        "floors",
+        "Intraday floors",
+        lambda api, d: api.get_floors(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _daily(
+        "intensity_minutes",
+        "Intensity minutes",
+        lambda api, d: api.get_intensity_minutes_data(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _daily(
         "all_day_events",
@@ -464,16 +483,35 @@ DATASETS: list[GarminDataset] = [
         lambda api, s, e: api.get_max_metrics_range(s, e),
         min_age_minutes=TREND_REFRESH_MINUTES,
     ),
-    _daily("fitness_age", "Fitness age", lambda api, d: api.get_fitnessage_data(d)),
-    _range("endurance_score", "Endurance score", lambda api, s, e: api.get_endurance_score(s, e)),
-    _range("hill_score", "Hill score", lambda api, s, e: api.get_hill_score(s, e)),
+    _daily(
+        "fitness_age",
+        "Fitness age",
+        lambda api, d: api.get_fitnessage_data(d),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _range(
+        "endurance_score",
+        "Endurance score",
+        lambda api, s, e: api.get_endurance_score(s, e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _range(
+        "hill_score",
+        "Hill score",
+        lambda api, s, e: api.get_hill_score(s, e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _range(
         "race_predictions",
         "Race predictions (5k, 10k, half, marathon)",
         lambda api, s, e: api.get_race_predictions(s, e, "daily"),
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _range(
-        "running_tolerance", "Running tolerance", lambda api, s, e: api.get_running_tolerance(s, e)
+        "running_tolerance",
+        "Running tolerance",
+        lambda api, s, e: api.get_running_tolerance(s, e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _range(
         "weekly_steps",
@@ -497,6 +535,7 @@ DATASETS: list[GarminDataset] = [
         "lactate_threshold",
         "Lactate threshold history",
         lambda api, s, e: api.get_lactate_threshold(latest=False, start_date=s, end_date=e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     # Body.
     _range(
@@ -504,12 +543,20 @@ DATASETS: list[GarminDataset] = [
         "Body composition and weigh-ins",
         lambda api, s, e: api.get_body_composition(s, e),
     ),
-    _range("weigh_ins", "Weigh-ins with their sources", lambda api, s, e: api.get_weigh_ins(s, e)),
+    _range(
+        "weigh_ins",
+        "Weigh-ins with their sources",
+        lambda api, s, e: api.get_weigh_ins(s, e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _range(
         "blood_pressure", "Blood pressure readings", lambda api, s, e: api.get_blood_pressure(s, e)
     ),
     _range(
-        "body_battery", "Daily Body Battery reports", lambda api, s, e: api.get_body_battery(s, e)
+        "body_battery",
+        "Daily Body Battery reports",
+        lambda api, s, e: api.get_body_battery(s, e),
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     # Plans and context.
     # The calendar looks ahead. GarminSource applies [calendar] lookahead_months (12 months,
@@ -521,52 +568,102 @@ DATASETS: list[GarminDataset] = [
         _scheduled,
         keep_history=True,
     ),
-    _snapshot("profile", "Profile and user settings", _profile),
+    _snapshot(
+        "profile",
+        "Profile and user settings",
+        _profile,
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _snapshot(
         "heart_rate_zones",
         "Heart-rate zones (history of changes)",
         lambda api: api.get_heart_rate_zones(),
         keep_history=True,
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _snapshot(
         "power_zones",
         "Power zones (history of changes)",
         lambda api: api.get_power_zones(),
         keep_history=True,
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _snapshot(
         "cycling_ftp",
         "Cycling FTP (history of changes)",
         lambda api: api.get_cycling_ftp(),
         keep_history=True,
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _snapshot(
         "critical_swim_speed",
         "Critical swim speed (history of changes)",
         lambda api: _critical_swim_speed(api),
         keep_history=True,
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
     _snapshot(
         "lactate_threshold_latest",
         "Latest lactate threshold (history of changes)",
         lambda api: api.get_lactate_threshold(),
         keep_history=True,
+        min_age_minutes=TREND_REFRESH_MINUTES,
     ),
-    _snapshot("devices", "Devices, their settings and last use", _devices),
+    _snapshot(
+        "devices",
+        "Devices, their settings and last use",
+        _devices,
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _range(
         "device_solar",
         "Solar charging for each device",
         _device_solar,
         min_age_minutes=TREND_REFRESH_MINUTES,
     ),
-    _snapshot("gear", "Gear and usage statistics", _gear),
-    _snapshot("personal_records", "Personal records", lambda api: api.get_personal_record()),
-    _snapshot("badges", "Earned badges", lambda api: api.get_earned_badges()),
-    _snapshot("challenges", "Challenges", _challenges),
-    _snapshot("goals", "Goals", _goals),
-    _snapshot("workouts", "Workout library", lambda api: _pages(api.get_workouts)),
+    _snapshot(
+        "gear",
+        "Gear and usage statistics",
+        _gear,
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _snapshot(
+        "personal_records",
+        "Personal records",
+        lambda api: api.get_personal_record(),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _snapshot(
+        "badges",
+        "Earned badges",
+        lambda api: api.get_earned_badges(),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _snapshot(
+        "challenges",
+        "Challenges",
+        _challenges,
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _snapshot(
+        "goals",
+        "Goals",
+        _goals,
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
+    _snapshot(
+        "workouts",
+        "Workout library",
+        lambda api: _pages(api.get_workouts),
+        min_age_minutes=TREND_REFRESH_MINUTES,
+    ),
     _snapshot("training_plans", "Training plans", lambda api: api.get_training_plans()),
-    _snapshot("activity_types", "Activity type catalogue", lambda api: api.get_activity_types()),
+    _snapshot(
+        "activity_types",
+        "Activity type catalogue",
+        lambda api: api.get_activity_types(),
+        min_age_minutes=DAY_MINUTES,
+    ),
     # Fitness models Garmin only publishes as "latest as of today": archived as history of
     # changes, once a day. The stamina curve has no mapper (#125).
     _snapshot(
