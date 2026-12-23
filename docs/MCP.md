@@ -17,11 +17,11 @@ Settings → Sharing → Coach apps and stored in `coach_role`. Rights hold per 
 provider or model, and the server enforces them for every write tool
 (`vibesynergy/mcp/roles.py`, `WRITE_POLICY`); scopes still apply on top.
 
-| Role | Coach entries | Plan tools (`vibesynergy_plan_*`) | intervals.icu writes (`vibesynergy_icu_*`) | KB, memory, publish, harness run, race priority |
-| --- | --- | --- | --- | --- |
-| `own`: the athlete's own agent | approved; a daily entry is the daily advice | written directly (`plan.write`) | written directly | allowed |
-| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill or a change agreed in the chat (below) | need `approval_id`, else refused | allowed |
-| `advisory`: an advisory AI coach | notes and assessments; a daily entry is a **second opinion**; no `public_insight` | stored as a proposal (`plan.propose` is enough), unless the athlete agreed in the chat and allowed the app to apply that (below) | refused | refused (use `vibesynergy_kb_propose_change`, a note) |
+| Role | Coach entries | Plan tools (`vibesynergy_plan_*`) | KB, memory, publish, harness run, race priority |
+| --- | --- | --- | --- |
+| `own`: the athlete's own agent | approved; a daily entry is the daily advice | written directly (`plan.write`) | allowed |
+| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill or a change agreed in the chat (below) | allowed |
+| `advisory`: an advisory AI coach | notes and assessments; a daily entry is a **second opinion**; no `public_insight` | stored as a proposal (`plan.propose` is enough), unless the athlete agreed in the chat and allowed the app to apply that (below) | refused (use `vibesynergy_kb_propose_change`, a note) |
 
 - **Defaults.** A local caller (stdio, the portal) is the athlete. Apps and tokens that
   were connected before roles existed keep `own`. A connection made later is `advisory`
@@ -80,7 +80,7 @@ provider or model, and the server enforces them for every write tool
   level of the whole plan it also applies its own concept for the weeks beyond the horizon
   (`vibesynergy_plan_concept_submit`); one that may not apply stays a concept, with
   `held_because`.
-- **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
+- **Approval reference.** `approval_id` on the plan tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A
   reference that does not hold is refused, never turned into a proposal. One approval is
@@ -1688,8 +1688,7 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
 The five plan writes share these rules (scope `plan.write`):
 - `reason` is required and is stored with the new plan version, together with the author
   (the MCP connection).
-- They are refused unless VibeSynergy leads the plan ("intervals.icu still leads the plan",
-  with the `vibesynergy_icu_*` tool to use instead).
+- No tool writes to intervals.icu itself (#207): it only gets the copy of the plan.
 - Every write makes a new plan version and returns its number as `version`. The change
   reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror, while
   the athlete has that copy switched on (Settings → Sources → intervals.icu); a
@@ -2257,32 +2256,11 @@ Fitness markers over time.
   threshold pace, CP, endurance score, hill score, race predictions, fitness age).
 - Returns: time series of each marker with the date and source of every change.
 
-#### `vibesynergy_icu_events`
-`start`, `end` (default today to +28 days), `category` (WORKOUT, NOTE, TARGET, RACE_A/B/C),
-`refresh` (fetch intervals.icu first). intervals.icu's copy of the plan from VibeSynergy's
-cache, for checking the copy; it is never the plan (#111) and is not on the AI coach's
-insight tools. One row per
-event with `event_id`, `external_id` and `version` (pass it as `expected_version` to
-`vibesynergy_icu_update_event`, `vibesynergy_icu_move_event` and
-`vibesynergy_icu_delete_event`), plus date, category, sport,
-name, description, tags, `for_week`, `targets`, `moving_time_s`, `load` and `fetched_at`.
-Scope `read`. Read this before every intervals.icu write.
-
-The intervals.icu writes (scope `plan.write`, each with a `reason`) change intervals.icu
-only: an event written there is not in VibeSynergy's plan and never becomes a planned
-session or a race (plan with the `vibesynergy_plan_*` tools): `vibesynergy_icu_create_event` (`category`, `start_date`, `name`,
-optional `sport`, `description`, `external_id`, `end_date`, `for_week`, `tags`, `targets`),
-`vibesynergy_icu_update_event` (`expected_version`, `event_id` or `external_id`, and the
-fields to change), `vibesynergy_icu_move_event` (`expected_version`, `start_date`),
-`vibesynergy_icu_delete_event` (`expected_version`), `vibesynergy_icu_revert` (`audit_id`:
-undoes one plan write from its before snapshot). A write is refused when the event has moved on since the
-version that was read.
-
+#### The `[garmin]` block
 Strength and pilates sessions carry their Garmin steps in a `[garmin]` block in the
 description (syntax in `query/garmin_strength.py` and the KB article
-`intervals-icu-workout-authoring`). `vibesynergy_icu_create_event` and `vibesynergy_icu_update_event` refuse
-a block with an exercise outside Garmin's library or a malformed line, before anything
-reaches intervals.icu. VibeSynergy then delivers the session to Garmin itself (below).
+`intervals-icu-workout-authoring`). A plan write refuses a block with an exercise outside
+Garmin's library or a malformed line. VibeSynergy then delivers the session to Garmin itself (below).
 A mobility session (#126) starts its block with `sport mobility` (Garmin's mobility workout
 type); `timed sets=2 time=60s side=both "Foamroller kuit"` is a timed step with its text for
 what Garmin has no exercise for, and a mobility workout has no lap-button pause between
@@ -2526,8 +2504,7 @@ is stored here and calls no service.
   `sign_in_needed`, `paused` with `retry_at` when Strava asked VibeSynergy to wait,
   `not_linked`), `here`, `elsewhere` and `not_supported`.
 - `here` lists VibeSynergy's own tools for the service: `allowed` for this connection,
-  `missing` (`scope <name>`, `role`) when it is not, and `needs` `approval_id` when each call
-  needs the athlete's approval.
+  `missing` (`scope <name>`, `role`) when it is not.
 - `elsewhere` is the MCP server of the service itself, or Slurp for Garmin; the athlete
   connects it to the agent. `not_supported` says what cannot be done, with the reason: there
   is no pass-through to a service's API.
@@ -2602,7 +2579,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 170 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 164 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

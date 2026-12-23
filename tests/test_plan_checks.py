@@ -353,10 +353,9 @@ def frozen(monkeypatch) -> None:
     """Today is ``TODAY`` wherever the plan tools read it."""
     from vibesynergy.core import timeutil
     from vibesynergy.mcp import server
-    from vibesynergy.mcp.tools import orientation
     from vibesynergy.query import plan_proposals
 
-    for module in (timeutil, server, orientation):
+    for module in (timeutil, server):
         monkeypatch.setattr(module, "today_in", lambda _zone=None: TODAY)
     for module in (timeutil, plan_proposals, plan_revision, plan_model):
         monkeypatch.setattr(module, "utc_now", lambda: FROZEN_NOW)
