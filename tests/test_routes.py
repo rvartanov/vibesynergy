@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import func, insert, select, update
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import routes, sql
 from vibesynergy.query.brouter import LoopRoute
-from vibesynergy.store.schema import plan_session
+from vibesynergy.store.schema import plan_session, route, route_start, session_route
 
 
 def _loop(length: int = 10_000) -> LoopRoute:
@@ -102,6 +103,41 @@ def test_a_route_is_replaced_removed_and_undone(engine) -> None:
     assert routes.current(engine, "s1")["start"] == "Home"
 
 
+def test_undo_goes_back_one_change_and_not_to_a_removed_route(engine) -> None:
+    start = routes.add_start(engine, name="Home", latitude=1.5, longitude=2.5)["id"]
+    _save(engine, start)
+    routes.remove(engine, "s1")
+    _save(engine, start, 12_000)
+    assert routes.undo(engine, "s1") is None and routes.current(engine, "s1") is None
+    again = routes.undo(engine, "s1")
+    assert again is not None and again["distance_m"] == 12_000
+
+
+def test_places_that_cannot_come_back_are_deleted(engine) -> None:
+    def count(table) -> int:
+        with engine.connect() as conn:
+            return conn.execute(select(func.count()).select_from(table)).scalar_one()
+
+    def age(table, column: str) -> None:
+        with engine.begin() as conn:
+            conn.execute(update(table).values({column: utc_now() - timedelta(days=100)}))
+
+    start = routes.add_start(engine, name="Home", latitude=1.5, longitude=2.5)["id"]
+    for metres in (10_000, 11_000, 12_000):
+        _save(engine, start, metres)
+    assert count(route) == 2  # the route and the one undo brings back
+
+    routes.delete_start(engine, start)
+    age(route_start, "removed_at")
+    age(session_route, "changed_at")
+    routes.add_start(engine, name="Away", latitude=1, longitude=1)
+    assert count(route_start) == 1 and count(route) == 2  # the session is still in the plan
+    with engine.begin() as conn:
+        conn.execute(plan_session.delete())
+    routes.add_start(engine, name="Hut", latitude=1, longitude=1)
+    assert count(route) == 0 and count(session_route) == 0
+
+
 def test_a_route_needs_its_session_and_start_point(engine) -> None:
     start = routes.add_start(engine, name="Home", latitude=1.5, longitude=2.5)["id"]
     with pytest.raises(ValueError, match="no start point"):
@@ -114,5 +150,5 @@ def test_an_ai_gets_no_places(runtime, engine) -> None:
     start = routes.add_start(engine, name="Home", latitude=1.234, longitude=2.345)["id"]
     seen = json.dumps([_save(engine, start), routes.start_names(engine)])
     assert "1.234" not in seen and "2.345" not in seen and "gpx" not in seen
-    for table in ("route", "route_start"):
+    for table in ("route", "route_start", "session_route"):
         assert table not in sql.TABLES

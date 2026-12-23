@@ -41,6 +41,11 @@ GROUP = {"dashboard": ("today", "calendar", "diary", "coach")}
 # Calls a shared page makes that stay with the owner; the page copes without them.
 OWNER_ONLY = {
     ("GET", "/meta"),  # always allowed (share.ALWAYS)
+    # The route of a planned session and the start points (#315): places, only for the owner.
+    ("GET", "/route-starts"),
+    ("POST", "/route-starts"),
+    ("GET", "/plan/session/x"),
+    ("POST", "/plan/session/x"),
     # The item sheet (#424 phase b): edits and its lists, never on a shared view.
     ("GET", "/races"),
     ("GET", "/workout-library"),

@@ -3,7 +3,7 @@
 Status: approved, with GPX download only. Built: the optional router service
 ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints, the wind note, and offering a place where many workouts start as a
+routes through waypoints or named places, a wish for flat or hilly, the wind note, and offering a place where many workouts start as a
 start point.
 
 ## Purpose
@@ -19,9 +19,9 @@ start point the line says so and links to the setting.
 
 ## Behind a tap
 
-- Alternatives: loop, out-and-back, through waypoints.
-- Surface and hills as presets plus free text ("flat, no gravel").
-- Where the hard blocks fall on the map, and a wind note.
+- Alternatives: loop, out-and-back.
+- Surface as presets plus free text ("shorter, unpaved").
+- Where the hard blocks fall on the map; for steps by time the text says "probably".
 
 Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
 the portal's own tile cache.
@@ -34,8 +34,12 @@ publications or logs.
 
 ## Data shape
 
-- `route_start` (name, place, default) and `route` (session, start point, GPX, measures, what
-  was asked). A replaced or deleted row stays, so undo brings it back. Not readable over SQL.
+- `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
+  `session_route` (the route a session has, and the one before the last change, for undo). Not
+  readable over SQL.
+- Places do not linger: only the current route and the one undo needs are kept, a deleted start
+  point goes after 30 days, and a route whose session left the plan after 90 days, at the next
+  change.
 - MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
   coordinates or the GPX: the athlete downloads that in the portal.
 

@@ -59,7 +59,8 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
         day=day,
         name="Synthetic intervals",
         sport="Run",
-        description="Intervals\n\nWarmup\n- 2km Z2 Pace\n\nMain set 3x\n- 1km Z4 Pace\n- 1km Z1 Pace",
+        description="Intervals\n\nWarmup\n- 2km Z2 Pace\n\n"
+        "Main set 3x\n- 1km Z4 Pace\n- 1km Z1 Pace",
         reason="Synthetic session",
         author="athlete",
     )["session_id"]

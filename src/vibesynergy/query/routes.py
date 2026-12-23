@@ -1,24 +1,27 @@
 """Start points and the route of a planned session (#315): store, replace, remove and undo.
 
 Places are personal: they live only in ``route_start`` and ``route``. The SQL tool cannot read
-these tables, and nothing publishes them. ``start_names`` and ``summary`` are the views for an
-AI: they hold no coordinates and no GPX.
+these tables, and nothing publishes them. What can no longer come back is deleted (``_tidy``).
+``start_names`` and ``summary`` are the views for an AI: they hold no coordinates and no GPX.
 """
 
 from __future__ import annotations
 
 import math
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Engine, delete, insert, or_, select, update
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query.brouter import LoopRoute
-from vibesynergy.store.schema import plan_session, route, route_start
+from vibesynergy.store.schema import plan_session, route, route_start, session_route
 
 SUBJECT = 1
 NAME_LIMIT = 60
+_KEEP_START = timedelta(days=30)  # a deleted start point, for undo
+_KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 
 
 def _name(value: str) -> str:
@@ -90,6 +93,7 @@ def add_start(engine: Engine, *, name: str, latitude: float, longitude: float) -
     """Store a start point; the first one is the default."""
     name, (latitude, longitude) = _name(name), _place(latitude, longitude)
     with engine.begin() as conn:
+        _tidy(conn)
         _free_name(conn, name)
         start_id, now = new_id("start"), utc_now()
         first = not _live_starts(conn)
@@ -135,9 +139,11 @@ def change_start(
 
 
 def delete_start(engine: Engine, start_id: str) -> dict[str, Any]:
-    """Delete a start point; ``restore_start`` brings it back. Routes made from it stay."""
+    """Delete a start point; ``restore_start`` brings it back for 30 days. Routes made from it
+    stay."""
     with engine.begin() as conn:
         row = _start(conn, start_id)
+        _tidy(conn)
         now = utc_now()
         conn.execute(
             update(route_start)
@@ -168,16 +174,54 @@ def restore_start(engine: Engine, start_id: str) -> dict[str, Any]:
         return _start_view(_start(conn, start_id))
 
 
-def _rows(conn: Any, session_id: str, *, removed: bool) -> list[dict[str, Any]]:
-    """The live route of a session, or its removed ones with the last removed first."""
-    state = route.c.removed_at.is_not(None) if removed else route.c.removed_at.is_(None)
+def _tidy(conn: Any) -> None:
+    """Delete the places nothing can bring back: start points deleted more than 30 days ago,
+    routes of sessions that left the plan 90 days ago, and routes older than the last change."""
+    now = utc_now()
+    conn.execute(delete(route_start).where(route_start.c.removed_at < now - _KEEP_START))
+    conn.execute(
+        delete(session_route).where(
+            session_route.c.changed_at < now - _KEEP_ORPHAN,
+            session_route.c.session_id.not_in(select(plan_session.c.id)),
+        )
+    )
+    kept = select(session_route.c.session_id).where(
+        or_(session_route.c.route_id == route.c.id, session_route.c.before_id == route.c.id)
+    )
+    conn.execute(delete(route).where(~kept.exists()))
+
+
+def _state(conn: Any, session_id: str) -> tuple[str | None, str | None] | None:
+    """The ids of the session's route now and before the last change; None: never had one."""
+    t = session_route
+    found = conn.execute(select(t.c.route_id, t.c.before_id).where(t.c.session_id == session_id))
+    row = found.first()
+    return (row[0], row[1]) if row else None
+
+
+def _set(conn: Any, session_id: str, route_id: str | None, before_id: str | None) -> None:
+    """Make ``route_id`` the session's route (None: no route)."""
+    conn.execute(delete(session_route).where(session_route.c.session_id == session_id))
+    conn.execute(
+        insert(session_route).values(
+            session_id=session_id,
+            subject_id=SUBJECT,
+            route_id=route_id,
+            before_id=before_id,
+            changed_at=utc_now(),
+        )
+    )
+    _tidy(conn)
+
+
+def _live(conn: Any, session_id: str) -> dict[str, Any] | None:
     found = conn.execute(
-        select(route, route_start.c.name.label("start_name"))
-        .join(route_start, route_start.c.id == route.c.start_id)
-        .where(route.c.session_id == session_id, state)
-        .order_by(route.c.removed_at.desc(), route.c.created_at.desc())
-    ).mappings()
-    return [dict(r) for r in found]
+        select(route)
+        .join(session_route, session_route.c.route_id == route.c.id)
+        .where(session_route.c.session_id == session_id)
+    )
+    row = found.mappings().first()
+    return dict(row) if row else None
 
 
 def summary(row: dict[str, Any]) -> dict[str, Any]:
@@ -199,17 +243,17 @@ def summary(row: dict[str, Any]) -> dict[str, Any]:
 def current(engine: Engine, session_id: str) -> dict[str, Any] | None:
     """The route of a session as ``summary``, or None."""
     with engine.connect() as conn:
-        rows = _rows(conn, session_id, removed=False)
-    return summary(rows[0]) if rows else None
+        row = _live(conn, session_id)
+    return summary(row) if row else None
 
 
 def gpx(engine: Engine, session_id: str) -> str:
     """The GPX of the session's route: places, for the athlete's own screen and download."""
     with engine.connect() as conn:
-        rows = _rows(conn, session_id, removed=False)
-    if not rows:
+        row = _live(conn, session_id)
+    if row is None:
         raise ValueError("this session has no route")
-    return rows[0]["gpx"]
+    return row["gpx"]
 
 
 def save(
@@ -221,65 +265,54 @@ def save(
     params: dict[str, Any],
     author: str,
 ) -> dict[str, Any]:
-    """Make ``found`` the route of a planned session; the one before it can come back."""
+    """Make ``found`` the route of a planned session; ``undo`` takes it back."""
     with engine.begin() as conn:
-        _start(conn, start_id)
+        start = _start(conn, start_id)
         known = select(plan_session.c.id).where(plan_session.c.id == session_id)
         if conn.execute(known).first() is None:
             raise ValueError(f"no planned session {session_id!r}")
-        now = utc_now()
-        conn.execute(
-            update(route)
-            .where(route.c.session_id == session_id, route.c.removed_at.is_(None))
-            .values(removed_at=now)
-        )
-        conn.execute(
-            insert(route).values(
-                id=new_id("route"),
-                subject_id=SUBJECT,
-                session_id=session_id,
-                start_id=start_id,
-                engine="brouter",
-                gpx=found.gpx,
-                distance_m=found.distance_m,
-                ascent_m=found.ascent_m,
-                surface_m=found.surface_m,
-                signals_at_m=list(found.signals_at_m),
-                repeated_share=found.repeated_share,
-                params={
-                    **params,
-                    "direction": found.direction,
-                    "out_and_back": found.out_and_back,
-                },
-                author=author,
-                created_at=now,
-            )
-        )
-        return summary(_rows(conn, session_id, removed=False)[0])
+        row = {
+            "id": new_id("route"),
+            "subject_id": SUBJECT,
+            "session_id": session_id,
+            "start_name": start["name"],
+            "engine": "brouter",
+            "gpx": found.gpx,
+            "distance_m": found.distance_m,
+            "ascent_m": found.ascent_m,
+            "surface_m": found.surface_m,
+            "signals_at_m": list(found.signals_at_m),
+            "repeated_share": found.repeated_share,
+            "params": {
+                **params,
+                "direction": found.direction,
+                "out_and_back": found.out_and_back,
+            },
+            "author": author,
+            "created_at": utc_now(),
+        }
+        conn.execute(insert(route).values(**row))
+        state = _state(conn, session_id)
+        _set(conn, session_id, row["id"], state[0] if state else None)
+        return summary(row)
 
 
 def remove(engine: Engine, session_id: str) -> None:
     """Take the route off a session; ``undo`` brings it back."""
     with engine.begin() as conn:
-        done = conn.execute(
-            update(route)
-            .where(route.c.session_id == session_id, route.c.removed_at.is_(None))
-            .values(removed_at=utc_now())
-        )
-        if not done.rowcount:
+        state = _state(conn, session_id)
+        if state is None or state[0] is None:
             raise ValueError("this session has no route")
+        _set(conn, session_id, None, state[0])
 
 
-def undo(engine: Engine, session_id: str) -> dict[str, Any]:
-    """Bring back the route from before the last change. Undoing twice puts the change back."""
+def undo(engine: Engine, session_id: str) -> dict[str, Any] | None:
+    """Take back the last change; returns the route there was before it, or None when there was
+    no route. Undoing twice puts the change back."""
     with engine.begin() as conn:
-        before = _rows(conn, session_id, removed=True)
-        if not before:
+        state = _state(conn, session_id)
+        if state is None:
             raise ValueError("nothing to undo")
-        conn.execute(
-            update(route)
-            .where(route.c.session_id == session_id, route.c.removed_at.is_(None))
-            .values(removed_at=utc_now())
-        )
-        conn.execute(update(route).where(route.c.id == before[0]["id"]).values(removed_at=None))
-        return summary(_rows(conn, session_id, removed=False)[0])
+        _set(conn, session_id, state[1], state[0])
+        row = _live(conn, session_id)
+        return summary(row) if row else None

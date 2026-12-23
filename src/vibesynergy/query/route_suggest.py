@@ -111,6 +111,17 @@ def hard_blocks(steps: list[dict[str, Any]], speed: float | None) -> list[tuple[
     return blocks if walk(steps) else []
 
 
+def by_time(steps: list[dict[str, Any]]) -> bool:
+    """Whether a step has a time and no distance: then the places of the hard blocks are an
+    estimate at the athlete's usual speed."""
+    return any(
+        by_time(step.get("steps") or [])
+        if step.get("kind") == "repeat"
+        else not step.get("distance_m")
+        for step in steps
+    )
+
+
 def stops_in(signals_at_m: list[int] | tuple[int, ...], blocks: list[tuple[int, int]]) -> int:
     return sum(any(start <= at <= end for start, end in blocks) for at in signals_at_m)
 
@@ -158,7 +169,8 @@ def suggest(
         target = session["duration_s"] * speed
     if not target:
         raise ValueError("the length is not known: give a distance")
-    blocks = hard_blocks((session["workout"] or {}).get("steps") or [], speed)
+    steps = (session["workout"] or {}).get("steps") or []
+    blocks = hard_blocks(steps, speed)
     profile = _PROFILES[family][surface]
     try:
         found = brouter.suggest_routes(
@@ -193,6 +205,7 @@ def suggest(
             "surface": surface,
             "profile": profile,
             "hard_blocks_m": [list(b) for b in blocks],
+            "blocks_estimated": bool(blocks) and by_time(steps),
             "stops_in_blocks": stops_in(best.signals_at_m, blocks) if blocks else None,
             "within_tolerance": best.within_tolerance,
         },

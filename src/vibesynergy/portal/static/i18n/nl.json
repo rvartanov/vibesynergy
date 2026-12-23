@@ -5976,6 +5976,8 @@
  "This result was already there.": "Deze uitslag stond er al.",
  "1 traffic light in your hard blocks. Another start point or out and back may avoid it.": "1 stoplicht in je zware blokken. Een ander startpunt of heen en terug kan dat voorkomen.",
  "{n} traffic lights in your hard blocks. Another start point or out and back may avoid them.": "{n} stoplichten in je zware blokken. Een ander startpunt of heen en terug kan dat voorkomen.",
+ "Probably no traffic lights in your hard blocks.": "Waarschijnlijk geen stoplichten in je zware blokken.",
+ "Probably traffic lights in your hard blocks ({n}). Another start point or out and back may avoid them.": "Waarschijnlijk stoplichten in je zware blokken ({n}). Een ander startpunt of heen en terug kan dat voorkomen.",
  "No traffic lights in your hard blocks.": "Geen stoplichten in je zware blokken.",
  "No traffic lights on this route.": "Geen stoplichten op deze route.",
  "1 traffic light on this route.": "1 stoplicht op deze route.",
@@ -6026,6 +6028,6 @@
  "Give the start point a name.": "Geef het startpunt een naam.",
  "there is a start point with this name already": "er is al een startpunt met deze naam",
  "Or say it yourself": "Of zeg het zelf",
- "flat, and along the water": "vlak, en langs het water",
+ "shorter, out and back, unpaved": "korter, heen en terug, onverhard",
  "Make a route for {name} on {date}: {wish}": "Maak een route voor {name} op {date}: {wish}"
 }

@@ -1419,14 +1419,15 @@ sees the map and downloads the GPX in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
-  `params` with `hard_blocks_m` and `stops_in_blocks`), `can_suggest` (a router is configured
+  `params` with `hard_blocks_m`, `stops_in_blocks` and `blocks_estimated` = true when steps go
+  by time, so the places are an estimate), `can_suggest` (a router is configured
   and the session is a run or ride outdoors) and `starts` (id, name, default).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
 Makes a route for a planned session and sets it at once; the session does not change.
 - Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
-  `unpaved`), `undo` (true brings back the route from before the last change).
+  `unpaved`), `undo` (true takes back the last change; `route` null: there was none before).
 - Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
   take up to a minute.
 

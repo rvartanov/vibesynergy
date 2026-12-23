@@ -22,7 +22,8 @@ def register(kit: ToolKit) -> None:
         """The route of one planned session (id from vibesynergy_plan), or null: length, climb,
         surface, metres from the start to each traffic signal (signals_at_m), the part of the
         way passed twice (repeated_share) and, in params, where the hard blocks fall
-        (hard_blocks_m) and how many signals are in them. Also can_suggest and the athlete's
+        (hard_blocks_m) and how many signals are in them; blocks_estimated=true means steps go by
+        time, so say "probably" about them. Also can_suggest and the athlete's
         start points by name. There are no coordinates here: the athlete sees the map and
         downloads the GPX in the portal, at the session in Plan."""
         return envelope(
@@ -49,17 +50,18 @@ def register(kit: ToolKit) -> None:
         traffic signals in the hard blocks, the wanted surface, little way passed twice.
         Choose distance_km only when the planned length is not right for this route, and
         out_and_back where loops repeat much of their way or for long blocks. The session
-        itself does not change. undo=true brings back the route from before the last change.
-        Takes up to a minute. Tell the athlete the length, climb and stops in plain words."""
+        itself does not change. undo=true takes back the last change (route null: there was
+        none before). Takes up to a minute. Tell the athlete the length, climb and stops in
+        plain words."""
         if undo:
-            return envelope(routes.undo(engine, session_id))
+            return envelope(routes.undo(engine, session_id) or {"route": None})
         return envelope(
             route_suggest.suggest(
                 settings,
                 engine,
                 session_id,
                 today=today(),
-                author=f"client:{current_connection().client}",
+                author=current_connection().author,
                 start_id=start_id,
                 distance_m=distance_km * 1000 if distance_km else None,
                 out_and_back=out_and_back,

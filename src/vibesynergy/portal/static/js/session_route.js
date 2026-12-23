@@ -21,6 +21,11 @@ export function stopsText(route) {
   const blocks = route.params?.hard_blocks_m || [];
   const inBlocks = route.params?.stops_in_blocks;
   const all = (route.signals_at_m || []).length;
+  // Steps by time: where the blocks fall is an estimate, and the line says so.
+  if (blocks.length && route.params.blocks_estimated) {
+    if (inBlocks === 0) return t("Probably no traffic lights in your hard blocks.");
+    return t("Probably traffic lights in your hard blocks ({n}). Another start point or out and back may avoid them.", { n: inBlocks });
+  }
   if (blocks.length && inBlocks === 0) return t("No traffic lights in your hard blocks.");
   if (blocks.length && inBlocks === 1) return t("1 traffic light in your hard blocks. Another start point or out and back may avoid it.");
   if (blocks.length && inBlocks > 1) return t("{n} traffic lights in your hard blocks. Another start point or out and back may avoid them.", { n: inBlocks });
@@ -71,7 +76,7 @@ function formHtml(state) {
     ${starts.length > 1 ? `<fieldset class="item-row"><legend class="visually-hidden">${esc(t("Start point"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Start point"))}</span><span class="item-picks">${choices("route-start", starts.map((s) => [s.id, s.name]), start)}</span></fieldset>` : ""}
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
     <div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
-      <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("flat, and along the water"))}">
+      <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("shorter, out and back, unpaved"))}">
       <button class="btn" type="button" data-route-ask>${esc(t("Ask your AI coach"))}</button></div>
   </div>`;
 }
@@ -129,7 +134,7 @@ function drawMap(maplibregl, el, route, tiles) {
  * `ask(wish)` takes the athlete's own words to the AI coach's chat.
  */
 export function mountSessionRoute(el, sessionId, ask) {
-  const path = `plan/session/${encodeURIComponent(sessionId)}/route`;
+  const id = encodeURIComponent(sessionId);
   let map = null;
   let gone = false;
   const free = () => {
@@ -183,15 +188,15 @@ export function mountSessionRoute(el, sessionId, ask) {
     } else if (button.matches("[data-route-make]")) {
       const had = Boolean(el.querySelector("[data-route-map], [data-route-other]"));
       const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), start_id: chosen("route-start") || null };
-      act(button, () => post(path, body), t("New route set."), had);
+      act(button, () => post(`plan/session/${id}/route`, body), t("New route set."), had);
     } else if (button.matches("[data-route-ask]")) {
       const field = el.querySelector("#route-wish");
       if (field.value.trim()) ask(field.value.trim());
       else field.focus();
     } else if (button.matches("[data-route-remove]")) {
-      act(button, () => post(`${path}/delete`), t("Route removed."), true);
+      act(button, () => post(`plan/session/${id}/route/delete`), t("Route removed."), true);
     } else if (button.matches("[data-route-undo]")) {
-      act(button, () => post(`${path}/undo`), t("Undone."), false);
+      act(button, () => post(`plan/session/${id}/route/undo`), t("Undone."), false);
     }
   };
   el.addEventListener("click", onClick);
@@ -202,7 +207,7 @@ export function mountSessionRoute(el, sessionId, ask) {
   });
   // The choices are no edit of the session: the sheet's own form does not see them.
   el.addEventListener("change", (event) => event.stopPropagation());
-  get(path).then(({ data }) => { if (!gone) draw(data); }, () => { el.hidden = true; });
+  get(`plan/session/${id}/route`).then(({ data }) => { if (!gone) draw(data); }, () => { el.hidden = true; });
   return () => {
     gone = true;
     free();

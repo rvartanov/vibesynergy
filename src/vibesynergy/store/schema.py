@@ -1592,7 +1592,7 @@ plan_session = Table(
 
 # Start points and routes for planned workouts (#315). They hold places: not reachable over SQL,
 # never published or pushed; a tool for an AI names a start point and never gives its place.
-# A replaced or deleted row keeps ``removed_at``.
+# What nothing can bring back is deleted (``query/routes.py``).
 route_start = Table(
     "route_start",
     metadata,
@@ -1612,9 +1612,8 @@ route = Table(
     metadata,
     Column("id", String, primary_key=True),  # route_…
     Column("subject_id", Integer, nullable=False),
-    # plan_session.id, no foreign key: a plan import replaces sessions.
-    Column("session_id", String, nullable=False, index=True),
-    Column("start_id", String, ForeignKey("route_start.id"), nullable=False),
+    Column("session_id", String, nullable=False),
+    Column("start_name", String, nullable=False),  # as it was called when the route was made
     Column("engine", String, nullable=False),
     Column("gpx", Text, nullable=False),
     Column("distance_m", Integer, nullable=False),
@@ -1625,7 +1624,18 @@ route = Table(
     Column("params", JSON, nullable=False),  # what was asked: length, shape, direction, profile
     Column("author", String, nullable=False),
     Column("created_at", UTCDateTime, nullable=False),
-    Column("removed_at", UTCDateTime),
+)
+
+# Which route a session has now and had before the last change (undo swaps them); null: none.
+session_route = Table(
+    "session_route",
+    metadata,
+    # plan_session.id, no foreign key: a plan import replaces sessions.
+    Column("session_id", String, primary_key=True),
+    Column("subject_id", Integer, nullable=False),
+    Column("route_id", String, ForeignKey("route.id")),
+    Column("before_id", String, ForeignKey("route.id")),
+    Column("changed_at", UTCDateTime, nullable=False),
 )
 
 # One plan revision (#229): every week, target and session change of one rewrite of the
