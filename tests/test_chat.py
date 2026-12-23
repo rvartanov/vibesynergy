@@ -531,6 +531,7 @@ WRITES = {
     "vibesynergy_strength_baseline_set",
     "vibesynergy_activity_set_purpose",
     "vibesynergy_activity_set_effort",
+    "vibesynergy_session_route_suggest",
 }
 NEVER_IN_CHAT = (
     "vibesynergy_harness_run",

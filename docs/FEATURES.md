@@ -643,6 +643,16 @@ Details: [SOURCES.md](SOURCES.md).
   carries as its workout shows once, as that item. A done session opens its activity. The
   same items, in one shape, are at `/api/calendar-items` and the MCP tool
   `vibesynergy_calendar_items`.
+- **Route** (#315): a planned run or ride outdoors has a Route in its sheet when a route router
+  is set up (INSTALL.md). **Make route** compares four directions from your start point and
+  keeps the best fit: the planned length, no traffic lights in the hard blocks, the chosen
+  surface, little way twice. It shows the map with the hard blocks thicker, one line about
+  traffic lights, length, climb and surface, and **Download GPX**. **Another route**: loop or
+  out and back, surface, preferably flat or along the water, start point, or your own words to your AI coach. A new route applies
+  at once, with Undo. **Start points** (Training → Zones & thresholds) are places you pick on
+  the map and name; they stay in your database, and an AI sees only the names. When five or
+  more runs and rides of the last 90 days start at a place that is not in the list, the card
+  offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
   calendar's, with one line under the title on where the item comes from (your plan, you,
   RunSynergy or the AI coach): **✕** closes without saving, **✓** saves at once with Undo; no Save button below
@@ -1213,6 +1223,15 @@ Details: [SOURCES.md](SOURCES.md).
   an item away for a period (`equipment.away`), which applies to the sessions on those
   dates. A group is greyed with its reason when the plan has no swimming, no strength, or
   neither mobility nor core.
+- **What you can use, under Training → Gear** (#256): one closed row with the same ticks and
+  the periods an item is away, stored in the same
+  place as the plan form's. Save writes the planned sessions of the coming 14 days again
+  where the equipment decides them, as one plan revision, and says how many changed; Undo
+  puts the sessions and the ticks back. The season itself is not rebuilt. Later sessions
+  follow by themselves when they come near (a daily check). A session
+  with a text of its own and a session you set or moved yourself stay as they are, and the row
+  says how many still use something you do not have. An AI coach's change
+  of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"
@@ -2189,7 +2208,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 162 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 164 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

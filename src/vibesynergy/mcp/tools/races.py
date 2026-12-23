@@ -129,8 +129,24 @@ def register(kit: ToolKit) -> None:
             "flags": found.get("flags"),
             "queued": found.get("queued"),
             "plan_note": found.get("error"),
+            **_fitted(found.get("equipment")),
             **_behind(found),
         }
+
+    def _fitted(found: dict[str, Any] | None) -> dict[str, Any]:
+        """The sessions of the coming days that followed the equipment (#256)."""
+        if found is None:
+            return {}
+        out: dict[str, Any] = {
+            "equipment": {"sessions_changed": found["changed"], "still_ask": found["by_hand"]}
+        }
+        if found["by_hand"]:
+            out["equipment"]["note"] = (
+                "still_ask: planned sessions with their own text, or set or moved by the "
+                "athlete, that ask for something the athlete cannot use. They were not "
+                "changed; look at them and adjust them with the athlete."
+            )
+        return out
 
     def _behind(found: dict[str, Any]) -> dict[str, Any]:
         """A change that waits for the running plan revision (#267): saved, and the plan
@@ -260,7 +276,9 @@ def register(kit: ToolKit) -> None:
         as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and
         core exercises, band and foam_roller; a list you pass replaces that list. A drill
         that needs one of them takes the method's cue without it and an exercise the method's
-        substitute, on the dates it applies),
+        substitute, on the dates it applies; when only the equipment changes, the season
+        stays and the sessions of the coming 14 days follow, later ones when they come
+        near),
         preferences (#270, #335: the athlete's day preferences, all optional and soft: the
         builder follows them when the method's spacing and hard-day rules, rest days, races
         and fixed moments allow, else it takes the nearest day that fits and the preview and
@@ -369,6 +387,7 @@ def register(kit: ToolKit) -> None:
             return envelope(held)
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
+        kit_before = stored.get("equipment") or {}
         saved = plan_changes.save_settings(rt.settings.data_dir, checked)
         followed = plan_changes.follow(
             rt,
@@ -376,6 +395,7 @@ def register(kit: ToolKit) -> None:
             author=author,
             today=today(),
             request=request,
+            equipment_before=kit_before if "equipment" in saved["changed"] else None,
         )
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}

@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
+import anyio
 import pytest
 from sqlalchemy import select
 from test_coach_runner import KEY
@@ -26,7 +27,7 @@ from vibesynergy.coach_runner import (
     task_tools,
 )
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.tools import ToolBox, _shrink_check
+from vibesynergy.coach_runner.tools import ToolBox, _shrink_check, slim_schema
 from vibesynergy.core.config import ConfigError
 from vibesynergy.core.config import _validate as validate
 from vibesynergy.query.agent_events import ACTIVITY_PUBLISHED
@@ -85,6 +86,62 @@ def test_each_family_sees_a_smaller_tool_list(runtime) -> None:
     assert "vibesynergy_kb_upsert" not in coach
     assert "vibesynergy_kb_upsert" in (task_tools.only("kb") or frozenset())
     assert "vibesynergy_revision_tune" in (task_tools.only("replan") or frozenset())
+
+
+def test_the_tool_schemas_are_slimmed_without_losing_a_parameter(runtime) -> None:
+    """#913: the generated titles and the null form of optional parameters go; every tool
+    keeps its parameters, its required list and each parameter's types and values."""
+    box = ToolBox(runtime, caching.offer_scopes("coach"))
+    whole = {t.name: t.input_schema for t in anyio.run(box._server.list_tools)}
+    before = json.dumps(whole)
+
+    def says(part: dict) -> set[str]:
+        """The non-null forms a parameter takes, without their titles."""
+        forms = part.get("anyOf") or [part]
+        kept = [{k: f[k] for k in ("type", "enum", "$ref") if k in f} for f in forms]
+        return {json.dumps(f, sort_keys=True) for f in kept if f != {"type": "null"}}
+
+    shown = {d["name"]: d["input_schema"] for d in box.definitions()}
+    for name, schema in shown.items():
+        full = whole[name]
+        assert schema.get("required") == full.get("required"), name
+        assert list(schema["properties"]) == list(full["properties"]), name
+        for key, part in schema["properties"].items():
+            assert says(part) == says(full["properties"][key]), (name, key)
+            assert not isinstance(part.get("title"), str), (name, key)
+            other = full["properties"][key].get("default")
+            assert other is None or part["default"] == other, (name, key)
+    assert "title" in shown["vibesynergy_kb_propose_change"]["properties"]  # a real parameter
+    assert len(json.dumps(shown)) < 0.7 * len(json.dumps({n: whole[n] for n in shown}))
+    assert json.dumps(whole) == before  # what an AI app over MCP gets is untouched
+
+
+def test_slim_schema_keeps_a_null_that_means_something() -> None:
+    null = {"type": "null"}
+    given = {
+        "type": "object",
+        "title": "Args",
+        "required": ["must"],
+        "properties": {
+            "must": {"anyOf": [{"type": "string"}, null], "title": "Must"},
+            "count": {"anyOf": [{"type": "integer"}, null], "default": 5, "title": "Count"},
+            "free": {"anyOf": [{"type": "string"}, null], "default": None, "title": "Free"},
+            "many": {
+                "anyOf": [{"type": "string"}, {"type": "integer"}, null],
+                "default": None,
+            },
+        },
+    }
+    assert slim_schema(given) == {
+        "type": "object",
+        "required": ["must"],
+        "properties": {
+            "must": {"anyOf": [{"type": "string"}, null]},
+            "count": {"anyOf": [{"type": "integer"}, null], "default": 5},
+            "free": {"type": "string"},
+            "many": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+        },
+    }
 
 
 def test_tasks_of_one_family_share_the_cached_prefix(runtime) -> None:
