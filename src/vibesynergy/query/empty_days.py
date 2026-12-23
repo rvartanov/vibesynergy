@@ -38,7 +38,8 @@ NOTE = (
     "Why the plan has no session on these days, as recorded. Answer from taken_out[].why. With "
     "nothing in taken_out and no chosen_rest_day no change is recorded for that day: the week's "
     "sessions are on the other days. Say that, not a likely reason. Readiness, a "
-    "complaint or a holiday is the reason only when why says so; today's advice is something else, so keep the two apart."
+    "complaint or a holiday is the reason only when why says so; today's advice is something "
+    "else, so keep the two apart."
 )
 
 
