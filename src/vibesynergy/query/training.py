@@ -79,12 +79,17 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
     rest_hr, rest_from = athlete.get("resting_hr"), "config"
     if rest_hr is None:
         # The database sorts and hands over one row. Reading every day here (years of them,
-        # several times a page) made a page wait for a running sync at each row.
-        values = select(daily_unified.c.value).where(daily_unified.c.metric == "hr.resting")
+        # several times a page) made a page wait for a computing job at each row. One statement,
+        # so a rebuild of the daily values cannot land between counting and picking.
+        resting_days = daily_unified.c.metric == "hr.resting"
+        middle = select(func.count() // 2).where(resting_days).scalar_subquery()
         with engine.connect() as conn:
-            days = conn.execute(select(func.count()).select_from(values.subquery())).scalar_one()
             resting = conn.execute(
-                values.order_by(daily_unified.c.value).limit(1).offset(days // 2)
+                select(daily_unified.c.value)
+                .where(resting_days)
+                .order_by(daily_unified.c.value)
+                .limit(1)
+                .offset(middle)
             ).scalar()
         rest_hr = DEFAULT_REST_HR if resting is None else resting
         rest_from = "default" if resting is None else "median resting HR"

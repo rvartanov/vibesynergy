@@ -10,8 +10,7 @@ import sys
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import insert
-from sqlalchemy.engine import CursorResult
+from sqlalchemy import event, insert
 
 from vibesynergy.cli import main, server
 from vibesynergy.query import training
@@ -43,20 +42,23 @@ def test_resting_heart_rate_without_any_day_is_the_default(runtime) -> None:
     assert (found["rest_hr"], found["rest_from"]) == (training.DEFAULT_REST_HR, "default")
 
 
-def test_years_of_history_are_not_read_row_by_row(runtime, monkeypatch) -> None:
+def test_years_of_history_are_read_in_one_statement_that_gives_one_row(runtime) -> None:
     _resting(runtime, [50.0 + i % 9 for i in range(1500)])
-    read: list[int] = []
-    for name in ("_fetchiter_impl", "_fetchall_impl"):
-        original = getattr(CursorResult, name)
+    seen: list[tuple[str, object]] = []
 
-        def counted(self, original=original):
-            rows = list(original(self))
-            read.append(len(rows))
-            return iter(rows) if original.__name__ == "_fetchiter_impl" else rows
+    def record(_conn, _cursor, statement, params, _context, _many) -> None:
+        if "daily_unified" in statement:
+            seen.append((statement, params))
 
-        monkeypatch.setattr(CursorResult, name, counted)
-    assert training.hr_profile(runtime.engine)["rest_hr"] == 54.0
-    assert sum(read) < 10
+    event.listen(runtime.engine, "before_cursor_execute", record)
+    try:
+        assert training.hr_profile(runtime.engine)["rest_hr"] == 54.0
+    finally:
+        event.remove(runtime.engine, "before_cursor_execute", record)
+    # One statement: a rebuild cannot land between counting the days and picking the middle.
+    [(statement, params)] = seen
+    with runtime.engine.connect() as conn:
+        assert len(conn.exec_driver_sql(statement, params).all()) == 1
 
 
 def test_background_work_gives_way_to_pages() -> None:
