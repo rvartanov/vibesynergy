@@ -424,6 +424,7 @@ def test_what_still_asks_in_mobility_and_swimming() -> None:
     for lang in ("nl", "en"):
         for template, item, extra in (
             ("mobility_ankle", "foam_roller", {}),
+            ("mobility_focus_hips", "dumbbells", {}),
             ("swim_technique", "snorkel", {"week": 1}),
         ):
             for off in ([], [item]):
@@ -472,4 +473,16 @@ def test_other_weights_still_go_to_the_replan(rt, monkeypatch) -> None:
     done = plan_changes.follow(
         rt, settings=["equipment"], author="mcp", today=TODAY, equipment_before={}
     )
-    assert queued and "equipment" not in done
+    assert len(queued) == 1 and done["equipment"]["changed"] == 0
+
+
+def test_the_hundreds_of_a_technique_swim_count_too() -> None:
+    from vibesynergy.query import swim_drills
+
+    method = workout_method.load(None)
+    plan = method.settings[workout_method.SWIM_DRILLS]
+    week = next(w for w in range(1, 9) if swim_drills.focus_for_week(plan, w) == "length")
+    text = workout_library.render("swim_technique", "nl", method, on=_day(2), week=week)["text"]
+    hundreds = text.split("5x")[-1]
+    assert equipment_plan._asks(method, hundreds, {"pull_buoy"})
+    assert not equipment_plan._asks(method, hundreds, {"fins"})

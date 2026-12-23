@@ -1074,6 +1074,7 @@ def follow(
     request: str | None = None,
     interrupted: dict[str, Any] | None = None,
     equipment_before: dict[str, Any] | None = None,
+    queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
     affected week (one revision with its notice), then the replan is queued without the
@@ -1087,6 +1088,7 @@ def follow(
     revision this change interrupted (#267), for the AI coach. When only ``equipment``
     changed, the season stays and the coming days' sessions follow (``equipment_plan``);
     ``equipment_before`` is the choice before it, for the undo.
+    ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
     nothing is queued (that run is the replan). While another revision runs, the change
@@ -1168,9 +1170,7 @@ def follow(
         )
         out["queued"] = {"queued": False, "why": "behind"}
         return out
-    # Other weights to load the bar with change the loads, which the replan tunes.
-    weighed = equipment_before is not None and equipment_plan.weighed(data_dir, equipment_before)
-    if settings == [equipment_plan.KEY] and not weighed and not races and not limits:
+    if settings == [equipment_plan.KEY] and not races and not limits:
         mine = int(run["revision"]) if in_replan and run.get("revision") else None
         try:
             out["equipment"] = equipment_plan.fit(
@@ -1191,6 +1191,11 @@ def follow(
         jobs = getattr(rt, "jobs", None)
         if out["equipment"]["changed"] and jobs is not None and not in_replan:
             plan_model.mirror_soon(jobs)
+        # Other weights to lift change the loads, which only the replan sets.
+        if queue and not in_replan and equipment_plan.weighed(data_dir, equipment_before):
+            out["queued"] = replan.queue_now(
+                rt, revision=out["revision"], request=request, interrupted=interrupted
+            )
         return out
     reshape = bool(limits.get("sports"))
     first = first_day(

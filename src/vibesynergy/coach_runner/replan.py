@@ -1826,6 +1826,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
                 author=str(follows[-1].get("author") or "athlete"),
                 today=now.astimezone(runner.zone(rt)).date(),
                 equipment_before=before,
+                queue=False,  # the change below does
             )
         out["follow"] = plan_changes.follow(
             rt,

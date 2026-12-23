@@ -81,7 +81,7 @@ export function bindAvailable(view, data) {
   const add = form.querySelector("#away-add");
   const opener = find("away-open");
   let away = [...data.away];
-  let seen = { off: data.off, away: data.away }; // what this form last read or sent
+  let seen = { off: data.off, away: data.away }; // what this form last read
   const drawAway = () => { find("away-list").innerHTML = awayHtml(away); };
   const show = (open) => { add.hidden = !open; opener.setAttribute("aria-expanded", String(open)); };
 
@@ -153,12 +153,16 @@ export function bindAvailable(view, data) {
     const save = form.querySelector("[type=submit]");
     // What is switched off but has no tick here (the method does not list it now) stays off.
     const boxes = [...form.querySelectorAll('[name="available"]')];
-    const off = [...data.off.filter((key) => !boxes.some((box) => box.value === key)), ...boxes.filter((box) => !box.checked).map((box) => box.value)];
+    const off = [...seen.off.filter((key) => !boxes.some((box) => box.value === key)), ...boxes.filter((box) => !box.checked).map((box) => box.value)];
     save.disabled = true;
     status.textContent = t("Saving…");
     try {
       const { data: done } = await post("gear-available", { off, away, seen_off: seen.off, seen_away: seen.away });
-      seen = { off, away };
+      // Also what someone else changed while the form was open.
+      seen = { off: done.off, away: done.away };
+      away = [...done.away];
+      drawAway();
+      boxes.forEach((box) => { box.checked = !done.off.includes(box.value); });
       markClean(KEY);
       card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;

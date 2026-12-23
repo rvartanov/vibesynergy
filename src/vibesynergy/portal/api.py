@@ -150,8 +150,8 @@ class GearAvailableRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     off: list[str] = Field(default_factory=list, max_length=40)
     away: list[dict[str, str]] = Field(default_factory=list, max_length=40)
-    seen_off: list[str] = Field(default_factory=list, max_length=40)
-    seen_away: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+    seen_off: list[str] | None = Field(default=None, max_length=40)
+    seen_away: list[dict[str, str]] | None = Field(default=None, max_length=40)
 
 
 class PlanSessionChange(BaseModel):

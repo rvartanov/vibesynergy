@@ -39,9 +39,11 @@ def _choice(data_dir: Any) -> dict[str, Any]:
     return plan_builder.chosen_settings(data_dir).get(KEY) or {}
 
 
-def weighed(data_dir: Any, before: dict[str, Any]) -> bool:
-    """Whether the athlete's own weights are others than ``before``."""
-    return (_choice(data_dir).get("weights") or {}) != (before.get("weights") or {})
+def weighed(data_dir: Any, before: dict[str, Any] | None) -> bool:
+    """Whether the athlete's own weights are others than ``before`` (None: not known)."""
+    return before is not None and (_choice(data_dir).get("weights") or {}) != (
+        before.get("weights") or {}
+    )
 
 
 def groups(method: Any) -> dict[str, list[str]]:
@@ -178,6 +180,8 @@ def _asks(method: Any, text: str, off: set[str]) -> bool:
 
     lines = [x.strip() for x in text.splitlines() if x.strip() and not equipment.touched(x)]
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
+    if {"sport mobility", "sport core"} & set(lines):  # their exercises name their own kit
+        needs = {}
     if any(set(needs[c]["any"]) <= off for c in {x.split(" ", 1)[0] for x in lines} & set(needs)):
         return True
     labels = {
@@ -193,9 +197,12 @@ def _asks(method: Any, text: str, off: set[str]) -> bool:
     cues = {
         cue
         for item in focus.values()
-        for drill in item.get("drills") or []
-        if off & set(drill["equipment"])
-        for cue in drill["cue"].values()
+        for part, words in [
+            *((d, d["cue"]) for d in item.get("drills") or []),
+            *((h, {k: h[k] for k in ("nl", "en")}) for h in [item.get("hundred")] if h),
+        ]
+        if off & set(part.get("equipment") or [])
+        for cue in words.values()
     }
     return any(x.startswith(f"- {cue} ") for cue in cues for x in lines)
 
