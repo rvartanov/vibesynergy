@@ -282,7 +282,8 @@ def changes(
                 same += 1
             continue
         template = {
-            **({"optional": True} if made.get("optional") else {}),
+            # What the builder marked on it: optional, time, double, block.
+            **{k: v for k, v in made.items() if k != "instead_of"},
             **({"instead_of": test} if test else {}),
             **stamp(fresh, current, lang),
         }

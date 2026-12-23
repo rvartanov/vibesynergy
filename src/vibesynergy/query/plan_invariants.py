@@ -1766,7 +1766,8 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
     if plan is None or not limit or not case.settings().get("tests"):
         return []
     late = rules["retest_late_weeks"] or 0
-    fitted = replace(ctx.workout, equipment=case.settings().get("equipment") or {})
+    kit = case.settings().get("equipment")
+    fitted = replace(ctx.workout, equipment=kit) if kit else None
     out = []
     for sport in _sports(case):
         test = plan.tests(sport)

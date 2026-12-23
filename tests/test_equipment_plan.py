@@ -537,7 +537,7 @@ def _put(rt, n: int, template: str, note: str = "") -> None:
         description=note + new["description"],
         reason="made up",
         author="mcp",
-        template=new["template"] | ({"optional": True} if note else {}),
+        template=new["template"] | ({"optional": True, "time": "morning"} if note else {}),
     )
 
 
@@ -564,6 +564,7 @@ def test_an_optional_ride_keeps_the_reason(rt) -> None:
     row = _rows(rt)[3]
     assert _texts(rt)[3].startswith(note) and "LTHR" in _texts(rt)[3]
     assert row["workout"]["template"]["optional"] is True
+    assert row["workout"]["template"]["time"] == "morning"
     equipment_plan.save(rt, [], [], TODAY)
     assert _texts(rt)[3] == before
 
