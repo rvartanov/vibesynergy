@@ -49,6 +49,15 @@ def test_gaps_impossible_values_and_short_streams_are_handled() -> None:
     assert hr_peak.robust_peak(times, values) == pytest.approx(160.0)
 
 
+def test_one_reading_of_a_sparse_stream_is_never_held_long_enough() -> None:
+    # One reading a minute, or two readings a second apart, say nothing about ten seconds.
+    assert hr_peak.robust_peak([0.0, 60.0, 120.0], [150.0, 218.0, 150.0]) is None
+    assert hr_peak.robust_peak([0.0, 60.0, 61.0, 120.0], [150.0, 218.0, 218.0, 150.0]) is None
+    # A watch that records every few seconds still gives a peak.
+    times = [5.0 * i for i in range(60)]
+    assert hr_peak.robust_peak(times, [150.0] * 60) == pytest.approx(150.0)
+
+
 def _put(rt, records, key) -> None:
     stored = rt.raw.put(
         source="files", dataset="test", item_key=key, payload=key.encode(), content_type="x/y"
@@ -113,9 +122,74 @@ def test_a_lone_summary_peak_without_a_stream_is_not_trusted(runtime) -> None:
     assert _run_card(runtime)["derived"][0]["value"] == 160
 
 
+def _spiky(level: float, spike: float) -> list[float]:
+    stream = _steady(level=level)
+    stream[300:303] = [spike] * 3
+    return stream
+
+
+def test_a_stream_above_its_summary_maximum_is_not_skipped(runtime) -> None:
+    # The summary and the stream of one activity can come from two devices.
+    _session(runtime, "a", 5, "running", 186.0, _real(185.0))
+    _session(runtime, "b", 12, "running", 180.0, _real(190.0))
+    _session(runtime, "c", 19, "running", 160.0, _real(158.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 190
+
+
+def test_many_sessions_with_a_spike_do_not_hide_the_real_maximum(runtime) -> None:
+    for index in range(31):
+        _session(runtime, f"s{index}", 3 + index, "running", 210.0, _spiky(150.0, 210.0))
+    _session(runtime, "real", 60, "running", 190.0, _real(190.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 190
+
+
+def test_a_spike_does_not_back_up_the_summary_of_a_session_without_a_stream(runtime) -> None:
+    _session(runtime, "a", 5, "running", 218.0, _spiky(150.0, 218.0))
+    _session(runtime, "b", 12, "running", 215.0)
+    _session(runtime, "c", 19, "running", 165.0, _real(163.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 163
+    # A session whose stream held about that value does back it up.
+    _session(runtime, "d", 26, "running", 210.0, _real(208.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 215
+
+
+def test_a_peak_too_low_to_be_a_maximum_is_not_offered(runtime) -> None:
+    for index in range(3):
+        _session(runtime, f"e{index}", 5 + index, "running", 180.0, _spiky(80.0, 180.0))
+    unify.rebuild(runtime.engine)
+    # Saving 80 as a maximum is refused, so it is not offered, here or under About you.
+    assert not any(d.get("value") for d in _run_card(runtime)["derived"])
+    assert thresholds.about_you(runtime.engine, TODAY, runtime.parquet)["max_hr"] is None
+
+
+def test_a_stream_is_read_once_until_its_file_changes(runtime, monkeypatch) -> None:
+    _seed_run(runtime)
+    reads: list[str] = []
+    real = type(runtime.parquet).read_stream
+    monkeypatch.setattr(
+        type(runtime.parquet),
+        "read_stream",
+        lambda self, key: reads.append(key) or real(self, key),
+    )
+    assert _run_card(runtime)["derived"][0]["value"] == 184
+    first = len(reads)
+    assert first and len(set(reads)) == first
+    assert _run_card(runtime)["derived"][0]["value"] == 184
+    assert len(reads) == first
+    _session(runtime, "c-easy", 19, "running", 170.0, _real(195.0))
+    assert _run_card(runtime)["derived"][0]["value"] == 195
+    assert len(reads) == first + 1
+
+
 def test_ignore_hides_the_same_value_from_the_same_activity_and_undo_brings_it_back(
-    runtime,
+    runtime, monkeypatch
 ) -> None:
+    # The portal looks back a year from its own today: keep it at the day of the seeded runs.
+    monkeypatch.setattr("vibesynergy.portal.thresholds_api.today_in", lambda zone: TODAY)
     _seed_run(runtime)
     client = TestClient(create_portal_app(runtime), base_url="http://127.0.0.1:8447")
     offered = _run_card(runtime)["derived"][0]

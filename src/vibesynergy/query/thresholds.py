@@ -26,6 +26,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Engine, and_, desc, func, select, update
@@ -673,24 +674,62 @@ def _mean_daily(engine: Engine, metric: str, today: date, days: int) -> dict[str
     return {"value": round(statistics.fmean(values), 1), "days": len(values)}
 
 
-PEAK_CANDIDATES = 30  # activities looked at for a robust peak, highest summary maximum first
 SUMMARY_AGREE_BPM = 10  # a summary-only peak needs another session this close to it
 
 
-def _stream_peak(parquet: Any, stream_key: str | None) -> tuple[bool, float | None]:
-    """(has a heart-rate stream, its robust peak). Without a readable stream the summary
-    maximum is all there is."""
-    if parquet is None or not stream_key or not parquet.stream_path(stream_key).exists():
-        return False, None
-    try:
-        table = parquet.read_stream(stream_key)
-    except Exception:  # an unreadable file counts as no stream
-        log.info("stream %s not readable", stream_key)
-        return False, None
-    if "hr" not in table.column_names or "t" not in table.column_names:
-        return False, None
+# Both are kept per version of the stream file (``stamp``), so a page that asks again does not
+# read a year of streams again. An unreadable file raises, which is not kept.
+@lru_cache(maxsize=4096)
+def _stream_top(parquet: Any, stream_key: str, stamp: str) -> float | None:
+    """The highest single heart rate in a stream, which its robust peak never exceeds; None
+    when the stream has no heart rate."""
+    return parquet.stream_max(stream_key, "hr")
+
+
+@lru_cache(maxsize=4096)
+def _stream_peak(parquet: Any, stream_key: str, stamp: str) -> float | None:
+    table = parquet.read_stream(stream_key)
     times = [v.timestamp() for v in table.column("t").to_pylist()]
-    return True, hr_peak.robust_peak(times, table.column("hr").to_pylist())
+    return hr_peak.robust_peak(times, table.column("hr").to_pylist())
+
+
+class _Session:
+    """The heart rate of one activity: its stream when that can be read, else its summary."""
+
+    def __init__(self, parquet: Any, row: Any) -> None:
+        self.row = row
+        self.parquet = parquet
+        self.summary = float(row["max_hr"])
+        self.top: float | None = None  # None: no stream with a heart rate
+        key = row["stream_key"]
+        self.stamp = parquet.stream_stamp(key) if parquet is not None and key else None
+        if self.stamp is not None:
+            try:
+                self.top = _stream_top(parquet, key, self.stamp)
+            except Exception:  # an unreadable file counts as no stream
+                log.info("stream %s not readable", key)
+
+    @property
+    def has_stream(self) -> bool:
+        return self.top is not None
+
+    @property
+    def bound(self) -> float:
+        """What the peak of this session cannot exceed."""
+        return self.summary if self.top is None else self.top
+
+    def peak(self) -> float | None:
+        """The robust peak of the stream."""
+        if self.stamp is None:
+            return None
+        return _stream_peak(self.parquet, self.row["stream_key"], self.stamp)
+
+    def supports(self, summary: float) -> bool:
+        """Whether this session shows about the same maximum as another one's summary."""
+        if self.bound < summary - SUMMARY_AGREE_BPM:
+            return False
+        value = self.peak() if self.has_stream else self.summary
+        return value is not None and abs(value - summary) <= SUMMARY_AGREE_BPM
 
 
 def _highest_hr(
@@ -703,7 +742,8 @@ def _highest_hr(
     """The highest heart rate of this sport's own activities in the last 12 months that is not
     an artefact: the best sustained value of the stream (see ``hr_peak``), or, for an activity
     without a stream, the summary maximum when another session of the year is within
-    ``SUMMARY_AGREE_BPM`` of it. A (sport, activity, value) the athlete ignored is skipped."""
+    ``SUMMARY_AGREE_BPM`` of it (by its stream, when it has one). A (sport, activity, value)
+    the athlete ignored is skipped, and so is a peak too low to be saved as a maximum."""
     with engine.connect() as conn:
         rows = (
             conn.execute(
@@ -721,24 +761,24 @@ def _highest_hr(
                     activity_unified.c.max_hr <= 220,
                 )
                 .order_by(desc(activity_unified.c.max_hr))
-                .limit(PEAK_CANDIDATES)
             )
             .mappings()
             .all()
         )
-    summaries = [float(r["max_hr"]) for r in rows]
+    sessions = [_Session(parquet, r) for r in rows]
     best: dict[str, Any] | None = None
-    for index, row in enumerate(rows):
-        if best is not None and summaries[index] <= best["value"]:
-            break  # a stream peak never exceeds its summary maximum
-        has_stream, peak = _stream_peak(parquet, row["stream_key"])
-        if has_stream:
-            value = peak
+    # Highest possible peak first. The summary says nothing about a stream: they can come from
+    # two devices, so each session counts with the bound of its own source.
+    for session in sorted(sessions, key=lambda s: -s.bound):
+        if best is not None and session.bound <= best["value"]:
+            break
+        row = session.row
+        if session.has_stream:
+            value = session.peak()
         else:
-            others = [v for j, v in enumerate(summaries) if j != index]
-            agrees = any(abs(v - summaries[index]) <= SUMMARY_AGREE_BPM for v in others)
-            value = summaries[index] if agrees else None
-        if value is None:
+            agrees = any(o.supports(session.summary) for o in sessions if o is not session)
+            value = session.summary if agrees else None
+        if value is None or value < RANGES["max_hr"][0]:
             continue
         if (sport, row["group_id"], round(value)) in ignored:
             continue
@@ -748,7 +788,7 @@ def _highest_hr(
                 "date": row["local_date"].isoformat(),
                 "activity_id": row["group_id"],
                 "name": row["name"],
-                "source": "stream" if has_stream else "summary",
+                "source": "stream" if session.has_stream else "summary",
             }
     return best
 
