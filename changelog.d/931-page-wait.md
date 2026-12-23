@@ -1,0 +1,1 @@
+- Pages wait much less while VibeSynergy computes in the background: Today and Plan read far fewer rows for your resting heart rate, and background work makes room for a page sooner (#931).
