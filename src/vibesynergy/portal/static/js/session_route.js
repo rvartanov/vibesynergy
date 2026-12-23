@@ -6,10 +6,12 @@ import { get, meta, post, url } from "./api.js";
 import { elevation, esc, km } from "./format.js";
 import { N, t } from "./i18n.js";
 import { cssToken, loadMapLibrary, mapStyle } from "./map_base.js";
+import { windText } from "./weather_units.js";
 
 const SHAPES = [["loop", N("Loop")], ["back", N("Out and back")]];
 const SURFACES = [["any", N("Any surface")], ["paved", N("Paved")], ["unpaved", N("Unpaved")]];
-const WISHES = [["flat", N("Flat")], ["near_water", N("Along the water")]];
+const HILLS = [["any", N("Any climb")], ["flat", N("Flat")], ["hilly", N("Hilly")]];
+const WISHES = [["near_water", N("Along the water")]];
 
 // What the server can answer when there is no route.
 N("the router found no route here");
@@ -17,21 +19,42 @@ N("the router has no map file for this area");
 N("the router cannot be reached");
 N("the length is not known: give a distance");
 
+function stopParts(lights, crossings) {
+  const a = lights && (lights === 1 ? t("1 traffic light") : t("{n} traffic lights", { n: lights }));
+  const b = crossings && (crossings === 1 ? t("1 busy road to cross") : t("{n} busy roads to cross", { n: crossings }));
+  return a && b ? t("{a} and {b}", { a, b }) : a || b || "";
+}
+
 /** The one line that matters first: what the route means for the workout. */
 export function stopsText(route) {
-  const blocks = route.params?.hard_blocks_m || [];
-  const inBlocks = route.params?.stops_in_blocks;
-  const all = (route.signals_at_m || []).length;
-  // Steps by time: where the blocks fall is an estimate, and the line says so.
-  if (blocks.length && route.params.blocks_estimated) {
-    if (inBlocks === 0) return t("Probably no traffic lights in your hard blocks.");
-    return t("Probably traffic lights in your hard blocks ({n}). Another start point or out and back may avoid them.", { n: inBlocks });
+  const asked = route.params || {};
+  const knows = Array.isArray(asked.crossings_at_m); // a route from before crossings were counted
+  if ((asked.hard_blocks_m || []).length) {
+    const what = stopParts(asked.stops_in_blocks, asked.crossings_in_blocks);
+    // Steps by time: where the blocks fall is an estimate, and the line says so.
+    if (what) {
+      return asked.blocks_estimated
+        ? t("Probably in your hard blocks: {what}. Another start point or out and back may help.", { what })
+        : t("In your hard blocks: {what}. Another start point or out and back may help.", { what });
+    }
+    if (!knows) return asked.blocks_estimated ? t("Probably no traffic lights in your hard blocks.") : t("No traffic lights in your hard blocks.");
+    return asked.blocks_estimated ? t("Probably no traffic lights or busy roads to cross in your hard blocks.") : t("No traffic lights or busy roads to cross in your hard blocks.");
   }
-  if (blocks.length && inBlocks === 0) return t("No traffic lights in your hard blocks.");
-  if (blocks.length && inBlocks === 1) return t("1 traffic light in your hard blocks. Another start point or out and back may avoid it.");
-  if (blocks.length && inBlocks > 1) return t("{n} traffic lights in your hard blocks. Another start point or out and back may avoid them.", { n: inBlocks });
-  if (all === 0) return t("No traffic lights on this route.");
-  return all === 1 ? t("1 traffic light on this route.") : t("{n} traffic lights on this route.", { n: all });
+  const what = stopParts((route.signals_at_m || []).length, (asked.crossings_at_m || []).length);
+  if (what) return t("On this route: {what}.", { what });
+  return knows ? t("No traffic lights or busy roads to cross on this route.") : t("No traffic lights on this route.");
+}
+
+/** The wind of the day on the route, or "" when there is nothing to tell. */
+export function windLine(wind) {
+  if (!wind) return "";
+  const speed = windText(wind.wind_ms);
+  if (wind.blocks === "against") return t("Expect headwind in your hard blocks (up to {speed}).", { speed });
+  if (wind.blocks === "behind") return t("Expect tailwind in your hard blocks (up to {speed}).", { speed });
+  if (wind.blocks) return t("Expect wind from changing sides in your hard blocks (up to {speed}).", { speed });
+  if (wind.out === "against" && wind.back === "behind") return t("Expect headwind on the way out and tailwind on the way back (up to {speed}).", { speed });
+  if (wind.out === "behind" && wind.back === "against") return t("Expect tailwind on the way out and headwind on the way back (up to {speed}).", { speed });
+  return t("Expect wind from changing sides (up to {speed}).", { speed });
 }
 
 /** Length, climb and surface; what the map does not know is said. */
@@ -75,6 +98,7 @@ function formHtml(state) {
   return `<div data-route-form${route ? " hidden" : ""}>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Shape"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Shape"))}</span><span class="item-picks">${choices("route-shape", SHAPES.map(([v, l]) => [v, t(l)]), asked.out_and_back ? "back" : "loop")}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Surface"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Surface"))}</span><span class="item-picks">${choices("route-surface", SURFACES.map(([v, l]) => [v, t(l)]), asked.surface || "any")}</span></fieldset>
+    <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Climb"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Climb"))}</span><span class="item-picks">${choices("route-hills", HILLS.map(([v, l]) => [v, t(l)]), asked.hills || "any")}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Preferably"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Preferably"))}</span><span class="item-picks">${WISHES.map(([v, l]) => `<label class="item-pick"><input type="checkbox" name="route-prefer" value="${v}"${asked[v] ? " checked" : ""}><span>${esc(t(l))}</span></label>`).join("")}</span></fieldset>
     ${starts.length > 1 ? `<fieldset class="item-row"><legend class="visually-hidden">${esc(t("Start point"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Start point"))}</span><span class="item-picks">${choices("route-start", starts.map((s) => [s.id, s.name]), start)}</span></fieldset>` : ""}
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
@@ -89,7 +113,7 @@ function blockHtml(state, sessionId) {
   let body = "";
   if (route) {
     body = `<div class="session-route-map" data-route-map role="group" aria-label="${esc(t("Map of the route; your hard blocks are drawn thicker"))}"></div>
-      <div class="session-route-text"><p><strong>${esc(stopsText(route))}</strong></p><p class="sub">${esc(factsText(route))}</p>
+      <div class="session-route-text"><p><strong>${esc(stopsText(route))}</strong></p><p class="sub">${esc(factsText(route))}</p><p class="sub" data-route-wind hidden></p>
       <p class="actions"><a class="btn" href="${esc(url(`plan/session/${encodeURIComponent(sessionId)}/route.gpx`))}" download="route.gpx">${esc(t("Download GPX"))}</a>
       ${can && starts.length ? `<button class="btn" type="button" data-route-other aria-expanded="false">${esc(t("Another route"))}</button>` : ""}
       <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p></div>`;
@@ -151,6 +175,13 @@ export function mountSessionRoute(el, sessionId, ask) {
     el.innerHTML = blockHtml(state, sessionId);
     const status = el.querySelector("[data-route-status]");
     status.innerHTML = message ? `${esc(message)}${undo ? ` <button class="btn small" type="button" data-route-undo>${esc(t("Undo"))}</button>` : ""}` : "";
+    const windBox = el.querySelector("[data-route-wind]");
+    if (windBox) {
+      get(`plan/session/${id}/route/wind`).then(({ data }) => {
+        windBox.textContent = windLine(data.wind);
+        windBox.hidden = !data.wind;
+      }, () => {}); // no forecast: no line
+    }
     const box = el.querySelector("[data-route-map]");
     if (!box) return;
     if (!state.route.line.length) {
@@ -190,7 +221,7 @@ export function mountSessionRoute(el, sessionId, ask) {
       if (!form.hidden) form.querySelector("input:checked").focus();
     } else if (button.matches("[data-route-make]")) {
       const had = Boolean(el.querySelector("[data-route-map], [data-route-other]"));
-      const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), start_id: chosen("route-start") || null };
+      const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), hills: chosen("route-hills"), start_id: chosen("route-start") || null };
       for (const [wish] of WISHES) body[wish] = Boolean(el.querySelector(`[name="route-prefer"][value="${wish}"]`).checked);
       act(button, () => post(`plan/session/${id}/route`, body), t("New route set."), had);
     } else if (button.matches("[data-route-ask]")) {

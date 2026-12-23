@@ -66,11 +66,18 @@ class LoopRoute:
     attempts: int
     within_tolerance: bool  # False: the closest loop found is further off than TOLERANCE
     water_share: float | None = None  # part along water; only measured when it was asked for
+    crossings_at_m: tuple[int, ...] = ()  # busy roads crossed without lights or a crossing
 
 
 # A way with a river, canal or lake along at least 30 % of the strip around it.
 _WATER_TAG = "estimated_river_class"
 _WATER_CLASS = 3
+# Where a small way crosses a primary or secondary road without lights, a zebra or a roundabout
+# the map files give the risk from 1 to 6, mostly from the traffic; 0 is a secured crossing.
+_CROSSING_TAG = "estimated_crossing_class"
+_CROSSING_CLASS = 4
+_MAIN_ROADS = ("trunk", "primary", "secondary")  # along such a road it is no crossing
+_ONE_STOP_M = 40  # lights or lanes this close together are one stop
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -107,6 +114,7 @@ class _Stats:
     signals_at_m: tuple[int, ...]
     repeated_share: float
     water_m: int
+    crossings_at_m: tuple[int, ...]
 
 
 def _repeated_share(points: list[list[float]]) -> float:
@@ -127,6 +135,11 @@ def _tags(text: str) -> dict[str, str]:
     return dict(part.split("=", 1) for part in text.split() if "=" in part)
 
 
+def _add_stop(stops: list[int], at: int) -> None:
+    if not stops or at - stops[-1] > _ONE_STOP_M:
+        stops.append(at)
+
+
 def _stats(text: str) -> _Stats:
     """Length, climb, surface split, signals and retracing from a BRouter GeoJSON answer."""
     try:
@@ -136,6 +149,7 @@ def _stats(text: str) -> _Stats:
         distance, ways, nodes = (header.index(k) for k in ("Distance", "WayTags", "NodeTags"))
         surface: dict[str, int] = {}
         signals: list[int] = []
+        crossings: list[int] = []
         travelled = water = 0
         for row in rows:
             way = _tags(row[ways])
@@ -146,7 +160,11 @@ def _stats(text: str) -> _Stats:
             node = _tags(row[nodes])
             travelled += int(row[distance])  # a row's node tags belong to the end of its stretch
             if "traffic_signals" in (node.get("highway"), node.get("crossing")):
-                signals.append(travelled)
+                _add_stop(signals, travelled)
+            elif int(node.get(_CROSSING_TAG, 0)) >= _CROSSING_CLASS and not way.get(
+                "highway", ""
+            ).startswith(_MAIN_ROADS):
+                _add_stop(crossings, travelled)
         return _Stats(
             int(properties["track-length"]),
             int(properties["filtered ascend"]),
@@ -154,6 +172,7 @@ def _stats(text: str) -> _Stats:
             tuple(signals),
             _repeated_share(feature["geometry"]["coordinates"]),
             water,
+            tuple(crossings),
         )
     except (ValueError, KeyError, IndexError, TypeError):
         raise RoutingError("the router's answer cannot be read") from None
@@ -185,11 +204,13 @@ def _next_radius(
     return max(_MIN_RADIUS_M, round(radius))
 
 
-def _wishes(profile: str, flat: bool, near_water: bool) -> dict[str, Any]:
-    """The profile parameters for a flat route and one along water. What they add was measured
-    (docs/design/route-planning.md); ``gravel`` names some of them differently."""
+def _wishes(profile: str, hills: str, near_water: bool) -> dict[str, Any]:
+    """The profile parameters for a flat or hilly route and one along water, with what they add
+    measured (docs/design/route-planning.md); ``gravel`` names some of them differently."""
     wishes: dict[str, Any] = {}
-    if flat:
+    if hills == "hilly":
+        wishes["profile:consider_elevation"] = 0  # the climb is compared afterwards
+    if hills == "flat":
         wishes["profile:consider_elevation"] = 1
         if profile == "hiking-mountain":
             wishes |= {"profile:uphillcostvalue": 60, "profile:uphillcutoffvalue": 1.5}
@@ -209,12 +230,13 @@ def suggest_loop(
     profile: str = "trekking",
     direction: int = 0,
     out_and_back: bool = False,
-    flat: bool = False,
+    hills: str = "any",
     near_water: bool = False,
 ) -> LoopRoute:
     """A loop of about ``target_m`` metres from the start point, heading ``direction`` degrees.
 
-    ``out_and_back`` gives one way out and the same way home instead of a loop. ``flat`` and
+    ``out_and_back`` gives one way out and the same way home instead of a loop. ``hills``
+    (``any``, ``flat``, ``hilly``) and
     ``near_water`` make the router prefer such ways; they promise nothing.
 
     ``signals_at_m`` needs a profile that gives signals a cost: BRouter reports only those.
@@ -244,7 +266,7 @@ def suggest_loop(
                 "allowSamewayback": int(out_and_back),
                 "alternativeidx": 0,
                 "format": fmt,
-                **_wishes(profile, flat, near_water),
+                **_wishes(profile, hills, near_water),
             },
             safe=":",  # BRouter does not read an escaped "profile:" parameter
         )
@@ -298,6 +320,7 @@ def suggest_loop(
         attempts=attempts,
         within_tolerance=abs(stats.distance_m - target_m) <= TOLERANCE * target_m,
         water_share=stats.water_m / max(stats.distance_m, 1) if near_water else None,
+        crossings_at_m=stats.crossings_at_m,
     )
 
 
@@ -309,7 +332,7 @@ def suggest_routes(
     *,
     profile: str = "trekking",
     out_and_back: bool = False,
-    flat: bool = False,
+    hills: str = "any",
     near_water: bool = False,
 ) -> list[LoopRoute]:
     """One route per direction in ``DIRECTIONS``; a direction without a route is left out.
@@ -330,7 +353,7 @@ def suggest_routes(
                 profile=profile,
                 direction=direction,
                 out_and_back=out_and_back,
-                flat=flat,
+                hills=hills,
                 near_water=near_water,
             )
         except NoRouteFound as exc:
