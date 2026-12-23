@@ -521,7 +521,7 @@ def propose_texts(
     rt, fn: functions.Function, args: dict[str, Any], item: dict[str, Any]
 ) -> tuple[str, bool]:
     """``chat_texts_propose``: only in the "texts" function. ``item`` gets the card."""
-    from vibesynergy.query import text_sync, views, workout_texts
+    from vibesynergy.query import public_health, text_sync, views, workout_texts
 
     if fn.id != "texts":
         return "Only the texts function proposes a name and public text.", True
@@ -531,6 +531,7 @@ def propose_texts(
     try:
         group = views.resolve_activity(rt.engine, str(args.get("activity_id") or ""))
         clean = workout_texts.clean_texts(**given)
+        public_health.check_texts(rt.engine, group, **clean)
         # The card is the athlete's: it undoes to what is there, Strava's text too.
         current = workout_texts.texts(ai_view.full_engine(rt.engine), group)
         before = {k: current[k]["text"] for k in clean}
