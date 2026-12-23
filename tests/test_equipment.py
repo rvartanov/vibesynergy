@@ -655,6 +655,13 @@ def test_a_season_leaves_the_swims_out_without_a_pool_and_keeps_them_for_later(r
     # The plan check judges those weeks, without the rules about their swims.
     read = plan_checks.stored(runtime.engine, data_dir)
     assert not read.closed_weeks
+    found = plan_checks.plan_findings(read)["findings"]
+    weeks = {"2027-01-11", "2027-01-18"}
+    assert not [
+        f
+        for f in found
+        if f["id"] == "week.complete" and f["where"].get("monday") in weeks and "swim" in f["seen"]
+    ]
     assert [w["start"] for w in read.season["weeks"] if w["left_out"]] == [
         "2027-01-11",
         "2027-01-18",

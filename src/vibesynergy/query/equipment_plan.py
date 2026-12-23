@@ -266,7 +266,12 @@ def _pool_changes(
             free = row["date"] not in swims and "swim" not in limits.paused_sports(
                 paused, row["date"]
             )
-            if workout.get(LEFT_OUT) == "pool" and not away and free and not undone(row):
+            if (
+                (workout.get(LEFT_OUT) or {}).get("item") == "pool"
+                and not away
+                and free
+                and not undone(row)
+            ):
                 back.append({"id": ident, "put_back": True})
         elif (
             away
@@ -276,57 +281,80 @@ def _pool_changes(
             and not stays(row)
             and not plan_builder._hand_made(engine, row, versions)
         ):
-            out.append({"id": ident, "remove": True, "left_out": "pool"})
+            out.append({"id": ident, "remove": True, "left_out": {"item": "pool"}})
     return out, back
 
 
 def _pool_weeks(
-    engine: Engine, plan_id: str, changes: list[dict[str, Any]]
+    engine: Engine,
+    plan_id: str,
+    dropped: list[dict[str, Any]],
+    back: list[dict[str, Any]],
+    undone: set[int],
 ) -> dict[str, list[dict[str, Any]]]:
-    """The weeks' swim hours and swim targets with ``changes`` (``_pool_changes``), as a build
-    gives them: without the swims left out, with those put back. A week the athlete agreed to
-    keeps its hours, like in every rebuild; a target with a distance or load is none of the
-    build's and stays as it was given."""
+    """The weeks' swim hours and swim time targets without ``dropped`` and with ``back``
+    (``_pool_changes``); what each swim takes along goes in its mark, so its return gives back
+    exactly that. A week the athlete agreed to (an undo is no agreement: ``undone``) keeps its
+    hours, like in every rebuild; a target with a distance or load stays as it was given."""
     from vibesynergy.query import plan_builder
+    from vibesynergy.query.plan_revision import LEFT_OUT
     from vibesynergy.store.schema import plan_session, plan_target, plan_week
 
-    agreed = plan_builder.agreements(engine, plan_id)
-    put_back = {c["id"]: bool(c.get("put_back")) for c in changes}
-    seconds: dict[date, int] = {}
+    agreed = plan_builder.agreements(engine, plan_id) - undone
     with engine.connect() as conn:
-        for r in conn.execute(
-            select(plan_session.c.id, plan_session.c.date, plan_session.c.duration_s).where(
-                plan_session.c.plan_id == plan_id, plan_session.c.id.in_(put_back)
-            )
-        ):
-            monday = r.date - timedelta(days=r.date.weekday())
-            sign = 1 if put_back[r.id] else -1
-            seconds[monday] = seconds.get(monday, 0) + sign * int(r.duration_s or 0)
-        weeks = conn.execute(
-            select(plan_week).where(plan_week.c.plan_id == plan_id, plan_week.c.monday.in_(seconds))
-        ).all()
-        targets = {
-            r.week: r
+        rows = {
+            r.id: r
             for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.id.in_([c["id"] for c in dropped + back]),
+                )
+            )
+        }
+        weeks = {
+            w.monday: w
+            for w in conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id))
+        }
+        targets = {
+            t.week: t
+            for t in conn.execute(
                 select(plan_target).where(
                     plan_target.c.plan_id == plan_id, plan_target.c.sport == "swim"
                 )
             )
         }
-    out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": []}
-    for w in weeks:
-        if not w.hours or w.version in agreed:
-            continue  # no hours of its own to follow, or agreed
-        had = float(w.hours.get("swim") or 0)
-        hours = round(max(0.0, had + seconds[w.monday] / 3600), 2)
-        out["weeks"].append({"monday": w.monday, "hours": {**w.hours, "swim": hours}})
-        target = targets.get(w.n)
-        if target is not None and (target.distance_m or target.load):
-            continue
-        if target is not None or hours:
-            time_s = round(hours * 3600) or None
-            out["targets"].append({"monday": w.monday, "sport": "swim", "time_s": time_s})
-    return out
+    hours: dict[date, int] = {}  # per Monday the swim hours, in seconds
+    times: dict[date, int] = {}  # per Monday the swim target
+    for c in [*dropped, *back]:
+        row = rows[c["id"]]
+        monday = row.date - timedelta(days=row.date.weekday())
+        week = weeks.get(monday)
+        target = targets.get(week.n) if week is not None else None
+        free = week is not None and week.version not in agreed
+        planned = (week.hours or {}).get("swim") if week is not None else None
+        had = hours.get(monday, round(float(planned or 0) * 3600))
+        time_s = times.get(monday, int(target.time_s or 0) if target is not None else 0)
+        whole = target is not None and bool(target.distance_m or target.load)
+        if c.get("left_out"):
+            seconds = int(row.duration_s or 0)
+            took = min(had, seconds) if free else 0
+            took_target = 0 if whole else min(time_s, seconds)
+            c["left_out"] |= {"hours_s": took, "target_s": took_target}
+        else:
+            mark = (row.workout or {}).get(LEFT_OUT) or {}
+            took = -int(mark.get("hours_s") or 0) if free else 0
+            took_target = 0 if whole else -int(mark.get("target_s") or 0)
+        if took:
+            hours[monday] = had - took
+        if took_target:
+            times[monday] = time_s - took_target
+    return {
+        "weeks": [
+            {"monday": m, "hours": {**(weeks[m].hours or {}), "swim": round(v / 3600, 2)}}
+            for m, v in hours.items()
+        ],
+        "targets": [{"monday": m, "sport": "swim", "time_s": v or None} for m, v in times.items()],
+    }
 
 
 def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
@@ -472,7 +500,7 @@ def fit(
         "today": today,
         "horizon_end": horizon.window(data_dir, today)[1],
         "sessions": sessions,
-        **(_pool_weeks(engine, plan_id, dropped + back) if dropped or back else {}),
+        **(_pool_weeks(engine, plan_id, dropped, back, undone) if dropped or back else {}),
         "language": plan_changes.plan_language(data_dir),
     }
     if revision:

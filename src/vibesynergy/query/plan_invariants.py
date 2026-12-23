@@ -906,6 +906,8 @@ def _complete(ctx, case, season, plan, kb) -> list[Failure]:
             have[(_family(s), s.get("role"))] += 1
         named_roles = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}
         for (sport, role), n in sorted(want.items(), key=str):
+            if sport == "swim" and w.get("left_out"):
+                continue  # for want of a pool (#256)
             got = have[(sport, role)]
             if got < n and role not in (*KEY_ROLES, "long", "brick"):
                 # A fixed moment of the sport stands for one of its easy sessions.
@@ -1176,6 +1178,8 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
             top = _top(node, [*keys, "base", "build", "peak"])
             if top is None:
                 continue
+            if sport == "swim" and any(w.get("left_out") for w in loads):
+                continue  # swims left out for want of a pool (#256)
             want = min(top, top * float(rule["to"]) * _scale(case, sport))
             got = max(
                 (s["minutes"] for w in loads for s in w["sessions"]
@@ -1222,6 +1226,8 @@ def _long_reaches_max(ctx, case, season, plan, kb) -> list[Failure]:
         top = _top(node, [*keys, "base", "build", "peak"])
         if top is None:
             continue
+        if sport == "swim" and any(w.get("left_out") for w in loads):
+            continue  # swims left out for want of a pool (#256)
         want = min(top, top * float(reach) * _scale(case, sport))
         got = max(
             (_long_minutes(w, sport) or 0 for w in loads),
@@ -1436,6 +1442,8 @@ def _recent_floor(ctx, case, season, plan, kb) -> list[Failure]:
                 continue
             want = float(recent) * 60 * share
             mine = [s for s in w["sessions"] if _family(s) == sport]
+            if sport == "swim" and w.get("left_out"):
+                continue  # for want of a pool (#256)
             if any(s.get("fixed") or s.get("eased_for") for s in mine):
                 continue
             got = sum(s["minutes"] for s in mine)

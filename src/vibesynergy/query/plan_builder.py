@@ -7648,9 +7648,15 @@ def merge(
     rule = season.get("race_sim")
     test_free = season.get("race_sim_tests")
     eased: list[tuple[str, str]] = []  # (week, day) of a long session after a simulation
+    agreed_weeks = {monday for monday, _, _ in held}
     waited: list[tuple[str, str]] = []  # (week, day) of a test close after a simulation (#784)
     for w in wanted:
-        gone = [{**s, "left_out": "pool"} for s in w.get("left_out") or []]
+        gone = []
+        for s in w.get("left_out") or []:
+            # An agreed week keeps its hours, so nothing of them comes back with the swim.
+            taken_s = 0 if date.fromisoformat(w["start"]) in agreed_weeks else s["minutes"] * 60
+            mark = {"item": "pool", "hours_s": taken_s, "target_s": taken_s}
+            gone.append({**s, "left_out": mark})
         for s in [*w["sessions"], *gone]:
             day = date.fromisoformat(s["date"])
             if day < first:

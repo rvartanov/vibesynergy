@@ -837,3 +837,46 @@ def test_a_swim_that_comes_back_has_the_limits_of_now(rt) -> None:
     rows = equipment_plan._rows(rt.engine, "made-up", _day(1), _day(41))
     swims = [fresh(r) for r in rows.values() if r["slot"] == "swim"]
     assert len(swims) == 2 and all(limits.touched(x) for x in swims)
+
+
+def test_a_week_of_only_swims_gets_its_hours_back(rt) -> None:
+    _swims(rt, 9)
+    plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"swim": 0.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 1500}],
+    )
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert _week(rt, 9) == (None, None)
+    equipment_plan.save(rt, [], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours == {"swim": 0.5} and target and target["time_s"] == 1500
+
+
+def test_the_hours_follow_again_after_an_undo(rt) -> None:
+    _swim_week(rt)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    low = _week(rt, 9)[0]
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=TODAY)
+    equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _week(rt, 9)[0]["swim"] == 2.0
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
+    assert _week(rt, 9)[0] == low
+
+
+def test_a_ready_made_plan_ends_the_swims_left_out(rt) -> None:
+    from vibesynergy.query import ready_plans
+    from vibesynergy.query.plan_revision import left_out_ids
+
+    _swims(rt, 25)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert len(left_out_ids(rt.engine, "made-up", _day(1))) == 1
+    choice = ready_plans.Choice(days=(1, 3, 5, 6), long_day=5)
+    ready_plans.apply(rt.engine, None, TODAY, "run-half", choice, author="portal", reason="made up")
+    assert left_out_ids(rt.engine, "made-up", _day(1)) == []
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0

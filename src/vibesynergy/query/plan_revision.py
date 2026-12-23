@@ -94,8 +94,23 @@ REASON_LIMIT = 4000
 # --- states as stored in a revision (JSON) ---------------------------------------------------
 
 
-# In a session's ``workout``: the item it needs and the athlete cannot use (#256).
+# In a session's ``workout`` (#256): the ``item`` it needs and the athlete cannot use, and what
+# leaving it out took from its week's hours (``hours_s``) and sport target (``target_s``), in
+# seconds, so its return gives back exactly that.
 LEFT_OUT = "left_out"
+
+
+def left_out_ids(engine: Engine, plan_id: str | None, first: date) -> list[str]:
+    """The sessions from ``first`` that are out of the plan and may come back."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.id, plan_session.c.workout).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == plan_model.SKIPPED,
+                plan_session.c.date >= first,
+            )
+        )
+        return [r.id for r in rows if (r.workout or {}).get(LEFT_OUT)]
 
 
 def _session_state(row: Any) -> dict[str, Any] | None:
