@@ -1676,7 +1676,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
   per `sport` with `time_s`, `distance_m`, `load`, and `hours_detail`). `hours_detail`
-  keeps the week's hours apart, in minutes: `target_min` (the hours target),
+  keeps the week's hours apart, in minutes: `target_min` (the hours target; null for a week
+  without configured hours),
   `feasible_min` and `feasible_max` (what the week's counting sessions can hold within the
   knowledge base's limits per session; `feasible_max` null when a session has no maximum),
   `counted_min` (sessions that count toward the target), `non_counting_min` (core,

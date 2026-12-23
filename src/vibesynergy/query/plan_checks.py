@@ -1066,6 +1066,11 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "What blocks the next one: the long ride has no brick run after it.",
         ),
         (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by run_apart$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the run does not come straight after the ride.",
+        ),
+        (
             r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by ride_short$",
             "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
             "What blocks the next one: the ride is shorter than the knowledge "
