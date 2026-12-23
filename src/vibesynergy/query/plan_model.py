@@ -480,10 +480,22 @@ def mirror_lock(engine: Engine, wait: float | None = None) -> Iterator[None]:
             fcntl.flock(stream, fcntl.LOCK_UN)
 
 
+COPY_PREF = "intervals_icu.plan_copy"  # the portal preference; absent = on
+
+
+def copy_enabled(data_dir: Path) -> bool:
+    """The athlete's switch for the copy to intervals.icu (#207), on unless switched off."""
+    from vibesynergy.portal import prefs
+
+    return prefs.load(data_dir).get(COPY_PREF) is not False
+
+
 def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     """Mirror the current plan, and the races and events (``race_mirror``, #91), to
     intervals.icu now. Races are copied with or without a plan; nothing happens while
-    intervals.icu is not set up. One run at a time (``mirror_lock``)."""
+    intervals.icu is not set up. With the copy switched off (``copy_enabled``) nothing is
+    copied and the copies still ahead are taken away (``withdraw``). One run at a time
+    (``mirror_lock``)."""
     with mirror_lock(engine):
         return _run_mirror(engine, settings)
 
@@ -492,9 +504,17 @@ def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     from vibesynergy.sources.intervals_icu import credentials
     from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient
 
+    if credentials.load() is None:
+        return None
+    run = utc_now().isoformat(timespec="microseconds")  # one run for the plan and the races
+    if settings is not None and not copy_enabled(settings.data_dir):
+        from vibesynergy.core.timeutil import today_in
+
+        return withdraw(
+            engine, IntervalsIcuClient.from_env(), today=today_in(settings.timezone), run=run
+        )
     plan_id = current_plan_id(engine)
     out: dict[str, Any] | None = None
-    run = utc_now().isoformat(timespec="microseconds")  # one run for the plan and the races
     rules = plan_conflict.limits(settings)
     if plan_id and revision_in_progress(engine):
         log.info("plan mirror: waits for the revision being written; the run queues it")
@@ -518,8 +538,6 @@ def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
             log.warning("plan: changed in intervals.icu, put back: %s", out["put_back"])
         if out.get("held"):
             log.warning("plan: changed in intervals.icu, not put back (held): %s", out["held"])
-    if credentials.load() is None:
-        return out
     from vibesynergy import i18n
     from vibesynergy.core.timeutil import today_in
     from vibesynergy.query import race_mirror
@@ -534,6 +552,61 @@ def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     if out is None:
         return {"races": copied, "drift": []}
     out["races"] = copied
+    return out
+
+
+def withdraw(engine: Engine, client: Any, *, today: date, run: str) -> dict[str, Any]:
+    """The copy is switched off (#207): delete the copies dated after ``today``, so no other
+    service keeps an old plan. Only an event VibeSynergy made is deleted: one that carries
+    the ``external_id`` of the item it is linked to. Today and the past stay. A copy that
+    could not be deleted keeps its link and is tried again at the next run; with nothing left
+    this makes no call. Switching on again makes the copies anew."""
+    from vibesynergy.query import icu_plan, race_mirror
+
+    out: dict[str, Any] = {"off": True, "removed": [], "errors": [], "drift": []}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                plan_link.c.session_id,
+                plan_link.c.target,
+                icu_event.c.id,
+                icu_event.c.external_id,
+                icu_event.c.updated,
+                icu_event.c.raw,
+            )
+            .join(icu_event, icu_event.c.id == plan_link.c.remote_id)
+            .where(plan_link.c.target.in_(("intervals", WEEK_LINK)), icu_event.c.date > today)
+            .order_by(icu_event.c.date, plan_link.c.session_id)
+        ).all()
+    for r in rows:
+        race_id = r.session_id.removeprefix("race:") if r.session_id.startswith("race:") else None
+        ours = race_mirror.external_id(race_id) if race_id else r.session_id
+        if r.external_id != ours:
+            continue
+        try:
+            icu_plan.delete_event(
+                engine,
+                client,
+                reason=f"plan mirror: {r.session_id} copy switched off",
+                expected_version=icu_plan.version_token(r.updated, r.raw or {}),
+                event_id=r.id,
+                author=MIRROR_AUTHOR,
+                mirror_run=run,
+            )
+        except Exception as exc:  # one failure must not stop the others
+            log.warning("could not remove %s from intervals.icu: %s", r.session_id, exc)
+            out["errors"].append({"session_id": r.session_id, "error": str(exc)[:300]})
+            continue
+        if race_id:
+            race_mirror.forget(engine, race_id)
+        else:
+            with engine.begin() as conn:
+                conn.execute(
+                    delete(plan_link).where(
+                        plan_link.c.session_id == r.session_id, plan_link.c.target == r.target
+                    )
+                )
+        out["removed"].append(r.session_id)
     return out
 
 
