@@ -8,6 +8,7 @@ learns such a refusal. ``LoopGuard`` watches a loop's rounds by what they change
 call with the same answer again, the same error again, or rounds in a row that change no
 state and read nothing new end the loop. Text never counts as progress, and tool results
 are compared without their volatile fields (times, durations, the id of the write itself).
+``drop_thinking`` keeps a loop going when its system prompt or tools changed.
 """
 
 from __future__ import annotations
@@ -18,7 +19,12 @@ from collections.abc import Callable
 from typing import Any
 
 from vibesynergy.coach_runner import catalog
-from vibesynergy.coach_runner.model import ASK_OUTPUT, ModelError, accepted_limit
+from vibesynergy.coach_runner.model import (
+    ASK_OUTPUT,
+    REASONING_DETAILS,
+    ModelError,
+    accepted_limit,
+)
 
 SAME_CALL_LIMIT = 3  # the same call with the same answer this many times
 SAME_ERROR_LIMIT = 3  # the same tool error this many times
@@ -110,6 +116,28 @@ def fit_thinking(request: dict[str, Any]) -> None:
     cap = request.get("max_tokens")
     if budget and cap and budget >= cap:
         request.pop("thinking")
+
+
+def drop_thinking(messages: list[dict[str, Any]], request: dict[str, Any]) -> None:
+    """Take the model's earlier thinking out of ``messages``, in place, after the system
+    prompt or the tools changed inside a tool loop. A thinking block is signed together with
+    everything before it, so with another prefix the provider refuses the request ("bound to
+    a different conversation"). All of it goes, never a part: a gap is refused too. Two kinds
+    stay, because they are not bound to the prefix and the next call needs them: the thinking
+    of a model on a thinking budget, and another maker's reasoning details."""
+    if (request.get("thinking") or {}).get("type") == "enabled":
+        return
+    gone = {"thinking", "redacted_thinking"}
+    if str(request.get("model") or "").startswith("anthropic/"):  # as OpenRouter names them
+        gone.add(REASONING_DETAILS)
+    for n, message in enumerate(messages):
+        content = message.get("content")
+        if message.get("role") != "assistant" or not isinstance(content, list):
+            continue
+        kept = [b for b in content if b.get("type") not in gone]
+        if len(kept) < len(content):
+            # A response cut off while it was still thinking holds nothing else.
+            messages[n] = {**message, "content": kept or [{"type": "text", "text": "…"}]}
 
 
 def _stable(value: Any, top: bool = False) -> Any:

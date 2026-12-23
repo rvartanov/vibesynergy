@@ -6,7 +6,8 @@ In a fresh shallow clone of ``main``:
    pushing, say): no new number.
 2. Otherwise the next number (``releases.next_version``) with today's date and every item no
    release has yet goes on top of ``RELEASES`` in ``releases.py``, ``## Unreleased`` in
-   CHANGELOG.md gets the version and date as its heading, and that is one commit on ``main``
+   CHANGELOG.md gets the version and date as its heading, the lines of the files in
+   ``changelog.d/`` go under it and those files go, and that is one commit on ``main``
    with the tag ``v<version>``, pushed together.
 
 At most one release a day (#205): when the newest release already has today's date, nothing
@@ -30,6 +31,7 @@ from typing import Any
 
 RELEASES_PY = "src/vibesynergy/releases.py"
 CHANGELOG = "CHANGELOG.md"
+WAITING = "changelog.d"  # one file per pull request, so they do not conflict in CHANGELOG.md
 AUTHOR = ("-c", "user.name=VibeSynergy", "-c", "user.email=info@vibesynergy.nl")
 
 Git = Callable[[list[str], Path | None], subprocess.CompletedProcess[str]]
@@ -84,6 +86,17 @@ def _tag_at(url: str, head: str, git: Git) -> str | None:
     return None
 
 
+def waiting_files(repo: Path) -> list[Path]:
+    """The files in ``changelog.d/`` with lines for the next release, by their number."""
+
+    def order(path: Path) -> tuple[int, str]:
+        number = path.name.partition("-")[0]
+        return (int(number) if number.isdecimal() else sys.maxsize, path.name)
+
+    files = (p for p in (repo / WAITING).glob("*.md") if p.name != "README.md")
+    return sorted(files, key=order)
+
+
 def _attempt(url: str, today: date, git: Git, work: Path, urgent: bool) -> dict[str, Any]:
     repo = work / "main"
     out = git(["clone", "--quiet", "--depth", "1", "--branch", "main", url, str(repo)], None)
@@ -107,9 +120,14 @@ def _attempt(url: str, today: date, git: Git, work: Path, urgent: bool) -> dict[
     source = repo / RELEASES_PY
     source.write_text(module.stamp_source(source.read_text(), version, today, ids))
     changelog = repo / CHANGELOG
-    changelog.write_text(module.stamp_changelog(changelog.read_text(), version, today))
+    waiting = waiting_files(repo)
+    texts = [path.read_text() for path in waiting]
+    changelog.write_text(module.stamp_changelog(changelog.read_text(), version, today, texts))
+    for path in waiting:
+        path.unlink()
+    gone = [str(path.relative_to(repo)) for path in waiting]
     for name, args in (
-        ("add", ["add", RELEASES_PY, CHANGELOG]),
+        ("add", ["add", RELEASES_PY, CHANGELOG, *gone]),
         ("commit", [*AUTHOR, "commit", "--quiet", "-m", f"Release {version}"]),
         ("tag", [*AUTHOR, "tag", "-a", f"v{version}", "-m", f"VibeSynergy {version}"]),
     ):

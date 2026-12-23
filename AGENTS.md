@@ -52,8 +52,9 @@ throwaway `--basetemp` outside the worktree. Give every long command a time limi
   the Localisation region; its default is `dd-mm-yyyy` and 24-hour times.
 - Coaching values (cadence, cues, intensities) come from the knowledge base method, not from
   code.
-- Every pull request that changes `src/`, `Dockerfile` or `deploy/` adds a line under
-  `## Unreleased` in `CHANGELOG.md`, or carries the `no-changelog` label. Never write a
+- Every pull request that changes `src/`, `Dockerfile` or `deploy/` adds a file
+  `changelog.d/<number>-<word>.md` with its line (not a line in `CHANGELOG.md`: every open pull
+  request would conflict), or carries the `no-changelog` label. Never write a
   version number or a release by hand.
 - A change in behaviour, commands, settings or install steps updates the docs that describe
   it (README.md, INSTALL.md, `docs/`, `docs/FEATURES.md`) in the same pull request;
@@ -99,6 +100,8 @@ Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Pitfalls
 
+- Put a new key in `nl.json` next to related keys, not at the end of the file: two pull
+  requests that both add at the end conflict.
 - Never put `--basetemp` or other temp files inside the worktree; a pushed temp file cannot
   be fully taken back from a public repository.
 - Two open pull requests with a migration collide on the revision number: check open pull

@@ -1,0 +1,43 @@
+# Optional route router (BRouter), off unless you start it. Steps: INSTALL.md, "Route router".
+#   docker compose -f brouter.yaml run --rm map-data E10_N45     # get or renew one map file
+#   docker compose -f brouter.yaml up -d
+services:
+  brouter:
+    image: ghcr.io/abrensch/brouter:v1.7.11@sha256:6e069a87b82d51d464538a048e3e9228a3b028f9e28b7d4332212db425319720
+    restart: unless-stopped
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    # BRouter prints every request, and so every start point: keep no log.
+    logging:
+      driver: none
+    ports:
+      - "127.0.0.1:17777:17777" # only this computer; the router has no login
+    volumes:
+      - brouter-maps:/segments4:ro
+
+  map-data:
+    image: ghcr.io/abrensch/brouter:v1.7.11@sha256:6e069a87b82d51d464538a048e3e9228a3b028f9e28b7d4332212db425319720
+    profiles: [tools] # only runs when called by name
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        [ "$$#" -gt 0 ] || { echo "Name one or more map files, such as E10_N45"; exit 2; }
+        for name in "$$@"; do
+          case "$$name" in *[!A-Z0-9_]*) echo "Not a map file name: $$name"; exit 2 ;; esac
+          curl -fsS --retry 3 -o "/segments4/$$name.part" "https://brouter.de/brouter/segments4/$$name.rd5"
+          chmod 644 "/segments4/$$name.part"
+          mv "/segments4/$$name.part" "/segments4/$$name.rd5"
+          echo "$$name: ready"
+        done
+      - map-data
+    volumes:
+      - brouter-maps:/segments4
+
+volumes:
+  brouter-maps:
