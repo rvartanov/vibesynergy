@@ -1,10 +1,10 @@
-/* Vendored unmodified from rvartanov/design-system css/semantic.css @ 42239ed (content unchanged since 5c5496ecd7e6, checked 2-11-2026).
+/* Vendored unmodified from rvartanov/design-system css/semantic.css, version 1.13.1 @ 95c6dd561e96.
    Change colours there and re-vendor; VibeSynergy's own rules are in design.css. */
-/* Server semantic colour and symbol language v1 (2026-10-31, VibeSynergy).
+/* Semantic colour and symbol language v1 (2026-10-31, Vitality #80).
    Message types and sport identities: one colour family (text, background, border) and one
    Lucide icon each (js/icons.js, icons/lucide/). Colour is never the only signal: every use
    has an icon (aria-hidden) and a text label. Requires tokens.css (palette and mode).
-   The families are the same in every colour theme (vibesynergy, volt, stroom, hartslag);
+   The families are the same in every colour theme (vitality, volt, stroom, hartslag);
    warning and danger reuse the theme's --warning and --error roles. Light/dark follows
    data-theme, data-mode and prefers-color-scheme, like tokens.css.
    Contrast (WCAG 2.2 AA) for every theme and mode: tests/test_contrast.py.
@@ -111,7 +111,28 @@
 .ds-sport--walk,.ds-icon-item--walk{--tone:var(--sport-walk);--tone-bg:var(--sport-walk-bg);--tone-border:var(--sport-walk-border)}
 .ds-sport--other,.ds-icon-item--other{--tone:var(--sport-other);--tone-bg:var(--sport-other-bg);--tone-border:var(--sport-other-border)}
 
+/* Health states (LED, 6-12-2026): the same ds-status chip with a state modifier, and the status
+   card with the state on its edge. Word + icon + colour, never colour alone. Unknown is neutral
+   with a solid edge and a reason; Stale has its own hue, the clock icon and a dashed edge, and
+   says since when; disagreeing sources have a double edge and say what differs. */
+.ds-status-card{--tone:var(--state-unknown);--tone-bg:var(--state-unknown-bg);--tone-border:var(--state-unknown-border);display:grid;align-content:start;gap:var(--space-2,8px);min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--subtle);border-inline-start:4px solid var(--tone-border);border-radius:var(--radius,12px);padding:var(--space-3,12px) var(--space-4,16px);box-shadow:var(--shadow-1)}
+.ds-status--healthy,.ds-status-card--healthy{--tone:var(--state-healthy);--tone-bg:var(--state-healthy-bg);--tone-border:var(--state-healthy-border)}
+.ds-status--degraded,.ds-status-card--degraded{--tone:var(--state-degraded);--tone-bg:var(--state-degraded-bg);--tone-border:var(--state-degraded-border)}
+.ds-status--failed,.ds-status-card--failed{--tone:var(--state-failed);--tone-bg:var(--state-failed-bg);--tone-border:var(--state-failed-border)}
+.ds-status--unknown,.ds-status-card--unknown{--tone:var(--state-unknown);--tone-bg:var(--state-unknown-bg);--tone-border:var(--state-unknown-border)}
+.ds-status--stale,.ds-status-card--stale{--tone:var(--state-stale);--tone-bg:var(--state-stale-bg);--tone-border:var(--state-stale-border)}
+.ds-status--disagree,.ds-status-card--disagree{--tone:var(--state-disagree);--tone-bg:var(--state-disagree-bg);--tone-border:var(--state-disagree-border)}
+.ds-status--stale{border-style:dashed}
+.ds-status-note{color:var(--secondary);font-size:var(--type-secondary)}
+.ds-status-card--stale{border-inline-start-style:dashed}
+.ds-status-card--disagree{border-inline-start:6px double var(--tone-border)}
+/* Title on the first row, the state chip on its own row below: the same layout on every card. */
+.ds-status-card__head{display:grid;justify-items:start;gap:var(--space-2,8px)}
+.ds-status-card__title{margin:0;font-size:var(--type-body,16px);font-weight:600;overflow-wrap:anywhere}
+.ds-status-card__reason{margin:0;color:var(--ink)}
+.ds-status-card__meta{margin:0;color:var(--secondary);font-size:var(--type-small,12px)}
+
 @media (forced-colors:active){
-  .ds-callout,.ds-status,.ds-sport{border-color:CanvasText}
+  .ds-callout,.ds-status,.ds-sport,.ds-status-card{border-color:CanvasText}
   .ds-callout>.ds-i,.ds-icon-item>.ds-i,.ds-status>.ds-i,.ds-sport>.ds-i{color:CanvasText}
 }
