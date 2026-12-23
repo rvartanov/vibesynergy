@@ -343,7 +343,10 @@ def preview(
         raise Conflict("Previous write outcome is uncertain; review the provider description")
     sections, plugin_states = publication_plugins.collect(rt, activity_id, language=language)
     # Only the sentence the coach marked public; never other coach, diary or health text.
-    insight = publication_insight.for_activity(rt.engine, activity_id)
+    insight = publication_insight.for_place(
+        publication_insight.for_activity(rt.engine, activity_id),
+        previous["owned_block"] if previous else None,
+    )
     if insight:
         block_id = evidence.digest({"block": block_id, "insight": insight["entry_id"]})
     body = publication_format.compose(

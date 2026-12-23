@@ -445,7 +445,11 @@ the shared calendar). Never put there: HRV, sleep, readiness, resting heart rate
 blood pressure, lab results, pain, injury, illness, diary or check-in content, private appointments, or
 medical statements (INS-2). What is already public about the activity may be named,
 at most one or two numbers that carry the judgement. Insight: 1–2 sentences, at most 300
-characters, one paragraph, no `[`, `]`, `/*`, `*/`; when in doubt, no insight. Your
+characters, one paragraph, no `[`, `]`, `/*`, `*/`; when in doubt, no insight.
+VibeSynergy checks every `public_insight`, `workout_name` and AI-written name or public text
+of a workout, whatever model wrote it, and refuses a health detail in any form, also when all
+is well ("pain-free", "the calf held up"). The workout's own figures (heart rate, RPE, power,
+pace, training effect) are public and pass. Your
 `details` and reports to the athlete are private; GitHub, issue trackers and logs outside VibeSynergy
 never get health data.
 

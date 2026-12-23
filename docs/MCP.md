@@ -696,7 +696,10 @@ favicon of the connector's site instead, is up to the app.
   Strava/Garmin descriptions without VibeSynergy's block (a note that repeats the
   description is given once), and the first change stores those as `seed` versions.
   `vibesynergy_activity_set_texts` (`diary.write`) writes name, public and/or private
-  (source `vs`); `vibesynergy_activity_restore_text` (`diary.write`) makes an old version
+  (source `vs`); a name or public text that adds a health detail is refused
+  ([COACH_PROTOCOL.md](COACH_PROTOCOL.md), Privacy), except what the workout's name or public
+  text already says; the athlete can type it on the workout's page.
+  `vibesynergy_activity_restore_text` (`diary.write`) makes an old version
   current again as a new version. The private text is context only: it is never published,
   never in a share link and never in `vibesynergy_activity`. With Settings → Publishing and
   sync → *Keep name, texts and gear the same everywhere* on, a published workout's name and

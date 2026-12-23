@@ -10,7 +10,7 @@ The AI coach (the runner, or an AI app over MCP) writes an ``activity_assessment
 
 Per activity the newest such entry (by ``at``) wins. The summary, caveat, details and other
 coach, diary or health text are never published, and a line that names a lab test
-(#219) is refused. The line is one paragraph of at most
+(#219) or a health detail (``public_health``, #922) is refused. The line is one paragraph of at most
 ``MAX_CHARS`` characters without block markers; anything else is left out, not shortened.
 """
 
@@ -23,9 +23,9 @@ from typing import Any
 from sqlalchemy import desc, select
 
 from vibesynergy import ai_view
-from vibesynergy.query import views
+from vibesynergy.query import public_health, views
 from vibesynergy.query.coach_retract import not_retracted
-from vibesynergy.store.schema import activity_unified, coach_decision_log
+from vibesynergy.store.schema import activity_unified, coach_decision_log, publication_ledger
 
 ENTRY_TYPE = "activity_assessment"
 MAX_CHARS = 300
@@ -55,26 +55,37 @@ class InsightError(ValueError):
     """The public insight was not saved."""
 
 
-def private(line: str, engine: Any = None) -> bool:
-    """Whether a public line has a private word in it; with ``engine`` also the name of a
-    lab test of the athlete's own (#219)."""
-    if PRIVATE.search(line):
-        return True
-    if engine is None:
-        return False
-    from vibesynergy.query import lab_results
+def _listed(line: str, engine: Any = None) -> set[str]:
+    """The words of ``PRIVATE`` in a line; with ``engine`` also whether it names a lab test of
+    the athlete's own (#219)."""
+    hits = {m.group(0).casefold() for m in PRIVATE.finditer(public_health.plain(line))}
+    if engine is not None:
+        from vibesynergy.query import lab_results
 
-    return lab_results.named_in(engine, line)
+        if lab_results.named_in(engine, line):
+            hits.add("lab test")
+    return hits
+
+
+def private_words(line: str, engine: Any = None) -> set[str]:
+    """Every private word in a public line: the listed ones and health details in any form."""
+    return _listed(line, engine) | public_health.found(line)
+
+
+def private(line: str, engine: Any = None) -> bool:
+    """Whether a public line has a private word in it (INS-2)."""
+    return bool(private_words(line, engine))
 
 
 def normalise(text: str | None, engine: Any = None) -> str | None:
-    """One line, single spaces; None when empty or not publishable."""
+    """One line, single spaces; None when empty or not publishable. A stored line is held to
+    the listed words here; ``_held`` weighs the wider health check for it."""
     if not isinstance(text, str):
         return None
     line = " ".join(text.split())
     if not line or len(line) > MAX_CHARS or _FORBIDDEN.search(line):
         return None
-    if private(line, engine) or _LINK.search(line):
+    if _listed(line, engine) or _LINK.search(line):
         return None
     return line
 
@@ -92,8 +103,8 @@ def validate(text: str, engine: Any = None) -> str:
         raise InsightError("public_insight must not contain [, ], /* or */")
     if private(line, engine):
         raise InsightError(
-            "public_insight mentions private health, diary or injury details (INS-2). "
-            "Rewrite it about the session only, or leave the insight out."
+            f"public_insight {public_health.REFUSED} Rewrite it about the session only, or "
+            "leave the insight out."
         )
     if _LINK.search(line):
         raise InsightError("public_insight must not contain a link")
@@ -111,10 +122,7 @@ def validate_name(text: str, engine: Any = None) -> str:
     if len(line) > workout_texts.MAX_NAME:
         raise InsightError(f"workout_name must be at most {workout_texts.MAX_NAME} characters")
     if private(line, engine):
-        raise InsightError(
-            "workout_name mentions private health, diary or injury details (INS-2). "
-            "Name the session only."
-        )
+        raise InsightError(f"workout_name {public_health.REFUSED} Name the session only.")
     if _LINK.search(line):
         raise InsightError("workout_name must not contain a link")
     return line
@@ -194,14 +202,51 @@ def _version(row, text: str | None) -> dict[str, Any]:
     }
 
 
+def _held(engine, group: str, text: str) -> tuple[bool, bool]:
+    """(left out, only where it already is) for a stored line. A line from before the wider
+    health check (#922) that it would refuse is not published any more, but where it already
+    stands on Strava or Garmin it stays: a stricter check never takes published text away."""
+    if not public_health.found(text):
+        return False, False
+    with engine.connect() as conn:
+        refs = conn.scalar(
+            select(activity_unified.c.sources).where(activity_unified.c.group_id == group)
+        )
+        blocks = [
+            row.owned_block or ""
+            for ref in refs or []
+            for row in conn.execute(
+                select(publication_ledger.c.owned_block).where(
+                    publication_ledger.c.source == str(ref).partition(":")[0],
+                    publication_ledger.c.source_id == str(ref).partition(":")[2],
+                )
+            )
+        ]
+    there = any(text in block for block in blocks)
+    return not there, there
+
+
 def for_activity(engine, activity_id: str, *, subject_id: int = 1) -> dict[str, Any] | None:
-    """The current public insight: ``{"text", "entry_id", "at"}`` or None."""
+    """The current public insight: ``{"text", "entry_id", "at"}`` or None. ``only_there``:
+    the line stays where it is published and goes nowhere else (``for_place``)."""
     group = views.resolve_activity(engine, activity_id)
     for row in _entries(engine, group, subject_id):
         about, text = _from_entry(engine, row, group)
         if about:
-            return None if text is None else _version(row, text)
+            if text is None:
+                return None
+            left_out, only_there = _held(engine, group, text)
+            if left_out:
+                return None
+            return _version(row, text) | ({"only_there": True} if only_there else {})
     return None
+
+
+def for_place(insight: dict[str, Any] | None, owned: str | None) -> dict[str, Any] | None:
+    """The insight for one place, whose published section is ``owned`` (None: none yet)."""
+    if insight and insight.get("only_there") and insight["text"] not in (owned or ""):
+        return None
+    return insight
 
 
 def versions(
@@ -215,6 +260,8 @@ def versions(
     for row in _entries(engine, group, subject_id):
         about, text = _from_entry(engine, row, group)
         if about:
+            if text is not None and _held(engine, group, text)[0]:
+                text = None
             out.append(_version(row, text))
             if len(out) >= limit:
                 break
@@ -251,7 +298,6 @@ def recent(rt, *, days: int = 2, today: date | None = None) -> dict[str, Any]:
     insight, so the evening routine knows what to fill. Newest first."""
     from vibesynergy.core.timeutil import today_in
     from vibesynergy.query import publication_format
-    from vibesynergy.store.schema import publication_ledger
 
     if not 1 <= days <= 14:
         raise ValueError("days runs from 1 to 14")

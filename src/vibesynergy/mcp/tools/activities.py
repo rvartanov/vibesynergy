@@ -127,10 +127,14 @@ def register(kit: ToolKit) -> None:
         """Change the workout's name, public text and/or private text in VibeSynergy, as the
         user said it; a field left out stays, an empty string clears it. Every change is a
         new version (source vs); the old ones stay and can be restored. Write only the
-        athlete's own words, without VibeSynergy's block. Nothing is sent to Strava, Garmin
-        or intervals.icu."""
-        from vibesynergy.query import workout_texts
+        athlete's own words, without VibeSynergy's block. A published workout's name and
+        public text follow on Strava and Garmin while the two-way sync is on. A name or
+        public text that adds a health detail (pain, injury, illness, sleep, recovery scores,
+        body values) is refused; the workout's own figures are fine, and the athlete can
+        type such a text on the workout's page."""
+        from vibesynergy.query import public_health, workout_texts
 
+        public_health.check_texts(engine, id, name=name, public=public)
         return diary_changed(
             workout_texts.set_texts(
                 engine, id, name=name, public=public, private=private, author=note_source()

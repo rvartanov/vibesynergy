@@ -339,7 +339,7 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
         if _private(tried, ledger, copies):
             continue  # only me: no place is touched, also not by way of another one
         rows_there = [ledger[copy] for copy in copies if copy in ledger]
-        insight = None
+        found = None
         first = True  # the first place of this workout also brings the others along
         for destination, source_id in copies:
             there = ledger.get((destination, source_id))
@@ -349,8 +349,9 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
             if interrupted and not _interrupted_update(there, rows_there, tried):
                 continue
             owned = there.owned_block or ""
-            if insight is None:
-                insight = publication_insight.for_activity(rt.engine, row["group_id"]) or {}
+            if found is None:
+                found = publication_insight.for_activity(rt.engine, row["group_id"]) or {}
+            insight = publication_insight.for_place(found, owned)
             if not interrupted:
                 if insight and insight["text"] in owned:
                     continue

@@ -234,6 +234,8 @@ def test_mcp_tools_read_write_and_restore(runtime):
     assert back["texts"]["name"]["text"] == "Bosloop"
     with pytest.raises(ValueError, match="no text version"):
         _call(runtime, "vibesynergy_activity_restore_text", id=group, version=999)
+    with pytest.raises(ValueError, match="INS-2"):  # an AI brings no health detail in (#922)
+        _call(runtime, "vibesynergy_activity_set_texts", id=group, public="Lekker, pijnvrij")
 
 
 # --- the AI coach's context ---------------------------------------------------------------------

@@ -282,6 +282,7 @@ The short "What changed" the portal shows after an update is in
 - Python dependencies updated to their latest releases.
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
+- Health details stay out of your public texts more reliably. The check on the AI coach's insight and workout name now also catches forms such as "pain-free", "slept badly" or "the calf held up", whatever model you use, and it now covers the name and public text that the AI coach writes in the chat or an AI app writes. Heart rate, RPE, pace and other figures of the workout stay fine. What you type yourself is never blocked, and nothing already on Strava or Garmin changes (#922).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
