@@ -1,9 +1,10 @@
 # Route planning with GPX export (#315)
 
-Status: approved, with GPX download only. Built: the client (`query/brouter.py`, off by default)
-and the optional router service ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)).
-Built too: the store, the suggestion (`query/route_suggest.py`) and the MCP tools. Not built: the
-screen.
+Status: approved, with GPX download only. Built: the optional router service
+([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
+the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
+routes through waypoints, the wind note, and offering a place where many workouts start as a
+start point.
 
 ## Purpose
 
@@ -22,13 +23,14 @@ start point the line says so and links to the setting.
 - Surface and hills as presets plus free text ("flat, no gravel").
 - Where the hard blocks fall on the map, and a wind note.
 
-A chosen route applies at once, with undo. The map uses the portal's own tile cache.
+Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
+the portal's own tile cache.
 
 ## Where it lives
 
-The session detail in Plan. Start points and the surface preference sit in the profile
-settings. Start points and routes are personal: kept in the data
-folder, never in public text, publications or logs.
+The session detail in Plan. Start points sit beside About you (Training → Zones & thresholds).
+Start points and routes are personal: kept in the data folder, never in public text,
+publications or logs.
 
 ## Data shape
 

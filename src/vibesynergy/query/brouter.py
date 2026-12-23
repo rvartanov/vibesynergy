@@ -89,8 +89,8 @@ def _get(url: str) -> str:
                     raise NoMapData("the router has no map file for this area") from None
                 raise NoRouteFound("the router found no route here") from None
             raise RoutingError(f"the router answered HTTP {exc.code}") from None
-    except (OSError, ValueError, http.client.HTTPException) as exc:
-        raise RoutingError(f"the router cannot be reached ({type(exc).__name__})") from None
+    except (OSError, ValueError, http.client.HTTPException):
+        raise RoutingError("the router cannot be reached") from None
 
 
 @dataclass(frozen=True)

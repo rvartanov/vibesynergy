@@ -7,6 +7,7 @@ import { annotationPreview } from "../annotation_preview.js";
 import { get, post } from "../api.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { alpha, mount, onLeave, series, token, tooltipBase } from "../charts.js";
+import { loadMapLibrary, mapStyle } from "../map_base.js";
 import {
   clock,
   elevation,
@@ -294,26 +295,6 @@ function notesHtml(notes) {
 
 // Map ------------------------------------------------------------------------------------
 
-// MapLibre and its stylesheet load only when an activity has a route (#208): most pages
-// never show a map. The stylesheet goes before the portal's own, as it did in index.html.
-let mapLibrary = null;
-function loadMapLibrary() {
-  if (!mapLibrary) {
-    const href = new URL("../../vendor/maplibre/maplibre-gl.css", import.meta.url).href;
-    if (!document.querySelector(`link[href="${href}"]`)) {
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      document.head.insertBefore(link, document.head.querySelector('link[rel="stylesheet"]'));
-    }
-    mapLibrary = import("../../vendor/maplibre/maplibre-gl.mjs").catch((error) => {
-      mapLibrary = null; // a later visit tries again
-      throw error;
-    });
-  }
-  return mapLibrary;
-}
-
 // The route on a map; returns the function that moves the hover dot (a no-op until the
 // map has loaded).
 function routeMap(el, cols, tiles, stale) {
@@ -342,31 +323,9 @@ function drawRoute(maplibregl, el, cols, tiles) {
     [Math.min(...lons), Math.min(...lats)],
     [Math.max(...lons), Math.max(...lats)],
   ];
-  const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
   const map = new maplibregl.Map({
     container: el,
-    style: {
-      version: 8,
-      sources: {
-        osm: {
-          type: "raster",
-          // Plain concatenation: new URL() would encode the {z}/{x}/{y} placeholders.
-          // MapLibre needs an absolute address; the local cache's is relative to the page.
-          tiles: [/^https?:/.test(tiles) ? tiles : `${new URL(".", document.baseURI).href}${tiles}`],
-          tileSize: 256,
-          maxzoom: 19,
-          attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-        },
-      },
-      layers: [
-        {
-          id: "osm",
-          type: "raster",
-          source: "osm",
-          paint: dark ? { "raster-brightness-max": 0.55, "raster-saturation": -0.6 } : { "raster-saturation": -0.3 },
-        },
-      ],
-    },
+    style: mapStyle(tiles),
     bounds,
     fitBoundsOptions: { padding: 32 },
     attributionControl: { compact: true },

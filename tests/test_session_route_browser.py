@@ -1,0 +1,128 @@
+"""The route of a planned run in the item sheet and the start points (#315), in the browser:
+no start point, add one on the map, make a route, another one, undo. Axe clean and no sideways
+scroll at phone and laptop width, in Dutch. A fake router and made-up places."""
+
+import json
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from test_calendar_overview_browser import _plan
+
+from vibesynergy.core.timeutil import today_in
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import brouter, plan_model, routes
+from vibesynergy.runtime import Runtime
+
+pytestmark = pytest.mark.integration
+
+
+def _loop(direction: int, length: int) -> brouter.LoopRoute:
+    points = [(5.0, 50.0), (5.03, 50.0), (5.03, 50.02), (5.0, 50.02), (5.0, 50.0)]
+    track = "".join(f'<trkpt lon="{lon}" lat="{lat}"></trkpt>' for lon, lat in points)
+    return brouter.LoopRoute(
+        gpx=f"<gpx>{track}</gpx>",
+        distance_m=length,
+        ascent_m=35,
+        surface_m={"asphalt": 7000, "gravel": 1000, "unknown": 2000},
+        signals_at_m=(200,),
+        repeated_share=0.1,
+        direction=direction,
+        out_and_back=False,
+        radius_m=2000,
+        attempts=1,
+        within_tolerance=True,
+    )
+
+
+@pytest.mark.parametrize(("width", "language"), [(375, "nl"), (1280, "nl"), (320, "en")])
+def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    made = []
+
+    def fake(settings, latitude, longitude, target_m, **kwargs):
+        made.append((latitude, longitude, target_m, kwargs))
+        return [_loop(90, 10_000 + 1000 * len(made))]
+
+    monkeypatch.setattr(brouter, "suggest_routes", fake)
+    settings = replace(runtime.settings, routing={"url": "https://brouter.example.test"})
+    rt = Runtime.open(settings)
+    day = today_in(settings.timezone) + timedelta(days=1)
+    _plan(rt, day - timedelta(days=2))
+    session = plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=day,
+        name="Synthetic intervals",
+        sport="Run",
+        description="Intervals\n\nWarmup\n- 2km Z2 Pace\n\nMain set 3x\n- 1km Z4 Pace\n- 1km Z1 Pace",
+        reason="Synthetic session",
+        author="athlete",
+    )["session_id"]
+    prefs.save(settings.data_dir, {"language": language})
+    sheet = "dialog.item-sheet[open]"
+    try:
+        with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(viewport={"width": width, "height": 800})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            page.route("**/tiles/**", lambda route: route.fulfill(status=204))  # no network
+            errors: list[str] = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+            def clean() -> None:
+                violations = run_axe(page)
+                assert not violations, json.dumps(violations, indent=2)
+                wide = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                assert wide <= 1, f"the page scrolls sideways at {width}px"
+
+            # A start point, chosen on the map by keyboard, then named and saved.
+            page.goto(f"{base}/#/zones")
+            card = page.locator("#route-starts")
+            card.locator("[data-start-add]").click()
+            card.locator("[data-start-map] canvas").wait_for(timeout=15000)
+            card.locator("[type=submit]").click()
+            assert card.locator("[data-start-status]").inner_text()  # says what is missing
+            card.locator("[data-start-map]").press("Enter")
+            card.locator(".maplibregl-marker").wait_for()
+            clean()
+            card.locator("[name=name]").fill("Home")
+            card.locator("[type=submit]").click()
+            card.locator("[data-start-edit]").wait_for()
+            assert [s["name"] for s in routes.starts(rt.engine)] == ["Home"]
+            clean()
+
+            page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
+            opener = page.locator(f"#view [data-item-open='plan:{session}']")
+            opener.wait_for(state="attached", timeout=15000)
+            opener.click()
+            box = page.locator(f"{sheet} [data-session-route]")
+            box.locator("[data-route-make]").click()
+            box.locator("[data-route-map] canvas").wait_for(timeout=15000)
+            assert "11" in box.locator(".session-route-text .sub").inner_text()
+            clean()
+            box.locator("[data-route-other]").click()
+            box.locator("[name=route-shape][value=back]").check(force=True)
+            box.locator("[data-route-make]").click()
+            box.locator("[data-route-undo]").wait_for()
+            assert made[-1][3]["out_and_back"] is True
+            assert routes.current(rt.engine, session)["distance_m"] == 12_000
+            box.locator("[data-route-undo]").click()
+            page.wait_for_function(
+                "() => document.querySelector('.session-route-text .sub')?.innerText.includes('11')"
+            )
+            with page.expect_download() as download:
+                box.locator("a[download]").click()
+            assert download.value.suggested_filename == "route.gpx"
+            # The choices are no edit of the session: closing asks nothing.
+            page.locator(f"{sheet} [data-item-close]").click()
+            page.locator("dialog.item-sheet").wait_for(state="detached")
+            assert not errors, errors
+            browser.close()
+    finally:
+        rt.close()
