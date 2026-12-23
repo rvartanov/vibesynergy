@@ -217,8 +217,8 @@ def _detail(base: dict[str, Any], text: str, method: workout_method.Method) -> d
             {
                 "kind": step.kind,
                 "label": step.label,
-                # The Garmin exercise name: the page finds its explanation and pictures by it.
-                "code": step.name,
+                # The Garmin exercise code: the page finds its explanation and pictures by it.
+                "code": f"{step.category}/{step.name}" if step.category else step.name,
                 "sets": step.sets,
                 "reps": step.reps,
                 "seconds": step.seconds,
