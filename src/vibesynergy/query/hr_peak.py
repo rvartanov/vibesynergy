@@ -39,6 +39,8 @@ def robust_peak(times: Sequence[float], hr: Sequence[float | None]) -> float | N
     if not samples:
         return None
     samples.sort()
+    first = samples[0][0]  # from the start of the stream: epoch seconds are too large to compare
+    samples = [(t - first, h) for t, h in samples]
     kept = _without_spikes(samples)
     return _best_window(kept)
 

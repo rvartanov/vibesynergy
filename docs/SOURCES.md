@@ -875,11 +875,12 @@ activities of the last 12 months, the stream with the highest reading first, and
    has calm neighbours);
 3. the best mean over any 10 seconds of what is left, with samples over at least 70% of the
    window. One reading never fills a window by itself, so a stream with a reading only every ten
-   seconds or more gives no maximum.
+   seconds or more gives no held maximum.
 
-An activity without a stream falls back to its summary maximum, but only when another
-session of the same sport that year is within 10 bpm of it (by its stream, when it has one); a
-lone high value is not trusted. A peak below 100 bpm is not offered as a maximum.
+An activity without a stream, or with too few readings in it, falls back to its summary
+maximum, but only when another session of the same sport that year is within 10 bpm of it (by
+its stream, when it has one); a lone high value is not trusted. A peak below 100 bpm is not
+offered as a maximum.
 The rule lives in `src/vibesynergy/query/hr_peak.py`; the knowledge base holds no value for it
 (these are checks on data, not coaching values). Cadence and speed are not used as extra
 checks. The values are defaults chosen from the following; a peak is never a replacement for

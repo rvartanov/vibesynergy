@@ -17,6 +17,7 @@ files' footers and refreshed for new or changed files only).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -87,13 +88,16 @@ class ParquetStore:
 
     def stream_max(self, fit_id: str, column: str) -> float | None:
         """The highest value of one column of a stream, from the file's footer (the samples
-        are not read); 0 when it holds no values, None when there is no such column."""
+        are not read); 0 when it holds no values, infinite when the footer does not say, None
+        when there is no such column."""
         meta = pq.read_metadata(self.stream_path(fit_id))
         if column not in meta.schema.names:
             return None
         index = meta.schema.names.index(column)
         stats = [meta.row_group(g).column(index).statistics for g in range(meta.num_row_groups)]
-        return max((float(s.max) for s in stats if s is not None and s.has_min_max), default=0.0)
+        if any(s is None for s in stats):
+            return math.inf
+        return max((float(s.max) for s in stats if s.has_min_max), default=0.0)
 
     def wellness_files(self, start: datetime, end: datetime) -> list[Path]:
         """The wellness files with samples in [start, end)."""

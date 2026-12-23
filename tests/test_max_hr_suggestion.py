@@ -53,6 +53,9 @@ def test_one_reading_of_a_sparse_stream_is_never_held_long_enough() -> None:
     # One reading a minute, or two readings a second apart, say nothing about ten seconds.
     assert hr_peak.robust_peak([0.0, 60.0, 120.0], [150.0, 218.0, 150.0]) is None
     assert hr_peak.robust_peak([0.0, 60.0, 61.0, 120.0], [150.0, 218.0, 218.0, 150.0]) is None
+    # Every ten seconds is too few, whatever the clock starts at.
+    for start in (0.0, 1_790_000_000.0):
+        assert hr_peak.robust_peak([start + 10.0 * i for i in range(60)], [150.0] * 60) is None
     # A watch that records every few seconds still gives a peak.
     times = [5.0 * i for i in range(60)]
     assert hr_peak.robust_peak(times, [150.0] * 60) == pytest.approx(150.0)
@@ -66,12 +69,21 @@ def _put(rt, records, key) -> None:
         write_records(conn, records, source="files", raw_item_id=stored.id)
 
 
-def _session(rt, key: str, days_ago: int, sport: str, summary: float, hr=None, name=None) -> None:
+def _session(
+    rt,
+    key: str,
+    days_ago: int,
+    sport: str,
+    summary: float | None,
+    hr=None,
+    name=None,
+    every: int = 1,
+) -> None:
     day = TODAY - timedelta(days=days_ago)
     start = datetime(day.year, day.month, day.day, 7, tzinfo=UTC)
     records: list = []
     if hr is not None:
-        times = [start + timedelta(seconds=i) for i in range(len(hr))]
+        times = [start + timedelta(seconds=i * every) for i in range(len(hr))]
         rt.parquet.write_stream(Stream(key, {"t": times, "hr": hr}))
     records.append(
         Activity(
@@ -143,6 +155,26 @@ def test_many_sessions_with_a_spike_do_not_hide_the_real_maximum(runtime) -> Non
     _session(runtime, "real", 60, "running", 190.0, _real(190.0))
     unify.rebuild(runtime.engine)
     assert _run_card(runtime)["derived"][0]["value"] == 190
+
+
+def test_a_good_stream_counts_with_an_impossible_or_missing_summary(runtime) -> None:
+    _session(runtime, "a", 5, "running", 225.0, _real(192.0))
+    _session(runtime, "b", 12, "running", 170.0, _real(168.0))
+    _session(runtime, "c", 19, "running", 165.0, _real(163.0))
+    _session(runtime, "d", 26, "running", 165.0, _real(163.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 192
+    _session(runtime, "e", 33, "running", None, _real(195.0))
+    unify.rebuild(runtime.engine)
+    assert _run_card(runtime)["derived"][0]["value"] == 195
+
+
+def test_a_stream_with_too_few_readings_counts_by_its_summary(runtime) -> None:
+    for index, level in enumerate((185.0, 180.0, 160.0)):
+        _session(runtime, f"m{index}", 5 + index, "running", level, [level] * 60, every=12)
+    unify.rebuild(runtime.engine)
+    found = _run_card(runtime)["derived"][0]
+    assert (found["value"], found["source"]) == (185, "summary")
 
 
 def test_a_spike_does_not_back_up_the_summary_of_a_session_without_a_stream(runtime) -> None:

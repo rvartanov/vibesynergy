@@ -29,7 +29,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import Engine, and_, desc, func, select, update
+from sqlalchemy import Engine, and_, desc, func, or_, select, update
 
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import athlete_threshold, hr_peak
@@ -699,7 +699,9 @@ class _Session:
     def __init__(self, parquet: Any, row: Any) -> None:
         self.row = row
         self.parquet = parquet
-        self.summary = float(row["max_hr"])
+        summary = row["max_hr"]
+        # Above 220 the summary is an artefact; the stream can still be good.
+        self.summary = float(summary) if summary is not None and summary <= 220 else None
         self.top: float | None = None  # None: no stream with a heart rate
         key = row["stream_key"]
         self.stamp = parquet.stream_stamp(key) if parquet is not None and key else None
@@ -710,17 +712,13 @@ class _Session:
                 log.info("stream %s not readable", key)
 
     @property
-    def has_stream(self) -> bool:
-        return self.top is not None
-
-    @property
     def bound(self) -> float:
         """What the peak of this session cannot exceed."""
-        return self.summary if self.top is None else self.top
+        return max(self.summary or 0.0, self.top or 0.0)
 
     def peak(self) -> float | None:
         """The robust peak of the stream, None when there is none or it cannot be read."""
-        if self.stamp is None:
+        if self.stamp is None or self.top is None:
             return None
         try:
             return _stream_peak(self.parquet, self.row["stream_key"], self.stamp)
@@ -732,7 +730,8 @@ class _Session:
         """Whether this session shows about the same maximum as another one's summary."""
         if self.bound < summary - SUMMARY_AGREE_BPM:
             return False
-        value = self.peak() if self.has_stream else self.summary
+        peak = self.peak()
+        value = self.summary if peak is None else peak
         return value is not None and abs(value - summary) <= SUMMARY_AGREE_BPM
 
 
@@ -745,9 +744,9 @@ def _highest_hr(
 ) -> dict[str, Any] | None:
     """The highest heart rate of this sport's own activities in the last 12 months that is not
     an artefact: the best sustained value of the stream (see ``hr_peak``), or, for an activity
-    without a stream, the summary maximum when another session of the year is within
-    ``SUMMARY_AGREE_BPM`` of it (by its stream, when it has one). A (sport, activity, value)
-    the athlete ignored is skipped, and so is a peak too low to be saved as a maximum."""
+    without a stream (or with too few readings in it to tell), the summary maximum when
+    another session of the year is within ``SUMMARY_AGREE_BPM`` of it (by its stream, when it
+    has one). A (sport, activity, value) the athlete ignored is skipped, and so is a peak too low to be saved as a maximum."""
     with engine.connect() as conn:
         rows = (
             conn.execute(
@@ -761,8 +760,10 @@ def _highest_hr(
                 .where(
                     activity_unified.c.sport.in_(ACTIVITY_SPORTS[sport]),
                     activity_unified.c.local_date >= today - timedelta(days=365),
-                    activity_unified.c.max_hr.is_not(None),
-                    activity_unified.c.max_hr <= 220,
+                    or_(
+                        activity_unified.c.max_hr.is_not(None),
+                        activity_unified.c.stream_key.is_not(None),
+                    ),
                 )
                 .order_by(desc(activity_unified.c.max_hr))
             )
@@ -777,9 +778,8 @@ def _highest_hr(
         if best is not None and session.bound <= best["value"]:
             break
         row = session.row
-        if session.has_stream:
-            value = session.peak()
-        else:
+        value = peak = session.peak()
+        if peak is None and session.summary is not None:
             agrees = any(o.supports(session.summary) for o in sessions if o is not session)
             value = session.summary if agrees else None
         if value is None or value < RANGES["max_hr"][0]:
@@ -792,7 +792,7 @@ def _highest_hr(
                 "date": row["local_date"].isoformat(),
                 "activity_id": row["group_id"],
                 "name": row["name"],
-                "source": "stream" if session.has_stream else "summary",
+                "source": "summary" if peak is None else "stream",
             }
     return best
 
