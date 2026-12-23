@@ -101,12 +101,13 @@ export async function post(path, body = {}) {
 }
 
 // One page of a report as a picture (#219), for the AI to read; the server keeps nothing.
-export async function postPage(path, blob) {
+export async function postPage(path, blob, signal) {
   return call("POST", url(path), () =>
     fetch(url(path), {
       method: "POST",
       headers: { "content-type": "image/jpeg", "x-vibesynergy": "portal" },
       body: blob,
+      signal,
     }),
   );
 }

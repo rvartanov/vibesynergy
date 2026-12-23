@@ -495,8 +495,20 @@ def test_a_scanned_pdf_shows_its_pages_and_sends_the_chosen_ones(runtime, reader
         assert first.getpixel((900, 1215))[2] > 150 and max(second.getpixel((900, 1215))) < 60
         assert min(first.getpixel((900, 2000))) > 240 and min(second.getpixel((900, 2000))) > 240
 
-        # Only the ticked page goes; after Cancel nothing is left to go on with.
+        # Cancel right after the tap: nothing goes any more.
         page.locator("[data-import-cancel]").click()
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(scan)
+        page.get_by_role("heading", name="Dit is een scan of foto").wait_for()
+        assert page.locator(".lab-cover").count() == 2  # every page starts with one
+        page.evaluate(
+            """() => { document.querySelector("[data-scan-read]").click();
+                       document.querySelector("[data-import-cancel]").click(); }"""
+        )
+        page.wait_for_timeout(1000)
+        assert len(reader.pictures) == 2
+
+        # Only the ticked page goes; after Cancel nothing is left to go on with.
         page.locator("[data-lab-import]").click()
         file.set_input_files(scan)
         page.get_by_role("checkbox", name="Pagina 1 versturen").uncheck()

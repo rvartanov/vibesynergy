@@ -23,6 +23,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   // The pictures of a scan or photo, in memory only: gone after a reload.
   let pictures = [];
   let shots = [];
+  let reading = null; // ends the reading on Cancel
 
   const keep = () => {
     keepUnsaved(KEEP, work);
@@ -43,6 +44,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   const close = () => {
     dropUnsaved(KEEP);
     work = null;
+    reading?.abort();
     forget();
     host.innerHTML = "";
   };
@@ -85,8 +87,10 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
 
   const scan = (pages, partial = false) => {
     pictures = pages;
+    reading = new AbortController();
     return labScan(host, {
       pages,
+      signal: reading.signal,
       cardHtml,
       cancelHtml,
       onManual: () => {

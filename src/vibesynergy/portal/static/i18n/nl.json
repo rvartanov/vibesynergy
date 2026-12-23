@@ -6009,7 +6009,7 @@
  "A digital PDF or CSV is read on this device. A scan or photo needs AI. We ask you first.": "Een digitale PDF of CSV wordt op dit apparaat gelezen. Voor een scan of foto is AI nodig. Dat vragen we eerst.",
  "Take a photo": "Foto maken",
  "This is a scan or photo": "Dit is een scan of foto",
- "AI can read the results. The image then goes to the AI service you chose in Settings.": "AI kan de uitslagen lezen. Het beeld gaat dan naar de AI-dienst die je bij Instellingen koos.",
+ "AI can read the results. The image then goes to the service you chose for AI in Settings.": "AI kan de uitslagen lezen. Het beeld gaat dan naar de AI-dienst die je bij Instellingen koos.",
  "Let AI read this": "Laat AI dit lezen",
  "Your report": "Je uitslag",
  "Page {i} of {n}": "Pagina {i} van {n}",
@@ -6023,10 +6023,10 @@
  "Tap two opposite corners of the part to cover, or drag over it.": "Tik op twee tegenoverliggende hoeken van het stuk dat je wilt afdekken, of sleep eroverheen.",
  "An AI coach is needed to read a scan or photo. Set it up in Settings, or add the results by hand.": "Voor een scan of foto is een AI-coach nodig. Stel die in bij Instellingen, of voer de uitslagen met de hand in.",
  "The AI coach reached its monthly limit. Raise it in Settings, or add the results by hand.": "De AI-coach heeft zijn maandlimiet bereikt. Verhoog die bij Instellingen, of voer de uitslagen met de hand in.",
- "The AI model you chose can't read images. Choose another model in Settings, or add the results by hand.": "Je gekozen AI-model kan geen beelden lezen. Kies een ander model bij Instellingen, of voer de uitslagen met de hand in.",
+ "Your AI model can't read images. Choose another model in Settings, or add the results by hand.": "Je gekozen AI-model kan geen beelden lezen. Kies een ander model bij Instellingen, of voer de uitslagen met de hand in.",
  "AI is reading your report. This can take a minute.": "AI leest je uitslag. Dat kan een minuut duren.",
  "AI is reading page {i} of {n}. This can take a minute per page.": "AI leest pagina {i} van {n}. Dat kan een minuut per pagina duren.",
- "The AI found no results in this image. Add them by hand, or try a sharper photo.": "AI vond geen uitslagen in dit beeld. Voer ze met de hand in, of probeer een scherpere foto.",
- "The AI could not read this. Try again, or add the results by hand.": "AI kon dit niet lezen. Probeer het opnieuw, of voer de uitslagen met de hand in.",
+ "AI found no results in this image. Add them by hand, or try a sharper photo.": "AI vond geen uitslagen in dit beeld. Voer ze met de hand in, of probeer een scherpere foto.",
+ "AI could not read this. Try again, or add the results by hand. If it keeps failing, check the AI coach in Settings.": "AI kon dit niet lezen. Probeer het opnieuw, of voer de uitslagen met de hand in. Blijft het misgaan, controleer dan de AI-coach bij Instellingen.",
  "Read by AI. Compare every value with your report.": "Gelezen door AI. Vergelijk elke waarde met je uitslag."
 }

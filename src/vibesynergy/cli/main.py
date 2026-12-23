@@ -131,8 +131,6 @@ def main(
         level=logging.DEBUG if verbose else logging.WARNING,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    # At debug level this library writes whole requests to the log: chats, or a lab report.
-    logging.getLogger("anthropic").setLevel(logging.INFO)
 
 
 @app.command()

@@ -504,7 +504,7 @@ export function readCopied(pages, { today }) {
     const watch = sampleWatch();
     if (date) days.add(date);
     // Nothing legible is a result to fill in, not one to leave out.
-    const raws = results.map(({ sample, ...raw }) => watch({ ...EMPTY, ...raw, name: raw.name || "?", value: raw.value || "?", guessed: !raw.name }, [raw.name, sample]));
+    const raws = results.map(({ sample, ...raw }) => watch.row({ ...EMPTY, ...raw, name: raw.name || "?", value: raw.value || "?", guessed: !raw.name }, [raw.name, sample]));
     return { raws, here: new Set(date ? [date] : []) };
   });
   return fromTables(tables, days, today, false);

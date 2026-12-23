@@ -75,16 +75,16 @@ export const pageLabel = (i, n) => (n === 1 ? t("Your report") : t("Page {i} of 
 const REASONS = {
   off: () => t("An AI coach is needed to read a scan or photo. Set it up in Settings, or add the results by hand."),
   budget: () => t("The AI coach reached its monthly limit. Raise it in Settings, or add the results by hand."),
-  no_images: () => t("The AI model you chose can't read images. Choose another model in Settings, or add the results by hand."),
+  no_images: () => t("Your AI model can't read images. Choose another model in Settings, or add the results by hand."),
 };
 
 /** Shows the pages in ``host``. ``onRead`` gets ``{pages, shots}``: what the AI copied per page
- * and the pictures it got; ``onManual`` opens the form to type a result. */
-export async function labScan(host, { pages, cardHtml, cancelHtml, onRead, onManual }) {
+ * and the pictures it got; ``onManual`` opens the form to type a result. After ``signal``
+ * (Cancel) nothing more is sent. */
+export async function labScan(host, { pages, signal, cardHtml, cancelHtml, onRead, onManual }) {
   const title = t("This is a scan or photo");
-  const covers = pages.map(() => []);
-  // The person stands at the top of most reports; the athlete moves it or takes it away.
-  covers[0].push({ x: 0, y: 0, w: 1, h: 0.14 });
+  // The person stands at the top of most pages; the athlete moves the cover or takes it away.
+  const covers = pages.map(() => [{ x: 0, y: 0, w: 1, h: 0.14 }]);
   const left = new Set(); // pages that are not sent
   let placing = false;
   let corner = null; // the first corner, {page, x, y}
@@ -107,13 +107,13 @@ export async function labScan(host, { pages, cardHtml, cancelHtml, onRead, onMan
   } catch {
     state = "ok"; // the reading itself says what is wrong
   }
-  if (!host.isConnected) return;
+  if (!host.isConnected || signal.aborted) return;
   if (REASONS[state]) return unavailable(state);
 
   const n = pages.length;
   host.innerHTML = cardHtml(
     title,
-    `<p>${esc(t("AI can read the results. The image then goes to the AI service you chose in Settings."))}</p>
+    `<p>${esc(t("AI can read the results. The image then goes to the service you chose for AI in Settings."))}</p>
     ${pages
       .map(
         (page, i) => `<div data-scan-page="${i}">${pageHtml(page, pageLabel(i, n))}
@@ -162,8 +162,12 @@ export async function labScan(host, { pages, cardHtml, cancelHtml, onRead, onMan
     return { page: Number(box.closest("[data-scan-page]").dataset.scanPage), box, x: between((event.clientX - area.left) / area.width, 0, 1), y: between((event.clientY - area.top) / area.height, 0, 1) };
   };
   const finish = (a, b) => {
-    const cover = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
-    if (cover.w < SMALL || cover.h < SMALL) return false;
+    const [w, h] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+    if (w < SMALL && h < SMALL) return false; // a tap
+    // One line of small print is thin: the cover is made high enough, around the drag.
+    const side = (from, size) => [between(from - Math.max(SMALL - size, 0) / 2, 0, 1 - SMALL), Math.max(size, SMALL)];
+    const [[x, wide], [y, high]] = [side(Math.min(a.x, b.x), w), side(Math.min(a.y, b.y), h)];
+    const cover = { x, y, w: wide, h: high };
     covers[a.page].push(cover);
     place(false);
     draw(a.page);
@@ -257,23 +261,24 @@ export async function labScan(host, { pages, cardHtml, cancelHtml, onRead, onMan
       try {
         const shot = await covered(pages[i], covers[i]);
         shots.push(shot);
-        const { state: how, page } = (await postPage("lab-results/reader", shot.blob)).data;
+        if (signal.aborted) break;
+        const { state: how, page } = (await postPage("lab-results/reader", shot.blob, signal)).data;
         if (how !== "ok") problem = REASONS[how]?.() ?? null;
         if (!page) break;
         found.push(page);
       } catch {
         break;
       }
-      if (!host.contains(card)) break;
+      if (signal.aborted) break;
     }
     // Cancelled while the AI was reading: nothing comes back.
-    if (!host.contains(card)) return dropPages(shots);
+    if (signal.aborted) return dropPages(shots);
     // What was read is not thrown away when a later page fails.
     if (found.length && onRead({ pages: found, shots, partial: found.length < chosen.length })) return;
     dropPages(shots);
     lock(false);
     say("");
-    error.textContent = found.length ? t("The AI found no results in this image. Add them by hand, or try a sharper photo.") : (problem ?? t("The AI could not read this. Try again, or add the results by hand."));
+    error.textContent = found.length ? t("AI found no results in this image. Add them by hand, or try a sharper photo.") : (problem ?? t("AI could not read this. Try again, or add the results by hand. If it keeps failing, check the AI coach in Settings."));
     error.hidden = false;
   }
 

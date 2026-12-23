@@ -249,8 +249,13 @@ class AnthropicClient:
         token: TokenSource | None = None,
         base_url: str | None = None,
     ) -> None:
+        import logging
+
         import anthropic
 
+        # At debug level this library writes whole requests to the log: chats, or the picture
+        # of a lab report. Its own import can set that level (ANTHROPIC_LOG), so after it.
+        logging.getLogger("anthropic").setLevel(logging.INFO)
         self._sdk = anthropic
         self._token = token
         self._base_url = base_url or None

@@ -15,6 +15,7 @@ from test_chat import WRITE, FakeModel, enable, rt, said  # noqa: F401
 from vibesynergy.coach_runner import catalog, chat, lab_reader, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
+    AnthropicClient,
     ModelError,
     OpenAICompatClient,
     ResponsesClient,
@@ -95,6 +96,7 @@ def test_nothing_of_the_picture_is_kept_when_reading_fails(rt, caplog, script):
     assert got == {"state": "failed", "page": None}
     (run,) = runs(rt)
     assert run["status"] == "failed"
+    assert run["error"] in ("API error 400", "no usable answer")
     kept = json.dumps(dict(run), default=str) + caplog.text
     assert ENCODED[:20] not in kept and "bad image" not in kept
 
@@ -168,6 +170,14 @@ def test_an_unknown_cost_counts_a_picture_as_a_picture():
         assert with_usage({"content": []}, body)["usage"]["input_tokens"] < 10_000
 
 
+def test_the_client_never_logs_whole_requests(monkeypatch):
+    import logging
+
+    logging.getLogger("anthropic").setLevel(logging.DEBUG)  # as ANTHROPIC_LOG=debug does
+    AnthropicClient("made-up")
+    assert logging.getLogger("anthropic").level == logging.INFO
+
+
 def test_which_models_read_images(rt):
     known = {"image_input": {"supported": True}}
     assert catalog.anthropic_images(known) == {"images": True}
@@ -184,6 +194,7 @@ def test_which_models_read_images(rt):
         ("anthropic", "claude-sonnet-5", True),
         ("openai", "gpt-5.1", True),
         ("openai", "gpt-4", False),
+        ("openai", "gpt-4-1106-preview", False),
         ("openai", "gpt-4o-mini", True),
         ("openai", "o3-mini", False),
         ("google", "gemini-3-flash", True),

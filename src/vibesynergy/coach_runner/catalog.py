@@ -144,10 +144,14 @@ def anthropic_images(capabilities: Any) -> dict[str, bool]:
 IMAGE_HINTS: tuple[tuple[str, str, bool], ...] = (
     ("anthropic", r"claude-(?:2|instant)", False),
     ("anthropic", r"claude-", True),
-    ("openai", r"(?:gpt-3|gpt-4(?:-\d{4})?$|gpt-4-32k|gpt-oss|o1-mini|o1-preview|o3-mini)", False),
+    (
+        "openai",
+        r"(?:gpt-3|gpt-4(?:-turbo-preview|-\d{4}(?:-preview)?)?$|gpt-4-32k|gpt-oss|o1-mini|o1-preview|o3-mini)",
+        False,
+    ),
     ("openai", r"(?:gpt-4|gpt-[5-9]|chatgpt-4o|o[1-9])", True),
     ("google", r"gemini-", True),
-    ("xai", r"grok-(?:[23](?!.*vision)|code)", False),
+    ("xai", r"grok-(?:[23](?!.*vision)|code|beta)", False),
     ("xai", r"grok-", True),
 )
 

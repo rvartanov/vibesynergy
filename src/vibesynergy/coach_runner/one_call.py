@@ -133,7 +133,8 @@ def ask(
         state = OK if result else FAILED
     except ModelError as exc:
         response = {"usage": exc.usage or {}, "stop_reason": "error"}
-        said = str(exc)[:500] if isinstance(words, str) else "the AI service did not read it"
+        # Behind a picture only our own words: a provider's text stands after the colon.
+        said = str(exc)[:500] if isinstance(words, str) else str(exc).split(":")[0][:80]
         chat._save_run(rt, run["id"], status="failed", error=said)
     except Exception as exc:
         chat._save_run(rt, run["id"], status="failed", error=f"crashed ({type(exc).__name__})")
