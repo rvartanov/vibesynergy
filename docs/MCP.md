@@ -1088,6 +1088,7 @@ body.*       weight, fat_pct, fat_mass, muscle_mass, lean_mass, bone_mass, water
 bp.*         systolic, diastolic, pulse
 fitness.*    vo2max.run|ride, fitness_age, endurance_score, hill_score, hill_score.endurance|
              strength, lactate_threshold.hr|pace|power, cycling_ftp, acclimation.heat|altitude,
+             running_economy, cycling_ability.aerobic_endurance|aerobic_capacity|anaerobic_capacity,
              race_pred.5k|10k|half|marathon
 training.*   Garmin's own load model: load.acute|chronic|ratio,
              load_balance.aerobic_low|aerobic_high|anaerobic, running_tolerance,

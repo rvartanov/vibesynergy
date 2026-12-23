@@ -1836,6 +1836,20 @@ ITEMS: tuple[Item, ...] = (
         "published one you see first.",
     ),
     Item(
+        "125-economy-ability",
+        "you",
+        "Garmin's running economy and the three scores of its cycling ability are now "
+        "measurements you can follow over time, from the day Garmin set them.",
+    ),
+    Item(
+        "125-ai-economy-ability",
+        "ai",
+        "New Garmin metric ids in vibesynergy_catalog, vibesynergy_series and "
+        "vibesynergy_day: fitness.running_economy (ml/kg/km, lower is better) and "
+        "fitness.cycling_ability.aerobic_endurance, .aerobic_capacity and .anaerobic_capacity "
+        "(score).",
+    ),
+    Item(
         "125-readiness-parts",
         "you",
         "Recovery & sleep shows what makes up this morning's readiness. After a badly "

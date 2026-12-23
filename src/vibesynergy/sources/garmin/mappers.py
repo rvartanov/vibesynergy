@@ -146,6 +146,8 @@ def build(timezone: str) -> dict[str, Mapper]:
         "running_tolerance": map_running_tolerance,
         "lactate_threshold": map_lactate_threshold,
         "cycling_ftp": map_cycling_ftp,
+        "running_economy": map_running_economy,
+        "cycling_ability": map_cycling_ability,
         "max_metrics": map_max_metrics,
         "fitness_age": map_fitness_age,
         "hydration": map_hydration,
@@ -323,6 +325,16 @@ HILL_SCORE = [
     ("strengthScore", "fitness.hill_score.strength", "score", 1),
 ]
 
+CYCLING_ABILITY: list[tuple[str, str, str, float]] = [
+    ("aerobicCapacity", "fitness.cycling_ability.aerobic_capacity", "score", 1),
+    ("aerobicEndurance", "fitness.cycling_ability.aerobic_endurance", "score", 1),
+    ("anaerobicCapacity", "fitness.cycling_ability.anaerobic_capacity", "score", 1),
+]
+
+# Garmin's running economy is oxygen per kilogram per kilometre, about 150 to 280 for people.
+# The reply names no unit, so a number far outside that is another scale and is left out.
+RUNNING_ECONOMY_ML_KG_KM = (100, 400)
+
 RUNNING_TOLERANCE = [
     ("tolerance", "training.running_tolerance", "load", 1),
     ("totalImpactLoad", "training.running_impact_load", "load", 1),
@@ -475,6 +487,24 @@ def map_cycling_ftp(raw: RawRecord) -> Iterable[Record]:
         ftp = num(entry.get("functionalThresholdPower"))
         if day is not None and ftp:
             yield DailyMetric(day, "fitness.cycling_ftp", ftp, "W")
+
+
+def map_running_economy(raw: RawRecord) -> Iterable[Record]:
+    """Running economy on the day Garmin set it (a history dataset: every version stays)."""
+    low, high = RUNNING_ECONOMY_ML_KG_KM
+    for entry in _as_list(raw.json()):
+        day = _in_month(entry.get("calendarDate"), None)
+        value = num(entry.get("score"))
+        if day is not None and value is not None and low <= value <= high:
+            yield DailyMetric(day, "fitness.running_economy", value, "ml_kg_km")
+
+
+def map_cycling_ability(raw: RawRecord) -> Iterable[Record]:
+    """The three scores of the cycling ability on the day Garmin set them (a history dataset)."""
+    for entry in _as_list(raw.json()):
+        day = _in_month(entry.get("calendarDate"), None)
+        if day is not None:
+            yield from metrics_from(entry, day, CYCLING_ABILITY)
 
 
 def map_max_metrics(raw: RawRecord) -> Iterable[Record]:
