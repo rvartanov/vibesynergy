@@ -5,11 +5,12 @@
 // maintenance. Nothing saves while you type; saving redraws only that item, so a field
 // being typed in elsewhere is never drawn again. Totals are the source's (Strava).
 //
-// In your own portal (never behind a share link) also: gear of your own (swim gear, a
+// In your own portal (never behind a share link) also: what you can use (equipment.js), gear of your own (swim gear, a
 // wetsuit; a new one opens with focus), the default gear per sport, and the one-time mapping
 // of your gear to Garmin's (#114), closed once everything is matched.
 import { oneOpenPerGroup, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
+import { availableHtml, bindAvailable } from "../equipment.js";
 import { esc, fromInput, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { markClean } from "../dirty_forms.js";
@@ -137,9 +138,10 @@ export async function render(view, ctx) {
   const { stale } = ctx;
   document.title = `${t("Gear")} · ${t("Training")} · VibeSynergy`;
   const owner = !ctx.meta?.data?.share;
-  const [{ data }, mapping] = await Promise.all([
+  const [{ data }, mapping, available] = await Promise.all([
     get("gear"),
     owner ? get("gear-map").then((r) => r.data, () => null) : Promise.resolve(null),
+    owner ? get("gear-available").then((r) => r.data, () => null) : Promise.resolve(null),
   ]);
   if (stale()) return;
   const gear = data.gear || [];
@@ -148,6 +150,7 @@ export async function render(view, ctx) {
   const groups = KINDS.map(([kind, label]) => groupHtml(kind, label, inUse.filter((g) => g.kind === kind), owner)).join("");
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Gear"))}</h1>
       <p class="sub">${esc(t("How far your shoes and bikes have gone, and when it's time for new ones. Open an item to change it."))}</p></div></div>
+    ${availableHtml(available)}
     ${owner ? ownHtml() : ""}
     ${gear.length ? groups : `<p class="empty">${esc(t("No gear yet. Connect Strava to see your shoes and bikes."))}</p>`}
     ${retired.length ? `<details class="collapsible card" name="gear-cards"><summary>${esc(t("Retired ({n})", { n: retired.length }))} ${summarySpan(retired.map((item) => item.name || item.ref).join(", "))}</summary><ul class="plain gear-list">${retired.map((item) => itemHtml(item, { owner })).join("")}</ul></details>` : ""}
@@ -155,6 +158,7 @@ export async function render(view, ctx) {
     ${mapping ? mapCardHtml(mapping) : ""}`;
   bindDefaults(view);
   oneOpen(view);
+  if (available) bindAvailable(view, available);
   if (owner) bindOwn(view, ctx);
   if (mapping) bindMap(view.querySelector("[data-gear-map]"));
   if (owner) for (const li of view.querySelectorAll(".gear-item")) bindItem(li, view, ctx);

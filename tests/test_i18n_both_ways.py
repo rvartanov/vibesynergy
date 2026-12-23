@@ -21,7 +21,7 @@ _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft bod
     fahrenheit faraday filter filters fondo franklin ftp full garmin gran gravel half
     hamstring hand hard hartslag hrv icu in intervals is issue item items john km l la link
     links m marathon max menu middle min model muir multisport open opinion paddles per
-    pilates plan push quotable r rem rm rochefoucauld routes rpe rpm runs s score second set
+    pilates plan push quotable r rem rm rochefoucauld route routes rpe rpm runs s score second set
     sets shackleton sit smith snorkel sport sprint sql squats start status stop stress stroom
     swimrun sync taper test token trail training trend type ultra updates ups via vibesynergy
     video volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes

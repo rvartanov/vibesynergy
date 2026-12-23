@@ -195,6 +195,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_races",
         "vibesynergy_recovery",
         "vibesynergy_series",
+        "vibesynergy_session_route",
         "vibesynergy_similar_activities",
         "vibesynergy_sleep",
         "vibesynergy_stats",
@@ -230,6 +231,8 @@ WRITE_TOOLS = frozenset(
         # race, leisure), which also settles which planned session it did, and how it felt.
         "vibesynergy_activity_set_purpose",
         "vibesynergy_activity_set_effort",
+        # A route beside a planned session (#315); the session does not change.
+        "vibesynergy_session_route_suggest",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -246,6 +249,7 @@ WRITE_LINKS = {
     "vibesynergy_coach_memory_write": "#/coach/log",
     "vibesynergy_add_note": "#/diary",
     "vibesynergy_log_injury": "#/injuries",
+    "vibesynergy_session_route_suggest": "#/schedule",
 }
 UNDO_ELSEWHERE = frozenset(
     {
@@ -256,6 +260,7 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_coach_memory_write",
         "vibesynergy_activity_set_purpose",
         "vibesynergy_activity_set_effort",
+        "vibesynergy_session_route_suggest",
     }
 )
 

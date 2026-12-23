@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import anyio
@@ -43,9 +44,10 @@ from vibesynergy.store.schema import (
 DAY = date(2026, 3, 2)
 START = datetime(2026, 3, 2, 8, tzinfo=UTC)
 PLANTED = "planted by strava"  # in every text that comes from Strava's API below
+LAP_M = 7771.0  # the length of a lap from Strava's API
+# That number at the start of a value, however it is rounded; never the fraction of a timestamp.
+LAP_SHOWN = re.compile(r"(?<![\d.])7771(?!\d)")
 OWN_WORDS = "from my own export"
-# Only on the Strava lap. With its decimals it cannot turn up in a random id, hash or clock time.
-LAP_M = 777.25
 
 
 def raw_id(rt, source: str) -> str:
@@ -181,7 +183,7 @@ def test_no_tool_gives_strava_data(rt, tool, arguments) -> None:
             )
     answer = json.dumps(call(rt, tool, **arguments))
     assert PLANTED not in answer
-    assert str(LAP_M) not in answer
+    assert not LAP_SHOWN.search(answer)
 
 
 def add_media(rt) -> None:
@@ -229,7 +231,7 @@ def test_sql_reads_the_same_view(rt, query) -> None:
     found = sql.run(rt.settings.db_path, query)
     assert found["columns"]
     assert PLANTED not in json.dumps(found, default=str)
-    assert str(LAP_M) not in json.dumps(found, default=str)
+    assert not LAP_SHOWN.search(json.dumps(found, default=str))
 
 
 @pytest.mark.parametrize(

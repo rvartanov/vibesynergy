@@ -1,8 +1,9 @@
 # Route planning with GPX export (#315)
 
-Status: approved, with GPX download only. Built: the client (`query/brouter.py`, off by default)
-and the optional router service ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)).
-Not built: the route store, the MCP tools and the screen.
+Status: approved, with GPX download only. Built: the optional router service
+([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
+the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
+routes through waypoints or named places, a wish for hills, and the wind note.
 
 ## Purpose
 
@@ -17,24 +18,29 @@ start point the line says so and links to the setting.
 
 ## Behind a tap
 
-- Alternatives: loop, out-and-back, through waypoints.
-- Surface and hills as presets plus free text ("flat, no gravel").
-- Where the hard blocks fall on the map, and a wind note.
+- Alternatives: loop, out-and-back.
+- Surface, flat and along the water as presets, plus free text ("flat, and along the water").
+- Where the hard blocks fall on the map; for steps by time the text says "probably".
 
-A chosen route applies at once, with undo. The map uses the portal's own tile cache.
+Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
+the portal's own tile cache.
 
 ## Where it lives
 
-The session detail in Plan. Start points and the surface preference sit in the profile
-settings. Start points and routes are personal: kept in the data
-folder, never in public text, publications or logs.
+The session detail in Plan. Start points sit beside About you (Training → Zones & thresholds).
+Start points and routes are personal: kept in the data folder, never in public text,
+publications or logs.
 
 ## Data shape
 
-- `route_start` (id, name, lat, lon, default).
-- `route` (id, session id, engine, gpx, distance_m, ascent_m, surface summary, params,
-  created_at).
-- MCP: `vibesynergy_route_suggest` (session, preferences) and `vibesynergy_route_gpx`.
+- `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
+  `session_route` (the route a session has, and the one before the last change, for undo). Not
+  readable over SQL.
+- Places do not linger: only the current route and the one undo needs are kept, a deleted start
+  point goes after 30 days, and a route whose session left the plan after 90 days, at the next
+  change.
+- MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
+  coordinates or the GPX: the athlete downloads that in the portal.
 
 The AI coach picks distance and shape from the workout structure; code routes, measures and
 checks.
@@ -141,7 +147,20 @@ four directions each.
 - **City centres** stay full of signals: the best of four 10 km loops still passed 17 (median).
   Hard blocks there need another start point. In about one in ten requests on foot there the
   router found no loop at all, so a suggestion skips such a direction.
-- `trekking` and `fastbike` need the file `dummy.brf`, which the release zip lacks for 1.7.9 and
-  the container image has.
+- `trekking` and `fastbike` need the file `dummy.brf` on 1.7.9, which its release zip lacks. The
+  1.7.11 zip and container image work as they are.
 - The direction parameter is `direction`. BRouter 1.7.9 ignores `roundTripStartDirection`
   (1.7.11 reads both) and picks a random direction without one.
+- **Flat and along the water** are preferences the profiles have (`consider_elevation`,
+  `consider_river`); the map files carry how much water lies along a way. On 7 to 10 start
+  points, the best of four directions (mean):
+
+  | Asked | On foot, about 12 km | Ride (`trekking`), about 30 km |
+  |---|---|---|
+  | Climb per 10 km, no wish | 155 m | 104 m |
+  | Climb per 10 km, flat | 135 m | 95 m |
+  | Along water, no wish | 13 % | 18 % |
+  | Along water, asked | 16 % | 24 % |
+
+  The gain is real but small, because the loop shape is fixed by its via points. So the screen
+  shows the climb and the share along water that came out, instead of promising either.
