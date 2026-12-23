@@ -12,6 +12,7 @@ import { calIcon } from "./calendar_icons.js";
 // Why a session is not on Garmin (horizon ``cause``).
 export const GARMIN_CAUSES = {
   mirror_refused: N("intervals.icu did not accept it, so it cannot pass it on."),
+  copy_off: N("The copy to intervals.icu is off, so nothing passes it on."),
   garmin_refused: N("Garmin did not accept it."),
   sent: N("It was sent; it shows here after the next Garmin sync."),
   not_sent: N("It has not been sent yet."),

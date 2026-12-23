@@ -380,6 +380,8 @@ VALIDATORS = {
     "palette": lambda value: _one_of(value, "palette", PALETTES),
     # Copy diary notes to intervals.icu wellness comments, only while those are private.
     "intervals_icu.private_notes": lambda value: _bool(value, "intervals_icu.private_notes"),
+    # Copy the plan, races and events to intervals.icu (#207); absent = on.
+    "intervals_icu.plan_copy": lambda value: _bool(value, "intervals_icu.plan_copy"),
     # Sports VibeSynergy delivers to Garmin itself: swim first, run and ride later.
     "garmin_delivery": lambda value: _sports(value),
     # Send an activity a service is missing there, once each, from every source (#559); off

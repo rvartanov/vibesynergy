@@ -1672,7 +1672,8 @@ The five plan writes share these rules (scope `plan.write`):
 - They are refused unless VibeSynergy leads the plan ("intervals.icu still leads the plan",
   with the `vibesynergy_icu_*` tool to use instead).
 - Every write makes a new plan version and returns its number as `version`. The change
-  reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror; a
+  reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror, while
+  the athlete has that copy switched on (Settings → Sources → intervals.icu); a
   change made in intervals.icu itself is put back. Garmin gets its workouts from the plan
   itself, also when intervals.icu refuses a copy (#232).
 - Keep the week's note, targets and sessions in step: change them together.
