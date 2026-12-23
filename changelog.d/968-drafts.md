@@ -1,0 +1,1 @@
+- Opening a share link in the tab where you are signed in no longer clears text you had not saved yet, and the pages also open in a browser that blocks storage (part of #968).

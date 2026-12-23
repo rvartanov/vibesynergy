@@ -12,6 +12,7 @@
 //
 // A collapsible is known by its `data-refresh-key`, `data-open-key` or id, else by its title
 // and how many before it have the same title.
+import { tabStorage } from "./session_state.js";
 
 const KEY = "vibesynergy-view";
 const MAX_AGE_MS = 12 * 60 * 60_000;
@@ -52,7 +53,7 @@ export function reopen(root, keys) {
 
 /** Keep where you are on the page in `root` (route, open sections, scroll), for after a
  * reload of this tab. */
-export function rememberView(root, storage = globalThis.sessionStorage) {
+export function rememberView(root, storage = tabStorage()) {
   if (!root) return;
   try {
     storage.setItem(KEY, JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY), open: openKeys(root), at: Date.now() }));
@@ -88,19 +89,19 @@ function loadType() {
  * same route, kept by `rememberView`): a form may then put its kept input back without
  * asking. Any other load (a reload by hand, opening the page again, a duplicated tab) asks
  * first (#266). */
-export function returning(storage = globalThis.sessionStorage) {
+export function returning(storage = tabStorage()) {
   return discarded() && stored(storage) !== null;
 }
 
 /** The kept place for this route ({ y, open }), once; null when there is none or when you
  * simply opened the page again. */
-export function takeView(storage = globalThis.sessionStorage) {
+export function takeView(storage = tabStorage()) {
   const found = stored(storage);
   forgetView(storage);
   return found && (discarded() || ["reload", "back_forward"].includes(loadType())) ? found : null;
 }
 
-export function forgetView(storage = globalThis.sessionStorage) {
+export function forgetView(storage = tabStorage()) {
   try {
     storage.removeItem(KEY);
   } catch {

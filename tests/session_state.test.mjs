@@ -88,3 +88,42 @@ test("clearSessionBound also removes the unsent chat text on the device", async 
   assert.equal(local.getItem("vibesynergy-chat-draft-12"), null);
   assert.equal(local.getItem("vibesynergy-theme"), "dark");
 });
+
+test("a shared view on the same tab keeps the signed-in athlete's drafts", () => {
+  const store = memory();
+  setAthlete("7", store);
+  keepUnsaved("plan-form", { a: 1 }, store);
+  setAthlete(null, store); // behind a share link the portal names no athlete
+  assert.equal(currentAthlete(), "shared");
+  assert.equal(storedUnsaved("plan-form", store), null); // and the shared view does not see them
+  setAthlete("7", store);
+  assert.deepEqual(storedUnsaved("plan-form", store), { a: 1 });
+  setAthlete(null, store);
+  setAthlete("8", store); // another athlete still sweeps them, also after a shared view
+  setAthlete("7", store);
+  assert.equal(storedUnsaved("plan-form", store), null);
+});
+
+test("blocked storage still sets the athlete and never throws", async () => {
+  const kept = ["sessionStorage", "localStorage"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const [name] of kept) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError");
+      },
+    });
+  }
+  try {
+    assert.doesNotThrow(() => setAthlete("9"));
+    assert.equal(currentAthlete(), "9");
+    keepUnsaved("plan-form", { a: 1 }); // the form helpers go on without a store too
+    assert.equal(storedUnsaved("plan-form"), null);
+    await clearSessionBound({ caches: null });
+  } finally {
+    for (const [name, was] of kept) {
+      if (was) Object.defineProperty(globalThis, name, was);
+      else delete globalThis[name];
+    }
+  }
+});
