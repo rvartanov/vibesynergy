@@ -61,6 +61,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/activities",
             "/activity",
             "/activity-weather",
+            "/activity-efforts",
             "/activity-media",
             "/activity-media/photo/",
             "/activity-route",
