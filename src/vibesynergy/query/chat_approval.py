@@ -652,6 +652,7 @@ def undo(rt: Any, change_id: int, *, author: str = "user") -> dict[str, Any]:
                 if row["kind"] == CHAT
                 else f"Undo of the change {who} made in full AI mode"
             ),
+            data_dir=rt.settings.data_dir,
         )
     except Exception:
         with engine.begin() as conn:

@@ -405,14 +405,27 @@ def _execute(
             engine, tool, arguments, author=author, reason=reason, data_dir=data_dir
         )
     if tool == SETTINGS_TOOL:
-        from vibesynergy.query import plan_changes
+        from vibesynergy.query import plan_builder, plan_changes
 
         if data_dir is None:
             raise ValueError("the builder settings are not reachable here")
         # Checked again now (#339): the settings may have changed since it was held.
-        return plan_changes.save_settings(
+        before = plan_builder.chosen_settings(data_dir).get("equipment") or {}
+        saved = plan_changes.save_settings(
             data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
         )
+        if saved["changed"] == ["equipment"] and rt is not None:
+            # The season stays, so no replan carries it out (#256): the sessions follow now.
+            from vibesynergy.core.timeutil import today_in
+
+            saved["revision"] = plan_changes.follow(
+                rt,
+                settings=saved["changed"],
+                author=author,
+                today=today_in(rt.settings.timezone),
+                equipment_before=before,
+            )["revision"]
+        return saved
     if tool == REPLAN_TOOL:
         from vibesynergy.query import plan_replan
 
@@ -501,16 +514,19 @@ def _execute(
             **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
         )
     if tool == "vibesynergy_plan_revision_revert":
-        from vibesynergy.query import plan_revision
+        from vibesynergy.query import equipment_plan, plan_revision
 
         try:
-            return plan_revision.revert(
+            done = plan_revision.revert(
                 engine,
                 int(a.get("revision_id") or 0),
                 author=author,
                 reason=reason,
                 today=utc_now().date(),
             )
+            where = data_dir if rt is None else rt.settings.data_dir
+            equipment_plan.restore(engine, where, int(a["revision_id"]))
+            return done
         except LookupError as exc:
             raise ValueError(str(exc)) from exc
     if tool == "vibesynergy_plan_target_set":

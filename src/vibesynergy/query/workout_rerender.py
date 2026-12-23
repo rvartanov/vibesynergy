@@ -153,6 +153,8 @@ def changes(
     today: date,
     *,
     only_limits: bool = False,
+    only_equipment: bool = False,
+    last: date | None = None,
     data_dir: Any = None,  # the athlete's unavailable equipment (#256)
 ) -> dict[str, Any]:
     """What building the planned sessions from ``from_date`` again with the current method
@@ -160,7 +162,8 @@ def changes(
     apply (#332), so a workout adjusted for a limit stays adjusted.
 
     ``only_limits``: only the sessions a limit changes now, or changed before (its line is
-    in the workout), so a limit's revision carries no change of the method itself."""
+    in the workout), so a limit's revision carries no change of the method itself.
+    ``only_equipment``: the same for what the athlete can use. ``last``: the last day."""
     from vibesynergy.query import limits, plan_model
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
@@ -170,6 +173,8 @@ def changes(
     out: list[dict[str, Any]] = []
     same, by_hand = 0, 0
     for row in _planned(engine, start):
+        if last is not None and row["date"] > last:
+            continue
         text = plan_model.session_text(row)
         made = (row.get("workout") or {}).get("template")
         if not made:
@@ -185,7 +190,7 @@ def changes(
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1
-            if retime is not None and not only_limits:
+            if retime is not None and not only_limits and not only_equipment:
                 out.append(_retime_entry(row, text, made, retime))
             continue
         lang = made.get("lang") or "nl"
@@ -219,12 +224,16 @@ def changes(
             continue
         if older is None:
             older = workout_method.versions(engine)
+        if only_equipment and not _equipment_decides(
+            made, lang, current, older, text, fresh["text"], rules, row["date"], params
+        ):
+            continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
         if name == _template_name(older, made, lang, params):
             name = fresh["name"]
         if _normalised(fresh["text"]) == _normalised(text) and name == row["name"]:
-            if retime is not None and not only_limits:
+            if retime is not None and not only_limits and not only_equipment:
                 out.append(_retime_entry(row, text, made, retime))
             else:
                 same += 1
@@ -252,6 +261,53 @@ def changes(
             "text was written or changed by hand is not from a template and stays as it is."
         ),
     }
+
+
+def _equipment_decides(
+    made: dict[str, Any],
+    lang: str,
+    method: Method,
+    older: list[Method],
+    text: str,
+    fresh: str,
+    rules: Any,
+    day: date,
+    params: dict[str, Any],
+) -> bool:
+    """Whether what the athlete can use makes the difference between a stored session and the
+    same one built now. A strength, mobility or core session says so in its notes; a technique
+    swim does when another choice of the swim gear gives exactly the stored text. The method
+    version that built the session is tried too: when that one gives the stored text for the
+    choice of now, only the method changed."""
+    built = next((m for m in older if m.version == made.get("method_version")), method)
+    stored = _normalised(text)
+
+    def gives(source: Method, choice: dict[str, Any]) -> bool:
+        try:
+            done = workout_library.render(
+                made["id"],
+                lang,
+                replace(source, equipment=choice),
+                limits=rules,
+                on=day,
+                **params,
+            )
+        except ValueError:  # that version does not know the template
+            return False
+        return _normalised(done["text"]) == stored
+
+    if gives(built, method.equipment):
+        return False
+    if equipment.touched(text) or equipment.touched(fresh):
+        return True
+    if made["id"] != "swim_technique":
+        return False
+    for source in (method, built):
+        items = (source.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
+        for n in range(len(items) + 1):
+            if any(gives(source, {"off": list(off)}) for off in combinations(items, n)):
+                return True
+    return False
 
 
 def _retime_entry(

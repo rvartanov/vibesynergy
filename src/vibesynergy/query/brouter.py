@@ -65,6 +65,12 @@ class LoopRoute:
     radius_m: int
     attempts: int
     within_tolerance: bool  # False: the closest loop found is further off than TOLERANCE
+    water_share: float | None = None  # part along water; only measured when it was asked for
+
+
+# A way with a river, canal or lake along at least 30 % of the strip around it.
+_WATER_TAG = "estimated_river_class"
+_WATER_CLASS = 3
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -89,8 +95,8 @@ def _get(url: str) -> str:
                     raise NoMapData("the router has no map file for this area") from None
                 raise NoRouteFound("the router found no route here") from None
             raise RoutingError(f"the router answered HTTP {exc.code}") from None
-    except (OSError, ValueError, http.client.HTTPException) as exc:
-        raise RoutingError(f"the router cannot be reached ({type(exc).__name__})") from None
+    except (OSError, ValueError, http.client.HTTPException):
+        raise RoutingError("the router cannot be reached") from None
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,7 @@ class _Stats:
     surface_m: dict[str, int]
     signals_at_m: tuple[int, ...]
     repeated_share: float
+    water_m: int
 
 
 def _repeated_share(points: list[list[float]]) -> float:
@@ -129,9 +136,12 @@ def _stats(text: str) -> _Stats:
         distance, ways, nodes = (header.index(k) for k in ("Distance", "WayTags", "NodeTags"))
         surface: dict[str, int] = {}
         signals: list[int] = []
-        travelled = 0
+        travelled = water = 0
         for row in rows:
-            name = _tags(row[ways]).get("surface", "unknown")
+            way = _tags(row[ways])
+            name = way.get("surface", "unknown")
+            if int(way.get(_WATER_TAG, 0)) >= _WATER_CLASS:
+                water += int(row[distance])
             surface[name] = surface.get(name, 0) + int(row[distance])
             node = _tags(row[nodes])
             travelled += int(row[distance])  # a row's node tags belong to the end of its stretch
@@ -143,6 +153,7 @@ def _stats(text: str) -> _Stats:
             surface,
             tuple(signals),
             _repeated_share(feature["geometry"]["coordinates"]),
+            water,
         )
     except (ValueError, KeyError, IndexError, TypeError):
         raise RoutingError("the router's answer cannot be read") from None
@@ -174,6 +185,21 @@ def _next_radius(
     return max(_MIN_RADIUS_M, round(radius))
 
 
+def _wishes(profile: str, flat: bool, near_water: bool) -> dict[str, Any]:
+    """The profile parameters for a flat route and one along water. What they add was measured
+    (docs/design/route-planning.md); ``gravel`` names some of them differently."""
+    wishes: dict[str, Any] = {}
+    if flat:
+        wishes["profile:consider_elevation"] = 1
+        if profile == "hiking-mountain":
+            wishes |= {"profile:uphillcostvalue": 60, "profile:uphillcutoffvalue": 1.5}
+        elif profile != "gravel":
+            wishes["profile:uphillcost"] = 60
+    if near_water:
+        wishes["profile:prefer_rivers" if profile == "gravel" else "profile:consider_river"] = 1
+    return wishes
+
+
 def suggest_loop(
     settings: Settings,
     latitude: float,
@@ -183,10 +209,13 @@ def suggest_loop(
     profile: str = "trekking",
     direction: int = 0,
     out_and_back: bool = False,
+    flat: bool = False,
+    near_water: bool = False,
 ) -> LoopRoute:
     """A loop of about ``target_m`` metres from the start point, heading ``direction`` degrees.
 
-    ``out_and_back`` gives one way out and the same way home instead of a loop.
+    ``out_and_back`` gives one way out and the same way home instead of a loop. ``flat`` and
+    ``near_water`` make the router prefer such ways; they promise nothing.
 
     ``signals_at_m`` needs a profile that gives signals a cost: BRouter reports only those.
     Returns the closest loop found within ``MAX_ATTEMPTS``; ``within_tolerance`` says whether
@@ -215,7 +244,9 @@ def suggest_loop(
                 "allowSamewayback": int(out_and_back),
                 "alternativeidx": 0,
                 "format": fmt,
-            }
+                **_wishes(profile, flat, near_water),
+            },
+            safe=":",  # BRouter does not read an escaped "profile:" parameter
         )
         return f"{base}/brouter?{query}"
 
@@ -266,6 +297,7 @@ def suggest_loop(
         radius_m=best_radius,
         attempts=attempts,
         within_tolerance=abs(stats.distance_m - target_m) <= TOLERANCE * target_m,
+        water_share=stats.water_m / max(stats.distance_m, 1) if near_water else None,
     )
 
 
@@ -277,6 +309,8 @@ def suggest_routes(
     *,
     profile: str = "trekking",
     out_and_back: bool = False,
+    flat: bool = False,
+    near_water: bool = False,
 ) -> list[LoopRoute]:
     """One route per direction in ``DIRECTIONS``; a direction without a route is left out.
 
@@ -296,6 +330,8 @@ def suggest_routes(
                 profile=profile,
                 direction=direction,
                 out_and_back=out_and_back,
+                flat=flat,
+                near_water=near_water,
             )
         except NoRouteFound as exc:
             failure = exc
