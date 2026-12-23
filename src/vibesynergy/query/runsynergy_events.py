@@ -696,13 +696,22 @@ def _series_start(group: list[Training]) -> str | None:
     return starts.most_common(1)[0][0] if starts else None
 
 
+def _standing(run: _Run) -> list[dict[str, Any]]:
+    """The linked weekly series, without those the sync itself removed or ended because
+    RunSynergy no longer gave them: when such a series comes back, it is a new one."""
+    return [
+        r
+        for r in run.linked()
+        if r.get("repeat")
+        and (info := link_of(r) or {}).get("series") is not None
+        and not (info.get("removed") or info.get("ended"))
+    ]
+
+
 def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> set[str]:
     """Bring one weekly series in. Returns the ids of the events it used (one-offs too)."""
     used: set[str] = set()
-    found = next(
-        (r for r in run.linked() if r.get("repeat") and (link_of(r) or {}).get("series") == key),
-        None,
-    )
+    found = next((r for r in _standing(run) if (link_of(r) or {})["series"] == key), None)
     if found is not None and found["deleted_at"] is not None:
         return used  # he deleted the series: none of its dates comes back
     start = _series_start(group)
@@ -864,7 +873,7 @@ def reconcile(engine: Engine, today: date, settings: Any = None) -> dict[str, in
     groups: dict[str, list[Training]] = {}
     for t in trainings:
         groups.setdefault(t.series_key, []).append(t)
-    linked_series = {(link_of(r) or {}).get("series") for r in run.linked() if r.get("repeat")}
+    linked_series = {(link_of(r) or {})["series"] for r in _standing(run)}
     used: set[str] = set()
     keys_done: set[str] = set()
     for key, group in groups.items():
@@ -887,13 +896,16 @@ def reconcile(engine: Engine, today: date, settings: Any = None) -> dict[str, in
 
 def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]) -> None:
     """Events of trainings RunSynergy no longer gives (or of a role no longer ticked), from
-    today on: a one-off goes, a series ends the day before today."""
+    today on: a one-off goes, a series ends the day before today. An event he made himself
+    stays, without the link."""
     horizon = _horizon(run.engine)
     roles = {SETTING[r] for r in chosen if r in SETTING}
     keys = {t.series_key for t in trainings}
     for row in run.linked():
         info = link_of(row) or {}
         if row["deleted_at"] is not None or row["id"] in used or info.get("removed"):
+            continue
+        if info.get("ended"):
             continue
         ticked = info.get("role") in roles
         if row.get("repeat"):
@@ -903,7 +915,11 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                 continue  # RunSynergy gave too little ahead to tell
             # The series ends first: a date that no longer exists keeps its workout link, and
             # by that link ``event_gone.sync`` finds the sessions to take out.
-            if row["date"] >= run.today:
+            if row["date"] >= run.today or row.get("origin") != ORIGIN:
+                # His own weekly event goes on without the link; only what the sync wrote for
+                # the coming dates goes.
+                dates = info.get("dates") or {}
+                info["dates"] = {d: v for d, v in dates.items() if d >= run.today.isoformat()}
                 run.remove(row, info, reason(REASON_GONE, run.language))
                 continue
             rule = {**row["repeat"], "until": (run.today - timedelta(days=1)).isoformat()}
@@ -917,7 +933,7 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                         reason(REASON_GONE, run.language),
                         skip=False,
                     )
-            _set_link(run.engine, row["id"], info)
+            _set_link(run.engine, row["id"], {**info, "ended": True})
             run.refresh()
             continue
         if row["date"] < run.today:

@@ -272,6 +272,67 @@ def test_a_running_series_that_leaves_runsynergy_takes_its_future_workouts_out(r
     assert status == {days[0]: {"planned"}, days[1]: {"skipped"}, days[2]: {"skipped"}}
 
 
+def test_a_series_that_comes_back_in_runsynergy_comes_back_with_its_workouts(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    _sync(runtime, _tuesday("2026-12-10"))
+    _sync(runtime, *(_tuesday(d) for d in days))
+    (series,) = [e for e in _events(runtime) if e["repeat"]]
+    assert series["date"] == date(2026, 11, 17)
+    for day in days:
+        states = [s["status"] for s in _sessions(runtime, date.fromisoformat(day))]
+        assert states.count("planned") == 1
+
+
+def test_a_series_that_was_ended_and_comes_back_starts_again(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    later = date(2026, 11, 19)
+
+    def sync(*items: dict) -> None:
+        _put(runtime, _ics(*items), later)
+        runsynergy_events.reconcile(runtime.engine, later)
+
+    sync(_tuesday("2026-12-10"))
+    for _again in range(2):
+        sync(*(_tuesday(d) for d in days))
+        old, new = [e for e in _events(runtime) if e["repeat"]]
+        assert (old["repeat"]["until"], new["date"]) == ("2026-11-18", date(2026, 11, 24))
+        for day in days:
+            states = [s["status"] for s in _sessions(runtime, date.fromisoformat(day))]
+            assert states.count("planned") == 1
+
+
+def test_his_own_weekly_event_goes_on_when_runsynergy_stops_giving_it(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    own = race_events.add(
+        runtime.engine,
+        {
+            "kind": "coaching_session",
+            "name": "My Tuesday group",
+            "date": date(2026, 11, 10),
+            "repeat": {"byday": ["TU"]},
+        },
+        reason="own",
+        author="athlete",
+        expect="event",
+    )["race"]["id"]
+    days = ("2026-11-17", "2026-11-24")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    assert [e["id"] for e in _events(runtime)] == [own]
+    _sync(runtime, _tuesday("2026-12-10"))
+    (event,) = [e for e in _events(runtime) if e["id"] == own]
+    assert event["repeat"]["until"] is None
+    assert runsynergy_events.link_of(event) is None
+    for day in days:  # the workouts the sync wrote go, his event stays
+        assert {s["status"] for s in _sessions(runtime, date.fromisoformat(day))} == {"skipped"}
+
+
 def test_a_role_that_is_no_longer_ticked_takes_its_workouts_out(runtime) -> None:
     _plan(runtime)
     runsynergy.save_roles(runtime.engine, ["coach"])
