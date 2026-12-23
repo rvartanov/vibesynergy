@@ -700,7 +700,7 @@ favicon of the connector's site instead, is up to the app.
   ([COACH_PROTOCOL.md](COACH_PROTOCOL.md), Privacy), except what the workout's name or public
   text already says; the athlete can type it on the workout's page.
   `vibesynergy_activity_restore_text` (`diary.write`) makes an old version
-  current again as a new version. The private text is context only: it is never published,
+  current again as a new version, with the same check. The private text is context only: it is never published,
   never in a share link and never in `vibesynergy_activity`. With Settings → Publishing and
   sync → *Keep name, texts and gear the same everywhere* on, a published workout's name and
   public text are kept the same on the places it is published to (two-way): edits made there come in as

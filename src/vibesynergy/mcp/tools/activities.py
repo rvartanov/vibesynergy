@@ -145,9 +145,14 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_activity_restore_text(id: str, version: int) -> dict[str, Any]:
         """Make an older version of one of the workout's texts current again, by its version
         number from vibesynergy_activity_texts. This adds a new version that copies it; no
-        version is removed. Only when the user asks for it."""
-        from vibesynergy.query import workout_texts
+        version is removed. Only when the user asks for it. A name or public text with a
+        health detail that the current texts do not have is refused, as in
+        vibesynergy_activity_set_texts."""
+        from vibesynergy.query import public_health, workout_texts
 
+        for old in workout_texts.history(engine, id):
+            if old["version"] == version and old["field"] in ("name", "public"):
+                public_health.check_texts(engine, id, **{old["field"]: old["text"]})
         return diary_changed(
             workout_texts.restore(engine, version, activity_id=id, author=note_source())
         )

@@ -35,7 +35,7 @@ _FORBIDDEN = re.compile(r"[\[\]]|/\*|\*/|<\*|\*>")
 # Words that mean private health, diary or injury content in a public line (INS-2).
 PRIVATE = re.compile(
     r"\b(hrv|readiness|slaap|sleep|rusthartslag|resting heart|rustpols|gewicht|weight|"
-    r"bloeddruk|blood pressure|blessure|injur\w*|pijn|pain|ziek\w*|sick\w*|ill(ness)?|"
+    r"bloeddruk|blood pressure|blessure|injur\w*|pijn|pain(?!\s+cave)|ziek\w*|sick\w*|ill(ness)?|"
     r"dagboek|diary|check-?in|"
     # Lab results (#219): the listed tests and the words around them, Dutch and English.
     r"lab|labs|lab\w*(uitslag|waarde|result|onderzoek|test)\w*|laborator\w*|bloed\w*|blood\w*|"
@@ -208,21 +208,24 @@ def _held(engine, group: str, text: str) -> tuple[bool, bool]:
     stands on Strava or Garmin it stays: a stricter check never takes published text away."""
     if not public_health.found(text):
         return False, False
-    with engine.connect() as conn:
-        refs = conn.scalar(
-            select(activity_unified.c.sources).where(activity_unified.c.group_id == group)
-        )
-        blocks = [
-            row.owned_block or ""
-            for ref in refs or []
+    # The real copies, also for an AI's view that hides Strava's: only whether it is there.
+    refs = ai_view.copies(engine, [group]).get(group) or []
+    with ai_view.full_engine(engine).connect() as conn:
+        rows = [
+            row
+            for ref in refs
             for row in conn.execute(
-                select(publication_ledger.c.owned_block).where(
+                select(publication_ledger).where(
                     publication_ledger.c.source == str(ref).partition(":")[0],
                     publication_ledger.c.source_id == str(ref).partition(":")[2],
                 )
             )
         ]
-    there = any(text in block for block in blocks)
+    # An unfinished write counts only when the text was there before it.
+    there = any(
+        text in ((row.owned_block if row.state == "verified" else row.base_description) or "")
+        for row in rows
+    )
     return not there, there
 
 
@@ -237,7 +240,7 @@ def for_activity(engine, activity_id: str, *, subject_id: int = 1) -> dict[str, 
                 return None
             left_out, only_there = _held(engine, group, text)
             if left_out:
-                return None
+                continue  # an earlier line stands: the check never takes that one away
             return _version(row, text) | ({"only_there": True} if only_there else {})
     return None
 

@@ -10,6 +10,7 @@ from test_publication_auto import NOW
 from test_publication_insight import PUBLIC, write
 from test_publication_targets import FakeGarmin, FakeStrava
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat, functions
 from vibesynergy.query import (
     public_health,
@@ -19,6 +20,7 @@ from vibesynergy.query import (
     publication_plugins,
     workout_texts,
 )
+from vibesynergy.store.schema import publication_ledger
 
 DETAILS = """\
 Rustige duurloop, de kuit hield zich goed.
@@ -39,6 +41,12 @@ Good control after you slept badly.
 Smart easy run while you recover from the flu.
 Relaxed pace and no soreness.
 Steady ride with a stiff neck.
+Je buik speelde weer op.
+De enkel voelde goed.
+Kuit en hamstring voelden goed.
+Je trainingsparaatheid was laag.
+No hip trouble today.
+First run on the new meds.
 Rustig gelopen, geen p\u00adijn.""".splitlines()
 
 # What the workout itself shows is public, and so are ordinary training words.
@@ -60,6 +68,14 @@ Calf raises, hip thrusts and weight training.
 What lies ahead is the build phase; I'll take this one.
 A short night run in the cold.
 Threshold ride with a training stress score of 85.
+Hamstrings and glutes
+Kuiten 3x15 en core
+Legs: quads, hamstrings, calves
+Mobiliteit: heupen, enkels, schouders
+Nordic hamstrings, ankle weights walk
+Your back was straight on every climb and your shoulders felt relaxed.
+Bosloop Pijnenburg met AV Achilles
+Stiff head wind and pain cave intervals
 Medicine ball circuit and bodyweight squats.""".splitlines()
 
 
@@ -122,6 +138,8 @@ def test_a_published_line_stays_where_it_is_and_goes_nowhere_else(
     assert line in strava.text
     found = publication_insight.for_activity(runtime.engine, "garmin:1")
     assert found and found["text"] == line  # so no new insight is asked for
+    seen = ai_view.runtime(runtime)  # an AI's view hides Strava's copy, not that it is there
+    assert publication_insight.for_activity(seen.engine, "garmin:1")["text"] == line
     assert publication.preview(runtime, "garmin:1", "strava")["already_published"]
     assert line not in publication.preview(runtime, "garmin:1", "garmin")["description"]
     assert publication_auto.refresh_candidates(runtime, now=NOW) == []
@@ -147,3 +165,22 @@ def test_what_the_athlete_made_public_may_stay(runtime, fakes) -> None:
     with pytest.raises(ValueError, match="INS-2"):
         public_health.check_texts(engine, "garmin:1", public="Kuit hield het, slecht geslapen.")
     public_health.check_texts(engine, "garmin:1", name=None, public="")
+
+
+def test_a_refused_later_line_leaves_the_clean_one(runtime, fakes, monkeypatch) -> None:
+    write(runtime, "clean", activity_id="garmin:1", public_insight=PUBLIC)
+    _stored_before(runtime, monkeypatch, DETAILS[0])
+    assert publication_insight.for_activity(runtime.engine, "garmin:1")["text"] == PUBLIC
+
+
+def test_an_unfinished_write_is_not_published_text(runtime, fakes, monkeypatch) -> None:
+    _stored_before(runtime, monkeypatch, DETAILS[0])
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            publication_ledger.insert().values(
+                source="strava", source_id="2", assessment_id="a", preview_version="v",
+                owned_block=DETAILS[0], base_description="", description=DETAILS[0],
+                state="pending", updated_at=NOW,
+            )
+        )  # fmt: skip
+    assert publication_insight.for_activity(runtime.engine, "garmin:1") is None

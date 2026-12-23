@@ -236,6 +236,11 @@ def test_mcp_tools_read_write_and_restore(runtime):
         _call(runtime, "vibesynergy_activity_restore_text", id=group, version=999)
     with pytest.raises(ValueError, match="INS-2"):  # an AI brings no health detail in (#922)
         _call(runtime, "vibesynergy_activity_set_texts", id=group, public="Lekker, pijnvrij")
+    workout_texts.set_texts(runtime.engine, group, public="Lekker, pijnvrij")
+    version = workout_texts.history(runtime.engine, group, "public")[0]["version"]
+    workout_texts.set_texts(runtime.engine, group, public="Lekker")
+    with pytest.raises(ValueError, match="INS-2"):
+        _call(runtime, "vibesynergy_activity_restore_text", id=group, version=version)
 
 
 # --- the AI coach's context ---------------------------------------------------------------------

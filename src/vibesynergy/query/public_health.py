@@ -33,69 +33,94 @@ def _words(*parts: str) -> re.Pattern[str]:
 
 
 _HEALTH = _words(
-    # Pain and complaints. Pijnacker is a town, a pijnboom a tree.
-    r"(?!\w*pijn(?:acker|bo?om))\w*pijn\w*|zere",
-    r"pain\w*|aches?|ached|aching|achy|(?:head|stomach|back|tooth)aches?|sore|soreness|niggl\w*",
+    # Pain and complaints. Pijnacker and Pijnenburg are places, a pijnboom is a tree, and
+    # "pijngrens" and "pain cave" say how hard it was.
+    r"(?!\w*pijn(?:acker|enburg|bo?om|grens))\w*pijn\w*|zere",
+    r"\w*pain(?!\s+cave)\w*|aches|ached|aching|achy|(?:head|stomach|back|tooth)aches?|sore|soreness|niggl\w*",
     r"\w*kramp(?:en)?|cramp(?:s|ed|ing)?|\w*klacht(?:en)?\w*|complaints?|sympto\w*",
     r"\w*blessure\w*|geblesseerd\w*|injur\w*|\w*letsels?|overbelast(?:ing)?|overuse",
-    r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)",
-    r"ontstoken|\w*ontsteking\w*|inflam\w*|tend[io]n\w*|fasci?itis|shin\s+splints?",
-    r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn|kneuzing\w*|"
-    r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|gezwollen|zwelling\w*|swollen|swelling",
+    r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)|"
+    r"spe(?:elt|elde|elden)\s+(?:(?:weer|niet|wat|even|nog)\s+){0,2}op(?!\s+\w)|blisters?|blaren|"
+    r"meniscus|spasms?|palpitations?|hartklopping\w*|benauwd\w*",
+    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon\w*|tendin\w*|fasci?itis|shin\s+splints?",
+    r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn\s+(?:muscle|ligament)|kneuzing\w*|"
+    r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|zwelling\w*|swelling",
     r"rehab\w*|revalid\w*",
     # Illness and care.
     r"ziek|zieke|ziekte\w*|ziekenhuis\w*|sick\w*|illness\w*|unwell",
-    r"\w*griep\w*|flu|influenza|koorts\w*|fever\w*|verkoud\w*|snotter\w*|hoest\w*|cough\w*|"
+    r"\w*griep\w*|flu|influenza|koorts\w*|fever(?:ish)?|verkoud\w*|snotter\w*|hoest\w*|cough\w*|"
     r"(?:head|chest)\s+cold|(?:had|have|having|caught|after|from|with)\s+(?:a|your)\s+cold(?!\s+\w)",
-    r"covid\w*|corona|\w*virus\w*|infecti(?:e|on)\w*|bronchit\w*|migraine\w*|allerg\w*|"
+    r"covid\w*|corona(?!\s+(?:beach|strand))|\w*virus\w*|infecti(?:e|on)\w*|bronchit\w*|migraine\w*|allerg\w*|"
     r"hooikoorts|hay\s+fever|astma\w*|asthma\w*|diabet\w*|misselijk\w*|nause\w*|diarree|"
-    r"diarrh\w*|duizelig\w*|dizz\w*",
+    r"diarrh\w*|duizelig\w*|dizzy|dizziness|vomit\w*",
     r"\w*huisarts\w*|sportarts\w*|(?:de|je|een)\s+arts|dokter\w*|doctors?|fysio\w*|physio|"
     r"physiotherap\w*|geopereerd|(?:een|je|de)\s+operatie|surger\w*|hospitali[sz]\w*|diagnos\w*",
-    r"medicijn\w*|medicatie\w*|medications?|antibiotic\w*|paracetamol|ibuprofen",
-    r"zwanger\w*|pregnan\w*|ongesteld\w*|menstru\w*|depressi\w*|burn-?\s?out\w*|gestrest|"
-    r"stressed|stress-?niveau\w*|stress\s+levels?",
+    r"medicijn\w*|medicatie\w*|medications?|antibiotic\w*|paracetamol|ibuprofen|meds|insulin\w*|"
+    r"(?:maag|buik|darm)problemen|"
+    r"(?:stomach|gut|hip|back|foot|shoulder|neck)\s+(?:problems?|trouble|issues?)",
+    r"zwanger\w*|pregnan\w*|ongesteld\w*|menstru\w*|depressi\w*|burn-?out|gestrest|"
+    r"stress-?niveau\w*|stress\s+levels?",
     # Sleep and the diary.
     r"\w*slaap|slaap\w*|\w*slapen|slapeloze?|sliep(?:en)?|nachtrust|"
     r"(?:korte|slechte|onrustige|gebroken|slapeloze)\s+nacht(?:en)?",
-    r"sleep\w*|slept|asleep|night's\s+rest|"
+    r"sleep(?:s|ing|less|iness)?|slept|asleep|your\s+night's\s+rest|"
     r"(?:short|bad|poor|rough|restless)\s+nights?(?!\s+(?:run|ride|swim|walk|session))",
-    r"kater|hangover|alcohol",
+    r"(?<!de\s)kater|hangover|hungover|alcohol",
     # Recovery scores and body values.
-    r"hrv\w*|hartslagvariab\w*|heart\s+rate\s+variab\w*|paraatheid\w*|body\s+battery|"
+    r"hrv\w*|hartslagvariab\w*|heart\s+rate\s+variab\w*|\w*paraatheid\w*|\w*gereedheid|"
+    r"slecht\s+hersteld|overtrain(?:ed|ing)|overtraind|oververmoeid\w*|body\s+battery|"
     r"herstel(?:score|status)\w*|recovery\s+(?:score|status)",
     r"rusthartslag\w*|rustpols\w*|(?:hartslag|pols)\s+in\s+rust|resting\s+(?:hr|pulse)",
-    r"bloeddruk\w*|hartritme\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
-    r"lichaamsgewicht|afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
+    r"bloeddruk\w*|hartritmestoornis\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
+    r"lichaamsgewicht|(?:kilo|kg)\s+afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
 )
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
+_PART_WORDS = (
+    r"(?:knie(?:ën|en)?|knees?|kuit(?:en)?|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
+    r"(?:knie|kuit)?pe(?:es|zen)|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
+    r"hiel(?:en)?|heels|groins?|liezen|it[\s-]band)"
+)
 _PART = _words(
-    r"knie(?:ën|en)?|knees?|kuit(?:en)?|kuitspier\w*|calf|calves|achilles\w*|(?:knie|kuit)?pe(?:es|zen)",
-    r"hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|hiel(?:en)?|groins?|liezen|"
-    r"it[\s-]band",
+    _PART_WORDS,
     r"(?:je|jouw|linker|rechter)\s+(?:enkel|scheen|lies)|(?:your|left|right)\s+heel|"
     r"linkerlies|rechterlies|onderrug|lower\s+back",
 )
 # Body parts that are ordinary words in a line about a session, unless it says how they felt.
 _LOOSE = (
     r"(?:rug|heup(?:en)?|voet(?:en)?|te(?:en|nen)|schouders?|nek|bil(?:len)?|buik|maag|darmen|"
-    r"borst|pols(?:en)?|elleboog|bovenbe(?:en|nen)|hoofd|back|hips?|foot|feet|toes?|shoulders?|"
-    r"neck|glutes?|quads?|stomach|gut|chest|wrists?|elbows?|head)"
+    r"enkel|borst|pols(?:en)?|elleboog|bovenbe(?:en|nen)|hoofd|back|hips?|foot|feet|toes?|"
+    r"shoulders?|neck|glutes?|quads?|stomach|gut|chest|wrists?|elbows?|head)"
+)
+_WELL = (
+    r"(?:goed|beter|prima|stabiel|gevoelig|stijf|stram|fine|good|better|ok|okay|sore|stable|stiff|"
+    r"tight|tender)"
 )
 _LOOSE_FELT = _words(
-    rf"(?:gevoelige|stijve|stramme|tender|stiff|tight)\s+{_LOOSE}",
-    rf"(?:je|jouw|your)\s+(?:linker\s?|rechter\s?|left\s+|right\s+)?{_LOOSE}\s+"
-    r"(?:voel\w*|hield\w*|houdt|zeurt|zeurde|trekt|trok|protesteer\w*|was|is|felt|feels?|held|"
-    r"behaved?|grumbled)",
+    rf"(?:gevoelige|stijve|stramme|tender|stiff|tight)\s+{_LOOSE}"
+    r"(?!\s*(?:wind|flexors?|corners?|turns?))",
+    rf"{_LOOSE}\s+"
+    r"(?:(?:voel\w*|bleef|bleven|was|waren|felt|feels?|were|is|are)\s+(?:\w+\s+)?"
+    rf"{_WELL}|hield(?:en)?\s+(?:het|zich)|held\s+up|(?:is|was)\s+heal\w*|zeurt|zeurde|"
+    r"protesteer\w*|grumbled|behaved?)",
 )
-# A body part or a weight in the name of an exercise says nothing about the athlete's health.
+# A body part or a weight in the name of an exercise, in a list of muscle groups or as a
+# measure ("knee-high") says nothing about the athlete's health; nor does a club's name.
+_MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
+_NOT_FELT = r"(?!\s+(?:voel|hield|bleef|bleven|waren|was|were|felt|feel|held|zeur|protest))"
+_WORK = (
+    r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
+    r"mobility|strength|stability|stretch\w*|warm-?up|work|flexors?|rekken|hef\w*|buiging\w*|"
+    r"inzet|mobiliteit\w*|kracht\w*|oefening\w*|stabiliteit\w*|high|deep|over\s+toes|"
+    r"\d+\s*x\s*\d+)"
+)
 _EXERCISE = re.compile(
-    r"(?<!\w)(?:kuit(?:en)?|knie(?:ën)?|hamstrings?|enkels?|cal(?:f|ves)|knees?|ankles?|heels?|"
-    r"hiel(?:en)?)[\s-]*(?:raises?|curls?|bridges?|lifts?|drives?|drills?|extensions?|"
-    r"mobility|strength|stability|stretch\w*|hef\w*|buiging\w*|inzet|mobiliteit\w*|"
-    r"kracht\w*|oefening\w*|stabiliteit\w*)(?!\w)"
-    r"|(?<!\w)(?:hoge\s+knieën|high\s+knees)(?!\w)"
+    rf"(?<!\w)(?:{_MUSCLE}\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?)+{_MUSCLE}"
+    rf"(?:[\s-]*{_WORK})?(?!\w){_NOT_FELT}"
+    rf"|(?<!\w){_MUSCLE}[\s-]*{_WORK}(?!\w)"
+    rf"|(?<!\w)(?:nordic|foam\s+roll\w*:?|mobility:?|mobiliteit:?|stretch\w*:?)\s+{_MUSCLE}(?!\w)"
+    rf"{_NOT_FELT}"
+    r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
     r"|(?<!\w)weight[\s-]*(?:training|lifting|session|room|vest)(?!\w)"
     r"|(?<!\w)body[\s-]?weight\s+(?:training|session|circuit|strength|exercises?|squats?)(?!\w)"
     r"|(?<!\w)\w+'ll(?!\w)",  # "I'll" is not "ill"
