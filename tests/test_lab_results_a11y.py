@@ -233,3 +233,51 @@ def test_results_from_a_file(runtime, width):
         assert not errors, errors
         context.close()
         browser.close()
+
+
+PDF_PAGE = """<style>body{font:12px sans-serif} td,th{padding:4px 24px 4px 0;text-align:left}
+sup{font-size:7px}</style><p>person-a &middot; Geboortedatum: 01-01-1990</p>
+<p>Datum afname: 01-09-2026</p><table>
+<tr><th>Bepaling</th><th>Uitslag</th><th>Eenheid</th><th>Referentiewaarden</th></tr>
+<tr><td>Natrium</td><td>140</td><td>mmol/L</td><td>130 - 150</td></tr>
+<tr><td>Leukocyten</td><td>5,5</td><td>10<sup>9</sup>/L</td><td>4 - 10</td></tr>
+<tr><td>CRP</td><td>&lt; 5</td><td>mg/L</td><td>&lt; 10</td></tr></table>"""
+
+
+def test_results_from_a_pdf(runtime):
+    """A PDF with text is read in the browser; one without text is named a scan."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        maker = browser.new_page()
+        maker.set_content(PDF_PAGE)
+        report = maker.pdf()
+        maker.set_content("<svg width=99 height=99><rect width=99 height=99 /></svg>")
+        scan = maker.pdf()
+        page = browser.new_page()
+        errors: list[str] = []
+        posts: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+        page.goto(f"{base}/#/lab")
+        page.locator("[data-lab-import]").click()
+        file = page.locator("[data-lab-import-host] input[type=file]")
+        file.set_input_files({"name": "a.pdf", "mimeType": "application/pdf", "buffer": scan})
+        page.get_by_role("alert").filter(has_text="waarschijnlijk is het een scan").wait_for()
+        file.set_input_files({"name": "a.pdf", "mimeType": "application/pdf", "buffer": report})
+        page.get_by_role("heading", name="Kijk 3 uitslagen na").wait_for()
+        assert page.locator("#lab-import-date").input_value() == "2026-09-01"
+        rows = [r.inner_text() for r in page.locator("[data-import-row]").all()]
+        assert "140 mmol/L" in rows[0] and "Referentie 130" in rows[0]
+        assert "5,5 10^9/L" in rows[1]
+        assert "Geen exact getal" in rows[2]
+        assert not [p for p in posts if "lab" in p]
+        page.locator("[data-import-save]").click()
+        page.locator("[data-lab-status]", has_text="2 uitslagen opgeslagen.").wait_for()
+        assert [r["value"] for r in lab_results.results(runtime.engine)] == [140, 5.5]
+        assert not errors, errors
+        browser.close()

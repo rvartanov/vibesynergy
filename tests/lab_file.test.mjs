@@ -1,7 +1,7 @@
 // Lab results from a file (#219): what is read from a CSV on the device. Made-up values only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeText, markStored, parseAmount, parseDate, parseRange, parseTable, readCsv } from "../src/vibesynergy/portal/static/js/lab_file.js";
+import { decodeText, markStored, parseAmount, parseDate, parseRange, parseTable, readCsv, readPages } from "../src/vibesynergy/portal/static/js/lab_file.js";
 
 const TODAY = "2030-03-04";
 const read = (text) => readCsv(text, { today: TODAY });
@@ -132,4 +132,48 @@ test("a result that is there already is marked, by day, test, value and unit", (
   // Another way to write the unit, and the same line twice in the file.
   assert.deepEqual(markStored([{ ...item, value: 3, unit: "µg/L" }], [{ ...item, value: 3, unit: "ug/l" }]), [true]);
   assert.deepEqual(markStored([{ ...item, value: 9 }, { ...item, value: 9 }], []), [false, true]);
+});
+
+// A made-up page: each line as [y, [x, text], …], 10 points high, 5 points a character.
+const page = (...lines) => lines.flatMap(([y, ...cells]) => cells.map(([x, text, more = {}]) => ({ text, x, y, width: text.length * 5, size: 10, ...more })));
+const HEAD = [700, [50, "Bepaling"], [200, "Uitslag"], [260, "Eenheid"], [340, "Referentiewaarden"]];
+const pdf = (...pages) => readPages(pages, { today: TODAY });
+const brief = ({ items }) => items.map((i) => [i.test, i.name, i.value, i.unit, i.ref_low, i.ref_high, i.problem]);
+
+test("a PDF table is read by the place of its columns", () => {
+  const found = pdf(
+    page([760, [50, "Geboortedatum: 01-01-1990"]], [745, [50, "Datum afname:"], [130, "01-02-2030"]], [730, [50, "Afgedrukt: 03-02-2030"]], HEAD, [685, [50, "Ferritine"], [215, "50"], [260, "µg/L"], [340, "20 - 200"]], [670, [50, "Hematologie"]], [655, [50, "Natrium"], [340, "130-150"], [260, "mmol/L"], [205, "140"]]),
+    page([700, [50, "CRP"], [205, "< 5"], [260, "mg/L"]], [300, [50, "Pagina 2 van 2"]]),
+  );
+  assert.deepEqual(brief(found), [
+    ["ferritin", "Ferritine", 50, "µg/L", 20, 200, null],
+    ["sodium", "Natrium", 140, "mmol/L", 130, 150, null],
+    ["crp", "CRP", null, "mg/L", null, null, "inexact"],
+  ]);
+  assert.ok(found.shared && found.items.every((i) => i.date === "2030-02-01"));
+});
+
+test("a PDF leaves open what its layout does not settle", () => {
+  // A wrapped name is one name; text in another column (the previous result) is not the value.
+  const old = [700, [50, "Test"], [150, "Vorige uitslag"], [260, "Uitslag"], [320, "Eenheid"]];
+  assert.deepEqual(brief(pdf(page(old, [685, [50, "Natrium"], [160, "9"], [265, "50"], [320, "mmol/L"]], [673, [50, "(urine)"]], [650, [50, "Kalium"], [160, "8"], [320, "mmol/L"]]))), [
+    ["custom", "Natrium (urine)", 50, "mmol/L", null, null, null],
+    ["potassium", "Kalium", null, "mmol/L", null, null, "unreadable"],
+  ]);
+  // One cell under two columns.
+  assert.equal(pdf(page(HEAD, [685, [50, "Natrium"], [205, "140 mmol/L 130"]])).items[0].problem, "unreadable");
+  // A unit that runs into the reference is no unit.
+  assert.equal(pdf(page(HEAD, [685, [50, "Natrium"], [205, "140"], [260, "mmol/L 130-150"]])).items[0].problem, "unit");
+  // Two days the sample can be from: neither.
+  assert.equal(pdf(page([760, [50, "Afname 01-02-2030"]], [745, [50, "Afname 02-02-2030"]], HEAD, [685, [50, "Natrium"], [205, "140"], [260, "mmol/L"]])).items[0].date, null);
+});
+
+test("a raised 9 in a PDF is a power, and names can stand under no header", () => {
+  const found = pdf(page([700, [200, "Uitslag"], [260, "Eenheid"]], [685, [50, "Leukocyten"], [205, "5,5"], [260, "10"], [270, "9", { y: 689, size: 6, width: 3 }], [273, "/L"]]));
+  assert.deepEqual(brief(found), [["leukocytes", "Leukocyten", 5.5, "10^9/L", null, null, null]]);
+});
+
+test("a PDF without words is a scan; one without the columns says so", () => {
+  assert.equal(pdf([], []).problem, "scan");
+  assert.equal(pdf(page([700, [50, "Beste lezer"]])).problem, "columns");
 });

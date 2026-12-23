@@ -1,8 +1,8 @@
 # Lab results under Health (#219)
 
 Status: built with the recommended defaults below (#219): the store, the MCP tools with their
-own rights, the page and the import from a CSV file ([FEATURES.md](../FEATURES.md#health)). Not
-built: girth and skinfolds on Body, and steps 2 and 3 of the import from a file.
+own rights, the page and the import from a CSV file or a PDF with text ([FEATURES.md](../FEATURES.md#health)). Not
+built: girth and skinfolds on Body, and step 3 of the import from a file.
 
 ## Purpose
 
@@ -63,7 +63,8 @@ every result to check, and stores only what the athlete saves, in one go with on
 - **Leaving loses nothing.** The results being checked are kept in the tab until Save or
   Cancel; the file and its name are not.
 
-Steps: 1. CSV and the check screen (built). 2. PDF with text. 3. Scans and photos.
+Steps: 1. CSV and the check screen (built). 2. PDF with text
+(built). 3. Scans and photos.
 
 ## Open questions
 

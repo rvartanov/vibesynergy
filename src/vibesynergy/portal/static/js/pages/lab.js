@@ -3,7 +3,7 @@
 // range (those rows come first). A row opens the history: a chart with the latest reference
 // range as a band, and every result with Edit and Delete. One form adds and edits, with an
 // explicit Save; what is typed is kept for this tab and offered back after a reload.
-// "From a file" (lab_import.js) reads a CSV on the device and shows it to check first.
+// "From a file" (lab_import.js) reads a CSV or PDF on the device and shows it to check first.
 // Health data: the page is the owner's only, never part of a share link.
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";

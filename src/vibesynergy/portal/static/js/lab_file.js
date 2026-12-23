@@ -37,7 +37,7 @@ const COLUMNS = {
   name: "test testname testnaam naam name bepaling onderzoek analyse analyte component parameter omschrijving",
   value: "value waarde uitslag result resultaat testresult",
   unit: "unit units eenheid eenheden",
-  range: "reference referencerange referenceinterval range refrange referentie referentiewaarde referentiewaarden normaalwaarde normaalwaarden normaal",
+  range: "reference referencerange referenceinterval range refrange referentie referentiewaarde referentiewaarden normaalwaarde normaalwaarden normaal referentieinterval referentiewaardes refwaarde refwaarden",
   low: "reflow referencelow lowerlimit ondergrens referentieondergrens refmin",
   high: "refhigh referencehigh upperlimit bovengrens referentiebovengrens refmax",
   date: "date datum afnamedatum datumafname datumvanafname collectiondate collected testdate",
@@ -138,7 +138,8 @@ const FLAG = /^(?:[*!↑↓]+|HH?|LL?|hoog|laag|high|low)$/i;
 const MAX_UNIT = 30; // what the store takes
 
 // What can be a unit: it starts as one (mmol, %, /L, 10^9), never as a second number.
-const isUnit = (text) => text.length <= MAX_UNIT && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
+// Nor does a number follow in it, but for "x 10^9": that would be the next column.
+const isUnit = (text) => text.length <= MAX_UNIT && !/\s\d/.test(text.replace(/^[x×]\s+(?=10)/, "x")) && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
 // The same behind a number, where a remark can stand too: one word.
 const isUnitWord = (text) => isUnit(text) && !/\s/.test(text.replace(/^[x×]\s+(?=10)/, "x"));
 
@@ -238,6 +239,9 @@ export function toItem(raw, today, options) {
   };
 }
 
+// A heading between the results has a name only.
+const isResult = (raw) => raw.name && (raw.value || raw.unit || raw.range || raw.low || raw.high);
+
 const EMPTY = Object.fromEntries(Object.keys(COLUMNS).map((key) => [key, ""]));
 
 /** ``{items, shared}``, or ``{problem}``: ``columns`` (no test and value column) or ``empty``.
@@ -259,8 +263,12 @@ export function readCsv(text, { today }) {
       // The row's own text is shown, for the athlete to fill in.
       return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : raw;
     })
-    // A heading between the results has a name only.
-    .filter((raw) => raw.name && (raw.value || raw.unit || raw.range || raw.low || raw.high));
+    .filter(isResult);
+  return toItems(raws, today);
+}
+
+// The items of all results in a file, with one date for all when it names at most one.
+function toItems(raws, today) {
   if (!raws.length) return { problem: "empty" };
   const monthFirst = raws.some((raw) => /^\d{1,2}-(?:1[3-9]|[23]\d)-\d{4}/.test(raw.date));
   const items = raws.map((raw) => toItem(raw, today, { monthFirst }));
@@ -268,6 +276,103 @@ export function readCsv(text, { today }) {
   const shared = days.size < 2;
   const day = items.find((item) => item.date)?.date ?? null;
   return { items: shared ? items.map((item) => ({ ...item, date: day })) : items, shared };
+}
+
+// The words of a page as lines of cells, top to bottom. A word is ``{text, x, width, y, size}``
+// (``y`` runs up, as in a PDF); a gap wider than a space starts a new cell.
+function linesOf(words) {
+  const lines = [];
+  const sorted = words.filter((w) => w.text.trim() && w.size > 0).sort((a, b) => b.size - a.size);
+  for (const word of sorted) {
+    const line = lines.find((l) => Math.abs(l.y - word.y) < l.size * 0.45);
+    if (line) line.words.push(word);
+    else lines.push({ y: word.y, size: word.size, words: [word] });
+  }
+  return lines
+    .sort((a, b) => b.y - a.y)
+    .map(({ y, size, words: found }) => {
+      const cells = [];
+      for (const word of found.sort((a, b) => a.x - b.x)) {
+        const cell = cells.at(-1);
+        const gap = cell ? word.x - cell.end : Infinity;
+        const text = word.text.trim();
+        if (gap > size * 0.6) cells.push({ text, x: word.x, end: word.x + word.width });
+        else {
+          // A raised 9 behind 10 is a power: 10^9, not 109.
+          const power = word.size < size * 0.85 && word.y > y && cell.text.endsWith("10") ? "^" : "";
+          const space = !power && (gap > size * 0.12 || /^\s/.test(word.text) || cell.open) ? " " : "";
+          cell.text += power + space + text;
+          cell.end = Math.max(cell.end, word.x + word.width);
+        }
+        cells.at(-1).open = /\s$/.test(word.text);
+      }
+      return { y, size, cells };
+    });
+}
+
+// The columns under a header line. A column this reader does not know (a remark, the previous
+// result) keeps its place, so its text goes nowhere else.
+function pdfColumns(cells) {
+  const found = columnsOf(cells.map((c) => c.text));
+  if (!("value" in found)) return null;
+  const columns = cells.map((c, i) => ({ x: c.x, end: c.end, key: Object.keys(found).find((key) => found[key] === i) ?? null }));
+  // The names can stand under no header of their own, left of the rest.
+  if (!("name" in found)) {
+    if (columns[0].key === null || !("unit" in found || "range" in found)) return null;
+    columns.unshift({ x: -Infinity, end: -Infinity, key: "name" });
+  }
+  return columns;
+}
+
+// The texts of one line by column; ``null`` when a cell lies under two columns.
+function pdfRow(cells, columns) {
+  const raw = { ...EMPTY };
+  for (const cell of cells) {
+    const under = columns.filter((c) => cell.x < c.end && cell.end > c.x);
+    if (under.length > 1) return null;
+    const gap = (c) => Math.max(c.x - cell.end, cell.x - c.end);
+    const column = under[0] ?? (columns[0].x === -Infinity && cell.end <= columns[1].x && cell === cells[0] ? columns[0] : columns.reduce((a, b) => (gap(b) < gap(a) ? b : a)));
+    if (column.key) raw[column.key] = `${raw[column.key]} ${cell.text}`.trim();
+  }
+  return raw;
+}
+
+const TAKEN = /(?:afname|afgenomen|collect|specimen date|sample date)/i;
+
+/** The results in the words of a PDF, page by page. ``scan`` when it holds no words, else as
+ * ``readCsv``. A date counts only behind a label for the day the sample was taken: a report
+ * also names a day of birth and of printing. */
+export function readPages(pages, { today }) {
+  const lines = pages.map(linesOf);
+  if (!lines.some((page) => page.length)) return { problem: "scan" };
+  const raws = [];
+  const days = new Set();
+  let columns = null;
+  for (const page of lines) {
+    let above = null;
+    for (const line of page) {
+      const text = line.cells.map((c) => c.text).join(" ");
+      const day = TAKEN.test(text) ? text.slice(text.search(TAKEN)).match(/\d{1,4}[-./]\d{1,2}[-./]\d{1,4}/) : null;
+      const header = pdfColumns(line.cells);
+      if (header) columns = header;
+      else if (day) days.add(day[0]);
+      else if (columns) {
+        const raw = pdfRow(line.cells, columns);
+        const last = raws.at(-1);
+        if (!raw) raws.push({ ...EMPTY, name: line.cells[0].text, value: `? ${line.cells.slice(1).map((c) => c.text).join(" ")}` });
+        else if (isResult(raw)) raws.push(raw);
+        // The rest of a name that did not fit on its line: "(urine)" makes it another test.
+        else if (raw.name && above && above.y - line.y < above.size * 1.7 && /^[(\p{Ll}]/u.test(raw.name) && last) last.name += ` ${raw.name}`;
+        above = line;
+        continue;
+      }
+      above = null;
+    }
+  }
+  if (!columns) return { problem: "columns" };
+  if (!raws.length) return { problem: "empty" };
+  const day = days.size === 1 ? [...days][0] : "";
+  return toItems(raws.map((raw) => ({ ...raw, date: raw.date || day })), today);
 }
 
 /** Per item whether that result is stored already (day, test, value and unit, as the

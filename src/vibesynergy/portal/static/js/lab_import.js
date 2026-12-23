@@ -6,7 +6,8 @@ import { post } from "./api.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { esc, exactNumber, shortDay } from "./format.js";
 import { t } from "./i18n.js";
-import { decodeText, markStored, readCsv } from "./lab_file.js";
+import { decodeText, markStored, readCsv, readPages } from "./lab_file.js";
+import { isPdf, pdfWords } from "./lab_pdf.js";
 import { amount, CUSTOM, fieldsHtml, fillFields, rangeText, readFields, syncFields, testName } from "./lab_result.js";
 
 const KEEP = "lab-import";
@@ -38,11 +39,11 @@ export function labImport(host, { state, onSaved, onClose }) {
     }
     host.innerHTML = cardHtml(
       t("Results from a file"),
-      `<p>${esc(t("Choose the CSV file of your lab or patient portal. You check everything before it is saved."))}</p>
+      `<p>${esc(t("Choose the PDF or CSV file of your lab or patient portal. You check everything before it is saved."))}</p>
       <p class="sub">${esc(t("The file stays on this device and does not go to an AI service."))}</p>
       ${error ? `<p class="notice error" role="alert">${esc(error)}</p>` : ""}
       <p class="actions"><button class="btn primary" type="button" data-import-choose>${esc(t("Choose a file"))}</button>${cancelHtml()}
-      <input type="file" accept=".csv,.txt,text/csv,text/plain" hidden aria-label="${esc(t("Choose a file"))}"></p>`,
+      <input type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain" hidden aria-label="${esc(t("Choose a file"))}"></p>`,
     );
     host.querySelector("[data-import-choose]").focus();
   };
@@ -50,16 +51,22 @@ export function labImport(host, { state, onSaved, onClose }) {
   const PROBLEMS = {
     columns: () => t("No results found in this file. It needs a column with the test and a column with the value."),
     empty: () => t("There are no results in this file."),
+    scan: () => t("This PDF has no text, so it is probably a scan. Add the results by hand."),
+    locked: () => t("This PDF is locked with a password. Save a copy without the password and choose that one."),
   };
 
   const read = async (file) => {
     if (file.size > MAX_BYTES) return open(t("This file is too large for a lab report."));
     let found;
     try {
-      found = readCsv(decodeText(new Uint8Array(await file.arrayBuffer())), { today: state.today });
-    } catch {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const today = { today: state.today };
+      found = isPdf(bytes) ? readPages(await pdfWords(bytes), today) : readCsv(decodeText(bytes), today);
+    } catch (error) {
+      if (error?.name === "PasswordException") return open(PROBLEMS.locked());
       return open(t("This file could not be read. Try another file, or add the results by hand."));
     }
+    if (!host.isConnected) return;
     if (found.problem) return open(PROBLEMS[found.problem]());
     work = { shared: found.shared, items: found.items.map((item) => ({ ...item, picked: true })) };
     keep();
