@@ -455,7 +455,9 @@ is well ("pain-free", "the calf held up"). The workout's own figures (heart rate
 pace, training effect) are public and pass. The same check holds for the name an AI gives a
 planned session or an own workout, since a watch can make it the title of the activity; there a
 body part may say what a strength or mobility session trains ("Strength: calves"), and the
-description is not checked. Your `details` and reports to the athlete are private; GitHub, issue
+description is not checked. A `public_insight` or `workout_name` that copies words from the
+athlete's private text, corrections, notes, check-in, complaints or limits of that day is refused
+too: write it in your own words. Your `details` and reports to the athlete are private; GitHub, issue
 trackers and logs outside VibeSynergy never get health data.
 
 ## 5. Reporting to the athlete

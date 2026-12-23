@@ -309,7 +309,7 @@ def coach_write(
     if workout_name is not None and not str(workout_name).strip():
         workout_name = None
     if activity_id is not None or public_insight is not None or workout_name is not None:
-        from vibesynergy.query import publication_insight
+        from vibesynergy.query import private_quotes, publication_insight
 
         if entry_type != publication_insight.ENTRY_TYPE:
             raise ValueError(
@@ -322,6 +322,16 @@ def coach_write(
             link["public_insight"] = publication_insight.validate(public_insight, engine)
         if workout_name is not None:
             link["workout_name"] = publication_insight.validate_name(workout_name, engine)
+        for field in ("public_insight", "workout_name"):
+            if private_quotes.found(engine, link["activity_id"], link.get(field)):
+                raise ValueError(f"{field} {private_quotes.REFUSED}")
+    if entry_type == "activity_assessment" and "public_insight" not in link:
+        from vibesynergy.query import private_quotes, publication_insight
+
+        # The earlier convention: the summary's first line is the public line then.
+        for group in publication_insight.marked_for(engine, details, evidence_refs):
+            if private_quotes.found(engine, group, summary.split("\n", 1)[0]):
+                raise ValueError(f"the summary, public here, {private_quotes.REFUSED}")
     if idempotency_key is not None and not str(idempotency_key).strip():
         raise ValueError("idempotency_key must not be blank")
     from vibesynergy.query import predictions as prediction_store
