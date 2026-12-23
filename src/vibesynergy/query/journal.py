@@ -464,6 +464,7 @@ def log_injury(
     source_text: str | None = None,
     author: str = "user",
     advice: str | None = None,
+    score_only: bool = False,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
@@ -480,6 +481,8 @@ def log_injury(
     - ``source_text`` (#461) is the athlete's own words the entry came from, kept with it
       (a later one the same day is added below the first); ``author`` is who made the entry
       (``user`` or ``coach``); ``advice`` is the one line of what it means for training;
+    - ``score_only`` (#959) changes the day's ``pain`` and leaves the rest of that day's entry
+      (a pattern score above the new maximum becomes unknown);
     - kind ``illness`` needs no body part: it is found by its title (a cold, a fever, ...),
       so the same illness is never started twice, and its days carry the ``sick`` tag.
     """
@@ -614,6 +617,12 @@ def log_injury(
                 for name in ("pain", "timing", "affects_movement", "note", *PATTERN_FIELDS):
                     if name != "course":
                         values[name] = old[name]
+            elif old and score_only:
+                for name in ("timing", "affects_movement", "note", *PATTERN_FIELDS):
+                    values[name] = old[name]
+                for name in PATTERN_SCORES:
+                    if old[name] is not None and old[name] > pain:
+                        values[name] = None
             conn.execute(
                 insert(injury_log)
                 .values(injury_id=row["id"], date=when, **values)

@@ -432,6 +432,7 @@ def register(kit: PortalKit) -> None:
                 or None,
                 source_text=request.source_text,
                 advice=request.advice,
+                score_only=request.score_only,
             )
         )
 

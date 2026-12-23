@@ -466,3 +466,28 @@ def test_taking_back_one_illness_entry_keeps_the_sick_days_of_the_others(engine)
     assert journal.tagged_days(engine, wide, ["sick"]) == {TODAY}
     assert journal.entry_undo(engine, cold["id"], TODAY) == {"removed": "complaint"}
     assert journal.tagged_days(engine, wide, ["sick"]) == set()
+
+
+def test_a_new_score_keeps_the_rest_of_the_day(engine):
+    """#959: only the score changes; a part score above the new maximum becomes unknown."""
+    item = journal.log_injury(
+        engine,
+        today=TODAY,
+        body_part="knee",
+        side="left",
+        pain=6,
+        affects_movement=True,
+        note_text="On the stairs",
+        pattern={"pain_rest": 2, "pain_exercise": 6, "course": "worse"},
+    )
+    changed = journal.log_injury(engine, today=TODAY, injury_id=item["id"], pain=4, score_only=True)
+    entry = changed["pain_log"][-1]
+    assert entry["pain"] == 4
+    assert entry["affects_movement"] and entry["note"] == "On the stairs"
+    assert entry["course"] == "worse" and entry["pain_rest"] == 2
+    assert not entry.get("pain_exercise")
+    # Without an entry for the day it is a new one.
+    later = journal.log_injury(
+        engine, today=TODAY + timedelta(days=1), injury_id=item["id"], pain=1, score_only=True
+    )
+    assert [e["pain"] for e in later["pain_log"]] == [4, 1]

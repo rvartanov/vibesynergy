@@ -1,0 +1,1 @@
+- Today: on the tile of an open complaint you can now also change today's pain score and mark the complaint as resolved, with Undo (#959).

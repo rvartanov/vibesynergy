@@ -96,9 +96,34 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     assert first.locator("[data-today]").count() == 3
     assert {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[calf]["latest_pain"] == 2
 
+    # The score changes on the tile; what else the day's entry says stays (#959).
+    change = tile.locator("[data-pain-open]")
+    assert not tile.locator("[data-pain-today]").is_visible()
+    change.click()
+    assert change.get_attribute("aria-expanded") == "true"
+    assert tile.locator("[data-pain-today] select").input_value() == "3"
     violations = axe_at_top(phone)
     assert not violations, describe_violations(violations)
     assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390
+    tile.locator("[data-pain-today] select").select_option("5")
+    tile.locator("[data-pain-today] button").click()
+    tile.locator(".complaint-score", has_text="5/10").wait_for()
+    _saved(tile)
+    assert phone.evaluate("() => 'painOpen' in document.activeElement.dataset")
+    entry = {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[knee]["pain_log"][-1]
+    assert (entry["pain"], entry["course"]) == (5, "worse")
+
+    # Closed on the tile, with Undo in the same place.
+    first.locator("[data-resolve]").click()
+    first.locator("[data-reopen]").wait_for()
+    assert "Right calf: resolved" in first.inner_text()
+    assert phone.evaluate("() => 'reopen' in document.activeElement.dataset")
+    assert calf not in {i["id"] for i in journal.injuries(rt.engine, DAY)}
+    violations = axe_at_top(phone)
+    assert not violations, describe_violations(violations)
+    first.locator("[data-reopen]").click()
+    first.locator("[data-resolve]").wait_for()
+    assert calf in {i["id"] for i in journal.injuries(rt.engine, DAY)}
 
     # An answer that lands after the athlete went on typing leaves the focus there, and a
     # check-in tap meanwhile does not lose it.
