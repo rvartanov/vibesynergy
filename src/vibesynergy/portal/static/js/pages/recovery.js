@@ -15,6 +15,7 @@ import { failedAdvice, verdictHtml } from "../daily_advice.js";
 import { esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, periodHash } from "../period_picker.js";
+import { readinessParts } from "../readiness_parts.js";
 import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart } from "../sleep_detail.js";
 
 const DEFAULT = { period: "last_1m" };
@@ -229,6 +230,8 @@ export async function render(view, { query, meta, stale }) {
   const during = sleep ? duringSleep(sleep.data.series) : [];
   const marked = nights.filter((n) => n.check);
   const rows = [];
+  const parts = readinessParts(data.readiness_parts);
+  if (parts) rows.push(row("readiness", t("This morning's readiness"), parts.summary, parts.html));
   if (sleep && nights.length) {
     const r = sleep.data.regularity;
     const avg = sleep.data.summary?.["sleep.duration"];

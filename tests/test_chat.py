@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from sqlalchemy import insert, select
 
-from vibesynergy.coach_runner import chat, runner
+from vibesynergy.coach_runner import chat, prompts, runner
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.mcp import server as mcp_server
@@ -242,7 +242,7 @@ def test_a_turn_streams_its_answer_and_stores_it_with_its_cost(rt, monkeypatch, 
     # The request: the chat's rules in the system prompt, the context of now and the page
     # in the last message, with the athlete's words.
     (request,) = model.requests
-    assert "Harnasregels v26" in request["system"][-1]["text"]
+    assert f"Harnasregels v{prompts.RULES_VERSION}" in request["system"][-1]["text"]
     last = request["messages"][-1]["content"]
     assert "2030-03-04" in last and "(#/plan)" in last and last.endswith(SECRET)
     # The chat task's reasoning level (#291) is sent with the model's own fields and logged.
