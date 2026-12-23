@@ -119,16 +119,16 @@ def insight_guard(
                 + "."
             )
         line = str(arguments.get("public_insight") or "")
-        if publication_insight.private(line, engine):
-            return (
-                f"public_insight {public_health.REFUSED} Rewrite it about the session only, or "
-                "leave the insight out."
-            )
         flat = " ".join(line.split()).casefold()
         if flat and any(q in flat for q in _private_sentences(engine, allowed)):
             return (
                 "public_insight quotes the athlete's private text or correction. Those are "
                 "context only: write the public line in your own words about the session."
+            )
+        if publication_insight.private(line, engine):
+            return (
+                f"public_insight {public_health.REFUSED} Rewrite it about the session only, or "
+                "leave the insight out."
             )
         return None
 

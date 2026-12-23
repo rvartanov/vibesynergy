@@ -79,7 +79,7 @@ _HEALTH = _words(
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
 _PART_WORDS = (
-    r"(?:knie(?:ën|en)?|knees?|kuit(?:en)?|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
+    r"(?:(?:linker|rechter)?(?:knie|kuit)|knie(?:ën|en)|knees?|kuiten|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
     r"(?:knie|kuit)?pe(?:es|zen)|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
     r"hiel(?:en)?|heels|groins?|liezen|it[\s-]band)"
 )

@@ -55,6 +55,7 @@ Kuit en knie deden zeer.
 Calf, knee still swollen.
 Mobility: knee is much better.
 Heel lifts hurt.
+Linkerkuit bleef rustig.
 Calf. Held up well.
 Your stomach was upset in the second half.
 Still a slight ache in the hip.
