@@ -317,7 +317,7 @@ memory and up to about 300 MB of disk per map file.
 
    ```bash
    docker compose exec vibesynergy \
-     sh -c 'printf "\n[routing]\nurl = \"http://brouter:17777\"\n" >> /data/config/config.toml'
+     sh -c 'grep -q "^\[routing\]" /data/config/config.toml || printf "\n[routing]\nurl = \"http://brouter:17777\"\n" >> /data/config/config.toml'
    docker compose -f compose.yaml -f brouter.yaml restart vibesynergy
    ```
 

@@ -172,9 +172,15 @@ def test_errors_keep_the_start_point_out(
 def test_missing_map_file_is_named(tmp_path: Path, router: Router) -> None:
     router.status = lambda radius: 400
     router.error_body = b"datafile E0_N0.rd5 not found\n"
-    with pytest.raises(brouter.RoutingError, match="no map file") as caught:
+    with pytest.raises(brouter.NoMapData, match="no map file"):
         suggest(tmp_path, router)
-    assert not isinstance(caught.value, brouter.NoRouteFound)
+    with pytest.raises(brouter.NoMapData):
+        brouter.suggest_routes(settings(tmp_path, router.url), 1.5, 2.5, 10_000)
+
+    # Only the larger loops cross into the missing file: the smaller loop found stays.
+    router.loop = lambda radius: radius * 3
+    router.status = lambda radius: 400 if radius > 2500 else 200
+    assert suggest(tmp_path, router).distance_m <= 7500
 
 
 def test_router_service_stays_private() -> None:

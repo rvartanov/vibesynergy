@@ -48,6 +48,10 @@ class NoRouteFound(RoutingError):
     """The router answered, but could not make a route for this request."""
 
 
+class NoMapData(NoRouteFound):
+    """The route needs a map file that the router does not have."""
+
+
 @dataclass(frozen=True)
 class LoopRoute:
     gpx: str
@@ -77,8 +81,12 @@ def _get(url: str) -> str:
     except urllib.error.HTTPError as exc:
         with exc:
             if exc.code == 400:
-                if _NO_MAP_DATA.search(exc.read(1000)):
-                    raise RoutingError("the router has no map file for this area") from None
+                try:
+                    reason = exc.read(1000)
+                except (OSError, http.client.HTTPException):
+                    reason = b""
+                if _NO_MAP_DATA.search(reason):
+                    raise NoMapData("the router has no map file for this area") from None
                 raise NoRouteFound("the router found no route here") from None
             raise RoutingError(f"the router answered HTTP {exc.code}") from None
     except (OSError, ValueError, http.client.HTTPException) as exc:
@@ -180,6 +188,7 @@ def suggest_loop(
 
     ``out_and_back`` gives one way out and the same way home instead of a loop.
 
+    ``signals_at_m`` needs a profile that gives signals a cost: BRouter reports only those.
     Returns the closest loop found within ``MAX_ATTEMPTS``; ``within_tolerance`` says whether
     it is close enough. Raises ``RoutingError`` without a loop.
     """
@@ -272,9 +281,11 @@ def suggest_routes(
     """One route per direction in ``DIRECTIONS``; a direction without a route is left out.
 
     The order is a plain measure, not advice: routes of the wanted length first, then the least
-    repeated way, then the fewest signals. Raises ``NoRouteFound`` when no direction has one.
+    repeated way, then the fewest signals. Raises the last ``NoRouteFound`` when no direction
+    has one.
     """
     routes: list[LoopRoute] = []
+    failure = NoRouteFound("the router found no route here")
     for direction in DIRECTIONS:
         try:
             route = suggest_loop(
@@ -286,12 +297,13 @@ def suggest_routes(
                 direction=direction,
                 out_and_back=out_and_back,
             )
-        except NoRouteFound:
+        except NoRouteFound as exc:
+            failure = exc
             continue
         if all(route.gpx != other.gpx for other in routes):
             routes.append(route)
     if not routes:
-        raise NoRouteFound("the router found no route here")
+        raise failure
     return sorted(
         routes,
         key=lambda r: (not r.within_tolerance, round(r.repeated_share, 2), len(r.signals_at_m)),
