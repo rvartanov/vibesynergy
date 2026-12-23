@@ -3223,6 +3223,8 @@
  "Lactate threshold pace (Garmin)": "Tempo bij lactaatdrempel (Garmin)",
  "Lactate threshold power (Garmin)": "Vermogen bij lactaatdrempel (Garmin)",
  "Cycling FTP (Garmin)": "FTP fietsen (Garmin)",
+ "Recovery & sleep shows what makes up this morning's readiness. After a badly measured night only the parts from that night drop out; recovery time, training load and stress still count.": "Herstel en slaap laat zien waaruit de paraatheid van vanmorgen bestaat. Na een slecht gemeten nacht vallen alleen de delen uit die nacht weg; hersteltijd, trainingsbelasting en stress tellen nog mee.",
+ "vibesynergy_today has readiness_parts: Garmin's morning readiness with its parts, and per part whether it counts after a badly measured night.": "vibesynergy_today heeft readiness_parts: de ochtendparaatheid van Garmin met de delen, en per deel of het meetelt na een slecht gemeten nacht.",
  "Napping": "Dutjes",
  "Naps": "Dutjes (aantal)",
  "Garmin's naps are now kept as measurements: the time you napped and the number of naps per day, apart from the night's sleep. Garmin's running economy, cycling ability and stamina curve are saved once a day for later use.": "De dutjes uit Garmin worden nu als meetwaarden bewaard: hoelang je dutte en het aantal dutjes per dag, los van de nachtrust. Garmins loopeconomie, fietsvermogen en uithoudingscurve worden eens per dag bewaard voor later gebruik.",

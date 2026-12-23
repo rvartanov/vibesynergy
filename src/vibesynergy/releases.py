@@ -1834,6 +1834,19 @@ ITEMS: tuple[Item, ...] = (
         "Let your AI coach write the name and public text of an activity, with Undo; a "
         "published one you see first.",
     ),
+    Item(
+        "125-readiness-parts",
+        "you",
+        "Recovery & sleep shows what makes up this morning's readiness. After a badly "
+        "measured night only the parts from that night drop out; recovery time, training load "
+        "and stress still count.",
+    ),
+    Item(
+        "125-ai-readiness-parts",
+        "ai",
+        "vibesynergy_today has readiness_parts: Garmin's morning readiness with its parts, "
+        "and per part whether it counts after a badly measured night.",
+    ),
 )
 
 VERSION = RELEASES[0].version
