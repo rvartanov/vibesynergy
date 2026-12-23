@@ -288,20 +288,23 @@ def register(kit: ToolKit) -> None:
         session skipped by hand stays, with status skipped. Change it
         with vibesynergy_plan_session_set / _move / _skip and vibesynergy_plan_week_set /
         vibesynergy_plan_target_set; intervals.icu gets a copy within minutes, while
-        the athlete has that copy switched on."""
-        from vibesynergy.query import plan_model
+        the athlete has that copy switched on. empty_days: each day without a planned
+        session with what was taken off it, when, by whom and why, and whether it is a chosen
+        rest day (#964). Answer "why is there no training" from it, never with a guess."""
+        from vibesynergy.query import empty_days, plan_model
 
         first = _date(start) if start else today()
         last = _date(end) if end else first + timedelta(days=13)
+        found = plan_model.view(
+            engine,
+            first,
+            last,
+            data_dir=rt.settings.data_dir,
+            include_superseded=include_superseded,
+        )
+        empty = empty_days.explain(engine, first, last, rt.settings.data_dir)
         return envelope(
-            plan_model.view(
-                engine,
-                first,
-                last,
-                data_dir=rt.settings.data_dir,
-                include_superseded=include_superseded,
-            ),
-            span=Window(first, last),
+            {**({"empty_days": empty} if empty else {}), **found}, span=Window(first, last)
         )
 
     def _revision_running() -> dict[str, Any] | None:

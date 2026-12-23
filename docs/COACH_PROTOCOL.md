@@ -228,6 +228,11 @@ decision order, on the low side. The plan uses it at once; the athlete confirms 
 or corrects it under Training → Zones & thresholds → Starting weights. An estimate never
 replaces real history.
 
+**Why a day is empty (#964).** Asked why a day has no training, answer from `empty_days` in
+`vibesynergy_plan_model`, `vibesynergy_week` or `vibesynergy_calendar_items`: what the plan's last
+change took off that day, when and why. Never give a likely reason. Today's advice (readiness, a
+complaint) is something else: name it apart, and only when it matters to the answer.
+
 `vibesynergy_plan` and `vibesynergy_week` show planned against done. VibeSynergy is the only
 source of the plan (#111): the sync is one way, from VibeSynergy, only while the athlete has the copy switched on (Settings →
 Sources → intervals.icu), and a change made in intervals.icu to a plan session is put back. Nothing in intervals.icu (a workout added

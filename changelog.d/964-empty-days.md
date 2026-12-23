@@ -1,0 +1,1 @@
+- Ask your AI coach why a day has no training and it now has the recorded reason at hand: what was taken off that day, when and why, instead of a guess (#964).
