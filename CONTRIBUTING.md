@@ -87,6 +87,12 @@ of failing cases and how many of them fail as an error; it fails when either gro
 
 Small pull requests, one theme each; say in the description which checks you ran.
 
+A review bot's findings are answered before the merge: fix it and name the commit in the
+finding's thread, or say there why it is no defect. The check `review-findings`
+(`tools/check_review_findings.py`) stays red while a finding has no answer from a collaborator
+and is not resolved. An answer updates it at once; resolving alone does with the next push or
+answer. Wait for a review you asked for before you merge.
+
 ## Conventions
 
 - The portal and the MCP server go through `src/vibesynergy/query` only. Do not add another
