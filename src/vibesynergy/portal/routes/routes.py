@@ -34,6 +34,8 @@ class SuggestRequest(BaseModel):
     distance_m: float | None = None
     out_and_back: bool = False
     surface: Literal["any", "paved", "unpaved"] = "any"
+    flat: bool = False
+    near_water: bool = False
 
 
 def _line(gpx: str) -> list[tuple[float, float]]:

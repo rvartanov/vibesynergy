@@ -3,7 +3,7 @@
 Status: approved, with GPX download only. Built: the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints or named places, a wish for flat or hilly, and the wind note.
+routes through waypoints or named places, a wish for hills, and the wind note.
 
 ## Purpose
 
@@ -19,7 +19,7 @@ start point the line says so and links to the setting.
 ## Behind a tap
 
 - Alternatives: loop, out-and-back.
-- Surface as presets plus free text ("shorter, unpaved").
+- Surface, flat and along the water as presets, plus free text ("flat, and along the water").
 - Where the hard blocks fall on the map; for steps by time the text says "probably".
 
 Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
@@ -151,3 +151,16 @@ four directions each.
   1.7.11 zip and container image work as they are.
 - The direction parameter is `direction`. BRouter 1.7.9 ignores `roundTripStartDirection`
   (1.7.11 reads both) and picks a random direction without one.
+- **Flat and along the water** are preferences the profiles have (`consider_elevation`,
+  `consider_river`); the map files carry how much water lies along a way. On 7 to 10 start
+  points, the best of four directions (mean):
+
+  | Asked | On foot, about 12 km | Ride (`trekking`), about 30 km |
+  |---|---|---|
+  | Climb per 10 km, no wish | 155 m | 104 m |
+  | Climb per 10 km, flat | 135 m | 95 m |
+  | Along water, no wish | 13 % | 18 % |
+  | Along water, asked | 16 % | 24 % |
+
+  The gain is real but small, because the loop shape is fixed by its via points. So the screen
+  shows the climb and the share along water that came out, instead of promising either.

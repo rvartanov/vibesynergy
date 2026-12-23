@@ -121,9 +121,11 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             clean()
             box.locator("[data-route-other]").click()
             box.locator("[name=route-shape][value=back]").check(force=True)
+            box.locator("[name=route-prefer][value=near_water]").check(force=True)
             box.locator("[data-route-make]").click()
             box.locator("[data-route-undo]").wait_for()
             assert made[-1][3]["out_and_back"] is True
+            assert made[-1][3]["near_water"] is True and made[-1][3]["flat"] is False
             assert routes.current(rt.engine, session)["distance_m"] == 12_000
             box.locator("[data-route-undo]").click()
             page.wait_for_function(

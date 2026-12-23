@@ -133,6 +133,16 @@ def test_length_from_time_and_the_wanted_surface(rt, asked) -> None:
     assert made["params"]["direction"] == 90
 
 
+def test_flat_and_along_the_water(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    asked["found"] = [_found(0, ascent_m=150), _found(90, ascent_m=20)]
+    assert _suggest(rt, flat=True)["params"]["direction"] == 90
+    asked["found"] = [_found(0, water_share=0.1), _found(90, water_share=0.4, ascent_m=150)]
+    made = _suggest(rt, flat=True, near_water=True)
+    assert made["params"]["direction"] == 90 and made["params"]["water_share"] == 0.4
+    assert asked["calls"][-1][3]["flat"] and asked["calls"][-1][3]["near_water"]
+
+
 def test_what_cannot_have_a_route(rt, asked) -> None:
     with pytest.raises(ValueError, match="no start point yet"):
         _suggest(rt)

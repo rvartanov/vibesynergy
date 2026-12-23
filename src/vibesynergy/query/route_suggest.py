@@ -3,7 +3,7 @@
 The planned length (or the planned time at the athlete's usual speed) is the length asked of
 the router. ``brouter.suggest_routes`` gives one candidate per direction; the order here is a
 measure of what was asked, not advice: the right length, no traffic signal in the hard blocks,
-the wanted surface, little repeated way, few signals.
+the wanted surface, water and little climb when asked for, little repeated way, few signals.
 """
 
 from __future__ import annotations
@@ -158,6 +158,8 @@ def suggest(
     distance_m: float | None = None,
     out_and_back: bool = False,
     surface: str = "any",
+    flat: bool = False,
+    near_water: bool = False,
 ) -> dict[str, Any]:
     """Make a route for the session and store it as its route; ``routes.undo`` takes it back."""
     if surface not in SURFACES:
@@ -181,6 +183,10 @@ def suggest(
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, speed)
     profile = _PROFILES[family][surface]
+    if near_water and profile == "gravel":
+        profile = _PROFILES[family][
+            "any"
+        ]  # gravel cannot look for water; the order below still can
     try:
         found = brouter.suggest_routes(
             settings,
@@ -189,6 +195,8 @@ def suggest(
             target,
             profile=profile,
             out_and_back=out_and_back,
+            flat=flat,
+            near_water=near_water,
         )
     except brouter.RoutingError as exc:
         raise ValueError(str(exc)) from None
@@ -199,6 +207,8 @@ def suggest(
             not r.within_tolerance,
             stops_in(r.signals_at_m, blocks),
             round(wanted, 1),
+            -round(r.water_share or 0, 1),
+            round(r.ascent_m / max(r.distance_m, 1) * 200) if flat else 0,  # steps of 5 m per km
             round(r.repeated_share, 1),
             len(r.signals_at_m),
         )
@@ -213,6 +223,9 @@ def suggest(
             "target_m": round(target),
             "surface": surface,
             "profile": profile,
+            "flat": flat,
+            "near_water": near_water,
+            "water_share": None if best.water_share is None else round(best.water_share, 2),
             "hard_blocks_m": [list(b) for b in blocks],
             "blocks_estimated": bool(blocks) and by_time(steps),
             "stops_in_blocks": stops_in(best.signals_at_m, blocks) if blocks else None,

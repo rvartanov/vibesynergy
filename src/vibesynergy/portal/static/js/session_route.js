@@ -9,6 +9,7 @@ import { cssToken, loadMapLibrary, mapStyle } from "./map_base.js";
 
 const SHAPES = [["loop", N("Loop")], ["back", N("Out and back")]];
 const SURFACES = [["any", N("Any surface")], ["paved", N("Paved")], ["unpaved", N("Unpaved")]];
+const WISHES = [["flat", N("Flat")], ["near_water", N("Along the water")]];
 
 // What the server can answer when there is no route.
 N("the router found no route here");
@@ -43,6 +44,7 @@ export function factsText(route) {
     share("paved", N("{n}% paved")),
     share("unpaved", N("{n}% unpaved")),
     share("unknown", N("{n}% surface unknown")),
+    route.params?.near_water ? t("{n}% along water", { n: Math.round((route.params.water_share || 0) * 100) }) : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -73,10 +75,11 @@ function formHtml(state) {
   return `<div data-route-form${route ? " hidden" : ""}>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Shape"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Shape"))}</span><span class="item-picks">${choices("route-shape", SHAPES.map(([v, l]) => [v, t(l)]), asked.out_and_back ? "back" : "loop")}</span></fieldset>
     <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Surface"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Surface"))}</span><span class="item-picks">${choices("route-surface", SURFACES.map(([v, l]) => [v, t(l)]), asked.surface || "any")}</span></fieldset>
+    <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Preferably"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Preferably"))}</span><span class="item-picks">${WISHES.map(([v, l]) => `<label class="item-pick"><input type="checkbox" name="route-prefer" value="${v}"${asked[v] ? " checked" : ""}><span>${esc(t(l))}</span></label>`).join("")}</span></fieldset>
     ${starts.length > 1 ? `<fieldset class="item-row"><legend class="visually-hidden">${esc(t("Start point"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Start point"))}</span><span class="item-picks">${choices("route-start", starts.map((s) => [s.id, s.name]), start)}</span></fieldset>` : ""}
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
     <div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
-      <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("shorter, out and back, unpaved"))}">
+      <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("flat, and along the water"))}">
       <button class="btn" type="button" data-route-ask>${esc(t("Ask your AI coach"))}</button></div>
   </div>`;
 }
@@ -188,6 +191,7 @@ export function mountSessionRoute(el, sessionId, ask) {
     } else if (button.matches("[data-route-make]")) {
       const had = Boolean(el.querySelector("[data-route-map], [data-route-other]"));
       const body = { out_and_back: chosen("route-shape") === "back", surface: chosen("route-surface"), start_id: chosen("route-start") || null };
+      for (const [wish] of WISHES) body[wish] = Boolean(el.querySelector(`[name="route-prefer"][value="${wish}"]`).checked);
       act(button, () => post(`plan/session/${id}/route`, body), t("New route set."), had);
     } else if (button.matches("[data-route-ask]")) {
       const field = el.querySelector("#route-wish");

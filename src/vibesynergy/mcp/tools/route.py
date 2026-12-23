@@ -42,6 +42,8 @@ def register(kit: ToolKit) -> None:
         distance_km: float | None = None,
         out_and_back: bool = False,
         surface: Literal["any", "paved", "unpaved"] = "any",
+        flat: bool = False,
+        near_water: bool = False,
         undo: bool = False,
     ) -> dict[str, Any]:
         """Make a route for one planned run or ride outdoors and set it as its route. It
@@ -49,7 +51,9 @@ def register(kit: ToolKit) -> None:
         else the default one) and keeps the one that fits best: the planned length, no
         traffic signals in the hard blocks, the wanted surface, little way passed twice.
         Choose distance_km only when the planned length is not right for this route, and
-        out_and_back where loops repeat much of their way or for long blocks. The session
+        out_and_back where loops repeat much of their way or for long blocks. flat
+        and near_water are preferences: read ascent_m and params.water_share (part along water)
+        in the answer and say honestly what came out. It cannot pass a named place. The session
         itself does not change. undo=true takes back the last change (route null: there was
         none before). Takes up to a minute. Tell the athlete the length, climb and stops in
         plain words."""
@@ -66,5 +70,7 @@ def register(kit: ToolKit) -> None:
                 distance_m=distance_km * 1000 if distance_km else None,
                 out_and_back=out_and_back,
                 surface=surface,
+                flat=flat,
+                near_water=near_water,
             )
         )

@@ -1427,7 +1427,8 @@ sees the map and downloads the GPX in the portal.
 Makes a route for a planned session and sets it at once; the session does not change.
 - Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
-  `unpaved`), `undo` (true takes back the last change; `route` null: there was none before).
+  `unpaved`), `flat` and `near_water` (preferences; `params.water_share` in the answer is the part
+  along water), `undo` (true takes back the last change; `route` null: there was none before).
 - Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
   take up to a minute.
 

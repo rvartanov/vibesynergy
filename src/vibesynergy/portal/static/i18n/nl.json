@@ -6032,7 +6032,11 @@
  "Give the start point a name.": "Geef het startpunt een naam.",
  "there is a start point with this name already": "er is al een startpunt met deze naam",
  "Or say it yourself": "Of zeg het zelf",
- "shorter, out and back, unpaved": "korter, heen en terug, onverhard",
+ "flat, and along the water": "vlak, en langs het water",
+ "Preferably": "Liefst",
+ "Along the water": "Langs het water",
+ "{n}% along water": "{n}% langs water",
+ "Flat": "Vlak",
  "Make a route for {name} on {date}: {wish}": "Maak een route voor {name} op {date}: {wish}",
  "Stays next to your check-in while a complaint is open.": "Blijft naast je check-in staan zolang er een klacht open is."
 }
