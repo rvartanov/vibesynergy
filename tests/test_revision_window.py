@@ -180,3 +180,51 @@ def test_the_replan_tool_takes_a_last_day(season) -> None:
         to_day=end,
     )
     assert done["to_day"] == end.isoformat()
+
+
+def test_a_window_that_ends_midweek_leaves_the_rest_of_that_week(season) -> None:
+    before = _stored(season)
+    end = TODAY + timedelta(days=7 * 3 - 5)  # a Wednesday
+    assert end.weekday() == 2
+    _settings(season, hours_max=7)
+    done = _build(season, end, "fewer hours, locally")
+    after = _stored(season)
+    changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
+    assert changed, "the window itself changes"
+    late = [k for k in changed if after.get(k, before.get(k))[0] > end]
+    assert late == []
+    flag = next(f for f in done["flags"] if f["kind"] == "beyond_window")
+    assert end < date.fromisoformat(flag["first"]) <= end + timedelta(days=4)
+
+
+def test_a_session_moved_out_of_the_window_stays_where_it_is(season) -> None:
+    end = TODAY + timedelta(days=7 * 3 - 5)
+    day = end - timedelta(days=1)
+    ident = next(k for k, v in _stored(season).items() if v[0] == day and v[3] == "planned")
+    later = end + timedelta(days=2)
+    with season.engine.begin() as conn:
+        conn.execute(update(plan_session).where(plan_session.c.id == ident).values(date=later))
+    _build(season, end, "after a move")
+    assert _stored(season)[ident][0] == later
+
+
+def test_a_session_with_its_own_id_after_the_window_does_not_stop_the_build(season) -> None:
+    """A concept plan may name its sessions freely: the day of a session the full build would
+    take out comes from the stored session, not from its id."""
+    end = TODAY + timedelta(days=7 * 3 - 1)
+    with season.engine.begin() as conn:
+        row = dict(
+            conn.execute(
+                select(plan_session).where(
+                    plan_session.c.date > end + timedelta(days=7),
+                    plan_session.c.status == "planned",
+                    plan_session.c.workout["template"]["id"].as_string().is_not(None),
+                )
+            )
+            .mappings()
+            .first()
+        )
+        conn.execute(plan_session.insert().values({**row, "id": "custom", "slot": "extra"}))
+    done = _build(season, end, "local")
+    assert any(f["kind"] == "beyond_window" for f in done["flags"])
+    assert _stored(season)["custom"][3] == "planned"

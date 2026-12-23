@@ -868,8 +868,8 @@ Details: [SOURCES.md](SOURCES.md).
   setting changes wait for a running revision (`queued_behind_revision`) and are carried
   out when it ends; after a restart the scheduler carries out what was left waiting.
 - **A small change stays small** (#807): a replan with `to_date` (a B or C race, for
-  example) changes only the weeks from its first affected day to that day. Later sessions
-  stay exactly as stored, the long-session growth, the test spacing and the hours cap are
+  example) changes only the sessions from its first affected day to that day, also when that
+  day falls midweek. Later sessions stay exactly as stored, the long-session growth, the test spacing and the hours cap are
   recomputed inside that window only, and what the build would otherwise have changed after it
   is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
   not applied. Say so and the plan is rebuilt from that day on.

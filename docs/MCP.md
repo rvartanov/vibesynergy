@@ -1905,7 +1905,8 @@ What the plan builder's replan would do (#643): the deterministic step the built
 coach's replan task starts with, as a dry run of the one season engine from a day on.
 Nothing is written. The engine reads the builder settings, races, limits and recent training
 and rebuilds the season layer from that day; past days, agreements and hand edits stay,
-unless `release_agreed` is set.
+unless `release_agreed` is set. A coached group training that was filled from RunSynergy keeps
+its workout.
 - Params: `from_date` (default next Monday; not in the past), `to_date` (a local replan for a
   small change such as a B or C race: the sessions after that day stay exactly as stored, the
   long-session growth, test spacing and hours cap are recomputed only up to it, and what the
@@ -1913,7 +1914,7 @@ unless `release_agreed` is set.
   `release_agreed` (default
   false: also rebuild the weeks that are agreed only because a plan revision was applied, the
   answer to the `hours_cap` flag; the athlete's own single-session edits and hand-made
-  sessions stay).
+  sessions stay; after an undo the same weeks can be released again).
 - Returns: `from_day`, `to_day`, `horizon_end`, `release_agreed`, `released` (the `weeks` lines of the
   agreed weeks that would change), `counts`, `sessions` (added, moved, changed, removed),
   `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),

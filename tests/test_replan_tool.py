@@ -661,3 +661,15 @@ def test_the_hours_cap_flag_points_to_the_release_route() -> None:
     )
     assert note is not None and note["release_agreed"] is True
     assert "release_agreed" in note["text"]
+
+
+def test_a_release_that_was_undone_can_be_applied_again(agents) -> None:
+    _season(agents)
+    _agreed_then_fewer_hours(agents)
+    say = {"reason": "Adapt the agreed weeks", "release_agreed": True}
+    first = _data(_call(agents, OWN_AGENT, FULL, "vibesynergy_plan_replan_apply", **say))
+    plan_revision.revert(agents.engine, first["revision"], author="portal", today=_today(agents))
+    kept = _preview(agents)
+    assert kept["counts"]["weeks"] == 0  # without the release the undone weeks stay agreed
+    again = _data(_call(agents, OWN_AGENT, FULL, "vibesynergy_plan_replan_apply", **say))
+    assert again["counts"] == first["counts"]

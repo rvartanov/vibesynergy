@@ -7281,8 +7281,9 @@ def own_words(reason: str) -> str:
 def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     """The plan versions that carry the athlete's agreement. ``release`` (the athlete asked
     to have agreed weeks rebuilt): leave out the versions a plan revision made, whoever
-    applied them. What stays agreed is the athlete's own single edits (a session set, moved
-    or skipped by hand), which are no revision."""
+    applied them, and those that undid one: an undo puts the weeks back as they were, so
+    they can be released again. What stays agreed is the athlete's own single edits (a
+    session set, moved or skipped by hand), which are no revision."""
     from sqlalchemy import select
 
     from vibesynergy.query import full_ai_changes
@@ -7304,7 +7305,11 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
         for r in rows
         if r.n not in mine
         and (r.author in AGREED_AUTHORS or _AGREED.search(r.reason or ""))
-        and not (release and isinstance(r.summary, dict) and "revision" in r.summary)
+        and not (
+            release
+            and isinstance(r.summary, dict)
+            and ("revision" in r.summary or "revert" in r.summary)
+        )
     }
 
 
@@ -7318,6 +7323,25 @@ def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
         return False
     text = plan_model.session_text(row)
     return workout_rerender.recognise(row["name"], row["date"], text, methods) is None
+
+
+def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, dict[str, Any]]:
+    """The replaceable sessions of a fixed coaching moment that hold a real group workout, by
+    day: a rebuild knows only the moment, so it keeps their content instead of writing the
+    placeholder over it."""
+    from vibesynergy.query import group_training
+
+    out: dict[date, dict[str, Any]] = {}
+    for row in rows:
+        stamp = (row.get("workout") or {}).get("template")
+        if (
+            isinstance(stamp, dict)
+            and stamp.get("id") == "fixed"
+            and group_training.is_coached(row)
+            and not group_training.is_placeholder(group_training.session_text(row))
+        ):
+            out.setdefault(row["date"], row)
+    return out
 
 
 def _sport_family(sport: str | None) -> str | None:
@@ -7495,12 +7519,14 @@ def merge(
     ``release_agreed``: the athlete asked to rebuild the agreed weeks too; the weeks and
     sessions that are agreed only through a plan revision (``agreements``) are built again
     and listed in ``released``; his own single edits and hand-made sessions stay.
-    ``until`` (#807): the last day of the change window (a B or C race, ``window_end``); the
-    weeks after it and their sessions stay exactly as stored, so the carry-over of the build
-    (the long-session path, test spacing, the hours cap) is recomputed inside the window only."""
+    A coached group training keeps the workout it was filled with (``_filled_moments``).
+    ``until`` (#807): the last day of the change window (a B or C race, ``window_end``), which
+    may fall midweek; the sessions after it and the weeks that start after it stay exactly as
+    stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
+    is recomputed inside the window only."""
     from sqlalchemy import select
 
-    from vibesynergy.query import sport_types, workout_method, workout_rerender
+    from vibesynergy.query import group_training, sport_types, workout_method, workout_rerender
     from vibesynergy.store.schema import plan_session, plan_week
 
     all_agreed = agreements(engine, plan_id)
@@ -7516,6 +7542,8 @@ def merge(
         and (until is None or date.fromisoformat(w["start"]) <= until)
     ]
     last = date.fromisoformat(wanted[-1]["start"]) + timedelta(days=6) if wanted else first_monday
+    if until is not None:
+        last = min(last, until)
     with engine.connect() as conn:
         weeks = {
             r["monday"]: dict(r)
@@ -7533,6 +7561,19 @@ def merge(
                 )
             ).mappings()
         ]
+        # A session moved to a day after the window keeps the id of its first day: that id
+        # is not free for a new session inside the window.
+        later = (
+            set(
+                conn.execute(
+                    select(plan_session.c.id).where(
+                        plan_session.c.plan_id == plan_id, plan_session.c.date > last
+                    )
+                ).scalars()
+            )
+            if until is not None
+            else set()
+        )
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7597,6 +7638,7 @@ def merge(
     # A kept swim keeps its content; its planned minutes follow the athlete's CSS (#793).
     out["sessions"].extend(_retimed(protected, {s["id"] for s in out["sessions"]}, first, only))
     ids: set[str] = set()
+    filled = _filled_moments(list(replaceable.values()))
     sims = _simulation_days(protected)
     rule = season.get("race_sim")
     test_free = season.get("race_sim_tests")
@@ -7605,7 +7647,7 @@ def merge(
     for w in wanted:
         for s in w["sessions"]:
             day = date.fromisoformat(s["date"])
-            if day < first:
+            if day < first or (until is not None and day > until):
                 continue
             if only is not None and slot_head(s["sport"]) not in only:
                 continue  # not what the change concerns: the stored session stays
@@ -7623,11 +7665,16 @@ def merge(
             sport = sport_types.normalise(_SPORT_TYPE.get(s["sport"], s["sport"]))
             if (day, _row_family(sport, s["sport"])) in taken:
                 continue  # a hand edit or an agreement holds that day for this sport
+            stored = None
+            if s.get("fixed") and s.get("kind") == "coaching":
+                stored = filled.pop(day, None)
             slot, k = s["sport"], 2
             while f"{plan_id}:{day.isoformat()}:{slot}" in ids:
                 slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
-            if ident in protected_ids:
+            if stored is not None:
+                ident, slot = stored["id"], stored["slot"]
+            if ident in protected_ids or ident in later:
                 continue
             ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.
@@ -7662,9 +7709,11 @@ def merge(
                 {
                     "id": ident,
                     "date": day,
-                    "name": s["name"],
-                    "sport": sport,
-                    "description": s["description"],
+                    "name": stored["name"] if stored else s["name"],
+                    "sport": stored["sport"] if stored else sport,
+                    "description": (
+                        group_training.session_text(stored) if stored else s["description"]
+                    ),
                     "slot": slot,
                     "template": stamp,
                     "layer": "season",
@@ -7674,7 +7723,7 @@ def merge(
         if only is not None and slot_head(row.get("slot")) not in only:
             continue
         if ident not in ids and row["date"] >= first:
-            out["sessions"].append({"id": ident, "remove": True})
+            out["sessions"].append({"id": ident, "date": row["date"], "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
     season["notes"].extend(_simulation_test_notes(waited, test_free))
     note = hours_cap_note(held, season.get("hours_cap"))
@@ -7874,7 +7923,7 @@ def _beyond_note(
         plan_id,
         weeks=[w for w in full["weeks"] if w["monday"] > until],
         targets=[t for t in full["targets"] if t["monday"] > until],
-        sessions=[s for s in full["sessions"] if _session_day(s) > until],
+        sessions=[s for s in full["sessions"] if s["date"] > until],
         today=today,
     )
     days = sorted(
@@ -7903,13 +7952,6 @@ def _beyond_note(
             "opgebouwd (vibesynergy_plan_replan_apply met from_date)."
         ),
     }
-
-
-def _session_day(item: dict[str, Any]) -> date:
-    """The day of a merged session item; a removal carries only its id, which holds the day."""
-    if item.get("date") is not None:
-        return item["date"]
-    return date.fromisoformat(str(item["id"]).split(":")[-2][:10])
 
 
 # What a revision's result carries of the season it was built from.

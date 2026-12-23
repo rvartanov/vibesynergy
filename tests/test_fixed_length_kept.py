@@ -117,3 +117,59 @@ def test_a_stamped_session_is_counted_at_the_moments_length(runtime) -> None:
     _write(runtime, {"id": "fixed", "kind": "coaching_session", "moment": None, "counts": False})
     assert group_training.is_coached({"sport": "Run", "name": NAME})
     assert _honoured(runtime, {})[0] == []
+
+
+def _merged(rt, plan_id: str) -> list[dict[str, Any]]:
+    done = plan_builder.merge(rt.engine, plan_id, _season(), first=TODAY, today=TODAY)
+    return done["sessions"]
+
+
+def test_a_filled_group_workout_survives_every_replan(runtime) -> None:
+    """The stamp makes the session the season's own, but its workout came from the group
+    training: a rebuild must not write the moment's placeholder over it."""
+    plan_id = _plan(runtime)
+    fixed = {"id": "fixed", "kind": "coaching", "moment": "moment:made-up", "counts": True}
+    ident = _write(runtime, fixed)
+    (item,) = _merged(runtime, plan_id)
+    assert item["id"] == ident and not item.get("remove")
+    assert item["name"] == NAME and "45m" in item["description"]
+    assert item["template"]["id"] == "fixed"
+    # Written back as merged, the next replan keeps it too.
+    plan_model.set_session(
+        runtime.engine,
+        session_id=ident,
+        day=item["date"],
+        name=item["name"],
+        sport=item["sport"],
+        description=item["description"],
+        reason="made-up",
+        author="athlete",
+        slot=item["slot"],
+        template=item["template"],
+    )
+    (again,) = _merged(runtime, plan_id)
+    assert (again["id"], again["name"], again["description"]) == (
+        ident,
+        item["name"],
+        item["description"],
+    )
+
+
+def test_a_moment_without_a_group_workout_follows_the_season(runtime) -> None:
+    plan_id = _plan(runtime)
+    for language in ("nl", "en"):
+        text = group_training.placeholder("Older name", 45, language)
+        assert group_training.is_placeholder(text)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=f"{plan_id}:{THURSDAY.isoformat()}:Run",
+        day=THURSDAY,
+        name=NAME,
+        sport="Run",
+        description=group_training.placeholder("Older name", 45),
+        reason="made-up",
+        author="athlete",
+        template={"id": "fixed", "kind": "coaching"},
+    )
+    (item,) = [s for s in _merged(runtime, plan_id) if not s.get("remove")]
+    assert item["name"] == "Training geven Run group" and item["description"] == "x"
