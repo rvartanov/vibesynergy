@@ -75,7 +75,9 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    The insight run only gets the activity, plan and knowledge tools and `vibesynergy_coach_write`
    (no diary, health or earlier entries), may only write `activity_assessment` for the
    event's activities, and a `public_insight` naming health, diary or injury details is
-   refused back to the model (INS-2).
+   refused back to the model (INS-2). The check is code (`query/public_health.py`), the same
+   for every model and for AI apps over MCP; the chat's name and public text go through it too.
+   A line it would refuse that is already on Strava or Garmin stays there, and goes nowhere else.
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
    provider, model and thinking level the task has in Settings → AI coach (see "A model per

@@ -45,6 +45,9 @@ class DatasetSpec:
     lookahead_days: int = 0  # also fetch this far ahead of today (a training calendar)
     lookahead_months: int | None = None  # when set, the window ends this many months ahead
     min_age_minutes: int = 0  # a plain source sync leaves it alone until this old (rate limits)
+    # Daily datasets: a plain source sync asks for the days before yesterday only this often,
+    # or when yesterday changed. 0: every sync.
+    older_days_minutes: int = 0
     max_days: int | None = None  # a sync never reaches back further; older history is imported
 
 
