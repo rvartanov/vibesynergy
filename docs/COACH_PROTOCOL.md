@@ -450,11 +450,10 @@ VibeSynergy checks every `public_insight`, `workout_name` and AI-written name or
 of a workout, whatever model wrote it, and refuses a health detail in any form, also when all
 is well ("pain-free", "the calf held up"). The workout's own figures (heart rate, RPE, power,
 pace, training effect) are public and pass. The same check holds for the name an AI gives a
-planned session or an own workout, since a watch can make it the title of the activity;
-there a body part may say what a strength or mobility session trains ("Strength: calves"), and the description is not
-checked. Your
-`details` and reports to the athlete are private; GitHub, issue trackers and logs outside VibeSynergy
-never get health data.
+planned session or an own workout, since a watch can make it the title of the activity; there a
+body part may say what a strength or mobility session trains ("Strength: calves"), and the
+description is not checked. Your `details` and reports to the athlete are private; GitHub, issue
+trackers and logs outside VibeSynergy never get health data.
 
 ## 5. Reporting to the athlete
 

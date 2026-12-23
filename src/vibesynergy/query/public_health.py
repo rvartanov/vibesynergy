@@ -159,7 +159,7 @@ _NAME_ABOUT = _words(
     r"recover\w*(?!\s+(?:stretch|mobil))|check\w*|test\w*|(?:rust|rest)(?!\s+\d)|return|comeback|"
     r"flare-?up)",
     rf"{_PART_WORDS}\s+(?:stable|stabiel)",
-    rf"{_NAME_PART}(?:vriendelijk\w*|herstel\w*|sparend\w*|ontlastend\w*)",
+    rf"{_NAME_PART}(?:vriendelijk\w*|herstel\w*|sparend\w*|ontlastend\w*|revalid\w*|rehab|problemen)",
     rf"{_NAME_PART}\s+(?:\w+\s+)?(?:voel\w*|bleef|bleven|was|waren|were|felt(?!-)|feels?|"
     r"hield(?:en)?|houd(?:t|en)?|held|(?:holds?|holding)\s+up|heal\w*|zeur\w*|protest\w*|"
     r"grumbl\w*|behav\w*)",
@@ -173,7 +173,7 @@ _NAME_ABOUT = _words(
     rf"(?<!and\s)(?<!en\s)(?<!/)(?:linker|rechter|left|right)\s+{_NAME_PART}",
     rf"{_NAME_PART}[\s(]+(?:links|rechts|left|right)(?!\s*(?:/|en\s|and\s))",
     r"(?:lopers|springers)knie|(?:runner|jumper)'?s'?\s+knee|tenniselleboog|tennis\s+elbow|"
-    r"hielspoor|plantar\w*",
+    r"hielspoor|plantar(?!\s+flex)\w*",
 )
 # Alone between the commas, or any part that _PART knows, in the name of an endurance session.
 _NAME_ALONE = re.compile(
@@ -181,9 +181,11 @@ _NAME_ALONE = re.compile(
     re.IGNORECASE,
 )
 _NAME_ALSO = _words(r"(?:en|and)\s+(?:kuiten|calves|hamstrings)")
+# In a swim, back is a stroke when it stands alone.
+_NAME_STROKE = _words(r"swim\w*|zwem\w*")
 _NAME_ENDURANCE = _words(
     r"\w*loop(?:je)?|\w*lopen|runs?|running|jog\w*|rides?|cycling|\w*rit(?:je)?|\w*fietsen|"
-    r"swim\w*|zwem\w*|\w*intervals?|\w*intervallen|tempo|tempoloop|walks?|walking|wandel\w*"
+    r"swim\w*|zwem\w*|\w*intervals?|\w*intervallen|tempo|tempoloop|spin|elliptical|crosstrainer|cross-?training|hometrainer|walks?|walking|wandel\w*"
 )
 _NAME_STRENGTH = _words(
     r"\w*kracht\w*|strength\w*|core|mobilit\w*|mobiliteit\w*|\w*stretch\w*|\w*rekken|"
@@ -217,7 +219,10 @@ def found(text: str) -> set[str]:
 def found_in_name(name: str) -> set[str]:
     """The health details in the name of a planned session: as ``found``, but a body part
     counts only when the name is about how it is (see ``_NAME_ABOUT``)."""
-    seen = _flat(name)
+    # Any dash, bar or full stop between two parts of the name separates like " - ".
+    seen = re.sub(r"\s*[\u2013\u2014|]\s*|\s+/\s+|(?<=\w\w)\.\s+", " - ", _flat(name))
+    if _NAME_STROKE.search(seen):
+        seen = re.sub(r"(?<=[,:-]\s)(?:back|rug)(?=\s*(?:$|,))", " ", seen, flags=re.IGNORECASE)
     left = plain(name_words(name))
     patterns = [(_HEALTH, left), (_LOOSE_FELT, left), (_NAME_ABOUT, seen)]
     if _NAME_ENDURANCE.search(seen) and not _NAME_STRENGTH.search(seen):

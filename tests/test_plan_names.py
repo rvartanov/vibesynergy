@@ -77,6 +77,13 @@ Strength: calf (right)
 Low impact voor de knie
 Kracht zonder springen (knie)
 Lopersknie oefeningen
+Easy run \u2013 foot
+Easy run \u2014 foot
+Easy run, back \u2013 still tight
+Easy run / foot
+Easy run. Foot
+Easy spin, knee
+Knierevalidatie
 """.strip().splitlines()
 FINE = """
 Easy run 60'
@@ -121,6 +128,9 @@ Hips stable, core on
 Left and right calf raises
 Calf raises left/right 3x12
 Rug en schouders
+Swim: kick, back, free
+Zwemmen: borst, rug
+Easy run \u2013 60 min
 Back and shoulders
 """.strip().splitlines()
 
