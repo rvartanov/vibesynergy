@@ -904,8 +904,7 @@ STRENGTH_KIT_FIELDS = {
 
 def light_kit(method: Method) -> list[str]:
     """What the mobility and core exercises can need (#256), each item once: the ``kit`` of
-    the exercises themselves, less what the strength exercises already list."""
-    lifting = (method.settings.get(STRENGTH_KIT) or {}).get("equipment") or []
+    the exercises themselves. A strength exercise can need the same item."""
     found = [
         item
         for tid in method.templates
@@ -913,7 +912,7 @@ def light_kit(method: Method) -> list[str]:
         for exercise in method.values(tid).get("exercises") or []
         for item in (exercise.get("kit") or {}).get("any") or []
     ]
-    return [item for item in dict.fromkeys(found) if item not in lifting]
+    return list(dict.fromkeys(found))
 
 
 def _strength_kit_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:

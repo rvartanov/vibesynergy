@@ -215,7 +215,7 @@ def workout_line(changed: list[tuple[Any, Any]], lang: str) -> str:
     tr = Translator(lang)
 
     def name(label: Any) -> str:  # a mobility or core label goes on with how to do it
-        return word(label, lang).split(":")[0]
+        return re.split(r"[:.]", word(label, lang))[0]
 
     parts = [
         tr("{new} instead of {old}", new=name(new), old=name(old))

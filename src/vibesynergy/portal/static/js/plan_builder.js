@@ -487,15 +487,20 @@ function typedWeights(text, before) {
 function equipmentHtml(s, c) {
   const swimming = c.equipment || [];
   const lifting = c.strength_equipment || [];
-  const light = c.light_equipment || [];
+  // An item both kinds of session need is ticked once: with strength, unless only the light sessions are in the plan.
+  const lightOn = Boolean(s.mobility?.on || s.core?.on);
+  const lightOnly = lightOn && !s.strength;
+  const needed = c.light_equipment || [];
+  const light = needed.filter((key) => lightOnly || !lifting.includes(key));
+  const heavy = lifting.filter((key) => !light.includes(key));
   if (!swimming.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
-    + equipmentGroupHtml(t("Strength"), lifting, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
-    + equipmentGroupHtml(t("Mobility and core"), light, s.mobility?.on || s.core?.on, s.mobility?.on || s.core?.on ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)
+    + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
+    + equipmentGroupHtml(t("Mobility and core"), light, lightOn, lightOn ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)
     + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
 }
 

@@ -325,7 +325,7 @@ def test_an_exercise_without_a_substitute_is_left_out_and_the_cue_follows() -> N
     text = _strength("mobility_activate_swim", {"off": ["band"]})["text"]
     assert "with a light band" not in text.split("[garmin]")[0]
     assert "BANDED_EXERCISES/EXTERNAL_ROTATION" not in text
-    assert "without Band external rotation, elbow against your side" in text
+    assert "without Band external rotation, elbow against your side.\n" in text
 
 
 def test_no_light_session_names_what_you_do_not_have() -> None:
@@ -333,7 +333,7 @@ def test_no_light_session_names_what_you_do_not_have() -> None:
 
     method = workout_method.load(None)
     library = exercise_library.load(None)
-    assert workout_method.light_kit(method) == ["band", "foam_roller"]
+    assert set(workout_method.light_kit(method)) == {"band", "foam_roller", "dumbbells"}
     kinds = {"band": "band", "foam roller": "foam_roller"}
     for tid in _light_templates(method):
         for exercise in method.values(tid)["exercises"]:
