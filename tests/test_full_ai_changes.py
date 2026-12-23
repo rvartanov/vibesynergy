@@ -708,7 +708,6 @@ def test_an_earlier_approval_opens_nothing_else(rt, plan):
         ("vibesynergy_race_delete", {"race_id": race}),
         ("vibesynergy_plan_settings_set", {"hours_max": 20}),
         (SKIP, {"session_id": plan[0]}),
-        ("vibesynergy_icu_delete_event", {"event_id": "1234567", "expected_version": "v1"}),
     ):
         result = _call(rt, AGENT, EVERY, tool, reason="vrijbrief", **arguments, **given)
         assert result.is_error and "full AI mode" in _text(result), (tool, _text(result))

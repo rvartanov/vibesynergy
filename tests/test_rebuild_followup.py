@@ -4,7 +4,7 @@ Synthetic data only."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from test_fixed_honoured_events import _event, _honoured, _plan
@@ -154,6 +154,82 @@ def test_a_hand_edit_queues_the_rewrite_of_the_weeks_note(replan_rt) -> None:  #
     assert out["stale_notes"] == [monday.isoformat()]
     pending = replan.state(replan_rt)["pending"]["changes"]
     assert pending["week_notes"] == {"weeks": [monday.isoformat()]}
+
+
+@pytest.fixture
+def batched(replan_rt, monkeypatch):  # noqa: F811
+    """The usual rules (the evening moment, one run a day); gives the queued runs."""
+    from vibesynergy.coach_runner import schedule
+
+    replan_rt.settings.coach_runner.update(replan_batch=True, replans_per_day=1)
+    replan.check(replan_rt)
+    queued: list[dict] = []
+    monkeypatch.setattr(schedule, "enqueue_item", lambda rt, item: queued.append(item) or 1)
+    return queued
+
+
+def _ready(rt, at: datetime) -> bool:
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    return replan.ready(rt, runner_settings.load(rt), at) is not None
+
+
+def test_small_changes_shortly_after_each_other_start_no_run_each(replan_rt, batched) -> None:  # noqa: F811
+    """#942: each hand edit started its own AI run about the same note."""
+    from vibesynergy.query import plan_proposals
+
+    monday = _noted_week(replan_rt)
+    for offset in (2, 4):
+        out = plan_proposals.execute(
+            replan_rt.engine,
+            "vibesynergy_plan_session_set",
+            {
+                "date": (monday + timedelta(days=offset)).isoformat(),
+                "name": "Easy run",
+                "sport": "Run",
+                "description": "Main set\n- 30m Z2 HR",
+            },
+            author="athlete",
+            reason="made-up",
+            rt=replan_rt,
+        )
+        assert out["stale_notes"] == [monday.isoformat()]
+        assert out["queued"] == {"queued": False, "why": "waits"}
+    assert batched == []
+    pending = replan.state(replan_rt)["pending"]
+    assert pending["changes"]["week_notes"] == {"weeks": [monday.isoformat()]}
+    assert not pending.get("now")
+
+
+# A Wednesday at noon in Amsterdam, and the evening of that day.
+NOON = datetime(2031, 1, 8, 11, 0, tzinfo=UTC)
+EVENING = datetime(2031, 1, 8, 21, 30, tzinfo=UTC)
+
+
+def _left_behind(rt, monday: str, at: datetime) -> None:
+    replan.queue_stale_notes(rt, revision=None, weeks=[monday], at_once=False, now=at)
+
+
+def test_this_weeks_note_follows_when_the_changes_are_done(replan_rt, batched) -> None:  # noqa: F811
+    """The daily advice reads this note, so it is new before the advice's own wait is over."""
+    from vibesynergy.coach_runner import triggers
+
+    _left_behind(replan_rt, "2031-01-06", NOON)
+    assert not _ready(replan_rt, NOON + timedelta(minutes=10))
+    _left_behind(replan_rt, "2031-01-06", NOON + timedelta(minutes=10))
+    assert not _ready(replan_rt, NOON + timedelta(minutes=22))
+    assert _ready(replan_rt, NOON + timedelta(minutes=25))  # the longest wait
+    assert replan.NOTE_QUIET < replan.NOTE_MAX_WAIT < triggers.MAX_WAIT
+    assert batched == []
+
+
+def test_a_later_weeks_note_waits_for_the_evening(replan_rt, batched) -> None:  # noqa: F811
+    _left_behind(replan_rt, "2031-01-13", NOON)
+    assert not _ready(replan_rt, NOON + timedelta(hours=2))
+    assert _ready(replan_rt, EVENING)
+    # On Sunday that week holds tomorrow.
+    assert _ready(replan_rt, datetime(2031, 1, 12, 9, 0, tzinfo=UTC))
+    assert batched == []
 
 
 def test_a_week_whose_note_changes_with_it_is_not_stale(replan_rt) -> None:  # noqa: F811

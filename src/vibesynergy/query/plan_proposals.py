@@ -13,8 +13,7 @@ A plan write is carried out at once only when it is approved:
   as a **proposal**: the tool call as it came in. The athlete approves or rejects it under
   Waiting for you; approving carries it out, in the proposer's name.
 
-``gate`` is called by every plan tool before it writes; ``require_approval`` by the
-intervals.icu write tools, which have no proposal form. Races and events (#91,
+``gate`` is called by every plan tool before it writes. Races and events (#91,
 ``RACE_TOOLS``) are plan tools too: a request through the athlete's own agent is his own and
 writes at once; the AI coach's own race change waits for his yes. So are the athlete's
 limits (#332, ``limits.TOOLS``): a limit changes the plan.
@@ -183,28 +182,6 @@ def check_approval(
         with engine.connect() as conn:
             use_in(conn, reference, author, record=False)
     return {"kind": kind, "id": number, "at": at.isoformat(), "reference": reference}
-
-
-def require_approval(
-    engine: Engine, tool: str, approval_id: str | None, *, author: str = "mcp"
-) -> None:
-    """For a write without a proposal form (intervals.icu): the athlete's own agent, or the
-    primary AI coach with an approval reference."""
-    role = roles.current(engine)
-    if role == roles.OWN:
-        return
-    roles.check_tool(tool, role)
-    if not (approval_id or "").strip():
-        raise roles.RoleError(
-            roles.refusal(
-                tool,
-                role,
-                "needs the athlete's approval and has no proposal form. Make the change in "
-                "VibeSynergy's plan (vibesynergy_plan_session_set, _move, _skip): without "
-                "approval_id it is stored as a proposal the athlete approves. " + APPROVAL_HELP,
-            )
-        )
-    check_approval(engine, approval_id or "", author=author)
 
 
 # --- carrying a plan change out -----------------------------------------------------------------

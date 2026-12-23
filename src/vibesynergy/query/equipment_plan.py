@@ -16,6 +16,7 @@ there is at most about one a week. A session the athlete put back with an undo s
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -30,6 +31,8 @@ KEY = "equipment"  # in the plan builder settings, and in a revision's cause
 DAYS = 14
 NEAR = 7
 AUTHOR = "vibesynergy"
+# A step's power target in a workout's text: "- 15m 50-65%", not "60-75% LTHR".
+_POWER = re.compile(r"^- .*\d%(?!\s*(?:LTHR|HR|Pace))|^- .*\d+\s*[wW]\b")
 REASON = "Adapted to the equipment you can use"
 
 
@@ -53,7 +56,12 @@ def groups(method: Any) -> dict[str, list[str]]:
     swim = (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
     lifting = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
     light = [x for x in workout_method.light_kit(method) if x not in lifting]
-    return {"swim": list(swim), "strength": list(lifting), "light": light}
+    return {
+        "swim": list(swim),
+        "ride": workout_method.ride_kit(method),
+        "strength": list(lifting),
+        "light": light,
+    }
 
 
 def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
@@ -173,12 +181,16 @@ def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, di
         return {r["id"]: dict(r) for r in rows}
 
 
-def _asks(method: Any, text: str, off: set[str]) -> bool:
+def _asks(method: Any, text: str, off: set[str], sport: str = "") -> bool:
     """Whether a session's text asks for something in ``off``: a strength exercise by its
-    Garmin code, a mobility or core exercise by its label, a swim drill by its cue."""
+    Garmin code, a mobility or core exercise by its label, a swim drill by its cue, a ride by a
+    power target."""
     from vibesynergy.query import workout_method
 
     lines = [x.strip() for x in text.splitlines() if x.strip() and not equipment.touched(x)]
+    if sport == "ride":
+        power = set(workout_method.ride_kit(method))
+        return bool(power) and power <= off and any(_POWER.search(x) for x in lines)
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
     if {"sport mobility", "sport core"} & set(lines):  # their exercises name their own kit
         needs = {}
@@ -211,9 +223,10 @@ def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) ->
     """How many sessions that stay as they are ask for something the athlete cannot use that
     day."""
     from vibesynergy.query import plan_model
+    from vibesynergy.query.plan import family
 
     return sum(
-        _asks(method, plan_model.session_text(row), off)
+        _asks(method, plan_model.session_text(row), off, family(row.get("sport")) or "")
         for ident, row in rows.items()
         if ident not in changed and (off := equipment.unavailable(method.equipment, row["date"]))
     )

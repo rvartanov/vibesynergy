@@ -310,8 +310,8 @@ never intervals.icu:
 - `races` (version 2): VibeSynergy's race list with its A/B/C priority; the primary race
   is the next A race (#120).
 
-intervals.icu only holds a copy that it passes on to other services. The insight run no
-longer gets `vibesynergy_icu_events`. A test (`tests/test_plan_source_vs_only.py`) changes an
+intervals.icu only holds a copy that it passes on to other services. No tool of
+the AI coach reads or writes that copy (#207). A test (`tests/test_plan_source_vs_only.py`) changes an
 intervals.icu event and checks that the advice, the AI coach's context and the dashboard stay
 the same.
 
@@ -464,7 +464,12 @@ minutes (at most 30 minutes after the first change), so several race edits give 
 (`replan.queued`, run key `replan-<hash>`). Since the AI cost proposal the day's changes wait
 for the time of the evening report and go in one run (`coach_runner.batching`); a new injury
 or illness (`replan.URGENT_KINDS`) and a change the athlete carried out on purpose do not
-wait and do not count toward `replans_per_day`. Never two at once: while one is queued or running,
+wait and are not held back by `replans_per_day`, though they are in the day's count. The week
+note that a moved, skipped or changed
+session leaves behind is bundled too (#942): the change itself is immediate, and the new text
+follows after 20 quiet minutes (at most 25 after the first change) for the week of today or
+tomorrow, so the next advice reads it, and with the day's run for a later week. After a rebuild
+the notes are rewritten at once. Never two at once: while one is queued or running,
 new changes wait for the next. Like every run nothing is queued with the runner off, over its
 monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
@@ -1081,7 +1086,7 @@ One AI coach that follows the athlete all day; the design and what is built is i
   directly answers a message that shows this proposal (`proposal` on `vibesynergy_chat_start`
   or `vibesynergy_chat_reply`), and exactly this change was its only open proposal. Words
   the app passes along do not count, also not `confirm_sports` on a limit. Publishing, showing or deleting media, deleting a note,
-  writing to intervals.icu directly, replacing a knowledge-base article and starting a paid
+  replacing a knowledge-base article and starting a paid
   run are refused. His public texts, check-in, sleep mark and strength weights are open only while a
   message of his in the main chat waits for its answer, and what he answered himself for a day
   stays. Changing a note and "this complaint is over" are his; a milder score for an open

@@ -1,0 +1,1 @@
+- Health → Lab results → **From a file** reads the results from your lab's PDF or CSV file. The file stays on your device; you check every result, save them together and can undo that (#219).

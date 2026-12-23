@@ -3,57 +3,21 @@
 // range (those rows come first). A row opens the history: a chart with the latest reference
 // range as a band, and every result with Edit and Delete. One form adds and edits, with an
 // explicit Save; what is typed is kept for this tab and offered back after a reload.
+// "From a file" (lab_import.js) reads a CSV or PDF on the device and shows it to check first.
 // Health data: the page is the owner's only, never part of a share link.
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms, markClean } from "../dirty_forms.js";
 import { iconSvg } from "../ds_icons.js";
-import { esc, exactNumber, parseDecimal, shortDate, shortDay } from "../format.js";
-import { N, t } from "../i18n.js";
+import { esc, exactNumber, shortDate, shortDay } from "../format.js";
+import { t } from "../i18n.js";
+import { labImport } from "../lab_import.js";
+import { amount, CUSTOM, fieldsHtml, fillFields, inField, rangeText, readFields, syncFields, testName } from "../lab_result.js";
 
 const KEEP = "lab";
 const FORM = "lab-result";
-const CUSTOM = "custom";
-const TEST_NAMES = {
-  hemoglobin: N("Haemoglobin"),
-  hematocrit: N("Haematocrit"),
-  leukocytes: N("White blood cells"),
-  ferritin: N("Ferritin"),
-  vitamin_d: N("Vitamin D"),
-  vitamin_b12: N("Vitamin B12"),
-  folate: N("Folate"),
-  glucose_fasting: N("Fasting glucose"),
-  hba1c: N("HbA1c"),
-  cholesterol_total: N("Total cholesterol"),
-  cholesterol_hdl: N("HDL cholesterol"),
-  cholesterol_ldl: N("LDL cholesterol"),
-  triglycerides: N("Triglycerides"),
-  creatinine: N("Creatinine"),
-  egfr: N("eGFR"),
-  sodium: N("Sodium"),
-  potassium: N("Potassium"),
-  magnesium: N("Magnesium"),
-  alat: N("ALT"),
-  creatine_kinase: N("Creatine kinase"),
-  crp: N("CRP"),
-  tsh: N("TSH"),
-  testosterone: N("Testosterone"),
-};
-
-const testName = (item) => (Object.hasOwn(TEST_NAMES, item.test) ? t(TEST_NAMES[item.test]) : item.name);
 const groupKey = (item) => (item.test === CUSTOM ? `${CUSTOM}:${item.name.toLowerCase()}` : item.test);
-// A stored number as a field holds it: the region's decimal sign, no thousands separator.
-const inField = (v) => (v === null || v === undefined ? "" : String(v).replace(".", exactNumber(0.5).includes(",") ? "," : "."));
-const amount = (item) => `${exactNumber(item.value)} ${item.unit}`;
-
-function rangeText(item) {
-  const { ref_low: low, ref_high: high } = item;
-  if (low !== null && high !== null) return t("Reference {low}–{high}", { low: exactNumber(low), high: exactNumber(high) });
-  if (low !== null) return t("Reference from {low}", { low: exactNumber(low) });
-  if (high !== null) return t("Reference up to {high}", { high: exactNumber(high) });
-  return t("No reference range");
-}
 
 function outsideIcon(item) {
   if (!item.outside) return "";
@@ -152,25 +116,11 @@ function chart(el, rows) {
 }
 
 function formHtml(tests, today) {
-  const field = (name, label, attrs, extra = "") =>
-    `<div class="field${extra}"><label for="lab-${name}">${esc(label)}</label><input class="btn" id="lab-${name}" name="${name}" ${attrs}></div>`;
-  const options = tests
-    .map((x) => ({ key: x.test, label: testName({ test: x.test, name: x.name }) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
   return `<section class="card" aria-labelledby="lab-form-title" data-lab-form-card hidden>
     <h2 id="lab-form-title" data-lab-form-title></h2>
     <form class="lab-form" id="${FORM}" data-keep novalidate>
       <input type="hidden" name="id">
-      ${field("date", t("Date"), `type="date" max="${esc(today)}" required`)}
-      <div class="field"><label for="lab-test">${esc(t("Test"))}</label><select class="btn" id="lab-test" name="test" required>
-        <option value="">${esc(t("Choose a test"))}</option>
-        ${options.map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join("")}
-        <option value="${CUSTOM}">${esc(t("Other test"))}</option></select></div>
-      ${field("custom", t("Name of the test"), 'type="text" maxlength="80"', '" hidden data-lab-custom="')}
-      ${field("value", t("Value"), 'type="text" inputmode="decimal" autocomplete="off" required')}
-      ${field("unit", t("Unit"), 'type="text" maxlength="30" autocomplete="off" required')}
-      ${field("ref_low", t("Reference from (optional)"), 'type="text" inputmode="decimal" autocomplete="off"')}
-      ${field("ref_high", t("Reference up to (optional)"), 'type="text" inputmode="decimal" autocomplete="off"')}
+      ${fieldsHtml("lab", tests, today)}
       <div class="field wide"><label for="lab-note">${esc(t("Note (optional)"))}</label><textarea class="btn" id="lab-note" name="note" rows="2" maxlength="2000"></textarea></div>
       <p class="notice error wide" role="alert" data-lab-error hidden></p>
       <div class="actions wide"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
@@ -185,8 +135,10 @@ export async function render(view, { stale }) {
   if (stale()) return;
   const state = { ...reply.data };
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Lab results"))}</h1></div></div>
-    <p class="actions"><button class="btn primary" type="button" data-lab-add>${esc(t("Add result"))}</button></p>
+    <p class="actions"><button class="btn primary" type="button" data-lab-add>${esc(t("Add result"))}</button>
+      <button class="btn" type="button" data-lab-import>${esc(t("From a file"))}</button></p>
     ${formHtml(state.tests, state.today)}
+    <div data-lab-import-host></div>
     <p role="status" aria-live="polite" data-lab-status></p>
     <h2 class="visually-hidden">${esc(t("Results per test"))}</h2>
     <div data-lab-list></div>`;
@@ -229,7 +181,7 @@ export async function render(view, { stale }) {
   };
 
   const sync = () => {
-    form.querySelector("[data-lab-custom]").hidden = fields.test.value !== CUSTOM;
+    syncFields(form);
     card.querySelector("[data-lab-form-title]").textContent = fields.id.value ? t("Change result") : t("New result");
   };
 
@@ -252,11 +204,7 @@ export async function render(view, { stale }) {
     card.hidden = false;
     if (item) {
       fields.id.value = item.id;
-      fields.date.value = item.date;
-      fields.test.value = item.test;
-      fields.custom.value = item.test === CUSTOM ? item.name : "";
-      for (const name of ["value", "ref_low", "ref_high"]) fields[name].value = inField(item[name]);
-      fields.unit.value = item.unit;
+      fillFields(fields, item);
       fields.note.value = item.note || "";
     } else {
       fields.date.value = state.today;
@@ -296,23 +244,18 @@ export async function render(view, { stale }) {
 
   // What Save sends, or null after saying what is wrong.
   const entry = () => {
-    const test = fields.test.value === CUSTOM ? fields.custom.value.trim() : fields.test.value;
-    if (!fields.date.value || fields.date.value > state.today) return fail(t("Choose a date that is not in the future."), fields.date);
-    if (!test) return fail(t("Choose a test or give its name."), fields.test.value === CUSTOM ? fields.custom : fields.test);
-    const numbers = {};
-    for (const name of ["value", "ref_low", "ref_high"]) {
-      numbers[name] = parseDecimal(fields[name].value);
-      if (Number.isNaN(numbers[name]) || (name === "value" && numbers[name] === null)) return fail(t("Enter a number, without a thousands separator."), fields[name]);
-    }
-    if (!fields.unit.value.trim()) return fail(t("Give the unit the lab used."), fields.unit);
-    if (numbers.ref_low !== null && numbers.ref_high !== null && numbers.ref_low > numbers.ref_high) return fail(t("The reference range starts above where it ends."), fields.ref_low);
-    return { date: fields.date.value, test, ...numbers, unit: fields.unit.value.trim(), note: fields.note.value.trim() || null };
+    const read = readFields(fields, state.today);
+    if (!read.entry) return fail(read.message, read.field);
+    return { ...read.entry, note: fields.note.value.trim() || null };
   };
 
-  // A saved or deleted result, with one Undo next to the message.
-  const say = (message, id) => {
-    status.innerHTML = `${esc(message)}${id ? ` <button class="btn small" type="button" data-lab-undo="${esc(id)}">${esc(t("Undo"))}</button>` : ""}`;
+  // What was saved or deleted, with one Undo next to the message: the post that takes it back.
+  let undo = null;
+  const say = (message, takeBack = null) => {
+    undo = takeBack;
+    status.innerHTML = `${esc(message)}${undo ? ` <button class="btn small" type="button" data-lab-undo>${esc(t("Undo"))}</button>` : ""}`;
   };
+  const undoOne = (id) => ({ path: `lab-results/${encodeURIComponent(id)}/undo`, ids: [id] });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -330,7 +273,7 @@ export async function render(view, { stale }) {
       const key = groupKey(saved);
       if (!(await refresh(key))) return;
       if (saved.already_stored) say(t("This result was already there."));
-      else say(t("Saved."), saved.id);
+      else say(t("Saved."), undoOne(saved.id));
       list.querySelector(`[data-lab-row="${CSS.escape(key)}"] > summary`)?.focus();
     } catch (failure) {
       fail(failure.message);
@@ -359,7 +302,7 @@ export async function render(view, { stale }) {
       await post(`lab-results/${encodeURIComponent(id)}/delete`);
       if (fields.id.value === id) close();
       if (!(await refresh())) return;
-      say(t("Deleted."), id);
+      say(t("Deleted."), undoOne(id));
       status.querySelector("button").focus();
     } catch (failure) {
       button.disabled = false;
@@ -369,13 +312,13 @@ export async function render(view, { stale }) {
 
   status.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-lab-undo]");
-    if (!button) return;
+    if (!button || !undo) return;
     button.disabled = true;
     try {
-      const id = button.dataset.labUndo;
-      await post(`lab-results/${encodeURIComponent(id)}/undo`);
+      const { path, ids } = undo;
+      await post(path, { ids });
       // Only the form of the result taken back closes; other typed input stays.
-      if (fields.id.value === id) close();
+      if (ids.includes(fields.id.value)) close();
       if (!(await refresh())) return;
       say(t("Undone."));
       addButton.focus();
@@ -384,7 +327,22 @@ export async function render(view, { stale }) {
     }
   });
 
+  const fromFile = labImport(view.querySelector("[data-lab-import-host]"), {
+    state,
+    onClose: () => importButton.focus(),
+    onSaved: async (results) => {
+      const added = results.filter((r) => !r.already_stored);
+      if (!(await refresh())) return;
+      const message = added.length === 1 ? t("1 result saved.") : t("{n} results saved.", { n: added.length });
+      say(message, added.length ? { path: "lab-results/import/undo", ids: added.map((r) => r.id) } : null);
+      (status.querySelector("button") || importButton).focus();
+    },
+  });
+  const importButton = view.querySelector("[data-lab-import]");
+  importButton.addEventListener("click", () => fromFile.open());
+
   draw();
+  fromFile.restore();
   keepForms(card.parentElement, KEEP, {
     reveal: () => {
       card.hidden = false;

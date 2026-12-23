@@ -27,7 +27,7 @@ jobs:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       # PRs test the lowest supported Python only; main runs the full matrix.
       matrix:

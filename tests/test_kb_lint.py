@@ -102,7 +102,7 @@ def test_tool_names_come_from_the_real_registry() -> None:
     assert {"vibesynergy_coach_write", "vibesynergy_thresholds", "vibesynergy_kb_get"} <= known
     text = (
         "Lees vibesynergy_today.horizon, schrijf met vibesynergy_plan_* en "
-        "de vibesynergy_icu_*-tools. Stuur Sam met SendUserMessage via vibesynergy_send. "
+        "de vibesynergy_race_*-tools. Stuur Sam met SendUserMessage via vibesynergy_send. "
         "Gebruik ToolSearch."
     )
     assert kb_lint.unknown_tools(text, known) == [

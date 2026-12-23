@@ -36,8 +36,9 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 
 ## Integrations
 
-- **intervals.icu:** a sync source in `sources/intervals_icu/`. Plan writes (create, update,
-  move, delete, revert, each with a reason and an audit snapshot) in `query/icu_plan.py`.
+- **intervals.icu:** a sync source in `sources/intervals_icu/`. The writes of the plan's copy
+  (create, update, delete, each with an audit snapshot) are in `query/icu_plan.py`; only the
+  mirror uses them.
 - **Training plan:** VibeSynergy's own model (`query/plan_model.py`), mirrored one way to
   intervals.icu. Exports as CSV, Excel and PDF (`query/plan_export.py`).
 - **Garmin:** a sync source in `sources/garmin/`. VibeSynergy delivers planned workouts to
