@@ -678,8 +678,8 @@ intervals.icu → "Copy my plan to intervals.icu" is on (the preference
 `intervals_icu.plan_copy`, on by default; #207). It covers workouts, week notes, weekly
 targets, races and events. Switched off, nothing is copied any more and the next mirror run
 removes the copies dated after today, so no other service keeps an old plan
-(`plan_model.withdraw`). It deletes only events VibeSynergy made (the event carries the
-`external_id` of the item it is linked to); today's and past copies stay, and one that could
+(`plan_model.withdraw`). It deletes only events VibeSynergy made or took over by
+`plan import` (the event carries the `external_id` of a plan or calendar item); today's and past copies stay, and one that could
 not be deleted is tried again at the next run. Switched on again, the copies are made anew.
 
 The API key and athlete id are entered on the intervals.icu card under Settings → Sources

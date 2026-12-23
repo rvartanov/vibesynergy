@@ -496,8 +496,16 @@ def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     intervals.icu is not set up. With the copy switched off (``copy_enabled``) nothing is
     copied and the copies still ahead are taken away (``withdraw``). One run at a time
     (``mirror_lock``)."""
+    out: dict[str, Any] | None = None
     with mirror_lock(engine):
-        return _run_mirror(engine, settings)
+        for _ in range(3):
+            before = settings is None or copy_enabled(settings.data_dir)
+            out = _run_mirror(engine, settings)
+            # Switched during the run (#207): a queued job is dropped while one runs, so this
+            # run carries the new choice out itself.
+            if settings is None or copy_enabled(settings.data_dir) == before:
+                break
+    return out
 
 
 def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
@@ -557,13 +565,18 @@ def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
 
 def withdraw(engine: Engine, client: Any, *, today: date, run: str) -> dict[str, Any]:
     """The copy is switched off (#207): delete the copies dated after ``today``, so no other
-    service keeps an old plan. Only an event VibeSynergy made is deleted: one that carries
-    the ``external_id`` of the item it is linked to. Today and the past stay. A copy that
+    service keeps an old plan. Only an event VibeSynergy made (or took over by the import) is
+    deleted: one that carries the ``external_id`` of the item it is linked to, or, when a run
+    stopped before it stored the link (#312), of a race or a plan item. Today and the past
+    stay. A copy that
     could not be deleted keeps its link and is tried again at the next run; with nothing left
     this makes no call. Switching on again makes the copies anew."""
     from vibesynergy.query import icu_plan, race_mirror
 
     out: dict[str, Any] = {"off": True, "removed": [], "errors": [], "drift": []}
+    if plan_conflict.held(engine, plan_conflict.INTERVALS):  # nothing is put back any more
+        plan_conflict.resume(engine, plan_conflict.INTERVALS, by="switch")
+    plan_id = current_plan_id(engine)
     with engine.connect() as conn:
         rows = conn.execute(
             select(
@@ -574,39 +587,53 @@ def withdraw(engine: Engine, client: Any, *, today: date, run: str) -> dict[str,
                 icu_event.c.updated,
                 icu_event.c.raw,
             )
-            .join(icu_event, icu_event.c.id == plan_link.c.remote_id)
-            .where(plan_link.c.target.in_(("intervals", WEEK_LINK)), icu_event.c.date > today)
-            .order_by(icu_event.c.date, plan_link.c.session_id)
+            .select_from(icu_event)
+            .join(
+                plan_link,
+                and_(
+                    icu_event.c.id == plan_link.c.remote_id,
+                    plan_link.c.target.in_(("intervals", WEEK_LINK)),
+                ),
+                isouter=True,
+            )
+            .where(icu_event.c.date > today, icu_event.c.external_id.is_not(None))
+            .order_by(icu_event.c.date, icu_event.c.external_id)
         ).all()
+        sessions = set(conn.execute(select(plan_session.c.id)).scalars())
+    weekly = (f"{plan_id}:week:", f"{plan_id}:target:")
     for r in rows:
-        race_id = r.session_id.removeprefix("race:") if r.session_id.startswith("race:") else None
-        ours = race_mirror.external_id(race_id) if race_id else r.session_id
-        if r.external_id != ours:
+        race = r.external_id.startswith(race_mirror.PREFIX)
+        race_id = r.external_id.removeprefix(race_mirror.PREFIX)
+        item = f"race:{race_id}" if race else r.external_id
+        if r.session_id is None:
+            if not (race or item in sessions or (plan_id and item.startswith(weekly))):
+                continue
+        elif r.session_id != item:
             continue
         try:
             icu_plan.delete_event(
                 engine,
                 client,
-                reason=f"plan mirror: {r.session_id} copy switched off",
+                reason=f"plan mirror: {item} copy switched off",
                 expected_version=icu_plan.version_token(r.updated, r.raw or {}),
                 event_id=r.id,
                 author=MIRROR_AUTHOR,
                 mirror_run=run,
             )
         except Exception as exc:  # one failure must not stop the others
-            log.warning("could not remove %s from intervals.icu: %s", r.session_id, exc)
-            out["errors"].append({"session_id": r.session_id, "error": str(exc)[:300]})
+            log.warning("could not remove %s from intervals.icu: %s", item, exc)
+            out["errors"].append({"session_id": item, "error": str(exc)[:300]})
             continue
-        if race_id:
+        if race:
             race_mirror.forget(engine, race_id)
-        else:
+        elif r.session_id is not None:
             with engine.begin() as conn:
                 conn.execute(
                     delete(plan_link).where(
                         plan_link.c.session_id == r.session_id, plan_link.c.target == r.target
                     )
                 )
-        out["removed"].append(r.session_id)
+        out["removed"].append(item)
     return out
 
 
@@ -2068,7 +2095,6 @@ def mirror(
                 )
                 result["updated"].append(s["id"])
             else:
-                external = s["id"] if ":icu:" not in s["id"] else None
                 done = icu_plan.create_event(
                     engine,
                     client,
@@ -2078,7 +2104,7 @@ def mirror(
                     name=s["name"],
                     sport=s["sport"],
                     description=text,
-                    external_id=external,
+                    external_id=s["id"],
                     tags=[plan_id],
                     author=author,
                     mirror_run=run,

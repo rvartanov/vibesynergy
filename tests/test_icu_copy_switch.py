@@ -131,6 +131,31 @@ def test_a_copy_that_could_not_be_removed_is_tried_again(copied) -> None:
     assert second is not None and second["removed"] == [ids[1]] and remote not in api.events
 
 
+def test_a_copy_without_its_link_is_removed_too(copied) -> None:
+    runtime, api, ids = copied
+    with runtime.engine.begin() as conn:  # a run stopped before it stored the link (#312)
+        conn.execute(plan_link.delete().where(plan_link.c.session_id == ids[1]))
+    _off(runtime)
+    out = plan_model.run_mirror(runtime.engine, runtime.settings)
+    assert out is not None and ids[1] in out["removed"] and "Easy run 2" not in _names(api)
+    assert EVENT["name"] in _names(api)
+
+
+def test_switched_off_during_a_run_is_carried_out_by_that_run(copied, monkeypatch) -> None:
+    runtime, api, ids = copied
+    real = plan_model.mirror
+
+    def switched(*args, **kwargs):
+        out = real(*args, **kwargs)
+        _off(runtime)  # the queued job of the switch is dropped while this one runs
+        return out
+
+    monkeypatch.setattr(plan_model, "mirror", switched)
+    out = plan_model.run_mirror(runtime.engine, runtime.settings)
+    assert out is not None and out["off"] is True and ids[1] in out["removed"]
+    assert "Easy run 2" not in _names(api)
+
+
 def test_not_connected_does_nothing(runtime, monkeypatch) -> None:
     monkeypatch.setattr(credentials, "load", lambda *a, **k: None)
     plan_model.create_plan(

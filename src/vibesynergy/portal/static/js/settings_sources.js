@@ -139,8 +139,6 @@ export function icuNotesHtml(src) {
   <p class="sub" data-icu-notes-status role="status"></p>`;
 }
 
-// Missing activities go to Garmin (#477, #559): the switch lives on Settings → Publishing and
-// sync; this card only says where it stands, with a link there.
 // The copy of the plan to intervals.icu (#207): on unless switched off.
 export function icuPlanSwitchHtml(src) {
   const connected = src.login?.state === "logged in";
@@ -149,6 +147,8 @@ export function icuPlanSwitchHtml(src) {
   <p class="sub" data-icu-plan-copy-status role="status"></p>`;
 }
 
+// Missing activities go to Garmin (#477, #559): the switch lives on Settings → Publishing and
+// sync; this card only says where it stands, with a link there.
 export function icuRidesHtml(on) {
   if (typeof on !== "boolean") return "";
   return `<p class="sub" data-icu-rides>${esc(t("Missing activities go to Garmin: {state}", { state: on ? t("on") : t("off") }))}. <a href="#/settings/sync">${t("Change")}</a></p>`;
