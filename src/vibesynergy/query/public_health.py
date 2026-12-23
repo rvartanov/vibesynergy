@@ -40,8 +40,10 @@ _SIZED = (
     r"(?:taille|middel|buik|heup(?:en)?|borst(?:kas)?|(?:boven)?be(?:en|nen)|dij(?:en)?|(?:boven)?arm(?:en)?|kuit(?:en)?|"
     r"waist|belly|hips?|chest|thighs?|calf|calves|(?:upper\s+)?arms?|legs?)"
 )
-_CHANGED = r"(?:kleiner|smaller|dunner|dikker|slanker|gekrompen|slimmer|thinner|"
-    r"thicker|bigger|shrunk|shrank|shrinking|shrinks)"
+_CHANGED = (
+    r"(?:kleiner|smaller|dunner|dikker|slanker|gekrompen|slimmer|thinner|thicker|bigger|"
+    r"shrunk|shrank|shrinking|shrinks)"
+)
 _BETWEEN = (
     r"(?:is|zijn|was|waren|wordt|worden|werd(?:en)?|are|were|has|have|got|get(?:s|ting)?|nu|now|weer|iets|wat|"
     r"veel|much|a|bit|slightly|\d+(?:[.,]\d+)?|cm|inch(?:es)?)"
