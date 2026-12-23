@@ -1073,6 +1073,8 @@ def follow(
     today: date,
     request: str | None = None,
     interrupted: dict[str, Any] | None = None,
+    equipment_before: dict[str, Any] | None = None,
+    queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
     affected week (one revision with its notice), then the replan is queued without the
@@ -1083,7 +1085,10 @@ def follow(
     paused sports changed (only those rebuild the season; the others change only the
     sessions they touch, ``limit_sessions``); ``request``: the athlete's
     words when he asked the AI coach for it (quoted in the reason); ``interrupted``: the
-    revision this change interrupted (#267), for the AI coach.
+    revision this change interrupted (#267), for the AI coach. When only ``equipment``
+    changed, the season stays and the coming days' sessions follow (``equipment_plan``);
+    ``equipment_before`` is the choice before it, for the undo.
+    ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
     nothing is queued (that run is the replan). While another revision runs, the change
@@ -1092,7 +1097,14 @@ def follow(
     from vibesynergy import i18n
     from vibesynergy.coach_runner import contract as harness_contract
     from vibesynergy.coach_runner import replan
-    from vibesynergy.query import event_gone, horizon, plan_builder, plan_model, race_events
+    from vibesynergy.query import (
+        equipment_plan,
+        event_gone,
+        horizon,
+        plan_builder,
+        plan_model,
+        race_events,
+    )
 
     engine, data_dir = rt.engine, rt.settings.data_dir
     found: dict[str, Any] = {}
@@ -1153,9 +1165,37 @@ def follow(
                 "limits": limits,
                 "author": author,
                 "request": request,
+                "equipment_before": equipment_before,
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
+        return out
+    if settings == [equipment_plan.KEY] and not races and not limits:
+        mine = int(run["revision"]) if in_replan and run.get("revision") else None
+        try:
+            out["equipment"] = equipment_plan.fit(
+                engine,
+                data_dir,
+                today,
+                author=author,
+                reason=tr(equipment_plan.REASON) if not request else reason,
+                before=equipment_before,
+                revision=mine,
+            )
+        except (LookupError, ValueError) as exc:  # the choice is saved all the same
+            out["error"] = str(exc)
+            return out
+        out["revision"] = out["equipment"]["revision"]
+        if in_replan and out["revision"] and not mine:
+            run["revision"] = out["revision"]
+        jobs = getattr(rt, "jobs", None)
+        if out["equipment"]["changed"] and jobs is not None and not in_replan:
+            plan_model.mirror_soon(jobs)
+        # Other weights to lift change the loads, which only the replan sets.
+        if queue and not in_replan and equipment_plan.weighed(data_dir, equipment_before):
+            out["queued"] = replan.queue_now(
+                rt, revision=out["revision"], request=request, interrupted=interrupted
+            )
         return out
     reshape = bool(limits.get("sports"))
     first = first_day(
