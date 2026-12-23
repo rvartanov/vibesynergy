@@ -10,7 +10,13 @@ import { N, t } from "./i18n.js";
 import { coachTextHtml } from "./rich_text.js";
 import { linesHtml } from "./kb_diff.js";
 
-const FIELDS = { title: N("Title"), body_md: N("Text"), text: N("Text"), citation: N("Citation") };
+const FIELDS = {
+  title: N("Title"),
+  body_md: N("Text"),
+  text: N("Text"),
+  citation: N("Citation"),
+  departs_from: N("Departs from"),
+};
 const UNDO_WHY = {
   reverted: N("Undone"),
   past_or_changed: N("Cannot undo: these sessions are in the past or have changed since."),

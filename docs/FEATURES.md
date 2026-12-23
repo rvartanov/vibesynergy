@@ -253,6 +253,11 @@ Details: [SOURCES.md](SOURCES.md).
   sport are paired by length when the lengths tell them clearly apart; otherwise both stay
   "uncertain" until you say what an activity was (its purpose on the activity page, or in
   the chat with your AI coach).
+- **Length and distance of a planned session**: its own fields come first. Without them the
+  title is read: "90 min" or "13.5 km" is the total, and "1 hour 30 min" is one length of 90
+  minutes. "6 x 3 min" or "4 x 1 km" names only the main set (18 minutes, 4 km): the total
+  stays unknown, because warm-up, recovery and cool-down are not in the title, so the main
+  set is never shown or counted as the whole session.
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
   plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Below it, **Change pain score** changes today's score and keeps the rest of the day's entry, and **Resolved** closes the complaint, with Undo (#959). Resolved, its tile is gone the next time the page is drawn. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
@@ -753,6 +758,10 @@ Details: [SOURCES.md](SOURCES.md).
   steps is refused with what to add, and a session that lost them anyway keeps its earlier
   workout on the watch instead of disappearing from it (#445); an AI app with `plan.write` retries one session with `vibesynergy_garmin_retry` (one workout on Garmin however often it is retried; the whole plan only with an explicit scope, #444); Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
+  VibeSynergy's own words on the watch (the rest and lap instructions of a strength workout)
+  are in the language from Settings → System, Dutch when none is chosen; changing the
+  language does not send a delivered workout again, it applies from the next time the workout
+  is sent;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
   the workout method's `[garmin_swim]` table, without it the step has only its text), never a
