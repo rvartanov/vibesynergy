@@ -80,6 +80,7 @@ from vibesynergy.coach_runner import (
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
     CONTEXT_FULL,
+    SHORT_OUTPUT,
     STOPPED,
     ModelClient,
     ModelError,
@@ -100,7 +101,6 @@ TASK = "chat"
 TRIGGER = "chat"
 FAMILY = "chat"  # its own tool list, so its own cached prefix (caching.family)
 SUMMARY_SLACK = 6  # messages beyond the window before the summary is rewritten
-SUMMARY_MAX_TOKENS = 1500
 HEARTBEAT_SECONDS = 15.0
 # Why a turn ended early (``chat_message.note``); the portal says it in words.
 NOTE_MAX_ROUNDS = "max_rounds"
@@ -1618,7 +1618,6 @@ def turn(
         except runner.RunnerError as exc:
             log.info("chat: the plan model is not usable: %s", exc)
             return "The plan model cannot be used now: go on with this model.", True
-        live["definitions"] = [d for d in live["definitions"] if d.get("name") != PLAN_TOOL]
         if not clean_switch(on, ready):
             # Another provider or thinking setting: this turn's tool loop stays on its
             # model, and the next turn of this conversation starts on the plan model.
@@ -1631,6 +1630,7 @@ def turn(
                     "and say that you go on in your next answer.",
                 }
             ), False
+        live["definitions"] = [d for d in live["definitions"] if d.get("name") != PLAN_TOOL]
         use(ready)
         harness["task"] = PLAN_TASK
         harness["reasoning"] = on.get("reasoning")
@@ -1656,9 +1656,11 @@ def turn(
             if current_fn is None or current_fn.id != fn.id:
                 chat_q.set_function(rt.engine, session["id"], fn.id, message_id=user["id"])
                 chat_q.mark_started(rt.engine, user["id"], fn.id)
-            live["fn"] = fn
+                live["fn"] = fn
+                setup()
+            # Already active (a question for the athlete): the prompt and the tools stay as
+            # they are, and with them the prompt cache and the model's thinking.
             live["worked"] = True
-            setup()
             ask = [
                 f.id
                 for f in fn.fields
@@ -1799,6 +1801,11 @@ def turn(
             if cap:
                 request["max_tokens"] = cap  # the model's own limit, never a cap of ours
             guards.fit_thinking(request)
+            sent = caching.digest({"system": live["system"], "tools": live["definitions"]})
+            if live.get("sent") not in (None, sent):
+                # A function started or ended in this turn: its prompt and tools are new.
+                guards.drop_thinking(messages, request)
+            live["sent"] = sent
             harness["cache"]["last_call"] = utc_now().isoformat()
             current = []
             rounds += 1
@@ -2183,7 +2190,7 @@ def _summarize(rt, session, run, instruction, lines, through, provider, model_na
     session_id = session["id"]
     request = {
         "model": model_name,
-        "max_tokens": SUMMARY_MAX_TOKENS,
+        "max_tokens": SHORT_OUTPUT,
         "system": [{"type": "text", "text": instruction}],
         "messages": [
             {

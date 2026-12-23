@@ -889,10 +889,11 @@ def serve(
 
     from vibesynergy.api.access_log import log_config
     from vibesynergy.api.app import create_app
-    from vibesynergy.cli.server import ServiceServer
+    from vibesynergy.cli.server import ServiceServer, keep_pages_responsive
     from vibesynergy.portal.app import create_portal_app, portal_enabled, portal_port
     from vibesynergy.sync.scheduler import Scheduler
 
+    keep_pages_responsive()
     rt = _runtime(config)
     if port is None:
         port = rt.settings.service_port

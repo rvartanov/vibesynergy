@@ -13,12 +13,11 @@ from typing import Any
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import one_call
-from vibesynergy.coach_runner.model import ModelClient
+from vibesynergy.coach_runner.model import SHORT_OUTPUT, ModelClient
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import diary_draft as draft_q
 
 TASK = "diary_draft"
-MAX_TOKENS = 600
 MAX_TEXT = 2000
 
 OK = one_call.OK
@@ -47,7 +46,7 @@ def draft(
         draft_q.instruction(today, context_day),
         words,
         lambda answer: draft_q.clean(answer, today, hint),
-        max_tokens=MAX_TOKENS,
+        max_tokens=SHORT_OUTPUT,
         client=client,
     )
     return {"state": state, "draft": result}

@@ -5,8 +5,8 @@
 - Every deploy that ships merged pull requests is a release. ``vibesynergy update`` makes it
   (``vibesynergy.cut_release``): it adds the next ``Release`` at the top of ``RELEASES`` with
   the deploy date and the items nobody released yet, renames ``## Unreleased`` in
-  CHANGELOG.md, commits that to ``main``, tags it ``v<version>`` and installs it. Several
-  pull requests deployed at once make one release.
+  CHANGELOG.md, moves the lines of ``changelog.d/`` under it, commits that to ``main``, tags
+  it ``v<version>`` and installs it. Several pull requests deployed at once make one release.
 - A pull request that noticeably changes use adds its items at the end of ``ITEMS``: short,
   plain language (the communication rule), each for one audience: ``you`` (the person using
   the portal) or ``ai`` (AI coaches and AI apps, for MCP and harness changes). The English
@@ -27,6 +27,7 @@ checkout of ``main`` on its own.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -1834,6 +1835,12 @@ ITEMS: tuple[Item, ...] = (
         "Let your AI coach write the name and public text of an activity, with Undo; a "
         "published one you see first.",
     ),
+    Item(
+        "125-activity-efforts",
+        "you",
+        "An activity's page has a closed row Best efforts: a run's fastest time per distance, "
+        "and the best average power per duration when the activity has power.",
+    ),
 )
 
 VERSION = RELEASES[0].version
@@ -1931,17 +1938,19 @@ def stamp_source(text: str, version: str, day: date, ids: list[str]) -> str:
     return text.replace(MARKER, MARKER + release_source(version, day, ids), 1)
 
 
-def stamp_changelog(text: str, version: str, day: date) -> str:
+def stamp_changelog(text: str, version: str, day: date, waiting: Sequence[str] = ()) -> str:
     """CHANGELOG.md with ``## Unreleased`` renamed to the version and date, and a new empty
-    ``## Unreleased`` above it for the next pull requests. A release without lines (only
-    changes behind the scenes) says so."""
+    ``## Unreleased`` above it for the next pull requests. ``waiting`` holds the texts of
+    the files in ``changelog.d/``: their lines follow the ones that were under Unreleased. A
+    release without lines (only changes behind the scenes) says so."""
     heading = "## Unreleased\n"
     found = re.search(f"^{heading}", text, re.MULTILINE)
     if not found:
         raise ValueError("CHANGELOG.md has no '## Unreleased' section")
     before, after = text[: found.start()], text[found.end() :]
-    body = after.lstrip("\n")
-    empty = not body or body.startswith("## ")
-    lines = "Small fixes behind the scenes.\n\n" if empty else ""
-    stamped = f"{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}"
-    return before + stamped + body
+    older = re.search(r"^## ", after, re.MULTILINE)
+    cut = older.start() if older else len(after)
+    parts = [part.strip("\n") for part in (after[:cut], *waiting)]
+    lines = "\n".join(part for part in parts if part.strip()) or "Small fixes behind the scenes."
+    rest = f"\n{after[cut:]}" if older else ""
+    return f"{before}{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}\n{rest}"
