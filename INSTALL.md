@@ -316,7 +316,8 @@ memory and up to about 300 MB of disk per map file.
    this; the config is in the volume:
 
    ```bash
-   docker exec vibesynergy sh -c 'printf "\n[routing]\nurl = \"http://brouter:17777\"\n" >> /data/config/config.toml'
+   docker compose exec vibesynergy \
+     sh -c 'printf "\n[routing]\nurl = \"http://brouter:17777\"\n" >> /data/config/config.toml'
    docker compose -f compose.yaml -f brouter.yaml restart vibesynergy
    ```
 
