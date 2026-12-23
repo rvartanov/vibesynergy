@@ -5,6 +5,8 @@ Deployment (service, Funnel path, logins, webhooks): see deploy/README.md.
 How each source collects, what it stores and what is mapped into the canonical tables.
 Everything a source returns is kept in the raw archive, mapped or not. Adding a mapper later
 and running `vibesynergy normalise <source>` fills the canonical tables from history.
+The daily values and unified activities that the portal and the AI coach read follow at the
+next sync that changes something, or at once with `vibesynergy derive`.
 
 ## Typed in by hand (`manual`)
 
