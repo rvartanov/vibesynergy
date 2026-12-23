@@ -731,7 +731,8 @@ def write(
 
 def _range_rows(engine: Engine, concept: dict[str, Any], today: date) -> dict[str, Any]:
     """The stored plan of the concept's range that a concept starting empty clears: planned
-    sessions after today, and weeks (with their targets) that have not started."""
+    sessions after today (and swims left out for want of a pool), and weeks (with their
+    targets) that have not started."""
     plan_id = concept["plan_id"]
     first = date.fromisoformat(concept["start"])
     last = date.fromisoformat(concept["end"])
@@ -741,11 +742,11 @@ def _range_rows(engine: Engine, concept: dict[str, Any], today: date) -> dict[st
             for r in conn.execute(
                 select(plan_session).where(
                     plan_session.c.plan_id == plan_id,
-                    plan_session.c.status == "planned",
                     plan_session.c.date >= max(first, today + timedelta(days=1)),
                     plan_session.c.date <= last,
                 )
             ).mappings()
+            if r["status"] == "planned" or (r["workout"] or {}).get(plan_revision.LEFT_OUT)
         ]
         weeks = [
             dict(r)
@@ -855,6 +856,11 @@ def _empty_base(
     agreed, methods = _ownership(engine, concept["plan_id"])
     mentioned = {s["id"] for s in raw_sessions}
     for r in rows["sessions"]:
+        if r["status"] != "planned":
+            # A swim left out for want of a pool (#256): it does not come back in the new plan.
+            if r["id"] not in mentioned:
+                sessions.append({"id": r["id"], "remove": True})
+            continue
         if r["id"] in mentioned or _protected_session(engine, r, agreed, methods):
             continue
         if r["id"] not in at_open_sessions:

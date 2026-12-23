@@ -577,7 +577,14 @@ def _recent(flag: dict[str, Any]) -> str | None:
     return f"Starting point: {out}."
 
 
+def _equipment(flag: dict[str, Any]) -> str | None:
+    if "swims" not in flag:
+        return None
+    return f"{_count(flag['swims'], 'swim', 'swims')} left out: you have no pool then."
+
+
 _EXTRA = {
+    "equipment": _equipment,
     "preferences": _preferences,
     "preference": _preference,
     "preference_conflict": _conflict,

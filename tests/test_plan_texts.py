@@ -461,3 +461,9 @@ def test_the_fine_tuning_lines_and_the_interrupted_mark_follow_the_language(tmp_
             "Interrupted: a newer change came first"
         )
     )
+
+
+def test_the_swims_left_out_without_a_pool_are_told_in_both_languages() -> None:
+    flag = {"kind": "equipment", "swims": 2, "text": "2 zwemtrainingen vervallen."}
+    assert plan_texts.text(flag, "en") == "2 swims left out: you have no pool then."
+    assert plan_texts.text(flag, "nl") == flag["text"]

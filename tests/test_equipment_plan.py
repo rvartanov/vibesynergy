@@ -766,3 +766,74 @@ def test_a_swim_that_comes_back_follows_the_rest_of_the_equipment(rt) -> None:
     done = equipment_plan.save(rt, gear, [], TODAY)
     assert (done["back"], done["changed"]) == (1, 0) and _status(rt, 3) == "planned"
     assert _texts(rt)[3] != before
+
+
+def _week(rt, n: int) -> tuple[dict, dict | None]:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_target, plan_week
+
+    with rt.engine.connect() as conn:
+        monday = _day(n) - timedelta(days=_day(n).weekday())
+        row = conn.execute(select(plan_week).where(plan_week.c.monday == monday)).one()
+        target = (
+            conn.execute(
+                select(plan_target).where(
+                    plan_target.c.week == row.n, plan_target.c.sport == "swim"
+                )
+            )
+            .mappings()
+            .first()
+        )
+    return row.hours, dict(target) if target else None
+
+
+def _swim_week(rt, reason: str = "made up", **target: float) -> None:
+    _swims(rt, 9)
+    plan_revision.apply(
+        rt.engine,
+        reason=reason,
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 2.0}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 7200, **target}],
+    )
+
+
+def test_the_hours_and_target_of_the_week_follow_the_swims(rt) -> None:
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours["run"] == 3.0 and hours.get("swim", 0) < 2.0
+    assert target is None or target["time_s"] < 7200
+    equipment_plan.save(rt, [], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours == {"run": 3.0, "swim": 2.0} and target and target["time_s"] == 7200
+
+
+def test_a_target_with_a_distance_stays(rt) -> None:
+    _swim_week(rt, distance_m=5000)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    target = _week(rt, 9)[1]
+    assert target and (target["time_s"], target["distance_m"]) == (7200, 5000)
+
+
+def test_an_agreed_week_keeps_its_hours(rt) -> None:
+    _swim_week(rt, reason="made up (approved by the athlete)")
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
+    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+
+
+def test_a_swim_that_comes_back_has_the_limits_of_now(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3, 25)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    limits.add(rt.engine, "careful with my left shoulder", author="portal", today=TODAY)
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 2
+    fresh = plan_model.session_text
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(1), _day(41))
+    swims = [fresh(r) for r in rows.values() if r["slot"] == "swim"]
+    assert len(swims) == 2 and all(limits.touched(x) for x in swims)

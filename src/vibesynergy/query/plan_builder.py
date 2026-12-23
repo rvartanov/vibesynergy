@@ -6126,6 +6126,33 @@ def _fit_b_race_weeks(
             )
 
 
+def _fit_left_out(
+    weeks: list[dict[str, Any]],
+    limits_of: dict[str, Any],
+    moments: list[dict[str, Any]],
+    current: dict[str, Any],
+    method: Any = None,
+) -> None:
+    """Of the swims left out for want of a pool (#256), keep for later what the week of a B
+    race has room for (``_fit_b_race_weeks``), as a build with a pool gives it."""
+    if not any(w["left_out"] and w["races"] for w in weeks):
+        return
+    whole = []
+    for w in weeks:
+        out = w["left_out"]
+        sessions = sorted([*w["sessions"], *out], key=lambda s: (s["date"], s["sport"]))
+        hours = w["hours"] + sum(s["minutes"] for s in out) / 60
+        whole.append({**w, "sessions": sessions, "hours": hours})
+    _fit_b_race_weeks(whole, limits_of, moments, current, method)
+    for w, full in zip(weeks, whole, strict=True):
+        days = {s["date"] for s in w["left_out"]}
+        w["left_out"] = [
+            s
+            for s in full["sessions"]
+            if s["sport"] == "swim" and s["date"] in days and s not in w["sessions"]
+        ]
+
+
 def _shorten(sessions: list[dict[str, Any]], s: dict[str, Any], minutes: int, method: Any) -> bool:
     """Put a version of ``s`` of at most ``minutes`` in its place in ``sessions``; False
     when its template cannot be made that short."""
@@ -6322,7 +6349,6 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     # The athlete's limits (#332): a paused sport's sessions and excluded exercises go.
     limit_rows = athlete_limits.active_rows(engine)
     limit_counts: dict[str, dict[str, int]] = {}
-    pool_cut = 0  # swims left out without a pool (#256)
     split = _split(current)  # the season's sports; their shares once the method is known
     # A sport with a race block (#254) gets the sport method the athlete chose, the one the
     # main method names, or the KB's suggestion; the settings themselves stay as they are.
@@ -6947,7 +6973,6 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 ]
         kept = equipment.refit(kept, method)  # for the days they ended up on (#256)
         kept, no_pool = equipment.without_pool(kept, method)
-        pool_cut += len(no_pool)
         limit_cut: dict[str, int] = {}
         if limit_rows:
             # After the week's checks: a session a limit leaves out is not "missing".
@@ -7114,14 +7139,16 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 ),
             }
         )
+    _fit_left_out(weeks, limits_of, fixed_moments(current), current, method)
     _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current, method)
     notes += completeness_notes(weeks, relocated, below)
     if above:
         notes.append(minima_note(above))
     notes += athlete_limits.season_notes(limit_rows, limit_counts)
-    if pool_cut:
-        text = f"{pool_cut} zwemtraining(en) weggelaten: je hebt dan geen zwembad."
-        notes.append({"kind": "equipment", "text": text})
+    if pool_cut := sum(len(w.get("left_out") or []) for w in weeks):
+        text = "1 zwemtraining vervalt" if pool_cut == 1 else f"{pool_cut} zwemtrainingen vervallen"
+        text += ": je hebt dan geen zwembad."
+        notes.append({"kind": "equipment", "swims": pool_cut, "text": text})
     notes += longs.notes()
     if pairs is not None and pair_rule is not None and pairs.made_n < pair_rule["count_min"]:
         notes.append(pairs.note())
