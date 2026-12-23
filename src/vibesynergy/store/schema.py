@@ -1590,6 +1590,54 @@ plan_session = Table(
     Index("ix_plan_session_plan_date", "plan_id", "date"),
 )
 
+# Start points and routes for planned workouts (#315). They hold places: not reachable over SQL,
+# never published or pushed; a tool for an AI names a start point and never gives its place.
+# What nothing can bring back is deleted (``query/routes.py``).
+route_start = Table(
+    "route_start",
+    metadata,
+    Column("id", String, primary_key=True),  # start_…
+    Column("subject_id", Integer, nullable=False),
+    Column("name", String, nullable=False),
+    Column("latitude", Float, nullable=False),
+    Column("longitude", Float, nullable=False),
+    Column("is_default", Boolean, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+)
+
+route = Table(
+    "route",
+    metadata,
+    Column("id", String, primary_key=True),  # route_…
+    Column("subject_id", Integer, nullable=False),
+    Column("session_id", String, nullable=False),
+    Column("start_name", String, nullable=False),  # as it was called when the route was made
+    Column("engine", String, nullable=False),
+    Column("gpx", Text, nullable=False),
+    Column("distance_m", Integer, nullable=False),
+    Column("ascent_m", Integer, nullable=False),
+    Column("surface_m", JSON, nullable=False),  # OSM surface value to metres
+    Column("signals_at_m", JSON, nullable=False),  # metres from the start, a list
+    Column("repeated_share", Float, nullable=False),
+    Column("params", JSON, nullable=False),  # what was asked: length, shape, direction, profile
+    Column("author", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+)
+
+# Which route a session has now and had before the last change (undo swaps them); null: none.
+session_route = Table(
+    "session_route",
+    metadata,
+    # plan_session.id, no foreign key: a plan import replaces sessions.
+    Column("session_id", String, primary_key=True),
+    Column("subject_id", Integer, nullable=False),
+    Column("route_id", String, ForeignKey("route.id")),
+    Column("before_id", String, ForeignKey("route.id")),
+    Column("orphan_since", UTCDateTime),  # when the session was first seen gone from the plan
+)
+
 # One plan revision (#229): every week, target and session change of one rewrite of the
 # season, in one plan version (``version``), with each item's state before and after
 # (``changes``), the cause and a reason. A revision applies at once (the athlete's decision
