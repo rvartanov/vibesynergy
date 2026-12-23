@@ -4,8 +4,8 @@ Stored in the plan builder settings (``equipment``): ``{"off": [item], "away": [
 "from", "to"}], "weights": {...}}``. An item never touched is available. The items are the
 knowledge base's (``[swim_drills] equipment`` and ``[strength_kit] equipment``, the workout
 method); a drill that needs one the athlete cannot use on the session's date takes the method's
-``plain`` cue (``swim_drills``), a strength exercise the method's substitute
-(``fit_exercises``).
+``plain`` cue (``swim_drills``), a strength exercise the method's substitute, and a mobility
+or core exercise the one its own ``kit`` names (``fit_exercises``).
 
 ``weights`` is what the athlete has to load a strength exercise with, in kg: ``dumbbells``, the
 dumbbells or kettlebells, and ``plate``, the smallest plate (a barbell goes up by two of them).
@@ -24,6 +24,8 @@ from typing import Any
 _ITEM = re.compile(r"^[a-z0-9_]{2,40}$")
 MAX_ENTRIES = 40
 MAX_KG = 100  # one dumbbell or plate
+# The sports whose exercises follow the equipment; a swim's drills do in ``swim_drills``.
+FITTED = ("strength", "mobility", "core")
 BARBELL = "barbell"
 DUMBBELLS = "dumbbells"
 
@@ -135,9 +137,10 @@ def _fitting(
     line that they can, with its own repetitions and rest and the exercise's sets."""
     seen: set[str] = set()
     now = exercise
-    while (need := needs.get(now["code"])) and set(need["any"]) <= off:
-        seen.add(now["code"])
+    while (need := now.get("kit") or needs.get(now["code"])) and set(need["any"]) <= off:
         swap = need.get("instead")
+        if "kit" not in now:  # one that names its own kit can become itself, without it
+            seen.add(now["code"])
         if swap is None or swap["code"] in seen:
             return None
         now = {k: exercise[k] for k in ("sets", "rest_s") if k in exercise} | swap
@@ -145,12 +148,13 @@ def _fitting(
 
 
 def fit_exercises(
-    exercises: list[dict[str, Any]], kit: dict[str, Any], off: set[str]
+    exercises: list[dict[str, Any]], needs: dict[str, Any], off: set[str]
 ) -> tuple[list[dict[str, Any]], list[tuple[Any, Any]]]:
-    """A strength workout's exercises with what the athlete can use (``[strength_kit]``), and
-    per change the label before and after (after None: left out, because the method names no
-    substitute or it is in the workout already)."""
-    fitted = [_fitting(x, kit["needs"], off) for x in exercises]
+    """A workout's exercises with what the athlete can use (the exercise's own ``kit``, else
+    ``needs``: ``[strength_kit.needs]`` for a strength workout), and per change the label before
+    and after (after None: left out, because the method names no substitute or it is in the
+    workout already)."""
+    fitted = [_fitting(x, needs, off) for x in exercises]
     codes = {x["code"] for x, new in zip(exercises, fitted, strict=True) if new is x}
     kept: list[dict[str, Any]] = []
     changed: list[tuple[Any, Any]] = []
@@ -177,9 +181,9 @@ def touched(text: str) -> bool:
 
 
 def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
-    """A built week with every strength session and technique swim written again for the day
-    it ended up on: the builder moves and eases sessions after it wrote them, and an item can
-    be away on the one day and not on the other."""
+    """A built week with every strength, mobility and core session and technique swim written
+    again for the day it ended up on: the builder moves and eases sessions after it wrote them,
+    and an item can be away on the one day and not on the other."""
     from vibesynergy.query import workout_library
 
     if method is None or not method.equipment.get("away"):
@@ -190,7 +194,7 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
         if s.get("fixed") or found is None:
             out.append(s)
             continue
-        if found.sport == "strength" or found.id == "swim_technique":
+        if found.sport in FITTED or found.id == "swim_technique":
             done = workout_library.render(
                 found.id,
                 method.lang,
@@ -209,12 +213,16 @@ def workout_line(changed: list[tuple[Any, Any]], lang: str) -> str:
     from vibesynergy.query.workout_method import word
 
     tr = Translator(lang)
+
+    def name(label: Any) -> str:  # a mobility or core label goes on with how to do it
+        return re.split(r"[:.]", word(label, lang))[0]
+
     parts = [
-        tr("{new} instead of {old}", new=word(new, lang), old=word(old, lang))
+        tr("{new} instead of {old}", new=name(new), old=name(old))
         for old, new in changed
         if new is not None
     ]
-    if left_out := [word(old, lang) for old, new in changed if new is None]:
+    if left_out := [name(old) for old, new in changed if new is None]:
         parts.append(tr("without {what}", what=", ".join(left_out)))
     return tr("Fits what you can use: {what}.", what="; ".join(parts))
 
