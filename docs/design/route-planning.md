@@ -1,7 +1,7 @@
 # Route planning with GPX export (#315)
 
 Status: approved, with GPX download only. Built: the optional router service
-([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
+([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
 routes through waypoints or named places, a wish for flat or hilly, and the wind note.
 
@@ -147,7 +147,7 @@ four directions each.
 - **City centres** stay full of signals: the best of four 10 km loops still passed 17 (median).
   Hard blocks there need another start point. In about one in ten requests on foot there the
   router found no loop at all, so a suggestion skips such a direction.
-- `trekking` and `fastbike` need the file `dummy.brf`, which the release zip lacks for 1.7.9 and
-  the container image has.
+- `trekking` and `fastbike` need the file `dummy.brf` on 1.7.9, which its release zip lacks. The
+  1.7.11 zip and container image work as they are.
 - The direction parameter is `direction`. BRouter 1.7.9 ignores `roundTripStartDirection`
   (1.7.11 reads both) and picks a random direction without one.
