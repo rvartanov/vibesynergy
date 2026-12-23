@@ -986,3 +986,31 @@ def test_an_account_without_ecg_and_a_failing_snapshot_session_do_not_stop_the_s
     )
     with pytest.raises(GarminConnectTooManyRequestsError):
         _health_snapshots(api, "2026-09-01", "2026-09-20")
+
+
+def test_the_device_sync_time_is_archived_first_and_a_failure_is_no_problem(garmin) -> None:
+    from garminconnect import GarminConnectConnectionError, GarminConnectTooManyRequestsError
+
+    from vibesynergy.sources.garmin.datasets import DATASETS, _sync_timestamp
+
+    rt, fake = garmin
+    assert DATASETS[0].spec.name == "sync_timestamp" and DATASETS[0].spec.keep_history
+    assert "sync_timestamp" not in rt.registry.get("garmin").mappers()
+    for moment in ("2026-01-02T06:00:00.0", "2026-01-02T06:00:00.0", "2026-01-02T18:00:00.0"):
+        fake.get_sync_timestamp = lambda moment=moment: moment
+        (result,) = rt.sync.sync("garmin", ["sync_timestamp"])
+        assert result.error is None
+    versions = [rt.raw.load(i).json() for i in rt.raw.all_ids("garmin", "sync_timestamp")]
+    assert versions == [
+        {"last_device_sync": "2026-01-02T06:00:00.0"},
+        {"last_device_sync": "2026-01-02T18:00:00.0"},
+    ]
+
+    def fail(error):
+        raise error("no answer")
+
+    broken = SimpleNamespace(get_sync_timestamp=lambda: fail(GarminConnectConnectionError))
+    assert "no answer" in _sync_timestamp(broken)["error"]
+    limited = SimpleNamespace(get_sync_timestamp=lambda: fail(GarminConnectTooManyRequestsError))
+    with pytest.raises(GarminConnectTooManyRequestsError):
+        _sync_timestamp(limited)

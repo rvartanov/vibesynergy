@@ -1,6 +1,9 @@
 # Route planning with GPX export (#315)
 
-Status: proposal, not approved. The research is below; nothing is built.
+Status: proposal; the screen is not approved. Built: the first build step at the end of this
+page, a client that asks a self-hosted [BRouter](../../INSTALL.md#route-router-optional) for a
+loop (`query/brouter.py`, off by default). Not built: the router service in `deploy/`, the
+measurement on one region, the route store, the MCP tools and the screen.
 
 ## Purpose
 
@@ -117,9 +120,10 @@ disappoints, at a much higher memory and update cost.
 Not yet measured: response times, how often loops retrace a road, how close length
 calibration gets, and how complete surface and signal tags are in a given region.
 
-**First build step.** A client in `query/` without UI, storage or schema change: given a start
-point, a target length and a profile, call a configured BRouter address, calibrate the radius
-to within 10 % of the target in a bounded number of calls, and return the GPX with distance,
-climb, surface split and signal count. Tests use a stubbed router with synthetic
-coordinates. With it, the optional router service in `deploy/` (off by default), and a manual
-run on one region to measure the points above before the route store and UI.
+**First build step (the client is built).** A client in `query/` without UI, storage or schema
+change: given a start point, a target length and a profile, call a configured BRouter
+address, calibrate the radius to within 10 % of the target in a bounded number of calls, and
+return the GPX with distance, climb, surface split and signal count. Tests use a stubbed
+router with synthetic coordinates. With it, the optional router service in `deploy/`
+(off by default), and a manual run on one region to measure the points above before the route
+store and UI.
