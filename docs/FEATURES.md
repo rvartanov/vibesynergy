@@ -1213,6 +1213,15 @@ Details: [SOURCES.md](SOURCES.md).
   an item away for a period (`equipment.away`), which applies to the sessions on those
   dates. A group is greyed with its reason when the plan has no swimming, no strength, or
   neither mobility nor core.
+- **What you can use, under Training → Gear** (#256): one closed row with the same ticks and
+  the periods an item is away, stored in the same
+  place as the plan form's. Save writes the planned sessions of the coming 14 days again
+  where the equipment decides them, as one plan revision, and says how many changed; Undo
+  puts the sessions and the ticks back. The season itself is not rebuilt. Later sessions
+  follow by themselves when they come near (a daily check). A session
+  with a text of its own and a session you set or moved yourself stay as they are, and the row
+  says how many still use something you do not have. An AI coach's change
+  of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

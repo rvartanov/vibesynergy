@@ -1791,7 +1791,9 @@ moves one.
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
 equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
-empty list or null clears it).
+empty list or null clears it). When only `equipment` changes, the season is not rebuilt: the planned sessions of the
+coming 14 days are written again as one revision (its undo puts the choice back too), later ones
+when they come near.
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,
