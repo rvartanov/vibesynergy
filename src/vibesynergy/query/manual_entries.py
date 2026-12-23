@@ -252,7 +252,7 @@ def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
         for row in conn.execute(
             select(body_measurement)
             .where(body_measurement.c.source == SOURCE, body_measurement.c.metric == metric)
-            .order_by(body_measurement.c.measured_at)
+            .order_by(body_measurement.c.measured_at, body_measurement.c.updated_at)
         ):
             last[date.fromisoformat(row.extra["local_date"])] = row
         for day, row in last.items():

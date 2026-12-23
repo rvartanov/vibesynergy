@@ -2366,7 +2366,9 @@ Open-Meteo at its start and hour).
 - Params: period (default `last_90d`), `metrics` (default weight, fat %, muscle mass),
   `smoothing` (`none` | `ewma` default, shows trend weight next to raw).
 - Returns: measurements (with time of day and device), smoothed trend, rate of change,
-  min/max, measurement frequency.
+  min/max, measurement frequency. `sizes`, when measured: the latest girths (cm) per place and
+  the sum of the skinfolds (mm), each with the change since the time before. Their series are the
+  metrics `body.girth.*` and `body.skinfold.*`.
 
 #### `vibesynergy_blood_pressure`
 - Params: period.

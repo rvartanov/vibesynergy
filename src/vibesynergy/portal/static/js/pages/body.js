@@ -1,10 +1,12 @@
 // Body (#462): every weigh-in with a smoothed trend, open; body composition over time and blood
-// pressure readings are closed rows with a one-line latest value. Weight and composition come from the scale, blood pressure from the monitor; one
+// pressure readings are closed rows with a one-line latest value, and so are the girths and
+// skinfolds typed in by hand (body_sizes.js, #955). Weight and composition come from the scale, blood pressure from the monitor; one
 // source per measurement (the best one), so mirrored copies aren't counted twice.
 import { summarySpan } from "../accordion.js";
 import { get } from "../api.js";
 import { alpha, crossedLimit, limitLines, limitWords, markLimits, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate, userDateTime, weight, weightUnit } from "../format.js";
+import { mountSizes, sizesPanelHtml, sizesSummary } from "../body_sizes.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
 
@@ -49,6 +51,7 @@ export async function render(view, { query, meta, stale }) {
         <div class="chart body-comp" role="img" aria-label="${esc(t("Fat mass, muscle mass and body fat percentage over time"))}"></div>` : `<div class="empty">${t("No body composition measured in this period. A scale that measures body fat fills this in.")}</div>`)}
       ${row("bp", t("Blood pressure"), bpSummary(bp, tz), bp.length ? `<div class="legend"><span><i style="background:var(--s8)"></i>${t("Systolic")}</span><span><i style="background:var(--s1)"></i>${t("Diastolic")}</span></div>
         <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`)}
+      ${data.sizes ? row("sizes", t("Girths and skinfolds"), sizesSummary(data.sizes), sizesPanelHtml()) : ""}
     </div>`;
 
   period.bind(view);
@@ -62,9 +65,11 @@ export async function render(view, { query, meta, stale }) {
     details.addEventListener("toggle", () => {
       if (!details.open || details.dataset.drawn) return;
       details.dataset.drawn = "1";
-      draws[details.dataset.bodyRow]();
+      draws[details.dataset.bodyRow]?.();
     });
   }
+  const sizesRow = view.querySelector('[data-body-row="sizes"]');
+  if (sizesRow) await mountSizes(sizesRow, { view, sizes: data.sizes, today, stale });
 }
 
 // A closed row of the page's accordion (#334) with a one-line summary.

@@ -169,7 +169,7 @@ def test_the_health_home_by_keyboard(runtime):
             # Body: the weight chart is open, composition and blood pressure are closed rows.
             page.goto(f"{base}/#/body")
             page.get_by_role("heading", level=1, name="Lichaam").wait_for()
-            assert page.locator("[data-body-row]").count() == 2
+            assert page.locator("[data-body-row]").count() == 3
             assert not page.locator("[data-body-row][open]").count()
             _clean(page, width)
 

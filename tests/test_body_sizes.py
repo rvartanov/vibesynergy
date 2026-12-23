@@ -78,8 +78,7 @@ def test_change_and_delete_can_be_taken_back(portal) -> None:
     yesterday = str(today - timedelta(days=1))
     changed = _save(client, {WAIST: 83}, id=first["id"], date=yesterday).json()["data"]
     assert _daily(rt, WAIST) == {yesterday: 83} and _daily(rt, THIGH) == {}
-    before = changed["before"]
-    _save(client, before["values"], id=first["id"], date=before["date"], time=before["time"])
+    client.post("/api/manual/sizes", json=changed["before"], headers=WRITE)
     assert _daily(rt, WAIST) == {str(today): 84} and _daily(rt, THIGH) == {str(today): 56}
     assert _sizes(client)["entries"][0]["time"] == "08:15"
 
@@ -157,3 +156,17 @@ def test_sizes_stay_out_of_public_text(text) -> None:
 )
 def test_ordinary_words_stay_allowed(text) -> None:
     assert not public_health.found(text)
+
+
+def test_a_share_link_of_the_body_page_leaves_them_out(portal) -> None:
+    """A link shows weight and blood pressure; it was never made for girths."""
+    rt, client, _ = portal
+    _save(client, {WAIST: 84})
+    app = create_portal_app(rt)
+
+    async def behind_a_link(scope, receive, send):
+        await app(dict(scope, vibesynergy_share=object()), receive, send)
+
+    shared = TestClient(behind_a_link, base_url=f"https://{HOST}:8447")
+    data = shared.get("/api/body").json()["data"]
+    assert "sizes" not in data and WAIST not in str(data)

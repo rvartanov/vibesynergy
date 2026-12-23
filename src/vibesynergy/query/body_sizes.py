@@ -105,7 +105,9 @@ def remove(rt: Any, entry_id: str) -> dict[str, Any]:
 
 
 def _entry(engine: Engine, entry_id: str | None) -> dict[str, Any] | None:
-    return next((e for e in entries(engine) if e["id"] == entry_id), None)
+    """One entry as ``save`` takes it: id, date, time and values."""
+    found = next((e for e in entries(engine) if e["id"] == entry_id), None)
+    return found and {key: found[key] for key in ("id", "date", "time", "values")}
 
 
 def entries(engine: Engine, until: date | None = None) -> list[dict[str, Any]]:
@@ -116,7 +118,7 @@ def entries(engine: Engine, until: date | None = None) -> list[dict[str, Any]]:
         rows = conn.execute(
             select(t.source_id, t.metric, t.value, t.extra)
             .where(t.source == manual_entries.SOURCE, t.metric.in_(SITES))
-            .order_by(t.measured_at, t.source_id)
+            .order_by(t.measured_at, t.updated_at, t.source_id)
         ).all()
     found: dict[str, dict[str, Any]] = {}
     for row in rows:

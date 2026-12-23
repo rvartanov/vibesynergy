@@ -780,6 +780,18 @@ table.activities td { vertical-align: middle; }
 .health-chart-card .day-chips { margin-top: 0; }
 .health-rows th { color: var(--ink-2); }
 .body-latest { margin: 0 0 var(--space-2); }
+/* Girths and skinfolds (#955): the lines that choose the chart, and the fields per place. */
+.chart.sizes-chart { height: 180px; }
+.sizes-lines { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.sizes-lines li + li { border-top: 1px solid var(--line); }
+.sizes-lines button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-2); width: 100%; min-height: 44px; align-items: center; padding: var(--space-2); border: 0; border-radius: var(--radius-m); background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.sizes-lines button[aria-pressed="true"] { background: var(--subtle); box-shadow: inset 3px 0 0 var(--s1); }
+.sizes-group { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-1); }
+.sizes-group legend { padding: 0; font-weight: 600; }
+.sizes-group .sub { margin: 0; }
+.sizes-group input::placeholder { color: var(--ink-2); opacity: 1; }
+.sizes-others summary { min-height: 24px; padding: 10px 0; cursor: pointer; }
+.sizes-form[hidden] { display: none; }
 @media (min-width: 720px) {
   .health-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .health-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }

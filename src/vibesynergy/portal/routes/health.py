@@ -61,7 +61,10 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/body")
     def body_page(
-        period: str | None = None, start: str | None = None, end: str | None = None
+        request: Request,
+        period: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
     ) -> dict[str, Any]:
         """Body page: every weigh-in and blood pressure reading, daily composition series and
         period statistics; the same query as the MCP tool vibesynergy_body."""
@@ -92,7 +95,9 @@ def register(kit: PortalKit) -> None:
                 latest[m] = rows[-1]
         data["latest"] = latest
         # Girths and skinfolds (#955): all of them, they are few and far apart.
-        data["sizes"] = body_sizes.overview(engine, today())
+        # Never behind a share link: a link made for the Body page shows weight and blood pressure.
+        if not request.scope.get("vibesynergy_share"):
+            data["sizes"] = body_sizes.overview(engine, today())
         # The blood-pressure stages, for the chart's limits and colours (#218).
         data["ranges"] = chart_ranges.blood_pressure()
         return envelope(
