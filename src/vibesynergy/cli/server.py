@@ -5,12 +5,26 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+import sys
 import threading
 from collections.abc import Generator
 from types import FrameType
 
 import uvicorn
 from uvicorn.server import HANDLED_SIGNALS
+
+# Seconds a computing thread may keep the interpreter once another thread asks for it.
+SWITCH_INTERVAL = 0.0005
+
+
+def keep_pages_responsive() -> None:
+    """Let page requests in between the jobs that run in this same process.
+
+    SQLite gives up the interpreter lock at every row it reads. While a job computes, each row
+    then waits one switch interval, 5 ms by default: a page that reads a thousand rows would
+    stand still for seconds. A shorter interval costs the job a little and keeps pages moving.
+    """
+    sys.setswitchinterval(SWITCH_INTERVAL)
 
 
 class ServiceServer(uvicorn.Server):
