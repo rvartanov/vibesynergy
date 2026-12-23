@@ -22,7 +22,6 @@ from vibesynergy.store.schema import (
     checkin,
     injury,
     injury_log,
-    lab_result,
     note,
 )
 
@@ -31,8 +30,8 @@ TELLING = 2
 SENTENCE = 24
 
 REFUSED = (
-    "from the athlete's private text or correction (also notes, check-in, complaints, limits and "
-    "lab notes). Those are context only: say it in your own words, about the session, or leave "
+    "from the athlete's private text or correction (also notes, check-in, complaints and "
+    "limits). Those are context only: say it in your own words, about the session, or leave "
     "it out."
 )
 
@@ -186,11 +185,6 @@ def _private(engine: Any, group: str) -> tuple[list[str], list[str], list[str], 
                 select(athlete_limit.c.text).where(
                     athlete_limit.c.started_on <= day,
                     or_(athlete_limit.c.ended_on.is_(None), athlete_limit.c.ended_on >= day),
-                )
-            )
-            diary += conn.scalars(
-                select(lab_result.c.note).where(
-                    lab_result.c.date == day, lab_result.c.removed_at.is_(None)
                 )
             )
             for row in conn.execute(
