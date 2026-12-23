@@ -24,8 +24,10 @@ import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
+import { allRated, bindInjuryTiles, injuryTilesHtml, sayOnTile } from "../injury_tiles.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
+import { titleOf, trendHtml } from "../complaint_parts.js";
 import { groupWaitingHtml } from "../group_training.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { weatherHtml } from "../weather_day.js";
@@ -136,6 +138,13 @@ export async function render(view, { args, query, meta, stale }) {
   const measured = showMeasured && day ? measurementsHtml(day.body_measurements || [], meta.data.metrics, dayReply.meta.timezone) : "";
   // Filled in for today, the check-in moves to the bottom (02-12-2026).
   const checkedIn = canDiary && checkinComplete(day?.journal?.checkin);
+  // Open complaints are tiles next to the check-in, to rate today (#911); a view that may not
+  // write shows them in one closed tile. The two move down together, once nothing is left to ask.
+  const rateComplaints = Boolean(canDiary && complaints) && !failed(d.injuries);
+  const layout = (saved) => {
+    const asks = rateComplaints && !saved.dashboard_hidden?.includes?.("complaints") && !allRated(d.injuries, today);
+    return { checkedIn: checkedIn && !asks, rateComplaints };
+  };
   // The tiles (#247): each piece of information has one place. The next race is only in the
   // header, today's plan only in the advice, sleep in Recovery, form in Form, weight and the
   // body on Health, best efforts on Training (a new one shows in This week).
@@ -216,7 +225,8 @@ export async function render(view, { args, query, meta, stale }) {
   // Today's numbers are under Health → Recovery & sleep (the day in numbers); the tile stays
   // for another day's page.
   if (dayReply && !isToday) html.day = dayTileHtml({ isToday, showMeasured, journal, measured, line: showMeasured ? dayLineText(dayReply, meta.data.metrics, day.journal?.notes?.length || 0) : "" });
-  if (complaints) html.complaints = tileHtml({ id: "complaints", title: t("Complaints"), titleId: "dash-complaints-title", className: "dash-complaints", line: complaintsLine(d.injuries), body: complaints });
+  if (rateComplaints) html.complaints = injuryTilesHtml(d.injuries, today);
+  else if (complaints) html.complaints = tileHtml({ id: "complaints", title: t("Complaints"), titleId: "dash-complaints-title", className: "dash-complaints", line: complaintsLine(d.injuries), body: complaints });
   // Tiles with nothing to show are left out and named in one line below. What Recovery
   // already shows is not repeated as a key number; weight lives on Health → Body.
   const hiddenIds = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
@@ -231,7 +241,7 @@ export async function render(view, { args, query, meta, stale }) {
     const noSleepHere = isToday || gone.includes("sleep");
     if (gone.includes("numbers") && gone.includes("other") && noSleepHere && !journal && !measured) empty.push("day");
   }
-  const blocks = arrangedBlocks(prefs, Object.keys(html), empty, { checkedIn });
+  const blocks = arrangedBlocks(prefs, Object.keys(html), empty, layout(prefs));
   const shownIds = new Set(blocks.filter((block) => !block.hidden && !block.noData).map((block) => block.id));
   const canArrange = !share;
   const openTile = openTileId({ section: query?.get?.("section"), previous: previousTile, shown: [...shownIds] });
@@ -270,9 +280,27 @@ export async function render(view, { args, query, meta, stale }) {
     else view.querySelector("[data-dash-blocks]")?.insertAdjacentHTML("beforebegin", guide);
   }
   bindSetupGuide(view);
-  if (canArrange) bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx: { args, query, meta, stale } });
+  if (canArrange) bindArrange(view, { blocks, prefs, empty, layout, noData, ctx: { args, query, meta, stale } });
   const checkin = view.querySelector("[data-dash-checkin]");
-  if (checkin) mountQuickLog(checkin, meta, stale, { variant: "dashboard" });
+  const injuryTiles = view.querySelector("[data-injury-tiles]");
+  if (injuryTiles) bindInjuryTiles(injuryTiles, d.injuries, today, stale);
+  if (checkin) {
+    // What the say-it box logged shows at once. The first complaint brings its own block, so
+    // the page is drawn again; after that only the tiles are (none when they are hidden).
+    const onInjuries = async (injuries) => {
+      const open = injuries.filter((item) => item.status !== "resolved");
+      if (showBoard && !complaints && open.length) {
+        await render(view, { args, query, meta, stale });
+        if (!stale()) for (const item of open) sayOnTile(String(item.id), t("Saved."));
+        return;
+      }
+      const host = view.querySelector("[data-injury-tiles]");
+      if (!host) return;
+      host.outerHTML = injuryTilesHtml(injuries, today);
+      bindInjuryTiles(view.querySelector("[data-injury-tiles]"), injuries, today, stale);
+    };
+    mountQuickLog(checkin, meta, stale, { variant: "dashboard", onInjuries });
+  }
   bindDoneEffort(view);
   if (shownIds.has("advice") && showBoard && can("coach")) {
     const coachingHost = view.querySelector("[data-dash-coaching]");
@@ -473,7 +501,7 @@ function relayout(container, blocks) {
   if (!container.children.length) container.innerHTML = `<p class="empty">${t("Every block is hidden. Choose Arrange the start page to show them again.")}</p>`;
 }
 
-function bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx }) {
+function bindArrange(view, { blocks, prefs, empty, layout, noData, ctx }) {
   const panel = view.querySelector("#dash-arrange");
   const toggle = view.querySelector("[data-arrange-toggle]");
   const container = view.querySelector("[data-dash-blocks]");
@@ -483,7 +511,7 @@ function bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx }) {
     blocks,
     prefs,
     onChange: (next, change) => {
-      const arranged = arrangedBlocks(next, available, empty, { checkedIn });
+      const arranged = arrangedBlocks(next, available, empty, layout(next));
       const missing = arranged.some((block) => !block.hidden && !block.noData && !container.querySelector(`[data-block="${block.id}"]`));
       // A tile shown again, or an empty one pinned, has to load: draw the page again, with
       // focus back where it was.
@@ -491,10 +519,11 @@ function bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx }) {
         const active = document.activeElement;
         pendingFocus = active?.dataset?.show ? `#dash-arrange input[data-show="${active.dataset.show}"]` : "#dash-arrange [data-arrange-reset]";
         if (!ctx.stale()) render(view, ctx);
-        return;
+        return null;
       }
       relayout(container, arranged);
       paintNoData(view, arranged, noData);
+      return arranged;
     },
   });
   toggle.addEventListener("click", () => {
@@ -798,21 +827,16 @@ function bindDoneEffort(view) {
 
 // The same status line as Health → Complaints (#461): the trend as a quiet icon with its
 // name, the latest score and what it means for training.
-const COMPLAINT_TRENDS = { better: ["↘", N("better")], same: ["→", N("same")], worse: ["↗", N("worse")] };
 
 function complaintPain(injury) {
   if (injury.kind === "illness") return "";
   return isNum(injury.latest_pain) ? t("{n}/10", { n: number(injury.latest_pain) }) : t("no pain logged");
 }
 
-function complaintName(injury) {
-  return injury.kind === "illness" ? t(injury.title) : injury.title;
-}
-
 // Closed: each open complaint with its last pain.
 function complaintsLine(injuries) {
   if (failed(injuries) || !injuries?.length) return "";
-  return injuries.map((injury) => [complaintName(injury), complaintPain(injury)].filter(Boolean).join(" · ")).join(", ");
+  return injuries.map((injury) => [titleOf(injury), complaintPain(injury)].filter(Boolean).join(" · ")).join(", ");
 }
 
 function complaintsHtml(injuries) {
@@ -820,10 +844,9 @@ function complaintsHtml(injuries) {
   if (!injuries?.length) return "";
   const rows = injuries.map((injury) => {
     const line = injury.status_line || {};
-    const trend = COMPLAINT_TRENDS[line.trend];
-    const mark = trend ? ` <span class="complaint-trend ${esc(line.trend)}" role="img" aria-label="${esc(t(trend[1]))}" title="${esc(t(trend[1]))}">${trend[0]}</span>` : "";
+    const mark = line.trend ? ` ${trendHtml(line.trend)}` : "";
     const training = line.training ? `<span class="sub complaint-training">${esc(line.training)}</span>` : "";
-    return `<li><span>${esc([complaintName(injury), complaintPain(injury)].filter(Boolean).join(" · "))}${mark}</span>${training}</li>`;
+    return `<li><span>${esc([titleOf(injury), complaintPain(injury)].filter(Boolean).join(" · "))}${mark}</span>${training}</li>`;
   }).join("");
   return `<ul class="trends dash-complaints-list">${rows}</ul><p class="sub"><a href="#/injuries">${esc(t("Tell the AI coach how you feel"))}</a></p>`;
 }
