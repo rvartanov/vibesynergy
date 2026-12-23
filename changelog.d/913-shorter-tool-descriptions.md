@@ -1,0 +1,1 @@
+- Each AI coach call costs less: the descriptions of its tools are about a fifth shorter, with the same tools and options. An AI app over MCP gets them unchanged (part of #913).

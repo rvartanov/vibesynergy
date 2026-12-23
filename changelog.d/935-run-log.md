@@ -1,0 +1,1 @@
+- For AI apps: `vibesynergy_harness_runs` also gives each run's output tokens and why the model stopped. The cost of the newest strong and medium models is counted at their own price; the medium one counted double (#921).

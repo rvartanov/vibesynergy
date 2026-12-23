@@ -30,7 +30,9 @@ PER_MTOK = {
     "cache_read": 0.20,
 }
 BY_MODEL = {
+    "claude-opus-5-6": PER_MTOK,
     "claude-opus-5-5": PER_MTOK,
+    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00, "cache_write": 2.50, "cache_read": 0.10},
     "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_write": 2.50, "cache_read": 0.10},
     "claude-sonnet-5": {"input": 3.00, "output": 15.00, "cache_write": 3.75, "cache_read": 0.30},
     "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_write": 0.125, "cache_read": 0.01},

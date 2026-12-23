@@ -1,0 +1,231 @@
+"""Suggest a route for a planned run or ride (#315).
+
+The planned length (or the planned time at the athlete's usual speed) is the length asked of
+the router. ``brouter.suggest_routes`` gives one candidate per direction; the order here is a
+measure of what was asked, not advice: the right length, no traffic signal in the hard blocks,
+the wanted surface, water and little climb when asked for, little repeated way, few signals.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from statistics import median
+from typing import Any
+
+from sqlalchemy import Engine, select
+
+from vibesynergy.core.config import Settings
+from vibesynergy.query import brouter, routes
+from vibesynergy.query.sport_family import classify
+from vibesynergy.store.schema import activity_unified, plan_session
+
+SURFACES = ("any", "paved", "unpaved")
+_PROFILES = {
+    "run": dict.fromkeys(SURFACES, "hiking-mountain"),
+    "ride": {"any": "trekking", "paved": "fastbike", "unpaved": "gravel"},
+}
+_PAVED = ("asphalt", "concrete", "paved", "paving_stones", "sett", "cobblestone", "metal")
+_INDOOR = ("virtual", "indoor", "treadmill")
+_MIN_ACTIVITIES = 3
+_HARD_ZONE = 4
+_HARD_PCT = 90  # of the threshold
+
+
+def is_on(settings: Settings) -> bool:
+    return bool(settings.routing.get("url"))
+
+
+def outdoor_family(sport: str | None) -> str | None:
+    """``run`` or ``ride`` for a sport done on a route outdoors, else None."""
+    if any(word in (sport or "").lower() for word in _INDOOR):
+        return None
+    family = classify(sport)
+    return family if family in _PROFILES else None
+
+
+def _session(engine: Engine, session_id: str) -> dict[str, Any]:
+    with engine.connect() as conn:
+        found = conn.execute(select(plan_session).where(plan_session.c.id == session_id))
+        row = found.mappings().first()
+    if row is None:
+        raise ValueError(f"no planned session {session_id!r}")
+    return dict(row)
+
+
+def fits(engine: Engine, session_id: str) -> bool:
+    """Whether the session is a run or ride outdoors."""
+    return outdoor_family(_session(engine, session_id)["sport"]) is not None
+
+
+def usual_speed(engine: Engine, family: str, today: date) -> float | None:
+    """The athlete's median speed (m/s) in this sport over the last 90 days."""
+    t = activity_unified
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(t.c.sport, t.c.distance_m, t.c.moving_s).where(
+                t.c.local_date >= today - timedelta(days=90),
+                t.c.local_date <= today,
+                t.c.distance_m > 0,
+                t.c.moving_s > 0,
+            )
+        ).all()
+    speeds = [
+        metres / seconds for sport, metres, seconds in rows if outdoor_family(sport) == family
+    ]
+    return median(speeds) if len(speeds) >= _MIN_ACTIVITIES else None
+
+
+def _is_hard(step: dict[str, Any]) -> bool:
+    target = step.get("target") or {}
+    low = float(target.get("low") or 0)
+    high = float(target.get("high") or low)
+    if target.get("type") in ("hr_zone", "pace_zone"):
+        return high >= _HARD_ZONE
+    if str(target.get("type") or "").startswith("pct_"):
+        return (low + high) / 2 >= _HARD_PCT
+    return False
+
+
+def hard_blocks(steps: list[dict[str, Any]], speed: float | None) -> list[tuple[int, int]]:
+    """From and to (metres from the start) of the hard steps; empty when one step's length is
+    unknown, because every place after it would be a guess."""
+    blocks: list[tuple[int, int]] = []
+    at = 0.0
+
+    def walk(items: list[dict[str, Any]]) -> bool:
+        nonlocal at
+        for step in items:
+            if step.get("kind") == "repeat":
+                for _ in range(int(step.get("times") or 1)):
+                    if not walk(step.get("steps") or []):
+                        return False
+                continue
+            metres = float(step.get("distance_m") or 0)
+            if not metres and speed:
+                metres = float(step.get("duration_s") or 0) * speed
+            if not metres:
+                return False
+            if _is_hard(step):
+                blocks.append((round(at), round(at + metres)))
+            at += metres
+        return True
+
+    return blocks if walk(steps) else []
+
+
+def by_time(steps: list[dict[str, Any]]) -> bool:
+    """Whether a step up to the last hard one has a time and no distance: then the places of the
+    hard blocks are an estimate at the athlete's usual speed."""
+
+    def flat(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for step in items:
+            if step.get("kind") == "repeat":
+                out += flat(step.get("steps") or []) * int(step.get("times") or 1)
+            else:
+                out.append(step)
+        return out
+
+    every = flat(steps)
+    last = max((i for i, step in enumerate(every) if _is_hard(step)), default=-1)
+    return any(not step.get("distance_m") for step in every[: last + 1])
+
+
+def stops_in(signals_at_m: list[int] | tuple[int, ...], blocks: list[tuple[int, int]]) -> int:
+    return sum(any(start <= at <= end for start, end in blocks) for at in signals_at_m)
+
+
+def surface_split(surface_m: dict[str, int]) -> dict[str, float]:
+    """The shares paved, unpaved and unknown."""
+    split = {"paved": 0, "unpaved": 0, "unknown": 0}
+    for name, metres in surface_m.items():
+        if name == "unknown":
+            split["unknown"] += metres
+        else:
+            split["paved" if name.split(":")[0] in _PAVED else "unpaved"] += metres
+    total = sum(split.values())
+    return {k: round(v / total, 2) if total else 0.0 for k, v in split.items()}
+
+
+def suggest(
+    settings: Settings,
+    engine: Engine,
+    session_id: str,
+    *,
+    today: date,
+    author: str,
+    start_id: str | None = None,
+    distance_m: float | None = None,
+    out_and_back: bool = False,
+    surface: str = "any",
+    flat: bool = False,
+    near_water: bool = False,
+) -> dict[str, Any]:
+    """Make a route for the session and store it as its route; ``routes.undo`` takes it back."""
+    if surface not in SURFACES:
+        raise ValueError(f"surface is one of {', '.join(SURFACES)}")
+    session = _session(engine, session_id)
+    family = outdoor_family(session["sport"])
+    if family is None:
+        raise ValueError("a route is for a run or ride outdoors")
+    places = {s["id"]: s for s in routes.starts(engine)}
+    if not places:
+        raise ValueError("there is no start point yet")
+    start = places.get(start_id) if start_id else next(iter(places.values()))
+    if start is None:
+        raise ValueError(f"no start point {start_id!r}")
+    speed = usual_speed(engine, family, today)
+    target = distance_m or session["distance_m"]
+    if not target and session["duration_s"] and speed:
+        target = session["duration_s"] * speed
+    if not target:
+        raise ValueError("the length is not known: give a distance")
+    steps = (session["workout"] or {}).get("steps") or []
+    blocks = hard_blocks(steps, speed)
+    profile = _PROFILES[family][surface]
+    try:
+        found = brouter.suggest_routes(
+            settings,
+            start["latitude"],
+            start["longitude"],
+            target,
+            profile=profile,
+            out_and_back=out_and_back,
+            flat=flat,
+            near_water=near_water,
+        )
+    except brouter.RoutingError as exc:
+        raise ValueError(str(exc)) from None
+
+    def order(r: brouter.LoopRoute) -> tuple[float, ...]:
+        wanted = 0.0 if surface == "any" else -surface_split(r.surface_m)[surface]
+        return (
+            not r.within_tolerance,
+            stops_in(r.signals_at_m, blocks),
+            round(wanted, 1),
+            -round(r.water_share or 0, 1),
+            round(r.ascent_m / max(r.distance_m, 1) * 200) if flat else 0,  # steps of 5 m per km
+            round(r.repeated_share, 1),
+            len(r.signals_at_m),
+        )
+
+    best = min(found, key=order)
+    return routes.save(
+        engine,
+        session_id,
+        start["id"],
+        best,
+        params={
+            "target_m": round(target),
+            "surface": surface,
+            "profile": profile,
+            "flat": flat,
+            "near_water": near_water,
+            "water_share": None if best.water_share is None else round(best.water_share, 2),
+            "hard_blocks_m": [list(b) for b in blocks],
+            "blocks_estimated": bool(blocks) and by_time(steps),
+            "stops_in_blocks": stops_in(best.signals_at_m, blocks) if blocks else None,
+            "within_tolerance": best.within_tolerance,
+        },
+        author=author,
+    )

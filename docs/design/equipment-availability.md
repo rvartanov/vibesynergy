@@ -1,10 +1,12 @@
 # Equipment availability shapes workouts (#256)
 
-Status: the plan builder ticks and away periods are built for swim gear, for strength
-equipment (`[strength_kit]` in the workout method) and for the band and foam roller of the
-mobility and core sessions (`kit` on the exercise), as are the athlete's own dumbbells and smallest
-plate for rounding strength weights, stored in the builder settings; the rest is a proposal, not approved. Part of the one-chat coaching (#382): equipment is told to
-the AI coach in the chat, with a small form beside it. There is no separate wizard.
+Status: built for swim gear, for strength equipment (`[strength_kit]` in the workout method)
+and for the band and foam roller of the mobility and core sessions (`kit` on the exercise):
+the ticks and away periods in the plan builder and in the row "What you can use" under
+Training → Gear. The athlete's own dumbbells and smallest plate, for rounding strength
+weights, are in the plan builder. Everything is in the builder settings, not in tables of its
+own. The other groups below (ride, run, measuring), pool length and the form in the chat are
+a proposal. Part of the one-chat coaching (#382).
 
 ## Purpose
 
@@ -34,6 +36,9 @@ One store, three entrances: the Gear row, the same ticks in the plan builder, an
 
 ## Data shape
 
+Built differently: the plan builder settings hold `equipment` (`off`, `away`, `weights`), and
+the MCP tool is `vibesynergy_plan_settings_set`. The proposal was:
+
 - Tables `equipment_state` (key, available, detail) and `equipment_period` (key, from, to,
   available), one migration.
 - The vocabulary (keys, groups, nl/en names) and what each template or exercise needs, with
@@ -49,6 +54,10 @@ chooses something else and says why; the builder greys a method that needs the i
 with the reason. The gear line lists only what is available. Temporary periods trigger the
 normal replan (#259).
 
+Saving writes the planned sessions of the coming 14 days again as one revision with undo
+(`equipment_plan`); a daily check does the same for sessions that come near. The season is
+not rebuilt.
+
 ## Build steps
 
 1. KB vocabulary and needs/alternatives, with a lint test.
@@ -57,9 +66,9 @@ normal replan (#259).
 4. Gear row and builder ticks; chat form; preview of the plan effect (#245).
 5. Docs, i18n, browser test.
 
-## Open questions
+## Decided
 
-| Question | Recommended default |
+| Question | Answer |
 |---|---|
 | Untouched item: available or not? | Available; ask little |
 | Separate ticks per location (home, gym, holiday)? | No; periods cover it |
