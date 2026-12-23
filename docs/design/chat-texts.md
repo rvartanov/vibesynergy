@@ -1,6 +1,6 @@
 # Chat function "texts" (#665)
 
-Status: proposal, not approved. A small addition inside the approved chat pattern (#382).
+Status: built (#665). A small addition inside the approved chat pattern (#382).
 
 ## Purpose
 

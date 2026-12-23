@@ -42,7 +42,7 @@ def test_vendored_icons_match_the_svg_files() -> None:
     icons = dict(
         re.findall(r'^  "([\w-]+)": "(.*)",$', (static / "js/ds_icons.js").read_text(), re.M)
     )
-    assert len(icons) == 16
+    assert len(icons) == 38
     css = (static / "css/design.css").read_text()
     used = set(re.findall(r'url\("\.\./vendor/lucide/([\w-]+)\.svg"\)', css))
     shipped = {path.stem for path in (static / "vendor/lucide").glob("*.svg")}

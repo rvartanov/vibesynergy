@@ -1,6 +1,10 @@
 # Own sleep and recovery analysis (#322)
 
-Status: proposal, not approved. The research is below; building is decided on it.
+Status: proposal; own values in the portal (phase 2) are not approved. Built: the research
+below, 7-night averages of HRV and sleep duration for the AI coach (`averages_7d` in
+[`vibesynergy_recovery`](../MCP.md)) and the validation script
+(`tools/recovery_validation.py`). Not built: a comparison with performance and anything on
+screen.
 
 ## Purpose
 

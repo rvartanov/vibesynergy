@@ -1,7 +1,8 @@
 # Route planning with GPX export (#315)
 
-Status: the screen is a proposal, not approved. Built: the client (`query/brouter.py`) and the
-optional router service (`deploy/brouter.yaml`). Research and measurements are below.
+Status: approved, with GPX download only. Built: the client (`query/brouter.py`, off by default)
+and the optional router service ([deploy/brouter.yaml](../../INSTALL.md#route-router-optional)).
+Not built: the route store, the MCP tools and the screen.
 
 ## Purpose
 
@@ -49,13 +50,12 @@ checks.
 4. MCP tools, then the session detail UI.
 5. Delivery to Garmin as a course, only on a later decision.
 
-## Open questions
+## Decisions
 
-| Question | Recommended default |
-|---|---|
-| Self-hosted router or a public service? | Self-hosted only; no coordinates leave the install |
-| Garmin course delivery in the first release? | No; GPX download only |
-| Several start points? | Yes, a short named list with one default |
+- Self-hosted router only; no coordinates leave the install.
+- GPX download only; no delivery to Garmin.
+- A short named list of start points with one default. The AI coach sees the names, not the
+  places. The profile offers a place where many workouts start as a new start point.
 
 ## Research
 
