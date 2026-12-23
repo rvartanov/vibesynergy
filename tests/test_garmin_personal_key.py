@@ -149,6 +149,8 @@ def test_trial_says_what_is_there_and_how_far_back(settings, garmin) -> None:
         "/hrv/daily/": Reply(200, {"hrvSummaries": []}),
         "/stats/stress/": Reply(400, ""),
         "/maxmet/": Reply(403, {}),
+        "/weight/all/": Reply(401, ""),
+        "/daily/spo2/": Reply(204, ""),
     }
     personal.save(settings.secrets_dir, KEY, ENDS, TODAY)
     trial = run(settings)
@@ -159,18 +161,37 @@ def test_trial_says_what_is_there_and_how_far_back(settings, garmin) -> None:
     assert results["hrv"]["state"] == "empty" and "years" not in results["hrv"]
     assert results["stress"]["state"] == "unclear"
     assert results["vo2max"]["state"] == results["readiness"]["state"] == "missing"
+    # One address that says 401 does not end the test while the key itself still works.
+    assert results["weight"]["state"] == "missing" and results["spo2"]["state"] == "empty"
     # No measurement, activity number, key or token is kept.
     for private in ("81", "1234567", KEY, TOKEN):
         assert private not in json.dumps(results)
 
 
-@pytest.mark.parametrize(("code", "reason"), [(429, "rate_limit"), (401, "refused")])
+@pytest.mark.parametrize(("code", "reason"), [(429, "rate_limit")])
 def test_trial_stops_when_garmin_says_so(settings, garmin, code, reason) -> None:
     personal.save(settings.secrets_dir, KEY, ENDS, TODAY)
     garmin.answers = {"dailyHeartRate": Reply(code, "")}
     trial = run(settings)
     assert (trial["state"], trial["reason"]) == ("stopped", reason)
     assert "dailyHeartRate" in garmin.calls[-1]
+
+
+def test_trial_stops_when_the_key_no_longer_works(settings, garmin) -> None:
+    personal.save(settings.secrets_dir, KEY, ENDS, TODAY)
+
+    def withdrawn(_url):
+        garmin.token = Reply(401, "")
+        return Reply(401, "")
+
+    garmin.answers = {"dailyHeartRate": withdrawn}
+    trial = run(settings)
+    assert (trial["state"], trial["reason"]) == ("stopped", "refused")
+
+
+def test_a_token_in_json_is_taken_too(settings, garmin) -> None:
+    garmin.token = Reply(200, {"access_token": TOKEN})
+    assert personal.save(settings.secrets_dir, KEY, ENDS, TODAY)["set"] is True
 
 
 def test_removing_the_key_ends_the_trial(settings, garmin) -> None:
@@ -229,8 +250,13 @@ def test_portal_saves_tests_and_removes(env, garmin, monkeypatch) -> None:
         for body in (saved.text, started.text, json.dumps(page)):
             assert KEY not in body and TOKEN not in body
         # An error page of the framework must not echo a rejected key either.
-        bad = client.post(path, json={"api_key": KEY, "expires": "never"}, headers=WRITE)
-        assert bad.status_code in (400, 422) and KEY not in bad.text
+        for body in (
+            {"api_key": KEY, "expires": "never"},
+            {"api_key": KEY},
+            {"api_key": KEY * 400, "expires": ends},
+        ):
+            bad = client.post(path, json=body, headers=WRITE)
+            assert bad.status_code in (400, 422) and KEY not in bad.text
         removed = client.post(f"{path}/remove", headers=WRITE)
         assert removed.json()["data"]["set"] is False
     finally:

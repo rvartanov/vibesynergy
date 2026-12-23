@@ -221,9 +221,9 @@ data with it: the normal connection above stays the source.
   a refused key is not saved. The key is encrypted in the secret store
   (`secrets/garmin_personal/`) and never shown again.
 - **Test:** asks once per kind of data for last week and, for sleep, HRV, heart rate and steps,
-  for one week in earlier years (up to ten). It keeps only whether data was there and the
-  answer codes, no measurements. "Not clear yet" means Garmin answered with an error other
-  than "not found" or "not allowed".
+  for a week (heart rate: a day) in earlier years, up to ten. It keeps only whether data was there and the
+  answer codes, no measurements. "Not found with this key" means Garmin answered "not found"
+  or "not allowed"; "Not clear yet" means another error, no answer, or nothing to try it on.
 - **Renew:** a key lasts at most a year and cannot be renewed from VibeSynergy. The card says so
   from a week before the end date: make a new key at Garmin and save it over the old one.
 - **Remove:** takes the key and the test result away here; delete the key at Garmin too.

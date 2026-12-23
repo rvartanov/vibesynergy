@@ -11,6 +11,7 @@ at most a day and stays in memory.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -88,7 +89,7 @@ class GarminKeyError(ValueError):
 
 
 class _Stop(Exception):
-    """Garmin asked to slow down or no longer takes the token: end the trial."""
+    """Garmin asked to slow down, or the key was removed or replaced: end the trial."""
 
 
 def _store(secrets_dir: Path) -> SecretStore:
@@ -109,19 +110,24 @@ def _token(key: str) -> str:
         raise GarminKeyError("Garmin asks to slow down. Try again in an hour.", "rate_limit")
     if reply.status_code >= 500:
         raise GarminKeyError(UNREACHABLE, "failed")
+    # The reply is described as the token in plain text; take the usual JSON form as well.
     token = reply.text.strip().strip('"')
-    # The reply is the token as plain text, not JSON.
+    if token.startswith("{"):
+        try:
+            token = str(json.loads(token).get("access_token") or "")
+        except ValueError:
+            token = ""
     if reply.status_code not in (200, 201) or not KEY.fullmatch(token) or token.count(".") != 2:
         raise GarminKeyError("Garmin does not accept this key. Copy it again or make a new one.")
     return token
 
 
-def save(secrets_dir: Path, key: str, expires: date, today: date) -> dict[str, Any]:
+def save(secrets_dir: Path, key: str, expires: date | None, today: date) -> dict[str, Any]:
     """Check the key with Garmin and store it. A refused key leaves the stored one alone."""
     key = key.strip()
     if not KEY.fullmatch(key):
         raise GarminKeyError("Paste the whole key from Garmin.")
-    if not today < expires <= today + timedelta(days=366):
+    if expires is None or not today < expires <= today + timedelta(days=366):
         raise GarminKeyError("Enter the date the key ends, at most a year from now.")
     _token(key)
     store = _store(secrets_dir)
@@ -184,8 +190,6 @@ def _get(token: str, path: str) -> tuple[int, Any]:
         return 0, None
     if reply.status_code == 429:
         raise _Stop("rate_limit")
-    if reply.status_code == 401:
-        raise _Stop("refused")
     if reply.status_code != 200:
         return reply.status_code, None
     if reply.content[:2] == b"PK":  # the zip around an original FIT file
@@ -197,20 +201,35 @@ def _get(token: str, path: str) -> tuple[int, Any]:
 
 
 def _verdict(codes: list[int]) -> str:
-    if 200 in codes:
+    if 200 in codes or 204 in codes:
         return "empty"
-    if codes and all(code in (403, 404) for code in codes):
+    if codes and all(code in (401, 403, 404) for code in codes):
         return "missing"
     return "unclear"
 
 
 def _probe(
-    token: str, today: date, pause: Callable[[float], None], report: Callable[[dict], None]
+    key: str, today: date, pause: Callable[[float], None], report: Callable[[dict], None]
 ) -> None:
     """Ask for every kind once, then for a week in earlier years. Reports as it goes."""
     results: dict[str, Any] = {}
     worked: dict[str, str] = {}
     activity: str | None = None
+    token = _token(key)
+    checked = False
+
+    def ask(path: str) -> tuple[int, Any]:
+        """One call. A 401 can mean this address only: the first one checks the key again,
+        which ends the trial when Garmin no longer takes it."""
+        nonlocal token, checked
+        code, body = _get(token, path)
+        pause(PAUSE_SECONDS)
+        if code == 401 and not checked:
+            checked = True
+            token = _token(key)
+            code, body = _get(token, path)
+            pause(PAUSE_SECONDS)
+        return code, body
 
     def fill(path: str, end: date) -> str:
         week = end - timedelta(days=6)
@@ -224,8 +243,7 @@ def _probe(
         codes: list[int] = []
         state = None
         for path in paths:
-            code, body = _get(token, fill(path, yesterday))
-            pause(PAUSE_SECONDS)
+            code, body = ask(fill(path, yesterday))
             codes.append(code)
             if isinstance(body, bytes) or has_data(body):
                 state, worked[kind] = "available", path
@@ -239,11 +257,10 @@ def _probe(
         if kind not in worked:
             continue
         for years in HISTORY_YEARS:
-            code, body = _get(token, fill(worked[kind], yesterday - timedelta(days=365 * years)))
-            pause(PAUSE_SECONDS)
+            code, body = ask(fill(worked[kind], yesterday - timedelta(days=365 * years)))
             if code == 200 and has_data(body):
                 results[kind]["years"] = years
-        report(results)
+            report(results)
 
 
 def run_trial(
@@ -272,7 +289,7 @@ def run_trial(
         found = store.get(DOCUMENT)
         if not found:
             return
-        _probe(_token(found["api_key"]), today, pause, report)
+        _probe(found["api_key"], today, pause, report)
         write("done", latest)
     except _Stop as exc:
         write("stopped", latest, str(exc))

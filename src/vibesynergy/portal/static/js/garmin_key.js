@@ -87,7 +87,7 @@ export function garminKeyHtml(key) {
     <p class="sub" id="garmin-key-note">${esc(t("Only use your own key: Garmin does not allow sharing it. It is kept encrypted."))} <a href="${GARMIN_PAGE}" target="_blank" rel="noopener noreferrer">${esc(t("Make a key at Garmin"))}</a></p>
     <div class="settings-grid">
       <label>${t("Garmin key")} <input class="btn" name="garmin_key" type="password" autocomplete="off" spellcheck="false" maxlength="8192" placeholder="${esc(key.set ? t("saved") : "")}" aria-describedby="garmin-key-note"></label>
-      <label>${t("End date")} <input class="btn" name="garmin_key_expires" type="date" value="${esc(key.expires || "")}"></label>
+      <label>${t("End date")} <input class="btn" name="garmin_key_expires" type="date"></label>
     </div>
     <p><button class="btn" type="button" data-save-garmin-key>${t("Save key")}</button></p>
     <p class="sub" role="status" data-garmin-key-status></p>
@@ -128,6 +128,8 @@ export function bindGarminKey(view, { stale }) {
       }
     } catch (error) {
       status.textContent = t(error.message);
+      const button = saved.querySelector("[data-test-garmin-key]");
+      if (button) button.disabled = false; // pressing it again picks the running test up
     } finally {
       watching = false;
     }
@@ -157,6 +159,7 @@ export function bindGarminKey(view, { stale }) {
       status.textContent = t("Checking the key with Garmin…");
       const { data } = await post("sources/garmin/key", { api_key: field.value.trim(), expires: expires.value });
       field.value = "";
+      expires.value = "";
       show(data);
       status.textContent = t("Key saved. Garmin accepts it.");
     });

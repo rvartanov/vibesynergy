@@ -113,8 +113,10 @@ class IcuCredentials(BaseModel):
 class GarminKey(BaseModel):
     """The athlete's own key for Garmin's Personal API and the day it ends."""
 
-    api_key: str = Field(max_length=8192)
-    expires: date
+    # Both optional here and checked in ``personal.save``: a framework refusal would quote the
+    # request, and with it the key.
+    api_key: str = ""
+    expires: date | None = None
 
 
 class GarminMfa(BaseModel):
@@ -413,9 +415,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
 
     @router.post("/sources/garmin/key/trial")
     def garmin_key_trial() -> dict[str, Any]:
-        return {
-            "data": garmin_personal.start_trial(settings.secrets_dir, today_in(settings.timezone))
-        }
+        found = garmin_personal.start_trial(settings.secrets_dir, today_in(settings.timezone))
+        garmin_key_audit("tested")
+        return {"data": found}
 
     @router.get("/sources/intervals_icu/credentials")
     def icu_credentials_status() -> dict[str, Any]:
