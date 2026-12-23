@@ -1,0 +1,1 @@
+- Lists in an answer of your AI coach stay below the sentence they belong to, instead of all together at the end (#965).
