@@ -1786,7 +1786,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and your private text is never quoted.
+  The coach never publishes, and your private text is never quoted. A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you.
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

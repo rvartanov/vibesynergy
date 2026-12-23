@@ -290,6 +290,7 @@ The short "What changed" the portal shows after an update is in
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
 - Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
+- Health details stay out of your public texts more reliably. The check on the AI coach's insight and workout name now also catches forms such as "pain-free", "slept badly" or "the calf held up", whatever model you use, and it now covers the name and public text that the AI coach writes in the chat or an AI app writes. Heart rate, RPE, pace and other figures of the workout stay fine. What you type yourself is never blocked, and nothing already on Strava or Garmin changes (#922).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
