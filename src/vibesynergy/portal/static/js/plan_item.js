@@ -15,6 +15,7 @@ import { t } from "./i18n.js";
 import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
 import { workoutHtml } from "./workout_text.js";
+import { mountSessionRoute } from "./session_route.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 
 /** The line under the title: where the item comes from, with the plan's week. */
@@ -51,6 +52,7 @@ function sheetHtml(item, today) {
       ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
       ${w.session_id && w.description ? libraryBoxHtml(w.session_id) : ""}
     </div>
+    ${w.session_id ? `<div class="item-block" data-session-route role="group" aria-labelledby="session-route-title" hidden></div>` : ""}
     <div class="item-row">${sessionTalkButtonHtml(item, today)}</div>
     <p class="notice warning" data-item-error role="alert" hidden></p>
     ${item.can?.skip ? `<button class="item-dest" type="button" data-plan-skip>${esc(t("Skip this session"))}</button>` : ""}
@@ -79,12 +81,23 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
   const form = dialog.querySelector("form");
   bindLibraryBoxes(form);
   const sessionId = item.workout?.session_id;
+  const routeBox = form.querySelector("[data-session-route]");
+  const freeRoute = routeBox ? mountSessionRoute(routeBox, sessionId, async (wish) => {
+    if (dirty()) {
+      dialog.leave();
+      return;
+    }
+    const { askChat } = await import("./chat.js");
+    close();
+    await askChat(opener, { text: t("Make a route for {name} on {date}: {wish}", { name, date: shortDay(item.date), wish }) });
+  }) : () => {};
   const dateField = form.elements.date;
   const dirty = () => Boolean(dateField && dateField.value !== item.date);
   let gone = false;
   const cleanup = () => {
     if (gone) return;
     gone = true;
+    freeRoute();
     dialog.remove();
     if (document.querySelector("dialog.item-sheet[open]")) return;
     document.body.classList.remove("item-panel-open");

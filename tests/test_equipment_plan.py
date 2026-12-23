@@ -1,0 +1,494 @@
+"""The plan follows the row "What you can use" (#256): the coming 14 days, one revision, one
+undo for the sessions and the choice, and the sessions that come near later on."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, timedelta
+
+import pytest
+
+from vibesynergy.query import (
+    equipment_plan,
+    plan_builder,
+    plan_model,
+    plan_revision,
+    workout_library,
+    workout_method,
+)
+
+TODAY = date(2027, 1, 4)  # a Monday
+
+
+def _day(n: int) -> date:
+    return TODAY + timedelta(days=n)
+
+
+@pytest.fixture
+def rt(runtime):
+    plan_revision.apply(
+        runtime.engine,
+        reason="made-up plan",
+        author="athlete",
+        cause={"kind": "build"},
+        today=TODAY - timedelta(days=1),
+        horizon_end=_day(13),
+        plan_id="made-up",
+        new_plan={"name": "Made up", "start": TODAY, "end": _day(41)},
+        sessions=[_session(n) for n in (0, 2, 9, 20)] + [_session(5, "mobility_ankle")],
+    )
+    return runtime
+
+
+def _session(n: int, template: str = "strength_ms", choice: dict | None = None) -> dict:
+    from vibesynergy.query import workout_rerender
+
+    method = replace(workout_method.load(None), equipment=choice or {})
+    done = workout_library.render(template, "en", method, on=_day(n))
+    return {
+        "date": _day(n),
+        "name": done["name"],
+        "sport": done["type"],
+        "description": done["text"],
+        "slot": template.split("_")[0],
+        "template": workout_rerender.stamp(done, method, "en"),
+        "layer": "season",
+    }
+
+
+def _texts(rt) -> dict[int, str]:
+    rows = equipment_plan._rows(rt.engine, "made-up", TODAY, _day(41))
+    return {(r["date"] - TODAY).days: plan_model.session_text(r) for r in rows.values()}
+
+
+def _choice(rt) -> dict:
+    return plan_builder.chosen_settings(rt.settings.data_dir).get("equipment") or {}
+
+
+def test_saving_adapts_the_coming_14_days_only(rt) -> None:
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert (done["changed"], done["by_hand"], done["error"]) == (2, 0, None)
+    texts = _texts(rt)
+    fitted = {n for n, text in texts.items() if "BARBELL_BACK_SQUAT" not in text}
+    assert fitted == {2, 9, 5}  # not today, not day 20; the mobility session never had one
+    assert "Fits what you can use" not in texts[5]
+
+
+def test_undo_puts_the_sessions_and_the_ticks_back(rt) -> None:
+    before = _texts(rt)
+    plan_builder_settings = {"equipment": {"off": ["fins"], "weights": {"plate": 2.5}}}
+    from vibesynergy.portal import prefs
+
+    prefs.save(rt.settings.data_dir, {"plan_builder": plan_builder_settings})
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert _choice(rt)["weights"] == {"plate": 2.5}
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=TODAY)
+    assert equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _texts(rt) == before
+    assert _choice(rt) == plan_builder_settings["equipment"]
+    # The same choice again works again.
+    assert equipment_plan.save(rt, ["barbell"], [], TODAY)["changed"] == 2
+
+
+def test_an_undo_keeps_a_later_choice(rt) -> None:
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    equipment_plan.save(rt, ["barbell", "band"], [], TODAY)
+    assert not equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _choice(rt)["off"] == ["barbell", "band"]
+
+
+def test_ticking_again_brings_the_exercise_back_and_no_change_does_nothing(rt) -> None:
+    before = _texts(rt)
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert equipment_plan.save(rt, ["barbell"], [], TODAY)["revision"] is None
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 2
+    assert _texts(rt) == before
+
+
+def test_a_period_changes_only_its_own_days(rt) -> None:
+    away = [{"item": "barbell", "from": _day(8).isoformat(), "to": _day(10).isoformat()}]
+    assert equipment_plan.save(rt, [], away, TODAY)["changed"] == 1
+    assert [n for n, t in _texts(rt).items() if "Fits what you can use" in t] == [9]
+    page = equipment_plan.page(rt.engine, rt.settings.data_dir, _day(11))
+    assert page["away"] == []  # over
+    with pytest.raises(ValueError):
+        equipment_plan.save(rt, [], [{**away[0], "to": TODAY.isoformat()}], TODAY)
+
+
+def test_a_session_with_its_own_text_stays_and_is_counted(rt) -> None:
+    text = _texts(rt)[2].replace("sets=", "weight=60kg src=recent sets=", 1)
+    ident = next(i for i, r in equipment_plan._rows(rt.engine, "made-up", _day(2), _day(2)).items())
+    plan_model.set_session(
+        rt.engine,
+        session_id=ident,
+        day=_day(2),
+        name="Own strength",
+        sport="WeightTraining",
+        description=text,
+        reason="own",
+        author="portal",
+    )
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (1, 1)
+    assert _texts(rt)[2] == text
+
+
+def test_later_sessions_follow_when_they_come_near(rt) -> None:
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert equipment_plan.keep(rt, _day(1))["changed"] == 0
+    assert equipment_plan.keep(rt, _day(12))["changed"] == 0  # in the window, not near
+    done = equipment_plan.keep(rt, _day(13))
+    assert done["changed"] == 1
+    # The athlete puts it back: it stays.
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=_day(13))
+    assert not equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert equipment_plan.keep(rt, _day(14))["changed"] == 0
+    assert "BARBELL_BACK_SQUAT" in _texts(rt)[20]
+
+
+def test_a_technique_swim_follows_the_swim_gear(rt) -> None:
+    from vibesynergy.query import swim_drills
+
+    method = workout_method.load(None)
+    plan = method.settings[workout_method.SWIM_DRILLS]
+    n = 2
+    focus = swim_drills.focus_for_week(plan, _day(n).isocalendar()[1])
+    item = next(k for d in plan["focus"][focus]["drills"] for k in d["equipment"])
+    swim = workout_library.render(
+        "swim_technique", "en", method, on=_day(n), week=_day(n).isocalendar()[1]
+    )
+    from vibesynergy.query import workout_rerender
+
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(n),
+        name=swim["name"],
+        sport="Swim",
+        description=swim["text"],
+        reason="made up",
+        author="mcp",
+        template=workout_rerender.stamp(swim, method, "en"),
+    )
+    assert equipment_plan.save(rt, [item], [], TODAY)["changed"] == 1
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 1
+
+
+def test_a_change_of_only_the_equipment_does_not_rebuild_the_season(rt) -> None:
+    from vibesynergy.coach_runner import replan
+
+    before = replan._settings(rt)
+    old = {"settings": {**before, "equipment": "a-hash-from-before"}}
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+    after = replan.fingerprint(rt, TODAY)
+    assert after["settings"] == before
+    full = {**after, **old}
+    assert "settings" not in replan.changes(full, after)
+
+
+def test_an_approved_equipment_change_is_carried_out_at_once(rt, monkeypatch) -> None:
+    from vibesynergy.core import timeutil
+    from vibesynergy.query import plan_proposals
+
+    monkeypatch.setattr(timeutil, "today_in", lambda zone: TODAY)
+    done = plan_proposals.execute(
+        rt.engine,
+        plan_proposals.SETTINGS_TOOL,
+        {"settings": {"equipment": {"off": ["barbell"]}}},
+        author="mcp",
+        reason="no barbell",
+        data_dir=rt.settings.data_dir,
+        rt=rt,
+    )
+    assert done["revision"]
+    assert "Fits what you can use" in _texts(rt)[2]
+
+
+def _rows(rt) -> dict[int, dict]:
+    rows = equipment_plan._rows(rt.engine, "made-up", TODAY, _day(41))
+    return {(r["date"] - TODAY).days: r for r in rows.values()}
+
+
+def test_a_session_the_athlete_moved_stays_and_is_counted(rt) -> None:
+    ident = _rows(rt)[2]["id"]
+    plan_model.move_session(
+        rt.engine, session_id=ident, day=_day(3), reason="moved", author="portal"
+    )
+    version = _rows(rt)[3]["version"]
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (1, 1)
+    assert _rows(rt)[3]["version"] == version
+    assert version in plan_builder.agreements(rt.engine, "made-up")
+
+
+def test_a_session_from_outside_the_season_layer_keeps_its_place(rt) -> None:
+    new = _session(12)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(12),
+        name=new["name"],
+        sport="WeightTraining",
+        description=new["description"],
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+    rows = _rows(rt)
+    assert "Fits what you can use" in plan_model.session_text(rows[12])
+    assert not plan_model.season_beyond(rows[12], _day(8))
+    assert plan_model.season_beyond(rows[9], _day(8))
+
+
+def test_the_undo_of_another_revision_stops_nothing(rt) -> None:
+    other = plan_revision.apply(
+        rt.engine,
+        reason="another change",
+        author="athlete",
+        cause={"kind": "settings"},
+        today=TODAY,
+        horizon_end=_day(13),
+        sessions=[{"id": _rows(rt)[20]["id"], "remove": True}],
+    )
+    plan_revision.revert(rt.engine, other["revision"], author="portal", today=TODAY)
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert equipment_plan.keep(rt, _day(14))["changed"] == 1
+
+
+def test_an_undo_through_mcp_puts_the_ticks_back(rt) -> None:
+    from vibesynergy.query import plan_proposals
+
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    plan_proposals.execute(
+        rt.engine,
+        "vibesynergy_plan_revision_revert",
+        {"revision_id": done["revision"]},
+        author="mcp",
+        reason="undo",
+        rt=rt,
+    )
+    assert not _choice(rt).get("off")
+
+
+def test_a_change_inside_a_replan_run_keeps_the_first_choice_for_the_undo(rt) -> None:
+    from vibesynergy.portal import prefs
+
+    data_dir = rt.settings.data_dir
+    revision = plan_revision.apply(
+        rt.engine,
+        reason="a replan run",
+        author="vibesynergy",
+        cause={"kind": "settings"},
+        today=TODAY,
+        horizon_end=_day(13),
+        sessions=[{"id": _rows(rt)[20]["id"], "remove": True}],
+    )["revision"]
+    for off in (["barbell"], ["barbell", "dumbbells"]):
+        before = _choice(rt)
+        prefs.save(data_dir, {"plan_builder": {"equipment": {"off": off}}})
+        done = equipment_plan.fit(
+            rt.engine,
+            data_dir,
+            TODAY,
+            author="vibesynergy",
+            reason="r",
+            before=before,
+            revision=revision,
+        )
+        assert done["changed"] == 2
+    plan_revision.revert(rt.engine, revision, author="portal", today=TODAY)
+    assert equipment_plan.restore(rt.engine, data_dir, revision)
+    assert not _choice(rt).get("off")
+
+
+def _new_method(monkeypatch, change) -> None:
+    """The article is edited: the sessions in the plan were built with the version before."""
+    from copy import deepcopy
+
+    seed = workout_method.load(None)
+    old, new = replace(seed, version=1), replace(deepcopy(seed), version=2)
+    change(new)
+    monkeypatch.setattr(workout_method, "load", lambda engine: new)
+    monkeypatch.setattr(workout_method, "versions", lambda engine: [new, old])
+
+
+def _stamped_with(monkeypatch, version: int) -> None:
+    from vibesynergy.query import workout_rerender
+
+    planned = workout_rerender._planned
+
+    def rows(engine, start):
+        out = [dict(r) for r in planned(engine, start)]
+        for r in out:
+            made = (r.get("workout") or {}).get("template")
+            if made:
+                r["workout"] = {**r["workout"], "template": {**made, "method_version": version}}
+        return out
+
+    monkeypatch.setattr(workout_rerender, "_planned", rows)
+
+
+def test_a_change_of_only_the_method_is_no_equipment_revision(rt, monkeypatch) -> None:
+    equipment_plan.save(rt, ["barbell"], [], TODAY)
+
+    def change(method) -> None:
+        for exercise in method.templates["strength_ms"]["exercises"]:
+            exercise["rest_s"] = 77
+
+    _new_method(monkeypatch, change)
+    _stamped_with(monkeypatch, 1)
+    assert equipment_plan.keep(rt, _day(1))["changed"] == 0
+    assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 2
+
+
+def test_a_swim_built_with_an_older_method_follows_the_swim_gear(rt, monkeypatch) -> None:
+    from vibesynergy.query import swim_drills, workout_rerender
+
+    method = workout_method.load(None)
+    plan = method.settings[workout_method.SWIM_DRILLS]
+    week = _day(2).isocalendar()[1]
+    drills = plan["focus"][swim_drills.focus_for_week(plan, week)]["drills"]
+    item = next(k for d in drills for k in d["equipment"])
+    swim = workout_library.render("swim_technique", "en", method, on=_day(2), week=week)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(2),
+        name=swim["name"],
+        sport="Swim",
+        description=swim["text"],
+        reason="made up",
+        author="mcp",
+        template=workout_rerender.stamp(swim, method, "en"),
+    )
+
+    def change(new) -> None:
+        for focus in new.settings[workout_method.SWIM_DRILLS]["focus"].values():
+            for drill in focus["drills"]:
+                for key in ("cue", "plain"):
+                    if key in drill:
+                        drill[key] = {lang: "Another cue" for lang in ("nl", "en")}
+
+    _new_method(monkeypatch, change)
+    _stamped_with(monkeypatch, 1)
+    assert equipment_plan.save(rt, [item], [], TODAY)["changed"] == 1
+
+
+def test_equipment_held_with_another_change_still_goes_on_its_own(rt, monkeypatch) -> None:
+    from vibesynergy.coach_runner import replan
+    from vibesynergy.query import plan_changes
+
+    calls = []
+    monkeypatch.setattr(plan_changes, "follow", lambda rt, **kw: calls.append(kw) or {})
+    base = {"kind": "follow", "races": [], "limits": {}, "author": "athlete", "request": None}
+    replan.hold(rt, {**base, "settings": ["equipment"], "equipment_before": {"off": []}})
+    replan.hold(rt, {**base, "settings": ["days"], "equipment_before": None})
+    replan.release(rt)
+    assert [c["settings"] for c in calls] == [["equipment"], ["days"]]
+    assert calls[0]["equipment_before"] == {"off": []}
+    assert calls[0]["queue"] is False  # the days queue it
+    calls.clear()
+    replan.hold(rt, {**base, "settings": ["equipment"], "equipment_before": {"off": []}})
+    replan.hold(rt, {**base, "settings": [], "races": [["race-a", None]]})
+    replan.release(rt)
+    assert [c["queue"] for c in calls if "queue" in c] == [True]
+
+
+def test_an_own_session_put_back_by_an_undo_is_still_the_athletes(rt) -> None:
+    ident = _rows(rt)[2]["id"]
+    plan_model.move_session(
+        rt.engine, session_id=ident, day=_day(3), reason="moved", author="portal"
+    )
+    revision = plan_revision.apply(
+        rt.engine,
+        reason="another change",
+        author="athlete",
+        cause={"kind": "settings"},
+        today=TODAY,
+        horizon_end=_day(13),
+        sessions=[{"id": ident, "remove": True}],
+    )["revision"]
+    plan_revision.revert(rt.engine, revision, author="portal", today=TODAY)
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (1, 1)
+
+
+def test_a_kept_session_that_asks_for_nothing_missing_is_not_counted(rt) -> None:
+    equipment_plan.save(rt, ["barbell", "dumbbells", "band", "cable_machine"], [], TODAY)
+    plan_model.move_session(
+        rt.engine, session_id=_rows(rt)[2]["id"], day=_day(3), reason="moved", author="portal"
+    )
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY)
+    assert (done["changed"], done["by_hand"]) == (2, 0)  # the session on day 9 and the mobility
+
+
+def test_what_still_asks_in_mobility_and_swimming() -> None:
+    from vibesynergy.query import workout_method
+
+    method = workout_method.load(None)
+    for lang in ("nl", "en"):
+        for template, item, extra in (
+            ("mobility_ankle", "foam_roller", {}),
+            ("mobility_focus_hips", "dumbbells", {}),
+            ("swim_technique", "snorkel", {"week": 1}),
+        ):
+            for off in ([], [item]):
+                fitted = replace(method, equipment={"off": off})
+                text = workout_library.render(template, lang, fitted, on=_day(2), **extra)["text"]
+                assert equipment_plan._asks(method, text, {item}) is not bool(off)
+
+
+def test_what_was_stored_elsewhere_in_the_meantime_stays(rt) -> None:
+    away = [{"item": "band", "from": _day(3).isoformat(), "to": _day(9).isoformat()}]
+    equipment_plan.save(rt, ["fins"], away, TODAY)
+    seen = {"off": [], "away": []}  # the form was opened before that
+    done = equipment_plan.save(rt, ["barbell"], [], TODAY, seen)
+    assert (done["off"], done["away"]) == (["fins", "barbell"], away)
+    seen = {"off": ["fins", "barbell"], "away": away}
+    done = equipment_plan.save(rt, ["fins"], [], TODAY, seen)
+    assert (_choice(rt)["off"], _choice(rt)["away"]) == (["fins"], [])
+
+
+def test_saving_again_tries_again(rt, monkeypatch) -> None:
+    real = plan_revision.apply
+
+    def fails(*args, **kw):
+        raise ValueError("not now")
+
+    monkeypatch.setattr(plan_revision, "apply", fails)
+    assert equipment_plan.save(rt, ["barbell"], [], TODAY)["error"]
+    monkeypatch.setattr(plan_revision, "apply", real)
+    assert equipment_plan.save(rt, ["barbell"], [], TODAY)["changed"] == 2
+
+
+def test_other_weights_still_go_to_the_replan(rt, monkeypatch) -> None:
+    from vibesynergy.coach_runner import replan
+    from vibesynergy.query import plan_changes
+
+    before = replan.fingerprint(rt, TODAY)
+    plan_changes.save_settings(
+        rt.settings.data_dir, {"equipment": {"weights": {"dumbbells": [10, 20]}}}
+    )
+    after = replan.fingerprint(rt, TODAY)
+    assert replan.changes(before, after)["settings"] == {"added": ["equipment"]}
+    old = {**after, "settings": {**after["settings"], "equipment": "a-hash-from-before"}}
+    assert "settings" not in replan.changes(old, after)
+    queued = []
+    monkeypatch.setattr(replan, "queue_now", lambda rt, **kw: queued.append(kw) or {})
+    done = plan_changes.follow(
+        rt, settings=["equipment"], author="mcp", today=TODAY, equipment_before={}
+    )
+    assert len(queued) == 1 and done["equipment"]["changed"] == 0
+
+
+def test_the_hundreds_of_a_technique_swim_count_too() -> None:
+    from vibesynergy.query import swim_drills
+
+    method = workout_method.load(None)
+    plan = method.settings[workout_method.SWIM_DRILLS]
+    week = next(w for w in range(1, 9) if swim_drills.focus_for_week(plan, w) == "length")
+    text = workout_library.render("swim_technique", "nl", method, on=_day(2), week=week)["text"]
+    hundreds = text.split("5x")[-1]
+    assert equipment_plan._asks(method, hundreds, {"pull_buoy"})
+    assert not equipment_plan._asks(method, hundreds, {"fins"})

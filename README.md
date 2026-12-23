@@ -55,7 +55,7 @@ plan builder), but using it with an AI coach is recommended.
   rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
   and custom articles of your own. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 168 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 170 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.

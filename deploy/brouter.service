@@ -1,0 +1,35 @@
+# Optional route router (BRouter) without Docker, off unless you enable it. Steps: INSTALL.md,
+# "Route router". Copy to /etc/systemd/system/brouter.service.
+[Unit]
+Description=BRouter, route router for VibeSynergy
+After=network.target
+
+[Service]
+User=brouter
+Group=brouter
+WorkingDirectory=/opt/brouter
+# Map files, profiles, own profiles (none), port, requests at the same time, address: only this
+# computer, because the router has no login.
+ExecStart=/usr/bin/java -Xmx256m -Xms64m -DmaxRunningTime=60 -cp /opt/brouter/brouter-1.7.11-all.jar btools.server.RouteServer /var/lib/brouter/maps /opt/brouter/profiles2 /opt/brouter/profiles2 17777 4 127.0.0.1
+# BRouter prints every request, and so every start point: keep no log.
+StandardOutput=null
+StandardError=null
+Restart=on-failure
+RestartSec=10
+MemoryMax=768M
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

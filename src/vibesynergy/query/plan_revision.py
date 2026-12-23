@@ -1176,6 +1176,12 @@ def _note_key(flag: dict[str, Any]) -> tuple[Any, ...]:
     return (flag.get("kind"), flag.get("setting"), flag.get("rule"), flag.get("text"))
 
 
+def _first_before(cause: dict[str, Any] | None) -> dict[str, Any]:
+    """The equipment choice from before the revision, when it has one already."""
+    kit = (cause or {}).get("equipment") or {}
+    return {"before": kit["before"]} if "before" in kit else {}
+
+
 def amend(
     engine: Engine,
     revision_id: int,
@@ -1189,10 +1195,13 @@ def amend(
     sessions: list[dict[str, Any]] | None = None,
     notes: list[dict[str, Any]] | None = None,
     language: str = "nl",
+    equipment: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
     (a setting that did not fit, a missing rule; #245), added to the revision's flags.
+    ``equipment``: the choice before and after when the run changed it (``equipment_plan``),
+    kept in the cause with the earliest ``before``, so the undo puts it back.
 
     The changes go in one new plan version and become part of the revision itself: its items
     take their new state after (the state before stays), its flags are worked out again,
@@ -1245,6 +1254,9 @@ def amend(
         plan_id=plan_id,
     )
     note = reason.strip()[:REASON_LIMIT]
+    cause = revision["cause"]
+    if equipment is not None:
+        cause = {**(cause or {}), "equipment": {**equipment, **_first_before(cause)}}
     now = utc_now()
     with engine.begin() as conn:
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
@@ -1274,7 +1286,7 @@ def amend(
         conn.execute(
             update(plan_revision)
             .where(plan_revision.c.id == int(revision_id))
-            .values(changes=merged, flags=found, tuning=tuning)
+            .values(changes=merged, flags=found, tuning=tuning, cause=cause)
         )
         lines = [_entry_text(revision["reason"], found, language)]
         lines += [f"{_coach_label(language)}: {t['reason']}" for t in tuning]

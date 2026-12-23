@@ -1,0 +1,1 @@
+- Training → Gear has a new row, What you can use: untick what you do not have, or say that something is away for a while, and the planned workouts of the coming 14 days adapt at once, with Undo; later workouts follow when they come near. When only your equipment changes, through this row or your AI coach, the season is no longer rebuilt (part of #256).

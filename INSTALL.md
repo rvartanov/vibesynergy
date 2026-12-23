@@ -291,8 +291,9 @@ ran on.
 ## Route router (optional)
 
 Loop routes come from [BRouter](https://github.com/abrensch/brouter), a routing service you
-run yourself. The app has no route screen or AI coach tool for it yet. It needs about 400 MB of
-memory and up to about 300 MB of disk per map file.
+run yourself. With it, a planned run or ride gets a Route with a GPX file. It needs about 400 MB
+of memory and, in Europe, mostly 80 to 200 MB of disk per map file (the largest is about 260 MB).
+Without Docker, see [below](#route-router-without-docker).
 
 1. Save [deploy/brouter.yaml](deploy/brouter.yaml) in a folder.
 2. Get the map file of your region. A file covers 5 by 5 degrees and is named after its
@@ -327,6 +328,36 @@ then `docker compose -f brouter.yaml restart brouter`.
 The start point of a route is sent to that address and nowhere else, so use a router of your
 own. BRouter prints every request with its start point, so the file keeps no log for it, and
 only this computer can reach it. Map data is from OpenStreetMap contributors.
+
+### Route router without Docker
+
+On Linux with systemd, BRouter runs as a service of its own user. It needs Java 11 or newer. As
+root:
+
+```bash
+apt install default-jre-headless unzip
+useradd --system --home-dir /var/lib/brouter --shell /usr/sbin/nologin brouter
+cd "$(mktemp -d)"
+curl -fsSLO https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip
+echo "d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e  brouter-1.7.11.zip" | sha256sum -c
+unzip -q brouter-1.7.11.zip
+install -d -m 755 /opt/brouter /var/lib/brouter/maps
+cp -r brouter-1.7.11/brouter-1.7.11-all.jar brouter-1.7.11/profiles2 /opt/brouter/
+```
+
+Get the map files you need, named as above. Run this again to renew one, then
+`systemctl restart brouter`:
+
+```bash
+name=E10_N45
+curl -fsS --retry 3 -o /var/lib/brouter/maps/$name.part https://brouter.de/brouter/segments4/$name.rd5 \
+  && chmod 644 /var/lib/brouter/maps/$name.part \
+  && mv /var/lib/brouter/maps/$name.part /var/lib/brouter/maps/$name.rd5
+```
+
+Copy [deploy/brouter.service](deploy/brouter.service) to `/etc/systemd/system/` and start it with
+`systemctl daemon-reload && systemctl enable --now brouter`. It uses at most 768 MB, listens on
+this computer only and keeps no log. Then set `[routing] url` as in step 3.
 
 ## Secrets key and backups
 

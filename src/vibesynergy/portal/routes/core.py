@@ -28,6 +28,7 @@ from vibesynergy.portal.api import (
     ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
+    GearAvailableRequest,
     GearDefaultRequest,
     GearEdit,
     GearMapRequest,
@@ -650,7 +651,7 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/revisions/{revision_id}/revert")
     def plan_revision_revert(revision_id: int):
         """ "Herstellen": the athlete undoes a whole revision, at once."""
-        from vibesynergy.query import plan_changes, plan_model, plan_revision
+        from vibesynergy.query import equipment_plan, plan_changes, plan_model, plan_revision
 
         try:
             done = plan_revision.revert(
@@ -664,6 +665,7 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=404, content={"error": "not_found"})
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
+        equipment_plan.restore(engine, rt.settings.data_dir, revision_id)
         plan_model.mirror_soon(rt.jobs)
         return envelope(done)
 
@@ -697,6 +699,7 @@ def register(kit: PortalKit) -> None:
         change (the version before it comes back)."""
         from vibesynergy.query import (
             change_entry,
+            equipment_plan,
             knowledge,
             plan_changes,
             plan_model,
@@ -712,6 +715,7 @@ def register(kit: PortalKit) -> None:
                     today=today(),
                     language=plan_changes.plan_language(rt.settings.data_dir),
                 )
+                equipment_plan.restore(engine, rt.settings.data_dir, change_id)
                 plan_model.mirror_soon(rt.jobs)
             elif subject == change_entry.KB_CHANGE:
                 done = knowledge.revert_change(engine, change_id, author="user")
@@ -809,6 +813,27 @@ def register(kit: PortalKit) -> None:
     @router.get("/gear")
     def gear_route() -> dict[str, Any]:
         return envelope(workouts.gear(engine, rt.raw, today()))
+
+    @router.get("/gear-available")
+    def gear_available_route() -> dict[str, Any]:
+        """What the athlete can use (#256): the items, what is off and the periods away.
+        Never behind a share link (not in share.PAGES)."""
+        from vibesynergy.query import equipment_plan
+
+        return envelope(equipment_plan.page(engine, rt.settings.data_dir, today()))
+
+    @router.post("/gear-available")
+    def gear_available_save(request: GearAvailableRequest):
+        """Save it; the planned sessions of the coming days follow as one revision."""
+        from vibesynergy.query import equipment_plan
+
+        try:
+            seen = None
+            if request.seen_off is not None and request.seen_away is not None:
+                seen = {"off": request.seen_off, "away": request.seen_away}
+            return envelope(equipment_plan.save(rt, request.off, request.away, today(), seen))
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.post("/gear-default")
     def gear_default_route(request: GearDefaultRequest) -> dict[str, Any]:

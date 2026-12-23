@@ -142,6 +142,18 @@ class GearDefaultRequest(BaseModel):
     ref: str | None = Field(default=None, max_length=100)  # None removes the default
 
 
+class GearAvailableRequest(BaseModel):
+    """What the athlete can use (#256): the items switched off and the periods away
+    (``{"item", "from", "to"}``). ``seen_*``: the same as the form was opened with, so a
+    change made elsewhere in the meantime stays."""
+
+    model_config = ConfigDict(extra="forbid")
+    off: list[str] = Field(default_factory=list, max_length=40)
+    away: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+    seen_off: list[str] | None = Field(default=None, max_length=40)
+    seen_away: list[dict[str, str]] | None = Field(default=None, max_length=40)
+
+
 class PlanSessionChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=3, max_length=200)
@@ -444,6 +456,7 @@ def build_router(rt: Runtime) -> APIRouter:
     from vibesynergy.portal.routes import health as routes_health
     from vibesynergy.portal.routes import kb as routes_kb
     from vibesynergy.portal.routes import lab as routes_lab
+    from vibesynergy.portal.routes import routes as routes_routes
     from vibesynergy.portal.routes import views as routes_views
     from vibesynergy.portal.routes import workouts as routes_workouts
 
@@ -464,6 +477,7 @@ def build_router(rt: Runtime) -> APIRouter:
     routes_health.register(kit)
     routes_data.register(kit)
     routes_lab.register(kit)
+    routes_routes.register(kit)
 
     return router
 
