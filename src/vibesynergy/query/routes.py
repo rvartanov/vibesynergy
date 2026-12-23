@@ -8,6 +8,7 @@ these tables, and nothing publishes them. What can no longer come back is delete
 from __future__ import annotations
 
 import math
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -20,6 +21,7 @@ from vibesynergy.store.schema import plan_session, route, route_start, session_r
 
 SUBJECT = 1
 NAME_LIMIT = 60
+_POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"')
 _KEEP_START = timedelta(days=30)  # a deleted start point, for undo
 _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 
@@ -253,6 +255,11 @@ def gpx(engine: Engine, session_id: str) -> str:
     if row is None:
         raise ValueError("this session has no route")
     return row["gpx"]
+
+
+def line(engine: Engine, session_id: str) -> list[tuple[float, float]]:
+    """The points of the session's route as (longitude, latitude); places, as in ``gpx``."""
+    return [(float(lon), float(lat)) for lon, lat in _POINT.findall(gpx(engine, session_id))]
 
 
 def save(

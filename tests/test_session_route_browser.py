@@ -13,7 +13,7 @@ from test_calendar_overview_browser import _plan
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import brouter, plan_model, route_frequent, routes
+from vibesynergy.query import brouter, plan_model, route_frequent, route_wind, routes
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -55,6 +55,8 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
         "suggested_start",
         lambda rt, day: None if routes.starts(rt.engine) else often,
     )
+    wind = {"wind_ms": 8.0, "blocks": "against", "out": "against", "back": "behind"}
+    monkeypatch.setattr(route_wind, "on_route", lambda rt, session_id: wind)
     settings = replace(runtime.settings, routing={"url": "https://brouter.example.test"})
     rt = Runtime.open(settings)
     day = today_in(settings.timezone) + timedelta(days=1)
@@ -117,15 +119,17 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             box = page.locator(f"{sheet} [data-session-route]")
             box.locator("[data-route-make]").click()
             box.locator("[data-route-map] canvas").wait_for(timeout=15000)
-            assert "11" in box.locator(".session-route-text .sub").inner_text()
+            assert "11" in box.locator(".session-route-text .sub").first.inner_text()
+            box.locator("[data-route-wind]:not([hidden])").wait_for()
             clean()
             box.locator("[data-route-other]").click()
             box.locator("[name=route-shape][value=back]").check(force=True)
             box.locator("[name=route-prefer][value=near_water]").check(force=True)
+            box.locator("[name=route-hills][value=hilly]").check(force=True)
             box.locator("[data-route-make]").click()
             box.locator("[data-route-undo]").wait_for()
             assert made[-1][3]["out_and_back"] is True
-            assert made[-1][3]["near_water"] is True and made[-1][3]["flat"] is False
+            assert made[-1][3]["near_water"] is True and made[-1][3]["hills"] == "hilly"
             assert routes.current(rt.engine, session)["distance_m"] == 12_000
             box.locator("[data-route-undo]").click()
             page.wait_for_function(
