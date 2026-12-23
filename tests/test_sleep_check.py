@@ -547,7 +547,7 @@ def test_only_the_parts_from_a_broken_night_drop_out(runtime):
 
     assert readiness_parts.for_day(runtime.engine, DAY, None) is None
     _daily(runtime, "recovery.readiness.morning", {DAY: 41.0}, "score")
-    for key, _ in readiness_parts.PARTS:
+    for key in sq.READINESS_PARTS:
         _daily(runtime, f"recovery.readiness.{key}", {DAY: 60.0}, "pct")
     assert _parts(runtime, None) == (True, set())
     broken = check(_17_11())
@@ -558,9 +558,15 @@ def test_only_the_parts_from_a_broken_night_drop_out(runtime):
     assert _parts(runtime, sq.decide(None, "incomplete")) == (False, {"sleep", "sleep_history"})
     partial = check(night(), gap={"readiness": {"partial_night": True}})
     assert _parts(runtime, sq.decide(partial, None)) == (False, {"sleep", "sleep_history", "hrv"})
-    # The same split for the baselines.
-    assert sq.group_of("recovery.readiness.acute_load") is None
-    assert sq.group_of("recovery.readiness.sleep") == sq.group_of("recovery.readiness")
+    # The same split for the baselines and the explanation of a value.
+    readiness = "recovery.readiness"
+    groups = {key: sq.group_of(f"{readiness}.{key}") for key in ("acute_load", "sleep", "hrv")}
+    assert groups == {"acute_load": None, "sleep": "sleep", "hrv": "hrv"}
+    assert sq.group_of(readiness) == sq.group_of(f"{readiness}.morning") == "readiness"
+    half = sq.decide(partial, None)
+    assert sq.group_in(f"{readiness}.sleep", half) == "readiness"
+    assert sq.group_in(f"{readiness}.acute_load", half) is None
+    assert sq.group_in("sleep.score", half) == "sleep"  # the night itself was completed later
 
 
 def test_the_parts_reach_the_page_the_brief_and_the_coach(runtime):

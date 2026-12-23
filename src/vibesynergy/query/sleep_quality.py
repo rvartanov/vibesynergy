@@ -81,10 +81,18 @@ _METRIC_PREFIXES = {
     "readiness": ("recovery.readiness",),
     "resting_hr": ("hr.resting",),
 }
-# Parts of the readiness that do not come from the night itself: they count after any night.
-_NOT_FROM_THE_NIGHT = frozenset(
-    f"recovery.readiness.{part}" for part in ("recovery_time", "acute_load", "stress_history")
-)
+# The parts Garmin builds the readiness from, each with the measurement of the night it comes
+# from; None: not from that night, so it counts after any night. The sleep history has the
+# marked night in it.
+READINESS_PARTS: dict[str, str | None] = {
+    "sleep": "sleep",
+    "sleep_history": "sleep",
+    "hrv": "hrv",
+    "recovery_time": None,
+    "acute_load": None,
+    "stress_history": None,
+}
+_READINESS_PART = {f"recovery.readiness.{part}": g for part, g in READINESS_PARTS.items()}
 # What does not count: these states drop the metric out of the floor and the baselines.
 NOT_COUNTED = frozenset({"incomplete", "bad"})
 # The athlete's "yes, incomplete" on a night the check found nothing on: as #53.
@@ -775,20 +783,35 @@ def not_counted_days(engine: Engine, metric: str, window: Window) -> set[date]:
     not count (``bad`` or ``incomplete``, after the athlete's choice). Stored checks only, so
     it is cheap and needs no raw archive; the Today page and the sleep page keep them up to
     date."""
-    group = group_of(metric)
-    if group is None:
+    if group_of(metric) is None:
         return set()
     found = nights(engine, None, window, "UTC")
-    return {d for d, mark in found.items() if group in mark["not_counted"]}
+    return {d for d, mark in found.items() if group_in(metric, mark) in mark["not_counted"]}
 
 
 def group_of(metric: str) -> str | None:
-    if metric in _NOT_FROM_THE_NIGHT:
-        return None
+    """The measurement of the night a daily metric comes from (one of ``METRICS``), or None."""
+    if metric in _READINESS_PART:
+        return _READINESS_PART[metric]
     for group, prefixes in _METRIC_PREFIXES.items():
         if metric.startswith(prefixes):
             return group
     return None
+
+
+def group_in(metric: str, mark: dict[str, Any]) -> str | None:
+    """``group_of`` for the night of ``mark``. A readiness computed on half the night has a
+    partial sleep and HRV in it, also when the night itself was completed later: those parts
+    then follow the readiness."""
+    group = group_of(metric)
+    if (
+        group is not None
+        and metric in _READINESS_PART
+        and group not in mark["not_counted"]
+        and any(reason.get("rule") == "readiness_partial" for reason in mark.get("reasons") or [])
+    ):
+        return "readiness"
+    return group
 
 
 def set_override(engine: Engine, day: date, choice: str | None) -> dict[str, Any]:
