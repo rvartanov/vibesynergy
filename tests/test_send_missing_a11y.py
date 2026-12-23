@@ -241,3 +241,48 @@ def test_the_intervals_target_is_greyed_then_undo_deletes_there(runtime, monkeyp
         assert not violations, json.dumps(violations, indent=2)
         assert not errors, errors
         browser.close()
+
+
+def test_the_plan_copy_switch_on_the_intervals_card(runtime, monkeypatch):
+    """#207: on by default, saved at once by keyboard, and it says what happens."""
+    chrome = require_browser()
+    from playwright.sync_api import expect, sync_playwright
+
+    from vibesynergy.query import plan_model
+
+    data_dir = runtime.settings.data_dir
+    prefs.save(data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 320, "height": 900})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/settings/sources")
+        card = page.locator("section.card[data-source=intervals_icu]")
+        switch = card.get_by_label("Copy my plan to intervals.icu")
+        switch.wait_for()
+        assert switch.is_checked()
+        switch.focus()
+        page.keyboard.press("Space")
+        card.get_by_text("Saved. It takes effect once intervals.icu is connected.").wait_for()
+        assert not plan_model.copy_enabled(data_dir)
+        page.keyboard.press("Space")
+        expect(switch).to_be_checked()
+        page.wait_for_function(
+            "fetch('/api/prefs').then(r => r.json())"
+            ".then(r => r.data['intervals_icu.plan_copy'] === true)"
+        )
+        # Connected: the line says when the copies go and come back.
+        switch.evaluate("e => { e.dataset.connected = ''; }")
+        page.keyboard.press("Space")
+        card.get_by_text("Saved. The copies from tomorrow on are removed").wait_for()
+        page.keyboard.press("Space")
+        card.get_by_text("Saved. Your plan is copied within a few minutes.").wait_for()
+        assert plan_model.copy_enabled(data_dir)
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+        assert not errors, errors
+        browser.close()
