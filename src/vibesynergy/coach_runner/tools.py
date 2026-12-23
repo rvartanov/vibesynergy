@@ -20,7 +20,7 @@ import anyio
 
 from vibesynergy.coach_runner import contract
 from vibesynergy.mcp.identity import reset_connection, set_connection
-from vibesynergy.query import publication_insight
+from vibesynergy.query import public_health, publication_insight
 
 log = logging.getLogger(__name__)
 
@@ -119,16 +119,16 @@ def insight_guard(
                 + "."
             )
         line = str(arguments.get("public_insight") or "")
-        if publication_insight.private(line, engine):
-            return (
-                "public_insight mentions private health, diary or injury details (INS-2). "
-                "Rewrite it about the session only, or leave the insight out."
-            )
         flat = " ".join(line.split()).casefold()
         if flat and any(q in flat for q in _private_sentences(engine, allowed)):
             return (
                 "public_insight quotes the athlete's private text or correction. Those are "
                 "context only: write the public line in your own words about the session."
+            )
+        if publication_insight.private(line, engine):
+            return (
+                f"public_insight {public_health.REFUSED} Rewrite it about the session only, or "
+                "leave the insight out."
             )
         return None
 

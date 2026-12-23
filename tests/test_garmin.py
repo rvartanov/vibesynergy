@@ -694,6 +694,53 @@ def test_trend_ranges_wait_an_hour_on_a_plain_sync(garmin) -> None:
     assert "get_weekly_steps" in fake.calls
 
 
+def test_a_plain_sync_asks_for_the_older_days_once_an_hour(garmin, monkeypatch) -> None:
+    from datetime import timedelta
+
+    from vibesynergy.core.timeutil import today_in, utc_now
+    from vibesynergy.sync import engine
+
+    rt, fake = garmin
+    today = today_in(rt.settings.timezone)
+    days = [(today - timedelta(days=n)).isoformat() for n in range(7, -1, -1)]
+    replies = dict.fromkeys(days, 50)
+    asked: list[str] = []
+
+    def rhr(day):
+        asked.append(day)
+        if replies.get(day) is None:
+            raise RuntimeError("no answer")
+        return {"restingHeartRate": replies[day]}
+
+    fake.get_rhr_day = rhr
+
+    def sync(datasets=None) -> list[str]:
+        asked.clear()
+        results = rt.sync.sync("garmin", datasets)
+        assert {r.dataset for r in results} >= {"rhr"}
+        return list(asked)
+
+    sync()  # the first sync sets where the next one starts
+    rt.sync._all_days_at.clear()
+    assert sync() == days  # nothing known in this process: every day
+    assert sync() == days[-2:]
+    replies[days[-1]] = 51
+    assert sync() == days[-2:]  # today changes all day long
+    replies[days[-2]] = 51  # yesterday changed: the older days may have too
+    assert sync() == [*days[-2:], *days[:-2]]
+    assert sync() == days[-2:]
+    assert sync(["rhr"]) == days  # asked for by name: every day
+    replies[days[-2]], replies[days[0]] = 52, None  # an older day fails: all days next time
+    assert sync() == [*days[-2:], days[0]]
+    replies[days[0]] = 50
+    assert sync() == days
+    later = utc_now() + timedelta(minutes=60)
+    monkeypatch.setattr(engine, "utc_now", lambda: later)
+    assert sync() == days
+    state = rt.sync.state("garmin", "rhr")
+    assert state["synced_until"] == today and state["last_error"] is None
+
+
 def test_a_stationary_session_counts_its_whole_time() -> None:
     """a 59-minute pilates class showed as 11 minutes (Garmin's active sets)."""
     from vibesynergy.sources.garmin.mappers import moving_seconds

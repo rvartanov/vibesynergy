@@ -276,6 +276,7 @@ The short "What changed" the portal shows after an update is in
 - Strength weights fit your own dumbbells and plates: fill them in under What you can use in the plan form, and a weight is rounded down to what you can load (#256).
 - The AI coach's activity report and evening review see which workout step each lap of a structured workout belongs to (part of #125).
 - AI apps can file a bug report, feature request or comment on GitHub by themselves, if you want that: store a GitHub token for it (`vibesynergy support issue-token`) and give the app the new `issues.file` permission. Off by default, screened for personal data, at most five reports and twenty comments a day (#316).
+- A Garmin sync takes much less time: it asks for today and yesterday every time, and for the six days before that once an hour or as soon as yesterday changes. A late correction by Garmin to an older day can arrive up to an hour later (part of #125).
 - Once a week VibeSynergy checks how your AI coach did, without AI cost: reports that did not come or did not finish, tasks that got dearer, proposals that wait, rules that are not in use and predictions that drift. See Settings → AI coach → Advanced (#61).
 - Settings → AI coach → Advanced shows what keeping the cache warm cost again; amounts below a cent showed as $0.
 - An activity's page has a closed row Best efforts: a run's fastest time per distance, and the best average power per duration when the activity has power (part of #125).
@@ -288,8 +289,9 @@ The short "What changed" the portal shows after an update is in
 - Fixed: "make my plan" and other chat functions could stop with an error on newer models when the AI coach asked you a question or started a function halfway through its answer (#921).
 - Fixed: on newer models that always think first, the check whether new data changes your advice ended without an answer, so every change made a new version. The chat summary, the AI coach setup and the diary draft had the same tight limit and now have room too (#921).
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
+- Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
-- Health → Lab results → **From a file** reads the results from your lab's PDF or CSV file. The file stays on your device; you check every result, save them together and can undo that (#219).
+- Health details stay out of your public texts more reliably. The check on the AI coach's insight and workout name now also catches forms such as "pain-free", "slept badly" or "the calf held up", whatever model you use, and it now covers the name and public text that the AI coach writes in the chat or an AI app writes. Heart rate, RPE, pace and other figures of the workout stay fine. What you type yourself is never blocked, and nothing already on Strava or Garmin changes (#922).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -595,7 +595,8 @@ def render(
     seconds and the ``method`` stamp (article, version, values taken from the seed).
 
     ``on``: the session's day, for what the athlete cannot use then (#256; None: today). A
-    strength exercise that needs it takes the method's substitute, and the notes say so.
+    strength, mobility or core exercise that needs it takes the method's substitute, and the
+    notes say so.
 
     ``limits`` (#332): the athlete's limits in force that day (``limits.exercise_rules``).
     A strength, mobility or core workout leaves out the exercises they exclude and says so
@@ -617,12 +618,14 @@ def render(
     data = method.values(found.id)
     swaps: list[tuple[Any, Any]] = []
     off: set[str] = set()
-    kit = method.settings.get(workout_method.STRENGTH_KIT)
-    if found.sport == "strength" and method.equipment and kit:
+    needs: dict[str, Any] = {}
+    if found.sport == "strength":
+        needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
+    if found.sport in equipment.FITTED and method.equipment:
         off = equipment.unavailable(method.equipment, on or user_today())
-        fitted, swaps = equipment.fit_exercises(data.get("exercises") or [], kit, off)
+        fitted, swaps = equipment.fit_exercises(data.get("exercises") or [], needs, off)
         if swaps and fitted:
-            data = {**data, "exercises": fitted}
+            data = {**data, "exercises": fitted, "cue": data.get("cue_plain") or data.get("cue")}
         else:
             swaps = []
     changed: list[dict[str, Any]] = []
@@ -635,8 +638,8 @@ def render(
             )
             if changed and not kept:
                 raise EmptiedByLimits(found.id, changed)
-            if changed and off and kit:  # a limit's own substitute can need equipment too
-                fitted, more = equipment.fit_exercises(kept, kit, off)
+            if changed and off:  # a limit's own substitute can need equipment too
+                fitted, more = equipment.fit_exercises(kept, needs, off)
                 if fitted:
                     kept, swaps = fitted, swaps + more
             if changed:
