@@ -718,8 +718,9 @@ favicon of the connector's site instead, is up to the app.
   correction (at once), run key `text-<group>-<version>`, at most
   `[coach_runner] insight_rewrites_per_day` (default 3, 0 = off) per workout per day. The
   run's context block `insight_rewrite` holds the current insight, the texts changed after
-  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` that quotes the private text or a correction is
-  refused. The new line reaches every published section on Strava and Garmin within
+  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` or
+  `workout_name` that quotes the private text, a correction or that day's notes, check-in,
+  complaints or limits is refused, from every AI (#937). The new line reaches every published section on Strava and Garmin within
   about five minutes, whether or not new workouts are public.
 - Training: `vibesynergy_training_load`, `vibesynergy_volume`, `vibesynergy_fitness`,
   `vibesynergy_intensity_distribution`
