@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 
 import pytest
 from tests_helpers import contact_window_off, no_live_intervals_icu, portal_login_off
 
+from vibesynergy.core import timeutil
 from vibesynergy.core.config import Settings, load_settings
 from vibesynergy.runtime import Runtime
+
+REAL_CLOCK = {name: getattr(timeutil, name) for name in ("utc_now", "today_in")}
 
 
 def write_config(path: Path, *, demo: bool = True, extra: str = "") -> Path:
@@ -66,6 +70,26 @@ def _restore_log_filters():
     for handler in logging.getLogger().handlers:
         if id(handler) not in saved:
             handler.filters[:] = [f for f in handler.filters if type(f).__name__ != "_RedactFilter"]
+
+
+def put_back_real_clock() -> None:
+    """A module that is first imported while a test has a made-up clock in ``timeutil`` copies
+    that clock with its ``from ... import``, and ``monkeypatch`` does not know about the copy."""
+    for name, module in list(sys.modules.items()):
+        if not name.startswith("vibesynergy"):
+            continue
+        for attribute, real in REAL_CLOCK.items():
+            held = vars(module).get(attribute)
+            # A function of the app's own with this name stays.
+            own = str(getattr(held, "__module__", "")).startswith("vibesynergy")
+            if held is not None and held is not real and not own:
+                setattr(module, attribute, real)
+
+
+@pytest.fixture(autouse=True)
+def _real_clock_after_each_test():
+    yield
+    put_back_real_clock()
 
 
 @pytest.fixture(autouse=True)
