@@ -72,7 +72,15 @@ jobs:
           docker logs check 2>&1 | grep -q "/login#link=" || { docker logs check; exit 1; }
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18447/login)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18447/api/meta)" = 401
-          docker exec check python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8448/vibesynergy/health', timeout=5)"
+          # The service starts next to the portal and can be ready a moment later.
+          healthy() {
+            docker exec check python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8448/vibesynergy/health', timeout=5)"
+          }
+          for i in $(seq 1 30); do
+            healthy 2>/dev/null && break
+            sleep 2
+          done
+          healthy || { docker logs check; exit 1; }
           docker exec check vibesynergy version
           # Tested dependency versions (#677): the image has exactly the set in uv.lock.
           docker cp tools/lock_parity.py check:/tmp/lock_parity.py

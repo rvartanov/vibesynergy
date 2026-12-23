@@ -12,6 +12,7 @@ from strength_kb import seed_strength
 from tests_helpers import add_race, as_seed
 
 from vibesynergy import alerts, i18n
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     knowledge,
@@ -181,6 +182,7 @@ def test_a_revision_is_one_version_with_before_after_feed_and_notice(runtime) ->
     )
     pid = plan_model.current_plan_id(runtime.engine)
     existing = f"{pid}:{(TODAY + timedelta(days=2)).isoformat()}:run"
+    before = utc_now()
     out = plan_revision.apply(
         runtime.engine,
         reason="Race added: Hometown 10K (B)",
@@ -215,7 +217,7 @@ def test_a_revision_is_one_version_with_before_after_feed_and_notice(runtime) ->
     assert entry["meta"]["plan"]["action"] == "revision"
     assert entry["meta"]["plan"]["cause"]["kind"] == "race"
     # The notice: "Schema herzien: …" in Dutch, with undo and comment.
-    found = plan_revision.applied_since(runtime.engine, entry["at"] - timedelta(seconds=1))
+    found = plan_revision.applied_since(runtime.engine, before - timedelta(seconds=1))
     text = alerts.plan_revision_text(found[0], i18n.translator("nl"))
     assert text.startswith("Schema herzien: Race added")
 

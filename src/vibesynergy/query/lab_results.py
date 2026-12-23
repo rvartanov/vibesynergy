@@ -1,4 +1,4 @@
-"""Lab results the athlete types in (#219): store, change, delete, undo and read.
+"""Lab results, typed in or taken from a file (#219): store, change, delete, undo and read.
 
 Health data. It lives only in ``lab_result``: it is no daily metric, so nothing that
 publishes, shares or pushes to another service sees it, and the SQL tool cannot read it.
@@ -171,8 +171,29 @@ def _log(conn: Any, result_id: str, action: str, before: Any, after: Any, author
     )
 
 
-def add(
-    engine: Engine,
+def add(engine: Engine, *, author: str, today: date, **entry: Any) -> dict[str, Any]:
+    """Store one result (the fields of :func:`_add`)."""
+    with engine.begin() as conn:
+        return _add(conn, author=author, today=today, **entry)
+
+
+def add_many(
+    engine: Engine, entries: list[dict[str, Any]], *, author: str, today: date
+) -> list[dict[str, Any]]:
+    """Store the results the athlete checked from a file: all of them or, when one is
+    refused, none. One that is there already comes back with ``already_stored``."""
+    with engine.begin() as conn:
+        return [_add(conn, author=author, today=today, **entry) for entry in entries]
+
+
+def _unit_key(unit: str) -> str:
+    """A unit for comparing only: one sign for micro (also typed as u) and for litre."""
+    text = re.sub(r"^u(?=(?:g|mol)\b)", "µ", unit.replace("\u03bc", "µ"))
+    return re.sub(r"(^|/)l(?=/|$)", r"\1L", text)
+
+
+def _add(
+    conn: Any,
     *,
     day: date,
     test: str,
@@ -200,28 +221,27 @@ def add(
         },
         today,
     )
-    with engine.begin() as conn:
-        same = conn.execute(
-            select(lab_result).where(
-                lab_result.c.date == day,
-                lab_result.c.test_key == key,
-                lab_result.c.value == entry["value"],
-                lab_result.c.unit == entry["unit"],
-                lab_result.c.removed_at.is_(None),
-            )
-        ).mappings()
-        for row in same:
-            if (row["custom_name"] or "").casefold() == (custom or "").casefold():
-                return {**view(row), "already_stored": True}
-        result_id = new_id("lab")
-        now = utc_now()
-        conn.execute(
-            insert(lab_result).values(
-                id=result_id, subject_id=SUBJECT, created_at=now, updated_at=now, **entry
-            )
+    same = conn.execute(
+        select(lab_result).where(
+            lab_result.c.date == day,
+            lab_result.c.test_key == key,
+            lab_result.c.value == entry["value"],
+            lab_result.c.removed_at.is_(None),
         )
-        row = _row(conn, result_id)
-        _log(conn, result_id, "add", None, _snapshot(row), author)
+    ).mappings()
+    for row in same:
+        named = (row["custom_name"] or "").casefold() == (custom or "").casefold()
+        if named and _unit_key(row["unit"]) == _unit_key(entry["unit"]):
+            return {**view(row), "already_stored": True}
+    result_id = new_id("lab")
+    now = utc_now()
+    conn.execute(
+        insert(lab_result).values(
+            id=result_id, subject_id=SUBJECT, created_at=now, updated_at=now, **entry
+        )
+    )
+    row = _row(conn, result_id)
+    _log(conn, result_id, "add", None, _snapshot(row), author)
     return view(row)
 
 
@@ -283,6 +303,33 @@ def delete(engine: Engine, result_id: str, *, author: str) -> dict[str, Any]:
         )
         _log(conn, result_id, "delete", _snapshot(row), None, author)
     return {"id": result_id, "deleted": True}
+
+
+def take_back(engine: Engine, result_ids: list[str], *, author: str) -> list[str]:
+    """Undo one import: delete the results it added. One that was changed or deleted since
+    stays as it is. Returns the ids that were taken back."""
+    taken = []
+    with engine.begin() as conn:
+        for result_id in dict.fromkeys(result_ids):
+            row = _live(conn, result_id) if _only_added(conn, result_id) else None
+            if row is None:
+                continue
+            now = utc_now()
+            conn.execute(
+                update(lab_result)
+                .where(lab_result.c.id == result_id)
+                .values(removed_at=now, updated_at=now)
+            )
+            _log(conn, result_id, "delete", _snapshot(row), None, author)
+            taken.append(result_id)
+    return taken
+
+
+def _only_added(conn: Any, result_id: str) -> bool:
+    actions = conn.execute(
+        select(lab_result_change.c.action).where(lab_result_change.c.result_id == result_id)
+    ).scalars()
+    return list(actions) == ["add"]
 
 
 def undo(engine: Engine, result_id: str, *, author: str) -> dict[str, Any]:
