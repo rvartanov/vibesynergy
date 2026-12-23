@@ -1057,3 +1057,33 @@ def test_an_empty_concept_ends_the_swims_left_out_without_a_pool(runtime, frozen
     call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
     assert equipment_plan.save(runtime, [], [], TODAY)["back"] == 0
     assert done["name"] not in _planned(runtime).values()
+
+
+def test_an_agreed_swim_left_out_is_not_held_by_an_empty_concept(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    pid = _plan(runtime)
+    day = MONDAY + timedelta(days=4)
+    plan_revision.apply(
+        runtime.engine,
+        reason="made up (approved by the athlete)",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=day,
+        sessions=[
+            {
+                "id": f"{pid}:{day.isoformat()}:swim",
+                "date": day,
+                "name": "Made-up swim",
+                "sport": "Swim",
+                "description": "- 30m Z2 HR",
+                "slot": "swim",
+                "left_out": {"item": "pool"},
+            }
+        ],
+    )
+    assert len(plan_revision.left_out_ids(runtime.engine, pid, TODAY)) == 1
+    ident = _open(call, start_from="empty")
+    _write_run(call, ident)
+    call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
+    assert plan_revision.left_out_ids(runtime.engine, pid, TODAY) == []

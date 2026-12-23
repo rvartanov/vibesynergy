@@ -243,15 +243,28 @@ def _pool_changes(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(the swims to leave out, the ones to put back) from ``first`` to the end of the plan:
     a swim of the plan's own on a day without a pool, and one that was left out for that on a
-    day that has one again and no other swim. A fixed moment, a session made by hand and a
+    day that has one again and no other swim. A fixed moment, a session made by hand, the
+    workout of a calendar item and a
     part of a planned multisport stay; a limit that pauses swimming keeps it out,
     and so does an undo of its return (``undone``)."""
-    from vibesynergy.query import limits, multisport, plan_builder, plan_model, workout_method
+    from vibesynergy.query import (
+        calendar_items,
+        limits,
+        multisport,
+        plan_builder,
+        plan_model,
+        workout_method,
+    )
     from vibesynergy.query.plan import family
     from vibesynergy.query.plan_revision import LEFT_OUT
+    from vibesynergy.store.schema import calendar_item
 
     versions = workout_method.versions(engine)
     paused = limits.active_rows(engine)
+    with engine.connect() as conn:
+        linked = calendar_items.linked_sessions(
+            [dict(r) for r in conn.execute(select(calendar_item)).mappings()]
+        )
     out, back = [], []
     rows = _rows(engine, plan_id, first, date.max, status=None)
     swims = {
@@ -278,6 +291,7 @@ def _pool_changes(
             and row["status"] == "planned"
             and (workout.get("template") or {}).get("id") != "fixed"
             and multisport.slot_part(row.get("slot")) is None
+            and ident not in linked
             and not stays(row)
             and not plan_builder._hand_made(engine, row, versions)
         ):
@@ -295,10 +309,11 @@ def _pool_weeks(
     """The weeks' swim hours and swim time targets without ``dropped`` and with ``back``
     (``_pool_changes``); what each swim takes along goes in its mark, so its return gives back
     exactly that. A week the athlete agreed to (an undo is no agreement: ``undone``) keeps its
-    hours, like in every rebuild; a target with a distance or load stays as it was given."""
+    hours and target, like in every rebuild; a target with a distance or load stays as it was
+    given, and hours or a target set since a swim was left out already say what is wanted."""
     from vibesynergy.query import plan_builder
     from vibesynergy.query.plan_revision import LEFT_OUT
-    from vibesynergy.store.schema import plan_session, plan_target, plan_week
+    from vibesynergy.store.schema import plan_session, plan_target, plan_version, plan_week
 
     agreed = plan_builder.agreements(engine, plan_id) - undone
     with engine.connect() as conn:
@@ -323,6 +338,20 @@ def _pool_weeks(
                 )
             )
         }
+        # ``plan_model.set_week`` and ``set_target``.
+        given = {
+            v.n
+            for v in conn.execute(
+                select(plan_version.c.n, plan_version.c.summary).where(
+                    plan_version.c.plan_id == plan_id
+                )
+            )
+            if isinstance(v.summary, dict) and {"week", "target"} & set(v.summary)
+        }
+
+    def since(found: Any, row: Any) -> bool:
+        return found is not None and found.version in given and found.version > row.version
+
     hours: dict[date, int] = {}  # per Monday the swim hours, in seconds
     times: dict[date, int] = {}  # per Monday the swim target
     for c in [*dropped, *back]:
@@ -338,12 +367,16 @@ def _pool_weeks(
         if c.get("left_out"):
             seconds = int(row.duration_s or 0)
             took = min(had, seconds) if free else 0
-            took_target = 0 if whole else min(time_s, seconds)
+            took_target = min(time_s, seconds) if free and not whole else 0
             c["left_out"] |= {"hours_s": took, "target_s": took_target}
         else:
             mark = (row.workout or {}).get(LEFT_OUT) or {}
-            took = -int(mark.get("hours_s") or 0) if free else 0
-            took_target = 0 if whole else -int(mark.get("target_s") or 0)
+            took = 0 if week is None or since(week, row) else -int(mark.get("hours_s") or 0)
+            took_target = (
+                0
+                if week is None or whole or since(target, row)
+                else -int(mark.get("target_s") or 0)
+            )
         if took:
             hours[monday] = had - took
         if took_target:

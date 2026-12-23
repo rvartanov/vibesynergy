@@ -1434,6 +1434,9 @@ def submit(
     held: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     for kind in ("weeks", "targets", "sessions"):
         for item in diff["changes"][kind]:
+            states = [(item[k] or {}).get("status") for k in ("before", "after")]
+            if states == [plan_model.SKIPPED] * 2:
+                continue  # a swim left out already that will not come back (#256)
             if _item_key(kind, item) in held_keys:
                 held[kind].append(item)
     held_ids = {i["id"] for i in held["sessions"]}

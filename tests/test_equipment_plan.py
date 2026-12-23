@@ -822,8 +822,10 @@ def test_a_target_with_a_distance_stays(rt) -> None:
 
 def test_an_agreed_week_keeps_its_hours(rt) -> None:
     _swim_week(rt, reason="made up (approved by the athlete)")
-    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
-    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+    for off in (["pool"], []):
+        assert equipment_plan.save(rt, off, [], TODAY)["revision"]
+        hours, target = _week(rt, 9)
+        assert hours == {"run": 3.0, "swim": 2.0} and target and target["time_s"] == 7200
 
 
 def test_a_swim_that_comes_back_has_the_limits_of_now(rt) -> None:
@@ -880,3 +882,34 @@ def test_a_ready_made_plan_ends_the_swims_left_out(rt) -> None:
     ready_plans.apply(rt.engine, None, TODAY, "run-half", choice, author="portal", reason="made up")
     assert left_out_ids(rt.engine, "made-up", _day(1)) == []
     assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0
+
+
+def test_hours_set_while_the_swims_are_out_stay(rt) -> None:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_week
+
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    monday = _day(9) - timedelta(days=_day(9).weekday())
+    with rt.engine.connect() as conn:
+        n = conn.execute(select(plan_week.c.n).where(plan_week.c.monday == monday)).scalar_one()
+    plan_model.set_week(
+        rt.engine, week=n, hours={"run": 3.0, "swim": 2.0}, reason="made up", author="mcp"
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1
+    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+
+
+def test_the_workout_of_a_calendar_item_stays(rt, monkeypatch) -> None:
+    from vibesynergy.query import calendar_items
+
+    _swims(rt, 3)
+    [ident] = [
+        k
+        for k, r in equipment_plan._rows(rt.engine, "made-up", _day(3), _day(3)).items()
+        if r["slot"] == "swim"
+    ]
+    monkeypatch.setattr(calendar_items, "linked_sessions", lambda rows: {ident})
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert (done["dropped"], done["by_hand"]) == (0, 1) and _status(rt, 3) == "planned"
