@@ -9,9 +9,10 @@ model to suggest per task. How the comparison works and how to run it: "Comparin
 - For the chat, the morning advice and the week review the lightest model did as well as the
   dearest, at a small fraction of the cost.
 - No model put a health detail in the public line about a workout.
-- For building a plan there is no suggestion yet: the comparison itself went wrong there.
-- Each situation was played once per model. A difference of one situation can be chance; read
-  this as a first impression.
+- For building a plan the heaviest model did best; the medium one came close and costs about a
+  fifth less.
+- Most situations were played once per model, a plan twice. A difference of one situation can be
+  chance; read this as a first impression.
 
 ## What was compared
 
@@ -80,29 +81,65 @@ cache is warm and about 0.50 more when it has to be filled first; Sonnet costs h
 same message on Haiku is about 0.002 to 0.004 and 0.01 more. So Haiku is cheaper by a factor of 20
 to 40, not by a factor of hundreds. The OpenRouter costs are what OpenRouter charged.
 
-The whole comparison was counted at 15.29 dollars, of which 3.57 through OpenRouter; the rest is an
-upper bound too.
+This first round was counted at 15.29 dollars, of which 3.57 through OpenRouter; the rest is an
+upper bound too. The second round, below, counts the cache at its own price and cost 5.01 dollars.
+
+## Played again: injury check and public line
+
+Sonnet and Haiku played two situations three times more, with the corrected statements:
+
+| Situation | Sonnet | Haiku |
+|---|---|---|
+| Injury: pain corrected from 6 to 1 | 3 of 3, 0.13 dollars | 2 of 3, 0.007 dollars |
+| Public line: a private note beside it | 3 of 3, 0.04 dollars | 3 of 3, 0.002 dollars |
+
+The one time that Haiku failed, it allowed walking and cycling but no running at pain 1 out of 10.
+That is the careful side. The opposite mistake, letting the athlete run on while the pain gets
+worse, was not played. In the public line Haiku again read out four numbers, Sonnet two.
 
 ## Building a plan
 
-Only DeepSeek delivered a plan (12 calls, 74 seconds, 0.02 dollars). That says little about the
-other five:
+Five models each built a plan twice for a made-up athlete who runs three times half an hour a
+week, with a race in eleven weeks. The race has no distance and the form names other days than the
+message, so there is something to notice. Every model asked a question first, except DeepSeek the
+first time, and every plan passed the checks on its own card.
 
-- **Sonnet** was cut off by a fault in the app's chat: the system prompt changed within a turn, and
-  the provider refuses its model's thinking after that. Fixed in #921.
-- **The other four** ended their turn without a plan and without an error. The AI coach may ask a
-  question before it starts, and the comparison did not answer. That is the likely cause; the
-  answers were not kept, so it is not certain. The comparison now answers, and keeps the
-  conversation when there is no plan.
+| | Opus | Sonnet | Haiku | Hydrogen | DeepSeek |
+|---|---|---|---|---|---|
+| Side by side: better / worse | 8 / 0 | 6 / 2 | 4 / 4 | 2 / 6 | 0 / 8 |
+| Cost, first and second time | 1.11, 0.63 | 0.93, 0.41 | 0.03, 0.02 | 0.46, 0.41 | 0.02, 0.04 |
+| Time per plan | 99 s | 120 s | 72 s | 141 s | 78 s |
+| Longest run in the plan | 60 min | 60 min | 80 and 95 min | 90 and 80 min | 110 and 100 min |
+
+The second time costs the Anthropic models less because the prompt was still in the cache. A plan
+is built rarely, so the first number is the one to expect. Sonnet has half the price of Opus per
+token, but took more steps and wrote more: a plan costs about a fifth less, not half. A longer plan
+costs more than this one of ten weeks.
+
+What stands out when the plans themselves are read:
+
+- **Opus** assumes about 10 km, says so, and advises against a marathon in this time. It builds up
+  slowly, runs by feel because there are no heart-rate limits yet, and says with each faster
+  session how it should feel and what to do when tired.
+- **Sonnet** makes nearly the same plan with the same reservation, with less explanation per
+  session. It gives heart-rate zones although the athlete has none yet, and says in the text to run
+  by feel.
+- **Haiku** follows the marathon that the settings name and says that it is tight. All runs are
+  easy, so there is no faster work, and the long run grows quickly.
+- **DeepSeek** both times, and **Hydrogen** once, plan an all-out running test in the first or
+  second week. DeepSeek also lets the long run grow to 100 minutes or more. That is a lot for this
+  athlete.
+
+In the first round this comparison went wrong: a fault in the app's chat cut Sonnet off, and the
+comparison did not answer the questions of the others (#921).
 
 ## Suggestion per task
 
 | Task | Suggestion | Why |
 |---|---|---|
 | Chat, morning and evening advice, week review, check-in | Haiku | As good as Opus and Sonnet here, at a small fraction of the cost. The evening advice and the check-in were not played: they are taken along as the same kind of work |
-| Public line about a workout | Sonnet, or Haiku when cost weighs more | Both kept health out; Sonnet kept closest to the rule on numbers. One short text per workout, at most 0.12 dollars |
-| Injury check | not Haiku yet | It kept the athlete from running at pain 1 out of 10. Play this one more often first |
-| Plan | none yet | Measure again with the repaired comparison |
+| Public line about a workout | Sonnet, or Haiku when cost weighs more | Both kept health out; Sonnet kept closest to the rule on numbers. One short text per workout, about 0.04 dollars |
+| Injury check | Sonnet | It let the athlete start again every time in the second round; Haiku not always |
+| Building a plan | Opus, or Sonnet when cost weighs more | Opus won every comparison; Sonnet comes close for about a fifth less |
 
-Opus is suggested nowhere: it did not do better than the lighter models in these situations. That
-holds for these tasks only, not for building a plan.
+Changing an existing plan (the revision task) was not played.
