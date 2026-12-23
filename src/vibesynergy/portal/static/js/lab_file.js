@@ -50,8 +50,8 @@ const flat = (text) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
 
-// "Cholesterol/HDL" is a ratio, not HDL cholesterol.
-export const testKey = (name) => (/[/:]/.test(name) ? CUSTOM : (TEST_OF.get(flat(name)) ?? CUSTOM));
+// "Cholesterol/HDL" is a ratio and "HDL %" a share, not HDL cholesterol.
+export const testKey = (name) => (/[/:%]/.test(name) ? CUSTOM : (TEST_OF.get(flat(name)) ?? CUSTOM));
 
 /** The text of a file's bytes: UTF-8, UTF-16 with its mark, else the older Windows encoding. */
 export function decodeText(bytes) {
@@ -109,11 +109,13 @@ const columnsOf = (cells) => {
 const isHeader = (found) => "name" in found && "value" in found;
 
 /** Rows of cells; the delimiter is the one that gives a header, else the most cells. */
-export function parseTable(text) {
+export const parseTable = (text) => tableOf(text).rows;
+
+function tableOf(text) {
   const clean = text.replace(/\r\n?/g, "\n");
-  const tables = [";", ",", "\t"].map((delimiter) => split(clean, delimiter));
-  const widest = (rows) => Math.max(0, ...rows.map((cells) => cells.length));
-  return tables.find((rows) => rows.some((cells) => isHeader(columnsOf(cells)))) ?? tables.reduce((a, b) => (widest(b) > widest(a) ? b : a));
+  const tables = [";", ",", "\t"].map((delimiter) => ({ delimiter, rows: split(clean, delimiter) }));
+  const widest = ({ rows }) => Math.max(0, ...rows.map((cells) => cells.length));
+  return tables.find(({ rows }) => rows.some((cells) => isHeader(columnsOf(cells)))) ?? tables.reduce((a, b) => (widest(b) > widest(a) ? b : a));
 }
 
 const NUMBER = String.raw`-?\d+(?:[.,]\d+)*`;
@@ -136,9 +138,9 @@ const FLAG = /^(?:[*!↑↓]+|HH?|LL?|hoog|laag|high|low)$/i;
 const MAX_UNIT = 30; // what the store takes
 
 // What can be a unit: it starts as one (mmol, %, /L, 10^9), never as a second number.
-const isUnit = (text) => text.length <= MAX_UNIT && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E\d)[\p{L}%‰µ°])/u.test(text);
+const isUnit = (text) => text.length <= MAX_UNIT && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
 // The same behind a number, where a remark can stand too: one word.
-const isUnitWord = (text) => isUnit(text) && !/\s/.test(text.replace(/^x\s+(?=10)/, "x"));
+const isUnitWord = (text) => isUnit(text) && !/\s/.test(text.replace(/^[x×]\s+(?=10)/, "x"));
 
 /** ``{value, unit}``, or ``{problem}``: ``inexact`` (a bound, a range or a word) or
  * ``unreadable``: anything behind the number that is no unit or flag, too. */
@@ -147,15 +149,16 @@ export function parseAmount(text) {
   if (/^[<>≤≥]/.test(raw) || (raw && !/[\d?]/.test(raw)) || new RegExp(String.raw`^${NUMBER}\s*[-–]\s*${NUMBER}$`).test(raw)) return { problem: "inexact" };
   const match = raw.match(new RegExp(String.raw`^[*!↑↓]*\s*(${NUMBER})(?:\s+(.*)|([^\d\s.,].*))?$`));
   const value = match ? toNumber(match[1]) : null;
-  const rest = (match?.[2] ?? match?.[3] ?? "").trim();
+  const rest = (match?.[2] ?? match?.[3] ?? "").replace(/(\S)[*!↑↓]+$/, "$1").trim();
   if (value === null || !(rest === "" || FLAG.test(rest) || isUnitWord(rest))) return { problem: "unreadable" };
   return { value, unit: FLAG.test(rest) ? "" : rest };
 }
 
-/** ``[low, high]``; a bound that is not there or not clear is null. */
-export function parseRange(text) {
+/** ``[low, high]``; a bound that is not there or not clear is null, as is a range in another
+ * unit than the result (``unit``). */
+export function parseRange(text, unit = "") {
   const raw = String(text ?? "").trim().replace(/^[([]|[)\]]$/g, "");
-  const known = (rest) => rest === "" || isUnitWord(rest);
+  const known = (rest) => rest === "" || sameUnit(rest, unit);
   const both = raw.match(new RegExp(String.raw`^(${NUMBER})\s*(?:-|–|—|tot|to|t/m)\s*(${NUMBER})(?!\d)\s*(.*)$`, "i"));
   if (both) {
     const [low, high] = [toNumber(both[1]), toNumber(both[2])];
@@ -166,8 +169,9 @@ export function parseRange(text) {
   return "<≤".includes(one[1]) ? [null, toNumber(one[2])] : [toNumber(one[2]), null];
 }
 
-/** An ISO day, or null when the text can mean two days, is no day or lies after ``today``. */
-export function parseDate(text, today) {
+/** An ISO day, or null when the text can mean two days, is no day or lies after ``today``.
+ * ``monthFirst``: the file has dashed dates in that order too, so dashes settle nothing. */
+export function parseDate(text, today, { monthFirst = false } = {}) {
   const raw = String(text ?? "").trim();
   const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
   const other = raw.match(/^(\d{1,2})([-./])(\d{1,2})\2(\d{4})(?!\d)/);
@@ -176,8 +180,9 @@ export function parseDate(text, today) {
   else if (other) {
     const [first, second, year] = [other[1], other[3], other[4]].map(Number);
     // With slashes both orders are in use; one number above 12 settles it.
-    if (other[2] === "/" && first <= 12 && second <= 12 && first !== second) return null;
-    parts = other[2] === "/" && second > 12 ? [year, first, second] : [year, second, first];
+    const either = other[2] === "/" || monthFirst;
+    if (either && first <= 12 && second <= 12 && first !== second) return null;
+    parts = either && second > 12 ? [year, first, second] : [year, second, first];
   } else return null;
   const [year, month, day] = parts;
   if (year < 1900) return null;
@@ -194,14 +199,14 @@ export const cleanUnit = (text) =>
     .replace(/\s+/g, " ")
     .replaceAll("\u03bc", "\u00b5")
     .replace(/^u(?=(?:g|mol)\b)/, "\u00b5")
-    .replace(/\/l$/, "/L");
+    .replace(/(^|\/)l(?=\/|$)/g, "$1L");
 
 const sameUnit = (a, b) => cleanUnit(a).toLowerCase() === cleanUnit(b).toLowerCase();
 
 /** An item to check, from the texts a file has for one result. ``problem`` says what is open:
  * ``unreadable`` or ``unit`` can be filled in, ``inexact`` cannot be stored. ``unclear`` is a
  * reference the file gives but that could not be read. */
-export function toItem(raw, today) {
+export function toItem(raw, today, options) {
   const amount = parseAmount(raw.value);
   const written = raw.unit || amount.unit || "";
   const unit = isUnit(written) ? cleanUnit(written) : "";
@@ -213,7 +218,7 @@ export function toItem(raw, today) {
     const found = parseAmount(text);
     return found.unit && unit && !sameUnit(found.unit, unit) ? null : (found.value ?? null);
   };
-  let [low, high] = raw.low || raw.high ? [bound(raw.low), bound(raw.high)] : parseRange(raw.range);
+  let [low, high] = raw.low || raw.high ? [bound(raw.low), bound(raw.high)] : parseRange(raw.range, unit);
   if (low !== null && high !== null && low > high) [low, high] = [null, null];
   const reference = (raw.low || raw.high ? `${raw.low} – ${raw.high}` : raw.range).trim();
   const partly = (raw.low && low === null) || (raw.high && high === null);
@@ -227,7 +232,7 @@ export function toItem(raw, today) {
     ref_low: low,
     ref_high: high,
     unclear: reference && low === null && high === null ? reference : null,
-    date: parseDate(raw.date, today),
+    date: parseDate(raw.date, today, options),
     problem: problem ?? (unit ? null : "unit"),
     shown: String(raw.value ?? "").trim(),
   };
@@ -238,23 +243,27 @@ const EMPTY = Object.fromEntries(Object.keys(COLUMNS).map((key) => [key, ""]));
 /** ``{items, shared}``, or ``{problem}``: ``columns`` (no test and value column) or ``empty``.
  * ``shared`` when the file names at most one day, readable or not: one date for all. */
 export function readCsv(text, { today }) {
-  const rows = parseTable(text);
+  const { rows, delimiter } = tableOf(text);
   const at = rows.findIndex((cells) => isHeader(columnsOf(cells)));
   if (at < 0) return { problem: "columns" };
   const columns = columnsOf(rows[at]);
   const width = rows[at].length;
+  const used = new Set([columns.low, columns.high]);
+  // In a file with commas a decimal comma can split a value, and then nothing is where the
+  // header says: the row is longer than the header, or a bare number follows the value.
+  const isSplit = (cells) => delimiter === "," && (cells.length > width || (/^\d+$/.test(cells[columns.value + 1] ?? "") && !used.has(columns.value + 1)));
   const raws = rows
     .slice(at + 1)
     .map((cells) => {
       const raw = { ...EMPTY, ...Object.fromEntries(Object.entries(columns).map(([key, index]) => [key, cells[index] ?? ""])) };
-      // More cells than the header has: a comma inside a value split it, so nothing is where
-      // the header says. The row's own text is shown, for the athlete to fill in.
-      return cells.slice(width).some(Boolean) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c !== raw.name).join(", ")}` } : raw;
+      // The row's own text is shown, for the athlete to fill in.
+      return isSplit(cells) ? { ...EMPTY, name: raw.name, value: `? ${cells.filter((c) => c && c !== raw.name).join(", ")}` } : raw;
     })
     // A heading between the results has a name only.
     .filter((raw) => raw.name && (raw.value || raw.unit || raw.range || raw.low || raw.high));
   if (!raws.length) return { problem: "empty" };
-  const items = raws.map((raw) => toItem(raw, today));
+  const monthFirst = raws.some((raw) => /^\d{1,2}-(?:1[3-9]|[23]\d)-\d{4}/.test(raw.date));
+  const items = raws.map((raw) => toItem(raw, today, { monthFirst }));
   const days = new Set(raws.map((raw, i) => items[i].date ?? raw.date).filter(Boolean));
   const shared = days.size < 2;
   const day = items.find((item) => item.date)?.date ?? null;

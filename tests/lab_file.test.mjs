@@ -30,9 +30,11 @@ test("an amount is an exact number, or says why not", () => {
   assert.equal(parseAmount("5?").problem, "unreadable");
   assert.equal(parseAmount("").problem, "unreadable");
   // Whatever stands behind the number and is no unit or flag is not thrown away.
-  for (const text of ["1 234", "1\u00a0234,5", "1.5E3", "4.5E9", "1:80", "120/80", "8.5 (was 9.1)", "3.5 - 5.0 mmol/L", "90+", "5.2 see the remark"]) {
+  for (const text of ["1 234", "1\u00a0234,5", "1.5E3", "4.5E9", "1:80", "120/80", "8.5 (was 9.1)", "3.5 - 5.0 mmol/L", "90+", "4.5E+09", "2.5e11", "5.2 see the remark"]) {
     assert.equal(parseAmount(text).problem, "unreadable", text);
   }
+  assert.deepEqual(parseAmount("5 mmol/L*"), { value: 5, unit: "mmol/L" });
+  assert.deepEqual(parseAmount("4,5 ×10^9/L"), { value: 4.5, unit: "×10^9/L" });
   assert.deepEqual(parseAmount("4,5 x 10^9/L"), { value: 4.5, unit: "x 10^9/L" });
   for (const text of ["< 5", ">90", "≤ 3", "negatief", "5-10"]) assert.equal(parseAmount(text).problem, "inexact", text);
 });
@@ -40,10 +42,10 @@ test("an amount is an exact number, or says why not", () => {
 test("a reference range in the ways labs write it", () => {
   assert.deepEqual(parseRange("20 - 200"), [20, 200]);
   assert.deepEqual(parseRange("(3,5–5,5)"), [3.5, 5.5]);
-  assert.deepEqual(parseRange("20 tot 200 µg/L"), [20, 200]);
+  assert.deepEqual(parseRange("20 tot 200 µg/L", "ug/l"), [20, 200]);
   assert.deepEqual(parseRange("< 200"), [null, 200]);
   assert.deepEqual(parseRange(">= 20"), [20, null]);
-  for (const text of ["", "200 - 20", "1.234 - 5", "zie opmerking", "<0,5 of >2", "3.5-5.0E3", "3-5-7", "1 000 - 2 000"]) assert.deepEqual(parseRange(text), [null, null], text);
+  for (const text of ["", "200 - 20", "1.234 - 5", "zie opmerking", "<0,5 of >2", "3.5-5.0E3", "3-5-7", "1 000 - 2 000", "18-65 jaar", "70 - 100 mg/dL"]) assert.deepEqual(parseRange(text), [null, null], text);
 });
 
 test("a date counts only when it can mean one day, not in the future", () => {
@@ -94,6 +96,12 @@ test("what does not fit is left open, never read as something else", () => {
   // A reference that cannot be read is said, not dropped; half a pair of bounds neither.
   assert.equal(one("Test;Value;Unit;Reference\nA;5;g/L;3-5-7").unclear, "3-5-7");
   assert.deepEqual([one("Test;Value;Unit;Ref low;Ref high\nA;5;g/L;1 000;2000")].map((i) => [i.ref_low, i.ref_high, i.unclear]), [[null, null, "1 000 – 2000"]]);
+  // Split rows that a missing or empty last cell hides; a file with semicolons has none.
+  const split = read("Test,Value,Flag,Unit,Reference,Remark\nFerritin,45,5,H,µg/L,30-400,\nHb,8,5,,mmol/L\nSodium,140,,mmol/L,130-150,\n").items;
+  assert.deepEqual(split.map((i) => [i.value, i.problem]), [[null, "unreadable"], [null, "unreadable"], [140, null]]);
+  assert.equal(one("Test;Uitslag;Eenheid\nHb;8,5;mmol/L;H").value, 8.5);
+  assert.equal(one("Test;Uitslag;Eenheid;Referentie\nHb;8,5;mmol/L;13,5-17,5 g/dL").unclear, "13,5-17,5 g/dL");
+  assert.equal(one("Test;Uitslag;Eenheid\nHematocriet;0,45;l/l").unit, "L/L");
   // A ratio is not the test itself, and a person's name is not a test.
   assert.equal(one("Test;Value;Unit\nCholesterol/HDL;4;ratio").test, "custom");
   assert.equal(one("Naam;Bepaling;Uitslag;Eenheid\nperson-a;Natrium;140;mmol/L").name, "Natrium");
@@ -106,6 +114,7 @@ test("one date holds for all only when the file names no other", () => {
   };
   assert.deepEqual(dates("13/01/2030", "02/03/2029"), [false, ["2030-01-13", null]]);
   assert.deepEqual(dates("13/01/2030", ""), [true, ["2030-01-13", "2030-01-13"]]);
+  assert.deepEqual(dates("01-02-2030", "01-13-2030"), [false, [null, "2030-01-13"]]);
   assert.deepEqual(dates("01/02/2030", "01/02/2030"), [true, [null, null]]);
 });
 

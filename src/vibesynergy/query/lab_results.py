@@ -187,9 +187,9 @@ def add_many(
 
 
 def _unit_key(unit: str) -> str:
-    """A unit for comparing only: one sign for micro (also typed as u) and ``/L``."""
+    """A unit for comparing only: one sign for micro (also typed as u) and for litre."""
     text = re.sub(r"^u(?=(?:g|mol)\b)", "µ", unit.replace("\u03bc", "µ"))
-    return re.sub(r"/l$", "/L", text)
+    return re.sub(r"(^|/)l(?=/|$)", r"\1L", text)
 
 
 def _add(
