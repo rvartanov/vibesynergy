@@ -83,7 +83,7 @@ def test_each_family_sees_a_smaller_tool_list(runtime) -> None:
     # The day's advice: no knowledge-base writes, no intervals.icu, no threshold tests.
     coach = task_tools.only("coach") or frozenset()
     assert "vibesynergy_kb_get" in coach and "vibesynergy_kb_search" in coach
-    assert not {"vibesynergy_kb_upsert", "vibesynergy_icu_create_event"} & coach
+    assert "vibesynergy_kb_upsert" not in coach
     assert "vibesynergy_kb_upsert" in (task_tools.only("kb") or frozenset())
     assert "vibesynergy_revision_tune" in (task_tools.only("replan") or frozenset())
 

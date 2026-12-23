@@ -80,6 +80,7 @@ source maps are not shipped.
 |---|---|---|---|---|
 | echarts | 6.1.0 | Apache-2.0 (LICENSE + NOTICE kept) | `dist/echarts.esm.min.mjs` | https://github.com/apache/echarts |
 | maplibre-gl | 6.11.2 | BSD-3-Clause | `dist/maplibre-gl.mjs`, `-shared.mjs`, `-worker.mjs`, `maplibre-gl.css` | https://github.com/maplibre/maplibre-gl-js |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | `legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` | https://github.com/mozilla/pdf.js |
 | Lucide icons (38) | via design system `95c6dd561e96` | ISC (LICENSE kept) | `vendor/lucide/*.svg`; the same shapes inline in `js/ds_icons.js` | https://lucide.dev |
 
 the author's design system ([rvartanov/design-system](https://github.com/rvartanov/design-system),
@@ -125,7 +126,7 @@ wherever they are copied.
 | duckdb, polars, numpy, scipy, statsmodels | MIT / MIT / BSD / BSD / BSD | analytics (dependencies) |
 | Taxuspt/garmin_mcp | MIT | reference only, not copied |
 | Golden Cheetah | GPL-3.0 | formula reference only; do not copy code |
-| ECharts / MapLibre GL | Apache-2.0 / BSD-3-Clause | portal (dependencies) |
+| ECharts / MapLibre GL / PDF.js | Apache-2.0 / BSD-3-Clause / Apache-2.0 | portal (dependencies) |
 | OpenStreetMap tiles | ODbL data, tile usage policy | portal maps; attribution required |
 
 Calendar dependencies also bring x-wr-timezone 2.0.1 (LGPL-3.0-or-later), python-dateutil

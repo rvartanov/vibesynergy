@@ -56,15 +56,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         id="intervals_icu",
         name="intervals.icu",
-        tools=(
-            "vibesynergy_refresh",
-            "vibesynergy_icu_events",
-            "vibesynergy_icu_create_event",
-            "vibesynergy_icu_update_event",
-            "vibesynergy_icu_move_event",
-            "vibesynergy_icu_delete_event",
-            "vibesynergy_icu_revert",
-        ),
+        tools=("vibesynergy_refresh",),
         elsewhere={
             "name": "The MCP connector of intervals.icu",
             "url": "https://www.intervals.icu/connector/",
@@ -72,6 +64,11 @@ SERVICES: tuple[Service, ...] = (
             "connects it to you.",
         },
         not_supported=(
+            {
+                "what": "Writing to the intervals.icu calendar.",
+                "why": "VibeSynergy copies its own plan there: change the plan with the "
+                "vibesynergy_plan_* tools and the copy follows, when the athlete has it on.",
+            },
             {
                 "what": _NO_PROXY,
                 "why": "The API terms of intervals.icu do not allow an app to simply proxy it.",
