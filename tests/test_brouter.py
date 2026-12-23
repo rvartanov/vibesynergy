@@ -93,7 +93,7 @@ def test_loop_is_calibrated_and_measured(tmp_path: Path, router: Router) -> None
     assert route.gpx.index("<metadata>") < route.gpx.index("<trk/>")
     first, last = router.requests[0], router.requests[-1]
     assert first["lonlats"] == "2.500000,1.500000"
-    assert first["engineMode"] == "4" and first["roundTripStartDirection"] == "0"
+    assert first["engineMode"] == "4" and first["direction"] == "0"
     assert last == {**first, "format": "gpx", "roundTripDistance": "2500"}
 
 

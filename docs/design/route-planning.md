@@ -1,6 +1,7 @@
 # Route planning with GPX export (#315)
 
-Status: proposal, not approved. The research is below; nothing is built.
+Status: the screen is a proposal, not approved. Built: the client (`query/brouter.py`) and the
+optional router service (`deploy/brouter.yaml`). Research and measurements are below.
 
 ## Purpose
 
@@ -82,7 +83,7 @@ Read from the source
 [HTTP API](https://github.com/abrensch/brouter/blob/master/brouter-server/src/main/java/btools/server/request/ServerHandler.java)):
 
 - A round trip is one start point with `engineMode=4`, `roundTripDistance`,
-  `roundTripPoints` (3 to 20) and a direction; release 1.7.9 reads these parameters.
+  `roundTripPoints` (3 to 20) and `direction`; release 1.7.9 reads these parameters.
 - `roundTripDistance` is **not the loop length**: it is the radius at which the via points
   are placed, in a fan ahead of the start. The loop is several times longer and depends on
   the roads. The client has to adjust the radius and ask again until the length fits.
@@ -114,12 +115,33 @@ BRouter, self-hosted. It is the lightest, needs no graph build, returns GPX and 
 be tuned by profile files. openrouteservice is the fallback when round-trip quality
 disappoints, at a much higher memory and update cost.
 
-Not yet measured: response times, how often loops retrace a road, how close length
-calibration gets, and how complete surface and signal tags are in a given region.
+### Measured on one region
 
-**First build step.** A client in `query/` without UI, storage or schema change: given a start
-point, a target length and a profile, call a configured BRouter address, calibrate the radius
-to within 10 % of the target in a bounded number of calls, and return the GPX with distance,
-climb, surface split and signal count. Tests use a stubbed router with synthetic
-coordinates. With it, the optional router service in `deploy/` (off by default), and a manual
-run on one region to measure the points above before the route store and UI.
+BRouter 1.7.9 and 1.7.11 with the client in `query/brouter.py`, on one map file (5 by 5 degrees,
+183 MB) with flat, hilly, rural and city areas: 20 start points (14 random, 6 in city centres),
+four directions each.
+
+| Loop | Within 10 % of the length | Median time per loop | Share ridden or run twice (median) | Same, best of four directions |
+|---|---|---|---|---|
+| 5 km on foot, rural | 80 % | under 1 s | 47 % | 18 % |
+| 10 km on foot, rural | 93-95 % | under 1 s | 28 % | 10 % |
+| 20 km on foot, rural | 98 % | under 1 s | 11 % | 4 % |
+| 5 to 20 km on foot, city | 100 % | 1-2 s | 8-12 % | 2-5 % |
+| 40 km ride (`trekking`), rural | 100 % | about 1 s | 13 % | 6 % |
+| 40 km ride (`trekking`), city | 100 % | 2.5 s | 6 % | 3 % |
+
+- **Memory**: under 400 MB in use with the 128 MB heap of the start script.
+- **Direction matters most.** The best of four directions has far less retracing, and in a city
+  a third to half fewer signals than the worst (17 against 31 on 10 km). So a suggestion asks
+  several directions and compares them; one request is not enough.
+- **Short rural loops are often not loops**: there is no second road. There an out-and-back is
+  the honest shape (`allowSamewayback=1`).
+- **Surface tags** cover 96 % or more of the way in a city, but only about 60 % on foot in the
+  countryside. The screen says "unknown" instead of guessing.
+- **City centres** stay full of signals: the best of four 10 km loops still passed 17 (median).
+  Hard blocks there need another start point. In about one in ten requests on foot there the
+  router found no loop at all, so a suggestion skips such a direction.
+- `trekking` and `fastbike` need the file `dummy.brf`, which the release zip lacks for 1.7.9 and
+  the container image has.
+- The direction parameter is `direction`; BRouter ignores a name it does not know and then picks
+  a random direction.

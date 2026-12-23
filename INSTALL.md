@@ -291,17 +291,36 @@ ran on.
 ## Route router (optional)
 
 Loop routes come from [BRouter](https://github.com/abrensch/brouter), a routing service you
-run yourself (its repository has a Docker setup and links the map data files). It is off
-until the config names it:
+run yourself. The app has no route screen or AI coach tool for it yet. It needs about 400 MB of
+memory and up to about 200 MB of disk per map file.
 
-```toml
-[routing]
-url = "https://brouter.example.test"
-```
+1. Save [deploy/brouter.yaml](deploy/brouter.yaml) in a folder.
+2. Get the map file of your region. A file covers 5 by 5 degrees and is named after its
+   south-west corner ([list](https://brouter.de/brouter/segments4/)): `E10_N45` runs from 10 to 15
+   degrees east and 45 to 50 north. Name more than one if you live near an edge.
+
+   ```bash
+   docker compose -f brouter.yaml run --rm map-data E10_N45
+   docker compose -f brouter.yaml up -d
+   ```
+
+3. Name the router in the config and restart VibeSynergy:
+
+   ```toml
+   [routing]
+   url = "http://127.0.0.1:17777"
+   ```
+
+   If VibeSynergy runs in a container too, put both files in one folder, give both to each
+   command (`docker compose -f compose.yaml -f brouter.yaml …`) and use
+   `http://brouter:17777`.
+
+New map files appear weekly; once every few months is enough. Run the `map-data` line again and
+then `docker compose -f brouter.yaml restart brouter`.
 
 The start point of a route is sent to that address and nowhere else, so use a router of your
-own. Map data is from OpenStreetMap contributors. The app has no route screen or AI coach
-tool for this yet.
+own. BRouter prints every request with its start point, so the file keeps no log for it, and
+only this computer can reach it. Map data is from OpenStreetMap contributors.
 
 ## Secrets key and backups
 

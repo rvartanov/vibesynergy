@@ -169,7 +169,7 @@ def suggest_loop(
                 "roundTripDistance": radius,
                 "roundTripPoints": ROUND_TRIP_POINTS,
                 # Always given: without it BRouter picks one at random per request.
-                "roundTripStartDirection": direction % 360,
+                "direction": direction % 360,
                 "alternativeidx": 0,
                 "format": fmt,
             }
