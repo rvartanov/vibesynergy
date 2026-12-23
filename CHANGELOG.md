@@ -285,6 +285,8 @@ The short "What changed" the portal shows after an update is in
 - Python dependencies updated to their latest releases.
 - The dependency audit skips one Pillow advisory without a fixed release until 01-02-2027; VibeSynergy does not use the affected image arithmetic.
 - The insight under an activity weighs more than the average: your AI coach gets the minutes per heart-rate zone, the peak against your threshold, your RPE and feel and Garmin's label side by side, and names a hard part in an otherwise easy session. When it is not clear which planned session an activity was, it writes about the activity itself and asks you. A note or your own effort added to an activity after its insight has the insight written again, as a changed text does.
+- Fixed: "make my plan" and other chat functions could stop with an error on newer models when the AI coach asked you a question or started a function halfway through its answer (#921).
+- Fixed: on newer models that always think first, the check whether new data changes your advice ended without an answer, so every change made a new version. The chat summary, the AI coach setup and the diary draft had the same tight limit and now have room too (#921).
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
 
