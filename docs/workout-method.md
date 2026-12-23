@@ -1211,7 +1211,7 @@ cooldown = { minutes = 10, hr_zone = [1] }
 [run_flat]
 equipment = ["hills"]
 templates = ["run_hills", "lydiard_hills", "nor_hills"]
-name = { nl = "Vlakke herhalingen {reps}x{work_min}'", en = "Flat repeats {reps}x{work_min}'" }
+name = { nl = "Vlakke intervallen {reps}x{work_min}'", en = "Flat intervals {reps}x{work_min}'" }
 cue = { nl = "Stevig en gelijkmatig met een vlotte pas, niet sprinten; ertussen dribbelen.", en = "Strong and even with a quick step, not a sprint; jog in between." }
 work = { nl = "Stevig, gelijkmatig", en = "Strong, even" }
 recovery = { nl = "Dribbelen", en = "Jog" }

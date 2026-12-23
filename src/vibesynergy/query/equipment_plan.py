@@ -197,7 +197,8 @@ def _asks(method: Any, text: str, off: set[str], sport: str = "") -> bool:
         if not off & set(flat.get("equipment") or []):
             return False
         steps = [method.values(t).get("steps") or {} for t in flat["templates"] if method.has(t)]
-        uphill = {w for s in steps for w in ((s.get("work") or {}).get("cue") or {}).values()}
+        said = [cue for s in steps if (cue := (s.get("work") or {}).get("cue"))]
+        uphill = {workout_method.word(cue, lang) for cue in said for lang in workout_method.LANGS}
         return any(x.startswith(f"- {cue} ") for cue in uphill for x in lines)
     needs = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
     if {"sport mobility", "sport core"} & set(lines):  # their exercises name their own kit

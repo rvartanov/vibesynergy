@@ -537,6 +537,8 @@ def test_a_zone_ride_gets_no_target_from_the_running_lthr() -> None:
 
 
 def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
+    from vibesynergy.query import safety_floor
+
     found = workout_method.load(None)
     templates = dict(found.templates)
     for article in ("method-lydiard", "method-norwegian"):
@@ -548,7 +550,8 @@ def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
     for tid in ("run_hills", "lydiard_hills", "nor_hills"):
         up = workout_library.render(tid, "en", base, on=DAY)
         flat = workout_library.render(tid, "en", replace(base, equipment=away), on=DAY)
-        assert flat["name"].startswith("Flat repeats")
+        assert flat["name"].startswith("Flat intervals")
+        assert safety_floor.title_band(flat["name"]) == "hard"
         assert (
             "Uphill" not in flat["text"]
             and "Hill" not in flat["text"]

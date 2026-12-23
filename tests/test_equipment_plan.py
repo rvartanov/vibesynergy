@@ -15,6 +15,7 @@ from vibesynergy.query import (
     plan_revision,
     workout_library,
     workout_method,
+    workout_rerender,
 )
 
 TODAY = date(2027, 1, 4)  # a Monday
@@ -608,7 +609,7 @@ def test_a_hill_session_follows_the_hill_and_comes_back(rt) -> None:
     assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 1
     flat = _rows(rt)[3]
     assert flat["workout"]["template"]["id"] == "run_hills"  # so it keeps its role
-    assert flat["name"] == "Flat repeats 8x1'" and flat["duration_s"] == before["duration_s"]
+    assert flat["name"] == "Flat intervals 8x1'" and flat["duration_s"] == before["duration_s"]
     assert equipment_plan.save(rt, ["hills"], [], TODAY)["changed"] == 0
     assert equipment_plan.save(rt, [], [], TODAY)["changed"] == 1
     back = _rows(rt)[3]
@@ -616,6 +617,22 @@ def test_a_hill_session_follows_the_hill_and_comes_back(rt) -> None:
         before["name"],
         plan_model.session_text(before),
     )
+
+
+def test_a_hill_session_of_a_training_method_gets_the_other_name() -> None:
+    found = workout_method.load(None)
+    own = {"own_hills": found.values("run_hills") | {"sport": "run"}}
+    flat = {**found.settings["run_flat"], "templates": ["own_hills"]}
+    current = replace(
+        found,
+        version=3,
+        templates={**found.templates, **own},
+        settings={**found.settings, "run_flat": flat},
+    )
+    older = replace(found, version=2)
+    made = {"id": "own_hills", "method_version": 2}
+    names = workout_rerender._template_names([older, current], made, "en", {})
+    assert names == {"Hill repeats 8x1'", "Flat intervals 8x1'"}
 
 
 def test_an_own_uphill_session_is_counted() -> None:
