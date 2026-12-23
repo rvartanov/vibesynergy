@@ -198,11 +198,17 @@ garmin_export` maps the archived files again; nothing needs to be imported again
 Garmin offers a personal API key for a person's own data. VibeSynergy does not use it; this
 is what is known for a possible optional source next to the current one.
 
-Garmin's own [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)
+Garmin's own [overview](https://developer.garmin.com/gc-developer-program/overview/),
+[Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)
 and [FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) pages say:
 
-- It is for personal, non-commercial use, and training advice from your own data is allowed.
-  Data may go to an AI service; you are responsible for what that service does with it.
+- It is for personal, non-commercial use and not for commercial apps that serve several
+  users. Training advice from your own data is allowed.
+- On sending data to an outside AI service the FAQ gives no plain yes or no: you are
+  responsible for knowing how that service stores and uses it.
+- It covers activities (JSON and FIT), health and women's health data, to be fetched on
+  request. Courses and training are listed only for the business tiers. The pages do not say
+  how far back the data goes.
 - Storing the data yourself is your own responsibility; no retention period is named.
 - A key lasts 30, 90 or 180 days or one year and is renewed by hand. An access token lasts at
   most 24 hours. Rate limits exist, without published numbers.
