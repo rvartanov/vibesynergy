@@ -154,7 +154,8 @@ export function bindAvailable(view, data) {
     // What is switched off but has no tick here (the method does not list it now) stays off.
     const boxes = [...form.querySelectorAll('[name="available"]')];
     const off = [...seen.off.filter((key) => !boxes.some((box) => box.value === key)), ...boxes.filter((box) => !box.checked).map((box) => box.value)];
-    save.disabled = true;
+    const hold = (on) => [save, ...form.querySelectorAll("fieldset")].forEach((x) => { x.disabled = on; });
+    hold(true); // an edit made meanwhile would be drawn over
     status.textContent = t("Saving…");
     try {
       const { data: done } = await post("gear-available", { off, away, seen_off: seen.off, seen_away: seen.away });
@@ -170,6 +171,6 @@ export function bindAvailable(view, data) {
     } catch (error) {
       status.textContent = t("Not saved: {error}", { error: error.message });
     }
-    save.disabled = false;
+    hold(false);
   });
 }

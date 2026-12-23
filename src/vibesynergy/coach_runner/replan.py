@@ -1817,6 +1817,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
         before = next(
             (i["equipment_before"] for i in follows if i.get("equipment_before") is not None), None
         )
+        request = " / ".join(words)[: plan_changes.REQUEST_LIMIT] or None
         if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
             # On its own it adapts the coming days and leaves the season (#256).
             keys.remove(equipment_plan.KEY)
@@ -1826,7 +1827,9 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
                 author=str(follows[-1].get("author") or "athlete"),
                 today=now.astimezone(runner.zone(rt)).date(),
                 equipment_before=before,
-                queue=False,  # the change below does
+                request=request,
+                # Races alone queue nothing; the other changes below do, once for all.
+                queue=not (keys or held_limits),
             )
         out["follow"] = plan_changes.follow(
             rt,
@@ -1835,7 +1838,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             limits=held_limits or None,
             author=str(follows[-1].get("author") or "athlete"),
             today=now.astimezone(runner.zone(rt)).date(),
-            request=" / ".join(words)[: plan_changes.REQUEST_LIMIT] or None,
+            request=request,
             interrupted=stopped,
             equipment_before=before,
         )

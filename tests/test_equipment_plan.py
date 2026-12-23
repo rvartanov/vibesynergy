@@ -387,6 +387,12 @@ def test_equipment_held_with_another_change_still_goes_on_its_own(rt, monkeypatc
     replan.release(rt)
     assert [c["settings"] for c in calls] == [["equipment"], ["days"]]
     assert calls[0]["equipment_before"] == {"off": []}
+    assert calls[0]["queue"] is False  # the days queue it
+    calls.clear()
+    replan.hold(rt, {**base, "settings": ["equipment"], "equipment_before": {"off": []}})
+    replan.hold(rt, {**base, "settings": [], "races": [["race-a", None]]})
+    replan.release(rt)
+    assert [c["queue"] for c in calls if "queue" in c] == [True]
 
 
 def test_an_own_session_put_back_by_an_undo_is_still_the_athletes(rt) -> None:
