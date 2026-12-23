@@ -104,6 +104,8 @@ test("complaints to rate stand right after the check-in and move with it (#911)"
   assert.deepEqual(ids(arrangedBlocks(saved, DEFAULT_ORDER, [], { rateComplaints: true })).slice(0, 3), ["advice", "checkin", "complaints"]);
   const done = arrangedBlocks({}, DEFAULT_ORDER, [], { checkedIn: true, rateComplaints: true });
   assert.deepEqual(ids(done).slice(-2), ["checkin", "complaints"]);
+  // Without a check-in on the page the saved place counts again.
+  assert.equal(ids(arrangedBlocks({ ...saved, dashboard_hidden: ["checkin"] }, DEFAULT_ORDER, [], { rateComplaints: true }))[0], "complaints");
   // Hidden stays hidden, and without a check-in on the page they keep their own place.
   assert.equal(arrangedBlocks({ dashboard_hidden: ["complaints"] }, DEFAULT_ORDER, [], { rateComplaints: true })[2].hidden, true);
   assert.equal(ids(arrangedBlocks({}, ["advice", "form", "complaints"], [], { rateComplaints: true })).at(-1), "complaints");

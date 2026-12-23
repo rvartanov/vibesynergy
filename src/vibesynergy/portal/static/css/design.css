@@ -822,6 +822,7 @@ table.activities td { vertical-align: middle; }
 .complaint-today .btn[aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
 .dash-injury h2 { margin: 0; overflow-wrap: anywhere; }
 .dash-injury h2 a { color: inherit; }
+.dash-injury .complaint-today label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .dash-injury .complaint-today .btn { min-height: var(--control); }
 .dash-injury [data-injury-status] { margin: 0; }
 .dash-injury [data-injury-status]:not(:empty) { margin-top: var(--space-2); }

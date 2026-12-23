@@ -90,7 +90,9 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
 
     # Never scored: the first answer is the score, nothing is made up.
     first = phone.locator(f'[data-injury-tile="{calf}"]')
-    first.locator("[data-pain-today]").select_option("2")
+    first.locator("[data-pain-today] select").select_option("2")
+    assert {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[calf]["latest_pain"] is None
+    first.locator("[data-pain-today] button").click()
     _saved(first)
     assert first.locator("[data-today]").count() == 3
     assert {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[calf]["latest_pain"] == 2
@@ -100,9 +102,44 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     assert not violations, describe_violations(violations)
     assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390
 
-    # The check-in is done but the cold is not rated yet: both stay up. Rated: both move down.
+    # An answer that lands after the athlete went on typing leaves the focus there, and a
+    # check-in tap meanwhile does not lose it.
+    phone.evaluate(
+        """() => {
+          const real = window.fetch;
+          window.fetch = async (url, ...rest) => {
+            const slow = String(url).includes("diary/injury");
+            if (slow) await new Promise((go) => { window.letGo = go; });
+            return real(url, ...rest);
+          };
+        }"""
+    )
+    tile.locator('[data-today="same"]').click()
+    phone.wait_for_function("() => window.letGo")
+    phone.locator('[data-dash-checkin] [data-field="mood"][data-value="3"]').click()
+    phone.locator('[data-field="mood"][data-value="3"][aria-pressed="true"]').wait_for()
+    phone.focus("[data-say-box] textarea")
+    phone.evaluate("() => window.letGo()")
+    phone.locator(
+        f'[data-injury-tile="{knee}"] [data-today="same"][aria-pressed="true"]'
+    ).wait_for()
+    assert phone.evaluate("() => document.activeElement.tagName") == "TEXTAREA"
+
+    # Hidden in the arrange panel, the tiles stay away and the check-in no longer waits.
+    phone.click("[data-arrange-toggle]")
+    assert phone.locator('[data-move="1"][data-id="complaints"]').is_disabled()
+    phone.locator('input[data-show="complaints"]').uncheck()
+    phone.locator(TILE).first.wait_for(state="detached")
+    phone.locator('[data-dash-checkin] [data-field="mood"][data-value="4"]').click()
+    phone.locator('[data-field="mood"][data-value="4"][aria-pressed="true"]').wait_for()
+    assert phone.locator(TILE).count() == 0
     answers = dict.fromkeys(("sleep_quality", "soreness", "mood", "stress", "motivation"), 3)
     journal.set_checkin(rt.engine, DAY, **answers)
+    _open(phone)
+    assert phone.eval_on_selector_all("[data-block]", BLOCKS)[-1] == "checkin"
+    prefs.save(rt.settings.data_dir, {"dashboard_hidden": None})
+
+    # The check-in is done but the cold is not rated yet: both stay up. Rated: both move down.
     _open(phone)
     assert phone.eval_on_selector_all("[data-block]", BLOCKS)[1:3] == ["checkin", "complaints"]
     cold = phone.locator(TILE, has_text="Cold")
@@ -131,3 +168,9 @@ def test_an_illness_logged_on_today_gets_its_tile_at_once(rt, phone) -> None:
     layout_settled(phone)
     violations = run_axe(phone)
     assert not violations, describe_violations(violations)
+    # Arranging the page keeps the new tile, and lists it.
+    phone.click("[data-arrange-toggle]")
+    phone.click('[data-move="-1"][data-id="recovery"]')
+    phone.locator("[data-arrange-status]:not(:empty)").wait_for()
+    assert phone.locator(TILE).count() == 1
+    assert phone.locator('input[data-show="complaints"]').is_checked()

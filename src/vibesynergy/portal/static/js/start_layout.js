@@ -69,10 +69,16 @@ export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = []
   return complaintsAfterCheckin(blocks);
 }
 
+/** The complaints block that stays with the check-in, if any: not without one on the page. */
+export function tiedBlock(blocks) {
+  if (!blocks.some((block) => block.id === "checkin" && !block.hidden)) return null;
+  return blocks.find((block) => block.tied) || null;
+}
+
 /** The blocks with tied complaints right after the check-in; unchanged without either. */
 export function complaintsAfterCheckin(blocks) {
-  const tied = blocks.find((block) => block.tied);
-  if (!tied || !blocks.some((block) => block.id === "checkin")) return blocks;
+  const tied = tiedBlock(blocks);
+  if (!tied) return blocks;
   return blocks.filter((block) => block !== tied).flatMap((block) => (block.id === "checkin" ? [block, tied] : [block]));
 }
 

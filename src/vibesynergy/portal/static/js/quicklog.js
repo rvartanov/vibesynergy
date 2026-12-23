@@ -103,12 +103,12 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   const choices = diary.choices;
   const answered = questions.every(([field]) => checkin[field] != null);
   // keep: an answer changed while editing the check-in; stay open for the next one (#39).
-  const refresh = async (message, keep = false, undoNow = null) => {
+  const refresh = async (message, keep = false, undoNow = null, said = false) => {
     const reply = await get("diary", { period: "last_7d" });
     if (!stale()) {
       if (dashboard && !keep) delete el.dataset.editing;
       draw(el, reply.data, today, stale, message, variant, undoNow);
-      el._onInjuries?.(reply.data.injuries);
+      if (said) el._onInjuries?.(reply.data.injuries);
     }
   };
   if (dashboard && answered && el.dataset.editing !== "1") {
@@ -119,7 +119,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       draw(el, diary, today, stale, "", variant);
     });
     bindFlashUndo(el, undo, refresh);
-    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow));
+    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow, true));
     return;
   }
   el.innerHTML = `
@@ -171,7 +171,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
 
   if (dashboard) {
     bindFlashUndo(el, undo, refresh);
-    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow));
+    saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow, true));
   }
   el.querySelector("[data-checkin-done]")?.addEventListener("click", () => {
     delete el.dataset.editing;

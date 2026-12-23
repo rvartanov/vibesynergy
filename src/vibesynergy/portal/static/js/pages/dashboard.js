@@ -24,7 +24,7 @@ import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
-import { allRated, bindInjuryTiles, injuryTilesHtml } from "../injury_tiles.js";
+import { allRated, bindInjuryTiles, injuryTilesHtml, sayOnTile } from "../injury_tiles.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { titleOf, trendHtml } from "../complaint_parts.js";
@@ -141,7 +141,10 @@ export async function render(view, { args, query, meta, stale }) {
   // Open complaints are tiles next to the check-in, to rate today (#911); a view that may not
   // write shows them in one closed tile. The two move down together, once nothing is left to ask.
   const rateComplaints = Boolean(canDiary && complaints) && !failed(d.injuries);
-  const layout = { checkedIn: checkedIn && (!rateComplaints || allRated(d.injuries, today)), rateComplaints };
+  const layout = (saved) => {
+    const asks = rateComplaints && !saved.dashboard_hidden?.includes?.("complaints") && !allRated(d.injuries, today);
+    return { checkedIn: checkedIn && !asks, rateComplaints };
+  };
   // The tiles (#247): each piece of information has one place. The next race is only in the
   // header, today's plan only in the advice, sleep in Recovery, form in Form, weight and the
   // body on Health, best efforts on Training (a new one shows in This week).
@@ -238,7 +241,7 @@ export async function render(view, { args, query, meta, stale }) {
     const noSleepHere = isToday || gone.includes("sleep");
     if (gone.includes("numbers") && gone.includes("other") && noSleepHere && !journal && !measured) empty.push("day");
   }
-  const blocks = arrangedBlocks(prefs, Object.keys(html), empty, layout);
+  const blocks = arrangedBlocks(prefs, Object.keys(html), empty, layout(prefs));
   const shownIds = new Set(blocks.filter((block) => !block.hidden && !block.noData).map((block) => block.id));
   const canArrange = !share;
   const openTile = openTileId({ section: query?.get?.("section"), previous: previousTile, shown: [...shownIds] });
@@ -282,7 +285,20 @@ export async function render(view, { args, query, meta, stale }) {
   const injuryTiles = view.querySelector("[data-injury-tiles]");
   if (injuryTiles) bindInjuryTiles(injuryTiles, d.injuries, today, stale);
   if (checkin) {
-    const onInjuries = hiddenIds.has("complaints") || !showBoard ? null : (injuries) => redrawInjuryTiles(view, injuries, today, stale);
+    // What the say-it box logged shows at once. The first complaint brings its own block, so
+    // the page is drawn again; after that only the tiles are (none when they are hidden).
+    const onInjuries = async (injuries) => {
+      const open = injuries.filter((item) => item.status !== "resolved");
+      if (showBoard && !complaints && open.length) {
+        await render(view, { args, query, meta, stale });
+        if (!stale()) for (const item of open) sayOnTile(String(item.id), t("Saved."));
+        return;
+      }
+      const host = view.querySelector("[data-injury-tiles]");
+      if (!host) return;
+      host.outerHTML = injuryTilesHtml(injuries, today);
+      bindInjuryTiles(view.querySelector("[data-injury-tiles]"), injuries, today, stale);
+    };
     mountQuickLog(checkin, meta, stale, { variant: "dashboard", onInjuries });
   }
   bindDoneEffort(view);
@@ -460,20 +476,6 @@ function paintNoData(view, blocks, { share, sourceConnected }) {
   line.innerHTML = `${esc(t("Not shown, no data yet: {names}.", { names: names.join(", ") }))}${link}`;
 }
 
-// A complaint or illness logged in the say-it box gets its tile at once, next to the check-in.
-function redrawInjuryTiles(view, injuries, today, stale) {
-  let block = view.querySelector('[data-block="complaints"]');
-  if (!block) {
-    if (!injuries.some((item) => item.status !== "resolved")) return;
-    block = document.createElement("div");
-    block.className = "dash-block";
-    block.dataset.block = "complaints";
-    view.querySelector('[data-block="checkin"]')?.after(block);
-  }
-  block.innerHTML = injuryTilesHtml(injuries, today);
-  bindInjuryTiles(block.firstElementChild, injuries, today, stale);
-}
-
 // Put the blocks already on the page in a new order, without loading anything again.
 function relayout(container, blocks) {
   const byId = Object.fromEntries([...container.querySelectorAll("[data-block]")].map((el) => [el.dataset.block, el]));
@@ -509,7 +511,7 @@ function bindArrange(view, { blocks, prefs, empty, layout, noData, ctx }) {
     blocks,
     prefs,
     onChange: (next, change) => {
-      const arranged = arrangedBlocks(next, available, empty, layout);
+      const arranged = arrangedBlocks(next, available, empty, layout(next));
       const missing = arranged.some((block) => !block.hidden && !block.noData && !container.querySelector(`[data-block="${block.id}"]`));
       // A tile shown again, or an empty one pinned, has to load: draw the page again, with
       // focus back where it was.
@@ -517,10 +519,11 @@ function bindArrange(view, { blocks, prefs, empty, layout, noData, ctx }) {
         const active = document.activeElement;
         pendingFocus = active?.dataset?.show ? `#dash-arrange input[data-show="${active.dataset.show}"]` : "#dash-arrange [data-arrange-reset]";
         if (!ctx.stale()) render(view, ctx);
-        return;
+        return null;
       }
       relayout(container, arranged);
       paintNoData(view, arranged, noData);
+      return arranged;
     },
   });
   toggle.addEventListener("click", () => {
