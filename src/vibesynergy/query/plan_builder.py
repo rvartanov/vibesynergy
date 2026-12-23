@@ -1663,6 +1663,7 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             ),
             "light_equipment": workout_method.light_kit(method),
             "ride_equipment": workout_method.ride_kit(method),
+            "run_equipment": workout_method.run_kit(method),
             "mobility": {"defaults": mobility_defaults(method)},
             "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
