@@ -584,6 +584,12 @@ def _update(
     )
 
 
+def title(engine: Engine, workout_id: str) -> str | None:
+    """The name of an own workout, or None when ``workout_id`` is not one."""
+    found = _rows(engine, _slug_of(workout_id)) if is_own(workout_id) else []
+    return str(found[0]["title"]) if found else None
+
+
 def write(
     engine: Engine,
     *,

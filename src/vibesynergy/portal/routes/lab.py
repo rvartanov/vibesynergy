@@ -1,11 +1,14 @@
 """Portal API routes: lab results (#219). Health data for the owner only: no share link
-lists these routes (``portal/share.py``), and nothing here is published or sent elsewhere."""
+lists these routes (``portal/share.py``), and nothing here is published. Only the picture of a
+report goes to the AI service, when the athlete asks for it (``coach_runner.lab_reader``)."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from fastapi import Request
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from vibesynergy.portal.api import PortalKit, _date
 from vibesynergy.query import lab_results
@@ -26,8 +29,7 @@ class LabResultRequest(BaseModel):
 
 
 class LabImportRequest(BaseModel):
-    """The results the athlete checked and saved from a file; the file itself stays in the
-    browser and is never sent."""
+    """The results the athlete checked and saved from a file; the file itself is never stored."""
 
     results: list[LabResultRequest] = Field(min_length=1, max_length=5000)
 
@@ -81,6 +83,25 @@ def register(kit: PortalKit) -> None:
     @router.post("/lab-results/import/undo")
     def lab_import_undo(request: LabImportUndoRequest) -> dict[str, Any]:
         return envelope({"deleted": lab_results.take_back(engine, request.ids, author=AUTHOR)})
+
+    @router.get("/lab-results/reader")
+    def lab_reader_state() -> dict[str, Any]:
+        """Whether the AI coach's model can read the picture of a report now."""
+        from vibesynergy.coach_runner import lab_reader
+
+        return envelope({"state": lab_reader.state(kit.rt)})
+
+    @router.post("/lab-results/reader")
+    async def lab_read_page(request: Request) -> dict[str, Any]:
+        """One page as a JPEG in the body, read by the AI; nothing of it is stored."""
+        from vibesynergy.coach_runner import lab_reader
+
+        image = bytearray()
+        async for chunk in request.stream():
+            image += chunk
+            if len(image) > lab_reader.MAX_BYTES:
+                raise ValueError("this image is too large")
+        return envelope(await run_in_threadpool(lab_reader.read, kit.rt, bytes(image)))
 
     @router.post("/lab-results/{result_id}")
     def lab_change(result_id: str, request: LabResultRequest) -> dict[str, Any]:

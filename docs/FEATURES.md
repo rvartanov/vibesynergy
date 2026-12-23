@@ -109,9 +109,9 @@ Details: [SOURCES.md](SOURCES.md).
   and the rounds of a HIIT class, daily health (sleep, HRV, resting heart rate, stress, Body
   Battery, naps, readiness with its morning factors, steps, intraday heart rate), Garmin's own
   training model (acute and chronic load, load focus, running tolerance, endurance and hill
-  score, heat and altitude acclimation, lactate threshold and cycling FTP history), zones
-  and thresholds, the training calendar, gear. Running economy, cycling ability and the
-  stamina curve are archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
+  score, heat and altitude acclimation, lactate threshold and cycling FTP history, running
+  economy, cycling ability), zones and thresholds, the training calendar, gear. The
+  stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
@@ -1689,14 +1689,21 @@ Details: [SOURCES.md](SOURCES.md).
   A row opens a chart with the latest reference range as a band and every result with Edit
   and Delete; one form adds and changes a result with an explicit Save, and a save or delete
   can be undone. **From a file** reads a PDF or CSV file of your lab or patient portal in the browser:
-  the file is never uploaded or kept and goes to no AI service. You see every result it found,
+  such a file is never uploaded or kept and goes to no AI service. You see every result it found,
   change or untick any of them, and save the rest together, with one Undo. A test that is not
   in the list is added under the lab's own name. What the file leaves unclear (a value, a unit,
   a date such as 01/02/2030) you fill in yourself; a result that is there already or has no
-  exact number ("< 5") is greyed with its reason. A scanned PDF has no text to read, and says so. An AI app you give the separate `lab.read` and `lab.write` rights can do the
+  exact number ("< 5") is greyed with its reason. A scan or photo, also taken on the spot,
+  needs the AI: the page shows it, you cover what is nobody's business (name, date of birth,
+  patient number), and only your tap on **Let AI read this** sends it to the AI service you
+  chose, every time again. The picture goes out without the covered parts and without the place
+  and time a photo carries, is kept nowhere, and counts toward the monthly limit; you compare
+  the copied values with it before you save. When the chosen model cannot read images the
+  button is grey and says why. An AI app you give the separate `lab.read` and `lab.write` rights can do the
   same from what you tell it from a lab report. Your AI coach weighs the
   latest result that is outside its range without naming the test or its value in what it
-  writes. Lab results are never published, shared or sent to another service, and the public
+  writes. Lab results are never published, shared or sent to Strava, Garmin or another
+  service than your own AI, and the public
   insight line refuses a text that names a lab test.
 
 ## Insight
@@ -1816,7 +1823,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and your private text is never quoted. A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you.
+  The coach never publishes, and your private text is never quoted. A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

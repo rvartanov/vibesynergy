@@ -1745,3 +1745,12 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .lab-pick span { flex: 1; min-width: 0; }
 .lab-pick b { text-align: end; }
 .lab-entries { list-style: none; padding: 0; margin: var(--space-2) 0 0; }
+/* A page of a scan or photo: wider than a phone, so its small print can be read. */
+.lab-page { overflow: auto; max-height: 70vh; margin: var(--space-3) 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.lab-page-in { position: relative; width: max(100%, 40rem); }
+.lab-page-in.placing { cursor: crosshair; touch-action: none; }
+.lab-page-in img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.lab-cover { position: absolute; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #000; color: #fff; font: inherit; font-size: 0.85rem; overflow: hidden; cursor: pointer; }
+.lab-cover:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lab-page-in.placing .lab-cover { pointer-events: none; }
+.lab-corner { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid #fff; border-radius: 50%; background: #000; pointer-events: none; }

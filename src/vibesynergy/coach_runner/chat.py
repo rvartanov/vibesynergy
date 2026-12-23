@@ -491,11 +491,16 @@ def save_workout(
 ) -> tuple[str, bool]:
     """``chat_workout_save``: only in the "workout" function. ``item`` gets what was changed
     and where it is undone, as for every write of the chat (#423)."""
-    from vibesynergy.query import own_workouts
+    from vibesynergy.query import own_workouts, public_health
 
     if fn.id != "workout":
         return "Only the workout function saves a workout.", True
     try:
+        public_health.check_plan_name(
+            rt.engine,
+            str(args.get("name") or ""),
+            own_workouts.title(rt.engine, str(args.get("workout_id") or "")),
+        )
         done = own_workouts.write(
             rt.engine,
             name=str(args.get("name") or ""),
