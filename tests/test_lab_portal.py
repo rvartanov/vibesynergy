@@ -69,6 +69,9 @@ def test_results_from_a_file_are_stored_together_and_taken_back(runtime) -> None
     first = send("import", {"results": [ENTRY]})["results"][0]
     saved = send("import", {"results": [ENTRY, other, {**other, "value": 2}]})["results"]
     assert [bool(r.get("already_stored")) for r in saved] == [True, False, False]
+    # The same result with the unit written another way is there already.
+    again = send("import", {"results": [{**ENTRY, "unit": "ug/l"}]})["results"][0]
+    assert (again["id"], again["already_stored"]) == (first["id"], True)
     # Undo takes back what this import added; a result changed since stays.
     mine = [r["id"] for r in saved[1:]]
     send(mine[1], {**other, "value": 3})

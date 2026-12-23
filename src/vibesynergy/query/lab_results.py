@@ -186,6 +186,12 @@ def add_many(
         return [_add(conn, author=author, today=today, **entry) for entry in entries]
 
 
+def _unit_key(unit: str) -> str:
+    """A unit for comparing only: one sign for micro (also typed as u) and ``/L``."""
+    text = re.sub(r"^u(?=(?:g|mol)\b)", "µ", unit.replace("\u03bc", "µ"))
+    return re.sub(r"/l$", "/L", text)
+
+
 def _add(
     conn: Any,
     *,
@@ -220,12 +226,12 @@ def _add(
             lab_result.c.date == day,
             lab_result.c.test_key == key,
             lab_result.c.value == entry["value"],
-            lab_result.c.unit == entry["unit"],
             lab_result.c.removed_at.is_(None),
         )
     ).mappings()
     for row in same:
-        if (row["custom_name"] or "").casefold() == (custom or "").casefold():
+        named = (row["custom_name"] or "").casefold() == (custom or "").casefold()
+        if named and _unit_key(row["unit"]) == _unit_key(entry["unit"]):
             return {**view(row), "already_stored": True}
     result_id = new_id("lab")
     now = utc_now()

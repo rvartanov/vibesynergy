@@ -29,6 +29,11 @@ test("an amount is an exact number, or says why not", () => {
   assert.equal(parseAmount("1.234").problem, "unreadable");
   assert.equal(parseAmount("5?").problem, "unreadable");
   assert.equal(parseAmount("").problem, "unreadable");
+  // Whatever stands behind the number and is no unit or flag is not thrown away.
+  for (const text of ["1 234", "1\u00a0234,5", "1.5E3", "4.5E9", "1:80", "120/80", "8.5 (was 9.1)", "3.5 - 5.0 mmol/L", "90+", "5.2 see the remark"]) {
+    assert.equal(parseAmount(text).problem, "unreadable", text);
+  }
+  assert.deepEqual(parseAmount("4,5 x 10^9/L"), { value: 4.5, unit: "x 10^9/L" });
   for (const text of ["< 5", ">90", "≤ 3", "negatief", "5-10"]) assert.equal(parseAmount(text).problem, "inexact", text);
 });
 
@@ -38,7 +43,7 @@ test("a reference range in the ways labs write it", () => {
   assert.deepEqual(parseRange("20 tot 200 µg/L"), [20, 200]);
   assert.deepEqual(parseRange("< 200"), [null, 200]);
   assert.deepEqual(parseRange(">= 20"), [20, null]);
-  for (const text of ["", "200 - 20", "1.234 - 5", "zie opmerking"]) assert.deepEqual(parseRange(text), [null, null], text);
+  for (const text of ["", "200 - 20", "1.234 - 5", "zie opmerking", "<0,5 of >2", "3.5-5.0E3", "3-5-7", "1 000 - 2 000"]) assert.deepEqual(parseRange(text), [null, null], text);
 });
 
 test("a date counts only when it can mean one day, not in the future", () => {
@@ -49,7 +54,7 @@ test("a date counts only when it can mean one day, not in the future", () => {
   assert.equal(parseDate("25/02/2030", TODAY), "2030-02-25");
   assert.equal(parseDate("02/25/2030", TODAY), "2030-02-25");
   assert.equal(parseDate("02/02/2030", TODAY), "2030-02-02");
-  for (const text of ["01/02/2030", "31-02-2030", "05-03-2030", "1-2-30", "", "x"]) assert.equal(parseDate(text, TODAY), null, text);
+  for (const text of ["01/02/2030", "31-02-2030", "05-03-2030", "1-2-30", "0001-01-01", "", "x"]) assert.equal(parseDate(text, TODAY), null, text);
 });
 
 test("a Dutch file becomes items to check", () => {
@@ -76,6 +81,34 @@ test("an English file with separate bounds; quantities of another sample stay th
   assert.deepEqual(items.map((i) => [i.test, i.ref_low, i.ref_high, i.date]), [["sodium", 130, 150, null], ["custom", null, null, null], ["custom", null, null, null]]);
 });
 
+test("what does not fit is left open, never read as something else", () => {
+  const one = (text) => read(text).items[0];
+  // The unit in the value cell and in its own column contradict.
+  assert.equal(one("Test;Value;Unit\nA;5,5 mmol/L;g/dL").problem, "unreadable");
+  assert.equal(one("Test;Value;Unit\nA;5,5 mmol/l;mmol/L").problem, null);
+  assert.equal(one("Test;Value;Unit\nA;1 234;mg/L").value, null);
+  // A decimal comma that split the cell, with and without room in the header.
+  assert.deepEqual([one("Test,Value,Unit,Reference\nHb,8,5,mmol/L,7,5-10,0")].map((i) => [i.value, i.unit, i.ref_low, i.problem]), [[null, "", null, "unreadable"]]);
+  assert.equal(one("Test,Value,Unit,Reference,Note\nHb,8,5,mmol/L,7.5-10").problem, "unreadable");
+  assert.equal(one(`Test;Value;Unit\nA;5;${"x".repeat(31)}`).problem, "unit");
+  // A reference that cannot be read is said, not dropped; half a pair of bounds neither.
+  assert.equal(one("Test;Value;Unit;Reference\nA;5;g/L;3-5-7").unclear, "3-5-7");
+  assert.deepEqual([one("Test;Value;Unit;Ref low;Ref high\nA;5;g/L;1 000;2000")].map((i) => [i.ref_low, i.ref_high, i.unclear]), [[null, null, "1 000 – 2000"]]);
+  // A ratio is not the test itself, and a person's name is not a test.
+  assert.equal(one("Test;Value;Unit\nCholesterol/HDL;4;ratio").test, "custom");
+  assert.equal(one("Naam;Bepaling;Uitslag;Eenheid\nperson-a;Natrium;140;mmol/L").name, "Natrium");
+});
+
+test("one date holds for all only when the file names no other", () => {
+  const dates = (...days) => {
+    const { shared, items } = read(`Date;Test;Value;Unit\n${days.map((d) => `${d};A;5;g/L`).join("\n")}`);
+    return [shared, items.map((i) => i.date)];
+  };
+  assert.deepEqual(dates("13/01/2030", "02/03/2029"), [false, ["2030-01-13", null]]);
+  assert.deepEqual(dates("13/01/2030", ""), [true, ["2030-01-13", "2030-01-13"]]);
+  assert.deepEqual(dates("01/02/2030", "01/02/2030"), [true, [null, null]]);
+});
+
 test("a file without the columns, or without results, says so", () => {
   assert.equal(read("a;b\n1;2").problem, "columns");
   assert.equal(read("").problem, "columns");
@@ -87,4 +120,7 @@ test("a result that is there already is marked, by day, test, value and unit", (
   const item = { date: "2030-02-01", test: "custom", name: "Voorbeeldstof X", value: 1.5, unit: "mmol/L" };
   const marks = markStored([item, { ...item, date: "2030-02-02" }, { ...item, name: "Other" }, { ...item, value: 2 }], stored);
   assert.deepEqual(marks, [true, false, false, false]);
+  // Another way to write the unit, and the same line twice in the file.
+  assert.deepEqual(markStored([{ ...item, value: 3, unit: "µg/L" }], [{ ...item, value: 3, unit: "ug/l" }]), [true]);
+  assert.deepEqual(markStored([{ ...item, value: 9 }, { ...item, value: 9 }], []), [false, true]);
 });

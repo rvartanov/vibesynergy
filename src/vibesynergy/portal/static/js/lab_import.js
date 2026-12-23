@@ -61,10 +61,7 @@ export function labImport(host, { state, onSaved, onClose }) {
       return open(t("This file could not be read. Try another file, or add the results by hand."));
     }
     if (found.problem) return open(PROBLEMS[found.problem]());
-    const dates = new Set(found.items.map((item) => item.date).filter(Boolean));
-    const shared = dates.size < 2;
-    const date = [...dates][0] ?? null;
-    work = { shared, items: found.items.map((item) => ({ ...item, date: shared ? date : item.date, picked: true })) };
+    work = { shared: found.shared, items: found.items.map((item) => ({ ...item, picked: true })) };
     keep();
     review();
     host.querySelector("h2").focus();
@@ -77,9 +74,9 @@ export function labImport(host, { state, onSaved, onClose }) {
       if (item.problem === "inexact") return { kind: "blocked", text: t("Not an exact number, so it can't be stored yet.") };
       if (stored[i]) return { kind: "blocked", text: t("Already there.") };
       if (item.problem === "unreadable") return { kind: "open", text: t("The value is not clear. Fill it in yourself.") };
-      if (item.problem === "unit") return { kind: "open", text: t("The unit is missing. Fill it in yourself.") };
+      if (item.problem === "unit") return { kind: "open", text: t("The unit is not clear. Fill it in yourself.") };
       if (!item.date && !work.shared) return { kind: "open", text: t("The date is not clear. Fill it in yourself.") };
-      const notes = [rangeText(item)];
+      const notes = [item.unclear ? t("Reference not clear: {text}", { text: item.unclear }) : rangeText(item)];
       if (item.test === CUSTOM) notes.push(t("Not in the list, added as a test of your own"));
       const last = state.results.filter((r) => r.test === item.test && (item.test !== CUSTOM || r.name.toLowerCase() === item.name.toLowerCase())).at(-1);
       if (last && last.unit !== item.unit) notes.push(t("Other unit than your last result ({unit})", { unit: last.unit }));
@@ -92,6 +89,8 @@ export function labImport(host, { state, onSaved, onClose }) {
     const name = testName(item);
     const shown = item.problem === "unreadable" || item.problem === "inexact" ? `${item.shown || "?"} ${item.unit}`.trim() : item.unit ? amount(item) : exactNumber(item.value);
     const day = !work.shared && item.date ? `${shortDay(item.date)} · ` : "";
+    // The lab's own name, when the listed test is called something else here.
+    const own = item.name.toLowerCase() === name.toLowerCase() ? "" : ` · ${t("In the file: {name}", { name: item.name })}`;
     const ready = status.kind === "ready";
     const action = status.kind === "open" ? t("Fill in") : t("Edit");
     const edit =
@@ -105,7 +104,7 @@ export function labImport(host, { state, onSaved, onClose }) {
       : "";
     return `<li class="lab-entry" data-import-row="${i}">
       <label class="lab-pick"><input type="checkbox" ${ready && item.picked ? "checked" : ""} ${ready ? "" : "disabled"} aria-describedby="lab-import-note-${i}"><span>${esc(name)}</span> <b>${esc(shown)}</b></label>
-      <p class="sub" id="lab-import-note-${i}">${esc(day + status.text)}</p>${edit}${form}</li>`;
+      <p class="sub" id="lab-import-note-${i}">${esc(day + status.text + own)}</p>${edit}${form}</li>`;
   }
 
   const count = (all) => {
@@ -216,7 +215,7 @@ export function labImport(host, { state, onSaved, onClose }) {
       return;
     }
     const listed = state.tests.some((x) => x.test === entry.test);
-    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: null, picked: true });
+    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: null, unclear: null, picked: true });
     delete item.draft;
     keep();
     drawRows();
