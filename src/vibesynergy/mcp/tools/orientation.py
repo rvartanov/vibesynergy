@@ -263,7 +263,8 @@ def register(kit: ToolKit) -> None:
         indoor choices. Independent of intervals.icu.
 
         Per day: temperature, wind and gusts (m/s), where the wind comes from (degrees),
-        rain/snow (mm) and flags (rain, snow, gusts, cold). The flags are plain thresholds; decide outdoor or Zwift yourself.
+        rain/snow (mm) and flags (rain, snow, gusts, cold). The flags are plain
+        thresholds; decide outdoor or Zwift yourself.
         """
         from vibesynergy.query import activity_weather
 
