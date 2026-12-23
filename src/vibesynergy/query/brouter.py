@@ -187,7 +187,7 @@ def _next_radius(
 
 def _wishes(profile: str, flat: bool, near_water: bool) -> dict[str, Any]:
     """The profile parameters for a flat route and one along water. What they add was measured
-    (docs/design/route-planning.md); ``gravel`` has no parameter for water."""
+    (docs/design/route-planning.md); ``gravel`` names some of them differently."""
     wishes: dict[str, Any] = {}
     if flat:
         wishes["profile:consider_elevation"] = 1
@@ -196,7 +196,7 @@ def _wishes(profile: str, flat: bool, near_water: bool) -> dict[str, Any]:
         elif profile != "gravel":
             wishes["profile:uphillcost"] = 60
     if near_water:
-        wishes["profile:consider_river"] = 1
+        wishes["profile:prefer_rivers" if profile == "gravel" else "profile:consider_river"] = 1
     return wishes
 
 

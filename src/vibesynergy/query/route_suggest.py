@@ -183,10 +183,6 @@ def suggest(
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, speed)
     profile = _PROFILES[family][surface]
-    if near_water and profile == "gravel":
-        profile = _PROFILES[family][
-            "any"
-        ]  # gravel cannot look for water; the order below still can
     try:
         found = brouter.suggest_routes(
             settings,

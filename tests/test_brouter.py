@@ -240,6 +240,11 @@ def test_flat_and_along_the_water_are_asked_of_the_router(tmp_path: Path, router
     assert "&profile:consider_river=1" in router.paths[-1]  # BRouter reads no escaped colon
     assert route.water_share == pytest.approx(0.25, abs=0.01)
 
+    brouter.suggest_loop(
+        settings(tmp_path, router.url), 1.5, 2.5, 10_000, profile="gravel", near_water=True
+    )
+    assert router.requests[-1]["profile:prefer_rivers"] == "1"
+
     plain = suggest(tmp_path, router)
     assert plain.water_share is None
     assert not any(key.startswith("profile:") for key in router.requests[-1])
