@@ -253,6 +253,13 @@ def _wellness_zip(api, day: str) -> bytes:
     return api.download_health_snapshot(day)
 
 
+def _sync_timestamp(api) -> dict:
+    """When a device last synced to Garmin (UTC). A failed call is kept in the reply: it is
+    only a measurement and never makes the sync report a problem."""
+    value, error = _call_or_error(api.get_sync_timestamp)
+    return {"error": error} if error else {"last_device_sync": value}
+
+
 def _stamina(api) -> dict:
     """The latest stamina curve for running and for cycling. A sport the account has no
     curve for is recorded on that sport and does not drop the other."""
@@ -336,6 +343,15 @@ def _critical_swim_speed(api) -> dict | None:
 
 
 DATASETS: list[GarminDataset] = [
+    # First, so the time is known before the data of the same sync. Archive only: it shows
+    # whether data changes while this time stays the same, before a sync may skip anything
+    # on it (#125).
+    _snapshot(
+        "sync_timestamp",
+        "When a device last synced to Garmin (history of changes)",
+        _sync_timestamp,
+        keep_history=True,
+    ),
     # Activities: summary + details per activity, and the original FIT file.
     GarminDataset(
         DatasetSpec(
