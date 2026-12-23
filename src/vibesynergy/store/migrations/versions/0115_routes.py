@@ -63,7 +63,7 @@ def upgrade() -> None:
             sa.Column("subject_id", sa.Integer(), nullable=False),
             sa.Column("route_id", sa.String()),
             sa.Column("before_id", sa.String()),
-            sa.Column("changed_at", UTCDateTime(), nullable=False),
+            sa.Column("orphan_since", UTCDateTime()),
             sa.ForeignKeyConstraint(
                 ["route_id"], ["route.id"], name="fk_session_route_route_id_route"
             ),

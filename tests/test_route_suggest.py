@@ -106,6 +106,9 @@ def test_hard_blocks_follow_the_steps() -> None:
     assert route_suggest.hard_blocks(STEPS, 3.0) == [(2000, 3000), (3300, 4300)]
     assert route_suggest.hard_blocks(STEPS, None) == []  # a recovery of unknown length
     assert route_suggest.by_time(STEPS) and not route_suggest.by_time(STEPS[:1])
+    cooldown = {"kind": "cooldown", "duration_s": 600}
+    work = {"kind": "work", "distance_m": 1000, "target": HARD}
+    assert not route_suggest.by_time([STEPS[0], work, cooldown])
     easy = [{"kind": "work", "distance_m": 5000, "target": {"type": "pct_ftp", "low": 60}}]
     assert route_suggest.hard_blocks(easy, 3.0) == []
 

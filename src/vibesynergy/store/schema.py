@@ -1635,7 +1635,7 @@ session_route = Table(
     Column("subject_id", Integer, nullable=False),
     Column("route_id", String, ForeignKey("route.id")),
     Column("before_id", String, ForeignKey("route.id")),
-    Column("changed_at", UTCDateTime, nullable=False),
+    Column("orphan_since", UTCDateTime),  # when the session was first seen gone from the plan
 )
 
 # One plan revision (#229): every week, target and session change of one rewrite of the

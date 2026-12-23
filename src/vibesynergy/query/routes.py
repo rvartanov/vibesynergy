@@ -176,15 +176,15 @@ def restore_start(engine: Engine, start_id: str) -> dict[str, Any]:
 
 def _tidy(conn: Any) -> None:
     """Delete the places nothing can bring back: start points deleted more than 30 days ago,
-    routes of sessions that left the plan 90 days ago, and routes older than the last change."""
+    routes of sessions seen to be out of the plan for 90 days (a reverted plan revision can bring
+    a session back), and routes older than the last change."""
     now = utc_now()
     conn.execute(delete(route_start).where(route_start.c.removed_at < now - _KEEP_START))
-    conn.execute(
-        delete(session_route).where(
-            session_route.c.changed_at < now - _KEEP_ORPHAN,
-            session_route.c.session_id.not_in(select(plan_session.c.id)),
-        )
-    )
+    t = session_route
+    planned = t.c.session_id.in_(select(plan_session.c.id))
+    conn.execute(update(t).where(planned).values(orphan_since=None))
+    conn.execute(update(t).where(~planned, t.c.orphan_since.is_(None)).values(orphan_since=now))
+    conn.execute(delete(t).where(t.c.orphan_since < now - _KEEP_ORPHAN))
     kept = select(session_route.c.session_id).where(
         or_(session_route.c.route_id == route.c.id, session_route.c.before_id == route.c.id)
     )
@@ -208,7 +208,6 @@ def _set(conn: Any, session_id: str, route_id: str | None, before_id: str | None
             subject_id=SUBJECT,
             route_id=route_id,
             before_id=before_id,
-            changed_at=utc_now(),
         )
     )
     _tidy(conn)

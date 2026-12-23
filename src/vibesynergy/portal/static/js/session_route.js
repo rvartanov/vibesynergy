@@ -143,7 +143,7 @@ export function mountSessionRoute(el, sessionId, ask) {
   };
   const draw = (state, message = "", undo = false) => {
     free();
-    el.hidden = !state.available;
+    el.hidden = !state.available && !message; // after a removal the Undo stays
     if (el.hidden) return;
     el.innerHTML = blockHtml(state, sessionId);
     const status = el.querySelector("[data-route-status]");

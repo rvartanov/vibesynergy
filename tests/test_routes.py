@@ -129,12 +129,14 @@ def test_places_that_cannot_come_back_are_deleted(engine) -> None:
 
     routes.delete_start(engine, start)
     age(route_start, "removed_at")
-    age(session_route, "changed_at")
     routes.add_start(engine, name="Away", latitude=1, longitude=1)
     assert count(route_start) == 1 and count(route) == 2  # the session is still in the plan
     with engine.begin() as conn:
         conn.execute(plan_session.delete())
     routes.add_start(engine, name="Hut", latitude=1, longitude=1)
+    assert count(route) == 2  # the plan can still bring the session back
+    age(session_route, "orphan_since")
+    routes.add_start(engine, name="Barn", latitude=1, longitude=1)
     assert count(route) == 0 and count(session_route) == 0
 
 

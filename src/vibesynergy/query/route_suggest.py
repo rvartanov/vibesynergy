@@ -112,14 +112,21 @@ def hard_blocks(steps: list[dict[str, Any]], speed: float | None) -> list[tuple[
 
 
 def by_time(steps: list[dict[str, Any]]) -> bool:
-    """Whether a step has a time and no distance: then the places of the hard blocks are an
-    estimate at the athlete's usual speed."""
-    return any(
-        by_time(step.get("steps") or [])
-        if step.get("kind") == "repeat"
-        else not step.get("distance_m")
-        for step in steps
-    )
+    """Whether a step up to the last hard one has a time and no distance: then the places of the
+    hard blocks are an estimate at the athlete's usual speed."""
+
+    def flat(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for step in items:
+            if step.get("kind") == "repeat":
+                out += flat(step.get("steps") or []) * int(step.get("times") or 1)
+            else:
+                out.append(step)
+        return out
+
+    every = flat(steps)
+    last = max((i for i, step in enumerate(every) if _is_hard(step)), default=-1)
+    return any(not step.get("distance_m") for step in every[: last + 1])
 
 
 def stops_in(signals_at_m: list[int] | tuple[int, ...], blocks: list[tuple[int, int]]) -> int:
