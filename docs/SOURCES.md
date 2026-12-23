@@ -193,6 +193,49 @@ and elevation centimetres. The activityId of a FIT file is read from its name
 Garmin does not document the export format. After a mapper changes, `vibesynergy normalise
 garmin_export` maps the archived files again; nothing needs to be imported again.
 
+### Garmin's official Personal API (not used)
+
+Garmin offers a personal API key for a person's own data. VibeSynergy does not use it; this
+is what is known for a possible optional source next to the current one.
+
+Garmin's own [overview](https://developer.garmin.com/gc-developer-program/overview/),
+[Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)
+and [FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) pages say:
+
+- It is for personal, non-commercial use and not for commercial apps that serve several
+  users. Training advice from your own data is allowed.
+- On sending data to an outside AI service the FAQ gives no plain yes or no: you are
+  responsible for knowing how that service stores and uses it.
+- It covers activities (JSON and FIT), health and women's health data, to be fetched on
+  request. Courses and training are listed only for the business tiers. The pages do not say
+  how far back the data goes.
+- Storing the data yourself is your own responsibility; no retention period is named.
+- A key lasts 30, 90 or 180 days or one year and is renewed by hand. An access token lasts at
+  most 24 hours. Rate limits exist, without published numbers.
+
+Garmin's supplemental terms, shown when a key is created (version of October 2026), say:
+
+- A key is personal: only the person it was issued to may use it, for applications, services or
+  tools they develop or use for their own use. It may not be shared with anyone else in any
+  way, so an installation should not hold the key of another athlete.
+- Garmin may set and change rate limits, and slow down or refuse requests without notice.
+  Breaking the terms can end the access and the key.
+- They do not mention AI, storage or how far back the data goes. Garmin's general terms of use
+  apply as well.
+
+Which data the key gives, according to others who describe it
+([1](https://note.com/run_programmer/n/n94e1b5a7a950?hl=en),
+[2](https://appsforstrava.com/blog/garmin-connect-developer-program-personal-api-key),
+[3](https://watchfacekit.com/guides/garmin-personal-api/)):
+
+| | Personal API |
+|---|---|
+| Available | activities with details and the original FIT file, sleep, HRV, heart rate, stress, Body Battery, steps, SpO2, weight, hydration, heart rate zones, fitness age |
+| Unclear | VO2max (the descriptions disagree) |
+| Missing | training readiness, training status, race predictions, gear, saved workouts and the training calendar; one description also misses load balance, recovery time, lactate threshold, endurance score and heat acclimation |
+| Writing | none: no workouts, no activity edits |
+| History | activities: all, page by page; daily values: only a maximum per request is described (28 days for steps and stress, about a month for sleep and Body Battery), not how far back they go |
+
 ## Withings (`withings`)
 
 Own thin client for the official API (`sources/withings/client.py`); no third-party
