@@ -35,6 +35,12 @@ def _words(*parts: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w)(?:{'|'.join(parts)})(?!\w)", re.IGNORECASE)
 
 
+# Body parts whose girth is measured (#955).
+_SIZED = (
+    r"(?:middel|buik|heup(?:en)?|borst(?:kas)?|(?:boven)?be(?:en|nen)|dij(?:en)?|(?:boven)?arm(?:en)?|kuit(?:en)?|"
+    r"belly|hips?|chest|thighs?|calf|calves|(?:upper\s+)?arms?|legs?)"
+)
+
 _HEALTH = _words(
     # Pain and complaints. Pijnacker and Pijnenburg are places, a pijnboom is a tree, and
     # "pijngrens" and "pain cave" say how hard it was.
@@ -79,10 +85,16 @@ _HEALTH = _words(
     r"bloeddruk\w*|hartritmestoornis\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
     r"lichaamsgewicht|(?:kilo|kg)\s+afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
     # Girths and skinfolds (#955). A lap round a town ("in de omtrek") is not one.
-    r"taille|(?:taille|buik|heup|borst|bovenbeen|dijbeen|bovenarm|arm|kuit)[\s-]?(?:omtrek\w*|omvang|maat)|"
-    r"huidplooi\w*|skin[\s-]?folds?|waistlines?|girths?|"
-    r"waist(?![\s-]+(?:belt|pack|deep|high|rotat\w*|twists?))|"
-    r"(?:hip|thigh|calf|chest|arm)\s+circumference",
+    r"taille|(?:taille|buik|heup|borst|bovenbeen|dijbeen|bovenarm|arm|kuit|middel)[\s-]?(?:omtrek\w*|omvang)|"
+    r"(?:je|jouw|mijn)\s+(?:omtrek|middel)|"
+    rf"omtrek\s+(?:van\s+)?(?:(?:je|jouw|de|het)\s+)?{_SIZED}|"
+    r"huidplooi\w*|vetplooi\w*|plooidikte\w*|skin[\s-]?folds?|waistlines?|"
+    rf"(?:waist|abdominal|{_SIZED})\s+(?:circumferences?|girths?|measurements?)|(?:your|my)\s+girths?|girths|"
+    r"(?<!around\s)(?<!on\s)(?<!at\s)(?<!from\s)(?<!to\s)(?:your|my)\s+waist(?![\s-]+(?:belt|pack|bag|strap|deep|high))|"
+    r"waist\s+(?:(?:is|was|now|down|up|at|of)\s+){0,2}(?:\d+(?:[.,]\d+)?\s*(?:cm|inch\w*|in)\b|smaller|thinner|slimmer|bigger|larger)|"
+    r"(?:smaller|slimmer|thinner|bigger|larger)\s+waist|"
+    rf"{_SIZED}\s+(?:is|zijn|wordt|worden|are|got|get)\s+(?:\S+\s+){{0,3}}(?:smaller|dunner|dikker|slanker|slimmer|thinner|thicker|bigger|larger)|"
+    rf"(?:cm|inch(?:es)?)\s+(?:off|from)\s+(?:(?:your|the|my)\s+)?(?:waist|{_SIZED})",
 )
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.

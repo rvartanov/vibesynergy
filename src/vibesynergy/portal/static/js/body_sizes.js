@@ -73,15 +73,16 @@ export function sizeFieldsHtml(sizes, prefix) {
  * Throws with the words for the person when a field is no number or all are empty. */
 export function readSizeFields(form, sizes, original = {}) {
   const values = {};
-  for (const { metric } of sizes.sites) {
+  for (const { metric, limits } of sizes.sites) {
     const input = form.elements[metric];
     const value = isFold(metric) ? parseDecimal(input.value) : fromInput("height", input.value, original[metric] ?? null);
     if (value === null) continue;
-    if (!isNum(value) || value <= 0) {
+    if (!isNum(value) || value < limits[0] || value > limits[1]) {
       const others = input.closest("details");
       if (others) others.open = true;
       input.focus();
-      throw new Error(t("{place}: fill in a number.", { place: t(NAMES[metric]) }));
+      const [low, high] = limits.map((v) => amount(metric, v));
+      throw new Error(t("{place}: fill in a number from {low} to {high}.", { place: placeName(metric), low, high }));
     }
     values[metric] = value;
   }
@@ -257,10 +258,13 @@ export async function mountSizes(details, { view, sizes: first, today, stale }) 
     showForm(false);
   };
 
-  form.addEventListener("change", (event) => {
-    if (event.target.name !== "date") return;
-    form.querySelector('[data-day-shown="date"]').textContent = event.target.value ? shortDay(event.target.value) : "";
-  });
+  // The date in words and the heading follow the fields, also when kept input is put back.
+  const follow = () => {
+    form.querySelector("h3").textContent = form.elements.entry.value ? t("Change measurement") : t("Add measurement");
+    form.querySelector('[data-day-shown="date"]').textContent = form.elements.date.value ? shortDay(form.elements.date.value) : "";
+  };
+  form.addEventListener("input", follow);
+  form.addEventListener("change", follow);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -280,9 +284,8 @@ export async function mountSizes(details, { view, sizes: first, today, stale }) 
     button.disabled = true;
     try {
       const saved = (await post("manual/sizes", body)).data;
-      if (stale()) return;
-      close();
-      if (!(await refresh())) return;
+      close(); // also when the page was left: what is saved is never offered back
+      if (stale() || !(await refresh())) return;
       say(t("Saved."), saved.before ? () => post("manual/sizes", saved.before) : () => post("manual/sizes/remove", { id: saved.id }));
       add.focus();
     } catch (failure) {
@@ -343,6 +346,13 @@ export async function mountSizes(details, { view, sizes: first, today, stale }) 
       say(t(failure.message || "Could not save."));
     }
   }
+
+  // Quick add over this page saved something: show it, and leave a form that is open alone.
+  const changed = () => {
+    if (!details.isConnected) window.removeEventListener("vibesynergy-diary-changed", changed);
+    else refresh().catch(() => {});
+  };
+  window.addEventListener("vibesynergy-diary-changed", changed);
 
   details.addEventListener("toggle", showChart);
   draw();

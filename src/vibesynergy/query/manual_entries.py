@@ -239,6 +239,12 @@ def remove(rt: Any, entry_id: str) -> bool:
     return True
 
 
+def in_order(row: Any) -> tuple[datetime, str]:
+    """Sort key of readings: when they were taken, then when they were first typed in (readings
+    without a time share midday, and correcting the first must not make it the last)."""
+    return row.measured_at, row.extra.get("added") or row.updated_at.isoformat()
+
+
 def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
     """Rewrite the manual daily rows of ``metrics`` from the readings that remain: the day's
     last reading. Rows of days without a manual reading are dropped."""
@@ -249,11 +255,12 @@ def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
             )
         )
         last: dict[date, Any] = {}
-        for row in conn.execute(
-            select(body_measurement)
-            .where(body_measurement.c.source == SOURCE, body_measurement.c.metric == metric)
-            .order_by(body_measurement.c.measured_at, body_measurement.c.updated_at)
-        ):
+        rows = conn.execute(
+            select(body_measurement).where(
+                body_measurement.c.source == SOURCE, body_measurement.c.metric == metric
+            )
+        ).all()
+        for row in sorted(rows, key=in_order):
             last[date.fromisoformat(row.extra["local_date"])] = row
         for day, row in last.items():
             conn.execute(

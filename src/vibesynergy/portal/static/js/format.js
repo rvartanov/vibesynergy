@@ -247,6 +247,7 @@ export function valueParts(value, unit) {
   if (unit === "kg") {
     return loc.weight === "lb" ? { text: number(value / KG_PER_LB, 1), unit: "lb" } : { text: number(value, 1), unit: "kg" };
   }
+  if (unit === "cm") return { text: number(value / cmPerGirthUnit(), 1), unit: loc.height };
   if (unit === "degC" || unit === "delta_degC") {
     const converted = loc.temperature === "f" ? value * 9 / 5 + (unit === "degC" ? 32 : 0) : value;
     return { text: number(converted, Number.isInteger(converted) ? 0 : 1), unit: loc.temperature === "f" ? "°F" : "°C" };

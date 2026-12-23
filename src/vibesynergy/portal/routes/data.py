@@ -304,6 +304,8 @@ def register(kit: PortalKit) -> None:
         day = request.date or today().isoformat()
         if _date(day) > today():
             raise ValueError("the date is in the future")
+        if _date(day).year < 1900:  # a slip in the year, not a measurement
+            raise ValueError("the date is too long ago")
         return day
 
     @router.post("/manual/weight")
@@ -339,6 +341,7 @@ def register(kit: PortalKit) -> None:
                 clock=request.time,
                 values=request.values,
                 entry_id=request.id,
+                added=request.added,
             )
         )
 

@@ -97,7 +97,9 @@ def test_add_change_delete_and_undo(runtime, opened) -> None:
     row.locator("[data-sizes-error]", has_text="minstens één plek").wait_for()
     row.locator("#sizes-girth-waist").fill("veel")
     save.click()
-    row.locator("[data-sizes-error]", has_text="Taille: vul een getal in.").wait_for()
+    row.locator(
+        "[data-sizes-error]", has_text="Taille: vul een getal in van 5,0 cm tot 300,0 cm."
+    ).wait_for()
     row.locator("#sizes-girth-waist").fill("84,5")
     save.click()
     status = row.locator("[data-sizes-status]")
@@ -142,6 +144,9 @@ def test_typed_input_comes_back_after_a_reload_until_it_is_saved(runtime, opened
     page.reload()
     page.get_by_role("button", name="Terugzetten").click()
     assert row.locator("#sizes-girth-waist").input_value() == "83,2"
+    assert row.locator("form h3").inner_text() == "Meting wijzigen"
+    yesterday = today_in(runtime.settings.timezone) - timedelta(days=1)
+    assert f"{yesterday:%d-%m-%Y}" in row.locator('[data-day-shown="date"]').inner_text()
     row.locator("form [type=submit]").click()
     row.locator("[data-sizes-status]", has_text="Opgeslagen.").wait_for()
     entries = body_sizes.entries(runtime.engine)
@@ -177,3 +182,37 @@ def test_inches_for_a_region_that_uses_them(runtime, opened) -> None:
     row.locator("form [type=submit]").click()
     row.locator("summary", has_text="33.0 in").first.wait_for()
     assert body_sizes.entries(runtime.engine)[0]["values"][WAIST] == 83.82
+
+
+def test_quick_add_over_the_page_shows_there(runtime, opened) -> None:
+    page = opened()
+    row = page.locator('[data-body-row="sizes"]')
+    row.locator("summary", has_text="Nog niets gemeten").first.wait_for()
+    page.locator(".quick-add").click()
+    dialog = page.locator("dialog.quick-dialog[open]")
+    dialog.locator('[data-quick="measure"]').click()
+    dialog.locator('[name="quick_kind"][value="sizes"]').check(force=True)
+    dialog.locator("#quick-girth-waist").fill("80")
+    dialog.locator('form [type="submit"]').click()
+    row.locator("summary", has_text="Taille 80,0 cm").first.wait_for()
+
+
+def test_leaving_during_save_does_not_offer_it_again(runtime, opened) -> None:
+    page = opened()
+    row = page.locator('[data-body-row="sizes"]')
+    row.locator("summary").first.click()
+    row.locator("[data-sizes-add]").click()
+    row.locator("#sizes-girth-waist").fill("84")
+
+    def slow(route):
+        page.wait_for_timeout(1000)
+        route.continue_()
+
+    page.route("**/api/manual/sizes", slow)
+    row.locator("form [type=submit]").click()
+    page.evaluate("location.hash = '#/injuries'")
+    page.get_by_role("heading", level=1, name="Klachten").wait_for()
+    page.wait_for_timeout(1500)
+    page.evaluate("location.hash = '#/body'")
+    row.locator("summary", has_text="Taille 84,0 cm").first.wait_for()
+    assert page.get_by_role("button", name="Terugzetten").count() == 0

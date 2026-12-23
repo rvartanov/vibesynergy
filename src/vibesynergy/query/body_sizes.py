@@ -12,11 +12,12 @@ compared with an earlier one of the same places. Nothing here judges a value or 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.model import BodyMeasurement, DailyMetric, Record
 from vibesynergy.query import manual_entries
 from vibesynergy.store.schema import body_measurement
@@ -48,6 +49,22 @@ def unit(metric: str) -> str:
     return "mm" if metric.startswith(SKINFOLD) else "cm"
 
 
+def _limits(metric: str) -> tuple[float, float]:
+    return SKINFOLD_MM if metric.startswith(SKINFOLD) else GIRTH_CM
+
+
+def left_out(day: dict[str, Any]) -> dict[str, Any]:
+    """A day (``views.day``) without girths and skinfolds, for a page behind a share link."""
+    return {
+        **day,
+        "body_measurements": [r for r in day["body_measurements"] if r["metric"] not in SITES],
+        "metrics": {
+            domain: {m: v for m, v in found.items() if m not in SITES}
+            for domain, found in day["metrics"].items()
+        },
+    }
+
+
 def _checked(values: Mapping[str, Any]) -> dict[str, float]:
     """The filled-in places with their number; an empty field is a place not measured."""
     unknown = set(values) - set(SITES)
@@ -58,9 +75,8 @@ def _checked(values: Mapping[str, Any]) -> dict[str, float]:
         value = values.get(metric)
         if value is None or not str(value).strip():
             continue
-        limits = SKINFOLD_MM if metric.startswith(SKINFOLD) else GIRTH_CM
         name = metric.rsplit(".", 1)[1].replace("_", " ")
-        out[metric] = round(manual_entries._number(value, name, *limits), 2)
+        out[metric] = round(manual_entries._number(value, name, *_limits(metric)), 2)
     if not out:
         raise ValueError("fill in at least one place")
     return out
@@ -73,15 +89,23 @@ def save(
     clock: str | None,
     values: Mapping[str, Any],
     entry_id: str | None = None,
+    added: datetime | None = None,
 ) -> dict[str, Any]:
     """Store one time of measuring, or with ``entry_id`` replace what that entry says. The
-    answer of a change has ``before``: saving that again takes the change back."""
+    answer of a change has ``before``: saving that again takes the change back. ``added`` puts a
+    deleted entry back in its place among those of the same moment."""
     checked = _checked(values)
     before = _entry(rt.engine, entry_id) if entry_id else None
     if entry_id and before is None:
         raise ValueError("this measurement is not there any more")
     when, local_day, _ = manual_entries._moment(rt.settings, day, clock)
-    extra = {"manual": True, "local_date": local_day.isoformat(), "time": clock or None}
+    first = before["added"] if before else (added or utc_now()).astimezone(UTC).isoformat()
+    extra = {
+        "manual": True,
+        "local_date": local_day.isoformat(),
+        "time": clock or None,
+        "added": first,
+    }
     ident = entry_id or manual_entries._new_id()
     records: list[Record] = []
     for metric, value in checked.items():
@@ -105,9 +129,9 @@ def remove(rt: Any, entry_id: str) -> dict[str, Any]:
 
 
 def _entry(engine: Engine, entry_id: str | None) -> dict[str, Any] | None:
-    """One entry as ``save`` takes it: id, date, time and values."""
+    """One entry as ``save`` takes it: id, date, time, added and values."""
     found = next((e for e in entries(engine) if e["id"] == entry_id), None)
-    return found and {key: found[key] for key in ("id", "date", "time", "values")}
+    return found and {key: found[key] for key in ("id", "date", "time", "added", "values")}
 
 
 def entries(engine: Engine, until: date | None = None) -> list[dict[str, Any]]:
@@ -116,18 +140,24 @@ def entries(engine: Engine, until: date | None = None) -> list[dict[str, Any]]:
     t = body_measurement.c
     with engine.connect() as conn:
         rows = conn.execute(
-            select(t.source_id, t.metric, t.value, t.extra)
-            .where(t.source == manual_entries.SOURCE, t.metric.in_(SITES))
-            .order_by(t.measured_at, t.updated_at, t.source_id)
+            select(t.source_id, t.metric, t.value, t.extra, t.measured_at, t.updated_at).where(
+                t.source == manual_entries.SOURCE, t.metric.in_(SITES)
+            )
         ).all()
     found: dict[str, dict[str, Any]] = {}
-    for row in rows:
+    for row in sorted(rows, key=manual_entries.in_order):
         day = row.extra["local_date"]
         if until and date.fromisoformat(day) > until:
             continue
         entry = found.setdefault(
             row.source_id,
-            {"id": row.source_id, "date": day, "time": row.extra.get("time"), "values": {}},
+            {
+                "id": row.source_id,
+                "date": day,
+                "time": row.extra.get("time"),
+                "added": row.extra.get("added"),
+                "values": {},
+            },
         )
         entry["values"][row.metric] = row.value
     for entry in found.values():
@@ -141,7 +171,7 @@ def entries(engine: Engine, until: date | None = None) -> list[dict[str, Any]]:
 def _change(now: float, now_date: str, before: tuple[str, float] | None) -> dict[str, Any]:
     out: dict[str, Any] = {"value": now, "date": now_date, "change": None, "since": None}
     if before:
-        out |= {"change": round(now - before[1], 1), "since": before[0]}
+        out |= {"change": round(round(now, 1) - round(before[1], 1), 1) + 0.0, "since": before[0]}
     return out
 
 
@@ -176,7 +206,9 @@ def overview(engine: Engine, until: date | None = None) -> dict[str, Any]:
     """What the Body page shows: the places of the form, every entry and the latest values."""
     all_entries = entries(engine, until)
     return {
-        "sites": [{"metric": m, "unit": unit(m), "usual": m in USUAL} for m in SITES],
+        "sites": [
+            {"metric": m, "unit": unit(m), "usual": m in USUAL, "limits": _limits(m)} for m in SITES
+        ],
         "entries": all_entries,
         "latest": latest(all_entries),
     }

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -544,6 +544,7 @@ class BodySizesEntry(BaseModel):
     id: str | None = Field(default=None, max_length=80)
     date: str = Field(default="", max_length=10)
     time: str | None = Field(default=None, max_length=5)
+    added: datetime | None = None  # when it was first typed in: only to put one back
     values: dict[str, str | float | None] = Field(max_length=40)
 
 

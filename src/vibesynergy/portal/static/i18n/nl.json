@@ -357,7 +357,7 @@
  "Fill in only what you measure.": "Vul alleen in wat je meet.",
  "With a skinfold caliper, best by the same person every time.": "Met een huidplooimeter, het liefst steeds door dezelfde persoon.",
  "Measure at the same place and on the same side every time.": "Meet steeds op dezelfde plek en aan dezelfde kant.",
- "{place}: fill in a number.": "{place}: vul een getal in.",
+ "{place}: fill in a number from {low} to {high}.": "{place}: vul een getal in van {low} tot {high}.",
  "Fill in at least one place.": "Vul minstens één plek in.",
  "Nothing measured yet": "Nog niets gemeten",
  "Add measurement": "Meting toevoegen",
