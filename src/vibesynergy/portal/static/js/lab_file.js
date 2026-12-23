@@ -248,27 +248,30 @@ const isResult = (raw) => raw.name && (raw.value || raw.unit || raw.range || raw
 // Another sample than blood: sodium in urine is not the listed sodium. It can stand in the row
 // or in a heading over it, and then the athlete checks the name.
 const OTHER_SAMPLE = /(?<!p)urin|liquor|faeces|feces|ontlasting|stool|speeksel|saliva|sputum/i;
-const BLOOD = /bloed|blood|serum|plasma/i;
+// What a heading over another sample can say besides the sample: "Urine portie (24 uur)".
+const SAMPLE_WORDS = /(?:portie|ochtend|onderzoek|sediment|materiaal|material|monster|sample|specimen|soort|type|uurs?|hours?|random|spot|van|of|in)/gi;
+const isOnlySample = (name) => !/\p{L}{2}/u.test(name.replace(new RegExp(`\\p{L}*(?:${OTHER_SAMPLE.source})\\p{L}*`, "giu"), "").replace(SAMPLE_WORDS, ""));
+// Only a line that is nothing but a field or the word blood ends the other sample.
+const isBlood = (text) => /^(?:(?:materiaal|material|monster|sample|specimen)(?:soort|type)?[:\s]*)?(?:bloed|blood|serum|plasma)(?:onderzoek)?$/i.test(text.trim()) || HEADINGS.has(flat(text));
 function sampleWatch() {
   let under = false;
-  // A line that is no result: only a heading that names blood or a field ends the other sample.
   const line = (text) => {
-    if (OTHER_SAMPLE.test(text)) under = !BLOOD.test(text);
-    else if (BLOOD.test(text) || HEADINGS.has(flat(text))) under = false;
+    if (OTHER_SAMPLE.test(text)) under = true;
+    else if (isBlood(text)) under = false;
   };
   const row = (raw, cells) => {
     const text = cells.join(" ");
     const other = OTHER_SAMPLE.test(text);
-    // "Material | Urine", or a heading as wide as two columns.
-    const heading = !isResult(raw) || (other && !/^[<>≤≥*\s]*\d/.test(raw.value) && (OTHER_SAMPLE.test(raw.value) || !raw.value || raw.value.startsWith("? ")));
-    if (heading) line(text);
-    if ((under || other) && !OTHER_SAMPLE.test(raw.name)) raw.guessed = true;
+    // "Material | Urine", "Urine | 24 hours", or a heading as wide as two columns.
+    const heading = other && (isOnlySample(raw.name) || (raw.value.startsWith("? ") && !/\d/.test(raw.value)));
+    if (heading || !isResult(raw)) line(text);
+    if (heading || ((under || other) && !OTHER_SAMPLE.test(raw.name))) raw.guessed = true;
     return raw;
   };
-  return { line, row };
+  // Above the results a letter can mention anything; only a short text says what the sample is.
+  const above = (cells) => cells.filter((text) => text.length <= 40).forEach(line);
+  return { line, row, above };
 }
-// Above the results only a short line says what the sample is; a letter can mention anything.
-const isShort = (text) => text.length <= 40;
 
 const EMPTY = Object.fromEntries(Object.keys(COLUMNS).map((key) => [key, ""]));
 
@@ -285,7 +288,7 @@ export function readCsv(text, { today }) {
   // header says: the row is longer than the header, or a bare number follows the value.
   const isSplit = (cells) => delimiter === "," && (cells.length > width || (/^\d+$/.test(cells[columns.value + 1] ?? "") && !used.has(columns.value + 1)));
   const watch = sampleWatch();
-  for (const cells of rows.slice(0, at)) if (isShort(cells.join(" "))) watch.line(cells.join(" "));
+  for (const cells of rows.slice(0, at)) watch.above(cells);
   const raws = rows
     .slice(at + 1)
     .map((cells) => {
@@ -320,7 +323,11 @@ function extend(cell, word, text, size, gap) {
   if (isOff(word, cell.first)) {
     const raised = isRaised(word, cell.first);
     if (/10$/.test(cell.text) && raised) cell.text += `^${text}`;
-    else if (/\d$/.test(cell.text)) cell.text += FLAG.test(text) ? ` ${text}` : ` (${text})`;
+    else if (FLAG.test(text)) {
+      // Behind a value a flag is known; behind a name or unit it could be part of it.
+      if (/^[<>≤≥]?\s*[\d.,]+$/.test(cell.text)) cell.text += ` ${text}`;
+      else cell.marked = true;
+    } else if (/\d$/.test(cell.text)) cell.text += ` (${text})`;
     else if (raised && !(/1[.,]73 ?m$/.test(cell.text) && text === "2")) cell.marked = true;
     else cell.text += (gap > size * 0.12 ? " " : "") + text;
     return;
@@ -398,7 +405,7 @@ function pdfRow(cells, columns) {
 // birth and of printing.
 const TAKEN = /(?:(?:datum )?monster(?:name|afname|datum)|afname(?: ?datum)?|datum (?:van )?afname|afgenomen(?: op)?|collect(?:ed|ion)(?: date| on)?|(?:specimen|sample) date|date (?:of )?collect(?:ed|ion))\s*:?\s*(\d{1,4}[-./]\d{1,2}[-./]\d{1,4})/i;
 function takenOn(text) {
-  if (/vorige|previous/i.test(text)) return undefined;
+  if (/vorig|eerder|laatst|volgend|previous|prior|earlier|\blast\b|\bnext\b/i.test(text)) return undefined;
   const [label, day] = text.match(TAKEN) ?? [];
   // English writes the month first as often: 02-01-2030 then means two days.
   return day && /collect|specimen|sample/i.test(label) ? day.replace(/^(\d{1,2})-(\d{1,2})-/, "$1/$2/") : day;
@@ -416,7 +423,7 @@ const isOtherTable = (cells, inTable) => {
 
 // Lines that are no result: a heading over some results, and what a page says of the person.
 const HEADINGS = new Set(
-  "hematologie haematologie hematology haematology chemie klinischechemie chemistry clinicalchemistry nierfunctie renalfunction kidneyfunction leverfunctie liverfunction schildklier schildklierfunctie thyroid thyroidfunction lipiden lipids vetten vitamines vitaminen vitamins hormonen hormones elektrolyten electrolytes endocrinologie endocrinology immunologie immunology bloedbeeld bloodcount ijzerstatus eiwitten proteins enzymen enzymes".split(" "),
+  "hematologie haematologie hematology haematology chemie klinischechemie chemistry clinicalchemistry nierfunctie renalfunction kidneyfunction leverfunctie liverfunction schildklier schildklierfunctie thyroid thyroidfunction lipiden lipids vetten vitamines vitaminen vitamins hormonen hormones elektrolyten electrolytes endocrinologie endocrinology immunologie immunology bloedbeeld bloodcount fullbloodcount algemeen overig overige general other nieren lever kidneys liver ijzerstatus eiwitten proteins enzymen enzymes".split(" "),
 );
 const HEADING = /(?:profiel|profile|panel|functie|function|function tests|blood count|onderzoek|algemeen|overige?|general|other|einde rapport|end of report|bloedbeeld|chemie|chemistry|status|nieren|lever|kidneys?|liver)$/i;
 const isHeading = (name) => HEADINGS.has(flat(name)) || (/^\p{Lu}/u.test(name) && (HEADING.test(name) || /^(?:bloedbeeld|opmerking|remark|comment)/i.test(name)));
@@ -426,7 +433,8 @@ const PERSON = new Set("leeftijd age geslacht sex gender lengte height gewicht w
 // loose line right above or below it can be longer than it looks, so the athlete checks it.
 function wholeNames(rows) {
   const near = (a, b) => a && b && Math.abs(a.y - b.y) < a.size * 1.7;
-  const isName = (row) => row && !row.used && row.raw.name && !isResult(row.raw) && !isHeading(row.raw.name);
+  // Before a line that goes on in small letters only a known heading is one.
+  const isName = (row, goes) => row && !row.used && row.raw.name && !isResult(row.raw) && !(goes ? HEADINGS.has(flat(row.raw.name)) : isHeading(row.raw.name));
   const goesOn = (name) => /^[(\p{Ll}]/u.test(name);
   rows.forEach((row, i) => {
     const { raw } = row;
@@ -441,9 +449,10 @@ function wholeNames(rows) {
       other.used = true;
       raw.name = name.trim();
     };
-    if (near(row, above) && isName(above)) {
+    const goes = !raw.name || goesOn(raw.name);
+    if (near(row, above) && isName(above, goes)) {
       raw.guessed = true;
-      if (!raw.name || goesOn(raw.name)) join(above, `${above.raw.name} ${raw.name}`);
+      if (goes) join(above, `${above.raw.name} ${raw.name}`);
     }
     if (near(row, below) && isName(below)) {
       raw.guessed = true;
@@ -489,7 +498,7 @@ export function readPages(pages, { today }) {
       } else if (columns) {
         const raw = pdfRow(cells, columns) ?? { ...EMPTY, name: texts[0], value: `? ${texts.slice(1).join(" ")}` };
         rows.push({ y, size, raw: watch.row(raw, texts), nameless: !raw.name });
-      } else if (isShort(texts.join(" "))) watch.line(texts.join(" "));
+      } else watch.above(texts);
     }
     tables.push({ raws: wholeNames(rows), here });
   }

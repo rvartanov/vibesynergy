@@ -209,6 +209,13 @@ test("another sample holds until a heading says otherwise", () => {
   assert.equal(last([685, [50, "Klinische chemie urine (portie, ochtend)", { width: 200 }]], row(655, "Natrium")), "name");
   assert.equal(last([685, [50, "Urine"], [150, "Afname: 01-02-2030 08:10"]], row(655, "Natrium")), "name");
   assert.equal(brief(pdf(page([740, [50, "Materiaal: urine"]], HEAD, row(655, "Natrium"))))[0][6], "name");
+  for (const words of [["Urine", "portie"], ["Urine", "24 uur"]]) assert.equal(last([685, [50, words[0]], [205, words[1]]], row(655, "Natrium")), "name");
+  assert.equal(last([685, [50, "Urine: bloed en eiwit"]], row(655, "Natrium")), "name");
+  assert.equal(last([685, [50, "Urine"]], [660, [50, "Bloed (erytrocyten)"]], row(635, "Natrium")), "name");
+  assert.equal(brief(pdf(page([740, [50, "Aanvrager: huisartsenpraktijk"], [300, "Materiaal: urine"]], HEAD, row(655, "Natrium"))))[0][6], "name");
+  assert.equal(read("Aanvrager: huisartsenpraktijk person-a;Materiaal: urine\nTest;Uitslag;Eenheid\nNatrium;80;mmol/L").items[0].problem, "name");
+  // A result of urine between those of blood says nothing about its neighbours.
+  assert.equal(last(row(685, "Albumine urine"), row(655, "Natrium")), null);
   assert.equal(last([685, [50, "Urine"]], row(655, "Kreatinine"), [625, [50, "Bloed"]], row(595, "Natrium")), null);
   const { items } = read("Test,Value,Unit\nUrinalysis,,\nWBC,3,/hpf\nRemark: none,,\nSodium,80,mmol/L");
   assert.deepEqual(items.map((i) => i.problem), ["name", "name"]);
@@ -224,7 +231,9 @@ test("ordinary lines around the results cost no result", () => {
   const person = [760, [50, "Geboortedatum"], [130, "03-04-1990"], [250, "Rapportdatum"], [340, "02-02-2030"]];
   const second = pdf(page(HEAD, row(660, "Natrium")), page(person, row(660, "Kalium")));
   assert.deepEqual([second.partial, second.items.length], [false, 2]);
-  assert.equal(pdf(page([760, [50, "Vorige afname: 05-01-2029"]], HEAD, row(660, "Kalium"))).items[0].date, null);
+  for (const label of ["Vorige afname", "Vorig onderzoek afname", "Eerdere afname", "Laatste afname"]) assert.equal(pdf(page([760, [50, `${label}: 05-01-2029`]], HEAD, row(660, "Kalium"))).items[0].date, null);
+  assert.deepEqual(all([672, [50, "Vitamine D status"]], row(660, "totaal")), [["Vitamine D status totaal", "name"]]);
+  assert.deepEqual(brief(pdf(page(HEAD, [685, [50, "eGFR"], [205, "90"], [260, "mL/min/1.73m2"], [326, "H", { size: 7, width: 5 }]])))[0][6], "unit");
   assert.equal(brief(pdf(page(HEAD, [685, [50, "Natrium"], [205, "155"], [221, "H", { size: 7, width: 5 }], [260, "mmol/L"]])))[0][2], 155);
 });
 
