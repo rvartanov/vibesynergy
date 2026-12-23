@@ -93,6 +93,7 @@ test("what does not fit is left open, never read as something else", () => {
   assert.deepEqual([one("Test,Value,Unit,Reference\nHb,8,5,mmol/L,7,5-10,0")].map((i) => [i.value, i.unit, i.ref_low, i.problem]), [[null, "", null, "unreadable"]]);
   assert.equal(one("Test,Value,Unit,Reference,Note\nHb,8,5,mmol/L,7.5-10").problem, "unreadable");
   assert.equal(one(`Test;Value;Unit\nA;5;${"x".repeat(31)}`).problem, "unit");
+  assert.equal(one("Test;Value;Unit\nA;5;x10 /L").problem, "unit"); // its power is gone
   // A reference that cannot be read is said, not dropped; half a pair of bounds neither.
   assert.equal(one("Test;Value;Unit;Reference\nA;5;g/L;3-5-7").unclear, "3-5-7");
   assert.deepEqual([one("Test;Value;Unit;Ref low;Ref high\nA;5;g/L;1 000;2000")].map((i) => [i.ref_low, i.ref_high, i.unclear]), [[null, null, "1 000 – 2000"]]);

@@ -141,7 +141,8 @@ const MAX_UNIT = 30; // what the store takes
 
 // What can be a unit: it starts as one (mmol, %, /L, 10^9), never as a second number.
 // Nor does a number follow in it, but for "x 10^9": that would be the next column.
-const isUnit = (text) => text.length <= MAX_UNIT && !FLAG.test(text.split(" ")[0]) && !/\s\d/.test(text.replace(/^[x×]\s+(?=10)/, "x")) && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
+// "10 /L" lost its power.
+const isUnit = (text) => text.length <= MAX_UNIT && !/(?:^|[x×*\s])10\s*\//.test(text) && !FLAG.test(text.split(" ")[0]) && !/\s\d/.test(text.replace(/^[x×]\s+(?=10)/, "x")) && /^(?:10(?=[\^*eE⁰¹²³⁴-⁹])|\/(?=\p{L})|(?!E[+-]?\d)[\p{L}%‰µ°×])/iu.test(text);
 // The same behind a number, where a remark can stand too: one word.
 const isUnitWord = (text) => isUnit(text) && !/\s/.test(text.replace(/^[x×]\s+(?=10)/, "x"));
 
