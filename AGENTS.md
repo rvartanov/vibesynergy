@@ -100,15 +100,15 @@ Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Pitfalls
 
-- Put a new key in `nl.json` next to related keys, not at the end of the file: two pull
-  requests that both add at the end conflict.
+- Put new Dutch texts in a file of your own, `portal/static/i18n/nl/<number>-<word>.json`
+  ([how](src/vibesynergy/portal/static/i18n/nl/README.md)), not in `nl.json`, where open pull
+  requests conflict.
 - Never put `--basetemp` or other temp files inside the worktree; a pushed temp file cannot
   be fully taken back from a public repository.
 - Two open pull requests with a migration collide on the revision number: check open pull
   requests first, and renumber the later one after the earlier merges.
 - After a fix lands on `main`, merge `origin/main` into every open branch; re-running a failed
-  check alone reuses the old merge ref. Union merges of `nl.json` can bring back a key you
-  renamed; `tests/test_i18n.py` catches it.
+  check alone reuses the old merge ref.
 - Stop a long task at about 100 turns and leave a 3 to 10 line handover (done, left, where).
   Wait for CI with one command that returns only the last lines.
 

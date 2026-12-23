@@ -310,7 +310,7 @@ def test_a_finding_reads_as_information_with_the_rule_it_rests_on(kb) -> None:
 
 
 def test_every_finding_text_has_a_dutch_one_with_the_same_placeholders() -> None:
-    nl = json.loads(i18n.CATALOGUE.read_text())
+    nl = i18n.dutch_catalogue()
     texts = [t for rows in plan_checks.TEXTS.values() for _p, t in rows]
     texts += [plan_checks.FALLBACK, "week {n} (from {date})", "a session"]
     texts += list(plan_checks.ROLE_LABEL.values()) + list(plan_checks.COUNT_LABEL.values())
