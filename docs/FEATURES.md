@@ -1629,8 +1629,8 @@ Details: [SOURCES.md](SOURCES.md).
   compared only with a time you measured the same places, and never as a body fat percentage.
   "All measurements" lists every time with Edit and Delete. There is no judgement, target or
   reminder. The AI coach can read them like your weight; an AI may not name them in public text.
-  Body, Today, Day and Recovery & sleep behind a share link leave them out; a link to Metrics or
-  the SQL page shows every metric, these too.
+  Body, Today, Day and Recovery & sleep behind a share link leave them out; a link to Metrics,
+  Correlations or the SQL page shows every metric, these too.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
   AI coach. You tell the coach in your own words what hurts or that you are ill (a message field
   that opens the chat); the coach turns it into entries: body part and side, illness or injury,

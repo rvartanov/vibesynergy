@@ -128,6 +128,7 @@ def test_a_change_of_one_entry_leaves_the_others(portal) -> None:
         {"values": {"body.weight": 80}},
         {"values": {WAIST: 84}, "date": "2999-01-01"},
         {"values": {WAIST: 84}, "date": "0001-01-01"},
+        {"values": {WAIST: 84}, "added": "0001-01-01T00:00:00+14:00"},
         {"values": {WAIST: 84}, "id": "manual-none"},
     ],
 )
@@ -175,6 +176,13 @@ def test_every_place_is_in_the_catalogue() -> None:
         "Waist down 2 cm.",
         "Your waist has shrunk.",
         "Je taille is nu 84 cm.",
+        "Thigh 56 cm.",
+        "Heup: 98 cm.",
+        "Waist -2 cm",
+        "Omtrek 84 cm.",
+        "2 cm off your waist.",
+        "Je taille neemt af.",
+        "Waist-to-hip ratio improved.",
     ],
 )
 def test_sizes_stay_out_of_public_text(text) -> None:

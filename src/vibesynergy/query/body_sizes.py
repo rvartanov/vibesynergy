@@ -99,6 +99,8 @@ def save(
     if entry_id and before is None:
         raise ValueError("this measurement is not there any more")
     when, local_day, _ = manual_entries._moment(rt.settings, day, clock)
+    if added and not 1900 <= added.year < 3000:
+        raise ValueError("not a moment to put a measurement back at")
     first = before["added"] if before else (added or utc_now()).astimezone(UTC).isoformat()
     extra = {
         "manual": True,

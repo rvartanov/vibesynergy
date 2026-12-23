@@ -40,7 +40,8 @@ _SIZED = (
     r"(?:taille|middel|buik|heup(?:en)?|borst(?:kas)?|(?:boven)?be(?:en|nen)|dij(?:en)?|(?:boven)?arm(?:en)?|kuit(?:en)?|"
     r"waist|belly|hips?|chest|thighs?|calf|calves|(?:upper\s+)?arms?|legs?)"
 )
-_CHANGED = r"(?:kleiner|smaller|dunner|dikker|slanker|gekrompen|slimmer|thinner|thicker|bigger|shrunk|shrank|shrinking|shrinks)"
+_CHANGED = r"(?:kleiner|smaller|dunner|dikker|slanker|gekrompen|slimmer|thinner|"
+    r"thicker|bigger|shrunk|shrank|shrinking|shrinks)"
 _BETWEEN = (
     r"(?:is|zijn|was|waren|wordt|worden|werd(?:en)?|are|were|has|have|got|get(?:s|ting)?|nu|now|weer|iets|wat|"
     r"veel|much|a|bit|slightly|\d+(?:[.,]\d+)?|cm|inch(?:es)?)"
@@ -95,7 +96,11 @@ _HEALTH = _words(
     rf"omtrek\s+(?:van\s+)?(?:(?:je|jouw|de|het)\s+)?{_SIZED}|"
     r"huidplooi\w*|vetplooi\w*|plooidikte\w*|skin[\s-]?folds?|"
     rf"(?:abdominal|{_SIZED})\s+(?:circumferences?|girths?|measurements?)|"
-    r"(?:taille|waist|middel)\s+(?:(?:is|was|nu|now|down|up|at|of|van)\s+){0,2}\d+(?:[.,]\d+)?\s*(?:cm|inch\w*|in)|"
+    rf"(?:{_SIZED}|omtrek)(?:\s*[:=(]\s*|\s+)(?:(?:is|was|nu|now|down|up|at|of|van)\s+){{0,2}}"
+    r"[+\u2212-]?\s?\d+(?:[.,]\d+)?\s*(?:cm|inch(?:es)?)|"
+    rf"\d\s*(?:cm|inch(?:es)?)\s+off\s+(?:your|my)\s+{_SIZED}|"
+    rf"(?:je|jouw|your)\s+{_SIZED}\s+(?:neemt\s+(?:af|toe)|is\s+\S+\s+cm\s+\w+)|"
+    r"waist-to-(?:hip|height)|(?:triceps|biceps|buik)[\s-]?plooi\w*|"
     rf"{_SIZED}\s+(?:{_BETWEEN}\s+){{0,4}}{_CHANGED}|{_CHANGED}\s+(?:taille|waist|middel)|"
     rf"(?:lost|down|minus)\s+\S+\s+(?:cm|inch(?:es)?)\s+(?:off|from|around)\s+(?:(?:your|the|my)\s+)?{_SIZED}",
 )
