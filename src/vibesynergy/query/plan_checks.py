@@ -557,6 +557,12 @@ def stored(
                 for r in races
                 if monday <= r["date"] <= sunday and r["priority"] != "A"
             ],
+            # The main race stands apart: only the week's note is compared with it.
+            "main_races": [
+                {"title": r["title"], "date": r["date"].isoformat(), "priority": "A"}
+                for r in races
+                if monday <= r["date"] <= sunday and r["priority"] == "A"
+            ],
             "note": (row.get("note") or "").strip(),
             "sessions": [],
         }

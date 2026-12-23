@@ -697,8 +697,8 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
     loads = [w for w in season["weeks"] if w["kind"] == "load" and w["phase"] in ("base", "build")]
     for a, b in pairwise(loads):
         ha, hb = _line(a), _line(b)
-        if _at_cap(a) or _at_cap(b):
-            continue
+        if _at_cap(a):
+            continue  # the first week was lowered to what it can hold: its line was higher
         if ha and hb > ha * (1 + ramp) + ROUND_HOURS:
             return [
                 _fail(
@@ -818,7 +818,7 @@ def _note_matches(ctx, case, season, plan, kb) -> list[Failure]:
         seen = plan_week_notes.mismatches(
             w.get("note"),
             hours=w.get("hours"),
-            races=w.get("races") or [],
+            races=(w.get("races") or []) + (w.get("main_races") or []),
             race_week=bool(w.get("races")) or w.get("kind") == "race",
         )
         out += [_fail("week.note_matches", case, w["start"], text) for text in seen]
@@ -1299,15 +1299,17 @@ def _swim_continuous(ctx, case, season, plan, kb) -> list[Failure]:
 
 def endurance_streaks(season: dict[str, Any]) -> list[tuple[date, int]]:
     """The runs of days in a row with endurance training, as (first day, days): a session
-    marked optional does not count (#785)."""
-    days = sorted(
-        {
-            date.fromisoformat(s["date"])
-            for w in season["weeks"]
-            for s in w["sessions"]
-            if s["sport"] in ENDURANCE and not s.get("optional")
-        }
-    )
+    marked optional does not count (#785); a race day does, as the builder counts it."""
+    trained = {
+        date.fromisoformat(s["date"])
+        for w in season["weeks"]
+        for s in w["sessions"]
+        if s["sport"] in ENDURANCE and not s.get("optional")
+    }
+    trained |= {date.fromisoformat(r["date"]) for w in season["weeks"] for r in w.get("races", ())}
+    if season.get("race_date"):
+        trained.add(date.fromisoformat(season["race_date"]))
+    days = sorted(trained)
     runs: list[tuple[date, int]] = []
     for day in days:
         if runs and runs[-1][0] + timedelta(days=runs[-1][1]) == day:
@@ -2270,6 +2272,25 @@ def _main_targets(s: dict[str, Any]) -> list[tuple[str, float, float]]:
     return out
 
 
+def _same_target(
+    easy: tuple[str, float, float], hard: tuple[str, float, float], hard_all: set[Any]
+) -> bool:
+    """Whether an easy session's target and one of a hard session (``hard_all``: all of that
+    session's) share a range. Ranges that only touch (80-90 % and 90-100 %) do not. A target
+    of one value (``Z2 HR``, ``90% LTHR``) has no width: it is shared by the same value, by a
+    range around it and, for a zone, by a range of zones that names it. A hard session with
+    other targets too may have easy work beside its hard work (easy kilometres around a
+    tempo block): there the shared single value is that easy part, no contradiction."""
+    (kind, al, ah), (other, bl, bh) = easy, hard
+    if kind != other:
+        return False
+    if al < bh and bl < ah:
+        return True
+    if (al != ah and bl != bh) or len(hard_all) > 1:
+        return False
+    return (al, ah) == (bl, bh) or (kind.endswith("_zone") and al <= bh and bl <= ah)
+
+
 def _pacing_consistent(ctx, case, season, plan, kb) -> list[Failure]:
     """Pacing across the sessions of one week (#740): an easy or recovery session's work and
     a hard session's work of the same sport, in the same kind of target (heart-rate zone,
@@ -2288,9 +2309,9 @@ def _pacing_consistent(ctx, case, season, plan, kb) -> list[Failure]:
             clash = next(
                 (
                     (e, h)
-                    for e, (et, el, eh) in sides["easy"]
-                    for h, (ht, hl, hh) in sides["hard"]
-                    if et == ht and el < hh and hl < eh
+                    for e, easy_target in sides["easy"]
+                    for h, hard_target in sides["hard"]
+                    if _same_target(easy_target, hard_target, set(_main_targets(h)))
                 ),
                 None,
             )
@@ -2392,7 +2413,8 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
         if w["kind"] != "load" or not w.get("intensity"):
             continue
         tally = per_phase.setdefault(
-            w["method_phase"], {"top": 0.0, "rest": 0.0, "fixed": 0.0, "weeks": 0.0}
+            w["method_phase"],
+            {"top": 0.0, "rest": 0.0, "fixed": 0.0, "fixed_n": 0.0, "weeks": 0.0},
         )
         tally["weeks"] += 1
         for s in w["sessions"]:
@@ -2400,6 +2422,7 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
                 continue
             if s.get("fixed"):
                 tally["fixed"] += float(s.get("minutes") or 0)
+                tally["fixed_n"] += 1.0
                 continue
             load = s.get("load")
             leaves = _leaves(_steps(s).steps)
@@ -2426,7 +2449,7 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
         # What the fixed moments could add is unknown: the share is a range, and only a method
         # share outside it (and the tolerance) is a deviation. Per week a split in sessions
         # cannot be finer than one session.
-        fixed = tally["fixed"] * (1.0 if unit == "sessions" else 60.0)
+        fixed = tally["fixed_n"] if unit == "sessions" else tally["fixed"] * 60.0
         low, high = tally["top"] / (total + fixed), (tally["top"] + fixed) / (total + fixed)
         allowed = tolerance
         if unit == "sessions":

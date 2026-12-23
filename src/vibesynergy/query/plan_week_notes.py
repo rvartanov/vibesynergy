@@ -42,6 +42,9 @@ _PRIORITY = re.compile(
     r"\b(?P<a>[ABC])[\s-]?(?:race|wedstrijd|doel)\b|\b(?:race|wedstrijd|priority|prioriteit)\s+(?P<b>[ABC])\b",
     re.IGNORECASE,
 )
+# What stands before the first word of a sentence: nothing, a list or heading mark, or the
+# end of the sentence before.
+_SENTENCE_START = re.compile(r"(?:^|[.!?:])[\s>#*_-]*$")
 
 
 def _hours(text: str) -> float | None:
@@ -81,8 +84,20 @@ def total_hours(note: str) -> float | None:
 
 
 def priorities(text: str) -> list[str]:
-    """The race priorities (A, B, C) the text names, in order."""
-    return [(m.group("a") or m.group("b")).upper() for m in _PRIORITY.finditer(text or "")]
+    """The race priorities (A, B, C) the text names, in order. "A" next to "race" can be the
+    English article ("enjoy it as a race", "A race is ..."): without a hyphen it is a priority
+    only as a capital that does not start a sentence."""
+    out = []
+    for line in (text or "").splitlines():
+        for m in _PRIORITY.finditer(line):
+            letter = m.group("a") or m.group("b")
+            if letter in ("a", "A") and "-" not in m.group(0):
+                starts = m.group("a") and _SENTENCE_START.search(line[: m.start()])
+                english = m.group(0).lower().endswith("race")
+                if letter == "a" or (starts and english):
+                    continue
+            out.append(letter.upper())
+    return out
 
 
 def mismatches(
