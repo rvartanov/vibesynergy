@@ -589,6 +589,25 @@ function bind(view, ctx) {
       }
     });
   });
+  view.querySelectorAll("[name=icu_plan_copy]").forEach((input) => {
+    const status = input.closest("section").querySelector("[data-icu-plan-copy-status]");
+    input.addEventListener("change", async () => {
+      status.textContent = t("Saving…");
+      status.classList.remove("error-text");
+      try {
+        await post("prefs", { changes: { "intervals_icu.plan_copy": input.checked } });
+        status.textContent = !("connected" in input.dataset)
+          ? t("Saved. It takes effect once intervals.icu is connected.")
+          : input.checked
+          ? t("Saved. Your plan is copied within a few minutes.")
+          : t("Saved. The copies from tomorrow on are removed within a few minutes.");
+      } catch (error) {
+        input.checked = !input.checked;
+        status.textContent = t("Not saved: {error}", { error: error.message });
+        status.classList.add("error-text");
+      }
+    });
+  });
   view.querySelectorAll("[name=sync_target]").forEach((input) => {
     input.addEventListener("change", async () => {
       const box = input.closest("[data-send-missing]");
