@@ -100,6 +100,17 @@ export async function post(path, body = {}) {
   return reply;
 }
 
+// One page of a report as a picture (#219), for the AI to read; the server keeps nothing.
+export async function postPage(path, blob) {
+  return call("POST", url(path), () =>
+    fetch(url(path), {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", "x-vibesynergy": "portal" },
+      body: blob,
+    }),
+  );
+}
+
 // Replaces a stored value; same header as post.
 export async function put(path, body = {}) {
   return call("PUT", url(path), () =>

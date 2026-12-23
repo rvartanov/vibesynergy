@@ -472,6 +472,25 @@ export function readPages(pages, { today }) {
     tables.push({ raws: wholeNames(rows), here });
   }
   if (!seen) return { problem: "columns" };
+  return fromTables(tables, days, today, partial);
+}
+
+/** The results the AI copied from the pictures of a report, page by page: ``{date, results}``
+ * with only texts (``lab_reader.clean``). The same rules decide what they mean. */
+export function readCopied(pages, { today }) {
+  const days = new Set();
+  const tables = pages.map(({ date, results }) => {
+    const watch = sampleWatch();
+    if (date) days.add(date);
+    // Nothing legible is a result to fill in, not one to leave out.
+    const raws = results.map(({ sample, ...raw }) => watch({ ...EMPTY, ...raw, name: raw.name || "?", value: raw.value || "?", guessed: !raw.name }, [raw.name, sample]));
+    return { raws, here: new Set(date ? [date] : []) };
+  });
+  return fromTables(tables, days, today, false);
+}
+
+// The items of tables that each can name the day of the sample (``here``).
+function fromTables(tables, days, today, partial) {
   // One day in the whole file is the day of all results; with more, only that of its own page.
   const apart = days.size > 1;
   const raws = tables.flatMap(({ raws: found, here }) => {

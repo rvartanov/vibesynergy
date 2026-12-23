@@ -6,7 +6,8 @@ second coach. The call runs on the chat's own model; its cost is its own ``coach
 ``chat``, harness task = the caller's ``task``), so it counts against the monthly limit like
 every other call. It never raises: without an AI coach, over the budget or on any failure the
 state says why and the portal falls back to the plain controls. Nothing the athlete typed is
-logged.
+logged. The message can hold an image too (``lab_reader``); then a provider's own words about a
+failure are not kept either, because they can repeat what was sent.
 """
 
 from __future__ import annotations
@@ -88,14 +89,16 @@ def ask(
     rt,
     task: str,
     system: str,
-    words: str,
+    words: str | list[dict[str, Any]],
     parse: Callable[[str], Any],
     *,
-    max_tokens: int,
+    max_tokens: int | None,
     client: ModelClient | None = None,
 ) -> tuple[str, Any]:
     """``(state, parsed)``: state is ok, off, budget or failed; ``parsed`` is what ``parse``
-    made of the answer (None when it found nothing usable, which is ``failed``)."""
+    made of the answer (None when it found nothing usable, which is ``failed``). ``words`` is
+    the message: a text, or content blocks with an image. Without ``max_tokens`` the
+    provider's own maximum holds (the Messages format needs a number)."""
     why = chat.unavailable(rt)
     if why:
         return why, None
@@ -121,7 +124,7 @@ def ask(
         response = model.create(
             {
                 "model": pick["model"],
-                "max_tokens": max_tokens,
+                **({"max_tokens": max_tokens} if max_tokens else {}),
                 "system": [{"type": "text", "text": system}],
                 "messages": [{"role": "user", "content": words}],
             }
@@ -130,7 +133,8 @@ def ask(
         state = OK if result else FAILED
     except ModelError as exc:
         response = {"usage": exc.usage or {}, "stop_reason": "error"}
-        chat._save_run(rt, run["id"], status="failed", error=str(exc)[:500])
+        said = str(exc)[:500] if isinstance(words, str) else "the AI service did not read it"
+        chat._save_run(rt, run["id"], status="failed", error=said)
     except Exception as exc:
         chat._save_run(rt, run["id"], status="failed", error=f"crashed ({type(exc).__name__})")
         log.warning("%s failed (%s)", task, type(exc).__name__)

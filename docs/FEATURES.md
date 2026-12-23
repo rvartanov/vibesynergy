@@ -1658,14 +1658,21 @@ Details: [SOURCES.md](SOURCES.md).
   A row opens a chart with the latest reference range as a band and every result with Edit
   and Delete; one form adds and changes a result with an explicit Save, and a save or delete
   can be undone. **From a file** reads a PDF or CSV file of your lab or patient portal in the browser:
-  the file is never uploaded or kept and goes to no AI service. You see every result it found,
+  such a file is never uploaded or kept and goes to no AI service. You see every result it found,
   change or untick any of them, and save the rest together, with one Undo. A test that is not
   in the list is added under the lab's own name. What the file leaves unclear (a value, a unit,
   a date such as 01/02/2030) you fill in yourself; a result that is there already or has no
-  exact number ("< 5") is greyed with its reason. A scanned PDF has no text to read, and says so. An AI app you give the separate `lab.read` and `lab.write` rights can do the
+  exact number ("< 5") is greyed with its reason. A scan or photo, also taken on the spot,
+  needs the AI: the page shows it, you cover what is nobody's business (name, date of birth,
+  patient number), and only your tap on **Let AI read this** sends it to the AI service you
+  chose, every time again. The picture goes out without the covered parts and without the place
+  and time a photo carries, is kept nowhere, and counts toward the monthly limit; you compare
+  the copied values with it before you save. When the chosen model cannot read images the
+  button is grey and says why. An AI app you give the separate `lab.read` and `lab.write` rights can do the
   same from what you tell it from a lab report. Your AI coach weighs the
   latest result that is outside its range without naming the test or its value in what it
-  writes. Lab results are never published, shared or sent to another service, and the public
+  writes. Lab results are never published, shared or sent to Strava, Garmin or another
+  service than your own AI, and the public
   insight line refuses a text that names a lab test.
 
 ## Insight

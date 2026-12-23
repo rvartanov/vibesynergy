@@ -286,6 +286,7 @@ The short "What changed" the portal shows after an update is in
 - Today: while a complaint or illness is open, its tile stands next to your check-in, so you can say every day in one tap whether it is better, the same or worse. It goes into the same log as Health → Complaints, and when the complaint is resolved the tile is gone (#911).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
 - Health → Lab results → **From a file** reads the results from your lab's PDF or CSV file. The file stays on your device; you check every result, save them together and can undo that (#219).
+- Health → Lab results → **From a file** also takes a scan or photo of a lab report. You cover your name and other details, and only when you tap **Let AI read this** your AI service gets the picture; it is not kept. You compare every value before you save (#219).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

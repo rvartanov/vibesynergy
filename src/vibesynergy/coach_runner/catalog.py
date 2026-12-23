@@ -131,6 +131,39 @@ def anthropic_reasoning(capabilities: Any) -> dict[str, Any]:
     return dict(NONE)
 
 
+def anthropic_images(capabilities: Any) -> dict[str, bool]:
+    """``{"images": …}`` when the model list says whether a Claude model reads images."""
+    caps = capabilities if isinstance(capabilities, dict) else {}
+    node = caps.get("image_input")
+    if not isinstance(node, dict) or not isinstance(node.get("supported"), bool):
+        return {}
+    return {"images": node["supported"]}
+
+
+# Which models read images, for the lists that do not say. The first match counts.
+IMAGE_HINTS: tuple[tuple[str, str, bool], ...] = (
+    ("anthropic", r"claude-(?:2|instant)", False),
+    ("anthropic", r"claude-", True),
+    ("openai", r"(?:gpt-3|gpt-4(?:-\d{4})?$|gpt-4-32k|gpt-oss|o1-mini|o1-preview|o3-mini)", False),
+    ("openai", r"(?:gpt-4|gpt-[5-9]|chatgpt-4o|o[1-9])", True),
+    ("google", r"gemini-", True),
+    ("xai", r"grok-(?:[23](?!.*vision)|code)", False),
+    ("xai", r"grok-", True),
+)
+
+
+def reads_images(rt, provider: str, model: str) -> bool | None:
+    """Whether a model reads images: from the provider's list where it says, else the hints;
+    None when nobody says (a local model, an unknown name)."""
+    for found in (_saved(rt).get(provider) or {}).get("models") or []:
+        if found.get("id") == model and isinstance(found.get("images"), bool):
+            return found["images"]
+    for of, pattern, reads in IMAGE_HINTS:
+        if of == provider and re.match(pattern, model):
+            return reads
+    return None
+
+
 def hinted(provider: str, model: str) -> dict[str, Any]:
     """The reasoning a model takes when its list does not say (``REASONING_HINTS``)."""
     for name, pattern, kind, values in REASONING_HINTS:
@@ -183,6 +216,7 @@ def _anthropic(key: str) -> list[dict[str, Any]]:
             "name": str(m.get("display_name") or ""),
             "created": str(m.get("created_at") or ""),
             "reasoning": anthropic_reasoning(m.get("capabilities")),
+            **anthropic_images(m.get("capabilities")),
             # The most a response of it may write, where the list says (#382 step 3c).
             **({"max_output": int(m["max_tokens"])} if _count(m.get("max_tokens")) else {}),
             # The size of its context window, where the list says.
@@ -351,6 +385,9 @@ def _openrouter(key: str) -> list[dict[str, Any]]:
             "created": _iso_from_unix(row.get("created")),
             "reasoning": openrouter_reasoning(row),
         }
+        inputs = (row.get("architecture") or {}).get("input_modalities")
+        if isinstance(inputs, list):
+            entry["images"] = "image" in inputs
         price = openrouter_price(row)
         if price is not None:
             entry["price"] = price
@@ -425,6 +462,7 @@ def fetch_signed_in_models(
                 "name": str(m.get("display_name") or ""),
                 "created": str(m.get("created_at") or ""),
                 "reasoning": anthropic_reasoning(m.get("capabilities")),
+                **anthropic_images(m.get("capabilities")),
             }
             for m in found
             if m.get("id")
