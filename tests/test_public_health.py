@@ -55,6 +55,17 @@ Kuit en knie deden zeer.
 Calf, knee still swollen.
 Mobility: knee is much better.
 Heel lifts hurt.
+Core: knee still sore.
+Tendons felt good.
+Pezen belasten.
+Je pezen hielden het.
+Easy run, focus knee
+Good session. Focus achilles.
+Core: knee
+Kracht: knie
+Solid run, strength calf.
+Rustige duurloop, focus: kuit
+Calf, knee 20 min
 Linkerkuit bleef rustig.
 Calf. Held up well.
 Your stomach was upset in the second half.
