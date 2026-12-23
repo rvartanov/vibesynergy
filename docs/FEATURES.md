@@ -1216,9 +1216,13 @@ Details: [SOURCES.md](SOURCES.md).
   it the workout takes the method's substitute, such as a goblet squat for a back squat, and
   its notes say what was swapped or left out. There you can also give your own dumbbells or
   kettlebells and your smallest plate: strength weights are then rounded down to what you can
-  load, and an exercise your lightest is too heavy for goes without weight. The AI coach can also mark
+  load, and an exercise your lightest is too heavy for goes without weight. A third group lists
+  what the mobility and core exercises can need (resistance band, foam roller): without it the
+  session takes the method's substitute, such as a hamstring stretch with a towel, or leaves
+  the exercise out. The AI coach can also mark
   an item away for a period (`equipment.away`), which applies to the sessions on those
-  dates. A group is greyed with its reason when the plan has no swimming or no strength.
+  dates. A group is greyed with its reason when the plan has no swimming, no strength, or
+  neither mobility nor core.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"
@@ -1792,7 +1796,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and your private text is never quoted.
+  The coach never publishes, and your private text is never quoted. A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you.
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

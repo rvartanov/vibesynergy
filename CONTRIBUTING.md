@@ -274,9 +274,10 @@ number or a release by hand.
 
 In a pull request:
 
-- **Changelog**: anything you or an AI app notice gets one line at the end of the list under
-  `## Unreleased`, in plain language (what it does for you, not which file changed), with the
-  pull request or issue number.
+- **Changelog**: anything you or an AI app notice gets one line, starting with `- `, in a new
+  file `changelog.d/<number>-<word>.md` ([how](changelog.d/README.md)), in plain language (what it does for you, not which file changed), with the
+  pull request or issue number. Not in CHANGELOG.md itself: every other open pull request
+  would then conflict and run its CI again.
 - **What changed** (only for a change that noticeably changes use): one or more `Item`s at the
   end of `ITEMS` in `src/vibesynergy/releases.py`: an id (`"<number>-<word>"`), the audience
   (`"you"`, the person using the portal, or `"ai"`, AI coaches and AI apps, for MCP and
@@ -309,7 +310,8 @@ A maintainer can also run `vibesynergy release`. Neither `vibesynergy update` no
 **Update now** makes a release; they only install a revision on a server. On a fresh clone of
 `main` it puts the next number with the day's date on top of
 `RELEASES` (with every item no release has yet), renames `## Unreleased` in CHANGELOG.md to
-`## <version> – <dd-mm-yyyy>` under a new empty `## Unreleased`, commits that as
+`## <version> – <dd-mm-yyyy>` under a new empty `## Unreleased`, moves the lines of the files
+in `changelog.d/` under that version (by number) and removes those files, commits that as
 `Release <version>`, tags it `v<version>` (the container workflow publishes it) and pushes
 both. It prints `0.1.0-beta.0.3 → 0.1.0-beta.0.4` and the items. Several pull requests
 merged make one release. A second run the same day makes no new number; what is merged goes
@@ -322,8 +324,8 @@ Outside an installed checkout, pass `--url https://github.com/<owner>/<repo>.git
 The local command uses the host timezone (or `TZ`, for example `TZ=Europe/Amsterdam`);
 the workflow sets `TZ` explicitly because runners use UTC. In Actions the command also
 writes its result to `GITHUB_STEP_SUMMARY` and `GITHUB_OUTPUT`.
-It needs the right to push to the repository. An open
-pull request may then get a conflict in CHANGELOG.md: keep your line under `## Unreleased`.
+It needs the right to push to the repository.
 
-CI fails a pull request that changes `src/`, `Dockerfile` or `deploy/` without touching
-CHANGELOG.md, unless it has the `no-changelog` label.
+CI fails a pull request that changes `src/`, `Dockerfile` or `deploy/` without a file
+in `changelog.d/`, unless it has the `no-changelog` label. A line under `## Unreleased` in
+CHANGELOG.md still counts, for pull requests opened before `changelog.d/`.
