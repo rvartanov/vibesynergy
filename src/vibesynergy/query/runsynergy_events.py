@@ -194,15 +194,15 @@ def wanted(engine: Engine, chosen: set[str], today: date) -> list[Training]:
     return sorted(kept, key=lambda t: (t.day, t.start or "", t.key))
 
 
-def dropped(engine: Engine) -> set[tuple[str, str, str]]:
-    """The trainings he took out of the plan by hand, as ``(role, club key, ISO date)``: a
-    deleted one-off event, a deleted weekly series (from its first date on), a deleted date
-    of a series and a date he skipped himself (``exdates`` the sync did not set). What the
-    sync removed itself (cancelled or gone in RunSynergy) is not in it. The link's own lists
-    leave these out, so they follow the plan (#789)."""
+def dropped(engine: Engine, start: date, end: date) -> set[tuple[str, str, str]]:
+    """The trainings from ``start`` to ``end`` he took out of the plan by hand, as ``(role,
+    club key, ISO date)``: a deleted one-off event, a deleted weekly series (from its first
+    date on) and a date he skipped himself (``exdates`` the sync did not set). A deleted row
+    of one date is not one: it gives the date back to its series. What the sync removed
+    itself (cancelled or gone in RunSynergy) is not in it. The link's own lists leave these
+    out, so they follow the plan (#789)."""
     out: set[tuple[str, str, str]] = set()
-    rows = _rows(engine)
-    for r in rows:
+    for r in _rows(engine):
         info = link_of(r) or {}
         role, club = str(info.get("role") or ""), str(info.get("club") or "")
         if not role or info.get("removed"):
@@ -212,20 +212,10 @@ def dropped(engine: Engine) -> set[tuple[str, str, str]]:
             mine = {d for d in rule.get("exdates") or [] if d not in (info.get("exdates") or [])}
             out |= {(role, club, d) for d in mine}
             if r["deleted_at"] is not None:
-                every = race_series.dates(
-                    {**rule, "exdates": []}, r["date"], r["date"], r["date"] + timedelta(days=400)
-                )
+                every = race_series.dates({**rule, "exdates": []}, r["date"], start, end)
                 out |= {(role, club, d.isoformat()) for d in every}
         elif r["deleted_at"] is not None and info.get("key") is not None:
             out.add((role, club, r["date"].isoformat()))
-    series = {str(r["id"]): r for r in rows if r.get("repeat") and link_of(r) is not None}
-    for r in rows:  # a date of a series that has an own row, deleted
-        found = series.get(str(r.get("series_id") or ""))
-        if found is not None and r["deleted_at"] is not None and r.get("occurrence"):
-            info = link_of(found) or {}
-            out.add(
-                (str(info.get("role") or ""), str(info.get("club") or ""), str(r["occurrence"]))
-            )
     return out
 
 
@@ -911,6 +901,13 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                 continue
             if ticked and (horizon is None or horizon < run.today + timedelta(days=7)):
                 continue  # RunSynergy gave too little ahead to tell
+            # The series ends first: a date that no longer exists keeps its workout link, and
+            # by that link ``event_gone.sync`` finds the sessions to take out.
+            if row["date"] >= run.today:
+                run.remove(row, info, reason(REASON_GONE, run.language))
+                continue
+            rule = {**row["repeat"], "until": (run.today - timedelta(days=1)).isoformat()}
+            run.change(row["id"], {"repeat": rule}, reason(REASON_GONE, run.language))
             for iso in list(info.get("dates") or {}):
                 if iso >= run.today.isoformat():
                     _unfill(
@@ -922,11 +919,6 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                     )
             _set_link(run.engine, row["id"], info)
             run.refresh()
-            if row["date"] >= run.today:
-                run.remove(run.row(row["id"]), info, reason(REASON_GONE, run.language))
-            else:
-                rule = {**row["repeat"], "until": (run.today - timedelta(days=1)).isoformat()}
-                run.change(row["id"], {"repeat": rule}, reason(REASON_GONE, run.language))
             continue
         if row["date"] < run.today:
             continue

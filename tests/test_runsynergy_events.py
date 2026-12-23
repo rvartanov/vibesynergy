@@ -246,6 +246,43 @@ def test_a_cancelled_date_of_a_series_is_skipped(runtime) -> None:
     assert {s["status"] for s in _sessions(runtime, date(2026, 11, 24))} == {"skipped"}
 
 
+def test_a_series_that_leaves_runsynergy_takes_its_workouts_out(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    # The Tuesdays are gone; the group still trains on a Thursday, so the link does look ahead.
+    _sync(runtime, _tuesday("2026-12-10"))
+    assert [e["date"] for e in _events(runtime)] == [date(2026, 12, 10)]
+    for day in days:
+        assert {s["status"] for s in _sessions(runtime, date.fromisoformat(day))} == {"skipped"}
+
+
+def test_a_running_series_that_leaves_runsynergy_takes_its_future_workouts_out(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    later = date(2026, 11, 19)
+    _put(runtime, _ics(_tuesday("2026-12-10")), later)
+    runsynergy_events.reconcile(runtime.engine, later)
+    (series,) = [e for e in _events(runtime) if e["repeat"]]
+    assert series["repeat"]["until"] == "2026-11-18"
+    status = {d: {s["status"] for s in _sessions(runtime, date.fromisoformat(d))} for d in days}
+    assert status == {days[0]: {"planned"}, days[1]: {"skipped"}, days[2]: {"skipped"}}
+
+
+def test_a_role_that_is_no_longer_ticked_takes_its_workouts_out(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    runsynergy.save_roles(runtime.engine, ["athlete"])
+    runsynergy_events.reconcile(runtime.engine, TODAY)
+    for day in days:
+        assert {s["status"] for s in _sessions(runtime, date.fromisoformat(day))} == {"skipped"}
+
+
 def test_another_start_time_on_one_date_is_its_own_event(runtime) -> None:
     runsynergy.save_roles(runtime.engine, ["coach"])
     days = ("2026-11-17", "2026-11-24", "2026-12-01")
@@ -598,4 +635,38 @@ def test_a_deleted_event_leaves_the_links_list(runtime) -> None:
             .where(calendar_item.c.id == event["id"])
             .values(deleted_at=utc_now())
         )
+    assert runsynergy.group_trainings(runtime.engine, *window) == []
+
+
+def test_undoing_a_note_on_one_date_keeps_the_training_in_the_list(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    (series,) = _events(runtime)
+    done = race_events.change(
+        runtime.engine,
+        f"{series['id']}@2026-11-24",
+        {"notes": "Bring lights"},
+        reason="note",
+        author="athlete",
+        scope="one",
+    )
+    race_events.revert(runtime.engine, done["audit_id"], reason="undo", author="athlete")
+    listed = runsynergy.group_trainings(runtime.engine, date(2026, 11, 16), date(2026, 12, 6))
+    assert [t["date"] for t in listed] == list(days)
+
+
+def test_an_old_deleted_series_still_keeps_new_trainings_out_of_the_list(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    (series,) = _events(runtime)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(calendar_item)
+            .where(calendar_item.c.id == series["id"])
+            .values(deleted_at=utc_now(), date=date(2025, 9, 2))  # started over 400 days ago
+        )
+    window = (date(2026, 11, 16), date(2026, 11, 30))
     assert runsynergy.group_trainings(runtime.engine, *window) == []

@@ -10,15 +10,15 @@ plan. A planned session is tied to an event in two ways:
   or, for a date of a series, ``links["workouts"]``; ``race_events.link_workout``), as the
   RunSynergy sync and ``race_events.make_workout`` write it.
 
-An event is gone when its row is deleted, when its series ended before the date (``until``),
-when the date was skipped (``exdates``, one cancelled occurrence), or when the date's own
-row was deleted. ``sync`` takes the **future** planned sessions of gone events out of the
-plan as one plan revision (cause ``event``, with undo and room for a comment, no approval
-step), from tomorrow on: a revision never changes today or the past, so past sessions stay as
-history. The hours of the weeks they were in (and the weekly targets of their sport) go down
-with them, and the revision marks those weeks' notes as outdated (``week_note_stale``, #733).
-The copies on Garmin, intervals.icu and in the agenda follow the normal removal path: the
-session is skipped, so the mirror removes its copy.
+An event is gone when its row is deleted, when its series ended before the date (``until``), or
+when the date was skipped (``exdates``, one cancelled occurrence). ``sync`` takes the
+**future** planned sessions of gone events out of the plan as one plan revision (cause
+``event``, with undo and room for a comment, no approval step), from tomorrow on: a revision
+never changes today or the past, so past sessions stay as history. The hours of the weeks they
+were in (and the weekly targets of their sport) go down with them, and the revision marks those
+weeks' notes as outdated (``week_note_stale``, #733). The copies on Garmin, intervals.icu and
+in the agenda follow the normal removal path: the session is skipped, so the mirror removes its
+copy.
 
 When the event comes back, the next sync (or builder run) adds its session again. A revision
 the athlete undid is not made again for the same sessions: his undo stands until the event
@@ -63,9 +63,8 @@ def exists(rows: dict[str, dict[str, Any]], event_id: str) -> bool:
     if day is None:
         row = rows.get(event_id)
         return row is not None and row["deleted_at"] is None
-    for r in rows.values():
-        if str(r.get("series_id") or "") == series_id and r.get("occurrence") == day:
-            return r["deleted_at"] is None  # the date's own row (changed or deleted)
+    # The series decides, as in ``race_series.expand``: a date changed on its own goes with
+    # its series, and a deleted row of its own gives the date back to the series.
     series = rows.get(series_id)
     if series is None or series["deleted_at"] is not None or not series.get("repeat"):
         return False

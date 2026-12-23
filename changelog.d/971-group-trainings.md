@@ -1,0 +1,2 @@
+- A weekly RunSynergy training that stops, or whose role you untick, now also takes its planned sessions out of the plan (#971).
+- Deleting a weekly event also removes the session of a date you had changed on its own. Undoing such a change keeps the date, its session and its place in the RunSynergy list (#971).
