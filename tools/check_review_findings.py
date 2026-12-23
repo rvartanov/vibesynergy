@@ -7,7 +7,8 @@ the same check green and no old failure stays behind.
 
 Standard library and the ``gh`` command only. Reads ``GITHUB_REPOSITORY`` and the arguments.
 Exit code 0 when the check run was written; when the token may not write it (a pull request
-from a fork), 1 with open findings; 2 when the check could not run.
+from a fork), 1 with open findings; 2 when the check could not run or its outcome could not be
+written. Threads that cannot be read turn the check run red, so an old green one does not stay.
 """
 
 from __future__ import annotations
@@ -17,9 +18,13 @@ import json
 import os
 import subprocess
 import sys
+import time
 from typing import Any
 
 NAME = "review-findings"
+TRIES = 3
+#: What GitHub says to a token without the right to write, as on a pull request from a fork.
+READ_ONLY = "Resource not accessible"
 #: Who can answer a finding: a comment by anyone else leaves it open.
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 QUERY = """
@@ -42,16 +47,23 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
 
 
 def gh(*args: str, body: dict[str, Any] | None = None) -> Any:
-    done = subprocess.run(
-        ["gh", "api", *args, *(["--input", "-"] if body is not None else [])],
-        input=json.dumps(body) if body is not None else None,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode:
-        raise RuntimeError(done.stderr.strip() or "gh api failed")
-    return json.loads(done.stdout)
+    """One call to GitHub, tried again when it fails for another reason than a missing right."""
+    problem = ""
+    for attempt in range(TRIES):
+        time.sleep(5 * attempt)
+        done = subprocess.run(
+            ["gh", "api", *args, *(["--input", "-"] if body is not None else [])],
+            input=json.dumps(body) if body is not None else None,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not done.returncode:
+            return json.loads(done.stdout)
+        problem = done.stderr.strip() or "gh api failed"
+        if READ_ONLY in problem:
+            break
+    raise RuntimeError(problem)
 
 
 def is_bot(comment: dict[str, Any]) -> bool:
@@ -115,24 +127,34 @@ def write(repo: str, sha: str, outcome: dict[str, Any]) -> None:
         gh("-X", "POST", f"repos/{repo}/check-runs", body=body)
 
 
+def unreadable() -> dict[str, Any]:
+    text = "The review threads could not be read. Run the job `look` again."
+    output = {"title": "Not checked", "summary": text}
+    return {"status": "completed", "conclusion": "failure", "output": output}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--number", type=int, required=True)
     parser.add_argument("--sha", required=True, help="the head commit of the pull request")
     args = parser.parse_args()
     repo = os.environ["GITHUB_REPOSITORY"]
+    code = 0
     try:
         outcome = result(threads(repo, args.number))
     except (RuntimeError, KeyError, TypeError, ValueError) as exc:
         print(f"::error::The review threads could not be read: {exc}")
-        return 2
+        outcome, code = unreadable(), 2
     print(f"{outcome['output']['title']}\n{outcome['output']['summary']}")
     try:
         write(repo, args.sha, outcome)
-    except RuntimeError as exc:
-        print(f"::warning::The check run could not be written, this job says it instead: {exc}")
-        return 1 if outcome["conclusion"] == "failure" else 0
-    return 0
+    except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+        if READ_ONLY not in str(exc):
+            print(f"::error::The check run could not be written: {exc}")
+            return 2
+        print("::warning::This token may not write the check run; this job says it instead.")
+        return code or (1 if outcome["conclusion"] == "failure" else 0)
+    return code
 
 
 if __name__ == "__main__":

@@ -88,3 +88,35 @@ def test_without_the_right_to_write_the_job_itself_fails(monkeypatch) -> None:
     monkeypatch.setenv("GITHUB_REPOSITORY", "someone/app")
     monkeypatch.setattr(sys, "argv", ["check", "--number", "3", "--sha", "abc"])
     assert check.main() == 1
+
+
+def _run(monkeypatch, threads: Any, write: Any) -> int:
+    monkeypatch.setattr(check, "threads", threads)
+    monkeypatch.setattr(check, "write", write)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/app")
+    monkeypatch.setattr(sys, "argv", ["check", "--number", "3", "--sha", "abc"])
+    return check.main()
+
+
+def _fails(*_: Any) -> None:
+    raise RuntimeError("502")
+
+
+def test_threads_that_cannot_be_read_turn_an_old_green_check_red(monkeypatch) -> None:
+    written: list[Any] = []
+    assert _run(monkeypatch, _fails, lambda *args: written.append(args[-1])) == 2
+    assert written[0]["conclusion"] == "failure"
+
+
+def test_an_outcome_that_was_not_written_does_not_pass(monkeypatch) -> None:
+    assert _run(monkeypatch, lambda *_: [], _fails) == 2
+
+
+def test_a_call_that_fails_is_tried_again(monkeypatch) -> None:
+    replies = [
+        check.subprocess.CompletedProcess([], 1, "", "502"),
+        check.subprocess.CompletedProcess([], 0, "{}", ""),
+    ]
+    monkeypatch.setattr(check.time, "sleep", lambda _: None)
+    monkeypatch.setattr(check.subprocess, "run", lambda *_, **__: replies.pop(0))
+    assert check.gh("x") == {} and not replies
