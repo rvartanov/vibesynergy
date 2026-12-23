@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from tests_helpers import contact_window_off, no_live_intervals_icu, portal_logi
 from vibesynergy.core import timeutil
 from vibesynergy.core.config import Settings, load_settings
 from vibesynergy.runtime import Runtime
+from vibesynergy.store import db
 
 REAL_CLOCK = {name: getattr(timeutil, name) for name in ("utc_now", "today_in")}
 
@@ -70,6 +73,33 @@ def _restore_log_filters():
     for handler in logging.getLogger().handlers:
         if id(handler) not in saved:
             handler.filters[:] = [f for f in handler.filters if type(f).__name__ != "_RedactFilter"]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrate_once(tmp_path_factory: pytest.TempPathFactory):
+    """Run all migrations once per test process and copy the result into each new database.
+
+    That took most of the time of a test. Only an empty database that goes straight to the
+    newest revision gets the copy; every other upgrade runs the migrations themselves.
+    """
+    path = tmp_path_factory.mktemp("migrated") / "vibesynergy.sqlite"
+    migrate = db.upgrade
+    engine = db.create_db_engine(path)
+    migrate(engine)
+    engine.dispose()
+
+    def upgrade(engine, revision: str = "head") -> None:
+        with closing(engine.raw_connection()) as target:
+            empty = not target.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+            if empty and revision == "head":
+                with closing(sqlite3.connect(path)) as source:
+                    source.backup(target.driver_connection)
+                return
+        migrate(engine, revision)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(db, "upgrade", upgrade)
+        yield
 
 
 def put_back_real_clock() -> None:
