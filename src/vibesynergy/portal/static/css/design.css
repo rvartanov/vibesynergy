@@ -819,6 +819,12 @@ table.activities td { vertical-align: middle; }
 .complaint-trend.better { color: var(--msg-success); }
 .complaint-training { overflow-wrap: anywhere; }
 .complaint-today { margin-top: var(--space-2); }
+.complaint-today .btn[aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
+.dash-injury h2 { margin: 0; overflow-wrap: anywhere; }
+.dash-injury h2 a { color: inherit; }
+.dash-injury .complaint-today .btn { min-height: var(--control); }
+.dash-injury [data-injury-status] { margin: 0; }
+.dash-injury [data-injury-status]:not(:empty) { margin-top: var(--space-2); }
 .complaint-item .gear-row { margin-top: var(--space-2); }
 .complaint-log { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .complaint-entry-line { margin: 0; overflow-wrap: anywhere; }

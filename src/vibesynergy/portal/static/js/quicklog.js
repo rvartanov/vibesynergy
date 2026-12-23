@@ -53,6 +53,8 @@ export async function mountQuickLog(el, meta, stale, options = {}) {
   const reply = await get("diary", { period: "last_7d" });
   if (stale()) return;
   el._meta = meta;
+  // Today keeps its complaint tiles in step with what the say-it box logged (#911).
+  el._onInjuries = options.onInjuries;
   draw(el, reply.data, meta.data.today, stale, "", variant);
 }
 
@@ -106,6 +108,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
     if (!stale()) {
       if (dashboard && !keep) delete el.dataset.editing;
       draw(el, reply.data, today, stale, message, variant, undoNow);
+      el._onInjuries?.(reply.data.injuries);
     }
   };
   if (dashboard && answered && el.dataset.editing !== "1") {

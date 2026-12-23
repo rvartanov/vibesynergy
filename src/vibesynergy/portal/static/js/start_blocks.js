@@ -3,10 +3,10 @@
 // portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
 import { addDays, esc, number, shortDay, sportName } from "./format.js";
-import { t } from "./i18n.js";
+import { N, t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
 import { workoutRefHtml } from "./workout_ref.js";
-import { DEFAULT_ORDER, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
+import { complaintsAfterCheckin, DEFAULT_ORDER, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
 
 // Coming up ---------------------------------------------------------------------------------
 
@@ -69,27 +69,30 @@ function itemHtml(item, linkActivities) {
 
 // Arranging the blocks ----------------------------------------------------------------------
 
+const TIED_HINT = N("Stays next to your check-in while a complaint is open.");
+
 /**
  * The editor for the start page's blocks: a checkbox per block to show or hide it, and Move
  * up / Move down buttons (no dragging needed), plus a reset. Each change saves at once to the
  * portal prefs; `onChange(prefs, change)` then lays out the page. `blocks` is what
  * arrangedBlocks() returned for this view. A block without data (`noData`) is left out of
- * the page and unticked here; ticking it pins it, so it stays even while it is empty.
+ * the page and unticked here; ticking it pins it, so it stays even while it is empty. A
+ * block that stays with the check-in (`tied`) has its move buttons greyed, with the reason.
  */
 export function mountArrange(host, { blocks, prefs, onChange }) {
   let current = { ...prefs };
   let list = blocks.map((block) => ({ ...block }));
   // What a block moves past: the blocks that are on the page. A block left out for lack of
   // data is skipped, so a move always changes what you see (it can still be moved itself).
-  const visible = (id) => list.filter((block) => !block.noData || block.id === id).map((block) => block.id);
-  const edge = (id, step) => visible(id)[visible(id).indexOf(id) + step] === undefined;
+  const visible = (id) => list.filter((block) => (!block.noData && !block.tied) || block.id === id).map((block) => block.id);
+  const edge = (id, step) => list.some((block) => block.id === id && block.tied) || visible(id)[visible(id).indexOf(id) + step] === undefined;
   const draw = (focus) => {
     host.innerHTML = `
       <h2 id="dash-arrange-title">${t("Arrange the start page")}</h2>
       <p class="sub">${t("Choose which blocks show and in what order. Saved at once, the same on every device.")}</p>
       <ol class="menu-editor dash-arrange-list">${list.map((block) => `<li><div class="menu-row">
         <label class="check"><input type="checkbox" data-show="${esc(block.id)}"${block.hidden || block.noData ? "" : " checked"}${block.hint ? ` aria-describedby="arrange-hint-${esc(block.id)}"` : ""}> ${esc(t(block.label))}${block.noData && !block.hidden ? ` <span class="sub">(${esc(t("no data yet"))})</span>` : ""}</label>
-        ${block.hint ? `<span class="sub menu-hint" id="arrange-hint-${esc(block.id)}">${esc(t(block.hint))}</span>` : ""}
+        ${block.hint ? `<span class="sub menu-hint" id="arrange-hint-${esc(block.id)}">${esc(t(block.tied ? TIED_HINT : block.hint))}</span>` : ""}
         <span class="menu-move">
           <button class="btn small" type="button" data-move="-1" data-id="${esc(block.id)}" aria-label="${esc(t("Move {name} up", { name: t(block.label) }))}"${edge(block.id, -1) ? " disabled" : ""}>↑</button>
           <button class="btn small" type="button" data-move="1" data-id="${esc(block.id)}" aria-label="${esc(t("Move {name} down", { name: t(block.label) }))}"${edge(block.id, 1) ? " disabled" : ""}>↓</button>
@@ -122,6 +125,7 @@ export function mountArrange(host, { blocks, prefs, onChange }) {
       list = list
         .map((block) => ({ ...block, hidden: false }))
         .sort((a, b) => DEFAULT_ORDER.indexOf(a.id) - DEFAULT_ORDER.indexOf(b.id));
+      list = complaintsAfterCheckin(list);
       save({ dashboard_order: null, dashboard_hidden: null, dashboard_pinned: null }, t("Back to the default layout."), { selector: "[data-arrange-reset]" });
       return;
     }
@@ -136,8 +140,9 @@ export function mountArrange(host, { blocks, prefs, onChange }) {
     const at = list.findIndex((block) => block.id === id);
     const to = list.findIndex((block) => block.id === other);
     [list[at], list[to]] = [list[to], list[at]];
-    const block = list[to];
-    const where = t("{name}: place {n} of {total}", { name: t(block.label), n: number(to + 1), total: number(list.length) });
+    list = complaintsAfterCheckin(list);
+    const block = list.find((item) => item.id === id);
+    const where = t("{name}: place {n} of {total}", { name: t(block.label), n: number(list.indexOf(block) + 1), total: number(list.length) });
     save({ dashboard_order: orderChange(order) }, where, {
       selector: `button[data-move="${step}"][data-id="${id}"]`,
       fallback: `button[data-move="${-step}"][data-id="${id}"]`,

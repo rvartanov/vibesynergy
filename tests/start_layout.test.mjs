@@ -93,3 +93,18 @@ test("hiding both former tiles (week and coming up) hides Ahead", () => {
   const one = arrangedBlocks({ dashboard_hidden: ["week"] }, DEFAULT_ORDER);
   assert.equal(one.find((b) => b.id === "ahead").hidden, false);
 });
+
+test("complaints to rate stand right after the check-in and move with it (#911)", () => {
+  const ids = (blocks) => blocks.map((b) => b.id);
+  const open = arrangedBlocks({}, DEFAULT_ORDER, [], { rateComplaints: true });
+  assert.deepEqual(ids(open).slice(0, 3), ["advice", "checkin", "complaints"]);
+  assert.deepEqual(open.filter((b) => b.tied).map((b) => b.id), ["complaints"]);
+  // Also when a saved order has them elsewhere.
+  const saved = { dashboard_order: ["complaints", ...DEFAULT_ORDER.filter((id) => id !== "complaints")] };
+  assert.deepEqual(ids(arrangedBlocks(saved, DEFAULT_ORDER, [], { rateComplaints: true })).slice(0, 3), ["advice", "checkin", "complaints"]);
+  const done = arrangedBlocks({}, DEFAULT_ORDER, [], { checkedIn: true, rateComplaints: true });
+  assert.deepEqual(ids(done).slice(-2), ["checkin", "complaints"]);
+  // Hidden stays hidden, and without a check-in on the page they keep their own place.
+  assert.equal(arrangedBlocks({ dashboard_hidden: ["complaints"] }, DEFAULT_ORDER, [], { rateComplaints: true })[2].hidden, true);
+  assert.equal(ids(arrangedBlocks({}, ["advice", "form", "complaints"], [], { rateComplaints: true })).at(-1), "complaints");
+});

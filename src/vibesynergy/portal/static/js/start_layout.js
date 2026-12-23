@@ -7,7 +7,8 @@ import { N } from "./i18n.js";
 // one "Ahead" tile in #463): advice and the check-in first (on a phone they are the first
 // screen), then recovery, form, ahead, the day in numbers (another day's page only: today's is
 // under Health → Recovery & sleep), and complaints last. A saved order (prefs.dashboard_order) wins over this; a
-// check-in that is filled in for today moves to the bottom (checkinLast).
+// check-in that is filled in for today moves to the bottom (checkinLast). Complaints to rate
+// today stand right after the check-in and move with it (#911, complaintsAfterCheckin).
 // wide: spans the page; the others share the width two by two on a large screen.
 // hint: one line in "Arrange the start page" that says what the tile holds.
 export const BLOCKS = [
@@ -51,9 +52,10 @@ export function blockOrder(saved) {
 /**
  * [{...block, hidden, noData}] in order, for the blocks this view can show (`available` ids).
  * `empty` lists blocks that have nothing to show now: unless pinned they are `noData` (not
- * drawn, named in the "not shown" line).
+ * drawn, named in the "not shown" line). `rateComplaints`: the complaints are tiles to rate
+ * today; they stay with the check-in (`tied`), wherever the saved order has them.
  */
-export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = [], { checkedIn = false } = {}) {
+export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = [], { checkedIn = false, rateComplaints = false } = {}) {
   const can = new Set(available);
   const hidden = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
   // Hidden before: both the week and what was coming, so Ahead is hidden too.
@@ -61,9 +63,17 @@ export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = []
   const left = leftOut(prefs, empty);
   const byId = Object.fromEntries(BLOCKS.map((block) => [block.id, block]));
   const order = blockOrder(prefs.dashboard_order);
-  return (checkedIn ? checkinLast(order) : order)
+  const blocks = (checkedIn ? checkinLast(order) : order)
     .filter((id) => can.has(id))
-    .map((id) => ({ ...byId[id], hidden: hidden.has(id), noData: left.has(id) }));
+    .map((id) => ({ ...byId[id], hidden: hidden.has(id), noData: left.has(id), ...(rateComplaints && id === "complaints" ? { tied: true } : {}) }));
+  return complaintsAfterCheckin(blocks);
+}
+
+/** The blocks with tied complaints right after the check-in; unchanged without either. */
+export function complaintsAfterCheckin(blocks) {
+  const tied = blocks.find((block) => block.tied);
+  if (!tied || !blocks.some((block) => block.id === "checkin")) return blocks;
+  return blocks.filter((block) => block !== tied).flatMap((block) => (block.id === "checkin" ? [block, tied] : [block]));
 }
 
 /** The order with the check-in at the bottom: done for today, it makes room (#247). */
