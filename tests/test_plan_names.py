@@ -11,17 +11,94 @@ from test_plan_concepts import frozen as frozen
 from test_race_series import TUESDAY, _next, _series, _today
 
 from vibesynergy.coach_runner import chat, functions
-from vibesynergy.query import own_workouts, plan_concepts, public_health, workout_library
+from vibesynergy.query import (
+    own_workouts,
+    plan_concepts,
+    public_health,
+    publication_insight,
+    race_events,
+    workout_library,
+)
 from vibesynergy.store.schema import plan_session
 
 DAY = (MONDAY + timedelta(days=2)).isoformat()
 BAD = "Easy run, calf still sore"
+REFUSED = """
+Easy run, calf still sore
+Easy run, knee
+Easy run, focus knee
+Rustige duurloop, focus: kuit
+Interval, achilles
+Herstelloop na de griep
+Easy run after the flu
+Calves tight, short run
+Strength (calf tight)
+Mobility: stiff hips
+Kracht, kuit ontzien
+Kracht zonder knie
+Strength, easy on the calves
+Strength: protect your knee
+Kracht vanwege kuit
+Knie test
+Test the calf
+Calf-friendly strength
+Kracht linkerkuit
+Strength left calf
+Tendons felt good
+Sore tendons
+Achilles rehab
+Kracht na blessure
+Kuit hield het goed
+Swim, shoulder recovery
+Pijnvrij lopen
+Slechte nacht, rustig fietsen
+Low HRV easy ride
+""".strip().splitlines()
+FINE = """
+Easy run 60'
+Kracht: kuiten
+Strength: calves and hamstrings
+Krachttraining eigen gewicht
+Bodyweight strength
+Kuitspieren versterken
+Onderrug versterken
+Hamstrings 20 min
+Kuiten (20')
+Stretchen kuiten en hamstrings
+Foam rollen kuiten
+Strength - calves and hamstrings
+Kracht A (kuiten, hamstrings, billen)
+Blessurepreventie
+Injury prevention routine
+Strength base: tendons and technique
+Kracht: pezen en techniek
+Focus enkel en kuit 15'
+Mobiliteit heupen en hamstrings 15'
+Easy run and calf strength
+Duurloop met heuvels
+Threshold test 30 min
+Recovery run 40'
+Herstelloop
+High knees and strides
+Core and hips
+Long ride, tight corners
+""".strip().splitlines()
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_a_name_with_a_health_detail_is_refused(name) -> None:
+    assert publication_insight.name_words(name)
+
+
+@pytest.mark.parametrize("name", FINE)
+def test_an_ordinary_training_name_passes(name) -> None:
+    assert publication_insight.name_words(name) == set()
 
 
 def test_no_shipped_workout_has_a_refused_name() -> None:
     for lang in ("nl", "en"):
         for item in workout_library.catalogue(lang):
-            assert public_health.found(item["name"]) == set(), item["name"]
+            assert publication_insight.name_words(item["name"]) == set(), item["name"]
 
 
 def test_a_session_name_is_checked_and_its_description_is_not(runtime, frozen) -> None:
@@ -72,7 +149,8 @@ def test_the_name_the_athlete_gave_may_stay(runtime, frozen) -> None:
 def test_the_workout_of_an_event_and_an_own_workout(runtime) -> None:
     event_plan(runtime)
     tuesday = _next(_today(runtime) + timedelta(days=1), 1)
-    ident = _series(runtime, start=tuesday, rule={"byday": TUESDAY})
+    session = {"sport": "run", "duration_min": 60}
+    ident = _series(runtime, start=tuesday, rule={"byday": TUESDAY}, session=session)
     said = _mcp(runtime)(
         "vibesynergy_event_workout",
         error=True,
@@ -82,6 +160,12 @@ def test_the_workout_of_an_event_and_an_own_workout(runtime) -> None:
         description=STEPS,
     )
     assert "INS-2" in said
+    # The name its workout has already may stay.
+    on_day = f"{ident}@{tuesday.isoformat()}"
+    race_events.make_workout(runtime.engine, on_day, name=BAD, description=STEPS, author="user")
+    public_health.check_event_workout_name(runtime.engine, BAD, on_day)
+    with pytest.raises(ValueError, match="INS-2"):
+        public_health.check_event_workout_name(runtime.engine, "Easy run after the flu", on_day)
     fn = functions.FUNCTIONS["workout"]
     save = {"name": BAD, "purpose": "Made up.", "sport": "run", "text": "- 30m free"}
     said, failed = chat.save_workout(runtime, fn, save, {})

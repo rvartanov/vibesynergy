@@ -46,7 +46,7 @@ _HEALTH = _words(
     r"last\s+van\s+(?:je|jouw)|opspe(?:elt|elde|len)|"
     r"spe(?:elt|elde|elden)\s+(?:(?:weer|niet|wat|even|nog)\s+){0,2}op(?!\s+\w)|blisters?|blaren|"
     r"meniscus|spasms?|palpitations?|hartklopping\w*|benauwd\w*",
-    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon|tendon[io]\w*|tendin\w*|fasci?itis|shin\s+splints?",
+    r"ontstoken|\w*ontsteking\w*|inflam\w*|tendon\w*|tendin\w*|fasci?itis|shin\s+splints?",
     r"verrekt|verrekking\w*|scheurtje\w*|spierscheur\w*|zweepslag|sprain\w*|torn\s+(?:muscle|ligament)|kneuzing\w*|"
     r"gekneusd\w*|bruised|\w*fractu\w*|botbreuk\w*|gezwollen|zwelling\w*|swelling|swollen(?!\s+(?:river|stream|creek))|"
     r"upset|van\s+streek",
@@ -83,7 +83,7 @@ _HEALTH = _words(
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
 _PART_WORDS = (
     r"(?:(?:linker|rechter)?(?:knie|kuit)|knie(?:ën|en)|knees?|kuiten|kuitspier(?:en)?|calf|calves|achilles(?:pees|hiel)?|"
-    r"(?:knie|kuit)pe(?:es|zen)|pees|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
+    r"(?:knie|kuit)?pe(?:es|zen)|hamstrings?|scheenbe(?:en|nen)|shins?|enkels|ankles?|"
     r"hiel(?:en)?|heels|groins?|liezen|it[\s-]band)"
 )
 _PART = _words(
@@ -114,7 +114,7 @@ _LOOSE_FELT = _words(
 # does a club's name. A list inside a sentence does count: it is what the sentence is about.
 _MUSCLE = rf"(?:{_PART_WORDS}|{_LOOSE}|heel|core|benen|legs|armen|arms|thoracic\s+spine)"
 _START = r"(?:(?<=[:.;]\s)|(?<![\s\S]))"
-_END = r"(?=\s*(?:\(?\d+\s*(?:'|min\w*)?\)?\s*)?(?:[.;]|$))"  # a length may follow: "calves 20 min"
+_END = r"(?=\s*(?:[.;]|$))"
 _MORE = rf"(?:\s*(?:,|&|\+|/|\ben\b|\band\b)\s*(?:(?:en|and)\s+)?{_MUSCLE})"
 _WORK = (
     r"(?:raises?|curls?|thrusts?|bridges?|lifts?|drives?|drills?|extensions?|nordics?|weights?|"
@@ -123,9 +123,7 @@ _WORK = (
     r"\d+\s*x\s*\d+)"
 )
 _EXERCISE = re.compile(
-    rf"{_START}{_MUSCLE}{_MORE}{{1,9}}{_END}"
-    r"|(?<!\w)(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?|kracht(?:training)?|focus|"
-    rf"strength|core):?\s+{_MUSCLE}{_MORE}{{0,9}}{_END}"
+    rf"{_START}(?:(?:nordic|foam\s+rolling|mobility|mobiliteit|stretch(?:ing)?)\s+)?{_MUSCLE}{_MORE}{{1,9}}{_END}"
     rf"|(?<!\w){_MUSCLE}{_MORE}{{0,9}}[\s-]*{_WORK}(?!\w)"
     r"|(?<!\w)nordic\s+hamstrings?(?!\w)"
     r"|(?<!\w)(?:hoge\s+knieën|high\s+knees|av\s+achilles)(?!\w)"
@@ -133,6 +131,42 @@ _EXERCISE = re.compile(
     r"|(?<!\w)body[\s-]?weight\s+(?:training|session|circuit|strength|exercises?|squats?)(?!\w)"
     r"|(?<!\w)\w+'ll(?!\w)",  # "I'll" is not "ill"
     re.IGNORECASE,
+)
+
+# The name of a planned session says what to train, so there a body part is ordinary ("Hamstrings
+# 20 min", "Stretch calves"). It is about a complaint when the name also says how the part is or
+# that it is spared, when it names a side, or when it stands in the name of an endurance session.
+_NAME_FINE = _words(
+    r"tendons?|pezen|blessurepreventie|injury[\s-]prevention|(?:eigen|lichaams)[\s-]?gewicht|"
+    r"body[\s-]?weight"
+)
+_NAME_PART = (
+    rf"(?:{_PART_WORDS}|tendons?|onderrug|lower\s+back|enkel|heup(?:en)?|hips?|schouders?|"
+    r"shoulders?)"
+)
+_ITS = r"(?:(?:de|het|je|jouw|the|your|my|that|die|linker|rechter|left|right)\s+){0,2}"
+_NAME_ABOUT = _words(
+    rf"(?:gevoelige|stijve|stramme|vermoeide|moeie|zwakke|tender|stiff|tight|tired|weak|fragile)\s+{_NAME_PART}",
+    rf"{_NAME_PART}[\s:(-]+(?:(?:is|are|nog|still|weer|again|wat|bit|iets|slightly|very|erg)\s+){{0,3}}"
+    r"(?:gevoelig|stijf|stram|vermoeid|moe|tight|stiff|tender|tired|weak|zwak|stable|stabiel|"
+    r"fine|ok|okay|better|beter|careful|voorzichtig|friendly|vriendelijk\w*|safe|"
+    r"ontzie\w*|ontlast\w*|sparen\w*|gespaard|sparing|protect\w*|herstel\w*|recover\w*|"
+    r"check\w*|test\w*|rust|rest|return|comeback)",
+    rf"{_NAME_PART}\s+(?:\w+\s+)?(?:voel\w*|bleef|bleven|was|waren|were|felt|feels?|"
+    r"hield(?:en)?|houd(?:t|en)?|held|holds?|holding|heal\w*|zeur\w*|protest\w*|grumbl\w*|behav\w*)",
+    r"(?:na|vanwege|ivm|i\.v\.m\.|wegens|door|ondanks|zonder|geen|ontzie\w*|ontlast\w*|spaar|sparen|"
+    r"rust\s+voor|voorzichtig\s+met|let\s+op|test\w*|check\w*|after|because\s+of|due\s+to|despite|"
+    r"without|no|spar(?:e|ing)|protect\w*|rest(?:\s+for)?|(?:easy|gentle|kind)\s+(?:on|to)|"
+    rf"careful\s+with|mind|watch)\s+{_ITS}{_NAME_PART}",
+    rf"(?:linker|rechter)(?:knie|kuit|enkel|heup|schouder)|(?:linker|rechter|left|right)\s+{_NAME_PART}",
+)
+_NAME_ENDURANCE = _words(
+    r"\w*loop(?:je)?|\w*lopen|runs?|running|jog\w*|rides?|cycling|\w*rit(?:je)?|\w*fietsen|"
+    r"swim\w*|zwem\w*|\w*intervals?|\w*intervallen|tempo\w*|walk\w*|wandel\w*"
+)
+_NAME_STRENGTH = _words(
+    r"\w*kracht\w*|strength\w*|core|mobilit\w*|mobiliteit\w*|\w*stretch\w*|\w*rekken|foam\s+roll\w*|"
+    r"gym|oefening\w*|exercises?|drills?|\w*versterk\w*|strengthen\w*"
 )
 
 
@@ -156,6 +190,26 @@ def found(text: str) -> set[str]:
         for pattern in (_HEALTH, _PART, _LOOSE_FELT)
         for m in pattern.finditer(left)
     }
+
+
+def found_in_name(name: str) -> set[str]:
+    """The health details in the name of a planned session: as ``found``, but a body part
+    counts only when the name is about how it is (see ``_NAME_ABOUT``)."""
+    seen = _flat(name)
+    left = plain(name_words(name))
+    patterns = [(_HEALTH, left), (_LOOSE_FELT, left), (_NAME_ABOUT, seen)]
+    if _NAME_ENDURANCE.search(seen) and not _NAME_STRENGTH.search(seen):
+        patterns.append((_PART, left))
+    return {
+        " ".join(m.group(0).split()).casefold()
+        for pattern, text in patterns
+        for m in pattern.finditer(text)
+    }
+
+
+def name_words(name: str) -> str:
+    """The name without the training words that only look like a health detail."""
+    return _NAME_FINE.sub(" ", _flat(name))
 
 
 def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
@@ -187,8 +241,8 @@ def check_plan_name(engine: Any, name: str | None, *known: str | None) -> None:
     stays private, and "stop if it hurts" belongs there."""
     from vibesynergy.query import publication_insight
 
-    there = publication_insight.private_words(" \n ".join(str(k or "") for k in known), engine)
-    if name and publication_insight.private_words(name, engine) - there:
+    there = {w for k in known if k for w in publication_insight.name_words(k, engine)}
+    if name and publication_insight.name_words(name, engine) - there:
         raise ValueError(
             f"the name {REFUSED} A watch can use this name as the activity's public title. Name "
             "the session only; what to watch for goes in the description."
@@ -204,3 +258,12 @@ def check_session_name(engine: Any, name: str | None, session_id: str | None = N
         with engine.connect() as conn:
             known = conn.scalar(select(plan_session.c.name).where(plan_session.c.id == session_id))
     check_plan_name(engine, name, known)
+
+
+def check_event_workout_name(engine: Any, name: str | None, race_id: str) -> None:
+    """``check_plan_name`` for the workout of an event, which it may have already."""
+    from vibesynergy.query import race_events
+
+    row = race_events.get(engine, race_id) if name else None
+    state = race_events.session_states(engine, [row]).get(str(row["id"])) if row else None
+    check_plan_name(engine, name, (state or {}).get("name"))

@@ -1706,7 +1706,8 @@ Create or change one session.
   to change; omit to create one), `slot` (optional, for a new session's id; `ms1-swim`, `ms2-ride`, `ms3-run` link the
   sessions of one day into one multisport in that order, such as a triathlon).
 - A `name` with a health detail is refused ([COACH_PROTOCOL.md](COACH_PROTOCOL.md), Privacy),
-  except what the session's name already says; also in `vibesynergy_plan_concept_write`,
+  except what the session's name already says. A body part as what to train is fine ("Stretch
+  calves"); how it is, sparing it or its side is not. The same holds in `vibesynergy_plan_concept_write`,
   `vibesynergy_revision_tune` and `vibesynergy_event_workout`.
 - Or `template_id` and `template_params` (from `vibesynergy_workout_library`) instead of
   `description` (#142): VibeSynergy builds the text from the current workout method and

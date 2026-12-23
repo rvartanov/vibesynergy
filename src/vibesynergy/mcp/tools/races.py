@@ -714,7 +714,7 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import public_health
 
         try:
-            public_health.check_plan_name(engine, name)
+            public_health.check_event_workout_name(engine, name, race_id)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         return _write(

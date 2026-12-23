@@ -72,6 +72,11 @@ def private_words(line: str, engine: Any = None) -> set[str]:
     return _listed(line, engine) | public_health.found(line)
 
 
+def name_words(name: str, engine: Any = None) -> set[str]:
+    """``private_words`` for the name of a planned session, where a body part is ordinary."""
+    return _listed(public_health.name_words(name), engine) | public_health.found_in_name(name)
+
+
 def private(line: str, engine: Any = None) -> bool:
     """Whether a public line has a private word in it (INS-2)."""
     return bool(private_words(line, engine))
