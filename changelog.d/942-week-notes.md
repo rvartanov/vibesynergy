@@ -1,0 +1,1 @@
+- When you move, skip or change several planned sessions shortly after each other, the AI coach rewrites the week note once instead of after every change: about 20 minutes later for this week, in the evening for a later week. Your change itself is still immediate (#942).

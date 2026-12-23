@@ -461,7 +461,12 @@ minutes (at most 30 minutes after the first change), so several race edits give 
 (`replan.queued`, run key `replan-<hash>`). Since the AI cost proposal the day's changes wait
 for the time of the evening report and go in one run (`coach_runner.batching`); a new injury
 or illness (`replan.URGENT_KINDS`) and a change the athlete carried out on purpose do not
-wait and do not count toward `replans_per_day`. Never two at once: while one is queued or running,
+wait and are not held back by `replans_per_day`, though they are in the day's count. The week
+note that a moved, skipped or changed
+session leaves behind is bundled too (#942): the change itself is immediate, and the new text
+follows after 20 quiet minutes (at most 25 after the first change) for the week of today or
+tomorrow, so the next advice reads it, and with the day's run for a later week. After a rebuild
+the notes are rewritten at once. Never two at once: while one is queued or running,
 new changes wait for the next. Like every run nothing is queued with the runner off, over its
 monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
