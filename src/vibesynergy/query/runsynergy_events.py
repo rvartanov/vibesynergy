@@ -47,6 +47,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select, update
 
+from vibesynergy import i18n
 from vibesynergy.query import (
     event_gone,
     group_training,
@@ -75,26 +76,18 @@ DEFAULT_MINUTES = (
     + group_training.DEFAULT_COOLDOWN_MIN
 )
 SERIES_FROM = 2  # trainings on one weekday that make a weekly series
-REASON_ADD = "Training uit RunSynergy"
-REASON_LINK = "Gekoppeld aan de training in RunSynergy"
-REASON_CHANGE = "Training gewijzigd in RunSynergy"
-REASON_CANCEL = "Training afgelast in RunSynergy"
-REASON_GONE = "Training staat niet meer in RunSynergy"
-REASON_WORKOUT = "Groepsschema uit RunSynergy"
-# The same reasons in English, for an athlete who chose English (#273).
-REASONS_EN = {
-    REASON_ADD: "Training from RunSynergy",
-    REASON_LINK: "Linked to the training in RunSynergy",
-    REASON_CHANGE: "Training changed in RunSynergy",
-    REASON_CANCEL: "Training cancelled in RunSynergy",
-    REASON_GONE: "Training is no longer in RunSynergy",
-    REASON_WORKOUT: "Group schedule from RunSynergy",
-}
+# Why an event changed, for its history: keys of the shared catalogue (``reason``).
+REASON_ADD = "Training from RunSynergy"
+REASON_LINK = "Linked to the training in RunSynergy"
+REASON_CHANGE = "Training changed in RunSynergy"
+REASON_CANCEL = "Training cancelled in RunSynergy"
+REASON_GONE = "Training is no longer in RunSynergy"
+REASON_WORKOUT = "Group schedule from RunSynergy"
 
 
 def reason(text: str, language: str) -> str:
-    """A reason in the athlete's language: Dutch as written, else English."""
-    return REASONS_EN.get(text, text) if language == "en" else text
+    """A reason in the athlete's language: English when chosen, else Dutch."""
+    return str(i18n.translator("en" if language == "en" else "nl")(text))
 
 
 ONE_OFF_FIELDS = ("name", "date", "start_time", "duration_min", "session", "url")

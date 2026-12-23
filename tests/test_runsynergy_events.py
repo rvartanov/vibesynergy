@@ -556,9 +556,11 @@ def test_english_texts_for_the_runner_and_the_placeholder() -> None:
     assert "Inlopen" not in holder
     # Dutch stays exactly as it was.
     assert group_training.placeholder("Training geven", 90).startswith("Training geven, ")
-    assert runsynergy_events.reason(runsynergy_events.REASON_GONE, "nl") == (
-        runsynergy_events.REASON_GONE
-    )
+    gone = runsynergy_events.REASON_GONE
+    assert runsynergy_events.reason(gone, "nl") == "Training staat niet meer in RunSynergy"
+    for name in (n for n in dir(runsynergy_events) if n.startswith("REASON_")):
+        key = getattr(runsynergy_events, name)
+        assert runsynergy_events.reason(key, "en") == key != runsynergy_events.reason(key, "nl")
 
 
 # -- the link's own lists follow the plan (#789) ------------------------------------------------
