@@ -1,8 +1,9 @@
 # Lab results under Health (#219)
 
 Status: built with the recommended defaults below (#219): the store, the MCP tools with their
-own rights, the page and the import from a CSV file or a PDF with text ([FEATURES.md](../FEATURES.md#health)). Not
-built: girth and skinfolds on Body, and step 3 of the import from a file.
+own rights, the page and the import from a file: a CSV file, a PDF with text, a scan or a
+photo ([FEATURES.md](../FEATURES.md#health)). Girth and skinfolds on
+Body are not built (#955).
 
 ## Purpose
 
