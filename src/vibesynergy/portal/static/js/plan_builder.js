@@ -448,12 +448,13 @@ function sectionHtml(key, title, summary, body, open, hidden = false) {
     <div class="builder-section-body">${body}</div></details>`;
 }
 
-// What you can use (#256): the gear the method's swim drills and strength exercises can need.
+// What you can use (#256): the gear the method's swim drills and its strength, mobility and core exercises can need.
 // Ticked is available; unticked, a drill takes its cue without it and an exercise the method's
 // substitute. Periods away are set by the AI coach.
 const EQUIPMENT_NAMES = {
   pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
   barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
+  band: N("Resistance band"), foam_roller: N("Foam roller"),
 };
 const equipmentName = (key) => (EQUIPMENT_NAMES[key] ? t(EQUIPMENT_NAMES[key]) : key.replaceAll("_", " "));
 
@@ -486,13 +487,15 @@ function typedWeights(text, before) {
 function equipmentHtml(s, c) {
   const swimming = c.equipment || [];
   const lifting = c.strength_equipment || [];
-  if (!swimming.length && !lifting.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
+  const light = c.light_equipment || [];
+  if (!swimming.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
     + equipmentGroupHtml(t("Strength"), lifting, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
+    + equipmentGroupHtml(t("Mobility and core"), light, s.mobility?.on || s.core?.on, s.mobility?.on || s.core?.on ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)
     + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
 }
 
@@ -1124,10 +1127,11 @@ export async function mountDetails(root, after, name) {
       drawBody("equipment");
       summarise();
     },
-    // Whether the form's choices have strength training: what the exercises need then counts.
-    strength: (on) => {
-      if (on === Boolean(s.strength)) return;
-      s = { ...now(), strength: on };
+    // The add-ons the form's choices have (strength, mobility, core): what their exercises need then counts.
+    extras: (on) => {
+      const [strength, mobility, core] = ["strength", "mobility", "core"].map((x) => on.includes(x));
+      if (strength === Boolean(s.strength) && mobility === Boolean(s.mobility?.on) && core === Boolean(s.core?.on)) return;
+      s = { ...now(), strength, mobility: { ...s.mobility, on: mobility }, core: { ...s.core, on: core } };
       drawBody("equipment");
       summarise();
     },

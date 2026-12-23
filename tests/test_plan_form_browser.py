@@ -213,6 +213,17 @@ def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) ->
         assert lifting.locator('input[value="barbell"]').is_enabled()
         lifting.locator('input[value="pull_up_bar"]').uncheck()
         assert _summaries(page)["equipment"] == "2 niet beschikbaar"
+        # The mobility and core exercises' own group, live once either of the two is chosen.
+        light = page.locator("fieldset.equipment-ticks").filter(has_text="Weerstandsband")
+        assert light.locator("legend").inner_text() == "Mobiliteit en core"
+        assert light.locator('input[value="band"]').is_disabled()
+        page.evaluate("document.activeElement.blur()")
+        page.locator('[data-chips="req-extras"] [data-chip-value="core"]').evaluate(
+            "(x) => x.click()"
+        )
+        light.locator('input[value="band"]:enabled').wait_for(state="attached")
+        light.locator('input[value="foam_roller"]').uncheck()
+        assert _summaries(page)["equipment"] == "3 niet beschikbaar"
         dumbbells = lifting.locator('input[name="own_dumbbells"]')
         dumbbells.fill("4  7,5, 10")
         lifting.locator('input[name="own_plate"]').fill("1,25")

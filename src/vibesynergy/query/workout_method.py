@@ -291,11 +291,15 @@ EXERCISE_FIELDS = {
     "side": lambda v: isinstance(v, str) and bool(v.strip()),
     "rest_s": _number,
     "label": _words,
+    # What a mobility or core exercise needs (#256), in the form of ``[strength_kit.needs]``.
+    "kit": lambda v: _kit_need(v),
 }
 TEMPLATE_FIELDS = {
     "name": _text,
     "purpose": _text,
     "cue": _text,
+    # The cue when an exercise gave way to the athlete's equipment (#256).
+    "cue_plain": _text,
     "phases": _strings,
     "load": lambda v: v in LOADS,
     "params": lambda v: isinstance(v, dict) and all(_number(x) for x in v.values()),
@@ -875,9 +879,10 @@ def _swim_drills_settings(
 def _kit_instead(value: Any) -> bool:
     return (
         isinstance(value, dict)
-        and set(value) - {"side", "rest_s"} == {"code", "reps", "label"}
+        and set(value) - {"side", "rest_s"}
+        in ({"code", "reps", "label"}, {"code", "time", "label"})
         and all(EXERCISE_FIELDS[k](v) for k, v in value.items())
-        and isinstance(value["reps"], int)
+        and isinstance(value.get("reps", 1), int)
     )
 
 
@@ -895,6 +900,20 @@ STRENGTH_KIT_FIELDS = {
     "equipment": _swim_kit,
     "needs": lambda v: isinstance(v, dict) and all(_kit_need(x) for x in v.values()),
 }
+
+
+def light_kit(method: Method) -> list[str]:
+    """What the mobility and core exercises can need (#256), each item once: the ``kit`` of
+    the exercises themselves, less what the strength exercises already list."""
+    lifting = (method.settings.get(STRENGTH_KIT) or {}).get("equipment") or []
+    found = [
+        item
+        for tid in method.templates
+        if kb_only(tid)
+        for exercise in method.values(tid).get("exercises") or []
+        for item in (exercise.get("kit") or {}).get("any") or []
+    ]
+    return [item for item in dict.fromkeys(found) if item not in lifting]
 
 
 def _strength_kit_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
