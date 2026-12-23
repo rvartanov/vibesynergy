@@ -46,6 +46,15 @@ _PRIORITY = re.compile(
 # end of the sentence before.
 _SENTENCE_START = re.compile(r"(?:^|[.!?:])[\s>#*_-]*$")
 
+# Another race beside the week's own: "than your B-race", "after the C-race", "B-race three
+# weeks ago". What such words name is no claim about this week's race.
+_LOOKS_BACK = re.compile(
+    r"\b(?:than|like|as (?:in|at|for)|after|since|dan|zoals|als (?:in|bij)|na|sinds)"
+    r"\s+(?:(?:your|the|a|an|je|jouw|de|een|last|previous|vorige)\s+)*$",
+    re.IGNORECASE,
+)
+_AGO = re.compile(r"^[^.!?]*\b(?:ago|geleden)\b", re.IGNORECASE)
+
 
 def _hours(text: str) -> float | None:
     """The hours of one duration in ``text``, or None."""
@@ -86,7 +95,8 @@ def total_hours(note: str) -> float | None:
 def priorities(text: str) -> list[str]:
     """The race priorities (A, B, C) the text names, in order. "A" next to "race" can be the
     English article ("enjoy it as a race", "A race is ..."): without a hyphen it is a priority
-    only as a capital that does not start a sentence."""
+    only as a capital that does not start a sentence. A race the text only looks back on or
+    compares with is left out."""
     out = []
     for line in (text or "").splitlines():
         for m in _PRIORITY.finditer(line):
@@ -96,6 +106,8 @@ def priorities(text: str) -> list[str]:
                 english = m.group(0).lower().endswith("race")
                 if letter == "a" or (starts and english):
                     continue
+            if _LOOKS_BACK.search(line[: m.start()]) or _AGO.search(line[m.end() :]):
+                continue
             out.append(letter.upper())
     return out
 

@@ -198,6 +198,11 @@ def test_a_later_week_near_its_most_does_not_excuse_a_jump() -> None:
     assert [f.invariant for f in found] == ["season.ramp"]
     # The first week holds no more than it has: its own hours were lowered, no real jump.
     assert inv._ramp(None, CASE, {"weeks": [capped, later]}, None, kb) == []
+    # A week raised to what its sessions take at least (#810) is no jump of the method.
+    raised = _load_week("2027-01-11", 4.0, 250)
+    raised["hours_detail"]["feasible_min"] = 226
+    before = _load_week("2027-01-04", 3.0, 600)
+    assert inv._ramp(None, CASE, {"weeks": [before, raised]}, None, kb) == []
 
 
 def test_an_easy_and_a_hard_session_at_one_single_target_are_found() -> None:
@@ -216,3 +221,4 @@ def test_an_easy_and_a_hard_session_at_one_single_target_are_found() -> None:
     assert not found("90% LTHR", "90% Pace")
     # Easy work beside the hard work of a session is no contradiction.
     assert not found("Z2 HR", "Z2 HR\n- 20m 95-100% LTHR")
+    assert not found("Z2 HR", "Z2 HR\n- 20m free")

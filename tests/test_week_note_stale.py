@@ -156,3 +156,18 @@ def test_a_main_race_is_compared_with_the_note_of_its_week(runtime) -> None:
     found = plan_checks.check(runtime.engine, runtime.settings.data_dir)
     notes = [f["seen"] for f in found["findings"] if f["id"] == "week.note_matches"]
     assert notes == ["race Hometown race is A, note says C"]
+
+
+def test_a_look_back_at_another_race_is_no_claim_about_this_one() -> None:
+    race = {"title": "Example Marathon", "priority": "A"}
+    for right in (
+        "Taper for Example Marathon. Same warm-up as in your B-race three weeks ago.",
+        "Example Marathon: pace it more evenly than your B-race.",
+        "Example Marathon, na je B-race van vorige maand.",
+        "Rustig, je B-race was drie weken geleden.",
+    ):
+        assert plan_week_notes.mismatches(right, hours=None, races=[race]) == [], right
+    wrong = "Example Marathon, your B-race, is on Sunday."
+    assert plan_week_notes.mismatches(wrong, hours=None, races=[race]) == [
+        "race Example Marathon is A, note says B"
+    ]

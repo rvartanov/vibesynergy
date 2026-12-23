@@ -710,8 +710,11 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
         ha, hb = _line(a), _line(b)
         if _at_cap(a):
             continue  # the first week was lowered to what it can hold: its line was higher
-        room = ROUND_HOURS + _slack(b) + _slack(a) * (1 + ramp)
-        if ha and hb > ha * (1 + ramp) + room:
+        most = ha * (1 + ramp) + ROUND_HOURS + _slack(b) + _slack(a) * (1 + ramp)
+        least = (b.get("hours_detail") or {}).get("feasible_min") or 0
+        if _at_cap(b) and least / 60 > most:
+            continue  # raised to what its sessions take at least (#810): its line was lower
+        if ha and hb > most:
             return [
                 _fail(
                     "season.ramp",
@@ -2285,6 +2288,13 @@ def _main_targets(s: dict[str, Any]) -> list[tuple[str, float, float]]:
     return out
 
 
+def _work_targets(s: dict[str, Any]) -> set[Any]:
+    """The different targets of a session's work steps; None for work without a range."""
+    work = [step for step, _ in _leaves(_steps(s).steps) if step.get("kind") == "work"]
+    targets = [step.get("target") or {} for step in work]
+    return {(t["type"], t["low"], t["high"]) if t.get("low") is not None else None for t in targets}
+
+
 def _same_target(
     easy: tuple[str, float, float], hard: tuple[str, float, float], hard_all: set[Any]
 ) -> bool:
@@ -2292,8 +2302,8 @@ def _same_target(
     session's) share a range. Ranges that only touch (80-90 % and 90-100 %) do not. A target
     of one value (``Z2 HR``, ``90% LTHR``) has no width: it is shared by the same value, by a
     range around it and, for a zone, by a range of zones that names it. A hard session with
-    other targets too may have easy work beside its hard work (easy kilometres around a
-    tempo block): there the shared single value is that easy part, no contradiction."""
+    other targets too, or work without one, may have easy work beside its hard work (easy
+    kilometres around a tempo block): there the shared single value is that easy part, no contradiction."""
     (kind, al, ah), (other, bl, bh) = easy, hard
     if kind != other:
         return False
@@ -2324,7 +2334,7 @@ def _pacing_consistent(ctx, case, season, plan, kb) -> list[Failure]:
                     (e, h)
                     for e, easy_target in sides["easy"]
                     for h, hard_target in sides["hard"]
-                    if _same_target(easy_target, hard_target, set(_main_targets(h)))
+                    if _same_target(easy_target, hard_target, _work_targets(h))
                 ),
                 None,
             )
