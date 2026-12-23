@@ -53,6 +53,30 @@ Swim, shoulder recovery
 Pijnvrij lopen
 Slechte nacht, rustig fietsen
 Low HRV easy ride
+Kracht, rug ontzien
+Kracht zonder rug
+Strength, protect your back
+Easy run, back still tight
+Duurloop, rug nog stijf
+Rustige duurloop, rug voorzichtig
+Short run because of the back
+Easy run, foot
+Duurloop, voet
+Easy run, hip
+Easy run, foot check
+Rustige loop, voet testen
+Zwemmen, nek ontzien
+Swim, neck still stiff
+Kuitvriendelijke duurloop
+Knievriendelijke kracht
+Rugvriendelijke kracht
+Kuitherstel
+Strength: bad knee
+Kracht: kuit rechts
+Strength: calf (right)
+Low impact voor de knie
+Kracht zonder springen (knie)
+Lopersknie oefeningen
 """.strip().splitlines()
 FINE = """
 Easy run 60'
@@ -82,6 +106,22 @@ Herstelloop
 High knees and strides
 Core and hips
 Long ride, tight corners
+Out and back test ride
+Back to back long runs
+Easy run, relaxed shoulders
+Run: quick feet
+Swim: shoulder rotation
+Easy run + calves
+Duurloop en kuiten
+Walking lunges and calves
+Hamstring walkouts
+Calf holds 5x45"
+Calves: rest 60 s between sets
+Hips stable, core on
+Left and right calf raises
+Calf raises left/right 3x12
+Rug en schouders
+Back and shoulders
 """.strip().splitlines()
 
 
@@ -144,6 +184,17 @@ def test_the_name_the_athlete_gave_may_stay(runtime, frozen) -> None:
         public_health.check_session_name(runtime.engine, "Easy run after the flu", ident)
     with pytest.raises(ValueError, match="INS-2"):
         public_health.check_session_name(runtime.engine, BAD)
+
+
+def test_a_known_word_is_not_free_for_another_part(runtime) -> None:
+    public_health.check_plan_name(runtime.engine, "Strength 20', calf sore", "Strength, calf sore")
+    with pytest.raises(ValueError, match="INS-2"):
+        public_health.check_plan_name(runtime.engine, "Strength, knee sore", "Strength, calf sore")
+
+
+def test_an_unknown_session_or_event_is_not_an_error_here(runtime) -> None:
+    public_health.check_session_name(runtime.engine, "Easy run", "nope")
+    public_health.check_event_workout_name(runtime.engine, "Easy run", "nope@2030-01-01")
 
 
 def test_the_workout_of_an_event_and_an_own_workout(runtime) -> None:
