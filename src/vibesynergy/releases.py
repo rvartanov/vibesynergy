@@ -1834,6 +1834,12 @@ ITEMS: tuple[Item, ...] = (
         "Let your AI coach write the name and public text of an activity, with Undo; a "
         "published one you see first.",
     ),
+    Item(
+        "125-activity-efforts",
+        "you",
+        "An activity's page has a closed row Best efforts: a run's fastest time per distance, "
+        "and the best average power per duration when the activity has power.",
+    ),
 )
 
 VERSION = RELEASES[0].version

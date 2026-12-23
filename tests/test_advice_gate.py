@@ -11,6 +11,7 @@ from test_continuous_advice import DAY, at, base_run, hrv, updates
 
 from vibesynergy.coach_runner import gate, runner, triggers
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner.model import SHORT_OUTPUT
 from vibesynergy.query import coach_runner as runner_q
 from vibesynergy.query import journal
 from vibesynergy.store.schema import coach_run
@@ -112,7 +113,9 @@ def test_skip_keeps_the_advice_and_is_never_asked_twice(rt, model):
     assert updates(rt, at(9, 20)) == []  # the same data: not asked again
     assert len(model.requests) == 1
     request = model.requests[0]
-    assert request["model"] == HAIKU["model"] and request["max_tokens"] == gate.MAX_TOKENS
+    assert request["model"] == HAIKU["model"] and request["max_tokens"] == SHORT_OUTPUT
+    # A model that always thinks does so within this number: a line's worth leaves no line.
+    assert SHORT_OUTPUT >= 2_000
     assert "hrv" in request["messages"][0]["content"]
     (row,) = _gate_rows(rt)
     assert row["status"] == "done" and row["cost_usd"] > 0 and row["trigger"] == "event"
