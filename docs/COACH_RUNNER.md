@@ -472,10 +472,10 @@ tomorrow, so the next advice reads it, and with the day's run for a later week. 
 the notes are rewritten at once. Never two at once: while one is queued or running,
 new changes wait for the next. A run that only rewrites notes after small changes is a small run
 (`replan.notes_only`, #1002): it is shown the few tools of the family `replan_notes` and reads
-the weeks and the writing style, not the whole method. After a rebuild, a concept or one change
-that leaves more than two notes behind, or with anything else to do, it is a full run. Both are
-told beforehand how a note's totals add up to the week's hours, so
-a note is written once. Like every run nothing is queued with the runner off, over its
+the weeks and the writing style, not the whole method. After a rebuild, an undone
+revision, a concept or one change that leaves more than two notes behind, or with anything else
+to do, it is a full run. Both are told beforehand how a note's totals add up to the week's hours,
+so a note is written once. Like every run nothing is queued with the runner off, over its
 monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
 

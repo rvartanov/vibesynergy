@@ -1530,13 +1530,14 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "wat meetelt voor de uren van de week. Dat staat per week in hours_detail van "
             "vibesynergy_plan_model: covers (endurance: alleen zwemmen, fietsen en lopen; all: "
             "ook kracht), counted_min (wat meetelt) en target_min (de uren van de week). Core "
-            "en mobiliteit tellen nooit mee; wat niet meetelt staat alleen bij zijn dag. De "
-            "plancontrole legt de som van Totalen naast de uren van de week. Wijkt counted_min "
-            "daar duidelijk van af, breng de uren en de weekdoelen per sport dan in lijn met "
-            "de sessies (weeks: hours; targets), of laat ze staan en noem het verschil in één "
-            "regel onder Let op. Heeft een week geen uren, dan volgen de totalen gewoon uit de "
-            "sessies. Lees eerst alle weken die je herschrijft, schrijf hun notities dan in "
-            "één aanroep, en verbeter daarna alleen een notitie die in findings staat."
+            "en mobiliteit tellen nooit mee en een vast moment ook niet altijd "
+            "(non_counting_min); wat niet meetelt staat alleen bij zijn dag. De plancontrole "
+            "legt de som van Totalen naast de uren van de week. Uren die de atleet zelf koos "
+            "blijven staan, en in een wedstrijdweek zit de wedstrijd zelf in de uren: noem "
+            "zo'n verschil met de sessies hooguit in één regel onder Let op. Heeft een week "
+            "geen uren, dan volgen de totalen gewoon uit de sessies. Lees eerst alle weken die "
+            "je herschrijft, schrijf hun notities dan in één aanroep, en "
+            "verbeter daarna alleen een notitie die in findings staat."
         )
     if notes_only(prepared):
         lines.append(
