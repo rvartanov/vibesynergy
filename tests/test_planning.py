@@ -173,6 +173,11 @@ def test_planning_api_and_old_addresses(runtime, monkeypatch) -> None:
         assert data["trend"]["weeks"][-1]["start"] == "2026-11-02"
         assert data["fitness"]["columns"][7] == "source"
         assert data["projection"]["label"] == "projection"
+        # Today and Calendar ask for the plan and the watch check only, the same ones.
+        week = client.get("/api/planning", params={"week": "2026-11-04", "week_only": True})
+        part = week.json()["data"]
+        assert not {"week", "trend", "fitness", "projection"} & set(part)
+        assert part == {key: data[key] for key in part} and part["plan"]["weeks"]
         assert client.get("/api/planning", params={"week": "soon"}).status_code == 400
         # The fitness chart's range: the past it covers, ending today.
         for days in (42, 365):
