@@ -8,6 +8,8 @@
 // Functions (#382 step 3b, chat_function.js): the AI coach recognises "make my plan" from the
 // athlete's words; a page's request block sends its form here (askChat); a question of the AI coach shows its form fields
 // under the answer; a result shows as a card with Doorvoeren and Concept.
+// Photos and files (#1014, chat_files.js): the plus next to Send, what waits above the message
+// field, and the second tab with the files of every conversation.
 // Extra sessions (#382 step 3c): the same window, made once per session in a page of its own
 // (mountChat); the overlay is always the main session. One component, so a change to the
 // chat is made here once.
@@ -18,6 +20,8 @@ import { changesNode } from "./chat_changes.js";
 import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
+import { chatTabs, fileField, fileList, messageFiles, openFile, problemText, removedLine } from "./chat_files.js";
+import { chatFiles } from "./chat_files_api.js";
 import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
 import { N, t } from "./i18n.js";
@@ -40,6 +44,7 @@ const DOING = [
   [/^chat_equipment_form$/, N("Looking at your plan")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
+  [/^vibesynergy_chat_file$/, N("Looking at your file")],
   [/^vibesynergy_plan_settings_set$/, N("Changing your plan settings")],
   [/^vibesynergy_(race|event)_(add|update|delete|revert|set_priority)$/, N("Changing your races and events")],
   [/^vibesynergy_kb_(propose_change|upsert)$/, N("Changing the knowledge base")],
@@ -140,17 +145,23 @@ function el(tag, className, text) {
 function frameHtml(ids, { head }) {
   return `<div class="chat-frame">
     ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><span class="chat-mode" data-chat-mode></span><button class="btn" type="button" data-chat-close></button></div>` : ""}
+    <div data-chat-tabs></div>
+    <div class="chat-log" id="${ids}-files" data-chat-files tabindex="0" hidden></div>
+    <div class="chat-talk" id="${ids}-talk">
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
+      <div id="${ids}-waiting" data-chat-waiting hidden></div>
       <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
+        <div data-chat-plus></div>
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
       </div>
     </form>
+    </div>
   </div>`;
 }
 
@@ -184,12 +195,14 @@ export function costLine(message) {
   return dollars(message.cost_usd) || "";
 }
 
-function messageNode(message) {
+function messageNode(message, files) {
   const mine = message.role === "user";
   const node = el("article", `chat-msg ${mine ? "chat-mine" : "chat-coach"}`);
   node.dataset.chatId = String(message.id);
   node.dataset.chatSeq = String(message.seq);
   node.append(el("h3", "visually-hidden", mine ? t("You") : t("AI coach")));
+  const sent = messageFiles(message.files, files);
+  if (sent) node.append(sent);
   // A turn that went on by itself after a restart: its own line, not the note to the AI coach.
   if (!mine && message.status !== "running" && isStructured(message.text || "")) {
     // An answer in the card notation (#501): escaped, then blocks; a plain answer stays text.
@@ -197,7 +210,9 @@ function messageNode(message) {
     card.innerHTML = richTextHtml(message.text, { level: 4 });
     node.append(card);
   } else {
-    node.append(el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || ""));
+    const words = el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || "");
+    words.hidden = mine && !words.textContent; // only a photo or file was sent
+    node.append(words);
   }
   const doingLine = el("p", "sub chat-doing");
   doingLine.hidden = true;
@@ -275,9 +290,50 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   });
   q("[data-chat-stop]").addEventListener("click", stop);
   const log = q("[data-chat-log]");
+  // Where the conversation was: a panel that is hidden forgets it.
+  let place = { top: 0, end: true };
   log.addEventListener("scroll", () => {
+    if (!log.clientHeight) return; // the other tab is open
+    place = { top: log.scrollTop, end: nearBottom(log) };
     if (log.scrollTop < OLDER_AT) older();
   });
+
+  const store = chatFiles(session);
+  const field = fileField({
+    host: q("[data-chat-waiting]"),
+    plusHost: q("[data-chat-plus]"),
+    store,
+    say,
+    photos: () => (state?.photos === false ? t("Your AI model cannot look at photos. You can choose another one in the settings of the AI coach.") : ""),
+  });
+  const files = { store, open: showFile };
+  const list = fileList(q("[data-chat-files]"), files);
+  const tabs = chatTabs(q("[data-chat-tabs]"), {
+    ids,
+    panels: { talk: q(`#${ids}-talk`), files: q("[data-chat-files]") },
+    show: (id) => {
+      if (id === "files") list.load();
+      else if (place.end) toBottom();
+      else log.scrollTop = place.top;
+    },
+  });
+
+  function showFile(file, from) {
+    const insert = async () => {
+      field.set(await store.putIn(file.id));
+      tabs.pick("talk");
+      input.focus();
+    };
+    openFile(file, { store, from, insert: q("[data-chat-form]").hidden ? null : insert, removed });
+  }
+
+  // Gone everywhere: from the list, the message field and the messages on the screen.
+  function removed(file) {
+    for (const node of log.querySelectorAll(`[data-chat-file="${file.id}"]`)) node.replaceWith(removedLine(file));
+    if (!q("[data-chat-files]").hidden) list.load();
+    field.load().catch(() => {});
+  }
+
   log.addEventListener("click", (event) => {
     // A link in an answer (an undo, a proposal) leads to its page: the overlay steps aside.
     const link = event.target.closest?.("a[href^='#/']");
@@ -334,7 +390,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   }
 
   function drawMessages(messages, { prepend = false } = {}) {
-    const nodes = messages.map(messageNode);
+    const nodes = messages.map((message) => messageNode(message, files));
     if (prepend) {
       const before = log.scrollHeight;
       log.prepend(...nodes);
@@ -457,7 +513,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     closeStream();
     try {
       const { data } = await get("chat", params());
-      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null, agent: data.agent };
+      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null, agent: data.agent, photos: data.photos };
       log.replaceChildren();
       drawState(data);
       drawMessages(data.messages);
@@ -467,6 +523,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       setBusy(Boolean(data.running));
       drawSeen(data.seen);
       watchNews();
+      field.load().catch((error) => say(problemText(error)));
       return data;
     } catch (error) {
       log.replaceChildren(el("p", "notice error", t(error.message || "This part could not load right now.")));
@@ -541,7 +598,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       const node = answerNode(id);
       if (message && node) {
         const stick = nearBottom(log);
-        node.replaceWith(messageNode(message));
+        node.replaceWith(messageNode(message, files));
         hydrate().then(() => { if (stick) toBottom(); });
         if (stick) toBottom();
       }
@@ -559,7 +616,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
 
   async function send() {
     const text = input.value.trim();
-    if (!text) {
+    if (!text && !field.files().length && !field.busy()) {
       say(t("Write a message first."));
       return;
     }
@@ -570,17 +627,25 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   }
 
   // Send a message (with a function's form) and follow the answer. True when it was taken.
-  async function sendMessage(text, form = null) {
+  // What waits in the message field goes with it, but not with words from elsewhere on the
+  // page (`alone`): the athlete did not see them together.
+  async function sendMessage(text, form = null, { alone = false } = {}) {
     if (state?.running) {
       say(t("The AI coach is still answering. Wait for it, or stop it."));
       return false;
     }
+    if (!alone && field.busy()) {
+      say(t("Your file is still being added. Send it in a moment."));
+      return false;
+    }
+    const going = alone ? [] : field.files().map((file) => file.id);
     const button = q("[data-chat-send]");
     button.disabled = true;
     say(t("Sending…"));
     try {
-      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}) }));
+      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}), ...(going.length ? { files: going } : {}) }));
       say("");
+      if (going.length) field.set(field.files().filter((file) => !going.includes(file.id)));
       q(".chat-empty")?.remove();
       for (const old of root.querySelectorAll(".chat-ask")) old.remove();
       if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
@@ -602,7 +667,10 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     } catch (error) {
       if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
       else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
-      else if (form) say((await import("./chat_function.js")).errorText(error));
+      else if (error instanceof ApiError && error.code === "gone") {
+        say(problemText(error));
+        field.load().catch(() => {});
+      } else if (form) say((await import("./chat_function.js")).errorText(error));
       else say(t(error.message || "This part could not load right now."));
       return false;
     } finally {
@@ -724,6 +792,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     load,
     label,
     focus,
+    talk: () => tabs.pick("talk"),
     sendMessage,
     showConcept,
     formShown: () => !q("[data-chat-form]").hidden,
@@ -787,7 +856,7 @@ function build() {
 export async function askChat(from, { text = "", form = null } = {}) {
   await openChat(from);
   if (!main.formShown()) return false;
-  return main.sendMessage(text, form);
+  return main.sendMessage(text, form, { alone: true });
 }
 
 // A concept kept before: open the chat with the function active on it and show its card at
@@ -802,6 +871,7 @@ export function openChat(from) {
   opener = from || opener;
   dialog = dialog || build();
   main.label();
+  main.talk();
   if (!dialog.open) dialog.showModal();
   markOpen(true);
   fit();

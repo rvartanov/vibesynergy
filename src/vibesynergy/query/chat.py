@@ -16,13 +16,14 @@ length), never the text.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import chat_changes, chat_files
+from vibesynergy.query import chat_changes, chat_files, publication_insight
 from vibesynergy.store.schema import (
     audit_log,
     chat_message,
@@ -110,9 +111,10 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
 
 
-def clean_text(text: Any) -> str:
+def clean_text(text: Any, *, files: Any = None) -> str:
+    """The athlete's words; none is fine when ``files`` go with the message (#1014)."""
     value = str(text or "").strip()
-    if not value:
+    if not value and not files:
         raise ChatError("Write a message first.")
     if len(value) > MAX_CHARS:
         raise ChatError("Keep a message within 4,000 characters.")
@@ -344,9 +346,32 @@ LAB_RESULTS = "vibesynergy_lab_results"
 LAB_HIDDEN = "(An answer about lab results, not shown here; vibesynergy_lab_results has them.)"
 
 
+# The tool that reads a photo or file of the chat (#1014). It stands under an answer with
+# ``labs`` when what was read, or the answer itself, is about lab results.
+CHAT_FILE = "vibesynergy_chat_file"
+
+
+def labs_item(file_ids: Iterable[str]) -> dict[str, Any]:
+    """The mark on an answer about lab results that came from a photo or file. The files it
+    may have come from count as lab results from then on (``chat_files.about_labs``)."""
+    return {"tool": CHAT_FILE, "ok": True, "labs": sorted(file_ids)}
+
+
+def _agent_labs(engine: Engine, message_id: int | None, text: str) -> list[dict[str, Any]]:
+    """The mark on what an AI agent wrote in the main session, when it is about lab results and
+    photos or files were sent there: what the agent looked at is not known here. ``message_id``:
+    the message it answers, whose files then count as lab results."""
+    if not chat_files.sent_rows(engine) or not publication_insight.about_labs(text, engine):
+        return []
+    files = chat_files.of_messages(engine, [message_id] if message_id else [])
+    return [labs_item(f["id"] for rows in files.values() for f in rows)]
+
+
 def read_labs(row: Any) -> bool:
-    """Whether an answer's turn read the lab results."""
-    return any(t.get("tool") == LAB_RESULTS and t.get("ok") for t in row["tools"] or [])
+    """Whether an answer's turn read lab results: the stored ones, or in a photo or file."""
+    return any(
+        t.get("ok") and (t.get("tool") == LAB_RESULTS or "labs" in t) for t in row["tools"] or []
+    )
 
 
 def message_view(row: Any) -> dict[str, Any]:
@@ -363,9 +388,19 @@ def message_view(row: Any) -> dict[str, Any]:
         "note": row["note"],
         "page": row["page"],
         "form": row.get("form"),
+        "files": [],
         "at": _iso(row["created_at"]),
         "updated_at": _iso(row["updated_at"]),
     }
+
+
+def views(engine: Engine, rows: list[Any]) -> list[dict[str, Any]]:
+    """Messages as the page shows them, each with its photos and files."""
+    found = chat_files.of_messages(engine, [r["id"] for r in rows])
+    return [
+        {**message_view(r), "files": [chat_files.view(f) for f in found.get(r["id"], [])]}
+        for r in rows
+    ]
 
 
 def get_session(engine: Engine, session_id: int) -> dict[str, Any] | None:
@@ -444,6 +479,17 @@ def running(engine: Engine, session_id: int) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def _send_files(conn: Any, session_id: int, message_id: int, files: list[str] | None) -> None:
+    """The files that go with a message just stored; the whole message is refused when one of
+    them is gone."""
+    if not files:
+        return
+    try:
+        chat_files.send(conn, session_id, message_id, files)
+    except LookupError as exc:
+        raise ChatError("A file of this message is no longer there.", "gone") from exc
+
+
 def start_turn(
     engine: Engine,
     session_id: int,
@@ -452,13 +498,14 @@ def start_turn(
     *,
     author: str = "user",
     form: dict[str, Any] | None = None,
+    files: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Store the athlete's message and the AI coach's answer to come (status running), in
     one transaction. Refused with ``Busy`` while an answer in this session still runs.
     ``form``: the preset choices the message was sent with (``{"function", "answers"}``,
     already checked by ``coach_runner.functions``); it also makes that function the active
-    one in the session."""
-    value = clean_text(text)
+    one in the session. ``files``: the photos and files in the message field that go with it."""
+    value = clean_text(text, files=files)
     where = clean_page(page)
     now = utc_now()
     with engine.begin() as conn:
@@ -496,6 +543,7 @@ def start_turn(
                     .returning(chat_message.c.id)
                 ).scalar_one()
             )
+        _send_files(conn, session_id, ids[0], files)
         values: dict[str, Any] = {"last_used_at": now}
         session_row = (
             conn.execute(select(chat_session).where(chat_session.c.id == session_id))
@@ -552,14 +600,15 @@ def start_message(
     *,
     author: str = "user",
     form: dict[str, Any] | None = None,
+    files: list[str] | None = None,
 ) -> dict[str, Any]:
     """Store the athlete's message alone, for a conversation the athlete's own AI agent
     answers (#643: ``vibesynergy_chat_reply``): no answer is made ready, so the message reads
     as one that is not answered yet (``unanswered``). Refused with ``Busy`` while an answer in
     this session still runs. ``form``: the function's checked preset choices (``{"function",
     "answers", "words"}``) the message was sent with; the agent reads them with the message
-    (``vibesynergy_chat_function``)."""
-    value = clean_text(text)
+    (``vibesynergy_chat_function``). ``files``: as for ``start_turn``."""
+    value = clean_text(text, files=files)
     where = clean_page(page)
     now = utc_now()
     with engine.begin() as conn:
@@ -587,6 +636,7 @@ def start_message(
             )
             .returning(chat_message.c.id)
         ).scalar_one()
+        _send_files(conn, session_id, message_id, files)
         conn.execute(
             update(chat_session).where(chat_session.c.id == session_id).values(last_used_at=now)
         )
@@ -763,8 +813,8 @@ def page(
         )
     more = len(rows) > limit
     rows = rows[:limit]
-    views = [message_view(r) for r in reversed(rows)]
-    return {"messages": _with_undone(engine, views), "has_more": more}
+    shown = views(engine, list(reversed(rows)))
+    return {"messages": _with_undone(engine, shown), "has_more": more}
 
 
 SEEN = "chat.seen"  # the audit action: an AI agent has picked up this message (#844)
@@ -815,7 +865,7 @@ def waiting_seen(engine: Engine, session_id: int) -> bool:
 def newer(engine: Engine, session_id: int, seq: int) -> list[dict[str, Any]]:
     """The messages after ``seq``, as the page shows them, oldest first."""
     rows = after(engine, session_id, seq, until=2**31)
-    return _with_undone(engine, [message_view(r) for r in rows[-MAX_PAGE_SIZE:]])
+    return _with_undone(engine, views(engine, rows[-MAX_PAGE_SIZE:]))
 
 
 def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> list[dict]:
@@ -1064,6 +1114,7 @@ def _agent_reply(
     shown: list[dict[str, Any]],
 ) -> dict[str, Any]:
     now = utc_now()
+    shown = [*shown, *_agent_labs(engine, message_id, value)]
     with engine.begin() as conn:
         found = _replayed(conn, key)
         if found is not None:
@@ -1199,6 +1250,7 @@ def coach_started(
     session = main_session(engine)
     assert session is not None
     now = now or utc_now()
+    shown = [*(shown or []), *_agent_labs(engine, None, value)]
     started = chat_message.c.note == NOTE_STARTED
     with engine.begin() as conn:
         found = _replayed(conn, started_key(key))
@@ -1246,7 +1298,7 @@ def coach_started(
                     seq=int(last or 0) + 1,
                     role=ASSISTANT,
                     text=value,
-                    tools=[*(tools or []), *(shown or [])],
+                    tools=[*(tools or []), *shown],
                     cost_usd=0.0,
                     status=DONE,
                     note=NOTE_STARTED,
@@ -1439,8 +1491,8 @@ def history(
 ) -> dict:
     """A session for MCP (``vibesynergy_chat_history``): the session, its rolling summary
     and a page of messages; the main session without ``session_id``. An answer
-    that read the lab results comes without its text. Raises LookupError for no such
-    session."""
+    that read lab results comes without its text; ``files`` names the photos and
+    files. Raises LookupError for no such session."""
     if session_id is None:
         session = main_session(engine, create=False)
     else:
@@ -1450,7 +1502,9 @@ def history(
     if session is None:
         return {"session": None, "summary": None, "messages": [], "has_more": False}
     found = page(engine, session["id"], before=before, limit=limit)
+    files = chat_files.of_messages(engine, [m["id"] for m in found["messages"]])
     for message in found["messages"]:  # copies, not the stored rows
+        message["files"] = [chat_files.brief(engine, f) for f in files.get(message["id"], [])]
         if read_labs(message):
             message["text"] = LAB_HIDDEN
         message["tools"] = [_without_before(t) for t in message.get("tools") or []]

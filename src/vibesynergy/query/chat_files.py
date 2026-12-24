@@ -19,6 +19,7 @@ share link or a publication, and names and contents never reach a log.
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import re
@@ -31,13 +32,13 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from sqlalchemy import Engine, delete, func, literal, select, update
+from sqlalchemy import Engine, String, cast, delete, func, literal, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import workout_media
-from vibesynergy.store.schema import audit_log, chat_file, chat_file_use
+from vibesynergy.store.schema import audit_log, chat_file, chat_file_use, chat_message
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,8 @@ NAME_CHARS = 120
 # Reading pictures takes memory: one upload at a time.
 _READING = threading.Lock()
 LEFT_AFTER_S = 3600  # an upload that writes now has no row yet
+LISTED = 50  # files in one answer of the lookup tool
+PIECE = 15_000  # characters of a file's text in one answer of the lookup tool
 _ID = re.compile(r"cfl_[0-9a-f]{32}")
 VIEW, THUMB, ORIGINAL = "view.jpg", "thumb.jpg", "file"
 
@@ -128,7 +131,9 @@ def _scan_page(data: bytes) -> bytes:
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(data)) as img:
                 too_large = img.width * img.height > MAX_PAGE_PIXELS
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    except Image.DecompressionBombError:  # so large that Pillow does not open it
+        too_large = True
+    except (OSError, ValueError, SyntaxError) as exc:
         raise Refused("This scan cannot be read.", "unreadable") from exc
     if too_large:
         raise Refused("A page of this scan is too large.", "too_large")
@@ -268,6 +273,20 @@ def _wait(conn: Any, session_id: int, file_id: str) -> None:
         raise Refused(f"At most {MAX_WAITING} in one message.", "too_many")
 
 
+def send(conn: Any, session_id: int, message_id: int, file_ids: Iterable[str]) -> None:
+    """Inside the transaction that stores a message: these files go from the message field
+    to the message; others stay waiting. LookupError when one is no longer there, so that
+    what the athlete saw is what is sent."""
+    wanted = set(file_ids)
+    sent = conn.execute(
+        update(chat_file_use)
+        .where(_waits(session_id), chat_file_use.c.file_id.in_(wanted))
+        .values(message_id=message_id)
+    )
+    if sent.rowcount != len(wanted):
+        raise LookupError("a file is no longer there")
+
+
 def _drop_unused(conn: Any, file_ids: list[str]) -> set[str]:
     """Delete the rows of these files that stand nowhere any more; which ones."""
     used = select(chat_file_use.c.file_id)
@@ -364,6 +383,79 @@ def waiting(engine: Engine, session_id: int) -> list[dict[str, Any]]:
 
 def kept(engine: Engine) -> list[dict[str, Any]]:
     """The files of every conversation, newest first: those that stand in a message."""
+    return [view(row) for row in sent_rows(engine)]
+
+
+def of_messages(engine: Engine, message_ids: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
+    """The files of each of these messages, whole rows, in the order they were added; also
+    those removed since."""
+    found: dict[int, list[dict[str, Any]]] = {}
+    query = (
+        select(chat_file_use.c.message_id, chat_file)
+        .join(chat_file, chat_file_use.c.file_id == chat_file.c.id)
+        .where(chat_file_use.c.message_id.in_(list(message_ids)))
+        .order_by(chat_file_use.c.id)
+    )
+    with engine.connect() as conn:
+        for row in conn.execute(query).mappings():
+            found.setdefault(row["message_id"], []).append(dict(row))
+    return found
+
+
+def about_labs(engine: Engine, row: Any) -> bool:
+    """Whether a file is about lab results: its name or words say so, the athlete's words in a
+    message it stands in, or an answer that looked at it (``chat.labs_item``). A picture itself
+    cannot be checked."""
+    from vibesynergy.query import publication_insight
+
+    name = re.sub(r"[_.\-]+", " ", row["name"] or "")
+    if publication_insight.about_labs(f"{name}\n{row['text'] or ''}", engine):
+        return True
+    with engine.connect() as conn:
+        said = conn.scalars(
+            select(chat_message.c.text)
+            .join(chat_file_use, chat_file_use.c.message_id == chat_message.c.id)
+            .where(chat_file_use.c.file_id == row["id"])
+        ).all()
+        answers = conn.scalars(
+            select(chat_message.c.tools).where(
+                cast(chat_message.c.tools, String).contains(row["id"], autoescape=True)
+            )
+        ).all()
+    if any(row["id"] in (t.get("labs") or []) for tools in answers for t in tools or []):
+        return True
+    return any(publication_insight.about_labs(text or "", engine) for text in said)
+
+
+def pictures_of(engine: Engine, file_ids: Iterable[str]) -> list[str]:
+    """Which of these files are photos or scans: the ones without words of their own to say
+    what they are about."""
+    query = select(chat_file.c.id).where(chat_file.c.id.in_(file_ids), chat_file.c.text.is_(None))
+    with engine.connect() as conn:
+        return list(conn.scalars(query))
+
+
+def brief(engine: Engine, row: Any) -> dict[str, Any]:
+    """A file in a list an AI reads: which one, not what is in it. The name of a lab report can
+    say what was tested, so it stays out (``labs``)."""
+    labs = about_labs(engine, row)
+    out = {
+        "id": row["id"],
+        "from": "athlete" if row["origin"] == ATHLETE else "AI coach",
+        "kind": row["kind"],
+        "name": None if labs or row["kind"] == PHOTO else row["name"],
+        "pages": row["pages"],
+        "added": row["created_at"].isoformat(),
+    }
+    if labs:
+        out["labs"] = True
+    if row["removed_at"] is not None:
+        out["removed"] = True
+    return out
+
+
+def sent_rows(engine: Engine) -> list[dict[str, Any]]:
+    """The files that stand in a message, newest first, whole rows."""
     sent = select(chat_file_use.c.file_id).where(chat_file_use.c.message_id.is_not(None))
     query = (
         select(chat_file)
@@ -371,7 +463,45 @@ def kept(engine: Engine) -> list[dict[str, Any]]:
         .order_by(chat_file.c.created_at.desc(), chat_file.c.id)
     )
     with engine.connect() as conn:
-        return [view(row) for row in conn.execute(query).mappings()]
+        return [dict(row) for row in conn.execute(query).mappings()]
+
+
+def sent_row(engine: Engine, file_id: str) -> dict[str, Any]:
+    """One file an AI may read: sent, and not removed since. What still waits in the message
+    field was not given to anyone. LookupError otherwise."""
+    in_message = select(chat_file_use.c.id).where(
+        chat_file_use.c.file_id == file_id, chat_file_use.c.message_id.is_not(None)
+    )
+    with engine.connect() as conn:
+        sent = conn.scalar(in_message.limit(1)) is not None
+    row = get(engine, file_id) if sent else None
+    if row is None or row["removed_at"] is not None:
+        raise LookupError(file_id)
+    return row
+
+
+def piece(text: str, start: int) -> tuple[str, int | None]:
+    """The part of a text from ``start`` that fits in one answer, and where the next starts
+    (None: this was the last)."""
+    part = text[start : start + PIECE]
+    while len(json.dumps(part, ensure_ascii=False)) > PIECE + 2:
+        part = part[: len(part) * 4 // 5]
+    after = start + len(part)
+    return part, after if after < len(text) else None
+
+
+def picture(root: Path, row: Any, page: int = 1) -> bytes | None:
+    """The JPEG of a photo, or of one page of a scan; None when there is none."""
+    if row["kind"] == PHOTO:
+        part = VIEW if page == 1 else None
+    else:
+        part = _page(page) if 1 <= page <= (row["pages"] or 0) else None
+    if part is None:
+        return None
+    try:
+        return _path(root, row["id"], part).read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def read_part(engine: Engine, root: Path, file_id: str, part: str) -> tuple[bytes, dict]:

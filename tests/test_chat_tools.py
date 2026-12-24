@@ -409,3 +409,10 @@ def test_a_change_of_model_keeps_the_measured_rhythm(rt, job):  # noqa: F811
     for model in ("claude-haiku-5-5", "claude-opus-5-6"):
         found = caching.choose_ttl(rt, cfg, job, model, now)
         assert found["prefix"] == found["job"] == "5m", found
+
+
+def test_a_listed_tool_named_after_the_chat_is_found_by_its_short_name():
+    listed = {n.removeprefix(chat_tools.PREFIX) for n in chat.CHAT_TOOLS}
+    assert {n for n in listed if n.startswith("chat_")} == chat_tools.CHAT_NAMED
+    assert chat_tools.full_name("chat_file") == "vibesynergy_chat_file"
+    assert chat_tools.full_name(chat.FUNCTION_START) == chat.FUNCTION_START

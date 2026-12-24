@@ -204,6 +204,8 @@ def test_housekeeping_drops_old_files_that_nothing_holds(rt, web) -> None:
 def test_a_page_with_too_many_pixels_is_refused(rt, web, monkeypatch) -> None:
     monkeypatch.setattr(att, "MAX_PAGE_PIXELS", 100)
     assert post(web, PDF, "scan.pdf", pages=[photo()]).json()["code"] == "too_large"
+    monkeypatch.setattr(att.Image, "MAX_IMAGE_PIXELS", 10)  # Pillow's own limit
+    assert post(web, PDF, "scan.pdf", pages=[photo()]).json()["code"] == "too_large"
     assert files(rt) == []
 
 

@@ -67,6 +67,7 @@ from vibesynergy import ai_view
 from vibesynergy.coach_runner import (
     caching,
     catalog,
+    chat_attachments,
     chat_publish,
     chat_tools,
     context,
@@ -100,6 +101,7 @@ from vibesynergy.core.user_datetime import (
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import (
     chat_changes,
+    chat_files,
     chat_results,
     equipment_plan,
     media_access,
@@ -141,6 +143,7 @@ READ_TOOLS = frozenset(
         LAB_RESULTS,
         "vibesynergy_media_list",
         MEDIA_SHOW,
+        chat_attachments.TOOL,
         "vibesynergy_activities",
         "vibesynergy_activity",
         "vibesynergy_activity_analyze",
@@ -897,18 +900,21 @@ def _words_in(value: Any) -> list[str]:
     return [value] if isinstance(value, str) else []
 
 
-def lab_refusal(rt, name: str, arguments: Any) -> str | None:
+def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str | None:
     """What a turn that read the lab results may not do with them: keep a test and its value
     where others read without the right to see lab results (memory, diary, plan, log), or go
-    on to write public text with them in view."""
+    on to write public text with them in view. ``certain`` False: a photo or file was read that
+    may hold them unseen (#1014); then sodium in a drink is not a lab test, and writing public
+    text may start."""
     if not isinstance(arguments, dict):
         return None
-    if name == FUNCTION_START and arguments.get("function") == "texts":
+    if certain and name == FUNCTION_START and arguments.get("function") == "texts":
         return "Lab results are in view in this answer: start this function in his next message."
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
     if name in READ_TOOLS or name == PLAN_TOOL:
         return None
-    if publication_insight.names_lab_test(" ; ".join(_words_in(arguments)), rt.engine):
+    names = publication_insight.names_lab_test if certain else publication_insight.about_labs
+    if names(" ; ".join(_words_in(arguments)), rt.engine):
         return (
             "Not saved: other apps read this without the right to see lab results. Write it "
             "without the name and the value of a test; those stay with the lab results."
@@ -1139,6 +1145,12 @@ def unavailable(rt) -> str | None:
     return None
 
 
+def reads_pictures(rt) -> bool:
+    """Whether the chat's own model looks at pictures (#1014): the page offers photos then."""
+    pick = runner_settings.choice(runner_settings.load(rt), TASK)
+    return bool(catalog.reads_images(rt, pick["provider"], pick["model"]))
+
+
 def recover(engine, session_id: int) -> None:
     """An answer still marked running without a lane in this process was cut off when the
     server stopped: it is marked failed and its ``coach_run`` row closed, so the session is
@@ -1236,17 +1248,19 @@ def send(
     client: ModelClient | None = None,
     background: bool = True,
     resume_of: int | None = None,
+    files: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Take the athlete's message and start the AI coach's turn. Returns (the message, the
     answer to come). ``form``: a function's form (``{"function", "answers", "concept_id"?}``)
     sent with it; it makes that function active. ``session_id``: an extra session (else the
     main one). ``resume_of``: the answer a restart interrupted, which this turn goes on with
-    (``restart.go_on``). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
+    (``restart.go_on``). ``files``: the photos and files in the message field that go with it.
+    Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
     kept = {"resume_of": int(resume_of)} if resume_of else None
     if form is not None:
         kept, fallback = form_of(rt, form)
         text = str(text or "").strip() or fallback
-    chat_q.clean_text(text)  # a bad message is refused before anything else
+    chat_q.clean_text(text, files=files)  # a bad message is refused before anything else
     if session_id is not None:
         session_for(rt.engine, session_id)  # an unknown session is refused first
     reason = unavailable(rt)
@@ -1257,7 +1271,9 @@ def send(
         if any(lane.session_id == session["id"] for lane in _LANES.values()):
             raise Busy("The AI coach is still answering your previous message.")
         _recover(rt.engine, session["id"])
-        user, answer = chat_q.start_turn(rt.engine, session["id"], text, page, form=kept)
+        user, answer = chat_q.start_turn(
+            rt.engine, session["id"], text, page, form=kept, files=files
+        )
         lane = Lane(session_id=session["id"], message_id=answer["id"])
         _LANES[answer["id"]] = lane
     args = (rt, session, user, answer, lane, client)
@@ -1382,12 +1398,20 @@ def now_lines(
 
 
 def conversation(
-    rt, session: dict[str, Any], user: dict[str, Any], day: date, *, cache: bool = False
+    rt,
+    session: dict[str, Any],
+    user: dict[str, Any],
+    day: date,
+    *,
+    cache: bool = False,
+    attached: chat_attachments.Attached | None = None,
 ) -> list[dict[str, Any]]:
     """What a turn sends after the system prompt: the rolling summary, the messages after it
     in full, and the context of now with the athlete's new message. ``cache``: a breakpoint
     on the last message before the new one, so the next turn reads the conversation so far
-    from the cache (its own context of now comes after it)."""
+    from the cache (its own context of now comes after it). ``attached``: the photos and files
+    of the new message; those of earlier ones are only named."""
+    attached = attached or chat_attachments.Attached()
     name = prompts.athlete_name(rt.settings)
     entries: list[tuple[str, str]] = []
     if session.get("summary"):
@@ -1398,11 +1422,14 @@ def conversation(
                 + str(session["summary"]),
             )
         )
-    for row in chat_q.after(
+    earlier = chat_q.after(
         rt.engine, session["id"], session.get("summary_through"), until=user["seq"]
-    ):
+    )
+    files = chat_files.of_messages(rt.engine, [r["id"] for r in earlier])
+    for row in earlier:
         if row["role"] == chat_q.USER:
-            entries.append(("user", _with_form(row)))
+            sent = chat_attachments.named(rt.engine, files.get(row["id"], []))
+            entries.append(("user", "\n".join(filter(None, [_with_form(row), sent]))))
             continue
         text = lab_free(row) or "(geen antwoord: die beurt werd afgebroken)"
         for t in row.get("tools") or []:
@@ -1428,10 +1455,14 @@ def conversation(
         (
             "user",
             f"{now_lines(rt, day, user.get('page'), session)}\n\n---\nBericht van {name}{ref}:\n"
-            + _with_form(user),
+            + (_with_form(user) or "(geen tekst, alleen wat hij meestuurt)")
+            + (f"\n\n{attached.text}" if attached.text else ""),
         )
     )
     messages = _alternate(entries)
+    if attached.blocks:
+        words = {"type": "text", "text": messages[-1]["content"]}
+        messages[-1]["content"] = [words, *attached.blocks]
     if cache and len(messages) > 1:
         before = messages[-2]
         before["content"] = [
@@ -1724,7 +1755,8 @@ def turn(
     # Whether this turn did any of the function's work: a turn of ordinary chat after the
     # result was shown ends the function (its larger context and tools go).
     live["worked"] = False
-    live["labs"] = False  # whether this turn read the lab results (``lab_refusal``)
+    live["labs"] = False  # whether this turn read lab results (``lab_refusal``)
+    live["files"] = set()  # the photos and files it read, which can hold them unseen
     # The texts of the turn so far (a response that only repeats one is going round).
     live.update(said=set(), last_read=0, continued=0)
 
@@ -1809,7 +1841,7 @@ def turn(
         so_far = "\n\n".join(parts)
         if len(so_far) > 3000:
             so_far = "…" + so_far[-3000:]
-        rebuilt = conversation(rt, session, user, day, cache=live["ttl"] is not None)
+        rebuilt = opening()
         note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
         rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
         messages[:] = rebuilt
@@ -1818,13 +1850,51 @@ def turn(
         live["glue"] = False
         return True
 
+    def reads_pictures() -> bool:
+        return bool(catalog.reads_images(rt, on["pick"]["provider"], on["pick"]["model"]))
+
+    def public_text() -> bool:
+        """Whether the function at work writes public text: no lab results in view."""
+        return LAB_RESULTS not in function_tools(live["fn"])
+
+    def opening() -> list[dict[str, Any]]:
+        """The conversation with the athlete's new message and what he sent with it."""
+        attached = chat_attachments.attached(rt, user, reads=reads_pictures(), public=public_text())
+        live["files"] |= attached.ids
+        live["labs"] = live["labs"] or attached.labs
+        live["file_labs"] = live.get("file_labs") or attached.labs
+        cache = live["ttl"] is not None
+        return conversation(rt, session, user, day, cache=cache, attached=attached)
+
+    def read_file(
+        ident: str, data: dict[str, Any], item: dict[str, Any], sent: Any, more: Any
+    ) -> tuple[str, bool, list]:
+        """After the lookup tool gave a photo or file: what to add to its answer (or the
+        refusal instead of it), and its picture."""
+        if data.get("id") != ident:
+            return "This file could not be read.", True, []
+        if data.get("labs") and public_text():
+            return chat_attachments.NOT_FOR_PUBLIC, True, []
+        live["files"].add(ident)
+        if data.get("labs"):
+            live["labs"], item["labs"] = True, [ident]
+        blocks, line = chat_attachments.show(rt, data, reads=reads_pictures(), sent=sent, more=more)
+        return line, False, blocks
+
+    def kept_out(name: str, arguments: Any) -> str | None:
+        """``lab_refusal`` for what this turn read: a photo can show them without anyone
+        knowing."""
+        if not live["labs"] and not live["files"]:
+            return None
+        return lab_refusal(rt, name, arguments, certain=live["labs"])
+
     def turn_guard(inner: Any) -> Any:
         """The chat's own refusals, then the active function's."""
 
         def guard(name: str, arguments: dict[str, Any]) -> str | None:
             if (problem := chat_guard(name, arguments)) is not None:
                 return problem
-            if live["labs"] and (problem := lab_refusal(rt, name, arguments)) is not None:
+            if (problem := kept_out(name, arguments)) is not None:
                 return problem
             if name == chat_publish.PUBLISH:
                 return chat_publish.refusal(rt, session["id"], user, arguments)
@@ -2062,7 +2132,7 @@ def turn(
         live["ttl"] = caching.choose_ttl(rt, cfg, TASK, model_name) if cached else None
         setup()
         ttl = live["ttl"]
-        messages = conversation(rt, session, user, day, cache=ttl is not None)
+        messages = opening()
         harness.update(
             {
                 "stamp": stamp,
@@ -2119,6 +2189,8 @@ def turn(
             cap = output_cap(messages)
             if cap:
                 request["max_tokens"] = cap  # the model's own limit, never a cap of ours
+            if not reads_pictures():
+                chat_attachments.without_pictures(messages)
             guards.fit_thinking(request)
             sent = caching.digest({"system": live["system"], "tools": live["definitions"]})
             if live.get("sent") not in (None, sent):
@@ -2252,7 +2324,7 @@ def turn(
                     EQUIPMENT_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
-                    refused = lab_refusal(rt, name, given) if live["labs"] else None
+                    refused = kept_out(name, given)
                     text, is_error = (refused, True) if refused else local(name, given, item)
                     item["ok"] = not is_error
                 else:
@@ -2285,6 +2357,14 @@ def turn(
                         )
                         pictures += blocks
                         text += f"\n{said}"
+                    ident = given.get("file_id") if isinstance(given, dict) else None
+                    if not is_error and name == chat_attachments.TOOL and ident is not None:
+                        line, is_error, blocks = read_file(
+                            str(ident), _data(text), item, messages, pictures
+                        )
+                        pictures += blocks
+                        text = line if is_error else f"{text}\n{line}".strip()
+                        item["ok"] = not is_error
                     concept = item.get("concept")
                     if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
                         live["worked"] = True
@@ -2358,6 +2438,14 @@ def turn(
                 note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}:{note}"
     with contextlib.suppress(Exception):
         _save_run(rt, run["id"], model=on["pick"]["model"], harness=harness)
+    if live["files"] and not chat_q.read_labs({"tools": tools}):
+        # An answer about lab results that came from a photo or file is kept from later turns
+        # and other readers, as one that read the stored results is.
+        said_all = "\n\n".join([user["text"], *parts])
+        if publication_insight.about_labs(said_all, rt.engine):
+            tools.append(chat_q.labs_item(live["files"]))  # it can come from any of them
+        elif live.get("file_labs"):
+            tools.append(chat_q.labs_item(chat_files.pictures_of(rt.engine, live["files"])))
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
@@ -2464,9 +2552,11 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     fold = rows[: len(rows) - cfg.chat_history]
     name = prompts.athlete_name(rt.settings)
     lines = []
+    files = chat_files.of_messages(rt.engine, [r["id"] for r in fold])
     for row in fold:
         who = name if row["role"] == chat_q.USER else "AI-coach"
-        text = lab_free(row)
+        sent = chat_attachments.named(rt.engine, files.get(row["id"], []))
+        text = "\n".join(filter(None, [lab_free(row), sent]))
         if text:
             # With its day: "tomorrow" in an old message is a date (#993).
             said = row["created_at"].astimezone(runner.zone(rt))

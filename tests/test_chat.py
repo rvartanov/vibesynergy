@@ -123,9 +123,9 @@ def enable(rt, **changes):
     runner_settings.save(rt, {"enabled": True, **changes})
 
 
-def send(rt, model, text="Hoe pak ik de duurloop aan?", page=None):
+def send(rt, model, text="Hoe pak ik de duurloop aan?", page=None, **more):
     """One turn, run to the end in this thread; returns (message, stored answer)."""
-    user, answer = chat.send(rt, text, page, client=model, background=False)
+    user, answer = chat.send(rt, text, page, client=model, background=False, **more)
     return user, chat_q.get_message(rt.engine, answer["id"])
 
 

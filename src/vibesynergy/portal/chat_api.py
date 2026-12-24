@@ -34,7 +34,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy.coach_runner import chat as chat_runner
 from vibesynergy.coach_runner import full_ai, handler, runner, trigger_inbox
@@ -56,6 +56,8 @@ class NewMessage(BaseModel):
     form: dict[str, Any] | None = None
     # An extra session (#382 step 3c); none: the main session.
     session_id: int | None = None
+    # The photos and files in the message field that go with it (#1014), by id.
+    files: list[str] = Field(default=[], max_length=chat_files.MAX_WAITING)
 
 
 class FunctionStart(BaseModel):
@@ -99,7 +101,7 @@ class SessionRef(BaseModel):
 
 
 # Refusals that are a conflict with the state, not a bad request.
-CONFLICTS = ("set_aside", "elsewhere")
+CONFLICTS = ("set_aside", "elsewhere", "gone")
 
 
 log = logging.getLogger(__name__)
@@ -214,6 +216,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 # The athlete's own AI agent answers here (#643): the page says so quietly
                 # instead of the API coach's error.
                 "agent": agent,
+                # Whether the model that answers looks at pictures (#1014).
+                "photos": agent or chat_runner.reads_pictures(rt),
                 "seen": seen,
                 # Full AI mode (#844) in the main chat: ``off``, ``active`` or ``away``.
                 "full_ai": full_ai.status(rt, runner_settings.load(rt))["state"]
@@ -261,7 +265,12 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             return _agent_send(body)
         try:
             user, answer = chat_runner.send(
-                rt, body.text, body.page, form=body.form, session_id=body.session_id
+                rt,
+                body.text,
+                body.page,
+                form=body.form,
+                session_id=body.session_id,
+                files=body.files,
             )
         except chat_runner.ChatUnavailable as exc:
             return _error(UNAVAILABLE[exc.reason], 409, exc.reason)
@@ -274,9 +283,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             runner_settings.load(rt), handler.CHAT
         ):
             _record_due(user)  # "Both": the agent may answer too; the first answer wins
-        return {
-            "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
-        }
+        message, reply = chat_q.views(engine, [user, answer])
+        return {"data": {"message": message, "answer": reply}}
 
     def _agent_send(body: NewMessage) -> Any:
         """The message of a conversation the athlete's own AI agent answers (#643): stored
@@ -288,15 +296,18 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             if body.form is not None:
                 kept, fallback = chat_runner.form_of(rt, body.form)
                 text = str(text or "").strip() or fallback
-            session_row = chat_q.main_session(engine, create=True)
-            user = chat_q.start_message(engine, session_row["id"], text, body.page, form=kept)
+            session_row = chat_q.main_session(engine, create=True) or {}
+            user = chat_q.start_message(
+                engine, session_row["id"], text, body.page, form=kept, files=body.files
+            )
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
             status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
             return _error(str(exc), status, exc.code, exc.values)
         _record_due(user)
-        return {"data": {"message": chat_q.message_view(user), "answer": None, "agent": True}}
+        message = chat_q.views(engine, [user])[0]
+        return {"data": {"message": message, "answer": None, "agent": True}}
 
     # --- extra sessions (#382 step 3c) ----------------------------------------------------
 

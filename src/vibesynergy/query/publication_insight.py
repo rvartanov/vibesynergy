@@ -86,6 +86,45 @@ def names_lab_test(text: str, engine: Any) -> bool:
     return bool(LAB_TEST.search(seen)) or lab_results.named_in(engine, seen)
 
 
+# Words about a lab report as a whole, for a file or picture that may be one.
+_LAB_REPORT = re.compile(
+    r"\b(labs?|lab\w*(uitslag|waarde|result|onderzoek|test|report|rapport)\w*|laborator\w*|"
+    r"bloed(uitslag|waarde|onderzoek|test|beeld|prik|afname|resulta)\w*|"
+    r"blood\W?(results?|values?|tests?|work|panel|counts?|draw))\b",
+    re.IGNORECASE,
+)
+
+
+# Listed tests that are also everyday words in sport: what is in a drink, gel or pill, the
+# altitude column of a file. Only a value or a verdict beside one makes it a lab result.
+_EVERYDAY = (
+    r"(?:vitamin\w*|vit\.?)(?:\W{1,2}[a-ek]\W?\d{0,2}\b)?|b-?12|foliumzuur|folate|"
+    r"gluco\w*|bloedsuiker\w*|blood sugar|sodium|natrium|potassium|kalium|magnesium|"
+    r"[ck]reatin\w*|alt|hb"
+)
+_EVERYDAY_WORD = re.compile(rf"\b(?:{_EVERYDAY})(?!\w)", re.IGNORECASE)
+_VERDICT = r"(?:laag|lage|lager|hoog|hoge|hoger|low|lower|high|higher|tekort|deficien\w*)"
+_EVERYDAY_RESULT = re.compile(
+    rf"\b(?:{_EVERYDAY})(?!\w)\W{{0,3}}"
+    r"(?:(?:is|was|van|of|op|at|bij|te|too|iets|wat|slightly|erg|very|nu|now)\W+){0,3}"
+    # A dose, a height or a number of times is no value of a test.
+    rf"(?:{_VERDICT}\b|\d++(?:[.,]\d++)?+(?!\s*(?:[-\u2013]\s*\d+\s*)?"
+    r"(?:mg|g|gr|gram\w*|mcg|[\u00b5\u03bcu]g|ie|iu|ml|m|km|x|%|keer|times)(?![\w/])))"
+    rf"|\b(?:{_VERDICT}|tekort aan|lack of)\W+(?:{_EVERYDAY})(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def about_labs(text: str, engine: Any) -> bool:
+    """Whether a text is about lab results, where nobody read them for certain (#1014): it names
+    a lab report, a test that is only that, or an everyday word such as sodium with its value.
+    ``names_lab_test`` is the wider check for when they were read."""
+    seen = public_health.flat(text)
+    if _LAB_REPORT.search(seen) or _EVERYDAY_RESULT.search(seen):
+        return True
+    return names_lab_test(_EVERYDAY_WORD.sub(" ", seen), engine)
+
+
 def private_words(line: str, engine: Any = None) -> set[str]:
     """Every private word in a public line: the listed ones and health details in any form."""
     return _listed(line, engine) | public_health.found(line)

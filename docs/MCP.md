@@ -432,10 +432,15 @@ favicon of the connector's site instead, is up to the app.
   text and the portal page it was sent from; an answer also its status (`done`, `running`,
   `stopped`, `limit`, `budget` or `failed`), its cost and the tools used in
   that turn, with the undo of a change it applied. An answer that read the lab results
-  comes without its text (`vibesynergy_lab_results` has them, with `lab.read`). `session` is null while the chat was never
+  comes without its text (`vibesynergy_lab_results` has them, with `lab.read`). `files` names
+  the photos and files in a message (#1014), and leaves out the name of one about lab results. `session` is null while the chat was never
   used. `list_sessions=true` lists every session instead (main and extra, also those set
   aside) with its id, title, dates, number of messages and the start of its summary. The
   chat's own AI coach uses the same tool to read another session.
+  `vibesynergy_chat_file(file_id?, start?, page?)` (`read`) looks at one of those photos or
+  files: a file's words, in pieces (`next_start`), or the picture of a photo or of one page of
+  a scan; without `file_id` it lists them all. A file about lab results also needs `lab.read`;
+  a picture needs `media.read` and `lab.read`, as nobody can check what is on it.
   `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?)` (`coach.write`, the athlete's
   own agent or the primary AI coach; an advisory one is refused) answers in that chat as the
   AI coach (#643): for a `coach.due` with task `chat`, whose `context.message_id` is
@@ -2653,7 +2658,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 167 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 168 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

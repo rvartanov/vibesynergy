@@ -1,0 +1,1 @@
+- Add a photo, a picture from the camera or a file (PDF, CSV or text) to your message in the chat, and find everything back in the new Files tab: put it in the conversation again, download it or remove it. It goes to your AI service only when you send it, without the place of a photo (#1014).

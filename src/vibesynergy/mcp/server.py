@@ -340,6 +340,7 @@ def build_server(rt: Runtime) -> MCPServer:
 
     from vibesynergy.mcp.tools import activities as tools_activities
     from vibesynergy.mcp.tools import analysis as tools_analysis
+    from vibesynergy.mcp.tools import chat_file as tools_chat_file
     from vibesynergy.mcp.tools import data as tools_data
     from vibesynergy.mcp.tools import days as tools_days
     from vibesynergy.mcp.tools import diary as tools_diary
@@ -372,6 +373,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_orientation.register(kit)
     tools_races.register(kit)
     tools_plan_concepts.register(kit)
+    tools_chat_file.register(kit)
     tools_harness.register(kit)
     tools_days.register(kit)
     tools_series.register(kit)
