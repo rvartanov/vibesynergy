@@ -264,6 +264,24 @@ def get_article(
     return view
 
 
+# What the list of older versions keeps when their text is left out (``current_only``).
+VERSION_KEYS = ("version", "created_at", "author", "proposal")
+
+
+def current_only(article: dict[str, Any]) -> dict[str, Any]:
+    """``get_article`` without the text of older versions and the changed lines, for a reader
+    of the article as it is now (#1002): each version keeps its number, date, author and
+    proposal, each change everything but its ``diff``; the rules and sources lose their
+    ``history``. An article with many versions is otherwise many times its own text."""
+    return {
+        **article,
+        "history": [{k: v.get(k) for k in VERSION_KEYS} for v in article["history"]],
+        "changes": [{k: v for k, v in c.items() if k != "diff"} for c in article["changes"]],
+        "rules": [{k: v for k, v in r.items() if k != "history"} for r in article["rules"]],
+        "sources": [{k: v for k, v in s.items() if k != "history"} for s in article["sources"]],
+    }
+
+
 def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
     """One rule, its older versions, and the article it belongs to."""
     rule_id = _rule_id(rule_id)
