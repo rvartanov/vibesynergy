@@ -19,8 +19,9 @@ permissions:
 # A new push to a PR cancels its running or pending CI. On main one run goes on to its end and
 # one waits; a newer commit takes the place of the one that waits, so main always gets a result
 # and pull requests keep room (#951). A commit whose run was replaced is tested by the next one.
+# A release commit skips every job, so it stands apart and replaces nothing.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ startsWith(github.event.head_commit.message, 'Release ') && github.sha || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
