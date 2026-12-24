@@ -220,7 +220,10 @@ def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
         side = f" side={ex['side']}" if ex.get("side") else ""
         pause = ex.get("rest_s", change_over_s)
         rest = f" rest={pause:g}s" if pause else ""
+        # The block reads the text in double quotes: a quote or backslash from the athlete's own
+        # words (a substitute, an instruction) would break the line.
         label = workout_method.word(ex.get("label"), v.lang)
+        label = " ".join(label.replace('"', "'").replace("\\", "/").split())
         lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{label}"')
     return lines
 

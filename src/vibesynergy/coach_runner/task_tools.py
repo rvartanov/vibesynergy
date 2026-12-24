@@ -93,6 +93,7 @@ PLAN_DAYS = _names(
 )
 
 CHAT_START = _names("chat_start")
+REPLAN_NOTES = "replan_notes"  # a run's own family, not a task's: the runner picks it
 
 FAMILY_TOOLS: dict[str, frozenset[str]] = {
     # The day's advice: morning, evening, injury, check-in, reply, catch-up.
@@ -129,6 +130,18 @@ FAMILY_TOOLS: dict[str, frozenset[str]] = {
     | WRITE_CORE
     | ON_REQUEST
     | _names("revision_tune", "revision_comment", "plan_revisions", "workout_library"),
+    # A plan revision that only rewrites week notes after small changes (#1002,
+    # ``replan.notes_only``): the weeks, the writing style, the check, what the recent_words
+    # block names, and the write.
+    REPLAN_NOTES: _names(
+        "plan_model",
+        "plan_check",
+        "kb_get",
+        "notes",
+        "injuries",
+        "activity_texts",
+        "revision_tune",
+    ),
     # Knowledge-base care.
     "kb": READ_CORE
     | WRITE_CORE

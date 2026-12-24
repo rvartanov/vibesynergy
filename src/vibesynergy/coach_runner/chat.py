@@ -89,7 +89,11 @@ from vibesynergy.coach_runner.model import capabilities as model_capabilities
 from vibesynergy.coach_runner.model import stream as model_stream
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy.core.user_datetime import (
+    format_user_date,
+    format_user_long_day,
+    format_user_short_day,
+)
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import chat_changes, chat_results, equipment_plan
 from vibesynergy.store.schema import coach_run
@@ -2181,7 +2185,9 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
         who = name if row["role"] == chat_q.USER else "AI-coach"
         text = (row["text"] or "").strip()
         if text:
-            lines.append(f"{who}: {text}")
+            # With its day: "tomorrow" in an old message is a date (#993).
+            said = row["created_at"].astimezone(runner.zone(rt))
+            lines.append(f"[{format_user_short_day(said.date(), 'nl')}] {who}: {text}")
     found = _summary_model(rt, cfg, client)
     if found is None:
         return False
@@ -2197,7 +2203,7 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
         return False
     try:
         return _summarize(
-            rt, session, run, instruction, lines, through, provider, model_name, model
+            rt, session, run, instruction, lines, through, provider, model_name, model, day
         )
     finally:
         with _LOCK:
@@ -2243,7 +2249,9 @@ def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, 
     return None
 
 
-def _summarize(rt, session, run, instruction, lines, through, provider, model_name, model) -> bool:
+def _summarize(
+    rt, session, run, instruction, lines, through, provider, model_name, model, day: date
+) -> bool:
     """The summary call itself, its run row closed however it ends."""
     session_id = session["id"]
     request = {
@@ -2253,7 +2261,8 @@ def _summarize(rt, session, run, instruction, lines, through, provider, model_na
         "messages": [
             {
                 "role": "user",
-                "content": f"Samenvatting tot nu:\n{session['summary'] or '(nog geen)'}\n\n"
+                "content": f"Vandaag is het {format_user_long_day(day, 'nl')}.\n\n"
+                f"Samenvatting tot nu:\n{session['summary'] or '(nog geen)'}\n\n"
                 "Nieuwe berichten, oudste eerst:\n" + "\n".join(lines),
             }
         ],

@@ -11,7 +11,7 @@ import anyio
 import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
-from sqlalchemy import insert
+from sqlalchemy import insert, select, update
 
 from vibesynergy.coach_runner import context
 from vibesynergy.mcp.identity import reset_connection, set_connection
@@ -28,7 +28,7 @@ from vibesynergy.query import (
     routes,
 )
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import activity_unified, plan_session
+from vibesynergy.store.schema import activity_unified, own_route, plan_session, route
 
 DAY = date(2026, 3, 16)
 WRITE = {"x-vibesynergy": "portal"}
@@ -243,6 +243,63 @@ def test_portal_flow(rt, asked) -> None:
     assert len(client.get("/api/route-starts").json()["data"]["starts"]) == 1
 
 
+def test_a_route_without_a_workout(rt, asked) -> None:
+    client = TestClient(create_portal_app(rt), base_url="http://127.0.0.1")
+
+    def post(path, **body):
+        reply = client.post(f"/api/{path}", json=body, headers=WRITE)
+        assert reply.status_code == 200, reply.text
+        return reply.json()["data"]
+
+    def listed():
+        return client.get("/api/routes").json()["data"]["routes"]
+
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    own = post("routes", name="Sunday", sport="Run")["id"]
+    assert listed() == []  # nothing to show before it has a line
+    path = f"plan/session/{own}/route"
+    empty = client.get(f"/api/{path}").json()["data"]
+    assert empty["own"] and empty["can_suggest"] and empty["last"] is None
+    made = post(path, distance_m=9000, hills="flat")["route"]
+    assert asked["calls"][-1][2] == 9000 and made["params"]["hard_blocks_m"] == []
+    (row,) = listed()
+    assert row["name"] == "Sunday" and row["own"] and row["date"] is None
+    assert client.get(f"/api/{path}.gpx").status_code == 200
+    post(f"routes/{own}", name="Monday")
+    assert listed()[0]["name"] == "Monday"
+    # The next new route starts from what was chosen last.
+    second = post("routes", name="Other", sport="Run")["id"]
+    last = client.get(f"/api/plan/session/{second}/route").json()["data"]["last"]
+    assert last["params"]["hills"] == "flat"
+
+    # Taken for a workout: a copy of its own, with that workout's hard blocks.
+    taken = post("plan/session/run/route/use", source_id=own)["route"]
+    assert taken["session_id"] == "run" and taken["params"]["hard_blocks_m"]
+    assert {r["id"] for r in listed()} == {own, "run"}
+    ride = post("routes", name="Ride", sport="Ride")["id"]
+    wrong = client.post(
+        f"/api/plan/session/{ride}/route/use", json={"source_id": own}, headers=WRITE
+    )
+    assert wrong.status_code >= 400 and "another sport" in wrong.text
+
+    post(f"routes/{own}/delete")
+    assert [r["id"] for r in listed()] == ["run"]
+    post(f"routes/{own}/restore")
+    assert len(listed()) == 2
+    post(f"routes/{own}/delete")
+    with rt.engine.begin() as conn:
+        long_ago = datetime(2020, 1, 1, tzinfo=UTC)
+        conn.execute(update(own_route).values(created_at=long_ago))
+        conn.execute(update(own_route).where(own_route.c.id == own).values(removed_at=long_ago))
+        conn.execute(update(plan_session).values(date=DAY))
+    ahead = client.get(f"/api/routes/{second}/sessions").json()["data"]["sessions"]
+    assert "swim" not in {s["id"] for s in ahead}
+    routes.remove(rt.engine, "run")  # any change tidies up
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(own_route.c.id)).all() == []
+        assert len(conn.execute(select(route.c.id)).all()) == 1  # the one undo needs
+
+
 def test_mcp_tools_give_no_place(rt, asked) -> None:
     routes.add_start(rt.engine, name="Home", latitude=1.234, longitude=2.345)
 
@@ -281,7 +338,13 @@ def test_no_share_link_sees_routes(rt) -> None:
     code, _ = share.create(rt.engine, "Synthetic reader", [share.ALL], can_write=True)
     link = share.resolve(rt.engine, code)
     assert link is not None
-    for path in ("/route-starts", "/plan/session/run/route", "/plan/session/run/route.gpx"):
+    for path in (
+        "/route-starts",
+        "/routes",
+        "/routes/own_1/delete",
+        "/plan/session/run/route",
+        "/plan/session/run/route.gpx",
+    ):
         assert not link.allows("GET", path) and not link.allows("POST", path)
 
 
@@ -344,6 +407,8 @@ def test_a_route_past_a_place(rt, asked) -> None:
         reply = client.post("/api/plan/session/run/route", json={"via": spot}, headers=WRITE)
     assert reply.status_code == 200
     assert asked["calls"][-1][3]["place"] == (1.5123, 2.5321)
-    assert "1.5123" not in reply.text and "2.5321" not in reply.text
+    # A time such as 12:00:32.532100 holds the same digits by chance.
+    told = reply.text.replace(reply.json()["data"]["route"]["created_at"], "")
+    assert "1.5123" not in told and "2.5321" not in told
     now = routes.current(rt.engine, "run")
     assert now["params"]["via"] is None and now["params"]["via_on_map"] is True

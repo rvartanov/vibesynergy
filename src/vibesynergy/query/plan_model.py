@@ -1048,6 +1048,76 @@ PUT_BACK_WHY = {
 }
 
 
+def _skip_put_back(conn: Any, plan_id: str, row: dict[str, Any], last: Any) -> Any:
+    """The skip that undoing a revision put back: the revision had planned the skipped session
+    again, so after the undo (``last``, the version that wrote the row) it is skipped as it
+    was before. None otherwise."""
+    from vibesynergy.store.schema import plan_revision
+
+    summary = (last or {}).get("summary")
+    if not isinstance(summary, dict) or "revert" not in summary:
+        return None
+    revision = (
+        conn.execute(select(plan_revision).where(plan_revision.c.id == summary["revert"]))
+        .mappings()
+        .first()
+    )
+    items = ((revision or {}).get("changes") or {}).get("sessions") or []
+    before = next((i["before"] for i in items if i["id"] == row["id"]), None)
+    if revision is None or not before or before.get("status") != SKIPPED:
+        return None
+    # Fine-tuning can have planned it again later than the revision itself did.
+    until = max([revision["version"], *(t["version"] for t in revision["tuning"] or [])])
+    skip = (
+        conn.execute(
+            select(plan_version)
+            .where(
+                plan_version.c.plan_id == plan_id,
+                plan_version.c.n < until,
+                plan_version.c.summary["skip"].as_string() == row["id"],
+            )
+            .order_by(plan_version.c.n.desc())
+        )
+        .mappings()
+        .first()
+    )
+    if skip is None or _written_between(
+        conn, plan_id, row["id"], skip["n"], until, besides=revision["id"]
+    ):
+        return None  # something else took it out after that skip
+    return skip
+
+
+def _written_between(
+    conn: Any, plan_id: str, session_id: str, after: int, before: int, *, besides: int
+) -> bool:
+    """Whether a version between these two changed the session: the athlete's own edit, or a
+    revision (other than ``besides``) that was not undone again before ``before``."""
+    from vibesynergy.store.schema import plan_revision
+
+    for said in conn.execute(
+        select(plan_version.c.summary).where(
+            plan_version.c.plan_id == plan_id,
+            plan_version.c.n > after,
+            plan_version.c.n < before,
+        )
+    ).scalars():
+        said = said if isinstance(said, dict) else {}
+        if session_id in (said.get("session"), said.get("put_back"), (said.get("move") or [""])[0]):
+            return True
+    revisions = conn.execute(
+        select(plan_revision.c.changes).where(
+            plan_revision.c.plan_id == plan_id,
+            plan_revision.c.id != besides,
+            plan_revision.c.version > after,
+            plan_revision.c.version < before,
+            plan_revision.c.reverted_version.is_(None)
+            | (plan_revision.c.reverted_version > before),
+        )
+    ).scalars()
+    return any(i["id"] == session_id for c in revisions for i in (c or {}).get("sessions") or [])
+
+
 def put_back_check(
     conn: Any, plan_id: str, row: dict[str, Any], today: date
 ) -> tuple[dict[str, Any] | None, str | None]:
@@ -1067,6 +1137,7 @@ def put_back_check(
         .mappings()
         .first()
     )
+    skip = _skip_put_back(conn, plan_id, row, skip) or skip
     summary = (skip or {}).get("summary")
     summary = summary if isinstance(summary, dict) else {}
     if row["date"] < today:
@@ -1078,7 +1149,7 @@ def put_back_check(
             _planned(plan_id),
             plan_session.c.date == row["date"],
             plan_session.c.id != row["id"],
-            plan_session.c.version > row["version"],
+            plan_session.c.version > (skip or row).get("n", row["version"]),
         )
     ).all()
     if any(family(o.sport) == family(row["sport"]) for o in others):
@@ -2180,6 +2251,7 @@ def view(
     all, marked ``superseded``."""
     plan_id = plan_id or current_plan_id(engine) or ""
     details = hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
+    last = last_planned_day(engine, plan_id, start)
     with engine.connect() as conn:
         row = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         sessions = [
@@ -2215,8 +2287,13 @@ def view(
                 )
             ).mappings()
         ]
+    from vibesynergy.query import strength_fill
+
+    weights = strength_fill.origins(engine, plan_id, sessions)
     return {
         "plan_id": plan_id,
+        # The last day with a planned session, also after the window (#991).
+        "planned_through": last.isoformat() if last else None,
         # The weeks the window touches, with their note and targets (COACH-5).
         "weeks": [
             {
@@ -2249,6 +2326,7 @@ def view(
                 "status": s["status"],
                 **({"superseded": True} if s["id"] in superseded else {}),
                 "description": session_text(s),
+                **({"weights": weights[s["id"]]} if s["id"] in weights else {}),
             }
             for s in sessions
         ],

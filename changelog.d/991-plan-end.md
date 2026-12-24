@@ -1,0 +1,1 @@
+- No more notice that your plan runs out while it goes on after a rest day or a race. An AI app reads the plan's real last day as `planned_through` (#991).
