@@ -23,6 +23,8 @@ relational schema stays what Alembic compares.
 from __future__ import annotations
 
 import re
+import sqlite3
+from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,6 +32,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import DatabaseError
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
@@ -2822,59 +2825,70 @@ def _indexed(conn: Connection):
     return articles, rules, sources
 
 
+def _index_rows(conn: Connection) -> list[tuple[str, str, str, str, str]]:
+    """The rows the search index must hold: (kind, ref, topic, title, body)."""
+    articles, rules, sources = _indexed(conn)
+    by_id = {row["id"]: row for row in articles}
+    out = []
+    for article in articles:
+        # The slug and its old names are searchable, so a search for either finds it.
+        names = [article["slug"], *slug_aliases(article["slug"])]
+        title = " ".join([article["topic"], *names, article["title"]])
+        out.append(("article", article["slug"], article["topic"], title, article["body_md"] or ""))
+    for rule in rules:
+        topic = by_id[rule["article_id"]]["topic"]
+        out.append(("rule", rule["id"], topic, f"{topic} {rule['id']}", rule["text"] or ""))
+    for source in sources:
+        topic = by_id[source["article_id"]]["topic"]
+        body = " ".join(part for part in (source["citation"], source["doi"], source["url"]) if part)
+        out.append(("source", source["id"], topic, f"{topic} {source['citation']}", body))
+    return out
+
+
 def _rebuild(conn: Connection) -> None:
     conn.execute(text(_FTS_DDL))
     conn.execute(text("DELETE FROM kb_fts"))
-    articles, rules, sources = _indexed(conn)
-    by_id = {row["id"]: row for row in articles}
-    for article in articles:
-        _put_fts(
-            conn,
-            "article",
-            article["slug"],
-            article["topic"],
-            # The slug and its old names are searchable, so a search for either finds it.
-            " ".join(
-                [
-                    article["topic"],
-                    article["slug"],
-                    *slug_aliases(article["slug"]),
-                    article["title"],
-                ]
+    for kind, ref, topic, title, body in _index_rows(conn):
+        conn.execute(
+            text(
+                "INSERT INTO kb_fts (kind, ref, topic, title, body) "
+                "VALUES (:kind, :ref, :topic, :title, :body)"
             ),
-            article["body_md"],
-        )
-    for rule in rules:
-        article = by_id[rule["article_id"]]
-        _put_fts(
-            conn,
-            "rule",
-            rule["id"],
-            article["topic"],
-            f"{article['topic']} {rule['id']}",
-            rule["text"],
-        )
-    for source in sources:
-        article = by_id[source["article_id"]]
-        body = " ".join(part for part in (source["citation"], source["doi"], source["url"]) if part)
-        _put_fts(
-            conn,
-            "source",
-            source["id"],
-            article["topic"],
-            f"{article['topic']} {source['citation']}",
-            body,
+            {"kind": kind, "ref": ref, "topic": topic, "title": title, "body": body},
         )
 
 
-def _put_fts(conn: Connection, kind: str, ref: str, topic: str, title: str, body: str) -> None:
-    conn.execute(
-        text(
-            "INSERT INTO kb_fts (kind, ref, topic, title, body) "
-            "VALUES (:kind, :ref, :topic, :title, :body)"
-        ),
-        {"kind": kind, "ref": ref, "topic": topic, "title": title, "body": body or ""},
-    )
+def index_is_current(conn: Connection) -> bool:
+    """Whether the search index holds exactly the text in use. ``_ensure_index`` only compares
+    the number of rows, so it misses an article whose text changed while the rebuild failed."""
+    exists = text("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kb_fts'")
+    if conn.execute(exists).first() is None:
+        return False
+    try:
+        rows = conn.execute(text("SELECT kind, ref, topic, title, body FROM kb_fts")).all()
+        if Counter(tuple(row) for row in rows) != Counter(_index_rows(conn)):
+            return False
+        # The words FTS5 stored against the text they come from.
+        conn.execute(text("INSERT INTO kb_fts (kb_fts) VALUES ('integrity-check')"))
+    except DatabaseError as exc:
+        code = getattr(exc.orig, "sqlite_errorcode", 0) & 0xFF
+        if code != sqlite3.SQLITE_CORRUPT:
+            raise
+        return False
+    return True
+
+
+def repair_index(engine: Engine) -> bool:
+    """Make the search index again when it is not current; whether it was needed. All or
+    nothing: when it fails, the index stays as it was and the next call tries again."""
+    with engine.begin() as conn:
+        # The driver opens no transaction for DDL by itself.
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        if index_is_current(conn):
+            return False
+        conn.execute(text("DROP TABLE IF EXISTS kb_fts"))
+        _rebuild(conn)
+        return True
 
 
 def _live_count(conn: Connection) -> int:

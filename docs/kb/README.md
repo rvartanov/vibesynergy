@@ -97,6 +97,13 @@ writes only the articles that are missing, so a new install gets the whole produ
 | `diverged` | it differs from the seed and was never synced | no |
 | `failed` | the article raised an error (the reason is shown); the others go on | no |
 
+A run that writes also compares the search index with the text in use and makes it again when
+it differs, also when no article changed, so a second run repairs what an earlier one left
+half done. Without `--apply` the command says when the index is out of date. `kb sync` exits
+with code 1 when an article or the index failed. `vibesynergy db upgrade` then prints
+`WARNING: Knowledge base not up to date` with the reasons and keeps exit code 0: the database
+is upgraded, and running it again after solving the cause repairs the rest.
+
 The merge is three-way: the seed the article was last synced with (`kb_article.seed_base`),
 the article now and the new seed. It compares the title, topic, grade and status as values,
 the rules and sources by id, and the text per part: a Markdown heading, or a table

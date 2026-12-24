@@ -27,6 +27,10 @@ A ``conflict`` is also: an article of the private layer has the slug (it is neve
 or a write would add a rule or source id another article holds (it is never moved), or an
 update would add a new source (a source has no undo; ``take`` adds it).
 
+A run that writes also checks the search index against the text in use and makes it again
+when it differs, also when no article changed: an earlier run may have failed halfway
+(#1004). ``problems`` names what failed.
+
 An edit of the install is never overwritten without ``take``. The athlete's article and its
 history stay, and every write is a version with its entry in the change log.
 Undo of a sync write also puts back the seed base from before it (``restore_seed_base``),
@@ -63,6 +67,9 @@ PRIVATE = "private"
 LAYERS = frozenset({PRODUCT, PRIVATE})
 # Slugs of the product's own kinds: never a private article's (#331).
 PRODUCT_PREFIXES = ("evidence-", "method-", "coach-prompt-")
+# The fixed start of the line ``db upgrade`` prints when this part failed. ``updater`` and the
+# deploy workflow look for it.
+NOT_UPDATED = "Knowledge base not up to date"
 REASON = "Productupdate van de kennisbank (seed {file})."
 _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
 _FIELDS = ("title", "topic", "evidence_grade", "status")
@@ -450,8 +457,6 @@ def sync(
     if unknown:
         raise SeedError("no product seed for " + ", ".join(sorted(unknown)))
     results = []
-    wrote = False
-    written = ("created",) if create_only else ("created", "updated", "merged", "taken")
     for seed in seeds:
         try:
             with engine.begin() as conn:
@@ -476,19 +481,40 @@ def sync(
                 "slug": seed.slug,
                 "file": seed.file,
                 "action": "failed",
-                "reason": f"{type(exc).__name__}: {exc}",
+                "reason": brief_error(exc),
             }
-        wrote = wrote or (apply and result["action"] in written)
         results.append(result)
-    if wrote:
-        with engine.begin() as conn:
-            knowledge._rebuild(conn)
+    index_error = None
+    try:
+        if apply:
+            index = "rebuilt" if knowledge.repair_index(engine) else "current"
+        else:
+            with engine.connect() as conn:
+                index = "current" if knowledge.index_is_current(conn) else "stale"
+    except Exception as exc:  # the articles are written; the report says what is not
+        index, index_error = "failed", brief_error(exc)
     return {
         "applied": apply,
         "create_only": create_only,
         "results": results,
         "counts": dict(Counter(r["action"] for r in results)),
+        "index": index,
+        "index_error": index_error,
     }
+
+
+def brief_error(exc: BaseException) -> str:
+    """The error without the SQL statement and its values: those hold whole article texts."""
+    cause = getattr(exc, "orig", None) or exc
+    return f"{type(cause).__name__}: {cause}"
+
+
+def problems(report: Mapping[str, Any]) -> list[str]:
+    """What failed in a ``sync``, one line per article and one for the search index."""
+    out = [f"{r['slug']}: {r['reason']}" for r in report["results"] if r["action"] == "failed"]
+    if report["index"] == "failed":
+        out.append(f"search index: {report['index_error']}")
+    return out
 
 
 def _sync_one(

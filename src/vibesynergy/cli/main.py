@@ -355,12 +355,14 @@ def init(
 
     # The product knowledge base (#331): a new install gets every seed article. On an
     # existing one this only adds what is missing; `vibesynergy kb sync` does the rest.
-    counts = kb_seeds.sync(rt.engine, create_only=True)["counts"]
+    report = kb_seeds.sync(rt.engine, create_only=True)
+    counts = report["counts"]
     console.print(
         "Knowledge base (only missing articles are written here; `db upgrade` also "
         "updates unedited ones, `vibesynergy kb sync` the rest): "
         + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
     )
+    _warn_kb_not_updated(kb_seeds.problems(report))
     from vibesynergy.query import auth
 
     if email and auth.account(rt.engine) is None:
@@ -1512,14 +1514,16 @@ def db_upgrade(
 def _sync_unedited_seeds(rt) -> None:
     """After an upgrade the shipped KB articles the install did not edit follow the new
     seed (#451); an edited article is left alone (``vibesynergy kb sync`` merges or names
-    the conflict). A failure here never fails the upgrade."""
+    the conflict). A failure is said out loud but keeps exit code 0 (#1004): the database is
+    fine, and an updater that sees another code puts the previous version back."""
     from vibesynergy.query import kb_seeds
 
     try:
-        counts = kb_seeds.sync(rt.engine, unedited_only=True)["counts"]
+        report = kb_seeds.sync(rt.engine, unedited_only=True)
     except Exception as exc:  # the schema is what matters; the KB follows on the next sync
-        console.print(f"[yellow]Knowledge base not synced:[/] {type(exc).__name__}: {exc}")
+        _warn_kb_not_updated([kb_seeds.brief_error(exc)])
         return
+    counts = report["counts"]
     changed = {k: v for k, v in counts.items() if k in ("created", "updated")}
     if changed:
         console.print(
@@ -1530,6 +1534,26 @@ def _sync_unedited_seeds(rt) -> None:
             f"Knowledge base: {counts['skipped_edited']} edited article(s) kept; "
             "`vibesynergy kb sync` shows what differs."
         )
+    if report["index"] == "rebuilt":
+        console.print("Knowledge base: search index rebuilt")
+    _warn_kb_not_updated(kb_seeds.problems(report))
+
+
+def _warn_kb_not_updated(problems: list[str]) -> None:
+    from vibesynergy.query import kb_seeds
+
+    if not problems:
+        return
+    lines = [
+        f"WARNING: {kb_seeds.NOT_UPDATED}. The database itself is upgraded.",
+        *(f"  {line}" for line in problems[:5]),
+    ]
+    if len(problems) > 5:
+        lines.append(f"  and {len(problems) - 5} more")
+    lines.append("Solve the cause and run `vibesynergy db upgrade` again; that repairs it.")
+    # As plain text on whole lines: an error may hold brackets, and scripts look for the first.
+    for line in lines:
+        console.print(line, style="bold red", markup=False, highlight=False, soft_wrap=True)
 
 
 @db_app.command("backup")
