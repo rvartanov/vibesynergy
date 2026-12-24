@@ -84,7 +84,7 @@ function picture(file, store, part = "thumb") {
 /**
  * The plus and what waits in the message field. `host` stands above the field, `plusHost` next
  * to Send. `photos()` gives why photos cannot be added now (a text), or nothing. `changed` hears
- * every change, `say` gets short messages. Returns `{load, files, busy, clear}`.
+ * every change, `say` gets short messages. Returns `{load, set, files, busy}`.
  */
 export function fileField({ host, plusHost, store, say, photos = () => "", changed = () => {} }) {
   let files = [];
@@ -235,9 +235,11 @@ export function fileField({ host, plusHost, store, say, photos = () => "", chang
     set,
     files: () => files,
     busy: () => adding > 0,
-    clear: () => set([]),
   };
 }
+
+/** What stands in a message where a photo or file was. */
+export const removedLine = (file) => el("p", "sub", file.kind === "photo" ? t("A photo was removed.") : t("A file was removed."));
 
 /** The photos and files of one message; `open(file, from)` shows one large. Null without any. */
 export function messageFiles(files, { store, open }) {
@@ -245,7 +247,7 @@ export function messageFiles(files, { store, open }) {
   const box = el("div", "chat-msg-files");
   for (const file of files) {
     if (file.removed) {
-      box.append(el("p", "sub", file.kind === "photo" ? t("A photo was removed.") : t("A file was removed.")));
+      box.append(removedLine(file));
       continue;
     }
     const photo = file.kind === "photo";
@@ -267,7 +269,7 @@ export function messageFiles(files, { store, open }) {
 
 /**
  * One file with what you can do with it, over the chat. `insert(file)` puts it in the message
- * field and `removed(file)` hears that it is gone. The focus goes back to `from`.
+ * field (null: there is none now) and `removed(file)` hears that it is gone. The focus goes back to `from`.
  */
 export function openFile(file, { store, from, insert, removed }) {
   const sheet = el("dialog", "chat-file-sheet");
@@ -335,7 +337,7 @@ export function openFile(file, { store, from, insert, removed }) {
     sheet.close();
     removed(file);
   });
-  actions.append(put, down, off);
+  actions.append(...(insert ? [put] : []), down, off);
   sheet.append(actions, sure, status);
   sheet.addEventListener("click", (event) => {
     if (event.target === sheet) sheet.close(); // the dark part around it

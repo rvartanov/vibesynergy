@@ -86,6 +86,19 @@ def names_lab_test(text: str, engine: Any) -> bool:
     return bool(LAB_TEST.search(seen)) or lab_results.named_in(engine, seen)
 
 
+# Words about a lab report as a whole, for a file or picture that may be one.
+_LAB_REPORT = re.compile(
+    r"\b(labs?|lab\w*(uitslag|waarde|result|onderzoek|test|report|rapport)\w*|laborator\w*|"
+    r"bloed(?!druk)\w*|blood(?!\s*pressure)\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def about_labs(text: str, engine: Any) -> bool:
+    """Whether a text is about lab results: it names a test, or a lab report (#1014)."""
+    return bool(_LAB_REPORT.search(public_health.flat(text))) or names_lab_test(text, engine)
+
+
 def private_words(line: str, engine: Any = None) -> set[str]:
     """Every private word in a public line: the listed ones and health details in any form."""
     return _listed(line, engine) | public_health.found(line)

@@ -1853,7 +1853,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   looks at your lab results, photos and videos when your question asks for it; those then go
   to the AI service you chose, except photos that came from Strava. Not from the chat: taking
   a published text away, changing lab results or photos, bug reports, database queries,
-  starting a coach report and deleting a note. What it
+  starting a coach report and deleting a note. The plus next to Send adds a photo, a picture
+  from the camera or a file (PDF, CSV or text, #1014): it stands above the message field until
+  you send it, also on your other devices, and goes to the AI service you chose only then,
+  without the place where a photo was taken. The **Files** tab shows the photos and files of
+  every conversation; tap one to put it in the conversation, download it or remove it for good.
+  An answer about lab results in a file stays between you and the page, as with your stored
+  ones. A model that cannot look at pictures shows the photo choices in grey, with the reason. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
   count per kind when there are several kinds). Opened, each change is told in plain words
   (the race and its date, the session and its day, the first words of a memory note, and
@@ -2300,7 +2306,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 168 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

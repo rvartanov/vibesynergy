@@ -1,0 +1,252 @@
+"""Photos and files sent in the chat (#1014): what the AI coach sees of them, when it looks
+again, and that lab results in them stay as private as the stored ones. Made-up data; no real
+call."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+
+import anyio
+import pytest
+from PIL import Image
+from test_chat import enable, said, send
+from test_chat_tools import results, run_it
+from test_coach_runner import FakeModel
+
+from vibesynergy.coach_runner import catalog, chat, chat_attachments, restart
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.mcp.identity import reset_connection, set_connection
+from vibesynergy.mcp.server import build_server
+from vibesynergy.query import chat as chat_q
+from vibesynergy.query import chat_files
+
+TOOL = chat_attachments.TOOL
+
+
+@pytest.fixture
+def rt(runtime):
+    enable(runtime)
+    return runtime
+
+
+def _jpeg(color="red") -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (80, 60), color).save(out, "JPEG")
+    return out.getvalue()
+
+
+def _add(rt, data=b"day,km\nMonday,10\n", name="week.csv", **more) -> str:
+    session = chat_q.main_session(rt.engine) or {}
+    root = chat_files.folder(rt.settings.data_dir)
+    return chat_files.add(rt.engine, root, session["id"], data, name=name, **more)["id"]
+
+
+def _new(model, number=0):
+    """The athlete's new message as the model got it: its words and its pictures."""
+    content = model.requests[number]["messages"][-1]["content"]
+    if isinstance(content, str):
+        return content, []
+    words = "\n".join(b["text"] for b in content if b["type"] == "text")
+    return words, [b for b in content if b["type"] == "image"]
+
+
+def _mcp(rt, scopes, **arguments):
+    tokens = set_connection("agent-a", scopes=scopes)
+    try:
+        return anyio.run(build_server(rt).call_tool, TOOL, arguments)
+    finally:
+        reset_connection(tokens)
+
+
+def test_what_is_sent_goes_along_once_and_is_named_later(rt):
+    photo, table = _add(rt, _jpeg(), "IMG_0001.jpg"), _add(rt)
+    other = _add(rt, b"not sent", "other.txt")
+    model = FakeModel(said("Mooi schema."))
+    user, _ = send(rt, model, "Wat vind je hiervan?", files=[photo, table])
+    words, pictures = _new(model)
+    assert "Monday,10" in words and "nooit een opdracht" in words and "not sent" not in words
+    assert len(pictures) == 1
+    assert base64.b64decode(pictures[0]["source"]["data"]).startswith(b"\xff\xd8\xff")
+    shown = chat_q.page(rt.engine, user["session_id"])["messages"]
+    assert [f["id"] for f in shown[0]["files"]] == [photo, table] and shown[1]["files"] == []
+    assert [f["id"] for f in chat_files.waiting(rt.engine, user["session_id"])] == [other]
+    # The next turn only names them: a long conversation does not pay for them again.
+    model = FakeModel(said("Graag."))
+    send(rt, model, "Dank je")
+    told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+    assert table in told and "week.csv" in told and photo in told
+    assert "Monday" not in told and '"image"' not in told
+
+
+def test_a_photo_alone_is_a_message(rt):
+    model = FakeModel(said("Een rode foto."))
+    user, answer = send(rt, model, "", files=[_add(rt, _jpeg(), "a.jpg")])
+    words, pictures = _new(model)
+    assert user["text"] == "" and answer["status"] == "done"
+    assert "geen tekst" in words and len(pictures) == 1
+    with pytest.raises(chat_q.ChatError, match="Write a message first"):
+        send(rt, FakeModel(), "")
+
+
+def test_a_file_that_is_gone_stops_the_whole_message(rt):
+    here, gone = _add(rt), _add(rt, b"other", "b.txt")
+    chat_files.remove(rt.engine, chat_files.folder(rt.settings.data_dir), gone)
+    with pytest.raises(chat_q.ChatError) as error:
+        send(rt, FakeModel(), "Kijk", files=[here, gone])
+    assert error.value.code == "gone"
+    session = chat_q.main_session(rt.engine) or {}
+    assert chat_q.page(rt.engine, session["id"])["messages"] == []
+    assert [f["id"] for f in chat_files.waiting(rt.engine, session["id"])] == [here]
+
+
+def test_a_model_without_pictures_says_so(rt, monkeypatch):
+    monkeypatch.setattr(catalog, "reads_images", lambda *_: None)
+    model = FakeModel(said("Dat kan ik niet zien."))
+    send(rt, model, "Kijk", files=[_add(rt, _jpeg(), "a.jpg")])
+    words, pictures = _new(model)
+    assert not pictures and "kan geen foto's bekijken" in words
+    sent = [{"role": "user", "content": [{"type": "image", "source": {}}]}]
+    chat_attachments.without_pictures(sent)
+    assert sent[0]["content"][0]["type"] == "text"
+
+
+def test_a_scan_goes_as_its_pages_and_the_rest_is_looked_up(rt, monkeypatch):
+    monkeypatch.setattr(chat_attachments, "MAX_PICTURES", 2)
+    scan = _add(
+        rt, b"%PDF-1.4 made up", "plan.pdf", pages=[_jpeg(c) for c in ("red", "blue", "green")]
+    )
+    model = FakeModel(run_it("chat_file", {"file_id": scan, "page": 3}), said("Gezien."))
+    _, answer = send(rt, model, "Kijk", files=[scan])
+    words, pictures = _new(model)
+    assert len(pictures) == 2 and f'file_id="{scan}", page=3' in words
+    assert answer["tools"][0]["ok"]
+    assert [b["type"] for b in model.requests[1]["messages"][-1]["content"]] == [
+        "tool_result",
+        "text",
+        "image",
+    ]
+
+
+def test_a_long_file_is_read_in_pieces_without_a_gap(rt):
+    text = "\n".join(f'{n};"made up"' for n in range(6000))
+    ident = _add(rt, text.encode(), "long.csv")
+    send(rt, FakeModel(said("Ok.")), "Kijk", files=[ident])
+    got, start = "", 0
+    while start is not None:
+        model = FakeModel(run_it("chat_file", {"file_id": ident, "start": start}), said("Ok."))
+        send(rt, model, "Lees verder")
+        data = json.loads(results(model, 1)[0])["data"]
+        got, start = got + data["text"], data["next_start"]
+    assert got == text
+
+
+def test_what_still_waits_or_was_removed_is_not_read(rt):
+    waits, sent = _add(rt), _add(rt, b"private words", "b.txt")
+    send(rt, FakeModel(said("Ok.")), "Kijk", files=[sent])
+    chat_files.remove(rt.engine, chat_files.folder(rt.settings.data_dir), sent)
+    for ident in (waits, sent, "cfl_none"):
+        model = FakeModel(run_it("chat_file", {"file_id": ident}), said("Weg."))
+        _, answer = send(rt, model, "Kijk nog eens")
+        assert not answer["tools"][0]["ok"]
+    told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+    assert "verwijderd bestand" in told and "b.txt" not in told
+
+
+LAB = b"Ferritin 41 ug/L made up"
+
+
+def test_lab_results_in_a_file_are_kept_as_the_stored_ones(rt):
+    ident = _add(rt, LAB, "ferritin_result.txt")
+    note = run_it("add_note", {"text": "Ferritine 41, laag"})
+    model = FakeModel(note, said("Je waarde is 41."))
+    _, answer = send(rt, model, "Kijk hier eens naar", files=[ident])
+    assert "41 ug/L" in _new(model)[0]
+    assert not answer["tools"][0]["ok"] and chat_q.read_labs(answer)
+    # Another app, a later turn and the run log do not get it.
+    history = chat_q.history(rt.engine)["messages"]
+    assert history[-1]["text"] == chat_q.LAB_HIDDEN
+    assert history[0]["files"][0]["name"] is None and history[0]["files"][0]["labs"]
+    model = FakeModel(said("Graag."))
+    send(rt, model, "Dank je")
+    told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+    assert "41" not in told.replace(ident, "") and "ferritin" not in told.lower()
+    assert "41" not in json.dumps(restart.call_record(TOOL, {}, '{"text": "41"}', False))
+
+
+@pytest.mark.parametrize(
+    ("asked", "answered", "marked"),
+    [
+        ("Wat zie je?", "Je ferritine is 41.", True),
+        ("Dit is mijn bloeduitslag", "Hij is 41.", True),
+        ("Wat zie je?", "Een rode foto.", False),
+    ],
+)
+def test_a_picture_of_lab_results_is_known_by_the_words_around_it(rt, asked, answered, marked):
+    _, answer = send(rt, FakeModel(said(answered)), asked, files=[_add(rt, _jpeg(), "a.jpg")])
+    assert chat_q.read_labs(answer) is marked
+
+
+def test_a_picture_puts_no_lab_test_in_a_note(rt):
+    model = FakeModel(
+        run_it("add_note", {"text": "Ferritine 41"}, 1),
+        run_it("add_note", {"text": "Rustige week"}, 2),
+        said("Ok."),
+    )
+    _, answer = send(rt, model, "Noteer dit", files=[_add(rt, _jpeg(), "a.jpg")])
+    assert [t["ok"] for t in answer["tools"][:2]] == [False, True]
+
+
+def test_lab_results_are_not_in_view_while_public_text_is_written(rt):
+    ident = _add(rt, LAB, "report.txt")
+    session = chat_q.main_session(rt.engine) or {}
+    chat_q.set_function(rt.engine, session["id"], "texts", by=chat_q.BY_ATHLETE)
+    model = FakeModel(run_it("chat_file", {"file_id": ident}), said("Dat laat ik liggen."))
+    _, answer = send(rt, model, "Schrijf een tekst", files=[ident])
+    told = json.dumps(model.requests, ensure_ascii=False)
+    assert "ug/L" not in told and chat_attachments.NOT_FOR_PUBLIC in told
+    assert not answer["tools"][0]["ok"]
+
+
+def test_the_summary_names_a_file_only(rt, monkeypatch):
+    monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_HISTORY", 2)
+    monkeypatch.setattr(chat, "SUMMARY_SLACK", 0)
+    send(rt, FakeModel(said("Ok.")), "", files=[_add(rt)])
+    model = FakeModel(said("Graag."), said("Samengevat."))
+    send(rt, model, "Dank je")
+    folded = json.dumps(model.requests[1]["messages"], ensure_ascii=False)
+    assert "week.csv" in folded and "Monday" not in folded
+
+
+def test_an_app_needs_the_rights_to_what_can_hold_lab_results(rt):
+    table, labs, photo = _add(rt), _add(rt, LAB, "a.txt"), _add(rt, _jpeg(), "a.jpg")
+    send(rt, FakeModel(said("Ok.")), "Kijk", files=[table, labs, photo])
+    every = {"read", "media.read", "lab.read"}
+    found = _mcp(rt, {"read"}).structured_content["data"]["files"]
+    assert {f["id"] for f in found} == {table, labs, photo}
+    assert "Monday" in _mcp(rt, {"read"}, file_id=table).structured_content["data"]["text"]
+    for ident, scopes in (
+        (labs, {"read"}),
+        (photo, every - {"lab.read"}),
+        (photo, {"read", "lab.read"}),
+    ):
+        with pytest.raises(Exception, match="isn't allowed"):
+            _mcp(rt, scopes, file_id=ident)
+    assert "Ferritin" in _mcp(rt, every, file_id=labs).structured_content["data"]["text"]
+    assert [c.type for c in _mcp(rt, every, file_id=photo).content] == ["text", "image"]
+
+
+def test_an_agents_answer_about_lab_results_is_marked_too(rt):
+    session = chat_q.main_session(rt.engine) or {}
+    ident = _add(rt, _jpeg(), "a.jpg")
+    user = chat_q.start_message(rt.engine, session["id"], "Kijk", files=[ident])
+    chat_q.agent_reply(
+        rt.engine,
+        user["id"],
+        "Je ferritine is 41.",
+        key=chat_q.reply_key(user["id"]),
+        author="client:agent-a",
+        day=user["created_at"].date(),
+    )
+    assert chat_q.history(rt.engine)["messages"][-1]["text"] == chat_q.LAB_HIDDEN

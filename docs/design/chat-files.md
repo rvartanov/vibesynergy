@@ -1,7 +1,6 @@
 # Photos and files in the chat with the AI coach (#1014)
 
-Status: approved design. Built: the store and its portal API (step 1). Nothing shows in the
-chat yet.
+Status: approved design. Built: steps 1 to 3. The AI coach does not make files yet (step 4).
 
 ## Purpose
 
@@ -55,9 +54,14 @@ older backup keeps the name and words of a file that was removed later.
 ## How it meets what exists
 
 - **Lab results** (#219): the chat reads a report but stores no results from it. It points to
-  Health → Lab results, where the athlete covers parts and checks each value first.
+  Health → Lab results, where the athlete covers parts and checks each value first. An answer
+  about such a report is treated as one that read the stored results: left out of later turns,
+  the summary and what other AI apps read, no test in a note, memory or the plan, and the
+  report is not in view while public text is written. A file is known by its name and words; a
+  photo or scan by the words of the athlete and the answer, as nobody can check a picture.
 - **Photos of a workout** (#624): a photo in the chat stays in the chat.
-- **An AI app that answers the chat over MCP** reads the files of the messages it may read.
+- **An AI app that answers the chat over MCP** reads the files of the messages it may read
+  (`vibesynergy_chat_file`); one about lab results, and every picture, only with those rights.
 - **Video**: not in the first version.
 
 ## Data shape
@@ -76,5 +80,3 @@ older backup keeps the name and words of a file that was removed later.
 5. The look, the behaviour and the rules go to the shared design system, for other apps. So the
    parts on the page (`js/chat_files.js`, `js/file_reading.js`) know nothing of this app: storage
    and server come in through one object (`js/chat_files_api.js`).
-
-Steps 2 to 4 come after #913 and #995, which change the same files.

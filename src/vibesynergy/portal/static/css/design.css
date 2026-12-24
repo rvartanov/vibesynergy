@@ -924,6 +924,7 @@ a.foot-link { display: inline-flex; align-items: center; }
 .full-ai > .check { font-weight: 600; }
 .full-ai-level > .sub { margin: 0 0 var(--space-2); }
 .full-ai-yours { margin: var(--space-1) 0 var(--space-3); padding-left: var(--space-4); }
+.chat-talk { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-1); border-radius: var(--radius); }
 .chat-log:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-msg { max-width: 88%; min-width: 0; }

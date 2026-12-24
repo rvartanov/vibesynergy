@@ -86,6 +86,7 @@ LINES = {
     "lab_results": "His stored lab results with reference ranges; private health data",
     "media_list": "The photos and videos of an activity",
     "media_show": "Look at one photo, or a frame of a video",
+    "chat_file": "Look again at a photo or file from the chat, or list them all",
     "anomalies": "Unusual days, values far from the days before",
     "calendar": "Table of a few weeks, one row per day, one column per metric",
     "catalog": "Search the metrics there are: ids, units, coverage",
@@ -174,9 +175,14 @@ def definitions(rest: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+# MCP tools whose short name looks like one of the chat's own tools (``chat_…``).
+CHAT_NAMED = frozenset({"chat_file", "chat_function", "chat_history"})
+
+
 def full_name(name: Any) -> str:
     text = str(name or "").strip()
-    return text if text.startswith((PREFIX, "chat_")) else PREFIX + text
+    own = text.startswith("chat_") and text not in CHAT_NAMED
+    return text if own or text.startswith(PREFIX) else PREFIX + text
 
 
 def find(names: Any, every: Iterable[dict[str, Any]]) -> tuple[str, bool]:

@@ -60,6 +60,7 @@ NEVER = frozenset(
 )
 MAX_RESULT_CHARS = 200_000
 WRITE_RESULT_CHARS = 20_000
+LONG_READS = frozenset({"vibesynergy_chat_file"})
 REPEATED_META = frozenset({"freshness", "timezone", "portal_url"})  # the same in every answer
 Guard = Callable[[str, dict[str, Any]], str | None]
 
@@ -447,9 +448,10 @@ class ToolBox:
         ]
         text = "\n".join(parts) or "{}"
         limit = self._max_result_chars
-        if self.is_write(name):
+        if self.is_write(name) or name in LONG_READS:
             # A write result is read back as JSON (its undo, its link, the findings): it keeps
-            # the earlier, larger limit even when the chat's limit for reads is small.
+            # the earlier, larger limit even when the chat's limit for reads is small. A file
+            # comes in pieces that fit in it.
             limit = max(limit, WRITE_RESULT_CHARS)
         if name in COMPACT and len(text) > limit:
             text = COMPACT[name](text, limit)
