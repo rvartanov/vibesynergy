@@ -10,6 +10,7 @@ import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { bindDrafts, draftsHtml, loadDrafts } from "./plan_preview.js";
+import { flagIsSaid } from "./plan_flags.js";
 import { hoursInfoHtml } from "./plan_hours_line.js";
 
 const KINDS = {
@@ -72,7 +73,7 @@ function flagLines(cause) {
   const out = [];
   for (const flag of cause?.flags || []) {
     if (FLAGS[flag.kind]) out.push(t(FLAGS[flag.kind]));
-    else if (["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference"].includes(flag.kind) && flag.text) out.push(flag.text);
+    else if (flagIsSaid(flag)) out.push(flag.text);
   }
   return out;
 }

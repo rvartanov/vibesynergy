@@ -171,3 +171,22 @@ def test_a_brick_name_shows_whole_minutes() -> None:
     """#788: a brick sized to a fractional length is named in whole minutes."""
     assert wl.render("run_brick", "nl", minutes=22.5)["name"] == "Brickloop Z2 23'"
     assert wl.render("run_brick", "en", minutes=22.4)["name"].endswith("22'")
+
+
+def test_an_interval_name_keeps_the_length_of_the_work() -> None:
+    """#969: half a minute of work was "1'" in the name and 30 seconds on the watch."""
+
+    def name(lang: str, **params) -> str:
+        return wl.render("run_intervals", lang, **params)["name"]
+
+    assert name("en", reps=8, work_min=0.5).endswith("8x30s")
+    assert name("en", reps=5, work_min=3.5).endswith("5x3.5'")
+    assert name("nl", reps=5, work_min=3.5).endswith("5x3,5'")
+    assert name("nl", reps=5, work_min=3.0).endswith("5x3'")
+
+
+def test_a_mobility_session_with_its_change_overs_fits_its_minutes() -> None:
+    """#969: three rounds of ``mobility_ride`` took 16 minutes and 15 seconds of the 15."""
+    done = wl.render("mobility_ride", "en", minutes=15)
+    assert "sets=2" in done["text"] and "sets=3" not in done["text"]
+    assert "sets=3" in wl.render("mobility_run", "en", minutes=15)["text"]

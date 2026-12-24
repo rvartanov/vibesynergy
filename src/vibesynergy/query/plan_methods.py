@@ -973,13 +973,22 @@ class SeasonPlan:
                 return found
         return None
 
-    def strength(self, phase_id: str, std: str) -> tuple[list[str], list[int]]:
-        """The strength templates and days of a load week (``[addons.strength]``)."""
+    def strength(
+        self, phase_id: str, std: str, default: dict[str, Any] | None = None
+    ) -> tuple[list[str], list[int]]:
+        """The strength templates and days of a load week (``[addons.strength]``). A method
+        that names no templates at all (no ``phases``) takes the season method's ``default``
+        (``plan_builder._strength_rule``), within its own ``per_week``; one that leaves a
+        phase out of its ``phases`` has no strength there."""
         addon = _dict(_dict(self.data.get("addons")).get("strength"))
-        phases = _dict(addon.get("phases"))
+        own = "phases" in addon
+        rule = {} if own else _dict(default)
+        phases = _dict(addon.get("phases") if own else rule.get("phases"))
         found = phases.get(phase_id, phases.get(std)) or []
         per_week = _dict(addon.get("per_week"))
         limit = per_week.get(phase_id, per_week.get(std))
+        if limit is None:
+            limit = _dict(rule.get("per_week")).get(std)
         templates_ = [t for t in found if isinstance(t, str)]
         if _number(limit):
             templates_ = templates_[: int(limit)]

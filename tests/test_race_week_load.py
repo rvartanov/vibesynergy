@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+from test_long_sessions import RACE as MAIN_RACE
 from test_long_sessions import (
     TODAY,
     _draft,
@@ -258,6 +259,20 @@ def test_a_long_c_race_counts_in_its_weeks_hours(kb) -> None:  # noqa: F811
     # Counting the race on top of the full week fails the invariant.
     broken = plan_invariants._race_own_load(None, case, plain, None, rules)
     assert broken and broken[0].invariant == "week.race_load"
+
+
+def test_the_race_that_closes_the_season_has_its_own_week(kb) -> None:  # noqa: F811
+    """#969: a C race after the main one ends the season in a race week of its own. Its time
+    is not taken off those hours, so it is not held against them either."""
+    last = MAIN_RACE + timedelta(days=21)
+    _season_kb(kb, LOAD_KB)
+    _settings(kb, rhythm="3:1")
+    add_race(kb.engine, "Ridge trail", last, "C", sport="run", distance_m=30000)
+    season = _draft(kb)
+    week = _week_of(season, last)
+    assert (week["kind"], week["race_hours"], week["race_load"]) == ("race", 0, [])
+    case = _case(_race(last, "run", 30.0, "C"))
+    assert not plan_invariants._race_own_load(None, case, season, None, _kb(kb))
 
 
 def test_race_time_is_capped_by_the_kb_share() -> None:
