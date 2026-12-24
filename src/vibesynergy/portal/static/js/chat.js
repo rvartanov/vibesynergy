@@ -15,6 +15,7 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
+import { hydratePublish } from "./publish_card.js";
 import { hydrateTexts } from "./texts_card.js";
 import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
@@ -220,6 +221,13 @@ function messageNode(message) {
       node.append(slot);
     }
   }
+  // The last preview of a place is the one the question is about.
+  const offers = new Map((message.tools || []).filter((i) => i.ok && i.publish).map((i) => [i.publish.destination, i.publish]));
+  for (const offer of mine ? [] : offers.values()) {
+    const slot = el("div", "chat-publish-slot");
+    slot.dataset.chatPublish = JSON.stringify(offer);
+    node.append(slot);
+  }
   if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {
     doingLine.hidden = false;
@@ -339,7 +347,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // showed that concept (an older one says where it is); a question's form only on the last
   // message.
   async function hydrate() {
-    await hydrateTexts(log, { onDone: say });
+    await Promise.all([hydrateTexts(log, { onDone: say }), hydratePublish(log)]);
     const slots = [...log.querySelectorAll("[data-chat-card]")];
     const newest = new Map();
     for (const slot of slots) newest.set(slot.dataset.chatCard, slot);

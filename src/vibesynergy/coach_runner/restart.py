@@ -41,6 +41,7 @@ from typing import Any
 from sqlalchemy import or_, select, update
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query.chat import LAB_RESULTS
 from vibesynergy.store.schema import chat_message, coach_run
 
 log = logging.getLogger(__name__)
@@ -237,6 +238,8 @@ def call_record(name: str, arguments: Any, text: str, is_error: bool) -> dict[st
     import json
 
     args = json.dumps(arguments, ensure_ascii=False, default=str) if arguments else ""
+    if name == LAB_RESULTS and not is_error:
+        text = "(not kept here; read them again)"  # the run log is read without lab.read
     return {
         "tool": name,
         "input": args[:CALL_CHARS],

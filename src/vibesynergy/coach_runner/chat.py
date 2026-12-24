@@ -119,7 +119,9 @@ NOTE_STOPPED = "stopped"
 NOTE_ERROR = "error"
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn
 
-LAB_RESULTS = "vibesynergy_lab_results"
+LAB_RESULTS = chat_q.LAB_RESULTS
+LAB_AGAIN = "Labuitslagen: zoek ze opnieuw op voordat je er weer een waarde van noemt"
+LAB_LEFT_OUT = "(antwoord over labuitslagen; de waarden staan bij de labuitslagen)"
 MEDIA_SHOW = "vibesynergy_media_show"
 # What the chat may use (#382): an explicit list, pinned by a test. The chat can do what an
 # AI app can over MCP (#995): every MCP tool is here, comes with a function
@@ -1308,6 +1310,8 @@ def conversation(
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
             if t.get("publish"):
                 text += f"\n{chat_publish.note(t['publish'])}"
+        if chat_q.read_labs(row):
+            text += f"\n[{LAB_AGAIN}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
@@ -1436,7 +1440,7 @@ def tool_item(
 def show_picture(rt, args: Any, provider: str, model: str) -> tuple[list[dict[str, Any]], str]:
     """The picture of a photo or video the chat asked for, as message blocks, and a line about
     it for the tool's answer. ``rt`` is the AI's view, so nothing that came from Strava."""
-    if catalog.reads_images(rt, provider, model) is False:
+    if not catalog.reads_images(rt, provider, model):  # also a model nobody knows this of
         return [], "The chosen model cannot look at pictures: tell him so."
     ident = str(args.get("media_id"))
     data = media_access.picture(rt.engine, rt.raw.blobs, ident)
@@ -2339,6 +2343,8 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     for row in fold:
         who = name if row["role"] == chat_q.USER else "AI-coach"
         text = (row["text"] or "").strip()
+        if chat_q.read_labs(row):
+            text = LAB_LEFT_OUT  # the summary is read without the right to see lab results
         if text:
             lines.append(f"{who}: {text}")
     found = _summary_model(rt, cfg, client)

@@ -4,7 +4,8 @@ Sending to Strava or Garmin is public and leaves VibeSynergy, so the model's wor
 athlete agreed is not enough. The chat's guard checks it in what is stored (``refusal``):
 
 1. In one answer the AI coach read the preview (``offer`` keeps its version on the message) and
-   asked one question that names every place the text goes to.
+   asked one question that names every place the text goes to. The page shows the exact text
+   under that answer, read by the server and not retold by the model (``publish_card.js``).
 2. The athlete's next message is a plain yes and nothing else (``plain_yes``).
 3. The call is for exactly that preview. ``publication.publish`` refuses a text that changed
    since, so what he said yes to is what is sent.
@@ -23,7 +24,7 @@ from typing import Any
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import publication
+from vibesynergy.query import publication, text_sync
 from vibesynergy.store.schema import chat_message
 
 PREVIEW = "vibesynergy_activity_publication_preview"
@@ -79,15 +80,17 @@ _FILLER = frozenset(
         "both",
     ]
 )
+_NOT = {"niet", "níet", "geen", "not", "don", "nooit", "never"}
 _WORD = re.compile(r"[^\W\d_]+")
 ASK = (
-    "To publish: tell him what will be published, then ask exactly one question in this answer, "
+    "To publish: the page shows him the exact text under this answer, so do not repeat it. Ask "
+    "exactly one question in this answer, whether you may publish it, "
     "naming {places}. Call vibesynergy_activity_publish with this preview_version only after "
     "his next message is a plain yes."
 )
 HOW = (
     "Not published: publishing needs the athlete's own yes, each time. Read "
-    "vibesynergy_activity_publication_preview in this answer, tell him what will be published "
+    "vibesynergy_activity_publication_preview in this answer (the page then shows him the text) "
     "and ask exactly one question that names the place (Strava, Garmin). Publish in the next "
     "turn, when his message is a plain yes, with the same id, destination, language and "
     "preview_version."
@@ -106,8 +109,10 @@ def offer(rt: Any, args: Any, data: dict[str, Any]) -> dict[str, Any] | None:
         return None
     destination = str(args.get("destination"))
     targets = publication.targets(rt)
-    # The same section then goes to the other places he publishes to.
-    places = [destination, *(targets if destination in targets else [])]
+    # The same section, or with the text sync the name and public text, then also goes to the
+    # other places he publishes to.
+    more = destination in targets or text_sync.enabled(rt)
+    places = [destination, *(targets if more else [])]
     return {
         "id": str(args.get("id")),
         "destination": destination,
@@ -145,6 +150,8 @@ def _asked(text: Any, places: list[str]) -> bool:
     if found.count("?") != 1:
         return False
     question = re.split(r"[.!\n]", found[: found.index("?")])[-1].casefold()
+    if set(_WORD.findall(question)) & _NOT:
+        return False  # "Shall I not ...": a yes would mean the opposite
     return all(place in question for place in places)
 
 

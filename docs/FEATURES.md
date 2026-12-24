@@ -1824,7 +1824,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   agreement goes to its memory, a complaint or note you mention can go in your diary. It can do
   what an AI app can over MCP (#995), so also your limits, check-in, plan builder settings, a
   replan, removing a race or fetching new data. It publishes a done activity on
-  Strava or Garmin only after it showed you the text and you said yes, each time again. It
+  Strava or Garmin only after the chat showed you the exact text and you said yes, each time again. It
   looks at your lab results, photos and videos when your question asks for it; those then go
   to the AI service you chose, except photos that came from Strava. Not from the chat: taking
   a published text away, changing lab results or photos, bug reports, database queries,

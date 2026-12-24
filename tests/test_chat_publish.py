@@ -15,8 +15,10 @@ from test_coach_runner import FakeModel, tool_use
 from test_publication import FakeProvider, ready
 from test_workout_media import _act, picture
 
-from vibesynergy.coach_runner import catalog, chat, chat_publish, functions
-from vibesynergy.query import lab_results, publication, workout_media
+from vibesynergy.coach_runner import catalog, chat, chat_publish, functions, restart
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.query import chat as chat_q
+from vibesynergy.query import lab_results, publication, text_sync, workout_media
 from vibesynergy.store.schema import chat_message
 
 ASKED = "Dit komt erop: 10 km. Zal ik het op Garmin zetten?"
@@ -78,6 +80,7 @@ def test_anything_but_a_plain_yes_publishes_nothing(runtime, garmin, words):
         "Dit komt erop: 10 km.",  # not asked
         "Zal ik je training verplaatsen?",  # asked something else
         "Zal ik het op Garmin zetten? En zal ik morgen verplaatsen?",  # a yes to which?
+        "Zal ik het niet op Garmin zetten?",
         "Je hebt Garmin. Zal ik morgen een rustdag maken?",
     ],
 )
@@ -119,6 +122,13 @@ def test_the_question_names_every_place_the_text_goes_to(runtime, garmin, monkey
     assert not publish(runtime, offer, "Ja, op Garmin")[0]["ok"] and not garmin.writes
 
 
+def test_the_text_sync_names_its_places_too(runtime, garmin, monkeypatch):
+    monkeypatch.setattr(publication, "targets", lambda _rt: ["strava"])
+    assert offered(runtime)["places"] == ["garmin"]
+    monkeypatch.setattr(text_sync, "enabled", lambda _rt: True)
+    assert offered(runtime)["places"] == ["garmin", "strava"]
+
+
 @pytest.mark.parametrize("words", ["Ja", "ja graag!", "Oké, zet maar op Garmin.", "Yes please"])
 def test_a_plain_yes(words):
     assert chat_publish.plain_yes(words, ["garmin"])
@@ -136,6 +146,30 @@ def test_the_chat_reads_lab_results_but_not_while_it_writes_public_text(runtime)
     assert "vibesynergy_lab_results" in chat.function_tools(None)
 
 
+def test_an_answer_about_lab_results_needs_the_right_to_read_them(runtime, monkeypatch):
+    enable(runtime)
+    monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_HISTORY", 2)
+    monkeypatch.setattr(chat, "SUMMARY_SLACK", 0)
+    model = FakeModel(run_it("lab_results", {}), said("Je waarde is 41."))
+    send(runtime, model, "Hoe is mijn ferritine?")
+    texts = [m["text"] for m in chat_q.history(runtime.engine)["messages"]]
+    assert texts[-1] == chat_q.LAB_HIDDEN
+    texts = [m["text"] for m in chat_q.history(runtime.engine, labs=True)["messages"]]
+    assert texts[-1] == "Je waarde is 41."
+    # The next turn reads it, with the line to look a value up again; the summary does not.
+    model = FakeModel(said("Graag gedaan."), said("Samengevat."))
+    send(runtime, model, "Dank je")
+    told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+    assert "Je waarde is 41." in told and chat.LAB_AGAIN in told
+    folded = json.dumps(model.requests[1]["messages"], ensure_ascii=False)
+    assert "41" not in folded and chat.LAB_LEFT_OUT in folded
+
+
+def test_the_run_log_keeps_no_lab_result():
+    kept = restart.call_record(chat_q.LAB_RESULTS, {}, '{"value": 41}', False)
+    assert "41" not in json.dumps(kept)
+
+
 def look(rt, media_id):
     model = FakeModel(run_it("media_show", {"media_id": media_id}), said("Mooi."))
     _, answer = send(rt, model, "Wat zie je op de foto?")
@@ -151,7 +185,7 @@ def test_the_chat_sees_a_photo(runtime, monkeypatch):
     assert item["ok"], content
     assert [b["type"] for b in content] == ["tool_result", "text", "image"]
     assert base64.b64decode(content[2]["source"]["data"]).startswith(b"\xff\xd8\xff")
-    monkeypatch.setattr(catalog, "reads_images", lambda *_: False)
+    monkeypatch.setattr(catalog, "reads_images", lambda *_: None)  # nobody knows
     _, content = look(runtime, ident)
     assert [b["type"] for b in content] == ["tool_result"]
     assert "cannot look at pictures" in content[0]["content"]

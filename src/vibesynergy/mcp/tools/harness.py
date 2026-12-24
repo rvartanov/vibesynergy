@@ -10,6 +10,7 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from vibesynergy.mcp.identity import current_scopes
 from vibesynergy.mcp.server import READ, WRITE, ToolKit
 from vibesynergy.query import chat, coach_runner, harness_audit
 
@@ -59,7 +60,13 @@ def register(kit: ToolKit) -> None:
         if list_sessions:
             return envelope(chat.session_list(rt.engine))
         try:
-            found = chat.history(rt.engine, session_id=session_id, before=before, limit=limit)
+            found = chat.history(
+                rt.engine,
+                session_id=session_id,
+                before=before,
+                limit=limit,
+                labs="lab.read" in current_scopes(),
+            )
         except LookupError as exc:
             raise ToolError("There is no chat session with this id.") from exc
         return envelope(found)
