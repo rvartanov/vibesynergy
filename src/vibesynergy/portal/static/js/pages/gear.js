@@ -162,6 +162,11 @@ export async function render(view, ctx) {
   if (owner) bindOwn(view, ctx);
   if (mapping) bindMap(view.querySelector("[data-gear-map]"));
   if (owner) for (const li of view.querySelectorAll(".gear-item")) bindItem(li, view, ctx);
+  const row = view.querySelector("[data-available]");
+  if (row && ctx.query?.get("open") === "available") {
+    row.open = true; // "Show all" on the small form in the chat (#256)
+    row.querySelector("summary").focus();
+  }
   if (ctx.openRef) openItem(view, ctx.openRef);
 }
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -77,6 +78,84 @@ def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
         "days": DAYS,
         "pool_m": equipment.pool_m(choice),
     }
+
+
+def asked(engine: Engine, args: dict[str, Any], today: date) -> dict[str, Any]:
+    """One change the athlete told in the chat, checked: ``items`` he cannot use (from ``from``
+    to ``to``, or for good without dates) or can use again (``available``), or the length of
+    the pool (``pool_m``). A ValueError says what does not fit."""
+    from vibesynergy.query import workout_method
+
+    known = [x for group in groups(workout_method.load(engine)).values() for x in group]
+    items = args.get("items") or []
+    if not isinstance(items, list) or any(x not in known for x in items):
+        raise ValueError(f"items: a list of {', '.join(dict.fromkeys(known))}")
+    pool = equipment.validate({"pool_m": args.get("pool_m")})["pool_m"]
+    if not items and pool is None:
+        raise ValueError("Give items or pool_m.")
+    out: dict[str, Any] = {"items": list(dict.fromkeys(items))}
+    if pool is not None:
+        out["pool_m"] = pool
+    first, last = args.get("from"), args.get("to")
+    if args.get("available") is True:
+        if first or last:
+            raise ValueError("available takes no dates: give the period an item is away instead.")
+        return {**out, "available": True}
+    if first or last:
+        if not items or not first or not last:
+            raise ValueError("A period needs items, from and to; leave both dates out for good.")
+        away = [{"item": x, "from": first, "to": last} for x in out["items"]]
+        period = equipment.validate({"away": away})["away"][0]
+        if period["to"] < today.isoformat():
+            raise ValueError("That period is over.")
+        out |= {"from": period["from"], "to": period["to"]}
+    return out
+
+
+def with_change(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """``choice`` with a change of ``asked`` in it (the form's ``applyChange`` does the same)."""
+    items = change["items"]
+    off, away = list(choice.get("off") or []), list(choice.get("away") or [])
+    if change.get("available"):
+        off = [x for x in off if x not in items]
+        away = [p for p in away if p["item"] not in items]
+    elif "from" in change:
+        new = [{"item": x, "from": change["from"], "to": change["to"]} for x in items]
+        away += [p for p in new if p not in away]
+    else:
+        off += [x for x in items if x not in off]
+    pool = {"pool_m": change["pool_m"]} if "pool_m" in change else {}
+    return {**choice, "off": off, "away": away, **pool}
+
+
+def holds(data_dir: Any, change: dict[str, Any]) -> bool:
+    """Whether what the athlete stored already says this change."""
+    choice = _choice(data_dir)
+    return _same(choice, with_change(choice, change))
+
+
+def swims_with(
+    engine: Engine, data_dir: Any, change: dict[str, Any], today: date
+) -> dict[str, list[str]]:
+    """The days whose swim would go (``left_out``) or come back (``back``) if the athlete saved
+    this change. Nothing is written."""
+    from vibesynergy.query import plan_model, workout_method
+
+    plan_id = plan_model.current_plan_id(engine)
+    if not plan_id:
+        return {"left_out": [], "back": []}
+    choice = with_change(_choice(data_dir), change)
+    own, edited, undone, _ = _history(engine, plan_id, choice)
+    first = today + timedelta(days=1)
+
+    def stays(row: dict[str, Any]) -> bool:
+        return row["version"] in own or (row["version"] in undone and row["id"] in edited)
+
+    method = replace(workout_method.load(engine), equipment=choice)
+    found = _pool_changes(engine, plan_id, method, first, stays, lambda row: False)
+    rows = _rows(engine, plan_id, first, date.max, status=None)
+    out, back = (sorted(rows[x["id"]]["date"].isoformat() for x in part) for part in found)
+    return {"left_out": out, "back": back}
 
 
 def _merged(stored: list[Any], seen: list[Any], sent: list[Any]) -> list[Any]:

@@ -15,6 +15,7 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
+import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
 import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
@@ -35,6 +36,7 @@ const NEWS_IDLE_MS = 30000;
 const DOING = [
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
+  [/^chat_equipment_form$/, N("Looking at your plan")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_plan_settings_set$/, N("Changing your plan settings")],
@@ -210,6 +212,10 @@ function messageNode(message) {
       const slot = el("div", "chat-texts-slot");
       slot.dataset.chatTexts = JSON.stringify(item.result);
       node.append(slot);
+    } else if (item.result?.kind === "equipment") {
+      const slot = el("div", "chat-equipment-slot");
+      slot.dataset.chatEquipment = JSON.stringify(item.result.change);
+      node.append(slot);
     } else if (item.result?.concept_id) {
       const slot = el("div", "chat-card-slot");
       slot.dataset.chatCard = String(item.result.concept_id);
@@ -340,6 +346,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // message.
   async function hydrate() {
     await hydrateTexts(log, { onDone: say });
+    await hydrateEquipment(log, { onDone: say });
     const slots = [...log.querySelectorAll("[data-chat-card]")];
     const newest = new Map();
     for (const slot of slots) newest.set(slot.dataset.chatCard, slot);

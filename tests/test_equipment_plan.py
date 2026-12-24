@@ -1098,3 +1098,43 @@ def test_the_undo_of_only_a_mark_moves_no_hours(rt) -> None:
     before = _week(rt, 9)
     plan_revision.revert(rt.engine, taken["revision"], author="portal", today=TODAY)
     assert _status(rt, 9) == "skipped" and _week(rt, 9) == before
+
+
+def test_a_change_told_in_the_chat_is_checked_and_shown_before_it_is_stored(rt) -> None:
+    _swims(rt, 3, 10)
+    first, last = _day(7).isoformat(), _day(13).isoformat()
+    ask = {"items": ["pool"], "from": first, "to": last}
+    change = equipment_plan.asked(rt.engine, ask, TODAY)
+    assert change == ask
+    swims = equipment_plan.swims_with(rt.engine, rt.settings.data_dir, change, TODAY)
+    assert swims == {"left_out": [_day(10).isoformat()], "back": []}
+    assert _choice(rt) == {} and _status(rt, 10) == "planned"  # nothing is written
+    assert not equipment_plan.holds(rt.settings.data_dir, change)
+    new = equipment_plan.with_change(_choice(rt), change)
+    equipment_plan.save(rt, new["off"], new["away"], TODAY)
+    assert equipment_plan.holds(rt.settings.data_dir, change)
+    again = equipment_plan.asked(rt.engine, {"items": ["pool"], "available": True}, TODAY)
+    swims = equipment_plan.swims_with(rt.engine, rt.settings.data_dir, again, TODAY)
+    assert swims == {"left_out": [], "back": [_day(10).isoformat()]}
+    assert equipment_plan.with_change({"off": ["fins"]}, {"items": ["pool"]})["off"] == [
+        "fins",
+        "pool",
+    ]
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        {},
+        {"items": ["rocket"]},
+        {"items": "pool"},
+        {"items": ["pool"], "from": "2027-01-11"},
+        {"items": ["pool"], "from": "2027-01-11", "to": "2027-01-05"},
+        {"items": ["pool"], "from": "2026-12-01", "to": "2026-12-05"},
+        {"items": ["pool"], "available": True, "from": "2027-01-11", "to": "2027-01-12"},
+        {"pool_m": 5},
+    ],
+)
+def test_a_change_that_does_not_fit_is_refused(rt, ask) -> None:
+    with pytest.raises(ValueError):
+        equipment_plan.asked(rt.engine, ask, TODAY)
