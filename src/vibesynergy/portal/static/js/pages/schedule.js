@@ -517,7 +517,7 @@ export async function render(view, { query, meta, stale }) {
     monthly ? get("schedule", span).then((r) => r.data) : null,
     monthly ? get("weather").then((r) => r.data, () => null) : null,
     // The month's Overview: the plan's week number, phase and kind per week.
-    monthly && list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : null,
+    monthly && list ? get("planning", { week: monday(anchor), week_only: true }).then((r) => r.data, () => null) : null,
     isDay ? loadDay(anchor) : null,
   ]);
   if (stale()) return;

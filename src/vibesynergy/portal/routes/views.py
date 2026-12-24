@@ -36,6 +36,7 @@ from vibesynergy.query import (
     sleep_quality,
     thresholds,
     training,
+    training_plan,
     views,
     workouts,
 )
@@ -258,10 +259,14 @@ def register(kit: PortalKit) -> None:
         return envelope({"date": date, "activities": activity_weather.for_day(rt, day, lang)})
 
     @router.get("/planning")
-    def planning_page(week: str | None = None, range: int = 90) -> dict[str, Any]:
+    def planning_page(
+        week: str | None = None, range: int = 90, week_only: bool = False
+    ) -> dict[str, Any]:
         """Planning & progress page: the chosen week against the plan, the trend over
         the weeks and phases, fitness (intervals.icu's), the projection to each race, and
-        the plan itself (weeks, phases, races, the plan horizon's days)."""
+        the plan itself (weeks, phases, races, the plan horizon's days). ``week_only``: only
+        the plan and its watch check, for the week and day view on Today and Calendar, which
+        do not show the trend, the fitness or the projection."""
         chosen = None
         if week:
             try:
@@ -271,16 +276,23 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.portal import prefs
         from vibesynergy.query import horizon
 
-        data = planning.page(
-            engine,
-            rt.raw,
-            today(),
-            week=chosen,
-            athlete=settings.athlete,
-            fitness_days=range,
-            parquet=rt.parquet,
-            upcoming_days=prefs.horizon_days(settings.data_dir),
-        )
+        upcoming_days = prefs.horizon_days(settings.data_dir)
+        if week_only:
+            data = {
+                "today": str(today()),
+                "plan": training_plan.overview(engine, today(), upcoming_days),
+            }
+        else:
+            data = planning.page(
+                engine,
+                rt.raw,
+                today(),
+                week=chosen,
+                athlete=settings.athlete,
+                fitness_days=range,
+                parquet=rt.parquet,
+                upcoming_days=upcoming_days,
+            )
         # Are the coming days on the Garmin? The dashboard's warnings link here.
         # Only with a plan and a connected Garmin: without either there is nothing to check.
         guard = horizon.for_runtime(rt, today())
@@ -301,6 +313,8 @@ def register(kit: PortalKit) -> None:
                 wanted,
                 prefs.load(settings.data_dir).get("plan_hours_kept"),
             )
+        if week_only:
+            return envelope(data)
         # The coming days' sessions can be moved and skipped while VibeSynergy leads (#247).
         data["plan_editable"] = plan_model.current_plan_id(engine) is not None
         # RunSynergy workouts that wait for a yes, with their day (#113).
