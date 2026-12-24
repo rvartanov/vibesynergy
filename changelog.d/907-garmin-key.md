@@ -1,0 +1,1 @@
+- Settings → Sources → Garmin has "Backup with your own Garmin key": save your own key for Garmin's official Personal API and test which data it gives and how far back. The test does not change your data; the normal Garmin connection stays the source (part of #907).

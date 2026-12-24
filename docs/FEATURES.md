@@ -113,6 +113,9 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Backup with your own Garmin key** (Settings → Sources → Garmin): keeps your key for
+  Garmin's official Personal API and tests which data it gives and how far back; it does not
+  bring in data yet ([SOURCES.md](SOURCES.md)).
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -660,7 +663,8 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  The route does not go to your watch by itself; **Route on your watch** says how to get it
+  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
   own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
   Zones & thresholds) are where a route starts or passes: you pick them on the map and name
@@ -1008,6 +1012,14 @@ Details: [SOURCES.md](SOURCES.md).
   Your done Garmin sessions (weight and reps per set, with the session's RPE) are the next
   starting point. Each loaded exercise line carries `weight=` and `src=` (where it came from;
   not shown on the watch); the plan checks name a line without them, with the suggested value.
+  No session comes without its weights (#963): in the sessions of the coming four weeks
+  VibeSynergy fills in each missing weight when the session is stored, and works it out again
+  after every done session (a line under plan changes says so). Without usable history the
+  exercise says how heavy it should feel. A weight that you or your AI coach wrote stays. A
+  workout followed on the watch counts too: Garmin gives its weights without the reps, which
+  then come from the session planned that day. A weight goes at most one step or 10 % above the
+  last one, and not up at all in a recovery, taper or race week or while a limit of yours asks
+  care with that exercise.
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.

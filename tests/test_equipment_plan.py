@@ -129,9 +129,11 @@ def test_a_session_with_its_own_text_stays_and_is_counted(rt) -> None:
         reason="own",
         author="portal",
     )
+    own = _texts(rt)[2]
+    assert "weight=60kg src=recent" in own
     done = equipment_plan.save(rt, ["barbell"], [], TODAY)
     assert (done["changed"], done["by_hand"]) == (1, 1)
-    assert _texts(rt)[2] == text
+    assert _texts(rt)[2] == own
 
 
 def test_later_sessions_follow_when_they_come_near(rt) -> None:

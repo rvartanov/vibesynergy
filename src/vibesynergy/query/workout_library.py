@@ -776,8 +776,9 @@ def render(
         }
         if found.sport == "strength":
             out["note"] = (
-                "No weights: add weight= and src= per loaded exercise from "
-                "vibesynergy_strength_loads (pass this text as block)."
+                "No weights: the plan fills in weight= and src= per loaded exercise when it "
+                "stores a session of the coming weeks; vibesynergy_strength_loads (pass this "
+                "text as block) shows them."
             )
         if changed:
             out["limits"] = changed
