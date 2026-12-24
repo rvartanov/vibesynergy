@@ -351,8 +351,8 @@ class ToolBox:
             for name, scope in by_scope.items()
             if scope in offered and name not in never and (only is None or name in only)
         } | self._allowed
-        # ``meta_once`` (the chat, #913): what every answer repeats (``REPEATED_META``) is given
-        # the first time and again only when it changed.
+        # ``meta_once`` (every run and chat turn, #913): what every answer repeats
+        # (``REPEATED_META``) is given the first time and again only when it changed.
         self._meta: dict[str, Any] | None = {} if meta_once else None
         self._given: dict[str, Any] = {}  # of the running call; kept once it is not cut
         self.calls: list[str] = []

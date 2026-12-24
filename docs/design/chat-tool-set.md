@@ -63,16 +63,26 @@ chat's own.
 characters. A new chat tool therefore goes to the lookup by itself; it enters the core only when
 most messages need it.
 
+## Why the cache is written so often
+
+A write to the cache costs 25 (five minutes) or 40 times (one hour) a read on a heavy model, so
+the writes are most of the bill, even when most input is read from the cache. A changed tool
+list makes one extra write per release. The usual cause is time: messages and runs are mostly
+hours apart, longer than any cache lasts, so each starts with a full write whatever the list
+is. Holding the list still is therefore needed, but not enough; what helps is a smaller start
+and the right lifetime. The list has a fixed order (by name) and does not change with a lookup.
+
 ## Three smaller savings
 
-- **The cache's lifetime.** A one-hour cache write costs 2x the input price, a five-minute one
-  1.25x. `auto` measures how soon messages follow each other on the model in use; after a change
-  of model it would start at one hour again. For the chat it then uses the gaps on the model
-  before, as the rhythm is the athlete's. The rolling summary's runs do not count as messages.
-- **No handbook in an ordinary answer.** The MCP guide sends an AI app to the coach handbook
-  first. The chat has its working method in its own prompt, so its guide leaves that out.
-- **Repeated data once.** Freshness, time zone and portal address stand in every tool answer; in
-  one chat turn they are given the first time and again when they change.
+- **The cache's lifetime** (every task). A one-hour cache write costs 2x the input price, a
+  five-minute one 1.25x. `auto` measures how soon runs follow each other on the model in use;
+  after a change of model it started at one hour again. It then uses the gaps on the models
+  before, as the rhythm is the athlete's. The chat's rolling summary does not count as a message.
+- **Repeated data once** (every task). Freshness, time zone and portal address stand in every
+  tool answer; in one run or chat turn they are given the first time and again when they change.
+- **No handbook in an ordinary answer** (the chat). The MCP guide sends an AI app to the coach
+  handbook first. The chat has its working method in its own prompt, so its guide leaves that
+  out.
 
 ## Cost with a cold and a warm cache
 

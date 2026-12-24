@@ -233,9 +233,9 @@ def choose_ttl(rt, cfg, job: str, model: str, now: datetime | None = None) -> di
         return [b - a for a, b in pairwise(starts)]
 
     measured = gaps(_starts(rt, since, jobs=None, fam=fam, model=model))
-    if fam == CHAT and len(measured) < MIN_GAPS:
-        # The chat runs on one model at a time and its rhythm is the athlete's: after a
-        # change of model the gaps of before still say how soon he writes again.
+    if len(measured) < MIN_GAPS:
+        # The rhythm is the athlete's and the schedule's, not the model's: after a change of
+        # model the gaps of before still say how soon the next run comes.
         measured = gaps(_starts(rt, since, jobs=None, fam=fam, model=None))
         prefix, why = pick_ttl(measured, model)
         return {"prefix": prefix, "job": prefix, "why": why}

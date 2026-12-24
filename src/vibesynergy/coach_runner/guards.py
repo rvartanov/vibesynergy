@@ -59,6 +59,10 @@ _VOLATILE = frozenset(
         "version",
         "versions",
         "cost_usd",
+        # Of ``meta``, given once per run (``tools.REPEATED_META``).
+        "freshness",
+        "timezone",
+        "portal_url",
     }
 )
 _TOP_VOLATILE = frozenset({"id"})  # the id of the write itself, on the top level only

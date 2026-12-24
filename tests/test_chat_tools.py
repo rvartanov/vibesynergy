@@ -368,7 +368,8 @@ def test_the_chat_is_not_sent_to_the_handbook(rt):  # noqa: F811
     assert "Call" not in text.split("\n\n")[0] and GUIDE.split("\n\n", 1)[1] in text
 
 
-def test_a_change_of_model_keeps_the_measured_rhythm(rt):  # noqa: F811
+@pytest.mark.parametrize("job", ["chat", "insight", "morning"])
+def test_a_change_of_model_keeps_the_measured_rhythm(rt, job):  # noqa: F811
     """The 1-hour cache costs more to write. A chat that is mostly quiet for hours keeps the
     5-minute one, also on the first messages on another model; the summary, which runs right
     after an answer without the shared start, is no message."""
@@ -380,12 +381,14 @@ def test_a_change_of_model_keeps_the_measured_rhythm(rt):  # noqa: F811
     rows = []
     for n in range(8):
         at = now - timedelta(hours=5 * (n + 1))
-        rows += [(f"msg-{n}", at), (f"summary-1-{n}", at + timedelta(minutes=10))]
+        rows.append((f"run-{n}", at))
+        if job == "chat":
+            rows.append((f"summary-1-{n}", at + timedelta(minutes=10)))
     with rt.engine.begin() as conn:
         for key, at in rows:
             conn.execute(
                 coach_run.insert().values(
-                    job="chat",
+                    job=job,
                     run_key=key,
                     for_date=at.date(),
                     trigger="chat",
@@ -404,5 +407,5 @@ def test_a_change_of_model_keeps_the_measured_rhythm(rt):  # noqa: F811
             )
     cfg = runner_settings.load(rt)
     for model in ("claude-haiku-5-5", "claude-opus-5-6"):
-        found = caching.choose_ttl(rt, cfg, "chat", model, now)
+        found = caching.choose_ttl(rt, cfg, job, model, now)
         assert found["prefix"] == found["job"] == "5m", found

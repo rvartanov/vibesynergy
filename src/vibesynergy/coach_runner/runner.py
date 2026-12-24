@@ -1039,6 +1039,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
                 else None,
             ),
             run=under,
+            meta_once=True,
         )
         replies: list[dict[str, Any]] = []
     elif job == "replan":
@@ -1056,6 +1057,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             COACH_SCOPES | set(registry.BY_ID[job].scopes),
             guard=replan_guard(),
             run=under,
+            meta_once=True,
             offer=caching.offer_scopes("coach"),
             only=task_tools.only(caching.family(job)),
         )
@@ -1066,6 +1068,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             COACH_SCOPES | set(registry.BY_ID[job].scopes),
             guard=kb_guard() if job == "kb" else None,
             run=under,
+            meta_once=True,
             offer=caching.offer_scopes("coach"),
             only=task_tools.only(caching.family(job), starts=full_ai.held_by_runner(cfg.full_ai)),
         )

@@ -1145,8 +1145,8 @@ full.
 the start-to-start gaps of the last 14 days of runs on the same model: a 1-hour write costs
 2x the input, a 5-minute write 1.25x, a read 0.05x to 0.1x (`pricing.py`); the 1-hour cache
 wins when enough runs follow within the hour but not within five minutes. With fewer than
-five measured gaps it is 1 hour; the chat then looks at its gaps on any model, so a change
-of model does not start over (#913). The task's prompt block follows its own task's gaps and is
+five measured gaps on that model it looks at the gaps on any model, so a change of model does
+not start over (#913); with too few of those it is 1 hour. The task's prompt block follows its own task's gaps and is
 never longer than the prefix (a 1-hour entry may not follow a 5-minute one). "1 hour" and
 "5 minutes" fix it.
 
