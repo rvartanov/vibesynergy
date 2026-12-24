@@ -338,6 +338,17 @@ def index(engine: Engine, session: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+# The tool that reads the lab results. An answer that used it can quote them, so only the
+# athlete reads it, on the page: ``history``, a later turn and the rolling summary leave it out.
+LAB_RESULTS = "vibesynergy_lab_results"
+LAB_HIDDEN = "(An answer about lab results, not shown here; vibesynergy_lab_results has them.)"
+
+
+def read_labs(row: Any) -> bool:
+    """Whether an answer's turn read the lab results."""
+    return any(t.get("tool") == LAB_RESULTS and t.get("ok") for t in row["tools"] or [])
+
+
 def message_view(row: Any) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -1427,8 +1438,9 @@ def history(
     limit: int = PAGE_SIZE,
 ) -> dict:
     """A session for MCP (``vibesynergy_chat_history``): the session, its rolling summary
-    and a page of messages; the main session without ``session_id``. Raises LookupError
-    for no such session."""
+    and a page of messages; the main session without ``session_id``. An answer
+    that read the lab results comes without its text. Raises LookupError for no such
+    session."""
     if session_id is None:
         session = main_session(engine, create=False)
     else:
@@ -1439,6 +1451,8 @@ def history(
         return {"session": None, "summary": None, "messages": [], "has_more": False}
     found = page(engine, session["id"], before=before, limit=limit)
     for message in found["messages"]:  # copies, not the stored rows
+        if read_labs(message):
+            message["text"] = LAB_HIDDEN
         message["tools"] = [_without_before(t) for t in message.get("tools") or []]
     return {"session": session_view(session), "summary": session["summary"], **found}
 

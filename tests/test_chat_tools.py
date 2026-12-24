@@ -105,7 +105,7 @@ def test_a_wrong_call_gets_the_parameters_with_the_refusal(rt):  # noqa: F811
     assert '"name":"vibesynergy_correlate"' in text and '"parameters"' in text
 
 
-@pytest.mark.parametrize("name", ["activity_publish", "vibesynergy_sql", "chat_tool_call"])
+@pytest.mark.parametrize("name", ["activity_unpublish", "vibesynergy_sql", "chat_tool_call"])
 def test_the_lookup_opens_no_other_tool(rt, name):  # noqa: F811
     enable(rt)
     model = FakeModel(look_up(name), run_it(name, {}), said("Dat kan ik niet."))

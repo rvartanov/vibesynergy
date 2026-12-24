@@ -82,6 +82,10 @@ FUNCTION_SHOWN: dict[str, frozenset[str]] = {
 }
 # The line in the list where a description's own first words say too little to choose by.
 LINES = {
+    "activity_publish": "Publish a previewed text on Strava or Garmin, only after his plain yes",
+    "lab_results": "His stored lab results with reference ranges; private health data",
+    "media_list": "The photos and videos of an activity",
+    "media_show": "Look at one photo, or a frame of a video",
     "anomalies": "Unusual days, values far from the days before",
     "calendar": "Table of a few weeks, one row per day, one column per metric",
     "catalog": "Search the metrics there are: ids, units, coverage",

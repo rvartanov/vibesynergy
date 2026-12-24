@@ -431,7 +431,8 @@ favicon of the connector's site instead, is up to the app.
   message's `seq`, `has_more` says whether older ones exist). Each message has its role,
   text and the portal page it was sent from; an answer also its status (`done`, `running`,
   `stopped`, `limit`, `budget` or `failed`), its cost and the tools used in
-  that turn, with the undo of a change it applied. `session` is null while the chat was never
+  that turn, with the undo of a change it applied. An answer that read the lab results
+  comes without its text (`vibesynergy_lab_results` has them, with `lab.read`). `session` is null while the chat was never
   used. `list_sessions=true` lists every session instead (main and extra, also those set
   aside) with its id, title, dates, number of messages and the start of its summary. The
   chat's own AI coach uses the same tool to read another session.

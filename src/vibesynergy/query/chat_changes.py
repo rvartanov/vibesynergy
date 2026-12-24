@@ -408,6 +408,9 @@ def describe(
             }
         if name in ("vibesynergy_activity_set_purpose", "vibesynergy_activity_set_effort"):
             return _activity(engine, name, args)
+        if name == "vibesynergy_activity_publish":
+            shown = activity(engine, args.get("id"))
+            return {**shown, "action": "publish", "key": f"publish:{shown['key']}"}
         if name in (
             "vibesynergy_route_make",
             "vibesynergy_route_change",

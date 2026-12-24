@@ -1848,9 +1848,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   knowledge base) is done at once as your own request, with its Undo in the answer; an
   agreement goes to its memory, a complaint or note you mention can go in your diary. It can do
   what an AI app can over MCP (#995), so also your limits, check-in, plan builder settings, a
-  replan, removing a race or fetching new data. Not from the chat: publishing to Strava or
-  Garmin, photos and videos, lab results, bug reports, database queries, starting a coach
-  report and deleting a note. What it
+  replan, removing a race or fetching new data. It publishes a done activity on
+  Strava or Garmin only after the chat showed you the exact text and you said yes, each time again. It
+  looks at your lab results, photos and videos when your question asks for it; those then go
+  to the AI service you chose, except photos that came from Strava. Not from the chat: taking
+  a published text away, changing lab results or photos, bug reports, database queries,
+  starting a coach report and deleting a note. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
   count per kind when there are several kinds). Opened, each change is told in plain words
   (the race and its date, the session and its day, the first words of a memory note, and
@@ -1892,7 +1895,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
+  The coach publishes only on your yes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

@@ -1348,7 +1348,14 @@ def test_only_the_test_task_may_propose_thresholds():
     assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers - {"chat"})
     # The chat's tools are an explicit list (test_chat.py pins it): diary.write for what he
     # tells about himself, sync to fetch new data.
-    assert registry.BY_ID["chat"].scopes == ("plan.propose", "diary.write", "sync")
+    assert registry.BY_ID["chat"].scopes == (
+        "plan.propose",
+        "diary.write",
+        "sync",
+        "lab.read",
+        "media.read",
+        "publish",
+    )
 
 
 def test_threshold_check_runs_once_per_signal(rt, monkeypatch):

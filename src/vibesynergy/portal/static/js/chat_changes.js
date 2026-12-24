@@ -38,6 +38,7 @@ const ACTIONS = {
   put_back: N("Put back"),
   move: N("Moved"),
   end: N("Ended"),
+  publish: N("Published"),
   revert: N("Put back"),
 };
 const FIELDS = {
