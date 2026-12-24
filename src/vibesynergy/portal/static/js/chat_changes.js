@@ -24,6 +24,7 @@ const KINDS = {
   settings: N("plan settings"),
   plan: N("changes to the season plan"),
   comment: N("comments"),
+  log: N("coach log"),
   checkin: N("check-ins"),
   night: N("sleep measurements"),
   other: N("other changes"),
@@ -53,6 +54,14 @@ const FIELDS = {
   rpe: N("effort (RPE)"),
   feel: N("feel"),
   insight: N("public insight"),
+  text: N("text"),
+  tags: N("Tags"),
+  sleep_quality: N("Sleep quality"),
+  soreness: N("muscle soreness"),
+  mood: N("Mood"),
+  stress: N("Stress"),
+  motivation: N("Motivation"),
+  note: N("note"),
 };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -84,6 +93,8 @@ export function subject(entry) {
       return [entry.text ? `“${entry.text}”` : "", entry.kind === "note" ? range : ""].filter(Boolean).join(", ") || t("A note");
     case "comment":
       return entry.text ? `“${entry.text}”` : t("A comment");
+    case "log":
+      return t("An entry in the coach log");
     case "limit":
       return entry.text ? `“${entry.text}”` : t("A limit");
     case "settings":

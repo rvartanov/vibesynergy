@@ -266,6 +266,7 @@ WRITE_TOOLS = frozenset(
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
+RERENDER = "vibesynergy_workout_rerender"  # a dry run unless asked otherwise
 REFRESH = "vibesynergy_refresh"  # fetches data; it changes nothing of the athlete's
 # Every other MCP tool and why the chat does not have it. A new MCP tool goes in one of the
 # lists above or gets its reason here (``tests/test_chat_tools.py`` fails until it does).
@@ -1351,11 +1352,13 @@ def tool_item(
     is_error: bool,
     args: dict[str, Any] | None = None,
     engine: Any = None,
+    old: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What the chat keeps of one tool call: the tool, whether it worked, and for a write
     (``write``) where it is seen: a plan change's own undo (its id), a proposal that waits
     (``waiting``, its link), or the page where it can be undone (``undo.link``) or seen
-    (``link``). A write also says what it changed (``what``, ``query.chat_changes``)."""
+    (``link``). A write also says what it changed (``what``, ``query.chat_changes``);
+    ``old`` is what it overwrote (``chat_changes.before``)."""
     item: dict[str, Any] = {"tool": name, "ok": not is_error}
     if is_error:
         return item
@@ -1369,10 +1372,21 @@ def tool_item(
         ),
         None,
     )
-    # A preview (a dry run, a move not carried out) changed nothing.
-    looked = data.get("applied") is False or data.get("dry_run") is True
+    # A preview (a dry run, a move not carried out) changed nothing, and neither did a replan
+    # whose preview was out of date or that had already run. The dry run is also read from the
+    # call, as a long result is cut.
+    looked = (
+        data.get("applied") is False
+        or data.get("dry_run") is True
+        or (name == RERENDER and (args or {}).get("dry_run", True) is not False)
+        or (
+            data.get("written") is False
+            and not data.get("proposal_id")
+            and bool(data.get("changed") or data.get("replay"))
+        )
+    )
     writes = name in WRITE_TOOLS and name != REFRESH and not looked
-    what = chat_changes.describe(engine, name, args, data) if writes else None
+    what = chat_changes.describe(engine, name, args, data, old) if writes else None
     if writes:
         item["write"] = True
         link = link or WRITE_LINKS.get(name) or (what or {}).pop("link", None)
@@ -1642,6 +1656,7 @@ def turn(
         note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
         rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
         messages[:] = rebuilt
+        live["box"].forget_meta()
         live["last_read"] = 0
         live["glue"] = False
         return True
@@ -2065,6 +2080,7 @@ def turn(
                     text, is_error = local(name, given, item)
                     item["ok"] = not is_error
                 else:
+                    old = chat_changes.before(rt.engine, name, given)
                     text, is_error = live["box"].call(name, given)
                     if is_error and (why := NOT_IN_CHAT.get(name)):
                         text += f"\nNot in the chat: {why}."
@@ -2073,7 +2089,7 @@ def turn(
                         found, missing = chat_tools.find([name], live["every"])
                         text += "" if missing else f"\n{found}"
                         live["described"].add(name)
-                    item = tool_item(name, text, is_error, given, rt.engine)
+                    item = tool_item(name, text, is_error, given, rt.engine, old)
                     concept = item.get("concept")
                     if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
                         live["worked"] = True

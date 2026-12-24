@@ -14,10 +14,13 @@ changed nothing has no entries at all. All wording is added by the page (i18n), 
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core.timeutil import Window
+from vibesynergy.query import journal
 from vibesynergy.store.schema import audit_log, plan_chat_change
 
 log = logging.getLogger(__name__)
@@ -62,8 +65,42 @@ SIMPLE = {
     "vibesynergy_change_comment": ("comment", "add"),
     "vibesynergy_revision_comment": ("comment", "add"),
     "vibesynergy_coach_log": ("comment", "add"),
-    "vibesynergy_coach_retract": ("comment", "remove"),
+    "vibesynergy_coach_retract": ("log", "remove"),
 }
+
+
+# What a write replaces for good, so the answer keeps what was there (``before``).
+NOTE_FIELDS = {"text": "text", "tags": "tags", "date": "start_date", "end_date": "end_date"}
+ALL_DAYS = Window(date.min, date.max)
+CHECKIN_FIELDS = ("sleep_quality", "soreness", "mood", "stress", "motivation", "note")
+
+
+def before(engine: Engine, name: str, args: Any) -> dict[str, Any] | None:
+    """The note or check-in as it is before a call that overwrites it; ``describe`` shows what
+    was there, so nothing the athlete wrote is lost. Raises when it cannot be read."""
+    if not isinstance(args, dict):
+        return None
+    if name == "vibesynergy_edit_note" and args.get("id"):
+        try:
+            return journal.get_note(engine, str(args["id"]))
+        except ValueError:  # no such note: the tool says so
+            return None
+    if name == "vibesynergy_checkin":
+        return {str(c["date"]): c for c in journal.checkins(engine, ALL_DAYS)}
+    return None
+
+
+def _overwritten(old: dict[str, Any], new: dict[str, Any]) -> list[dict[str, Any]]:
+    """The fields that differ, in full: this is the only place the old words are kept."""
+
+    def shown(value: Any) -> Any:
+        return ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value
+
+    return [
+        {"field": field, "from": shown(old.get(field)), "to": shown(value)}
+        for field, value in new.items()
+        if shown(old.get(field)) != shown(value)
+    ]
 
 
 def first_words(text: Any) -> str | None:
@@ -107,6 +144,8 @@ def _race(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str
     shown = after or before or race or args
     kind = shown.get("kind") or args.get("kind") or ("race" if "race" in name else "event")
     action = RACE_ACTIONS.get(name, "add")
+    if name == "vibesynergy_race_revert" and before and not after:
+        action = "remove"  # undoing an added race takes it away
     out: dict[str, Any] = {
         "kind": "race" if kind == "race" else "event",
         "action": action,
@@ -225,17 +264,40 @@ def _limit(engine: Engine | None, args: dict[str, Any], data: dict[str, Any]) ->
     return {"key": f"limit:{ident}" if ident else None, "text": first_words(text)}
 
 
-def _day_entry(name: str, args: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+def _note(args: dict[str, Any], data: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
+    """An edited note, with what it said before."""
+    now = {**{k: args[k] for k in ("text", "tags") if args.get(k) is not None}, **data}
+    out: dict[str, Any] = {
+        "kind": "note",
+        "action": "change",
+        "key": f"note:{args.get('id')}",
+        "date": now.get("start_date") or args.get("date"),
+        "text": first_words(now.get("text")),
+    }
+    if old:
+        was = {field: old.get(column) for field, column in NOTE_FIELDS.items()}
+        new = {field: now[column] for field, column in NOTE_FIELDS.items() if column in now}
+        out["fields"] = _overwritten(was, new)
+    return out
+
+
+def _day_entry(
+    name: str, args: dict[str, Any], data: dict[str, Any], old: dict[str, Any] | None
+) -> dict[str, Any]:
     """A check-in, or his verdict on a night's measurement: one per day."""
     kind = "checkin" if name == "vibesynergy_checkin" else "night"
     inner = next((v for v in data.values() if isinstance(v, dict) and v.get("date")), {})
-    day = args.get("date") or data.get("date") or inner.get("date")
-    return {
+    day = data.get("date") or inner.get("date") or args.get("date")
+    out: dict[str, Any] = {
         "kind": kind,
         "action": "change",
         "key": f"{kind}:{day or 'today'}",
         "date": str(day) if day else None,
     }
+    if was := (old or {}).get(str(day)):
+        asked = {k: args[k] for k in CHECKIN_FIELDS if args.get(k) is not None}
+        out["fields"] = _overwritten(was, {k: data.get(k, v) for k, v in asked.items()})
+    return out
 
 
 def _simple(
@@ -257,12 +319,16 @@ def _simple(
             "name": args.get("article"),
         }
     if kind == "comment":
-        return {**out, "text": first_words(args.get("text") or args.get("reason"))}
+        return {**out, "text": first_words(args.get("text"))}
     return out
 
 
 def describe(
-    engine: Engine | None, name: str, args: dict[str, Any] | None, data: dict[str, Any]
+    engine: Engine | None,
+    name: str,
+    args: dict[str, Any] | None,
+    data: dict[str, Any],
+    old: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """The description of one write (the ``what`` of a chat item), or None for a tool this
     does not know. Never raises: the answer matters more than its description."""
@@ -289,15 +355,9 @@ def describe(
         if name in SIMPLE:
             return _simple(engine, name, args, data)
         if name in ("vibesynergy_checkin", "vibesynergy_sleep_check_set"):
-            return _day_entry(name, args, data)
+            return _day_entry(name, args, data, old)
         if name == "vibesynergy_edit_note":
-            return {
-                "kind": "note",
-                "action": "change",
-                "key": f"note:{args.get('id')}",
-                "date": args.get("date"),
-                "text": first_words(args.get("text")),
-            }
+            return _note(args, data, old)
         if name == "vibesynergy_add_note":
             return {
                 "kind": "note",
@@ -345,8 +405,11 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
         fields[f["field"]] = {**f, "from": old["from"]} if old and "from" in old else dict(f)
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
-    if entry["action"] != "add" and what.get("action") in ("remove", "skip", "end"):
-        entry["action"] = what["action"]
+    later = what.get("action")
+    if (entry["action"] != "add" and later in ("remove", "skip", "end")) or (
+        entry["action"] in ("remove", "end") and later == "revert"
+    ):
+        entry["action"] = later
 
 
 def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:

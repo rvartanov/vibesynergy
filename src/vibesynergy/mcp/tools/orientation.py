@@ -1164,8 +1164,8 @@ def register(kit: ToolKit) -> None:
         """Undo a whole plan revision in one new plan version: every week, target and session
         it touched goes back to its state before; an item changed again since, or now in the
         past, is kept and listed. approval_id: the athlete's approval; without it an AI
-        coach's undo is stored as a proposal. A whole revision is never applied from a chat:
-        with athlete_confirmed it is still a proposal (held_because tool)."""
+        coach's undo is stored as a proposal, also with athlete_confirmed (held_because tool).
+        In VibeSynergy's own chat it applies at once."""
         return _plan_write(
             "vibesynergy_plan_revision_revert",
             {"revision_id": revision_id},
@@ -1245,8 +1245,8 @@ def register(kit: ToolKit) -> None:
         the revision afterwards with the plan tools and read vibesynergy_plan_check (the
         result carries its findings). A plan tool: the athlete's own agent writes at once, the
         primary AI coach needs approval_id, an advisory one (or no approval) is stored as a
-        proposal (written false). A whole-season rebuild is never applied from a chat: with
-        athlete_confirmed it is still a proposal (held_because tool). release_agreed (default
+        proposal (written false), also with athlete_confirmed (held_because tool). In
+        VibeSynergy's own chat it applies at once. release_agreed (default
         false): also rebuild the weeks that are agreed only because a plan revision was applied
         (the answer to the hours_cap flag "say so if you want them adapted"); his own
         single-session edits stay; preview it first (released lists the agreed weeks that

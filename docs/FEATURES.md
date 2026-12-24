@@ -1812,7 +1812,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   agreement goes to its memory, a complaint or note you mention can go in your diary. It can do
   what an AI app can over MCP (#995), so also your limits, check-in, plan builder settings, a
   replan, removing a race or fetching new data. Not from the chat: publishing to Strava or
-  Garmin, photos and videos, lab results and deleting a note. What it
+  Garmin, photos and videos, lab results, bug reports, database queries, starting a coach
+  report and deleting a note. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
   count per kind when there are several kinds). Opened, each change is told in plain words
   (the race and its date, the session and its day, the first words of a memory note, and

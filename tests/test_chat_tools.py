@@ -197,6 +197,81 @@ def test_the_chat_deletes_a_race_and_brings_it_back(rt):  # noqa: F811
     item, back = do(rt, "race_revert", {"audit_id": gone["audit_id"], "reason": "asked"})
     assert item["ok"], back
     assert item["what"]["action"] == "revert"
+    # Undoing an added race takes it away, and says so.
+    item, data = do(rt, "race_revert", {"audit_id": added["audit_id"], "reason": "asked"})
+    assert item["ok"], data
+    assert item["what"]["action"] == "remove" and item["what"]["name"] == "Example run"
+
+
+def test_what_a_note_or_check_in_said_stays_in_the_answer(rt):  # noqa: F811
+    from vibesynergy.query import journal
+
+    enable(rt)
+    old = "Old words " * 60
+    note = journal.add_note(rt.engine, start=date(2030, 3, 4), text=old, tags=["travel"])
+    item, data = do(rt, "edit_note", {"id": note["id"], "text": "New"})
+    assert item["ok"], data
+    assert item["what"]["fields"] == [{"field": "text", "from": old.strip(), "to": "New"}]
+    do(rt, "checkin", {"soreness": 2, "note": "First", "date": "2030-03-04"})
+    item, _ = do(rt, "checkin", {"soreness": 4, "note": "Second", "date": "2030-03-04"})
+    assert item["what"]["fields"] == [
+        {"field": "soreness", "from": 2, "to": 4},
+        {"field": "note", "from": "First", "to": "Second"},
+    ]
+
+
+def test_a_put_back_race_in_one_answer_is_not_shown_as_removed():
+    from vibesynergy.query import chat_changes
+
+    def item(action):
+        return {
+            "ok": True,
+            "write": True,
+            "what": {"kind": "race", "action": action, "key": "race:1", "name": "Example run"},
+        }
+
+    (entry,) = chat_changes.group([item("remove"), item("revert")])["entries"]
+    assert entry["action"] == "revert"
+
+
+def test_what_wrote_nothing_is_no_change():
+    def item(tool, data, args=None):
+        text = data if isinstance(data, str) else json.dumps({"data": data})
+        return chat.tool_item(f"vibesynergy_{tool}", text, False, args or {})
+
+    for found in (
+        item("plan_replan_apply", {"written": False, "changed": True}),
+        item("plan_replan_apply", {"written": False, "replay": True}),
+        item("workout_rerender", '{"data": {"changes": [ [cut', {"from_date": "2030-03-04"}),
+    ):
+        assert "write" not in found and "waiting" not in found
+    done = item("workout_rerender", '{"data": {"changes": [ [cut', {"dry_run": False})
+    assert done["write"] and done["what"]["kind"] == "plan"
+    held = item("plan_replan_apply", {"written": False, "status": "proposed", "proposal_id": 1})
+    assert held["waiting"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "kind", "action"),
+    [
+        ("limit_change", "limit", "change"),
+        ("plan_replan_apply", "plan", "change"),
+        ("plan_revision_revert", "plan", "revert"),
+        ("kb_note_add", "knowledge", "add"),
+        ("kb_note_edit", "knowledge", "change"),
+        ("kb_note_remove", "knowledge", "remove"),
+        ("change_comment", "comment", "add"),
+        ("revision_comment", "comment", "add"),
+        ("coach_retract", "log", "remove"),
+        ("sleep_check_set", "night", "change"),
+        ("event_workout", "event", "change"),
+    ],
+)
+def test_every_new_write_is_named_with_where_to_see_it(tool, kind, action):
+    result = json.dumps({"data": {"date": "2030-03-04"}})
+    found = chat.tool_item(f"vibesynergy_{tool}", result, False, {"text": "Example"})
+    assert found["write"] and found["link"].startswith("#/")
+    assert (found["what"]["kind"], found["what"]["action"]) == (kind, action)
 
 
 def test_the_chat_saves_a_check_in_and_changes_a_note_but_deletes_none(rt):  # noqa: F811
@@ -251,6 +326,17 @@ def test_what_every_answer_repeats_is_given_once(rt):  # noqa: F811
     first, second = (json.loads(results(model, n)[0])["meta"] for n in (1, 2))
     assert first.keys() >= {"timezone", "warnings"}
     assert "warnings" in second and not REPEATED_META & second.keys()
+
+
+def test_meta_that_was_cut_away_is_given_again(rt):  # noqa: F811
+    box = ToolBox(rt, COACH_SCOPES, meta_once=True, max_result_chars=1000)
+    text, _ = box.call("vibesynergy_catalog", {})
+    assert "[cut:" in text and '"timezone"' not in text
+    asked = ("vibesynergy_notes", {"period": "last_7d"})
+    assert '"timezone"' in box.call(*asked)[0]
+    assert '"timezone"' not in box.call(*asked)[0]
+    box.forget_meta()
+    assert '"timezone"' in box.call(*asked)[0]
 
 
 def test_the_chat_is_not_sent_to_the_handbook(rt):  # noqa: F811

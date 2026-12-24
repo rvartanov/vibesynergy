@@ -354,8 +354,14 @@ class ToolBox:
         # ``meta_once`` (the chat, #913): what every answer repeats (``REPEATED_META``) is given
         # the first time and again only when it changed.
         self._meta: dict[str, Any] | None = {} if meta_once else None
+        self._given: dict[str, Any] = {}  # of the running call; kept once it is not cut
         self.calls: list[str] = []
         self.crashed: list[str] = []  # tools that crashed, for the failure warning
+
+    def forget_meta(self) -> None:
+        """The conversation was rebuilt without the earlier answers: give everything again."""
+        if self._meta is not None:
+            self._meta = {}
 
     def _compact(self, text: str) -> str:
         """``_compact``, without the part of ``meta`` this box already gave."""
@@ -371,7 +377,7 @@ class ToolBox:
                 if key in self._meta and self._meta[key] == meta[key]:
                     del meta[key]
                 else:
-                    self._meta[key] = meta[key]
+                    self._given[key] = meta[key]
         return json.dumps(found, ensure_ascii=False, separators=(",", ":"))
 
     @property
@@ -431,6 +437,7 @@ class ToolBox:
         finally:
             contract.reset_run(under)
             reset_connection(tokens)
+        self._given = {}
         parts = [
             self._compact(str(getattr(block, "text", "")))
             for block in getattr(result, "content", ())
@@ -449,4 +456,6 @@ class ToolBox:
                 text[:limit]
                 + "\n[cut: the result was longer; ask for a shorter period or fewer points]"
             )
+        elif self._meta is not None:
+            self._meta |= self._given
         return text, bool(getattr(result, "is_error", False))
