@@ -942,6 +942,7 @@ def serve(
             agent_events,
             calendar_mirror,
             equipment_plan,
+            garmin_backup,
             garmin_rides,
             garmin_strength,
             intervals_uploads,
@@ -977,6 +978,8 @@ def serve(
                 calendar_mirror.JOB: lambda: calendar_mirror.due(rt),
                 # Strength and pilates with exercise steps to Garmin.
                 garmin_strength.JOB: lambda: garmin_strength.due(rt),
+                # The athlete's own Garmin key: takes over when the normal connection fails (#907).
+                garmin_backup.JOB: lambda: garmin_backup.due(rt),
                 # New indoor rides from intervals.icu to Garmin, once each; off until switched on.
                 garmin_rides.JOB: lambda: garmin_rides.due(rt),
                 # New activities that Strava is missing, once each; off until switched on (#559).

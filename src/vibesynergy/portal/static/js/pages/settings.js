@@ -22,6 +22,7 @@ import { loadShares } from "../settings_shares.js";
 import { bindCoachApps, coachAppsHtml, logHtml } from "../settings_access.js";
 import { archiveImport } from "../archive_import.js";
 import { mountAbout } from "../about_version.js";
+import { bindGarminBackup } from "../garmin_backup.js";
 import { bindBugReport } from "../bugreport.js";
 import { mountAccount } from "../account_settings.js";
 import { bestSourceSettings } from "../best_source_settings.js";
@@ -688,6 +689,7 @@ function bind(view, ctx) {
       }
     });
   });
+  bindGarminBackup(view);
   bindIcuConnect(view);
   bindRunsynergyConnect(view);
   view.querySelectorAll("[data-source-connect]").forEach((box) => {

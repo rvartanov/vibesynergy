@@ -89,6 +89,12 @@ class Source(ABC):
     def __init__(self, ctx: SourceContext) -> None:
         self.ctx = ctx
 
+    @classmethod
+    def switched_on(cls, settings: Settings) -> bool | None:
+        """For a source VibeSynergy itself switches on and off: whether it is on now. None:
+        the config file decides, as for every source the athlete sets up."""
+        return None
+
     @abstractmethod
     def datasets(self) -> Sequence[DatasetSpec]: ...
 

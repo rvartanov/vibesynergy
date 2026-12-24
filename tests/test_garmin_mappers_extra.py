@@ -316,7 +316,7 @@ def test_garmin_models_take_garmin_as_their_source() -> None:
         "fitness.running_economy",
         "fitness.cycling_ability.aerobic_capacity",
     ):
-        assert source_order(metric) == ["garmin"], metric
+        assert source_order(metric) == ["garmin", "garmin_personal"], metric
     # The day's readiness keeps the general order; a VO2max from Withings is unaffected.
     assert source_order("recovery.readiness")[0] == "garmin"
     assert "withings" in source_order("fitness.vo2max.withings")

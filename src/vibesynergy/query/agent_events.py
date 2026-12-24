@@ -279,7 +279,9 @@ def _ready_watches(rt, conn, now: datetime) -> list[dict[str, Any]]:
         refs = list(w["refs"])
         if _only_strava(refs):  # nothing an AI may read (``ai_view``): wait for another copy
             continue
-        strava_only = not any(r.startswith(("garmin:", "garmin_export:")) for r in refs)
+        strava_only = not any(
+            r.startswith(("garmin:", "garmin_personal:", "garmin_export:")) for r in refs
+        )
         if garmin and strava_only and _aware(w["first_seen_at"]) + WAIT_FOR_GARMIN > now:
             continue
         out.append(dict(w))

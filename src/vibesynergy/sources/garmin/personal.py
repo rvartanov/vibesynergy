@@ -1,0 +1,163 @@
+"""The athlete's own key for Garmin's official Personal API (#907): storage and session.
+
+The key lives in the encrypted secret store (``secrets/garmin_personal/key.enc``). It is sent
+to Garmin only, to exchange it for an access token of at most a day, and it is never logged,
+returned or put in an error. The token stays in memory.
+
+``connect`` gives the same ``garminconnect.Garmin`` object the normal connection uses, with
+its requests going to the Personal API instead. That client only reads: anything but a GET is
+refused here, before it leaves the machine.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from vibesynergy.core.secrets import SecretStore
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.sources.http_timeout import DEFAULT_HTTP_TIMEOUT_SECONDS
+
+SOURCE_ID = "garmin_personal"
+KEY = "key"
+BASE = "https://personal.connectapi.garmin.com"
+TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
+LONGEST_KEY_DAYS = 366
+_TEXT = re.compile(r"[\x21-\x7e]{16,8192}")  # printable, no spaces: safe inside a header
+
+UNREACHABLE = "Garmin could not be reached. Try again later."
+REFUSED = "Garmin does not accept this key. Copy it again or make a new one."
+BUSY = "Garmin asks to slow down. Try again in an hour."
+
+
+class GarminKeyError(ValueError):
+    """Why the key could not be used, in words for the athlete. ``reason`` is ``refused``,
+    ``rate_limit`` or ``failed``."""
+
+    def __init__(self, message: str, reason: str = "refused") -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+def store(secrets_dir: Path) -> SecretStore:
+    return SecretStore(secrets_dir, SOURCE_ID)
+
+
+def token_for(key: str, timeout_s: float = DEFAULT_HTTP_TIMEOUT_SECONDS) -> str:
+    """Exchange the key for an access token."""
+    try:
+        reply = requests.post(
+            BASE + TOKEN_PATH,
+            headers={"Authorization": f"ApiKey {key}", "User-Agent": "VibeSynergy"},
+            timeout=timeout_s,
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        # Without the cause: its text can quote the request.
+        raise GarminKeyError(UNREACHABLE, "failed") from None
+    if reply.status_code == 429:
+        raise GarminKeyError(BUSY, "rate_limit")
+    if reply.status_code >= 500:
+        raise GarminKeyError(UNREACHABLE, "failed")
+    # Garmin answers with the token in plain text; take the usual JSON form as well.
+    token = reply.text.strip().strip('"')
+    if token.startswith("{"):
+        try:
+            token = str(json.loads(token).get("access_token") or "")
+        except ValueError:
+            token = ""
+    if reply.status_code not in (200, 201) or not _TEXT.fullmatch(token) or token.count(".") != 2:
+        raise GarminKeyError(REFUSED)
+    return token
+
+
+def save(secrets_dir: Path, key: str, expires: date | None, today: date) -> None:
+    """Check the key with Garmin and store it. A refused key leaves the stored one alone."""
+    key = key.strip()
+    if not _TEXT.fullmatch(key):
+        raise GarminKeyError("Paste the whole key from Garmin.")
+    if expires is None or not today < expires <= today + timedelta(days=LONGEST_KEY_DAYS):
+        raise GarminKeyError("Enter the date the key ends, at most a year from now.")
+    token_for(key)
+    secrets = store(secrets_dir)
+    with secrets.lock(KEY):
+        secrets.set(
+            KEY,
+            {"api_key": key, "expires": expires.isoformat(), "saved_at": utc_now().isoformat()},
+        )
+
+
+def _client_class():
+    from garminconnect.client import Client  # imported lazily: pulls in curl_cffi
+    from garminconnect.exceptions import (
+        GarminConnectAuthenticationError,
+        GarminConnectConnectionError,
+        GarminConnectTooManyRequestsError,
+    )
+
+    errors = {
+        "refused": GarminConnectAuthenticationError,
+        "rate_limit": GarminConnectTooManyRequestsError,
+    }
+
+    class PersonalClient(Client):
+        """garminconnect's transport, with the key's own host, token and headers."""
+
+        def __init__(self, key: str, timeout_s: float) -> None:
+            super().__init__()
+            self._connectapi = BASE
+            self._personal_key = key
+            self._timeout_s = timeout_s
+
+        def _refresh_session(self) -> None:
+            """Called for the first request and after a 401 (the token lasts at most a day)."""
+            try:
+                self.di_token = token_for(self._personal_key, self._timeout_s)
+            except GarminKeyError as exc:
+                self.di_token = None
+                raise errors.get(exc.reason, GarminConnectConnectionError)(str(exc)) from None
+
+        def _token_expires_soon(self) -> bool:
+            return False
+
+        def get_api_headers(self) -> dict[str, str]:
+            if not self.di_token:
+                self._refresh_session()
+            return {
+                "Authorization": f"Bearer {self.di_token}",
+                "Accept": "application/json",
+                "User-Agent": "VibeSynergy",
+            }
+
+        def _resolve_url(self, path: str) -> str:
+            if path.startswith("https://"):
+                raise ValueError("The Personal API key is only sent to its own host")
+            return super()._resolve_url(path)
+
+        def _run_request(self, method: str, path: str, **kwargs: Any) -> Any:
+            if method != "GET":
+                raise ValueError("The Personal API connection only reads")
+            kwargs.setdefault("timeout", self._timeout_s)
+            kwargs["allow_redirects"] = False
+            return super()._run_request(method, path, **kwargs)
+
+    return PersonalClient
+
+
+def connect(secrets: SecretStore, *, request_timeout_s: float | None = None) -> Any:
+    """A ``garminconnect.Garmin`` that reads through the Personal API with the stored key."""
+    from garminconnect import Garmin
+
+    found = secrets.get(KEY)
+    if not found:
+        raise GarminKeyError("Save your Garmin key first.")
+    api = Garmin()
+    api.client = _client_class()(
+        found["api_key"], request_timeout_s or DEFAULT_HTTP_TIMEOUT_SECONDS
+    )
+    return api

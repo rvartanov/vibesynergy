@@ -113,6 +113,11 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Garmin backup**: save your own key for Garmin's official Personal API under Settings →
+  Sources → Garmin → Backup with your own Garmin key (#907). When the normal connection has
+  brought nothing in for a day, your workouts, sleep, HRV, heart rate, day summary, VO2max and
+  weight come in through the key; it stops by itself when the connection works again. Training
+  readiness and training status are missing meanwhile, and the Garmin card says so. It only reads.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and

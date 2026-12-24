@@ -14,6 +14,7 @@ import secrets
 import subprocess
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -106,6 +107,15 @@ class IcuCredentials(BaseModel):
 
     api_key: str = Field(default="", max_length=200)
     athlete_id: str = Field(min_length=1, max_length=40)
+
+
+class GarminKey(BaseModel):
+    """The athlete's own key for Garmin's Personal API and the day it ends."""
+
+    # Both optional here and checked when saving: a framework refusal would quote the
+    # request, and with it the key.
+    api_key: str = ""
+    expires: date | None = None
 
 
 class GarminMfa(BaseModel):
@@ -381,6 +391,31 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         state["mfa"].put_nowait(request.code.strip())
         return {"data": {"state": "connecting"}}
 
+    def garmin_backup_audit(action: str) -> None:
+        with rt.engine.begin() as conn:
+            conn.execute(
+                audit_log.insert().values(
+                    at=utc_now(), actor="portal", action=f"garmin.backup.{action}", detail={}
+                )
+            )
+
+    @router.post("/sources/garmin/backup")
+    def garmin_backup_save(request: GarminKey) -> dict[str, Any]:
+        """Keep the athlete's own Garmin key as a backup (#907); never returns the key."""
+        from vibesynergy.query import garmin_backup
+
+        found = garmin_backup.save(rt, request.api_key, request.expires)
+        garmin_backup_audit("key_saved")
+        return {"data": found}
+
+    @router.post("/sources/garmin/backup/remove")
+    def garmin_backup_remove() -> dict[str, Any]:
+        from vibesynergy.query import garmin_backup
+
+        found = garmin_backup.remove(rt)
+        garmin_backup_audit("key_removed")
+        return {"data": found}
+
     @router.get("/sources/intervals_icu/credentials")
     def icu_credentials_status() -> dict[str, Any]:
         """Whether a key is set and the athlete id; never the key."""
@@ -481,7 +516,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         on_disk = load_settings(path) if path.exists() else settings
         sources = []
         for sid, cls in rt.registry.available().items():
-            if sid == "demo":
+            if sid in ("demo", "garmin_personal"):  # the backup key is on Garmin's own card
                 continue
             source = rt.registry.get(sid, require_enabled=False)
             specs = [s for s in source.datasets() if s.kind is not DatasetKind.FILE]
@@ -524,7 +559,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 row["send_missing_garmin"] = garmin_rides.enabled(settings.data_dir)
             if sid == "garmin":
                 from vibesynergy.portal import prefs as portal_prefs
-                from vibesynergy.query import garmin_strength
+                from vibesynergy.query import garmin_backup, garmin_strength
+
+                row["backup"] = garmin_backup.card(rt)
 
                 stored_prefs = portal_prefs.load(settings.data_dir)
                 row["garmin_delivery"] = stored_prefs.get("garmin_delivery") or []
