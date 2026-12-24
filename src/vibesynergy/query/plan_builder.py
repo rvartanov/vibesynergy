@@ -20,8 +20,9 @@ from datetime import date, timedelta
 from functools import partial
 from typing import Any
 
+from vibesynergy import i18n
 from vibesynergy.core.user_datetime import format_user_date
-from vibesynergy.query import equipment, plan_week_hours
+from vibesynergy.query import equipment, plan_texts, plan_week_hours
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -720,29 +721,10 @@ FIXED_KEYS = (
 _OLD_SPORTS = {"run": "run", "ride": "ride", "swim": "swim", "strength": "strength"}
 # A training you give, by its name in either language (``session_purpose``).
 _COACHED = re.compile(r"training geven|^\s*coaching:", re.IGNORECASE)
-# The builder's own words for a fixed moment, in the plan's language (#273).
-FIXED_TEXT = {
-    "nl": {
-        "coached": "Training geven {name}",
-        "time": {"morning": "ochtend", "afternoon": "middag", "evening": "avond"},
-        "load": {"easy": "licht", "moderate": "gemiddeld", "hard": "zwaar"},
-        "cue": "Vast moment",
-        "class": "{name}: vast moment, {time}, belasting {load}. "
-        "Eén open stap: stop hem als de les klaar is.",
-        "template": "{name}: vast moment, {time}.",
-        "step": "{name}: vast moment, {time}, belasting {load}.",
-    },
-    "en": {
-        "coached": "Coaching: {name}",
-        "time": {"morning": "morning", "afternoon": "afternoon", "evening": "evening"},
-        "load": {"easy": "easy", "moderate": "moderate", "hard": "hard"},
-        "cue": "Fixed moment",
-        "class": "{name}: fixed moment, {time}, {load} load. "
-        "One open step: stop it when the class is over.",
-        "template": "{name}: fixed moment, {time}.",
-        "step": "{name}: fixed moment, {time}, {load} load.",
-    },
-}
+# The words for a fixed moment's time and load inside its sentence: keys of the shared
+# catalogue (#273, #972). The load is a phrase, because "hard" alone has another Dutch word.
+TIME_WORD = {"morning": "morning", "afternoon": "afternoon", "evening": "evening"}
+LOAD_WORD = {"easy": "easy load", "moderate": "moderate load", "hard": "hard load"}
 
 
 def _fixed_row(row: Any) -> dict[str, Any]:
@@ -870,7 +852,7 @@ def _fixed_name(moment: dict[str, Any], lang: str = "nl") -> str:
     training from RunSynergy can fill it (#235)."""
     name = moment["name"]
     if moment["kind"] == "coaching" and not _COACHED.search(name):
-        return FIXED_TEXT[lang]["coached"].format(name=name)
+        return str(i18n.translator(lang)("Coaching: {name}", name=name))
     return name
 
 
@@ -893,18 +875,20 @@ def _moment_text(
     kind, minutes = moment["kind"], moment["minutes"]
     spec = FIXED_KINDS[kind]
     lang = method.lang if method else "nl"
-    words = FIXED_TEXT[lang]
-    said = {
-        "name": moment["name"],
-        "time": words["time"][moment["time"]],
-        "load": words["load"][moment["load"]],
-    }
+    tr = i18n.translator(lang)
+    name = moment["name"]
+    time, load = tr(TIME_WORD[moment["time"]]), tr(LOAD_WORD[moment["load"]])
     if kind == "coaching":
         return group_training.placeholder(moment["name"], minutes, lang), minutes, None
-    cue = group_training.step_cue(moment["name"]) or words["cue"]
+    cue = group_training.step_cue(moment["name"]) or tr("Fixed moment")
     if "class" in spec:
         label = moment["name"].replace('"', "'")
-        text = words["class"].format(**said)
+        text = tr(
+            "{name}: fixed moment, {time}, {load}. One open step: stop it when the class is over.",
+            name=name,
+            time=time,
+            load=load,
+        )
         return f'{text}\n\n[garmin]\n{spec["class"]} "{label}"\n\n- {cue} {minutes}m', minutes, None
     templates = (method.settings.get(workout_method.FIXED_TEMPLATES) or {}) if method else {}
     template = (templates.get(spec["family"]) or {}).get(moment["load"])
@@ -915,10 +899,10 @@ def _moment_text(
         except ValueError:
             done = None
         if done is not None and abs(round(done["seconds"] / 60) - minutes) <= ROUND_MIN:
-            head = words["template"].format(**said)
+            head = tr("{name}: fixed moment, {time}.", name=name, time=time)
             built = workout_rerender.stamp(done, method, lang)
             return f"{head}\n{done['text']}", round(done["seconds"] / 60), built
-    text = words["step"].format(**said)
+    text = tr("{name}: fixed moment, {time}, {load}.", name=name, time=time, load=load)
     return f"{text}\n\n- {cue} {minutes}m", minutes, None
 
 
@@ -3120,23 +3104,6 @@ def _method_specs(
     return specs, missing
 
 
-TEST_RULE_TEXT = {
-    "recent.test_fresh_weeks": "De kennisbank noemt niet hoe lang een nieuwe drempel geldt "
-    "tussen twee testen van een sport houdt het schema alleen de "
-    "afstand van de methode aan.",
-    "tests.race_buffer_days": "De kennisbank zegt niet hoeveel dagen rond een wedstrijd geen "
-    "test komt: een test kan vlak bij een wedstrijd staan.",
-    "tests.per_recovery_week": "De kennisbank zegt niet hoeveel testen een herstelweek mag "
-    "hebben: de methode bepaalt dat alleen.",
-    "tests.retest_weeks": "De kennisbank zegt niet na hoeveel weken een sport met trainingen in "
-    "% van haar drempel opnieuw getest wordt: zo'n hertest wordt niet "
-    "gepland.",
-    "hard_days.recovery_tests": "De methode telt een test als harde dag en staat in een "
-    "herstelweek geen harde dag toe; de kennisbank zegt niet hoeveel testen een herstelweek "
-    "mag hebben: in herstelweken staat daarom geen test.",
-}
-
-
 def _sim_rule(kb: dict[str, Any]) -> dict[str, Any] | None:
     """The season method's ``[race_sim]``: ``long_share`` (the share of its length a long
     session keeps shortly after a race simulation) and ``within_days`` (how many days after
@@ -4272,61 +4239,34 @@ class LongSessions:
         notes: list[dict[str, Any]] = []
         for sport in sorted(self.no_step):
             rule = f"limits.{sport}.long.grow.step"
-            notes.append(
-                {
-                    "kind": "kb_rule_missing",
-                    "rule": rule,
-                    "text": f"De kennisbank noemt geen stap per week voor de lange sessie "
-                    f"{SPORT_TEXT.get(sport, sport)} ({rule}): ze volgt je uren en de opbouw "
-                    "van de laatste weken, zonder grens aan de stap van week tot week.",
-                }
-            )
+            notes.append(plan_texts.with_text({"kind": "kb_rule_missing", "rule": rule}))
         for sport, found in sorted(self.start.items()):
-            name = SPORT_TEXT.get(sport, sport)
-            reasons = []
-            if found["limit"] is not None:
-                reasons.append(
-                    f"de methode houdt haar in deze fase op hoogstens {found['limit']:.0f} minuten"
-                )
-            if found["hours"]:
-                reasons.append(f"je uren voor {name} laten in die week niet meer toe")
-            why = " en ".join(reasons)
             notes.append(
-                {
-                    "kind": "long_start",
-                    "sport": sport,
-                    "weeks": [found["week"]],
-                    "now": round(found["now"]),
-                    "planned": found["minutes"],
-                    "limit": found["limit"],
-                    "hours": found["hours"],
-                    "text": f"Je lange sessie {name} was de laatste weken ongeveer "
-                    f"{found['now']:.0f} minuten. Het schema begint op {found['minutes']} "
-                    f"minuten: {why}.",
-                }
+                plan_texts.with_text(
+                    {
+                        "kind": "long_start",
+                        "sport": sport,
+                        "weeks": [found["week"]],
+                        "now": round(found["now"]),
+                        "planned": found["minutes"],
+                        "limit": found["limit"],
+                        "hours": found["hours"],
+                    }
+                )
             )
         for sport, rows in sorted(self.short.items()):
-            name = SPORT_TEXT.get(sport, sport)
             worst = max(rows, key=lambda r: r["target"] - r["minutes"])
-            days = ", ".join(_week_text(r["week"]) for r in rows[:6])
-            days += " …" if len(rows) > 6 else ""
-            why = (
-                "ze groeit per week niet sneller dan de stap uit de kennisbank"
-                if all(r["why"] == "step" for r in rows)
-                else f"je uren voor {name} laten niet meer toe"
-            )
             notes.append(
-                {
-                    "kind": "grow",
-                    "sport": sport,
-                    "weeks": [r["week"] for r in rows],
-                    "minutes": worst["minutes"],
-                    "target": worst["target"],
-                    "why": "step" if all(r["why"] == "step" for r in rows) else "hours",
-                    "text": f"De lange sessie {name} blijft in {len(rows)} weken onder de "
-                    f"opbouw uit de kennisbank (bijvoorbeeld {worst['minutes']} waar "
-                    f"{worst['target']:.0f} minuten staat): {why}. Weken van {days}.",
-                }
+                plan_texts.with_text(
+                    {
+                        "kind": "grow",
+                        "sport": sport,
+                        "weeks": [r["week"] for r in rows],
+                        "minutes": worst["minutes"],
+                        "target": worst["target"],
+                        "why": "step" if all(r["why"] == "step" for r in rows) else "hours",
+                    }
+                )
             )
         return notes
 
@@ -4625,11 +4565,9 @@ def _one_endurance(
     return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
 
 
-STREAK_REASON = {
-    "nl": "Optioneel: dit is de {n}e dag op rij met duurtraining; je mag hem overslaan om te "
-    "herstellen.",
-    "en": "Optional: this is day {n} in a row with endurance training; you may skip it to recover.",
-}
+STREAK_REASON = (
+    "Optional: this is day {n} in a row with endurance training; you may skip it to recover."
+)
 STREAK_ROLES = ("easy", "steady", "recovery")
 
 
@@ -4752,7 +4690,7 @@ def _optional_streak(
             continue
         j = min(choices)[2]
         problems.append({"kind": "optional", "sport": None, "role": None, "date": day.isoformat()})
-        note = STREAK_REASON[lang].format(n=int(limit) + 1)
+        note = str(i18n.translator(lang)(STREAK_REASON, n=int(limit) + 1))
         for o in here(days[j]):
             marked = {**o, "optional": note, "description": f"{note}\n\n{o['description']}"}
             out = [marked if x is o else x for x in out]
@@ -4874,93 +4812,9 @@ def _check_week(
     return out
 
 
-ROLE_TEXT = {
-    "key1": "sleutelsessie",
-    "key2": "tweede sleutelsessie",
-    "key3": "derde sleutelsessie",
-    "long": "lange sessie",
-    "brick": "brick",
-    "test": "test",
-    "strength": "krachttraining",
-    "easy": "rustige sessie",
-    "steady": "duursessie",
-    "recovery": "herstelsessie",
-}
-SPORT_TEXT = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen", "strength": "kracht"}
-WHY_TEXT = {
-    "fixed": "een vast moment of een lichte dag",
-    "fixed_single": "een vast moment, en je methode plant geen twee trainingen op één dag",
-    "hard_days": "de regel voor harde dagen",
-    "race": "de rustige dagen rond een wedstrijd",
-    "recovery": "het herstel na een wedstrijd",
-    "test_race": "de dagen rond een wedstrijd, waar geen test bij hoort",
-    "off": "een dag dat je niet kunt",
-    "event": "een evenement: een harde dag of de rustige dag erna",
-    "rest": "een rustdag",
-    "hours": "te weinig uren, ook tot je maximum",
-    "counted": "het vaste moment telt voor die uren",
-}
-
-
-PROBLEM_TEXT = {
-    "eased": "De {what} paste nergens anders ({why}): de lichtere versie staat er.",
-    "dropped": "De {what} paste nergens ({why}) en staat er niet in.",
-    "missing": "De {what} ontbreekt.",
-    "too_long": "De {what} is langer dan het maximum uit de kennisbank.",
-    "too_short": "De {what} is korter dan het minimum uit de kennisbank.",
-    "test_day": "Een test {sport} deelt zijn dag met een andere sessie van die sport.",
-    "merged": "De {what} kwam op een dag met een andere duurtraining {sport} ({why}): "
-    "die dag houdt er één, de kortere viel weg.",
-    # A race's week (#290 F30, F31): it gets lighter, the other days do not get fuller.
-    "race_dropped": "De {what} valt weg in een wedstrijdweek ({why}): de week wordt lichter, "
-    "de andere dagen niet voller.",
-    "race_eased": "De {what} is lichter in een wedstrijdweek ({why}): de week wordt lichter, "
-    "de andere dagen niet voller.",
-    "race_shortened": "De {what} is korter in een wedstrijdweek, zoals de kennisbank zegt.",
-    "race_long": "De {what} valt weg: de wedstrijd van die week is minstens zo lang en is de "
-    "lange sessie.",
-    # A long run of days with endurance training (#785).
-    "optional": "Een korte rustige training is optioneel: anders zijn het te veel dagen op rij "
-    "met duurtraining, de kennisbank noemt een maximum.",
-    "streak": "Te veel dagen op rij met duurtraining, en er is geen korte rustige training om "
-    "optioneel te maken: de reeks blijft.",
-}
-# The race rules the builder reads and what it does without them (#290 F30-F32).
-RACE_RULE_TEXT = {
-    "long_share": "De kennisbank zegt niet hoeveel van de lange sessie blijft in de week van "
-    "een {p}-wedstrijd: die lange sessies blijven zoals ze zijn.",
-    "recovery_days": "De kennisbank zegt niet hoeveel dagen na een {p}-wedstrijd geen test of "
-    "harde sessie komt: alleen de rustige dagen na de wedstrijd "
-    "gelden.",
-    "minutes_per_km": "De kennisbank heeft geen tempo per sport om de duur van een wedstrijd "
-    "zonder doeltijd te schatten: zo'n wedstrijd telt niet als "
-    "lange sessie en krijgt het kortste herstel.",
-    "recovery_week_over_minutes": "De kennisbank zegt niet vanaf welke duur een {p}-wedstrijd "
-    "een herstelweek na zich krijgt: de week erna "
-    "blijft een gewone week.",
-    "recovery_week_long_share": "De kennisbank zegt niet hoeveel van de lange sessie blijft in "
-    "de herstelweek na een {p}-wedstrijd: die lange "
-    "sessie blijft zoals ze is.",
-    "sharpen_per_sport": "De kennisbank zegt niet hoeveel scherpe sessies per sport in de week "
-    "van een {p}-wedstrijd passen: die week houdt ze zoals "
-    "ze zijn.",
-    "heavy_strength_days": "De kennisbank zegt niet hoeveel dagen voor een {p}-wedstrijd geen "
-    "zware kracht komt: de krachttraining blijft zoals ze is.",
-    "race_load_share": "De kennisbank zegt niet hoeveel van de eigen tijd van een {p}-wedstrijd "
-    "meetelt in de uren van haar week: die uren blijven zoals ze "
-    "zijn.",
-}
-
-
 def race_rule_note(rule: str) -> dict[str, Any]:
     """The plan note for a race rule the KB lacks (#290 F30-F32)."""
-    parts = rule.split(".")
-    text = RACE_RULE_TEXT[parts[-1]].format(p=parts[1] if len(parts) == 3 else "")
-    return {"kind": "kb_rule_missing", "rule": rule, "text": text}
-
-
-def _week_text(day: str) -> str:
-    return format_user_date(date.fromisoformat(day))
+    return plan_texts.with_text({"kind": "kb_rule_missing", "rule": rule})
 
 
 def completeness_notes(
@@ -4971,37 +4825,24 @@ def completeness_notes(
     their hours because of those limits. One line per kind of problem, with its weeks."""
     notes: list[dict[str, Any]] = []
     if relocated:
-        notes.append(
-            {
-                "kind": "relocated",
-                "count": relocated,
-                "text": f"{relocated} sessies konden niet op hun dag (vast moment, rustdag of "
-                "de regel voor harde dagen) en staan op een andere vrije dag van die week.",
-            }
-        )
+        notes.append(plan_texts.with_text({"kind": "relocated", "count": relocated}))
     grouped: dict[tuple[Any, ...], list[str]] = {}
     for w in weeks:
         for p in w.get("checks") or []:
             key = (p["kind"], p.get("sport"), p.get("role"), p.get("why"))
             grouped.setdefault(key, []).append(w["start"])
     for (kind, sport, role, why), starts in grouped.items():
-        name = ROLE_TEXT.get(role or "", role or "sessie")
-        what = f"{name} {SPORT_TEXT.get(sport or '', sport or '')}".strip()
-        days = ", ".join(_week_text(d) for d in starts[:6]) + (" …" if len(starts) > 6 else "")
-        text = PROBLEM_TEXT[kind].format(
-            what=what, why=WHY_TEXT.get(why or "", why or ""), sport=SPORT_TEXT.get(sport or "")
-        )
-        text += f" Weken van {days}."
         notes.append(
-            {
-                "kind": "incomplete",
-                "problem": kind,
-                "sport": sport,
-                "role": role,
-                "why": why,
-                "weeks": starts,
-                "text": text,
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "incomplete",
+                    "problem": kind,
+                    "sport": sport,
+                    "role": role,
+                    "why": why,
+                    "weeks": starts,
+                }
+            )
         )
     if below:
         notes.append(limits_note(below))
@@ -5074,28 +4915,13 @@ def _raise_to_minima(week: dict[str, Any], high: float) -> float:
     return added
 
 
-def _hours_text(hours: float) -> str:
-    return f"{hours:.1f}".replace(".", ",")
-
-
 def minima_note(above: list[tuple[str, float]]) -> dict[str, Any]:
     """One line for the weeks whose required sessions, each at the knowledge base's minimum,
     hold more than the week's hours (#810): those weeks' hours follow their sessions up. The
     most hours added and the weeks let the portal say it in English."""
     weeks = [d for d, _ in above]
     most = round(max(h for _, h in above), 1)
-    days = ", ".join(_week_text(d) for d in weeks[:6]) + (" …" if len(weeks) > 6 else "")
-    return {
-        "kind": "minima",
-        "weeks": weeks,
-        "added": most,
-        "text": (
-            f"Je methode vraagt in {len(weeks)} weken meer tijd dan je urendoel: de sessies "
-            "zijn samen langer, ook elk op het minimum van de kennisbank. Die weken krijgen de "
-            f"uren die de sessies vragen, tot {_hours_text(most)} uur meer ({days}). Liever bij "
-            "je uren blijven? Kies dan minder sessies of een andere methode."
-        ),
-    }
+    return plan_texts.with_text({"kind": "minima", "weeks": weeks, "added": most})
 
 
 def limits_note(below: dict[str, list[tuple[str, float]]]) -> dict[str, Any]:
@@ -5105,20 +4931,7 @@ def limits_note(below: dict[str, list[tuple[str, float]]]) -> dict[str, Any]:
     nothing needs to be done. ``sports`` and ``weeks`` let the portal say it in English."""
     sports = {sport: round(max(m for _, m in rows) / 60, 1) for sport, rows in below.items()}
     weeks = sorted({d for rows in below.values() for d, _ in rows})
-    parts = [
-        f"{SPORT_TEXT.get(sport, sport)} tot {hours:.1f}".replace(".", ",") + " uur"
-        for sport, hours in sorted(sports.items())
-    ]
-    days = ", ".join(_week_text(d) for d in weeks[:6]) + (" …" if len(weeks) > 6 else "")
-    return {
-        "kind": "limits",
-        "sports": sports,
-        "weeks": weeks,
-        "text": f"Je urendoel is in {len(weeks)} weken hoger dan de sessies kunnen bevatten "
-        "(hun grenzen in de kennisbank): de uren van die weken zijn verlaagd tot wat de "
-        "sessies bevatten, " + " en ".join(parts) + f" onder het doel ({days}). "
-        "Je hoeft niets te doen; wil je die uren toch, voeg dan een dag voor die sport toe.",
-    }
+    return plan_texts.with_text({"kind": "limits", "sports": sports, "weeks": weeks})
 
 
 # Mobility (#126) ------------------------------------------------------------------------------
@@ -5128,42 +4941,6 @@ def limits_note(below: dict[str, list[tuple[str, float]]]) -> dict[str, Any]:
 # sessions, never takes their place, never lands on a hard day (a session of load hard, or
 # one of unknown load such as a fixed moment), a race day or a day off, and does not count
 # against the week's hours.
-
-PLACEMENT_TEXT = {
-    "after_easy": "na een rustige training",
-    "rest_day": "op een rustdag",
-    "before_run": "vóór een loop",
-}
-
-
-KEY_TEXT = {"per_week": "aantal per week", "minutes": "lengte", "placement": "moment"}
-DAY_TEXT = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
-
-
-def place_text(used: dict[str, Any], table: dict[str, str]) -> str:
-    """Where the sessions go, in words: the fixed days and the placements, combined (#268)."""
-    days = "op " + ", ".join(DAY_TEXT[d] for d in used.get("days") or [])
-    places = " of ".join(table.get(p, p) for p in placements(used.get("placement")))
-    if not used.get("days"):
-        return places
-    if int(used.get("per_week") or 0) <= len(used["days"]) or not places:
-        return days
-    return f"{days}, verder {places}"
-
-
-def mobility_text(used: dict[str, Any], defaulted: list[str] | tuple[str, ...]) -> str:
-    """What the revision entry says about the mobility values from the method (#126), so
-    the athlete sees them and can change them."""
-    placement = place_text(used, PLACEMENT_TEXT)
-    which = (
-        "Dit is de standaard van de trainingsmethode"
-        if len(defaulted) == len(MOBILITY_KEYS)
-        else "Uit de trainingsmethode: " + ", ".join(KEY_TEXT[k] for k in defaulted)
-    )
-    return (
-        f"Mobiliteit: {used['per_week']} keer per week, {used['minutes']} minuten, {placement}. "
-        f"{which}."
-    )
 
 
 def _light_used(choice: dict[str, Any], found: dict[str, Any], keys: tuple[str, ...]):
@@ -5196,31 +4973,17 @@ def _mobility_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, l
     missing = {"kind": "kb_rule_missing", "article": workout_method.SLUG}
     if not found:
         rule = "mobility"
-        return None, [{**missing, "rule": rule, "text": _missing_text(rule)}]
+        return None, [plan_texts.with_text({**missing, "rule": rule})]
     templates = [t for t in (found["rotation"].get(sport) or []) if method.has(t)]
     if not templates:
         rule = f"mobility.rotation.{sport}"
-        return None, [{**missing, "rule": rule, "text": _missing_text(rule)}]
+        return None, [plan_texts.with_text({**missing, "rule": rule})]
     # How often and when come from the method (#339): only on or off is chosen.
     used, defaulted = _light_used({}, found, MOBILITY_KEYS)
     notes = []
     if defaulted:
-        notes.append(
-            {
-                "kind": "mobility",
-                **used,
-                "from_method": defaulted,
-                "text": mobility_text(used, defaulted),
-            }
-        )
+        notes.append(plan_texts.with_text({"kind": "mobility", **used, "from_method": defaulted}))
     return {**used, "templates": templates}, notes
-
-
-def _missing_text(rule: str) -> str:
-    return (
-        f"Mobiliteit staat aan, maar de trainingsmethode heeft de regel {rule} nog niet: "
-        "geen mobiliteitssessies."
-    )
 
 
 def _mobility_days(
@@ -5330,32 +5093,6 @@ def _mobility_week(
 # moment the method counts as core, and outside the week's hours. Each fixed core moment, and
 # when the method says so (``strength_counts``) each strength session, stands for one of the
 # week's core sessions.
-CORE_PLACEMENT_TEXT = {
-    "after_easy": "na een rustige training",
-    "rest_day": "op een rustdag",
-    "with_strength": "na een krachttraining",
-}
-
-
-def core_text(used: dict[str, Any], defaulted: list[str] | tuple[str, ...]) -> str:
-    """What the revision entry says about the core values from the method (#250)."""
-    placement = place_text(used, CORE_PLACEMENT_TEXT)
-    which = (
-        "Dit is de standaard van de trainingsmethode"
-        if len(defaulted) == len(CORE_KEYS)
-        else "Uit de trainingsmethode: " + ", ".join(KEY_TEXT[k] for k in defaulted)
-    )
-    return (
-        f"Core en stabiliteit: {used['per_week']} keer per week, {used['minutes']} minuten, "
-        f"{placement}. {which}."
-    )
-
-
-def _core_missing_text(rule: str) -> str:
-    return (
-        f"Core en stabiliteit staat aan, maar de trainingsmethode heeft de regel {rule} nog "
-        "niet: geen coresessies."
-    )
 
 
 def _core_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, list[dict]]:
@@ -5371,20 +5108,18 @@ def _core_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, list[
     missing = {"kind": "kb_rule_missing", "article": workout_method.SLUG}
     if not found:
         rule = "core"
-        return None, [{**missing, "rule": rule, "text": _core_missing_text(rule)}]
+        return None, [plan_texts.with_text({**missing, "rule": rule})]
     templates = [
         t for t in (found["rotation"].get(sport) or []) if t.startswith("core_") and method.has(t)
     ]
     if not templates:
         rule = f"core.rotation.{sport}"
-        return None, [{**missing, "rule": rule, "text": _core_missing_text(rule)}]
+        return None, [plan_texts.with_text({**missing, "rule": rule})]
     # How often and when come from the method (#339): only on or off is chosen.
     used, defaulted = _light_used({}, found, CORE_KEYS)
     notes = []
     if defaulted:
-        notes.append(
-            {"kind": "core", **used, "from_method": defaulted, "text": core_text(used, defaulted)}
-        )
+        notes.append(plan_texts.with_text({"kind": "core", **used, "from_method": defaulted}))
     plan = {**used, "templates": templates, "strength_counts": found["strength_counts"]}
     return plan, notes
 
@@ -7066,38 +6801,31 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         # The method's frequency (#339: not a choice) did not fit every week: the closest
         # fit, named (#229).
         notes.append(
-            {
-                "kind": "setting",
-                "setting": "mobility.per_week",
-                "from_method": mobility["per_week"],
-                "placement": mobility.get("placement"),
-                "days": mobility.get("days"),
-                "used": min(short),
-                "weeks": len(short),
-                "text": (
-                    f"Mobiliteit {mobility['per_week']} keer per week, zoals je methode zegt "
-                    f"({place_text(mobility, PLACEMENT_TEXT)}), "
-                    f"paste in {len(short)} weken niet: daar minder, minstens {min(short)} keer."
-                ),
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "setting",
+                    "setting": "mobility.per_week",
+                    "from_method": mobility["per_week"],
+                    "placement": mobility.get("placement"),
+                    "days": mobility.get("days"),
+                    "used": min(short),
+                    "weeks": len(short),
+                }
+            )
         )
     if core and core_short:
-        placement = place_text(core, CORE_PLACEMENT_TEXT)
         notes.append(
-            {
-                "kind": "setting",
-                "setting": "core.per_week",
-                "from_method": core["per_week"],
-                "placement": core.get("placement"),
-                "days": core.get("days"),
-                "used": min(core_short),
-                "weeks": len(core_short),
-                "text": (
-                    f"Core en stabiliteit {core['per_week']} keer per week, zoals je methode "
-                    f"zegt ({placement}), paste in {len(core_short)} weken niet: daar minder, "
-                    f"minstens {min(core_short)} keer."
-                ),
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "setting",
+                    "setting": "core.per_week",
+                    "from_method": core["per_week"],
+                    "placement": core.get("placement"),
+                    "days": core.get("days"),
+                    "used": min(core_short),
+                    "weeks": len(core_short),
+                }
+            )
         )
     _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current, method)
     notes += completeness_notes(weeks, relocated, below)
@@ -7108,56 +6836,30 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     if pairs is not None and pair_rule is not None and pairs.made_n < pair_rule["count_min"]:
         notes.append(pairs.note())
     if floor_short:
-        names = ", ".join(SPORT_TEXT.get(x, x) for x in sorted(floor_short))
-        notes.append(
-            {
-                "kind": "recent_floor",
-                "sports": sorted(floor_short),
-                "text": f"De eerste weken blijven {names} onder je recente gemiddelde: je uren "
-                "laten niet meer toe zonder een andere sport onder haar eigen gemiddelde te "
-                "brengen.",
-            }
-        )
+        notes.append(plan_texts.with_text({"kind": "recent_floor", "sports": sorted(floor_short)}))
     notes += [
-        {"kind": "kb_rule_missing", "rule": rule, "text": TEST_RULE_TEXT[rule]}
+        plan_texts.with_text({"kind": "kb_rule_missing", "rule": rule})
         for rule in sorted(test_missing)
     ]
     if prefs:
         notes += tally.notes(prefs)
     limit_notes: list[dict[str, Any]] = []
     if limit_rules is None:
-        limit_notes.append(
-            {
-                "kind": "kb_rule_missing",
-                "rule": "limits",
-                "text": "De kennisbank heeft nog geen grenzen per sessie ([limits]): geen "
-                "maximum of minimum per training; de uren volgen het weekpatroon.",
-            }
-        )
+        limit_notes.append(plan_texts.with_text({"kind": "kb_rule_missing", "rule": "limits"}))
     for rule in sorted(limits_missing):
-        text = (
-            f"De kennisbank heeft geen grens voor {rule}: die sessie neemt de uren over die "
-            "andere sessies van die sport boven hun maximum hebben."
-        )
-        if rule.rsplit(".", 1)[-1] in KEY_ROLES:
-            text = (
-                f"De kennisbank heeft geen grens voor {rule} (of voor de sleutelsessies "
-                f"samen, {rule.rsplit('.', 1)[0]}.key): die sleutelsessie houdt haar eigen "
-                "lengte, hooguit zo lang als de langste sessie van die sport in die week."
-            )
-        limit_notes.append({"kind": "kb_rule_missing", "rule": rule, "text": text})
+        limit_notes.append(plan_texts.with_text({"kind": "kb_rule_missing", "rule": rule}))
     # A missing limit first: the other lines of the entry stay in their order.
     notes[:0] = limit_notes
     if lacking:
         notes.append(
-            {
-                "kind": "method",
-                "rule": "method",
-                "missing": sorted(lacking),
-                "name": plan.name() if plan else "",
-                "text": f"De methode {plan.name() if plan else ''} mist in de kennisbank: "
-                f"{', '.join(sorted(lacking)[:6])}; die sessies staan niet in het schema.",
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "method",
+                    "rule": "method",
+                    "missing": sorted(lacking),
+                    "name": plan.name() if plan else "",
+                }
+            )
         )
     # A block that does not fit asks the athlete to choose; each block in one line (#254).
     for rule in sorted(block_lacking - missing):
@@ -7165,14 +6867,15 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     notes += [race_rule_note(rule) for rule in sorted(race_lacking - missing)]
     notes += race_blocks.finish_notes(blocks["blocks"], current)
     for b in blocks["blocks"]:
-        b["text"] = race_blocks.summary_text(b)
+        b["text"] = plan_texts.block_line(b["race"], b, i18n.translator("nl"))
         notes.append(
-            {
-                "kind": "block_plan",
-                "race": b["race"],
-                "block": {k: b.get(k) for k in race_blocks.SUMMARY_KEYS},
-                "text": b["text"],
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "block_plan",
+                    "race": b["race"],
+                    "block": {k: b.get(k) for k in race_blocks.SUMMARY_KEYS},
+                }
+            )
         )
     cap_note = hours_cap_built(weeks, current)
     if cap_note is not None:
@@ -7182,11 +6885,12 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         if start_point.get("used"):
             notes.insert(
                 0,
-                {
-                    "kind": "recent",
-                    "info": {k: start_point.get(k) for k in recent_start.LINE_KEYS},
-                    "text": f"Startpunt: {start_point['text']}",
-                },
+                plan_texts.with_text(
+                    {
+                        "kind": "recent",
+                        "info": {k: start_point.get(k) for k in recent_start.LINE_KEYS},
+                    }
+                ),
             )
     return {
         "race_date": race.isoformat(),
@@ -7216,7 +6920,7 @@ def goal_note(current: dict[str, Any], custom: Any, plan: Any) -> dict[str, Any]
     """The goal properties that steer the build (#802): sport, distance (a custom distance as
     the standard distance its kilometres map to), type and method. Several distances can share
     one build-up; this line says which properties the plan was made from."""
-    sport = SPORT_TEXT.get(str(current.get("sport")), str(current.get("sport")))
+    sport = plan_texts.sport_word(current.get("sport"), i18n.translator("nl"))
     text = f"Dit schema volgt je doel: sport {sport}, afstand {current.get('distance')}"
     if custom is not None:
         kms = " + ".join(
@@ -7848,7 +7552,6 @@ BELOW_MIN = 15
 def hours_cap_built(weeks: list[dict[str, Any]], current: dict[str, Any]) -> dict[str, Any] | None:
     """One flag for the built weeks whose sessions hold more than the athlete's maximum: the
     knowledge base's minimum per session, together, is above it (``week.hours_cap``)."""
-    from vibesynergy.core.user_datetime import format_user_date
 
     high = high_hours(current)
     over = [
@@ -7861,22 +7564,16 @@ def hours_cap_built(weeks: list[dict[str, Any]], current: dict[str, Any]) -> dic
     if not over:
         return None
     covers = plan_week_hours.covers_of(current)
-    what = "alleen duursport" if covers == plan_week_hours.COVERS_ENDURANCE else "alle training"
-    days = ", ".join(format_user_date(date.fromisoformat(d)) for d in over[:6])
-    return {
-        "kind": "hours_cap",
-        "why": "minima",
-        "weeks": over,
-        "over": over,
-        "max": high,
-        "covers": covers,
-        "text": (
-            f"Je maximum van {high:g} uur per week ({what}) past niet in {len(over)} weken: "
-            "de sessies zijn samen minstens zo lang als de kennisbank per sessie vraagt "
-            f"(week van {days}{' …' if len(over) > 6 else ''}). Die weken staan erboven; "
-            "verhoog je maximum of kies minder sessies als je dat niet wilt."
-        ),
-    }
+    return plan_texts.with_text(
+        {
+            "kind": "hours_cap",
+            "why": "minima",
+            "weeks": over,
+            "over": over,
+            "max": high,
+            "covers": covers,
+        }
+    )
 
 
 def hours_cap_note(
@@ -7885,7 +7582,6 @@ def hours_cap_note(
     """One flag for the agreed weeks the settings could not change: those above the athlete's
     maximum and those whose hours differ from what the settings give now. None when every
     agreed week fits, so a settings change never leaves a silent mismatch."""
-    from vibesynergy.core.user_datetime import format_user_date
 
     high = (cap or {}).get("max")
     over = [m for m, stored, _ in held if high is not None and stored > high + HOURS_TOLERANCE]
@@ -7893,27 +7589,18 @@ def hours_cap_note(
     shown = sorted(set(over) | set(differ))
     if not shown:
         return None
-    days = ", ".join(format_user_date(m) for m in shown[:6]) + (" …" if len(shown) > 6 else "")
     covers = (cap or {}).get("covers")
-    what = "alleen duursport" if covers == plan_week_hours.COVERS_ENDURANCE else "alle training"
-    limit = f"Je maximum van {high:g} uur per week ({what})" if high is not None else "Je uren"
-    return {
-        "kind": "hours_cap",
-        "why": "agreed",
-        "weeks": [m.isoformat() for m in shown],
-        "over": [m.isoformat() for m in over],
-        "max": high,
-        "covers": covers,
-        "text": (
-            f"{limit} is niet doorgevoerd in de weken die je hebt goedgekeurd of zelf hebt "
-            f"aangepast ({len(shown)}: week van {days}); {len(over)} daarvan zitten boven je "
-            "maximum. Die weken blijven zoals ze zijn. Wil je ze aanpassen aan je instelling, "
-            "zeg het: je coach kan ze dan opnieuw opbouwen (vibesynergy_plan_replan_apply met "
-            "release_agreed; jouw eigen aanpassingen aan losse sessies blijven staan). "
-            "Anders blijven ze zo."
-        ),
-        "release_agreed": True,
-    }
+    return plan_texts.with_text(
+        {
+            "kind": "hours_cap",
+            "why": "agreed",
+            "weeks": [m.isoformat() for m in shown],
+            "over": [m.isoformat() for m in over],
+            "max": high,
+            "covers": covers,
+            "release_agreed": True,
+        }
+    )
 
 
 def _simulation_days(rows: list[dict[str, Any]]) -> set[date]:
@@ -7961,16 +7648,15 @@ def _simulation_test_notes(waited: list[tuple[str, str]], days: Any) -> list[dic
     """The revision's line about a test left out soon after a race simulation (#784)."""
     if not waited:
         return []
-    shown = ", ".join(_week_text(d) for _, d in waited[:6]) + (" …" if len(waited) > 6 else "")
     return [
-        {
-            "kind": "race_sim_test",
-            "weeks": sorted({w for w, _ in waited}),
-            "days": [d for _, d in waited],
-            "after": days,
-            "text": f"Een test binnen {days} dagen na een racesimulatie valt weg "
-            f"(kennisbank): {shown}.",
-        }
+        plan_texts.with_text(
+            {
+                "kind": "race_sim_test",
+                "weeks": sorted({w for w, _ in waited}),
+                "days": [d for _, d in waited],
+                "after": days,
+            }
+        )
     ]
 
 
@@ -7979,24 +7665,16 @@ def _simulation_notes(eased: list[tuple[str, str]], rule: dict[str, Any] | None)
     if not eased:
         return []
     if rule is None:
-        return [
-            {
-                "kind": "kb_rule_missing",
-                "rule": "race_sim.long_share",
-                "text": "Na een racesimulatie staat later die week een lange sessie; de "
-                "kennisbank zegt niet hoeveel korter die dan is: ze blijft zoals ze is.",
-            }
-        ]
-    days = ", ".join(_week_text(d) for _, d in eased[:6]) + (" …" if len(eased) > 6 else "")
+        return [plan_texts.with_text({"kind": "kb_rule_missing", "rule": "race_sim.long_share"})]
     return [
-        {
-            "kind": "race_sim",
-            "weeks": sorted({w for w, _ in eased}),
-            "share": rule["long_share"],
-            "days": [d for _, d in eased],
-            "text": f"Na een racesimulatie is de lange sessie kort daarna "
-            f"{rule['long_share']:.0%} van haar lengte (kennisbank): {days}.",
-        }
+        plan_texts.with_text(
+            {
+                "kind": "race_sim",
+                "weeks": sorted({w for w, _ in eased}),
+                "share": rule["long_share"],
+                "days": [d for _, d in eased],
+            }
+        )
     ]
 
 
@@ -8013,7 +7691,6 @@ def _beyond_note(
     and sessions there stay as stored, and this names them. None when nothing would change."""
     import copy
 
-    from vibesynergy.core.user_datetime import format_user_date
     from vibesynergy.query import plan_revision
 
     full = merge(
@@ -8043,21 +7720,15 @@ def _beyond_note(
     if not days and not changes["weeks"]:
         return None
     first_day = days[0] if days else date.fromisoformat(changes["weeks"][0]["monday"])
-    return {
-        "kind": "beyond_window",
-        "until": until.isoformat(),
-        "sessions": len(changes["sessions"]),
-        "weeks": len(changes["weeks"]),
-        "first": first_day.isoformat(),
-        "text": (
-            f"Na {format_user_date(until)} blijft je plan zoals het is. De opbouw zou daar nog "
-            f"{len(changes['sessions'])} sessies en {len(changes['weeks'])} weken anders "
-            f"indelen (eerste: {format_user_date(first_day)}), bijvoorbeeld door de opbouw van "
-            "de lange sessies, de afstand tussen testen of je urenmaximum. Dat is niet "
-            "doorgevoerd. Wil je het wel, zeg het: dan wordt het plan vanaf die dag opnieuw "
-            "opgebouwd (vibesynergy_plan_replan_apply met from_date)."
-        ),
-    }
+    return plan_texts.with_text(
+        {
+            "kind": "beyond_window",
+            "until": until.isoformat(),
+            "sessions": len(changes["sessions"]),
+            "weeks": len(changes["weeks"]),
+            "first": first_day.isoformat(),
+        }
+    )
 
 
 # What a revision's result carries of the season it was built from.
