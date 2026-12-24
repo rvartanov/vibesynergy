@@ -60,8 +60,21 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Also right after "/", "=" or ":" and before a full stop: a token in a URL path or at the end
 # of a sentence is still a token.
 _TOKEN = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])")
+# A full commit id is public and stays, but only where the text says it is one: a credential can
+# be 40 hex digits too.
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_NAMES_COMMIT = re.compile(
+    r"(?:\b(?:commit|revision|rev|ref)[ :='\"`]{1,3}|\.git@|\bgit\+https?://[^\s@]+@)$",
+    re.IGNORECASE,
+)
 _IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 _HOME = re.compile(r"/(?:home|Users)/[^/\s]+")
+
+
+def _token(found: re.Match[str]) -> str:
+    before = found.string[: found.start()]
+    commit = _COMMIT.fullmatch(found.group(0)) and _NAMES_COMMIT.search(before)
+    return found.group(0) if commit else "[redacted]"
 
 
 def safe_tail(text: str | None, limit: int = 300) -> str:
@@ -71,10 +84,7 @@ def safe_tail(text: str | None, limit: int = 300) -> str:
     value = (text or "").strip()[-limit * 2 :]
     value = _URL_USERINFO.sub("", value)
     value = _EMAIL.sub("[email]", value)
-    # (a full commit id is public and stays)
-    value = _TOKEN.sub(
-        lambda m: m.group(0) if re.fullmatch(r"[0-9a-f]{40}", m.group(0)) else "[redacted]", value
-    )
+    value = _TOKEN.sub(_token, value)
     value = _IPV4.sub("[address]", value)
     value = _HOME.sub("~", value)
     home = str(Path.home())

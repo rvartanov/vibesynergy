@@ -186,3 +186,15 @@ def test_an_aborted_backup_leaves_no_file_behind(tmp_path, monkeypatch) -> None:
     with pytest.raises(sqlite3.OperationalError):
         updater.backup_database(tmp_path / "missing.sqlite", folder)
     assert list(folder.iterdir()) == []
+
+
+def test_safe_tail_keeps_a_commit_id_only_where_the_text_names_one() -> None:
+    value = "0123456789abcdef" * 2 + "01234567"
+    for text in (f"error: token={value}", f"https://example.test/{value}/x", f"key {value}."):
+        assert value not in updater.safe_tail(text)
+    for text in (
+        f"unknown revision {value}",
+        f"commit: {value}",
+        f"git+https://example.test/app.git@{value}",
+    ):
+        assert value in updater.safe_tail(text)
