@@ -22,6 +22,11 @@ puts the pre-upgrade backup back when the migration changed the schema halfway (
 else wrote meanwhile; otherwise it says what to restore by hand), leaves the service as it
 was, prints `Rolled back to <short sha>` and exits non-zero. Migrations are also run in CI on
 a database filled with synthetic rows (`tests/test_migrations_filled.py`).
+When only the shipped knowledge base could not be brought up to date (for example because
+SQLite has no writable temporary directory), the update goes on without a rollback, since the
+database is fine: `db upgrade` keeps exit code 0 and prints `WARNING: Knowledge base not up to
+date` with the reasons, and `update` puts that line in its log. Solve the cause and run
+`vibesynergy db upgrade` again; it also repairs the search index.
 It never commits, tags, pushes or releases anything; the maintainer does that with
 the **Release** workflow in the GitHub Actions tab (on `main`) or `vibesynergy release`.
 The release workflow publishes the tagged container image; deploying remains a separate

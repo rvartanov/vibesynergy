@@ -331,6 +331,59 @@ def test_the_upgrade_updates_unedited_articles_and_keeps_edited_ones(
     assert knowledge.get_article(runtime.engine, "example-article")["version"] == version
 
 
+def test_a_second_run_repairs_the_search_index(runtime, tmp_path: Path, monkeypatch) -> None:
+    """The rebuild fails after the article was written (#1004): the report says so, and the
+    next run repairs the index although no article changes and the row count is the same."""
+    kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path), unedited_only=True)
+    newer = _seed_dir(tmp_path, body=BODY.replace("Een verzonnen", "Een spiksplinternieuw"))
+    rebuild = knowledge._rebuild
+
+    def fail(conn) -> None:
+        rebuild(conn)
+        raise OSError("disk I/O error")
+
+    monkeypatch.setattr(knowledge, "_rebuild", fail)
+    report = kb_seeds.sync(runtime.engine, root=newer, unedited_only=True)
+    assert report["results"][0]["action"] == "updated"
+    assert kb_seeds.problems(report) == ["search index: OSError: disk I/O error"]
+    monkeypatch.setattr(knowledge, "_rebuild", rebuild)
+    assert not knowledge.search(runtime.engine, "spiksplinternieuw")
+    assert knowledge.search(runtime.engine, "verzonnen")  # the old index is still whole
+    assert kb_seeds.sync(runtime.engine, root=newer, apply=False)["index"] == "stale"
+
+    report = kb_seeds.sync(runtime.engine, root=newer, unedited_only=True)
+    assert report["results"][0]["action"] == "unchanged"
+    assert report["index"] == "rebuilt" and not kb_seeds.problems(report)
+    assert knowledge.search(runtime.engine, "spiksplinternieuw")
+    assert kb_seeds.sync(runtime.engine, root=newer, unedited_only=True)["index"] == "current"
+    # A dry run needs no write lock: it also answers while the service writes.
+    with runtime.engine.connect() as writer:
+        writer.exec_driver_sql("BEGIN IMMEDIATE")
+        assert kb_seeds.sync(runtime.engine, root=newer, apply=False)["index"] == "current"
+
+
+def test_a_damaged_search_index_is_made_again(runtime, tmp_path: Path) -> None:
+    root = _seed_dir(tmp_path)
+    kb_seeds.sync(runtime.engine, root=root)
+    with runtime.engine.begin() as conn:  # the text is there, the words are not
+        conn.execute(text("DELETE FROM kb_fts_data WHERE id > 10"))
+    assert kb_seeds.sync(runtime.engine, root=root)["index"] == "rebuilt"
+    assert knowledge.search(runtime.engine, "verzonnen")
+
+
+def test_a_failed_article_is_named_without_its_text(runtime, tmp_path: Path) -> None:
+    root = _seed_dir(tmp_path)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TRIGGER no_write BEFORE INSERT ON kb_article "
+                "BEGIN SELECT RAISE(ABORT, 'made up'); END"
+            )
+        )
+    problems = kb_seeds.problems(kb_seeds.sync(runtime.engine, root=root))
+    assert problems == ["example-article: IntegrityError: made up"]
+
+
 def test_a_part_added_by_the_install_keeps_its_place(runtime, tmp_path: Path) -> None:
     kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path))
     _edit(runtime, BODY.replace("## Waarden", "## Eigen notitie\nAlleen hier.\n\n## Waarden"))
