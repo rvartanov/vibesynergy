@@ -86,7 +86,7 @@ def test_the_hours_fields_never_stand_alone_and_leave_the_undo_as_it_is(planned)
     assert back["restored"] == {"weeks": 0, "targets": 0, "sessions": 1}
     with planned.engine.connect() as conn:
         row = conn.execute(select(plan_session).where(plan_session.c.id == "s1")).mappings().one()
-    assert "60m" in plan_model.session_text(dict(row))
+    assert "1h Z2" in plan_model.session_text(dict(row))
 
 
 def test_fine_tuning_keeps_the_first_before_and_the_last_after(planned) -> None:
