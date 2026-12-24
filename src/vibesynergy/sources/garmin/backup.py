@@ -146,7 +146,8 @@ class GarminBackupSource(GarminSource):
 
     @classmethod
     def switched_on(cls, settings: Settings) -> bool:
-        return bool(personal.read(settings.secrets_dir, STATE).get("active"))
+        active = personal.read(settings.secrets_dir, STATE).get("active")
+        return bool(active and personal.read(settings.secrets_dir, personal.KEY))
 
     def datasets(self) -> Sequence[DatasetSpec]:
         return [replace(BY_NAME[name].spec, min_age_minutes=0, max_days=MAX_DAYS) for name in KINDS]

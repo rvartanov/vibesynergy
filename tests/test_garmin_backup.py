@@ -260,6 +260,7 @@ def test_an_unreadable_state_stops_only_the_backup(rt, garmin) -> None:
     (rt.settings.secrets_dir / SOURCE / f"{personal.KEY}.enc").write_bytes(b"damaged")
     assert garmin_backup.card(rt)["state"] == "none"
     assert garmin_backup.run(rt) == {"active": False}
+    assert SOURCE not in rt.registry.enabled_ids()
 
 
 def test_not_while_garmin_is_switched_off_or_the_key_ended(rt, garmin, monkeypatch) -> None:
