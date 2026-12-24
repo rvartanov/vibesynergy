@@ -1038,3 +1038,22 @@ def test_the_same_distances_change_nothing_but_the_watch_hears_of_the_pool(rt, m
     equipment_plan.save(rt, [], [], TODAY, pool_m=50)
     assert garmin_strength.JOB in asked
     assert garmin_strength.pool_of(rt.settings.data_dir) == 50
+
+
+def test_the_name_of_a_swim_follows_the_pool_too(rt) -> None:
+    equipment_plan.save(rt, [], [], TODAY, pool_m=33)
+    new = _session(3, "swim_css", {"pool_m": 33})
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Swim",
+        description=new["description"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    assert equipment_plan.save(rt, [], [], TODAY, pool_m=50)["changed"] == 1
+    assert _rows(rt)[3]["name"] == _session(3, "swim_css")["name"] != new["name"]

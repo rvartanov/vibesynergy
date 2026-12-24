@@ -15,6 +15,7 @@ the mirror to intervals.icu, Zwift and Garmin apply.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import replace
 from datetime import date
@@ -94,13 +95,27 @@ def _with_equipment(method: Method, template: workout_library.Template) -> list[
     ]
 
 
+def _with_pool(method: Method, text: str) -> list[Method]:
+    """The method for each length of pool in which the distances of ``text`` are whole lengths
+    (#256): which pool a swim without a stamp was built for is not stored."""
+    metres = [int(m) for m in re.findall(r"(\d+)mtr", text)]
+    low, high = equipment.POOL_RANGE
+    shared = math.gcd(*metres)
+    pools = [float(n) for n in range(low, high + 1) if shared and shared % n == 0]
+    third = equipment.THIRD_M  # its lengths are no whole metres
+    if metres and all(equipment.whole_lengths(m, third) == m for m in metres):
+        pools.append(third)
+    return [replace(method, equipment={"pool_m": pool}) for pool in pools]
+
+
 def recognise(
     name: str | None, day: date, text: str, methods: list[Method]
 ) -> dict[str, Any] | None:
     """The template (and method version) whose workout is exactly this session: same name
     pattern, same text. None when the session was written or changed by hand. A workout that
     says it was fitted to the athlete's equipment (#256) is compared with what each choice of
-    the equipment its exercises need gives: which one held then is not stored."""
+    the equipment its exercises need gives, and a swim with what the pools it fits give: which
+    one held then is not stored."""
     if not name or not text:
         return None
     fitted = equipment.touched(text)
@@ -116,7 +131,10 @@ def recognise(
                 params = {k: _number(x) for k, x in match.groupdict().items()}
                 if template.id == "swim_technique":
                     params["week"] = day.isocalendar()[1]
-                for choice in _with_equipment(method, template) if fitted else [method]:
+                choices = _with_equipment(method, template) if fitted else [method]
+                if template.sport == "swim":
+                    choices += _with_pool(method, text)
+                for choice in choices:
                     try:
                         found = workout_library.render(template.id, lang, choice, **params)
                     except (ValueError, KeyError, TypeError):
@@ -400,7 +418,8 @@ def _template_names(
     names = set()
     for method in [m for m in methods if m.version == made.get("method_version")] + methods[-1:]:
         for off in ([], workout_method.run_kit(method)):
-            choice = replace(method, equipment={"off": off})
+            # The pool it was built for: its name can hold the distance on whole lengths.
+            choice = replace(method, equipment={"off": off, "pool_m": made.get("pool_m")})
             try:
                 names.add(workout_library.render(made["id"], lang, choice, **params)["name"])
             except ValueError:  # that version does not know the template

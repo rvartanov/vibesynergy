@@ -764,3 +764,15 @@ def test_swims_on_whole_lengths_but_a_test_keeps_its_distances() -> None:
             assert sets and all(abs(m - round(m / pool) * pool) < 1 for m in sets)
     fitted = replace(method, equipment={"pool_m": 30})
     assert "2490 m" in workout_library.render("swim_continuous", "en", fitted)["name"]
+
+
+def test_a_swim_for_another_pool_is_recognised_without_its_stamp() -> None:
+    from vibesynergy.query import workout_rerender
+
+    method = workout_method.load(None)
+    for pool in (20, 30, 33, 33.33, 50):
+        for name in ("swim_endurance", "swim_css", "swim_long"):
+            fitted = replace(method, equipment={"pool_m": pool})
+            done = workout_library.render(name, "en", fitted, on=DAY)
+            found = workout_rerender.recognise(done["name"], DAY, done["text"], [method])
+            assert found and found["id"] == name, (pool, name)

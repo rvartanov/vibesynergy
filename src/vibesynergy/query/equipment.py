@@ -34,6 +34,7 @@ MAX_KG = 100  # one dumbbell or plate
 FITTED = ("strength", "mobility", "core")
 POOL_M = 25.0  # the watch's usual pool
 POOL_RANGE = (10, 100)
+THIRD_M = 33.33  # three lengths in 100 m
 BARBELL = "barbell"
 DUMBBELLS = "dumbbells"
 
