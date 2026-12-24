@@ -134,6 +134,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_lab_result_set": OPEN,
     # A route beside a planned session (#315): the session does not change, and undo is there.
     "vibesynergy_session_route_suggest": OPEN,
+    # Routes without a workout (#1015): the plan does not change, and a deleted one can come back.
+    "vibesynergy_route_make": OPEN,
+    "vibesynergy_route_change": OPEN,
     # Bug reports and requests (#316): a draft the user submits; nothing is stored or sent.
     "vibesynergy_issue_search": OPEN,
     "vibesynergy_issue_list": OPEN,

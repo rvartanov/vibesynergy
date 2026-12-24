@@ -184,6 +184,28 @@ def _activity(engine: Engine | None, name: str, args: dict[str, Any]) -> dict[st
     return out
 
 
+def _route(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str, Any]) -> dict:
+    """A route by its name; that of a workout by the workout's name and day."""
+    ident = data.get("route_id") or args.get("route_id")
+    out: dict[str, Any] = {"kind": "route", "name": data.get("name")}
+    if name == "vibesynergy_route_make":
+        action = "add"
+    elif name == "vibesynergy_route_change":
+        action = "remove" if args.get("delete") else "put_back" if args.get("restore") else "change"
+        if action == "change":
+            out["fields"] = [
+                {"field": "name", "from": data.get("name_before"), "to": data.get("name")}
+            ]
+    else:
+        action, ident = "change", args.get("session_id")
+        from vibesynergy.query import routes
+
+        held = routes.holder(engine, str(ident)) if engine is not None else None
+        out |= {"name": (held or {}).get("name"), "date": (held or {}).get("date")}
+        out["date"] = out["date"] and str(out["date"])
+    return {**out, "action": action, "key": f"route:{ident}" if ident else None}
+
+
 def describe(
     engine: Engine | None, name: str, args: dict[str, Any] | None, data: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -233,6 +255,12 @@ def describe(
             }
         if name in ("vibesynergy_activity_set_purpose", "vibesynergy_activity_set_effort"):
             return _activity(engine, name, args)
+        if name in (
+            "vibesynergy_route_make",
+            "vibesynergy_route_change",
+            "vibesynergy_session_route_suggest",
+        ):
+            return _route(engine, name, args, data)
         if name == "vibesynergy_coach_threshold_propose":
             return {"kind": "zones", "action": "change", "key": "zones"}
     except Exception:  # see the docstring
@@ -256,8 +284,10 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
         fields[f["field"]] = {**f, "from": old["from"]} if old and "from" in old else dict(f)
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
-    if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
+    if what.get("action") in ("remove", "skip"):
         entry["action"] = what["action"]
+    elif entry["action"] in ("remove", "skip") and what.get("action") == "put_back":
+        entry["action"] = "put_back"
 
 
 def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
