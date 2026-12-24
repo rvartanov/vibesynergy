@@ -106,7 +106,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
                 assert wide <= 1, f"the page scrolls sideways at {width}px"
 
             # A start point, chosen on the map by keyboard, then named and saved.
-            page.goto(f"{base}/#/zones")
+            page.goto(f"{base}/#/routes")
             card = page.locator("#route-starts")
             card.locator("[data-start-suggest]").click()  # the place they often start from
             card.locator(".maplibregl-marker").wait_for(timeout=15000)
@@ -198,6 +198,44 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             # The choices are no edit of the session: closing asks nothing.
             page.locator(f"{sheet} [data-item-close]").click()
             page.locator("dialog.item-sheet").wait_for(state="detached")
+            # All routes on one page, and a new one without a workout (#1000).
+            page.goto(f"{base}/#/routes")
+            page.locator("[data-route-row]").wait_for()
+            page.locator("[data-new]").click()
+            page.locator("#new-length").fill("8")
+            clean()
+            page.locator("[data-new-form] [type=submit]").click()
+            view = page.locator("[data-new-view]")
+            view.locator("[data-route-make]").wait_for()
+            assert view.locator("#route-length").input_value() == "8"
+            clean()
+            view.locator("[data-route-make]").click()
+            row = page.locator("[data-route-row][open]")
+            row.locator("[data-route-map] canvas").wait_for(timeout=15000)
+            assert made[-1][2] == 8000 and page.locator("[data-route-row]").count() == 2
+            assert row.locator("[data-route-remove], [data-route-pick]").count() == 0
+            clean()
+            row.locator("#route-name").fill("Synthetic loop")
+            row.locator("[data-own-save]").click()
+            page.locator("summary", has_text="Synthetic loop").wait_for()
+            before = routes.current(rt.engine, session)["id"]
+            row.locator("[data-own-use]").click()
+            row.locator("[data-own-session]").click()
+            page.wait_for_function("() => document.querySelector('[data-own-status]')?.textContent")
+            clean()
+            assert routes.current(rt.engine, session)["id"] != before
+            row.locator("[data-own-undo]").click()
+            row.locator("[data-own-undo]").wait_for(state="detached")
+            assert routes.current(rt.engine, session)["id"] == before
+            page.locator("[data-new]").click()  # one route open at a time
+            page.locator("[data-new-form]").wait_for()
+            assert page.locator("[data-route-row][open]").count() == 0
+            page.locator("[data-route-row] summary", has_text="Synthetic loop").click()
+            row.locator("[data-route-map] canvas").wait_for(timeout=15000)
+            assert page.locator("[data-new-form]").count() == 0
+            row.locator("[data-own-delete]").click()
+            page.locator("[data-own-restore]").click()
+            row.locator("[data-route-map] canvas").wait_for(timeout=15000)
             assert not errors, errors
             browser.close()
     finally:

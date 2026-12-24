@@ -48,6 +48,8 @@ export const HOMES = [
       tab("zones", N("Zones & thresholds"), "zones"),
       // The workout library (#443): shipped workouts and your own, per sport.
       tab("workouts", N("Workouts"), "workouts"),
+      // Routes (#1000) hold places: only the owner sees them, no share link.
+      tab("routes", N("Routes"), "routes", []),
       tab("gear", N("Gear"), "gear"),
     ],
   },
@@ -211,6 +213,8 @@ export function locate(name, args = []) {
       return at("training", "zones");
     case "gear":
       return at("training", "gear");
+    case "routes":
+      return at("training", "routes");
     case "workouts":
       return at("training", "workouts");
     case "recovery":
