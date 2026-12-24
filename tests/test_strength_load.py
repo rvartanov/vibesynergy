@@ -119,9 +119,12 @@ def test_step_1_never_jumps_far_above_the_last_load() -> None:
     known.records["goblet_squat"] = [
         sl.Record("goblet_squat", DAY - timedelta(days=7), 25.0, 8, 8.0, "session")
     ]
-    assert sl.suggest(loose, library, known, "goblet_squat", reps=6)["weight_kg"] > 29
-    # At as many reps: at most 10 % above the last load.
+    # At most 10 % above the last load, also with fewer reps (#963).
+    assert sl.suggest(loose, library, known, "goblet_squat", reps=6)["weight_kg"] == 27.5
     assert sl.suggest(loose, library, known, "goblet_squat", reps=8)["weight_kg"] == 27.5
+    # A recovery week, or a limit on the exercise: not above the last load.
+    held = sl.suggest(loose, library, known, "goblet_squat", reps=6, hold=True)
+    assert held["weight_kg"] == 25.0
 
 
 def test_step_2_older_is_reduced_per_period(runtime) -> None:

@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from datetime import date
+from functools import lru_cache
 from itertools import combinations
 from typing import Any
 
@@ -30,6 +31,8 @@ from vibesynergy.query.workout_method import Method, Values
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
+# The same few names per template and language are asked for every session of the plan.
+@lru_cache(maxsize=1024)
 def _name_pattern(text: str) -> re.Pattern[str] | None:
     if not text:
         return None
@@ -183,7 +186,7 @@ def changes(
     in the workout), so a limit's revision carries no change of the method itself.
     ``only_equipment``: the same for what the athlete can use. ``last``: the last day.
     ``also``: ids of sessions that are out of the plan and come back."""
-    from vibesynergy.query import limits, plan_model
+    from vibesynergy.query import limits, strength_fill
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
     current = equipment.athlete(workout_method.load(engine), data_dir)
@@ -194,7 +197,7 @@ def changes(
     for row in _planned(engine, start, also):
         if last is not None and row["date"] > last:
             continue
-        text = plan_model.session_text(row)
+        text = strength_fill.unfilled(row)
         made = (row.get("workout") or {}).get("template")
         if not made:
             if older is None:

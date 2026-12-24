@@ -40,7 +40,7 @@ export async function loadWeek(day) {
   const [calendar, progress, planning] = await Promise.all([
     get("schedule", { start, end: addDays(start, 6) }),
     get("schedule/progress", { week: start }).then((r) => r.data, () => null),
-    get("planning", { week: start }).then((r) => r.data, () => null),
+    get("planning", { week: start, week_only: true }).then((r) => r.data, () => null),
   ]);
   return { start, data: calendar.data, progress, planning };
 }

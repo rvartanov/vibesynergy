@@ -208,8 +208,9 @@ export function dailyKindHtml(kind, entry, options = {}) {
   return `<section class="daily-review ${extraClass}" aria-labelledby="${headingId}">${inner}</section>`;
 }
 
-/** Which coaching to show on the dashboard (no AI buttons here). */
-export function dashboardCoachingPlan(today, yesterday) {
+/** Which coaching to show on the dashboard (no AI buttons here): today's, else last evening's
+ * (`evening_previous`, which the server only sends when today has none yet). */
+export function dashboardCoachingPlan(today) {
   if (hasSavedAdvice(today?.evening)) {
     const secondary = hasSavedAdvice(today?.morning)
       ? { kind: "morning", entry: today.morning, heading: t("This morning's advice"), collapsed: true }
@@ -222,11 +223,11 @@ export function dashboardCoachingPlan(today, yesterday) {
   if (hasSavedAdvice(today?.morning)) {
     return { primary: { kind: "morning", entry: today.morning, heading: t(DAILY_LABELS.morning) } };
   }
-  if (hasSavedAdvice(yesterday?.evening)) {
+  if (hasSavedAdvice(today?.evening_previous)) {
     return {
       primary: {
         kind: "evening",
-        entry: yesterday.evening,
+        entry: today.evening_previous,
         heading: t("Yesterday evening's review"),
       },
     };
