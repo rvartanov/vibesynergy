@@ -29,7 +29,9 @@ def register(kit: ToolKit) -> None:
         can_suggest and the athlete's saved places by name (starts: to start from or to pass);
         params.via names the place this route passes, via_on_map=true a spot they tapped.
         There are no coordinates here: the athlete sees the map and downloads the GPX in the portal,
-        at the session in Plan."""
+        at the session in Plan. The route does not go to Garmin or the watch, only the workout
+        does: to have it there the athlete opens the GPX with Garmin Connect on the phone (or
+        imports it on the website under Courses) and sends that course to the watch."""
         return envelope(
             {
                 "route": routes.current(engine, session_id),

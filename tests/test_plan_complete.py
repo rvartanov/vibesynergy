@@ -20,8 +20,9 @@ import pytest
 from test_plan_methods import _method_kb, _workout_kb
 from tests_helpers import fixed_moments_as_events
 
+from vibesynergy import i18n
 from vibesynergy.portal import prefs
-from vibesynergy.query import knowledge, plan_builder
+from vibesynergy.query import knowledge, plan_builder, plan_texts
 from vibesynergy.query.plan_builder import _family  # pyright: ignore[reportPrivateUsage]
 
 TODAY = date(2026, 11, 9)  # a Monday
@@ -561,8 +562,8 @@ def test_a_moment_on_the_key_day_with_no_other_day_free(load, doubles, outcome) 
     else:
         assert not [s for s in out if s["name"] == "Intervals" and _weekday(s) == 1]
         assert [p["why"] for p in problems] == ["fixed_single"], problems
-        text = plan_builder.WHY_TEXT[problems[0]["why"]]
-        assert "geen twee trainingen op één dag" in text
+        why = i18n.translator("nl")(plan_texts.WHY[problems[0]["why"]])
+        assert "geen twee trainingen op één dag" in why
 
 
 @pytest.mark.parametrize("why", ["recovery", "race", "off"])
