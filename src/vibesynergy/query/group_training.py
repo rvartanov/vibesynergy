@@ -552,20 +552,26 @@ def placeholder(name: str, minutes: int, language: str = "nl") -> str:
             step["cue"] = _cue(text, LAP_CUE_MAX)
             step["until_lap"] = True
         steps.append(step)
-    intro = tr(
+    return workout_model.to_intervals(
+        workout_model.Workout(steps=steps, intro=_placeholder_intro(tr, name))
+    )
+
+
+def _placeholder_intro(tr: i18n.Translator, name: str) -> str:
+    return tr(
         "Coaching, {name}. Run along easy, with no target on the watch. Warm-up and cool-down: "
         "press Lap when you are done. Once the training is in RunSynergy, you can take over its "
         "content.",
         name=name,
     )
-    return workout_model.to_intervals(workout_model.Workout(steps=steps, intro=intro))
 
 
 def is_placeholder(text: str | None) -> bool:
     """Is this still the workout ``placeholder`` wrote, in either language? Its fixed words
     say so, whatever the moment's name and length were."""
     found = _norm(text)
-    return any(_norm(tx["placeholder"].split("{name}")[1]) in found for tx in TEXTS.values())
+    fixed = (_placeholder_intro(_tr(lang), "|").split("|")[1] for lang in i18n.LANGUAGES)
+    return any(_norm(words) in found for words in fixed)
 
 
 def _norm(text: str | None) -> str:
