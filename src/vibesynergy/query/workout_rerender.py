@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from datetime import date
+from functools import lru_cache
 from itertools import combinations
 from typing import Any
 
@@ -30,6 +31,8 @@ from vibesynergy.query.workout_method import Method, Values
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
+# The same few names per template and language are asked for every session of the plan.
+@lru_cache(maxsize=1024)
 def _name_pattern(text: str) -> re.Pattern[str] | None:
     if not text:
         return None

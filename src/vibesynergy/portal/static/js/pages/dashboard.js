@@ -65,7 +65,7 @@ function failed(block) {
 
 async function fetchDailyCoaching(date) {
   try {
-    const row = await get("daily-coaching", { date }, { timeoutMs: COACHING_TIMEOUT_MS });
+    const row = await get("daily-coaching", { date, days_only: true }, { timeoutMs: COACHING_TIMEOUT_MS });
     return { ok: true, data: row.data };
   } catch {
     return { ok: false };
@@ -302,12 +302,7 @@ export async function render(view, { args, query, meta, stale }) {
   bindDoneEffort(view);
   if (shownIds.has("advice") && showBoard && can("coach")) {
     const coachingHost = view.querySelector("[data-dash-coaching]");
-    Promise.all([
-      fetchDailyCoaching(d.date),
-      fetchDailyCoaching(addDays(d.date, -1)),
-    ]).then(([todayReply, yesterdayReply]) => {
-      fillCoaching(coachingHost, d, todayReply, yesterdayReply, stale);
-    });
+    fetchDailyCoaching(d.date).then((reply) => fillCoaching(coachingHost, d, reply, stale));
   }
   if (shownIds.has("advice") && !isToday && can("coach")) {
     fetchDailyCoaching(date).then((reply) => {
@@ -673,13 +668,13 @@ function bindSleepCheck(view, date, ctx) {
   }
 }
 
-function fillCoaching(host, dashboardData, todayReply, yesterdayReply, stale) {
+function fillCoaching(host, dashboardData, reply, stale) {
   if (!host?.isConnected || stale()) return;
-  if (!todayReply?.ok) {
+  if (!reply?.ok) {
     host.innerHTML = "";
     return;
   }
-  const plan = dashboardCoachingPlan(todayReply.data, yesterdayReply?.ok ? yesterdayReply.data : {});
+  const plan = dashboardCoachingPlan(reply.data);
   // The advice above is the one source (#89). The coach's message that is that advice is
   // not repeated below it; another one (this evening's review, say) still is.
   const shown = dashboardData.advice?.source === "ai" ? dashboardData.advice.entry?.id : null;
