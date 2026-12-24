@@ -208,6 +208,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_race_predictions",
         "vibesynergy_races",
         "vibesynergy_recovery",
+        "vibesynergy_routes",
         "vibesynergy_series",
         "vibesynergy_session_route",
         "vibesynergy_similar_activities",
@@ -278,6 +279,9 @@ WRITE_TOOLS = frozenset(
         "vibesynergy_refresh",
         # Only on his plain yes to the preview, each time (``chat_publish``).
         chat_publish.PUBLISH,
+        # Routes without a workout (#1015); a deleted one can come back.
+        "vibesynergy_route_make",
+        "vibesynergy_route_change",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -357,6 +361,8 @@ WRITE_LINKS = {
     "vibesynergy_revision_comment": "#/coach/log",
     "vibesynergy_coach_log": "#/coach/log",
     "vibesynergy_coach_retract": "#/coach/log",
+    "vibesynergy_route_make": "#/routes",
+    "vibesynergy_route_change": "#/routes",
 }
 UNDO_ELSEWHERE = frozenset(
     {
@@ -377,6 +383,8 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_kb_note_edit",
         "vibesynergy_kb_note_remove",
         chat_publish.PUBLISH,
+        "vibesynergy_route_make",
+        "vibesynergy_route_change",
     }
 )
 

@@ -257,7 +257,7 @@ def suggest(
     target = distance_m or session["distance_m"]
     if not target and session["duration_s"] and speed:
         target = session["duration_s"] * speed
-    if not target:
+    if not target or target <= 0:
         raise ValueError("the length is not known: give a distance")
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, speed)

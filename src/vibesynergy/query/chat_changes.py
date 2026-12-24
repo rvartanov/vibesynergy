@@ -327,6 +327,28 @@ def _simple(
     return out
 
 
+def _route(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str, Any]) -> dict:
+    """A route by its name; that of a workout by the workout's name and day."""
+    ident = data.get("route_id") or args.get("route_id")
+    out: dict[str, Any] = {"kind": "route", "name": data.get("name")}
+    if name == "vibesynergy_route_make":
+        action = "add"
+    elif name == "vibesynergy_route_change":
+        action = "remove" if args.get("delete") else "put_back" if args.get("restore") else "change"
+        if action == "change":
+            out["fields"] = [
+                {"field": "name", "from": data.get("name_before"), "to": data.get("name")}
+            ]
+    else:
+        action, ident = "change", args.get("session_id")
+        from vibesynergy.query import routes
+
+        held = routes.holder(engine, str(ident)) if engine is not None else None
+        out |= {"name": (held or {}).get("name"), "date": (held or {}).get("date")}
+        out["date"] = out["date"] and str(out["date"])
+    return {**out, "action": action, "key": f"route:{ident}" if ident else None}
+
+
 def describe(
     engine: Engine | None,
     name: str,
@@ -389,6 +411,12 @@ def describe(
         if name == "vibesynergy_activity_publish":
             shown = activity(engine, args.get("id"))
             return {**shown, "action": "publish", "key": f"publish:{shown['key']}"}
+        if name in (
+            "vibesynergy_route_make",
+            "vibesynergy_route_change",
+            "vibesynergy_session_route_suggest",
+        ):
+            return _route(engine, name, args, data)
         if name == "vibesynergy_coach_threshold_propose":
             return {"kind": "zones", "action": "change", "key": "zones"}
     except Exception:  # see the docstring
@@ -413,11 +441,9 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
     later = what.get("action")
-    if (
-        later == "remove"
-        or (entry["action"] != "add" and later in ("skip", "end"))
-        or (entry["action"] in ("remove", "end") and later == "revert")
-    ):
+    gone = later in ("remove", "skip") or (later == "end" and entry["action"] != "add")
+    back = later in ("revert", "put_back") and entry["action"] in ("remove", "skip", "end")
+    if gone or back:
         entry["action"] = later
 
 
