@@ -12,16 +12,20 @@ refused here, before it leaves the machine.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import requests
 
-from vibesynergy.core.secrets import SecretStore
+from vibesynergy.core.secrets import SecretError, SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.sources.http_timeout import DEFAULT_HTTP_TIMEOUT_SECONDS
+
+log = logging.getLogger(__name__)
 
 SOURCE_ID = "garmin_personal"
 KEY = "key"
@@ -48,6 +52,21 @@ def store(secrets_dir: Path) -> SecretStore:
     return SecretStore(secrets_dir, SOURCE_ID)
 
 
+@cache
+def _warn_unreadable(name: str) -> None:
+    log.warning("the Garmin backup's %s cannot be read; it counts as not set", name)
+
+
+def read(secrets_dir: Path, name: str) -> dict[str, Any]:
+    """A stored document, empty when there is none. An unreadable one (damaged, or without
+    the installation's own key) stops only the backup; saving a key again repairs it."""
+    try:
+        return store(secrets_dir).get(name) or {}
+    except (SecretError, OSError):
+        _warn_unreadable(name)
+        return {}
+
+
 def token_for(key: str, timeout_s: float = DEFAULT_HTTP_TIMEOUT_SECONDS) -> str:
     """Exchange the key for an access token."""
     try:
@@ -71,7 +90,8 @@ def token_for(key: str, timeout_s: float = DEFAULT_HTTP_TIMEOUT_SECONDS) -> str:
             token = str(json.loads(token).get("access_token") or "")
         except ValueError:
             token = ""
-    if reply.status_code in (400, 401, 403) and not token.startswith("<"):
+    own_error = reply.status_code in (400, 403) and reply.text.lstrip().startswith("{")
+    if reply.status_code == 401 or own_error:
         raise GarminKeyError(REFUSED)
     if reply.status_code not in (200, 201) or not _TEXT.fullmatch(token) or token.count(".") != 2:
         # A block page, a redirect or a page in the token's place says nothing about the key.

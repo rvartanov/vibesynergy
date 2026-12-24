@@ -11,7 +11,7 @@ Nothing goes to Garmin over this route: it only reads (``sources/garmin/personal
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -20,8 +20,9 @@ from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.sources.garmin import personal
 from vibesynergy.sources.garmin.backup import STATE, chosen
-from vibesynergy.sources.garmin.client import TOKENS
+from vibesynergy.sources.garmin.client import TOKENS, GarminAuthError
 from vibesynergy.store.schema import audit_log, dataset_state
+from vibesynergy.sync.engine import STOPPING_ERRORS
 
 log = logging.getLogger(__name__)
 
@@ -34,20 +35,24 @@ CHECK_AGAIN = timedelta(hours=1)  # Garmin could not be reached: that says nothi
 WATCHED = ("activities", "user_summary", "sleep")
 
 
-def normal_state(rt) -> tuple[datetime | None, bool]:
-    """When the normal connection last brought something in, and whether it fails now. A
-    long silence alone is no failure: this service may have been off itself."""
+def normal_state(rt) -> tuple[datetime | None, datetime | None]:
+    """When the normal connection last brought something in, and when it last failed to. A
+    refused login or a rate limit ends the sync at its first dataset, so that error counts
+    wherever it stands. "Not signed in" is no failure."""
     kinds = chosen(rt.settings)
     watched = [k for k in kinds if k in WATCHED] or [k for k in kinds if k != "activity_files"]
-    state = dataset_state.c
     with rt.engine.connect() as conn:
-        rows = conn.execute(
-            select(state.last_success_at, state.last_error).where(
-                state.source == "garmin", state.dataset.in_(watched)
-            )
-        ).all()
-    worked = [at if at.tzinfo else at.replace(tzinfo=UTC) for at, _ in rows if at]
-    return max(worked, default=None), any(error for _, error in rows)
+        rows = conn.execute(select(dataset_state).where(dataset_state.c.source == "garmin")).all()
+    worked, failed = [], []
+    for row in rows:
+        error = (row.last_error or "").partition(":")[0]
+        if row.dataset in watched and row.last_success_at:
+            worked.append(row.last_success_at)
+        if error in STOPPING_ERRORS or (
+            row.dataset in watched and error and error != GarminAuthError.__name__
+        ):
+            failed.append(row.last_attempt_at)
+    return max(worked, default=None), max((at for at in failed if at), default=None)
 
 
 def _connected(rt) -> bool:
@@ -59,7 +64,7 @@ def _connected(rt) -> bool:
 
 
 def _state(rt) -> dict[str, Any]:
-    return personal.store(rt.settings.secrets_dir).get(STATE) or {}
+    return personal.read(rt.settings.secrets_dir, STATE)
 
 
 def _moment(value: str | None) -> datetime | None:
@@ -70,13 +75,14 @@ def _expired(rt, found: dict[str, Any]) -> bool:
     return date.fromisoformat(found["expires"]) < today_in(rt.settings.timezone)
 
 
-def _wanted(rt, found: dict[str, Any], state: dict[str, Any], now: datetime) -> bool:
-    """Whether the key should stand in now."""
+def _wanted(rt, found: dict[str, Any], state: dict[str, Any]) -> bool:
+    """Whether the key should stand in: the normal connection still failed a day after it last
+    worked. A long silence alone is no failure: this service may have been off itself."""
     if state.get("refused") or _expired(rt, found) or not _connected(rt):
         return False
-    worked, failing = normal_state(rt)
+    worked, failed = normal_state(rt)
     since = worked or _moment(found["saved_at"])
-    return failing and since is not None and now - since >= TAKE_OVER_AFTER
+    return failed is not None and since is not None and failed - since >= TAKE_OVER_AFTER
 
 
 def _check_due(state: dict[str, Any], now: datetime) -> bool:
@@ -87,11 +93,11 @@ def _check_due(state: dict[str, Any], now: datetime) -> bool:
 def due(rt, now: datetime | None = None) -> bool:
     """Asked on every scheduler tick; never fails it."""
     try:
-        found = personal.store(rt.settings.secrets_dir).get(personal.KEY)
+        found = personal.read(rt.settings.secrets_dir, personal.KEY)
         if not found:
             return False
         now, state = now or utc_now(), _state(rt)
-        if _wanted(rt, found, state, now) != bool(state.get("active")):
+        if _wanted(rt, found, state) != bool(state.get("active")):
             return True
         return not _expired(rt, found) and _check_due(state, now)
     except Exception:
@@ -112,7 +118,7 @@ def run(rt, now: datetime | None = None) -> dict[str, bool]:
     """Check the key when that is due, and switch the backup on or off."""
     now = now or utc_now()
     secrets = personal.store(rt.settings.secrets_dir)
-    found = secrets.get(personal.KEY)
+    found = personal.read(rt.settings.secrets_dir, personal.KEY)
     if not found:
         return {"active": False}
     state = _state(rt)
@@ -133,7 +139,7 @@ def run(rt, now: datetime | None = None) -> dict[str, bool]:
         if secrets.get(personal.KEY) != found:
             return {"active": was}  # replaced or removed meanwhile: the next tick looks again
         state = {**_state(rt), **changes}
-        state["active"] = _wanted(rt, found, state, now)
+        state["active"] = _wanted(rt, found, state)
         secrets.set(STATE, state)
     if state["active"] != was:
         _audit(rt, "started" if state["active"] else "stopped")
@@ -169,7 +175,7 @@ def card(rt) -> dict[str, Any]:
     """What the Garmin card may know; never the key. ``state``: ``none``, ``ready``,
     ``active`` (it stands in now), ``refused``, ``expired`` or ``off`` (Garmin
     is switched off or not connected here)."""
-    found = personal.store(rt.settings.secrets_dir).get(personal.KEY)
+    found = personal.read(rt.settings.secrets_dir, personal.KEY)
     if not found:
         return {"state": "none", "expires": None, "days_left": None}
     state = _state(rt)

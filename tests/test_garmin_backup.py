@@ -11,6 +11,11 @@ from types import SimpleNamespace
 import pytest
 import requests
 from fastapi.testclient import TestClient
+from garminconnect import (
+    GarminConnectAuthenticationError,
+    GarminConnectConnectionError,
+    GarminConnectTooManyRequestsError,
+)
 from sqlalchemy import select
 
 from vibesynergy.core.secrets import SecretStore
@@ -20,8 +25,9 @@ from vibesynergy.model import DailyMetric
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import garmin_backup
 from vibesynergy.runtime import Runtime
-from vibesynergy.sources.garmin import personal
+from vibesynergy.sources.garmin import client, personal
 from vibesynergy.sources.garmin.backup import KINDS, STATE
+from vibesynergy.sources.garmin.client import GarminAuthError
 from vibesynergy.store.schema import (
     activity,
     activity_unified,
@@ -95,17 +101,21 @@ def _ends(rt, days: int = 300) -> date:
 
 
 def _normal_worked(
-    rt, ago: timedelta | None, dataset: str = "sleep", error: str | None = None
+    rt, ago: timedelta | None, dataset: str = "sleep", *, tried: timedelta = timedelta()
 ) -> None:
-    """The normal connection last worked ``ago``; over an hour ago means it fails since."""
+    """The normal connection last worked ``ago``. Over an hour ago (or never: None) means it
+    fails since; the last attempt was ``tried`` ago."""
     at = utc_now() - ago if ago is not None else None
-    if ago is None or ago > timedelta(hours=1):
-        error = error or "GarminConnectAuthenticationError: signed out"
+    failed = ago is None or ago > timedelta(hours=1)
     with rt.engine.begin() as conn:
         conn.execute(dataset_state.delete().where(dataset_state.c.source == "garmin"))
         conn.execute(
             dataset_state.insert().values(
-                source="garmin", dataset=dataset, last_success_at=at, last_error=error
+                source="garmin",
+                dataset=dataset,
+                last_success_at=at,
+                last_attempt_at=utc_now() - tried,
+                last_error="GarminConnectConnectionError: no answer" if failed else None,
             )
         )
 
@@ -179,7 +189,8 @@ def test_a_recorded_failure_is_no_sign_of_life(rt, garmin) -> None:
     assert not garmin_backup.run(rt, later)["active"]
     _normal_worked(rt, None)  # it never worked: a day from saving the key
     assert not garmin_backup.run(rt)["active"]
-    assert garmin_backup.run(rt, utc_now() + timedelta(hours=25))["active"]
+    _normal_worked(rt, None, tried=timedelta(hours=-25))
+    assert garmin_backup.run(rt)["active"]
 
 
 def test_silence_without_a_failure_is_no_reason(rt, garmin) -> None:
@@ -187,6 +198,35 @@ def test_silence_without_a_failure_is_no_reason(rt, garmin) -> None:
     garmin_backup.save(rt, KEY, _ends(rt))
     _normal_worked(rt, timedelta(hours=1))
     assert not garmin_backup.run(rt, utc_now() + timedelta(days=3))["active"]
+    # Also when its last attempt before that day failed.
+    _normal_worked(rt, timedelta(hours=72), tried=timedelta(hours=70))
+    assert not garmin_backup.run(rt)["active"]
+
+
+@pytest.mark.parametrize(
+    ("error", "stands_in"),
+    [
+        (GarminConnectAuthenticationError("signed out"), True),
+        (GarminConnectTooManyRequestsError("slow down"), True),
+        (GarminConnectConnectionError("API Error 403"), True),
+        (GarminAuthError("not logged in"), False),
+    ],
+)
+def test_every_kind_of_failure_of_a_real_sync(rt, garmin, monkeypatch, error, stands_in) -> None:
+    """A refused login ends the sync at its first dataset, which is none of the watched ones."""
+    old = utc_now() - timedelta(days=2)
+    rows = [{"source": "garmin", "dataset": d, "last_success_at": old} for d in ("sleep", "hrv")]
+    with rt.engine.begin() as conn:
+        conn.execute(dataset_state.insert(), rows)
+    assert garmin_backup.save(rt, KEY, _ends(rt))["state"] == "ready"
+
+    def connect(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(client, "connect", connect)
+    rt.sync.sync("garmin")
+    assert garmin_backup.due(rt) is stands_in
+    assert garmin_backup.run(rt)["active"] is stands_in
 
 
 def test_a_disconnected_garmin_stays_disconnected(rt, garmin) -> None:
@@ -214,6 +254,12 @@ def test_an_unreadable_state_stops_only_the_backup(rt, garmin) -> None:
     garmin_backup.save(rt, KEY, _ends(rt))
     (rt.settings.secrets_dir / SOURCE / f"{STATE}.enc").write_bytes(b"damaged")
     assert "garmin" in rt.registry.enabled_ids() and SOURCE not in rt.registry.enabled_ids()
+    portal = TestClient(create_portal_app(rt), base_url=f"https://{HOST}:8447")
+    assert portal.get("/api/settings").status_code == 200
+    assert garmin_backup.save(rt, KEY, _ends(rt))["state"] == "active"
+    (rt.settings.secrets_dir / SOURCE / f"{personal.KEY}.enc").write_bytes(b"damaged")
+    assert garmin_backup.card(rt)["state"] == "none"
+    assert garmin_backup.run(rt) == {"active": False}
 
 
 def test_not_while_garmin_is_switched_off_or_the_key_ended(rt, garmin, monkeypatch) -> None:
@@ -235,7 +281,7 @@ def test_the_daily_check_tells_a_refused_key_from_an_unreachable_garmin(rt, garm
     _normal_worked(rt, timedelta(hours=1))
     garmin_backup.save(rt, KEY, _ends(rt))
     later = utc_now() + timedelta(hours=24, minutes=1)
-    for reply in (Reply(503, ""), Reply(403, "<html>blocked</html>"), Reply(302, "")):
+    for reply in (Reply(503, ""), Reply(403, "error code: 1020"), Reply(302, "")):
         garmin.token = reply
         assert garmin_backup.due(rt, later)
         garmin_backup.run(rt, later)
@@ -457,7 +503,7 @@ def test_the_portal_never_returns_the_key(rt, garmin) -> None:
 
 def test_last_normal_is_in_utc(rt) -> None:
     _normal_worked(rt, timedelta(hours=3))
-    at, failing = garmin_backup.normal_state(rt)
-    assert failing
+    at, failed = garmin_backup.normal_state(rt)
+    assert failed is not None and failed > at
     assert at is not None and at.tzinfo is not None
     assert abs(datetime.now(UTC) - at - timedelta(hours=3)) < timedelta(minutes=1)

@@ -217,8 +217,8 @@ Settings → Sources → Garmin → **Backup with your own Garmin key** (off unt
 VibeSynergy uses it only while the normal connection fails, and only to read
 (`sources/garmin/personal.py`, `backup.py`, `query/garmin_backup.py`):
 
-- When the normal connection fails and has brought in no activities, day summary or sleep
-  for 24 hours, the source `garmin_personal` switches itself on and fetches every hour. It
+- When the normal connection still fails 24 hours after it last brought in activities, a day
+  summary or sleep, the source `garmin_personal` switches itself on and fetches every hour. It
   switches itself off as soon as the normal connection works again. While Garmin is switched
   off or not connected in VibeSynergy, the backup does nothing.
 - It leaves out the datasets that are switched off for the normal connection.

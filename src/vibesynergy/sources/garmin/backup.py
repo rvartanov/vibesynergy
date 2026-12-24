@@ -14,14 +14,12 @@ source is off, so nothing is scheduled and its silence is no warning.
 from __future__ import annotations
 
 import json
-import logging
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
 from vibesynergy.core.config import Settings
-from vibesynergy.core.secrets import SecretError
 from vibesynergy.core.timeutil import Window
 from vibesynergy.model import Record
 from vibesynergy.sources.base import DatasetSpec, FetchedItem, Mapper
@@ -29,8 +27,6 @@ from vibesynergy.sources.garmin import mappers, personal
 from vibesynergy.sources.garmin.datasets import BY_NAME, _is_fatal
 from vibesynergy.sources.garmin.source import GarminSource, Throttled
 from vibesynergy.store.raw import RawRecord
-
-log = logging.getLogger(__name__)
 
 STATE = "state"
 # A next failure months later starts near today, not where the last one ended. The normal
@@ -150,12 +146,7 @@ class GarminBackupSource(GarminSource):
 
     @classmethod
     def switched_on(cls, settings: Settings) -> bool:
-        try:
-            state = personal.store(settings.secrets_dir).get(STATE) or {}
-        except (SecretError, OSError):  # unreadable: this backup is off, the others go on
-            log.warning("the Garmin backup's state cannot be read; the backup is off")
-            return False
-        return bool(state.get("active"))
+        return bool(personal.read(settings.secrets_dir, STATE).get("active"))
 
     def datasets(self) -> Sequence[DatasetSpec]:
         return [replace(BY_NAME[name].spec, min_age_minutes=0, max_days=MAX_DAYS) for name in KINDS]
@@ -165,7 +156,7 @@ class GarminBackupSource(GarminSource):
         return [spec for spec in self.datasets() if spec.name in wanted]
 
     def configured(self) -> bool:
-        return self.ctx.secrets.get(personal.KEY) is not None
+        return bool(personal.read(self.ctx.settings.secrets_dir, personal.KEY))
 
     def authenticate(self) -> None:
         raise personal.GarminKeyError("Save your Garmin key in Settings → Sources → Garmin.")
