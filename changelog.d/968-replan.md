@@ -1,0 +1,1 @@
+- Replanning keeps more of what is already there: a coached group training keeps the workout that came from RunSynergy, a replan up to a day in the middle of a week leaves the rest of that week alone, and a rebuild of agreed weeks that you undid can be applied again (part of #968).
