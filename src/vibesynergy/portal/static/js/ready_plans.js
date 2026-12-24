@@ -76,7 +76,8 @@ export function mountReadyPlans(host, { today = new Date().toISOString().slice(0
     try {
       const { data } = await get("plan/ready", { days: picked.days.join(",") || " ", long_day: picked.long_day, start: picked.start, race: picked.race, lang: picked.lang });
       if (now !== asked) return;
-      list.innerHTML = data.plans.map((plan) => planHtml(plan, plan.id === picked.plan && !plan.reason)).join("");
+      const chosen = choice().plan; // may have been picked while this was on its way
+      list.innerHTML = data.plans.map((plan) => planHtml(plan, plan.id === chosen && !plan.reason)).join("");
     } catch (error) {
       if (now === asked) say(errorText(error));
     }

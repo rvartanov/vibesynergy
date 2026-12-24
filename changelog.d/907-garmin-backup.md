@@ -1,0 +1,1 @@
+- When the normal Garmin connection fails for a day, VibeSynergy can keep getting your workouts, sleep and recovery with your own key for Garmin's official Personal API. Save the key under Settings → Sources → Garmin → Backup with your own Garmin key; without a key nothing changes. Training readiness and training status are missing while the backup stands in (#907).

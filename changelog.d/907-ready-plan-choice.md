@@ -1,0 +1,1 @@
+- A ready-made plan you pick right after changing your training days stays picked (#907).

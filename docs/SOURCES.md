@@ -210,10 +210,29 @@ and elevation centimetres. The activityId of a FIT file is read from its name
 Garmin does not document the export format. After a mapper changes, `vibesynergy normalise
 garmin_export` maps the archived files again; nothing needs to be imported again.
 
-### Garmin's official Personal API (not used)
+### The backup: Garmin's official Personal API
 
-Garmin offers a personal API key for a person's own data. VibeSynergy does not use it; this
-is what is known for a possible optional source next to the current one.
+Garmin offers a personal API key for a person's own data. The athlete can save one under
+Settings → Sources → Garmin → **Backup with your own Garmin key** (off until a key is saved).
+VibeSynergy uses it only while the normal connection fails, and only to read
+(`sources/garmin/personal.py`, `backup.py`, `query/garmin_backup.py`):
+
+- When the normal connection still fails 24 hours after it last brought in activities, a day
+  summary or sleep, the source `garmin_personal` switches itself on and fetches every hour. It
+  switches itself off as soon as the normal connection works again. While Garmin is switched
+  off or not connected in VibeSynergy, the backup does nothing.
+- It leaves out the datasets that are switched off for the normal connection.
+- Its rows are its own. An activity is linked to Garmin's normal copy by its number, and the
+  normal connection wins wherever both have a value. It starts at most 14 days back.
+- The key is checked with Garmin when it is saved and once a day after that, and is stored
+  encrypted. The Garmin card says when it is refused, has expired or ends within a week.
+
+What the key gives:
+
+| | |
+|---|---|
+| Used | activities with their own record and FIT file, day summary (steps, distance, calories, heart rate, stress, Body Battery, intensity minutes, SpO2), sleep with score and stage totals, HRV, heart rate through the day, VO2max, weight |
+| Missing ("not found") | training readiness, training status and load, laps, zones and weather of an activity (the FIT file has the laps), the course of the sleep stages, stress through the day, race predictions, endurance and hill score, fitness age, thresholds, gear, blood pressure, the calendar |
 
 Garmin's own [overview](https://developer.garmin.com/gc-developer-program/overview/),
 [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)
@@ -239,19 +258,6 @@ Garmin's supplemental terms, shown when a key is created (version of October 202
   Breaking the terms can end the access and the key.
 - They do not mention AI, storage or how far back the data goes. Garmin's general terms of use
   apply as well.
-
-Which data the key gives, according to others who describe it
-([1](https://note.com/run_programmer/n/n94e1b5a7a950?hl=en),
-[2](https://appsforstrava.com/blog/garmin-connect-developer-program-personal-api-key),
-[3](https://watchfacekit.com/guides/garmin-personal-api/)):
-
-| | Personal API |
-|---|---|
-| Available | activities with details and the original FIT file, sleep, HRV, heart rate, stress, Body Battery, steps, SpO2, weight, hydration, heart rate zones, fitness age |
-| Unclear | VO2max (the descriptions disagree) |
-| Missing | training readiness, training status, race predictions, gear, saved workouts and the training calendar; one description also misses load balance, recovery time, lactate threshold, endurance score and heat acclimation |
-| Writing | none: no workouts, no activity edits |
-| History | activities: all, page by page; daily values: only a maximum per request is described (28 days for steps and stress, about a month for sleep and Body Battery), not how far back they go |
 
 ## Withings (`withings`)
 

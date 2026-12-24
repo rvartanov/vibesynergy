@@ -155,7 +155,7 @@ def _utc_day(d: date, plus: int = 0) -> datetime:
 
 
 def _sleep_sources() -> list[str]:
-    return DEFAULT_BEST_SOURCE["sleep."]
+    return source_order("sleep.")
 
 
 def _best_sleep(engine: Engine, when: date) -> dict[str, Any] | None:
