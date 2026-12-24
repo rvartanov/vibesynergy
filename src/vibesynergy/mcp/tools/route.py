@@ -113,8 +113,9 @@ def register(kit: ToolKit) -> None:
         if [name is not None, delete, restore].count(True) != 1:
             raise ValueError("give one of name, delete or restore")
         if restore:
-            if not route_id.startswith(routes.OWN):
+            if route_id not in {r["id"] for r in routes.deleted(engine)}:
                 _own(route_id)  # says what it is instead
+                raise ValueError("this route is not deleted")
             routes.change_own(engine, route_id, removed=False)
             now = before = _own(route_id)
         elif delete:

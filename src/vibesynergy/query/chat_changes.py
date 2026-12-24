@@ -284,7 +284,7 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
         fields[f["field"]] = {**f, "from": old["from"]} if old and "from" in old else dict(f)
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
-    if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
+    if what.get("action") in ("remove", "skip"):
         entry["action"] = what["action"]
     elif entry["action"] in ("remove", "skip") and what.get("action") == "put_back":
         entry["action"] = "put_back"

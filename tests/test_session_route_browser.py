@@ -41,6 +41,9 @@ def _loop(direction: int, length: int) -> brouter.LoopRoute:
 CHAT = """export async function askChat() {
   const dialog = document.createElement("dialog");
   dialog.className = "chat-dialog";
+  dialog.innerHTML = '<button data-chat-stop>Stop</button>';
+  dialog.firstChild.hidden = !window.answering;
+  document.querySelector("dialog.chat-dialog")?.remove();
   document.body.append(dialog);
   dialog.showModal();
   return true;
@@ -229,6 +232,19 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             row = page.locator("[data-route-row][open]")
             row.locator("summary", has_text="Coach loop").wait_for()  # open, instead of the form
             assert page.locator("[data-new-form]").count() == 0
+            # The coach is still writing when the chat closes: the change shows when it is done,
+            # with the name you are typing kept.
+            row.locator("#route-name").fill("Typed")
+            row.locator("[data-route-other]").click()
+            row.locator("#route-wish").fill("flatter")
+            page.evaluate("window.answering = true")
+            row.locator("[data-route-ask]").click()
+            page.locator("dialog.chat-dialog[open]").wait_for()
+            page.keyboard.press("Escape")
+            routes.change_own(rt.engine, loop, name="Renamed loop")
+            page.evaluate("document.querySelector('[data-chat-stop]').hidden = true")
+            row.locator("summary", has_text="Renamed loop").wait_for()
+            page.wait_for_function("() => document.querySelector('#route-name')?.value === 'Typed'")
             routes.change_own(rt.engine, loop, removed=True)
             page.reload()
             page.locator("[data-routes-deleted] summary").click()

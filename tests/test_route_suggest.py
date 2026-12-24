@@ -409,6 +409,8 @@ def test_an_ai_makes_a_route_without_a_workout(rt, asked, monkeypatch) -> None:
     assert "vibesynergy_session_route_suggest" in refused[0].content[0].text
     assert "vibesynergy_routes" in refused[1].content[0].text
     back = one("route_change", route_id=own, restore=True)
+    again = calls(("route_change", {"route_id": own, "restore": True}))[0]
+    assert again.is_error and "not deleted" in again.content[0].text
     assert back["name"] == "Monday" and len(one("routes")["routes"]) == 2
     with rt.engine.connect() as conn:  # what failed left nothing the athlete sees
         assert conn.scalar(select(func.count()).where(own_route.c.removed_at.is_(None))) == 1
