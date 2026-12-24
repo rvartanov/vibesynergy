@@ -18,6 +18,7 @@ share link or a publication, and names and contents never reach a log.
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import logging
@@ -43,7 +44,7 @@ from vibesynergy.store.schema import audit_log, chat_file, chat_file_use, chat_m
 log = logging.getLogger(__name__)
 
 PHOTO, FILE = "photo", "file"
-ATHLETE = "athlete"
+ATHLETE, COACH = "athlete", "coach"
 PDF = "application/pdf"
 CSV = "text/csv"
 PLAIN = "text/plain"
@@ -234,13 +235,15 @@ def view(row: Any) -> dict[str, Any]:
     }
 
 
-def _audit(conn: Any, action: str, file: Any, now: Any) -> None:
+def _audit(
+    conn: Any, action: str, file: Any, now: Any, *, actor="portal", author: str | None = "user"
+) -> None:
     conn.execute(
         audit_log.insert().values(
             at=now,
-            actor="portal",
+            actor=actor,
             action=action,
-            author="user",
+            author=author,
             target=f"chat_file:{file['id']}",
             detail={"kind": file["kind"]},
         )
@@ -338,6 +341,113 @@ def add(
         drop(root, [file_id])
         raise
     return view(row)
+
+
+# A cell a spreadsheet would run instead of show. After + - or @ only what calls a function, a
+# program or another sheet: "-5", "- warm-up (10 min)" and "@home" stay as they are.
+_FORMULA = re.compile(
+    r"\s*(?:=|[+@-].*(?:[\w.]\(|\(\s*[\"']|\||!\s*\$?[a-z]+\$?\d))|[\t\r]",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def _cell(value: Any, decimal: str) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float):
+        return repr(value).replace(".", decimal)
+    if not isinstance(value, str | int):
+        raise Refused("A cell is text or a number.", "unreadable")
+    text = str(value)
+    return f"'{text}" if isinstance(value, str) and _FORMULA.match(text) else text
+
+
+def compose(name: Any, *, text: Any = None, rows: Any = None, comma: bool = True) -> dict[str, Any]:
+    """A file the AI coach makes, not stored yet: ``rows`` become a CSV, ``text`` a text file.
+    ``comma``: the athlete writes 1,5; his spreadsheet then expects ";" between the cells.
+    Raises ``Refused`` with a line for the AI coach."""
+    if (text is None) == (rows is None):
+        raise Refused("Give either text or rows.", "unreadable")
+    shown = re.sub(r"\.(csv|txt|md)$", "", clean_name(name) or "", flags=re.IGNORECASE).strip()
+    if not shown:
+        raise Refused("Give the file a name.", "unreadable")
+    if rows is not None:
+        if not isinstance(rows, list) or not all(isinstance(r, list) for r in rows):
+            raise Refused("rows is a list of rows, each a list of cells.", "unreadable")
+        out = io.StringIO()
+        write = csv.writer(out, delimiter=";" if comma else ",", lineterminator="\r\n")
+        write.writerows([[_cell(c, "," if comma else ".") for c in r] for r in rows])
+        words = out.getvalue()
+        # With the mark a spreadsheet needs to read the accents.
+        kind, end, data = CSV, ".csv", words.encode("utf-8-sig")
+    else:
+        if not isinstance(text, str):
+            raise Refused("text is plain text.", "unreadable")
+        words = text
+        kind, end, data = PLAIN, ".txt", words.encode()
+    if not words.strip():
+        raise Refused("This file is empty.", "empty")
+    if len(words) > MAX_TEXT:
+        raise Refused(f"A file has at most {MAX_TEXT} characters.", "too_long")
+    return {
+        "id": f"cfl_{secrets.token_hex(16)}",
+        "name": clean_name(shown + end),
+        "content_type": kind,
+        "text": words.strip(),
+        "data": data,
+    }
+
+
+def keep_made(
+    conn: Any,
+    root: Path,
+    session_id: int,
+    message_id: int,
+    made: dict[str, Any],
+    *,
+    actor: str,
+    labs: bool = False,
+) -> None:
+    """Inside a transaction: put a file of ``compose`` under the AI coach's message. The caller
+    drops its bytes (``drop``) when the transaction fails. ``labs``: made with lab results in
+    view. That is written here too, so a turn that is cut off leaves no file without it."""
+    now = utc_now()
+    count = select(func.count()).where(chat_file_use.c.message_id == message_id)
+    if int(conn.scalar(count) or 0) >= MAX_WAITING:
+        raise Refused(f"At most {MAX_WAITING} files under one answer.", "too_many")
+    _write(root, made["id"], {ORIGINAL: made["data"]})
+    row = {
+        **dict.fromkeys(c.name for c in chat_file.columns),
+        **{k: made[k] for k in ("id", "name", "content_type", "text")},
+        "kind": FILE,
+        "size": len(made["data"]),
+        "origin": COACH,
+        "created_at": now,
+    }
+    conn.execute(chat_file.insert().values(row))
+    conn.execute(
+        chat_file_use.insert().values(
+            file_id=made["id"], session_id=session_id, message_id=message_id
+        )
+    )
+    if labs:
+        of = chat_message.c.id == message_id
+        tools = conn.scalar(select(chat_message.c.tools).where(of)) or []
+        mark = {"tool": "vibesynergy_chat_file", "ok": True, "labs": [made["id"]]}
+        conn.execute(update(chat_message).where(of).values(tools=[*tools, mark]))
+    _audit(conn, "chat.file.make", row, now, actor=actor, author=None)
+
+
+def make(
+    engine: Engine, root: Path, session_id: int, message_id: int, made: dict, *, labs: bool
+) -> None:
+    """Keep a file of ``compose`` under an answer of the built-in AI coach."""
+    try:
+        with engine.begin() as conn:
+            keep_made(conn, root, session_id, message_id, made, actor="coach_runner", labs=labs)
+    except BaseException:
+        drop(root, [made["id"]])
+        raise
 
 
 def put_in(engine: Engine, session_id: int, file_id: str) -> None:

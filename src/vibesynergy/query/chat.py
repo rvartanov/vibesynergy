@@ -17,6 +17,7 @@ length), never the text.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine, delete, func, select, update
@@ -357,14 +358,19 @@ def labs_item(file_ids: Iterable[str]) -> dict[str, Any]:
     return {"tool": CHAT_FILE, "ok": True, "labs": sorted(file_ids)}
 
 
-def _agent_labs(engine: Engine, message_id: int | None, text: str) -> list[dict[str, Any]]:
+def _agent_labs(
+    engine: Engine, message_id: int | None, text: str, made: Iterable[str] = ()
+) -> list[dict[str, Any]]:
     """The mark on what an AI agent wrote in the main session, when it is about lab results and
     photos or files were sent there: what the agent looked at is not known here. ``message_id``:
-    the message it answers, whose files then count as lab results."""
-    if not chat_files.sent_rows(engine) or not publication_insight.about_labs(text, engine):
+    the message it answers, whose files then count as lab results, as do those it ``made``."""
+    made = list(made)
+    if not (made or chat_files.sent_rows(engine)) or not publication_insight.about_labs(
+        text, engine
+    ):
         return []
     files = chat_files.of_messages(engine, [message_id] if message_id else [])
-    return [labs_item(f["id"] for rows in files.values() for f in rows)]
+    return [labs_item([*made, *(f["id"] for rows in files.values() for f in rows)])]
 
 
 def read_labs(row: Any) -> bool:
@@ -1060,6 +1066,8 @@ def agent_reply(
     author: str,
     day: Any,
     shown: list[dict[str, Any]] | None = None,
+    made: list[dict[str, Any]] | None = None,
+    root: Path | None = None,
 ) -> dict[str, Any]:
     """An AI agent answers the athlete's message ``message_id`` in the main session, as the
     AI coach. The answer is stored as the AI coach's own message (role assistant, in the
@@ -1067,7 +1075,8 @@ def agent_reply(
     (owner "mcp agent", cost 0) under ``key``: the same key returns that answer again
     (``replayed``). Refused (``ChatError``) for a message that is not the athlete's, not
     in the main session, or answered already, and for a ``key`` that is not this message's
-    (``reply_key``); ``Busy`` while an answer is being written."""
+    (``reply_key``); ``Busy`` while an answer is being written. ``made``: files that go under
+    it (``chat_files.compose``), kept in ``root``."""
     value = str(text or "").strip()
     if not value:
         raise ChatError("Write an answer first.")
@@ -1082,17 +1091,26 @@ def agent_reply(
             f'The idempotency key of the answer to this message is "{reply_key(message_id)}".',
             "key",
         )
+    files = made or [] if root is not None else []
     try:
-        return _agent_reply(engine, int(message_id), value, key, author, day, shown or [])
-    except IntegrityError:  # the same key at the same moment: that one won
-        with engine.connect() as conn:
-            found = _replayed(conn, key)
-        if found is None:
+        row, replayed = _agent_reply(
+            engine, int(message_id), value, key, author, day, shown or [], files, root
+        )
+    except BaseException as exc:
+        if root is not None:
+            chat_files.drop(root, [f["id"] for f in files])
+        if not isinstance(exc, IntegrityError):
             raise
-        return found
+        with engine.connect() as conn:
+            row, replayed = _replayed(conn, key), True
+        if row is None:
+            raise
+    # Outside the guard above: what is stored by now keeps its files.
+    return {"message": views(engine, [row])[0], "replayed": replayed}
 
 
-def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
+def _replayed(conn: Any, key: str) -> Any:
+    """The message stored under this key, or None."""
     run_id = _logged_run(conn, key)
     if run_id is None:
         return None
@@ -1101,7 +1119,7 @@ def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
     )
     if row is None:
         raise ChatError("This idempotency key was used for something else.", "key")
-    return {"message": message_view(row), "replayed": True}
+    return row
 
 
 def _agent_reply(
@@ -1112,13 +1130,16 @@ def _agent_reply(
     author: str,
     day: Any,
     shown: list[dict[str, Any]],
-) -> dict[str, Any]:
+    made: list[dict[str, Any]],
+    root: Path | None,
+) -> tuple[Any, bool]:
+    """The stored message, and whether it was there already."""
     now = utc_now()
-    shown = [*shown, *_agent_labs(engine, message_id, value)]
+    shown = [*shown, *_agent_labs(engine, message_id, value, [f["id"] for f in made])]
     with engine.begin() as conn:
         found = _replayed(conn, key)
         if found is not None:
-            return found
+            return found, True
         message = (
             conn.execute(select(chat_message).where(chat_message.c.id == message_id))
             .mappings()
@@ -1165,6 +1186,9 @@ def _agent_reply(
             "updated_at": now,
         }
         if placeholder is not None:
+            # A file the failed turn made stays; so does that it holds lab results.
+            kept = [{**t, "ok": False} for t in placeholder["tools"] or [] if t.get("labs")]
+            values["tools"] = [*shown, *kept]
             conn.execute(
                 update(chat_message).where(chat_message.c.id == placeholder["id"]).values(**values)
             )
@@ -1186,6 +1210,9 @@ def _agent_reply(
                 )
                 .returning(chat_message.c.id)
             ).scalar_one()
+        for file in made:
+            if root is not None:
+                chat_files.keep_made(conn, root, session["id"], answer_id, file, actor="mcp")
         conn.execute(
             update(chat_session).where(chat_session.c.id == session["id"]).values(last_used_at=now)
         )
@@ -1208,7 +1235,7 @@ def _agent_reply(
             .mappings()
             .one()
         )
-    return {"message": message_view(row), "replayed": False}
+    return row, False
 
 
 def started_key(key: str) -> str:
@@ -1255,7 +1282,12 @@ def coach_started(
     with engine.begin() as conn:
         found = _replayed(conn, started_key(key))
         if found is not None:
-            return {**found, "urgent": False, "quiet": True}
+            return {
+                "message": message_view(found),
+                "replayed": True,
+                "urgent": False,
+                "quiet": True,
+            }
         here = chat_message.c.session_id == session["id"]
         if conn.execute(
             select(chat_message.c.id).where(here, chat_message.c.status == RUNNING)

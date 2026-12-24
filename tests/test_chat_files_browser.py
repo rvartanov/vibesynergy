@@ -13,7 +13,7 @@ import io
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
 from PIL import Image, ImageDraw
-from test_chat import enable, said
+from test_chat import enable, said, tool_use
 from test_coach_runner import FakeModel
 
 from vibesynergy.coach_runner import catalog, runner
@@ -172,5 +172,48 @@ def test_add_send_find_back_put_in_and_remove(runtime, tmp_path, monkeypatch) ->
         expect(page.locator(".chat-plus-why")).to_be_visible()
         expect(page.get_by_role("button", name="Bestand kiezen")).to_be_enabled()
         page.screenshot(path=str(tmp_path / "grey.png"))
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_file_the_ai_coach_made_stands_under_its_answer(runtime, monkeypatch, tmp_path) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import expect, sync_playwright
+
+    enable(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    rows = [["dag", "km"], ["maandag", 10.5]]
+    fake = FakeModel(
+        tool_use("chat_file_make", {"name": "schema van de week", "rows": rows}),
+        said("Je schema staat hieronder."),
+    )
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        _open(page, base)
+        page.locator("#chat-input").fill("Zet mijn week in een tabel")
+        page.get_by_role("button", name="Versturen").click()
+        made = page.locator(".chat-coach .chat-msg-file")
+        expect(made).to_contain_text("schema van de week.csv")
+        words = page.locator(".chat-coach .chat-text").bounding_box()
+        box = made.bounding_box()
+        assert words and box and box["y"] >= words["y"] + words["height"]
+        assert page.evaluate(FITS) <= 0
+        assert run_axe(page) == []
+        page.screenshot(path=str(tmp_path / "made.png"))
+        made.click()
+        sheet = page.locator("dialog.chat-file-sheet")
+        expect(sheet).to_contain_text("Van de AI-coach")
+        with page.expect_download() as download:
+            sheet.get_by_role("link", name="Downloaden").click()
+        assert download.value.suggested_filename == "schema van de week.csv"
+        assert download.value.path().read_bytes().decode("utf-8-sig") == (
+            "dag;km\r\nmaandag;10,5\r\n"
+        )
         assert not errors, errors
         browser.close()

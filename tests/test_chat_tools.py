@@ -16,7 +16,7 @@ from vibesynergy.coach_runner import chat, chat_tools, functions
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 
 PROMPTS = Path(__file__).resolve().parents[1] / "docs" / "coach-prompts"
-MAX_CORE_CHARS = 50_000  # the tools of an ordinary message; it was 124,000 before #913
+MAX_CORE_CHARS = 51_000  # the tools of an ordinary message; it was 124,000 before #913
 
 
 def box(rt, fn=None) -> ToolBox:  # noqa: F811

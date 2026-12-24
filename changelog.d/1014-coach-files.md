@@ -1,0 +1,1 @@
+- Ask your AI coach in the chat for a list or table to keep: it puts a text file, or a CSV that opens in your spreadsheet, under its answer. You find it back in the Files tab (#1014).

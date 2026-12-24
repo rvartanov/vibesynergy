@@ -1,6 +1,6 @@
 # Photos and files in the chat with the AI coach (#1014)
 
-Status: approved design. Built: steps 1 to 3. The AI coach does not make files yet (step 4).
+Status: approved design. Built: steps 1 to 4.
 
 ## Purpose
 
@@ -65,6 +65,10 @@ older backup keeps the name and words of a file that was removed later.
 - **Photos of a workout** (#624): a photo in the chat stays in the chat.
 - **An AI app that answers the chat over MCP** reads the files of the messages it may read
   (`vibesynergy_chat_file`); one about lab results, and every picture, only with those rights.
+- **A file the AI coach made** stands under its answer and is kept, shown and removed like one of
+  the athlete. A table is a CSV his spreadsheet opens as it is: the separator follows the
+  Localisation region, and a cell that a spreadsheet would run as a formula stays text. Made in
+  a turn that read lab results, it counts as lab results.
 - **Video**: not in the first version.
 
 ## Data shape

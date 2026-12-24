@@ -92,6 +92,7 @@ from vibesynergy.coach_runner.model import (
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
 from vibesynergy.coach_runner.model import stream as model_stream
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import (
     format_user_date,
@@ -512,6 +513,26 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+# A file the athlete can keep (#1014): under the answer and in the Files tab.
+FILE_TOOL = "chat_file_make"
+FILE_DEFINITION: dict[str, Any] = {
+    "name": FILE_TOOL,
+    "description": (
+        "Make a file when he wants something to keep, print or open in a spreadsheet. It shows "
+        "under your answer, so do not repeat it there. rows: a table, headings first, numbers "
+        "as numbers (CSV). text: a text file. Give one of the two."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "rows": {"type": "array", "items": {"type": "array", "items": {}}},
+            "text": {"type": "string"},
+        },
+        "required": ["name"],
+        "additionalProperties": False,
+    },
+}
 # MCP writes of the "texts" function that the chat does through ``TEXTS_TOOL`` instead: they
 # stay in the function's tools for the athlete's own AI agent.
 TEXTS_REPLACED = frozenset({"vibesynergy_activity_set_texts", "vibesynergy_activity_restore_text"})
@@ -911,7 +932,8 @@ def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str |
     if certain and name == FUNCTION_START and arguments.get("function") == "texts":
         return "Lab results are in view in this answer: start this function in his next message."
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
-    if name in READ_TOOLS or name == PLAN_TOOL:
+    # A file with lab results in it is marked as such, and read with that right only.
+    if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL):
         return None
     names = publication_insight.names_lab_test if certain else publication_insight.about_labs
     if names(" ; ".join(_words_in(arguments)), rt.engine):
@@ -1449,6 +1471,8 @@ def conversation(
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
+        if made := chat_attachments.named(rt.engine, files.get(row["id"], [])):
+            text += f"\n{made}"
         entries.append(("assistant", text))
     ref = f" (chat:{user['id']})" if user.get("id") else ""
     entries.append(
@@ -1757,6 +1781,7 @@ def turn(
     live["worked"] = False
     live["labs"] = False  # whether this turn read lab results (``lab_refusal``)
     live["files"] = set()  # the photos and files it read, which can hold them unseen
+    live["made"] = set()  # the files it made
     # The texts of the turn so far (a response that only repeats one is going round).
     live.update(said=set(), last_read=0, continued=0)
 
@@ -1926,7 +1951,7 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -2025,6 +2050,22 @@ def turn(
         item["task"] = PLAN_TASK
         return json.dumps({"note": "The rest of this turn runs on it."}), False
 
+    def make_file(args: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool]:
+        """A file under this answer. In a turn that read lab results it counts as one."""
+        comma = localisation.for_settings(rt.settings).decimal == "comma"
+        root = chat_files.folder(rt.settings.data_dir)
+        try:
+            made = chat_files.compose(
+                args.get("name"), text=args.get("text"), rows=args.get("rows"), comma=comma
+            )
+            chat_files.make(rt.engine, root, session["id"], answer["id"], made, labs=live["labs"])
+        except chat_files.Refused as exc:
+            return str(exc), True
+        live["made"].add(made["id"])
+        if live["labs"]:
+            item["labs"] = [made["id"]]
+        return json.dumps({"file_id": made["id"], "shown": "under your answer"}), False
+
     def local(name: str, arguments: Any, item: dict[str, Any]) -> tuple[str, bool]:
         """The chat's own function tools."""
         args = arguments if isinstance(arguments, dict) else {}
@@ -2036,6 +2077,8 @@ def turn(
             return chat_tools.find(args.get("names"), live["every"])
         if name == EQUIPMENT_TOOL:
             return equipment_form(rt, args, item, day)
+        if name == FILE_TOOL:
+            return make_file(args, item)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -2322,6 +2365,7 @@ def turn(
                     INSIGHT_TOOL,
                     chat_tools.FIND_TOOL,
                     EQUIPMENT_TOOL,
+                    FILE_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     refused = kept_out(name, given)
@@ -2443,9 +2487,13 @@ def turn(
         # and other readers, as one that read the stored results is.
         said_all = "\n\n".join([user["text"], *parts])
         if publication_insight.about_labs(said_all, rt.engine):
-            tools.append(chat_q.labs_item(live["files"]))  # it can come from any of them
+            tools.append(
+                chat_q.labs_item(live["files"] | live["made"])
+            )  # it can come from any of them
         elif live.get("file_labs"):
-            tools.append(chat_q.labs_item(chat_files.pictures_of(rt.engine, live["files"])))
+            tools.append(
+                chat_q.labs_item([*chat_files.pictures_of(rt.engine, live["files"]), *live["made"]])
+            )
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
@@ -2505,7 +2553,7 @@ def _close(
     )
     with contextlib.suppress(Exception):
         runner._audit(rt, run, result)
-    view = chat_q.message_view(chat_q.get_message(rt.engine, answer["id"]) or {})
+    view = chat_q.views(rt.engine, [chat_q.get_message(rt.engine, answer["id"]) or {}])[0]
     lane.publish("done", {"message": view})
     return view
 
