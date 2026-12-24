@@ -1,1 +1,0 @@
-- The update report no longer shows a long key-like value that happens to look like a version id.
