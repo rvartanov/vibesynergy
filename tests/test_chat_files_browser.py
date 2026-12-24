@@ -177,9 +177,9 @@ def test_add_send_find_back_put_in_and_remove(runtime, tmp_path, monkeypatch) ->
 
 
 def test_a_file_the_ai_coach_made_stands_under_its_answer(runtime, monkeypatch, tmp_path) -> None:
+    chrome = require_browser()
     from playwright.sync_api import expect, sync_playwright
 
-    chrome = require_browser()
     enable(runtime)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     rows = [["dag", "km"], ["maandag", 10.5]]
