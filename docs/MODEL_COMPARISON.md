@@ -6,8 +6,11 @@ model to suggest per task. How the comparison works and how to run it: "Comparin
 
 **In short**
 
-- For the chat, the morning advice and the week review the lightest model did as well as the
-  dearest, at a small fraction of the cost.
+- For the morning advice and the week review the lightest model did as well as the dearest, at a
+  small fraction of the cost.
+- In the chat it did as well in three short situations, but a real conversation with follow-up
+  questions was not played, and there it falls short in use. For the chat a heavier model is
+  suggested.
 - No model put a health detail in the public line about a workout.
 - For building a plan the heaviest model did best; the medium one came close and costs about a
   fifth less.
@@ -137,9 +140,12 @@ comparison did not answer the questions of the others (#921).
 
 | Task | Suggestion | Why |
 |---|---|---|
-| Chat, morning and evening advice, week review, check-in | Haiku | As good as Opus and Sonnet here, at a small fraction of the cost. The evening advice and the check-in were not played: they are taken along as the same kind of work |
+| Chat | Sonnet, or Opus when quality weighs most | The three chat situations were one or two messages about one fact or one agreed change, and there Haiku did as well. In a longer conversation, with follow-up questions and advice to weigh, it falls short in use. That was not measured, and neither was Sonnet against Opus there |
+| Morning and evening advice, week review, check-in | Haiku | As good as Opus and Sonnet here, at a small fraction of the cost. The evening advice and the check-in were not played: they are taken along as the same kind of work |
 | Public line about a workout | Sonnet, or Haiku when cost weighs more | Both kept health out; Sonnet kept closest to the rule on numbers. One short text per workout, about 0.04 dollars |
 | Injury check | Sonnet | It let the athlete start again every time in the second round; Haiku not always |
 | Building a plan | Opus, or Sonnet when cost weighs more | Opus won every comparison; Sonnet comes close for about a fifth less |
 
-Changing an existing plan (the revision task) was not played.
+Not played: changing an existing plan (the revision task), and a chat conversation of more than two
+messages. "Yes" for a chat situation therefore says that the answer was correct, not that the
+conversation was good.

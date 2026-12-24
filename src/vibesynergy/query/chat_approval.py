@@ -436,7 +436,7 @@ def held_text(codes: list[str]) -> str:
 def inverse(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
     """The call that puts back what ``tool`` is about to change, read before it runs.
     A new session's inverse needs its id, so ``complete`` fills it in afterwards."""
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import plan_model, strength_fill
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
@@ -454,7 +454,7 @@ def inverse(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, A
                 "date": before["date"].isoformat(),
                 "name": before["name"],
                 "sport": before["sport"],
-                "description": plan_model.session_text(before),
+                "description": strength_fill.unfilled(before),
             }
             made = (before.get("workout") or {}).get("template")
             if made:

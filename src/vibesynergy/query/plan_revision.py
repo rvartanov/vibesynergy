@@ -31,7 +31,7 @@ from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import change_entry, plan_model, season_method
+from vibesynergy.query import change_entry, plan_model, season_method, strength_fill
 from vibesynergy.store.schema import (
     plan,
     plan_link,
@@ -995,7 +995,12 @@ def _kept_reason(
     conn: Any, plan_id: str, kind: str, item: dict[str, Any], today: date
 ) -> str | None:
     """The same eligibility for the revision log and the actual undo."""
-    if _current(conn, plan_id, kind, item) != item["after"]:
+    now, after = _current(conn, plan_id, kind, item), item["after"]
+    if kind == "sessions" and now and after:  # a filled weight worked out again is no change (#963)
+        now, after = (
+            {**state, "workout": strength_fill.written(state["workout"])} for state in (now, after)
+        )
+    if now != after:
         return "changed since"
     if kind == "weeks" and date.fromisoformat(item["monday"]) + timedelta(6) < today:
         return "past"

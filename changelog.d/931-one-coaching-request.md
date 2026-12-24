@@ -1,0 +1,1 @@
+- Today and Calendar open faster: Today asks for the AI coach's advice once instead of twice, and the week view only for the part of your plan it shows (#931).

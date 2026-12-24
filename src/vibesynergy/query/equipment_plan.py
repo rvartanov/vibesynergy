@@ -162,16 +162,13 @@ def _history(
             ).all()
         )
     own = plan_builder.agreements(engine, plan_id, release=True) - set(undos)
-    edited = set()
-    for n in own & set(summaries):
-        said = summaries[n]
-        edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
+    edited, _weeks, _undone = plan_builder.own_edits(engine, plan_id)
     same = {
         n
         for n, revision in undos.items()
         if (kit := (causes.get(revision) or {}).get(KEY)) and _same(kit["after"], choice)
     }
-    return own, edited - {None}, set(undos), same
+    return own, edited, set(undos), same
 
 
 def _rows(
