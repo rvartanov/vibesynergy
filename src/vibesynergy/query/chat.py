@@ -22,7 +22,7 @@ from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import chat_changes
+from vibesynergy.query import chat_changes, chat_files
 from vibesynergy.store.schema import (
     audit_log,
     chat_message,
@@ -217,12 +217,14 @@ def set_aside(engine: Engine, session_id: int, aside: bool, *, author: str = "us
     return get_session(engine, found["id"]) or {}
 
 
-def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> None:
+def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> set[str]:
     """Delete an extra session for good (#464): its messages and the session. Refused with
     ``Busy`` while the AI coach answers in it, and ``Main`` for the main session; raises
     LookupError for no such session. Plan changes made in it keep their log and undo (they
     do not refer to the session); a concept still open on one of its messages is discarded.
-    The audit log keeps one line without any text."""
+    The photos and files that stand nowhere else go too: their rows here, their bytes by the
+    caller (``chat_files.drop``), who gets their ids. The audit log keeps one line without any
+    text."""
     found = get_session(engine, session_id)
     if found is None:
         raise LookupError(session_id)
@@ -249,6 +251,7 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
                 )
                 .values(status="discarded", updated_at=utc_now())
             )
+        gone = chat_files.leave_session(conn, found["id"])
         conn.execute(delete(chat_message).where(chat_message.c.session_id == found["id"]))
         conn.execute(delete(chat_session).where(chat_session.c.id == found["id"]))
         conn.execute(
@@ -261,6 +264,7 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
                 detail={"session_id": found["id"]},
             )
         )
+    return gone
 
 
 def main_entry(engine: Engine) -> dict[str, Any]:

@@ -56,7 +56,7 @@ from sqlalchemy import select
 from vibesynergy import i18n
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import today_in, utc_now
-from vibesynergy.query import evidence
+from vibesynergy.query import equipment, evidence
 from vibesynergy.store.schema import (
     dataset_state,
     garmin_strength_delivery,
@@ -167,6 +167,11 @@ def intro(description: str | None) -> str:
             break
         lines.append(text)
     return " ".join(lines)[:DESCRIPTION_MAX]
+
+
+def seconds(value: str) -> int:
+    """A duration of the exercise lines (``30s``, ``5m``) in seconds."""
+    return _seconds(value, value)
 
 
 def _seconds(value: str, line: str) -> int:
@@ -700,6 +705,13 @@ def marks_from(stored: dict) -> Marks:
     return stored.get("garmin_mark") or MARK
 
 
+def pool_of(data_dir: Any) -> float:
+    """The length of the athlete's pool (#256), which the watch counts its lengths with."""
+    from vibesynergy.query import plan_builder
+
+    return equipment.pool_m(plan_builder.chosen_settings(data_dir).get("equipment"))
+
+
 def mark_for(data_dir) -> Marks:
     """The athlete's chosen mark(s)."""
     from vibesynergy.portal import prefs
@@ -1046,6 +1058,7 @@ def reconcile(
     rules: Any = None,
     only: str | None = None,
     lang: str = "nl",
+    pool_m: float = equipment.POOL_M,
 ) -> dict[str, Any]:
     """Bring Garmin in step with the plan. ``only`` limits the run to one session (#444):
     the others are neither delivered nor withdrawn, and the session is checked against
@@ -1055,7 +1068,7 @@ def reconcile(
     api = _Lazy(api_factory)
     wanted = desired(engine, today, lookahead, mark, lang)
     # Endurance sports switched on for direct delivery ride the same machinery.
-    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
+    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark, pool_m))
     if only is not None:
         wanted = {key: want for key, want in wanted.items() if key == only}
     known = _deliveries(engine)
@@ -1148,6 +1161,7 @@ def send_report(
     sports: tuple[str, ...] = (),
     lookahead: int = LOOKAHEAD_DAYS,
     mark: Marks = MARK,
+    pool_m: float = equipment.POOL_M,
 ) -> list[dict[str, Any]]:
     """What "send now" does per session of the window (#445): ``unchanged`` (already on
     Garmin as planned), ``sending`` (new or changed: the delivery queued now sends it) or
@@ -1155,7 +1169,7 @@ def send_report(
     from vibesynergy.query import garmin_endurance
 
     wanted = desired(engine, today, lookahead, mark)
-    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
+    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark, pool_m))
     known = _deliveries(engine)
     out: list[dict[str, Any]] = []
     for key, want in wanted.items():
@@ -1212,6 +1226,7 @@ def run(rt, only: str | None = None) -> dict[str, Any]:
             rules,
             only=only,
             lang=plan_changes.plan_language(rt.settings.data_dir),
+            pool_m=pool_of(rt.settings.data_dir),
         )
 
 
@@ -1228,7 +1243,7 @@ def retry_key(session_id: str) -> str:
     return f"{JOB}:{session_id}"
 
 
-def _delivery_settings(rt) -> tuple[date, tuple[str, ...], int, Marks]:
+def _delivery_settings(rt) -> tuple[date, tuple[str, ...], int, Marks, float]:
     from vibesynergy.portal import prefs
 
     stored = prefs.load(rt.settings.data_dir)
@@ -1237,6 +1252,7 @@ def _delivery_settings(rt) -> tuple[date, tuple[str, ...], int, Marks]:
         tuple(stored.get("garmin_delivery") or ()),
         prefs.horizon_days(rt.settings.data_dir) - 1,
         marks_from(stored),
+        pool_of(rt.settings.data_dir),
     )
 
 
@@ -1262,14 +1278,14 @@ def _queue(rt, payload: dict[str, Any], key: str) -> int:
     return int(queued)
 
 
-def _session_result(rt, session_id: str, today, sports, lookahead, mark, job_id) -> dict:
+def _session_result(rt, session_id: str, today, sports, lookahead, mark, pool_m, job_id) -> dict:
     """Where one session stands, from the ledger and (for a delivered one) Garmin's own
     calendar: ``delivered``, ``failed`` with a reason, ``unverified`` (the ledger says
     delivered but Garmin's calendar could not be read) or ``pending`` (nothing sent yet)."""
     wanted = desired(rt.engine, today, lookahead, mark)
     from vibesynergy.query import garmin_endurance
 
-    wanted.update(garmin_endurance.desired(rt.engine, today, sports, lookahead, mark))
+    wanted.update(garmin_endurance.desired(rt.engine, today, sports, lookahead, mark, pool_m))
     want = wanted.get(session_id)
     if want is None:
         gap = off_watch(rt.engine, today, lookahead).get(session_id)
@@ -1307,7 +1323,7 @@ def retry_session(rt, session_id: str, job_id: int | None = None) -> dict[str, A
             "job_id": job_id,
             "reason": "Garmin is not connected",
         }
-    today, sports, lookahead, mark = _delivery_settings(rt)
+    today, sports, lookahead, mark, pool_m = _delivery_settings(rt)
     row = None
     if job_id is not None:
         row = _job_row(rt.engine, job_id=job_id)
@@ -1315,7 +1331,7 @@ def retry_session(rt, session_id: str, job_id: int | None = None) -> dict[str, A
             raise ValueError(f"job {job_id} is not a Garmin retry of session {session_id}")
         if row.status in _ACTIVE:
             return {"session_id": session_id, "status": "queued", "job_id": job_id}
-    state = _session_result(rt, session_id, today, sports, lookahead, mark, job_id)
+    state = _session_result(rt, session_id, today, sports, lookahead, mark, pool_m, job_id)
     if row is not None:
         if row.status != "done" and state["status"] in ("pending", "unverified"):
             state = {"status": "failed", "reason": row.last_error or "the delivery job failed"}
@@ -1333,8 +1349,8 @@ def retry_session(rt, session_id: str, job_id: int | None = None) -> dict[str, A
 def retry_plan(rt, job_id: int | None = None) -> dict[str, Any]:
     """The whole-plan retry (#444): the same job as "Try again" in the portal, queued once,
     with the per-session report of what it does."""
-    today, sports, lookahead, mark = _delivery_settings(rt)
-    report = send_report(rt.engine, today, sports, lookahead, mark)
+    today, sports, lookahead, mark, pool_m = _delivery_settings(rt)
+    report = send_report(rt.engine, today, sports, lookahead, mark, pool_m)
     if job_id is None:
         return {
             "scope": "plan",

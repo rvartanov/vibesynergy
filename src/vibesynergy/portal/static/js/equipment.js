@@ -9,6 +9,7 @@ import { N, t } from "./i18n.js";
 
 const KEY = "gear-available";
 const NAMES = {
+  pool: N("Swimming pool"),
   pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
   barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
   band: N("Resistance band"), foam_roller: N("Foam roller"),
@@ -33,22 +34,36 @@ function awayHtml(away) {
 }
 
 /** What the plan did after Save, in one or two sentences. */
-export function savedText({ changed, by_hand: byHand, waits, error }) {
+export function savedText({ changed, dropped, back, by_hand: byHand, waits, error }) {
   if (error) return t("Saved, but your plan could not follow. Try again later.");
   if (waits) return t("Saved. Your sessions follow when the plan change that is running is done.");
   return [
     t("Saved."),
     changed === 1 ? t("1 session in the coming 14 days adapted.") : changed ? t("{n} sessions in the coming 14 days adapted.", { n: changed }) : "",
+    dropped === 1 ? t("1 swim left out.") : dropped ? t("{n} swims left out.", { n: dropped }) : "",
+    back === 1 ? t("1 swim is back in your plan.") : back ? t("{n} swims are back in your plan.", { n: back }) : "",
     byHand === 1 ? t("1 customised session still uses something you do not have; ask your AI coach to change it.") : byHand ? t("{n} customised sessions still use something you do not have; ask your AI coach to change them.", { n: byHand }) : "",
   ].filter(Boolean).join(" ");
+}
+
+// The usual pools; any other length is typed.
+const POOLS = [25, 50];
+function poolHtml(length) {
+  const usual = POOLS.includes(length);
+  return `<div class="pool-length"><label for="pool-length">${esc(t("Pool length"))}</label>
+    <select class="btn" id="pool-length" data-pool-length aria-describedby="pool-hint">${POOLS.map((m) => `<option value="${m}"${m === length ? " selected" : ""}>${esc(t("{n} metres", { n: m }))}</option>`).join("")}<option value=""${usual ? "" : " selected"}>${esc(t("Another length"))}</option></select>
+    <span data-pool-other${usual ? " hidden" : ""}><label for="pool-other">${esc(t("Length in metres"))}</label>
+      <input class="btn" id="pool-other" type="number" inputmode="decimal" min="10" max="100" step="0.01" data-pool-typed value="${usual ? "" : esc(String(length))}" aria-describedby="pool-error"></span>
+    <p class="sub" id="pool-hint">${esc(t("Distances come out on whole lengths, also on your watch."))}</p>
+    <p class="sub" role="alert" id="pool-error" data-pool-error></p></div>`;
 }
 
 function formHtml(data) {
   const off = new Set(data.off);
   const items = GROUPS.flatMap(([group]) => data.groups[group] || []);
   const ticks = GROUPS.filter(([group]) => data.groups[group]?.length).map(([group, title]) => `<fieldset class="settings-field equipment-ticks"><legend>${esc(t(title))}</legend>
-    ${data.groups[group].map((key) => `<label class="check"><input type="checkbox" name="available" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>`).join("")}</fieldset>`).join("");
-  return `<form data-available-form data-dirty-key="${KEY}" aria-label="${esc(t("What you can use"))}">
+    ${data.groups[group].map((key) => `<label class="check"><input type="checkbox" name="available" value="${esc(key)}"${off.has(key) ? "" : " checked"}> <span>${esc(equipmentName(key))}</span></label>${key === "pool" ? poolHtml(data.pool_m) : ""}`).join("")}</fieldset>`).join("");
+  return `<form novalidate data-available-form data-dirty-key="${KEY}" aria-label="${esc(t("What you can use"))}">
     <p class="sub">${esc(t("Untick what you do not have. Your workouts then go without it."))}</p>
     ${ticks}
     <fieldset class="settings-field"><legend>${esc(t("Away for a while"))}</legend>
@@ -84,6 +99,29 @@ export function bindAvailable(view, data) {
   const opener = find("away-open");
   let away = [...data.away];
   let seen = { off: data.off, away: data.away }; // what this form last read
+  let pool = data.pool_m; // the length this form last read
+  const length = find("pool-length");
+  length?.addEventListener("change", () => {
+    find("pool-other").hidden = Boolean(length.value);
+    find("pool-error").textContent = "";
+    if (!length.value) find("pool-typed").focus();
+  });
+  const drawPool = () => {
+    if (!length) return;
+    const usual = POOLS.includes(pool);
+    length.value = usual ? String(pool) : "";
+    find("pool-typed").value = usual ? "" : String(pool);
+    find("pool-other").hidden = usual;
+  };
+  find("pool-typed")?.addEventListener("input", () => { find("pool-error").textContent = ""; });
+  // The chosen length, or null when it does not fit.
+  const chosenPool = () => {
+    if (!length) return pool;
+    const metres = Number(length.value || find("pool-typed").value);
+    const fits = metres >= 10 && metres <= 100;
+    find("pool-error").textContent = fits ? "" : t("Pool length: {low} to {high} metres.", { low: 10, high: 100 });
+    return fits ? Math.round(metres * 100) / 100 : null;
+  };
   const drawAway = () => { find("away-list").innerHTML = awayHtml(away); };
   const show = (open) => { add.hidden = !open; opener.setAttribute("aria-expanded", String(open)); };
 
@@ -152,6 +190,11 @@ export function bindAvailable(view, data) {
       find("away-to").focus();
       return;
     }
+    const metres = chosenPool();
+    if (metres === null) {
+      find("pool-typed").focus();
+      return;
+    }
     const save = form.querySelector("[type=submit]");
     // What is switched off but has no tick here (the method does not list it now) stays off.
     const boxes = [...form.querySelectorAll('[name="available"]')];
@@ -160,16 +203,18 @@ export function bindAvailable(view, data) {
     hold(true); // an edit made meanwhile would be drawn over
     status.textContent = t("Saving…");
     try {
-      const { data: done } = await post("gear-available", { off, away, seen_off: seen.off, seen_away: seen.away });
+      const { data: done } = await post("gear-available", { off, away, seen_off: seen.off, seen_away: seen.away, ...(metres === pool ? {} : { pool_m: metres }) });
       // Also what someone else changed while the form was open.
       seen = { off: done.off, away: done.away };
       away = [...done.away];
+      pool = done.pool_m;
+      drawPool();
       drawAway();
       boxes.forEach((box) => { box.checked = !done.off.includes(box.value); });
       markClean(KEY);
       card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;
-      if (done.changed && done.revision) status.append(undoButton(done.revision));
+      if (done.revision) status.append(undoButton(done.revision));
     } catch (error) {
       status.textContent = t("Not saved: {error}", { error: error.message });
     }

@@ -39,6 +39,21 @@ ROLE = {
 }
 # The catalogue has the sports as labels; in a sentence they are in lower case (``sport_word``).
 SPORT = {"run": "Running", "ride": "Cycling", "swim": "Swimming", "strength": "Strength"}
+# The builder's distances and types, with the words of the form (``plan_builder.js``).
+DISTANCE = {
+    "half": "Half marathon",
+    "marathon": "Marathon",
+    "ultra": "Ultra",
+    "super_sprint": "Super sprint",
+    "sprint": "Sprint",
+    "olympic": "Olympic",
+    "middle": "Middle distance (70.3)",
+    "full": "Full distance",
+    "time_trial": "Time trial",
+    "road_race": "Road race",
+    "gran_fondo": "Gran fondo",
+}
+GOAL_TYPE = {"road": "Road", "trail": "Trail", "cross": "Cross", "offroad": "Off-road"}
 WHY = {
     "fixed": "a fixed moment or a light day",
     "fixed_single": "a fixed moment, and your method does not plan two sessions on one day",
@@ -68,6 +83,8 @@ PROBLEM = {
     "race_shortened": "The {what} is shorter in a race week, as the knowledge base says.",
     "race_long": "The {what} is dropped: the race of that week is at least as long and is "
     "the long session.",
+    "race_crowded": "A B race's week holds more than its hours or a normal day; the knowledge "
+    "base does not say which sessions go first, so they stay. Skip one if it is too much.",
     "optional": "A short easy session is optional: otherwise there are too many days in a row "
     "with endurance training, and the knowledge base names a maximum.",
     "streak": "Too many days in a row with endurance training, and there is no short easy "
@@ -103,6 +120,8 @@ RACE_RULE = {
     "sharpen_per_sport": "The knowledge base does not say "
     "how many sharp sessions per sport fit in the week of a {p} "
     "race: that week keeps them as they are.",
+    "give_up": "The knowledge base does not say "
+    "which sessions go first in the week of a {p} race: a full week keeps them all.",
     "heavy_strength_days": "The knowledge base does not say "
     "how many days before a {p} race there is no heavy "
     "strength: the strength training stays as it is.",
@@ -334,7 +353,71 @@ def _recent_floor(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+def _race_rhythm(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    if not flag.get("weeks"):
+        return None
+    return tr(
+        "The week after a long B or C race is a recovery week (knowledge base): {weeks}.",
+        weeks=_weeks(flag["weeks"]),
+    )
+
+
+def _in_sentence(words: dict[str, str], key: Any, tr: i18n.Translator) -> str:
+    """A label of the form inside a sentence: without its capital."""
+    word = _word(words, key, tr)
+    return word[:1].lower() + word[1:]
+
+
+def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    """What the plan follows from the goal (#802); a custom distance also names the standard
+    distance its kilometres are closest to."""
+    if "method_name" not in flag:
+        return None  # a revision from before the values were stored
+    parts = [sport_word(flag.get("sport"), tr), _in_sentence(DISTANCE, flag.get("distance"), tr)]
+    if flag.get("type"):
+        parts.append(_in_sentence(GOAL_TYPE, flag["type"], tr))
+    if flag.get("method_name"):
+        parts.append(tr("method {name}", name=flag["method_name"]))
+    line = tr("This plan follows your goal: {parts}.", parts=", ".join(parts))
+    km = flag.get("custom_km") or {}
+    if not km:
+        return line
+    legs = " + ".join(_number(km[leg], tr) for leg in ("swim", "ride", "run") if leg in km)
+    return tr(
+        "{line} It is built as {distance}, the standard distance closest to your {km} km.",
+        line=line,
+        distance=_in_sentence(DISTANCE, flag.get("distance"), tr),
+        km=legs,
+    )
+
+
+def shown(flag: dict[str, Any]) -> bool:
+    """Whether a note about the whole season is said to the athlete, in the preview and in the
+    revision: weeks above or below what he asked, a race that changes the rhythm, and the
+    standard distance a custom one was built as (a distance he chose himself is no news)."""
+    kind = flag.get("kind")
+    return bool(flag.get("text")) and (
+        kind in ("minima", "recent_floor", "race_rhythm")
+        or (kind == "goal_build" and bool(flag.get("custom_km")))
+    )
+
+
 def _method(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    if flag.get("bands"):
+        return tr(
+            "{name}: the season has {weeks} weeks, and not every phase fits the weeks of the "
+            "method: {phases}.",
+            name=flag["name"],
+            weeks=flag["weeks"],
+            phases=", ".join(flag["bands"]),
+        )
+    if flag.get("min_weeks"):
+        return tr(
+            "{name} asks at least {min_weeks} weeks and there are {weeks}: the phases are shorter.",
+            name=flag["name"],
+            min_weeks=flag["min_weeks"],
+            weeks=flag["weeks"],
+        )
     missing = flag.get("missing")
     if not missing or "name" not in flag:
         return None
@@ -757,6 +840,14 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
     return out + "."
 
 
+def _equipment(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    if "swims" not in flag:
+        return None
+    if flag["swims"] == 1:
+        return tr("1 swim left out: you have no pool then.")
+    return tr("{n} swims left out: you have no pool then.", n=flag["swims"])
+
+
 _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "setting": _setting,
     **dict.fromkeys(LIGHT, _light),
@@ -766,8 +857,11 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "relocated": _relocated,
     "kb_rule_missing": _rule_missing,
     "recent_floor": _recent_floor,
+    "race_rhythm": _race_rhythm,
+    "goal_build": _goal_build,
     "method": _method,
     "block": _block,
+    "equipment": _equipment,
     "preferences": _preferences,
     "preference": _preference,
     "preference_conflict": _conflict,

@@ -622,6 +622,8 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
                     "text": plan_texts.text(flag, language),
                 }
             )
+        elif plan_texts.shown(flag):
+            out.append({"kind": kind, "text": plan_texts.text(flag, language)})
         elif kind in (
             "mobility",
             "core",
@@ -632,9 +634,11 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
             "preferences",
             "preference",
             "beyond_window",
+            "equipment",
         ) and flag.get("text"):
             # Complete weeks (#268): what moved, what could not be placed, the limits; the
-            # day and time preferences (#270): where they landed and what was not met.
+            # day and time preferences (#270): where they landed and what was not met; the
+            # swims left out for want of a pool (#256).
             out.append({"kind": kind, "text": plan_texts.text(flag, language)})
         elif kind == "block" and flag.get("text"):
             # A race block that does not fit, with the athlete's choices (#254).
@@ -1189,7 +1193,7 @@ def follow(
         if in_replan and out["revision"] and not mine:
             run["revision"] = out["revision"]
         jobs = getattr(rt, "jobs", None)
-        if out["equipment"]["changed"] and jobs is not None and not in_replan:
+        if out["equipment"]["revision"] and jobs is not None and not in_replan:
             plan_model.mirror_soon(jobs)
         # Other weights to lift change the loads, which only the replan sets.
         if queue and not in_replan and equipment_plan.weighed(data_dir, equipment_before):

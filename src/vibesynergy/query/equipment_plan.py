@@ -20,7 +20,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.engine import Engine
 
 from vibesynergy.query import equipment
@@ -53,11 +53,10 @@ def groups(method: Any) -> dict[str, list[str]]:
     """The items to tick, each once: per kind of session what the method's sessions need."""
     from vibesynergy.query import workout_method
 
-    swim = (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
     lifting = (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("equipment") or []
     light = [x for x in workout_method.light_kit(method) if x not in lifting]
     return {
-        "swim": list(swim),
+        "swim": workout_method.swim_kit(method),
         "run": workout_method.run_kit(method),
         "ride": workout_method.ride_kit(method),
         "strength": list(lifting),
@@ -76,6 +75,7 @@ def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
         "off": list(choice.get("off") or []),
         "away": [p for p in choice.get("away") or [] if p["to"] >= today.isoformat()],
         "days": DAYS,
+        "pool_m": equipment.pool_m(choice),
     }
 
 
@@ -93,14 +93,17 @@ def save(
     away: list[dict[str, Any]],
     today: date,
     seen: dict[str, Any] | None = None,
+    pool_m: float | None = None,
 ) -> dict[str, Any]:
     """Save the row and let the plan follow (``plan_changes.follow``), also when the choice
     is the stored one: a plan that could not follow the first time does then. ``seen``: the
-    choice the form was opened with."""
-    from vibesynergy.query import plan_changes
+    choice the form was opened with. ``pool_m``: another length of the pool (None: as it is);
+    Garmin's copies of the swims follow it, also when no text of the plan changes."""
+    from vibesynergy.query import garmin_strength, plan_changes
 
     before = _choice(rt.settings.data_dir)
-    sent = equipment.validate({"off": off, "away": away})
+    pool = {} if pool_m is None else {"pool_m": pool_m}
+    sent = equipment.validate({"off": off, "away": away, **pool})
     if seen is not None:
         known = equipment.validate({"off": seen["off"], "away": seen["away"]})
         for key in ("off", "away"):
@@ -110,12 +113,15 @@ def save(
     done = plan_changes.follow(
         rt, settings=[KEY], author="athlete", today=today, equipment_before=before
     )
+    now = _choice(rt.settings.data_dir)
+    if equipment.pool_m(now) != equipment.pool_m(before) and rt.jobs is not None:
+        rt.jobs.enqueue(garmin_strength.JOB, {}, dedupe_key=garmin_strength.JOB, priority=5)
     fitted = done.get(KEY) or {}
     return {
         **{k: sent[k] for k in ("off", "away")},
+        "pool_m": equipment.pool_m(now),
         "revision": done.get("revision"),
-        "changed": fitted.get("changed", 0),
-        "by_hand": fitted.get("by_hand", 0),
+        **{k: fitted.get(k, 0) for k in ("changed", "dropped", "back", "by_hand")},
         "waits": "behind" in done,
         "error": done.get("error"),
     }
@@ -124,7 +130,8 @@ def save(
 def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     def said(choice: dict[str, Any]) -> tuple[Any, ...]:
         away = sorted((p["item"], p["from"], p["to"]) for p in choice.get("away") or [])
-        return sorted(choice.get("off") or []), away, choice.get("weights") or {}
+        pool = equipment.pool_m(choice)
+        return sorted(choice.get("off") or []), away, choice.get("weights") or {}, pool
 
     return said(a) == said(b)
 
@@ -164,14 +171,16 @@ def _history(
     return own, edited, set(undos), same
 
 
-def _rows(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, dict[str, Any]]:
+def _rows(
+    engine: Engine, plan_id: str, first: date, last: date, status: str | None = "planned"
+) -> dict[str, dict[str, Any]]:
     from vibesynergy.store.schema import plan_session
 
     with engine.connect() as conn:
         rows = conn.execute(
             select(plan_session).where(
                 plan_session.c.plan_id == plan_id,
-                plan_session.c.status == "planned",
+                plan_session.c.status == status if status else true(),
                 plan_session.c.date >= first,
                 plan_session.c.date <= last,
             )
@@ -225,6 +234,184 @@ def _asks(method: Any, text: str, off: set[str], sport: str = "") -> bool:
     return any(x.startswith(f"- {cue} ") for cue in cues for x in lines)
 
 
+def _pool_swim(method: Any, row: dict[str, Any], off: set[str]) -> bool:
+    """Whether a session is a swim in a pool the athlete cannot use (``off``)."""
+    from vibesynergy.query import workout_method
+    from vibesynergy.query.plan import family
+
+    pool = set(workout_method.pool_kit(method))
+    in_pool = family(row.get("sport")) == "swim" and row.get("sport") != "OpenWaterSwim"
+    return in_pool and bool(pool) and pool <= off
+
+
+def _pool_changes(
+    engine: Engine, plan_id: str, method: Any, first: date, stays: Any, undone: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the swims to leave out, the ones to put back) from ``first`` to the end of the plan:
+    a swim of the plan's own on a day without a pool, and one that was left out for that on a
+    day that has one again and no swim planned since. A fixed moment, a session made by hand, the
+    workout of a calendar item and a
+    part of a planned multisport stay; a limit that pauses swimming keeps it out,
+    and so does an undo of its return (``undone``)."""
+    from vibesynergy.query import (
+        calendar_items,
+        limits,
+        multisport,
+        plan_builder,
+        plan_model,
+        workout_method,
+    )
+    from vibesynergy.query.plan import family
+    from vibesynergy.query.plan_revision import LEFT_OUT
+    from vibesynergy.store.schema import calendar_item
+
+    versions = workout_method.versions(engine)
+    paused = limits.active_rows(engine)
+    with engine.connect() as conn:
+        linked = calendar_items.linked_sessions(
+            [dict(r) for r in conn.execute(select(calendar_item)).mappings()]
+        )
+    out, back = [], []
+    rows = _rows(engine, plan_id, first, date.max, status=None)
+    swims: dict[date, int] = {}  # per day the plan version of its newest planned swim
+    for r in rows.values():
+        if r["status"] == "planned" and family(r["sport"]) == "swim":
+            swims[r["date"]] = max(r["version"], swims.get(r["date"], 0))
+    for ident, row in rows.items():
+        away = _pool_swim(method, row, equipment.unavailable(method.equipment, row["date"]))
+        workout = row.get("workout") or {}
+        if row["status"] == plan_model.SKIPPED:
+            free = swims.get(row["date"], 0) <= row[
+                "version"
+            ] and "swim" not in limits.paused_sports(paused, row["date"])
+            if (
+                (workout.get(LEFT_OUT) or {}).get("item") == "pool"
+                and not away
+                and free
+                and not undone(row)
+            ):
+                back.append({"id": ident, "put_back": True})
+        elif (
+            away
+            and row["status"] == "planned"
+            and (workout.get("template") or {}).get("id") != "fixed"
+            and multisport.slot_part(row.get("slot")) is None
+            and ident not in linked
+            and not stays(row)
+            and not plan_builder._hand_made(engine, row, versions)
+        ):
+            out.append({"id": ident, "remove": True, "left_out": {"item": "pool"}})
+    return out, back
+
+
+def _pool_weeks(
+    engine: Engine,
+    plan_id: str,
+    dropped: list[dict[str, Any]],
+    back: list[dict[str, Any]],
+    undone: set[int],
+) -> dict[str, list[dict[str, Any]]]:
+    """The weeks' swim hours and swim time targets without ``dropped`` and with ``back``
+    (``_pool_changes``); what each swim takes along goes in its mark, so its return gives back
+    exactly that. A week the athlete agreed to (an undo is no agreement: ``undone``) keeps its
+    hours and target, like in every rebuild; a target with a distance or load stays as it was
+    given, and hours or a target set since a swim was left out already say what is wanted."""
+    from vibesynergy.query import plan_builder
+    from vibesynergy.query.plan_revision import LEFT_OUT
+    from vibesynergy.store.schema import (
+        plan_revision,
+        plan_session,
+        plan_target,
+        plan_version,
+        plan_week,
+    )
+
+    agreed = plan_builder.agreements(engine, plan_id) - undone
+    with engine.connect() as conn:
+        rows = {
+            r.id: r
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.id.in_([c["id"] for c in dropped + back]),
+                )
+            )
+        }
+        weeks = {
+            w.monday: w
+            for w in conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id))
+        }
+        targets = {
+            t.week: t
+            for t in conn.execute(
+                select(plan_target).where(
+                    plan_target.c.plan_id == plan_id, plan_target.c.sport == "swim"
+                )
+            )
+        }
+        # Hours or a target set on purpose: ``plan_model.set_week`` and ``set_target``, a
+        # concept plan and the AI coach's fine-tuning.
+        causes = {
+            r.id: r.cause or {}
+            for r in conn.execute(
+                select(plan_revision.c.id, plan_revision.c.cause).where(
+                    plan_revision.c.plan_id == plan_id
+                )
+            )
+        }
+        given = set()
+        for v in conn.execute(
+            select(plan_version.c.n, plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id
+            )
+        ):
+            said = v.summary if isinstance(v.summary, dict) else {}
+            cause = causes.get(said.get("revision"), {})
+            tuned = "tuning" in said and KEY not in cause
+            if {"week", "target"} & set(said) or cause.get("concept") or tuned:
+                given.add(v.n)
+
+    def since(found: Any, row: Any) -> bool:
+        return found is not None and found.version in given and found.version > row.version
+
+    hours: dict[date, int] = {}  # per Monday the swim hours, in seconds
+    times: dict[date, int] = {}  # per Monday the swim target
+    for c in [*dropped, *back]:
+        row = rows[c["id"]]
+        monday = row.date - timedelta(days=row.date.weekday())
+        week = weeks.get(monday)
+        target = targets.get(week.n) if week is not None else None
+        free = week is not None and week.version not in agreed
+        planned = (week.hours or {}).get("swim") if week is not None else None
+        had = hours.get(monday, round(float(planned or 0) * 3600))
+        time_s = times.get(monday, int(target.time_s or 0) if target is not None else 0)
+        whole = target is not None and bool(target.distance_m or target.load)
+        if c.get("left_out"):
+            seconds = int(row.duration_s or 0)
+            took = min(had, seconds) if free else 0
+            took_target = min(time_s, seconds) if free and not whole else 0
+            c["left_out"] |= {"hours_s": took, "target_s": took_target}
+        else:
+            mark = (row.workout or {}).get(LEFT_OUT) or {}
+            took = 0 if week is None or since(week, row) else -int(mark.get("hours_s") or 0)
+            took_target = (
+                0
+                if week is None or whole or since(target, row)
+                else -int(mark.get("target_s") or 0)
+            )
+        if took:
+            hours[monday] = had - took
+        if took_target:
+            times[monday] = time_s - took_target
+    return {
+        "weeks": [
+            {"monday": m, "hours": {**(weeks[m].hours or {}), "swim": round(v / 3600, 2)}}
+            for m, v in hours.items()
+        ],
+        "targets": [{"monday": m, "sport": "swim", "time_s": v or None} for m, v in times.items()],
+    }
+
+
 def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
     """How many sessions that stay as they are ask for something the athlete cannot use that
     day."""
@@ -232,7 +419,8 @@ def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) ->
     from vibesynergy.query.plan import family
 
     return sum(
-        _asks(method, plan_model.session_text(row), off, family(row.get("sport")) or "")
+        _pool_swim(method, row, off)
+        or _asks(method, plan_model.session_text(row), off, family(row.get("sport")) or "")
         for ident, row in rows.items()
         if ident not in changed and (off := equipment.unavailable(method.equipment, row["date"]))
     )
@@ -250,7 +438,8 @@ def fit(
     revision: int | None = None,
 ) -> dict[str, Any]:
     """Write the planned sessions of the coming ``DAYS`` days again for the equipment, as one
-    revision (or into ``revision``, a replan run's). ``before``: the choice before the change,
+    revision (or into ``revision``, a replan run's), and leave out or put back the swims the
+    pool decides, in the whole plan (``_pool_changes``). ``before``: the choice before the change,
     for the undo. ``near`` (the daily check): only when one of the coming ``near`` days does
     not fit, and never a session the athlete put back. A session the athlete set or moved by
     hand stays as it is, like in every other rebuild."""
@@ -263,49 +452,93 @@ def fit(
         workout_rerender,
     )
 
-    out: dict[str, Any] = {"revision": revision, "changed": 0, "by_hand": 0}
+    out: dict[str, Any] = {"revision": revision}
+    out |= {"changed": 0, "dropped": 0, "back": 0, "by_hand": 0}
     plan_id = plan_model.current_plan_id(engine)
     if not plan_id:
         return out
     first, last = today + timedelta(days=1), today + timedelta(days=DAYS)
     rows = _rows(engine, plan_id, first, last)
-    found = workout_rerender.changes(
-        engine, first, today, last=last, only_equipment=True, data_dir=data_dir
-    )["changes"]
     choice = _choice(data_dir)
     own, edited, undone, put_back = _history(engine, plan_id, choice)
     method = equipment.athlete(workout_method.load(engine), data_dir)
 
-    def stays(ident: str) -> bool:
-        version = rows[ident]["version"]
-        if version in own or (version in undone and ident in edited):
+    def stays(row: dict[str, Any]) -> bool:
+        version = row["version"]
+        if version in own or (version in undone and row["id"] in edited):
             return True
         return near is not None and version in put_back
 
-    found = [c for c in found if c["session_id"] in rows and not stays(c["session_id"])]
-    out["by_hand"] = _by_hand(method, rows, {c["session_id"] for c in found})
-    if near is not None:
+    dropped, back = _pool_changes(
+        engine,
+        plan_id,
+        method,
+        first,
+        stays,
+        lambda row: near is not None and row["version"] in put_back,
+    )
+    # A swim that comes back follows what the athlete can use now, like a planned one.
+    returning = {c["id"] for c in back}
+    rows |= {
+        k: r
+        for k, r in _rows(engine, plan_id, first, date.max, status=plan_model.SKIPPED).items()
+        if k in returning
+    }
+    found = workout_rerender.changes(
+        engine,
+        first,
+        today,
+        last=last,
+        only_equipment=True,
+        data_dir=data_dir,
+        also=returning,
+    )["changes"]
+    if returning:  # and a limit added or ended while it was out, in the whole plan
+        done = {c["session_id"] for c in found}
+        for c in workout_rerender.changes(
+            engine, first, today, only_limits=True, data_dir=data_dir, also=returning
+        )["changes"]:
+            if c["session_id"] not in returning - done:
+                continue
+            if c.get("remove"):  # the limits leave nothing of it
+                back = [b for b in back if b["id"] != c["session_id"]]
+            else:
+                found.append(c)
+        returning = {b["id"] for b in back}
+    gone = {c["id"] for c in dropped}
+    found = [
+        c
+        for c in found
+        if (row := rows.get(c["session_id"])) and row["id"] not in gone and not stays(row)
+    ]
+    near_rows = {k: r for k, r in rows.items() if r["date"] <= last}
+    out["by_hand"] = _by_hand(method, near_rows, {c["session_id"] for c in found} | gone)
+    if near is not None and not dropped and not back:
         soon = (today + timedelta(days=near)).isoformat()
         if not any(c["date"] <= soon for c in found):
             return out
-    if not found:
+    if not found and not dropped and not back:
         return out
     sessions = [
-        {
-            "id": c["session_id"],
-            "date": date.fromisoformat(c["date"]),
-            "name": c["name"],
-            "sport": c["sport"],
-            "description": c["description"],
-            "template": c["template"],
-            "slot": rows[c["session_id"]].get("slot"),
-            **{
-                k: v
-                for k in ("layer", "origin")
-                if (v := (rows[c["session_id"]].get("workout") or {}).get(k))
-            },
-        }
-        for c in found
+        *dropped,
+        *(c for c in back if c["id"] not in {x["session_id"] for x in found}),
+        *(
+            {
+                "id": c["session_id"],
+                "date": date.fromisoformat(c["date"]),
+                "name": c["name"],
+                "sport": c["sport"],
+                "description": c["description"],
+                "template": c["template"],
+                "slot": rows[c["session_id"]].get("slot"),
+                **{
+                    k: v
+                    for k in ("layer", "origin")
+                    if (v := (rows[c["session_id"]].get("workout") or {}).get(k))
+                },
+            }
+            for c in found
+        ),
     ]
     item = {"kind": "settings", "settings": [KEY], "text": reason}
     cause: dict[str, Any] = {
@@ -322,13 +555,18 @@ def fit(
         "today": today,
         "horizon_end": horizon.window(data_dir, today)[1],
         "sessions": sessions,
+        **(_pool_weeks(engine, plan_id, dropped, back, undone) if dropped or back else {}),
         "language": plan_changes.plan_language(data_dir),
     }
     if revision:
         plan_revision.amend(engine, int(revision), equipment=kit, **shared)
     else:
         out["revision"] = plan_revision.apply(engine, cause=cause, **shared).get("revision")
-    out["changed"] = len(sessions)
+    out |= {
+        "changed": len([c for c in found if c["session_id"] not in returning]),
+        "dropped": len(dropped),
+        "back": len(back),
+    }
     return out
 
 
@@ -349,7 +587,7 @@ def keep(rt: Any, today: date | None = None) -> dict[str, Any] | None:
         reason=i18n.for_settings(rt.settings)(REASON),
         near=NEAR,
     )
-    if done["changed"] and rt.jobs is not None:
+    if done["revision"] and rt.jobs is not None:
         plan_model.mirror_soon(rt.jobs)
     return done
 

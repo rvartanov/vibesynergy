@@ -1,0 +1,1 @@
+- You can set the length of your pool under What you can use: swims then come out on whole lengths, and the workout on your watch counts with that pool (part of #256).
