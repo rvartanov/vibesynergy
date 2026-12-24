@@ -22,18 +22,10 @@ def _flags() -> list[dict[str, Any]]:
     mob = {"per_week": 2, "minutes": 15, "placement": "after_easy"}
     return [
         *plan_builder.completeness_notes(weeks, 3, below),
-        {
-            "kind": "mobility",
-            **mob,
-            "from_method": list(plan_builder.MOBILITY_KEYS),
-            "text": plan_builder.mobility_text(mob, list(plan_builder.MOBILITY_KEYS)),
-        },
-        {
-            "kind": "core",
-            **mob,
-            "from_method": ["minutes"],
-            "text": plan_builder.core_text(mob, ["minutes"]),
-        },
+        plan_texts.with_text(
+            {"kind": "mobility", **mob, "from_method": list(plan_builder.MOBILITY_KEYS)}
+        ),
+        plan_texts.with_text({"kind": "core", **mob, "from_method": ["minutes"]}),
         {
             "kind": "setting",
             "setting": "taper_weeks",
@@ -101,20 +93,6 @@ def test_a_flag_without_its_values_keeps_the_stored_text():
     assert plan_texts.text({"kind": "limits", "text": "Oud."}, "en") == "Oud."
 
 
-@pytest.mark.parametrize("problem", sorted(plan_builder.PROBLEM_TEXT))
-def test_every_problem_has_english(problem: str):
-    assert problem in plan_texts.PROBLEM
-
-
-def test_every_why_and_role_has_english():
-    assert set(plan_builder.WHY_TEXT) == set(plan_texts.WHY)
-    assert set(plan_builder.ROLE_TEXT) == set(plan_texts.ROLE)
-    assert set(plan_builder.SPORT_TEXT) == set(plan_texts.SPORT)
-    assert set(plan_builder.PLACEMENT_TEXT) | set(plan_builder.CORE_PLACEMENT_TEXT) <= set(
-        plan_texts.PLACEMENT
-    )
-
-
 def test_plan_language_follows_the_portal_choice(tmp_path):
     from vibesynergy.portal import prefs
 
@@ -136,45 +114,23 @@ def _no_dutch(text: str) -> None:
 
 
 def _rule_flags() -> list[dict[str, Any]]:
-    rules = [f"races.A.{k}" for k in plan_builder.RACE_RULE_TEXT if k != "minutes_per_km"]
+    rules = [f"races.A.{k}" for k in plan_texts.RACE_RULE if k != "minutes_per_km"]
     rules.append("race_length.minutes_per_km")
     flags = [plan_builder.race_rule_note(rule) for rule in rules]
-    flags += [
-        {"kind": "kb_rule_missing", "rule": r, "text": t}
-        for r, t in plan_builder.TEST_RULE_TEXT.items()
+    rules = [
+        *plan_texts.TEST_RULE,
+        "mobility",
+        "mobility.rotation.run",
+        "core",
+        "core.rotation.ride",
+        "limits",
+        "limits.run.key1",
+        "limits.run.easy",
+        "limits.run.long.grow.step",
+        "race_sim.long_share",
     ]
-    flags += [
-        {
-            "kind": "kb_rule_missing",
-            "rule": rule,
-            "text": plan_builder._missing_text(rule),  # pyright: ignore[reportPrivateUsage]
-        }
-        for rule in ("mobility", "mobility.rotation.run")
-    ]
-    flags += [
-        {
-            "kind": "kb_rule_missing",
-            "rule": rule,
-            "text": plan_builder._core_missing_text(rule),  # pyright: ignore[reportPrivateUsage]
-        }
-        for rule in ("core", "core.rotation.ride")
-    ]
-    flags += [
-        {"kind": "kb_rule_missing", "rule": r, "text": "Nederlands."}
-        for r in (
-            "limits",
-            "limits.run.key1",
-            "limits.run.easy",
-            "limits.run.long.grow.step",
-            "race_sim.long_share",
-        )
-    ]
+    flags += [plan_texts.with_text({"kind": "kb_rule_missing", "rule": r}) for r in rules]
     return flags
-
-
-def test_every_rule_text_has_english():
-    assert set(plan_builder.RACE_RULE_TEXT) == set(plan_texts.RACE_RULE)
-    assert set(plan_builder.TEST_RULE_TEXT) == set(plan_texts.TEST_RULE)
 
 
 def test_missing_rules_follow_the_language_and_dutch_is_stored():
@@ -350,7 +306,7 @@ def _third_flags() -> list[dict[str, Any]]:
             "kind": "block_plan",
             "race": race,
             "block": {k: block.get(k) for k in race_blocks.SUMMARY_KEYS},
-            "text": race_blocks.summary_text({**block, "race": race}),
+            "text": "Nederlands.",
         }
     )
     info = {
@@ -507,3 +463,64 @@ def test_english_numbers_follow_the_chosen_region(tmp_path, monkeypatch):
     prefs.save(tmp_path, {"localisation": {"region": "nl", "custom": {"decimal": "point"}}})
     monkeypatch.setattr(localisation, "_cache", None)
     check({})
+
+
+# --- one catalogue for both languages (#972) -----------------------------------------------
+
+
+def test_every_word_of_a_sentence_is_in_the_catalogue():
+    from vibesynergy import i18n
+
+    tables = [v for k, v in vars(plan_texts).items() if k.isupper() and isinstance(v, dict)]
+    words = {w for table in tables for w in table.values() if isinstance(w, str)}
+    words |= {*plan_texts.DAYS, *plan_texts.DAY_SHORT, "session"}
+    assert len(words) > 60
+    assert not sorted(words - set(i18n.dutch_catalogue()))
+
+
+@pytest.mark.parametrize("flags", [_flags, _rule_flags, _third_flags])
+def test_the_dutch_sentences_are_whole(flags):
+    for flag in flags():
+        built = plan_texts.build(flag, "nl")
+        assert built and "{" not in built, flag["kind"]
+        words = {w.strip(".,;:()").casefold() for w in built.split()}
+        assert not words & {"the", "your", "with", "and", "not", "session", "weeks"}, built
+
+
+def test_dutch_sentences_word_for_word():
+    """What the builder stores, with Dutch numbers, plurals and the interface's words."""
+    texts = {str(f["kind"]): plan_texts.build(f, "nl") for f in [*_flags(), *_third_flags()]}
+    assert texts["relocated"] == (
+        "3 sessies konden niet op hun dag (vast moment, rustdag of de regel voor harde dagen) "
+        "en staan op een andere vrije dag van die week."
+    )
+    assert texts["incomplete"] == (
+        "De kernsessie hardlopen paste nergens (de regel voor harde dagen) en staat er niet in. "
+        "Weken van 02-03-2026."
+    )
+    assert "in 2 weken hoger" in texts["limits"]
+    assert "hardlopen tot 5,0 u onder het doel (02-03-2026, 09-03-2026)" in texts["limits"]
+    assert texts["mobility"] == (
+        "Mobiliteit: 2 keer per week, 15 minuten, na een rustige training. "
+        "Dit is de standaard van de trainingsmethode."
+    )
+    assert texts["preferences"] == (
+        "Je voorkeuren in het schema: zwemmen op di: 0 van 1 weken; "
+        "lange duurloop op za of zo: alle 1 weken."
+    )
+    assert texts["block_plan"] == (
+        "Test Marathon (B): loopblok vanaf week 18, 2→3 sessies, lange sessie tot 1u45, "
+        "1 week taper, leent tot 1,5 u per week"
+    )
+    assert plan_texts.build({"kind": "relocated", "count": 1}, "nl").startswith("1 sessie kon ")
+    recent = next(f for f in _third_flags() if f["kind"] == "recent" and f.get("info"))
+    assert plan_texts.build(recent, "nl").startswith(
+        "Startpunt: Laatste 4 weken gemiddeld 8,5 u (hardlopen 3 · fietsen 5,5); start week 6 op "
+        "9 u, de herstelweek in de week van 23-03-2026 volgt je ritme; eerst 2 herstelweken na je "
+        "wedstrijd; "
+    )
+
+
+def test_a_warning_without_its_values_does_not_stop_the_plan(caplog):
+    flag = plan_texts.with_text({"kind": "incomplete", "problem": "unknown"})
+    assert flag["text"] == "" and "no sentence" in caplog.text

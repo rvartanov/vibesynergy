@@ -1,0 +1,1 @@
+- The warnings and the starting point of a plan come from the same word list as the rest of the app, in Dutch and English: "1 week" instead of "1 weken", "hardlopen" and "kernsessie" as elsewhere, and numbers with your own decimal separator (#972).

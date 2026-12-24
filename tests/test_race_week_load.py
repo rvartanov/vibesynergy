@@ -206,7 +206,7 @@ def test_the_hours_the_sessions_cannot_hold_are_one_calm_notice() -> None:
     assert note["weeks"] == ["2027-02-01", "2027-02-08", "2027-03-01"]
     text = note["text"]
     assert text.startswith("Je urendoel is in 3 weken hoger dan de sessies kunnen bevatten")
-    assert "fietsen tot 2,0 uur en lopen tot 0,8 uur en zwemmen tot 0,5 uur" in text
+    assert "fietsen tot 2,0 u en hardlopen tot 0,8 u en zwemmen tot 0,5 u" in text
     assert "Je hoeft niets te doen" in text and "voeg dan een dag voor die sport toe" in text
     (one,) = [n for n in plan_builder.completeness_notes([], 0, below) if n["kind"] == "limits"]
     assert one == note

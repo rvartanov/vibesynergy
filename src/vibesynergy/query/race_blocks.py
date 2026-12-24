@@ -32,6 +32,8 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
+from vibesynergy.query import plan_texts
+
 # A race's sport as a plan sport: what a block trains (taxonomy, not a coaching value).
 SPORT_OF = {"run": "run", "trail": "run", "ride": "ride", "swim": "swim"}
 PLAN_SPORTS = ("run", "ride", "swim")
@@ -254,13 +256,7 @@ def layout(
         needs = MULTI.get(str(r.get("sport") or ""))
         if needs and not needs <= set(main) and r.get("priority") in ("B", "C"):
             out["notes"].append(
-                {
-                    "kind": "block",
-                    "reason": "sport",
-                    "race": _race_info(r),
-                    "text": f"{r['title']} ({r['priority']}) is een {r['sport']}: daar maakt "
-                    "het schema geen eigen blok voor; de race krijgt zijn rustige dagen.",
-                }
+                plan_texts.with_text({"kind": "block", "reason": "sport", "race": _race_info(r)})
             )
     if not others or not frame:
         return out
@@ -293,13 +289,7 @@ def layout(
             if d is None:
                 if missing == "distance":
                     out["notes"].append(
-                        {
-                            "kind": "block",
-                            "reason": "distance",
-                            "race": info,
-                            "text": f"{r['title']} heeft geen afstand: geef die op, dan krijgt "
-                            "de race zijn blok. Nu alleen de rustige dagen rond de race.",
-                        }
+                        plan_texts.with_text({"kind": "block", "reason": "distance", "race": info})
                     )
                 else:
                     out["notes"].append({"kind": "kb_rule_missing", "rule": missing})
@@ -413,17 +403,10 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
     high = float(current.get("hours_max") or 10)
     for b in blocks:
         race = b["race"]
-        name = f"{race['title']} ({race['priority']})"
         if b["goal"] == "accept":
             if not b["fits"] or b["needed_ratio"] > 1.0 or b["short_weeks"]:
                 out.append(
-                    {
-                        "kind": "block",
-                        "reason": "accepted",
-                        "race": race,
-                        "text": f"{name}: het blok past niet helemaal in je uren of weken; je "
-                        "accepteert dat risico, het schema bouwt het hele blok.",
-                    }
+                    plan_texts.with_text({"kind": "block", "reason": "accepted", "race": race})
                 )
             continue
         reasons = []
@@ -447,32 +430,23 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
             low = math.ceil(float(current.get("hours_min") or 6) * b["needed_ratio"] * 2) / 2
             choices.append({"choice": "hours", "hours_min": min(low, needed), "hours_max": needed})
         choices.append({"choice": "accept"})
-        what = " en ".join(
-            {
-                "weeks": "de weken tot de race",
-                "hours": "je uren per week",
-                "hard_days": "de harde dagen van je methode",
-            }[r]
-            for r in reasons
-        )
         out.append(
-            {
-                "kind": "block",
-                "reason": reasons[0],
-                "reasons": reasons,
-                "race": race,
-                "key": b["key"],
-                "needed_hours": needed if "hours" in reasons else None,
-                "choices": choices,
-                "text": f"{name}: {what} zijn te krap voor het hele blok. Het schema bouwt "
-                "wat past; kies wat je wilt: doel 'uitlopen', de race naar C, meer uren of "
-                "het risico accepteren.",
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "block",
+                    "reason": reasons[0],
+                    "reasons": reasons,
+                    "race": race,
+                    "key": b["key"],
+                    "needed_hours": needed if "hours" in reasons else None,
+                    "choices": choices,
+                }
+            )
         )
     return out
 
 
-# What ``summary_text`` is written from; the revision stores it with the line (#273).
+# What ``plan_texts.block_line`` is written from; the revision stores it with the line (#273).
 SUMMARY_KEYS = (
     "sport",
     "from_week",
@@ -482,23 +456,3 @@ SUMMARY_KEYS = (
     "taper_weeks",
     "borrowed_hours",
 )
-
-
-def summary_text(b: dict[str, Any]) -> str:
-    """The block in one Dutch line for the revision's notes and the AI coach (the portal
-    writes its own from the fields): "Halve marathon (B): loopblok vanaf week 18, 2→3
-    sessies, lange duurloop tot 1u45, 1 week taper"."""
-    sport = {"run": "loopblok", "ride": "fietsblok", "swim": "zwemblok"}[b["sport"]]
-    race = b["race"]
-    bits = [f"{race['title']} ({race['priority']}): {sport} vanaf week {b['from_week']}"]
-    if b["sessions_sharpen"]:
-        bits.append(f"{b['sessions_before']}→{b['sessions_sharpen']} sessies")
-        minutes = round(b["long_to_minutes"] or 0)
-        bits.append(f"lange sessie tot {minutes // 60}u{minutes % 60:02d}")
-    else:
-        bits.append(f"{b['sessions_before']} sessies per week")
-    if b["taper_weeks"]:
-        bits.append(f"{b['taper_weeks']} week taper")
-    if b["borrowed_hours"]:
-        bits.append(f"leent tot {b['borrowed_hours']:g} u per week")
-    return ", ".join(bits)

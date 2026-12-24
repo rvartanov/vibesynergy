@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy.query import plan_texts
 
 SPORTS = ("run", "ride", "swim")
 DAY_KEYS = ("swim_days", "long_run_days", "long_ride_days")
@@ -585,26 +585,6 @@ def unused_text(keys: list[str], language: str = "nl") -> str:
     return ", ".join(words)
 
 
-WHY = {
-    "rest": "een rustdag",
-    "blocked": "een wedstrijd of een dag dat je niet kunt",
-    "fixed": "een vast moment",
-    "sport": "een andere sessie van die sport op die dag",
-    "hard_days": "de regel voor harde dagen",
-    "other": "het weekpatroon",
-}
-
-
-def days_text(days: list[int], joiner: str = " of ") -> str:
-    return joiner.join(DAY_SHORT[d] for d in sorted(days))
-
-
-def wish_text(key: str, prefs: dict[str, Any]) -> str:
-    """The preference in words: "lange duurloop op za of zo"."""
-    label = LABEL.get(key, key)
-    return f"{label} op {days_text(prefs.get(key) or [])}"
-
-
 @dataclass
 class Tally:
     """Per preference the weeks it applied to, and the weeks it was not met (with why and
@@ -643,46 +623,32 @@ class Tally:
         out: list[dict[str, Any]] = []
         if not self.total:
             return out
-        parts = []
-        for key in sorted(self.total, key=_key_order):
-            n, ok = self.total[key], self.met[key]
-            when = f"alle {n} weken" if ok == n else f"{ok} van {n} weken"
-            parts.append(f"{wish_text(key, prefs)}: {when}")
         out.append(
-            {
-                "kind": "preferences",
-                "text": "Je voorkeuren in het schema: " + "; ".join(parts) + ".",
-                "met": dict(self.met),
-                "total": dict(self.total),
-                "wishes": {k: sorted(prefs.get(k) or []) for k in self.total},
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "preferences",
+                    "met": dict(self.met),
+                    "total": dict(self.total),
+                    "wishes": {k: sorted(prefs.get(k) or []) for k in self.total},
+                }
+            )
         )
         for (key, why), rows in sorted(self.missed.items(), key=lambda x: _key_order(x[0][0])):
             starts = [w for w, _ in rows]
-            weeks = ", ".join(format_user_date(date.fromisoformat(w)) for w in starts[:6])
-            weeks += " …" if len(starts) > 6 else ""
             to = {d for _, d in rows if d is not None}
-            where = f"; die weken op {days_text(sorted(to), ', ')}" if to else ""
             out.append(
-                {
-                    "kind": "preference",
-                    "preference": key,
-                    "why": why,
-                    "weeks": starts,
-                    "days": sorted(prefs.get(key) or []),
-                    "to": sorted(to),
-                    "text": f"Voorkeur niet gehaald: {wish_text(key, prefs)} "
-                    f"({WHY.get(why, why)}){where}. Weken van {weeks}.",
-                }
+                plan_texts.with_text(
+                    {
+                        "kind": "preference",
+                        "preference": key,
+                        "why": why,
+                        "weeks": starts,
+                        "days": sorted(prefs.get(key) or []),
+                        "to": sorted(to),
+                    }
+                )
             )
         return out
-
-
-SPORT_WORD = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen"}
-CONFLICT_TEXT = {
-    "long_rest": "een dag voor de lange sessie is een rustdag ({days}); de rustdag gaat voor",
-    "swim_rest": "een zwemdag is een rustdag ({days}); de rustdag gaat voor",
-}
 
 
 def conflict_notes(
@@ -693,18 +659,7 @@ def conflict_notes(
     found = conflicts(prefs, sports, rest)
     if not found:
         return []
-    parts = [
-        f"{SPORT_WORD.get(c['sport'], c['sport'])}: "
-        + CONFLICT_TEXT[c["kind"]].format(days=days_text(c["days"], ", "))
-        for c in found
-    ]
-    return [
-        {
-            "kind": "preference_conflict",
-            "conflicts": found,
-            "text": "Je dagkeuzes spreken elkaar tegen: " + "; ".join(parts) + ".",
-        }
-    ]
+    return [plan_texts.with_text({"kind": "preference_conflict", "conflicts": found})]
 
 
 def _moved_why(s: dict[str, Any]) -> str:

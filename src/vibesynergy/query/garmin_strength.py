@@ -53,6 +53,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from vibesynergy import i18n
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.query import evidence
@@ -469,12 +470,10 @@ def _rest_text(seconds: int) -> str:
     return f"{minutes} min" if not rest else f"{minutes}:{rest:02d} min"
 
 
-# The words VibeSynergy itself puts on the watch, in the athlete's language (#273). Exercise
-# and step texts are the workout's own.
-WATCH_TEXT = {
-    "nl": {"rest": "Rust {s}s", "lap": "Herstel minstens {rest}, dan Lap"},
-    "en": {"rest": "Rest {s}s", "lap": "Rest at least {rest}, then Lap"},
-}
+def _tr(lang: str) -> i18n.Translator:
+    """The words VibeSynergy itself puts on the watch, in the athlete's language (#273):
+    English when chosen, else Dutch. Exercise and step texts are the workout's own."""
+    return i18n.translator("en" if lang == "en" else "nl")
 
 
 def _exercise_steps(step: Step, *, last_rest: bool = True, lang: str = "nl") -> list[dict]:
@@ -492,7 +491,8 @@ def _exercise_steps(step: Step, *, last_rest: bool = True, lang: str = "nl") -> 
             entry["weightValue"] = step.weight[0]
             entry["weightUnit"] = dict(_WEIGHT_UNITS[step.weight[1]])
         work.append(entry)
-    text = WATCH_TEXT[lang]["rest"].format(s=step.rest)
+    tr = _tr(lang)
+    text = str(tr("Rest {s}s", s=step.rest))
     rest = [_step("rest", text, seconds=step.rest)] if step.rest else []
     skip = bool(rest) and not last_rest
     if step.sets == 1:
@@ -528,7 +528,8 @@ def _number(steps: list[dict], start: int = 1) -> int:
 def _lap_recovery(rest: int = 0, lang: str = "nl") -> dict:
     """Garmin's "Herstel" step that waits for the lap button. After a set that had a timed
     rest, the rest becomes its text: the minimum before pressing lap."""
-    text = WATCH_TEXT[lang]["lap"].format(rest=_rest_text(rest)) if rest else ""
+    tr = _tr(lang)
+    text = str(tr("Rest at least {rest}, then Lap", rest=_rest_text(rest))) if rest else ""
     step = _step("rest", text)
     step["endCondition"] = dict(_LAP_BUTTON)
     step.pop("endConditionValue", None)

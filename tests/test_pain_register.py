@@ -70,6 +70,16 @@ def test_three_is_explained_as_a_step_before_the_diary_warning() -> None:
     assert four["reasons"][0]["key"] == "An open complaint means keeping hard work easy."
 
 
+@pytest.mark.parametrize("worse", ["course", "diary"])
+def test_low_pain_that_gets_worse_is_not_explained_by_the_threshold(worse) -> None:
+    item = _item(pain=2, flags=("worsening",) if worse == "diary" else ())
+    if worse == "course":
+        item["latest"]["course"] = "worse"
+    floor = safety_floor.evaluate({"injuries": [item], "tags": []})
+    assert set(floor["rules"]) == {"injury_warning", "pain_worsening"}
+    assert floor["reasons"][0]["key"] == "An open complaint means keeping hard work easy."
+
+
 def test_unknown_pain_is_never_read_as_none_or_flag() -> None:
     item = _item(pain=None)
     item["latest_pain"] = None
