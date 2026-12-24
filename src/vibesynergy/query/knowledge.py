@@ -265,12 +265,12 @@ def get_article(
 
 
 # What the list of older versions keeps when their text is left out (``current_only``).
-VERSION_KEYS = ("version", "created_at", "author", "proposal")
+VERSION_KEYS = ("version", "status", "created_at", "author", "proposal")
 
 
 def current_only(article: dict[str, Any]) -> dict[str, Any]:
     """``get_article`` without the text of older versions and the changed lines, for a reader
-    of the article as it is now (#1002): each version keeps its number, date, author and
+    of the article as it is now (#1002): each version keeps its number, status, date, author and
     proposal, each change everything but its ``diff``; the rules and sources lose their
     ``history``. An article with many versions is otherwise many times its own text."""
     return {
