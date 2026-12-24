@@ -3,6 +3,7 @@
 import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
 import { esc, longDate, number, sourceName, timeOfDay, userDateTime } from "./format.js";
+import { garminKeyHtml } from "./garmin_key.js";
 import { N, t } from "./i18n.js";
 import { icuConnectHtml } from "./icu_connect.js";
 import { runsynergyConnectHtml } from "./runsynergy_connect.js";
@@ -63,6 +64,7 @@ export function connectionCard(src, { shared, settings }) {
     ${shared ? "" : id === "garmin" ? garminDeliveryHtml(src) : ""}
     ${shared ? "" : `<p><button class="btn" type="button" data-sync-now="${esc(id)}">${t("Sync now")}</button></p>
       <p class="sub" data-sync-status role="status"></p>`}
+    ${!shared && id === "garmin" && src.personal_key ? garminKeyHtml(src.personal_key) : ""}
     ${!shared && ARCHIVE_TITLES[id] ? `<details name="source-${esc(id)}"><summary>${t(ARCHIVE_TITLES[id])} ${summarySpan(t("Import an export file"))}</summary><div data-archive-import="${esc(id)}"></div></details>` : ""}
     ${!shared && id === "withings" ? `<p class="sub">${t("Your Withings history comes in automatically, back to your first measurement. You don't need a Withings export.")}</p>` : ""}
     ${shared ? "" : sourceDataHtml(src, settings)}

@@ -1420,7 +1420,8 @@ Records and performance curves.
 
 #### `vibesynergy_session_route`
 The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal.
+sees the map and downloads the GPX in the portal. The route does not go to Garmin or the watch;
+the athlete imports the GPX in Garmin Connect as a course and sends it to the watch there.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,

@@ -126,7 +126,8 @@ function blockHtml(state, sessionId, spot) {
       <div class="session-route-text"><p><strong>${esc(stopsText(route))}</strong></p><p class="sub">${esc(factsText(route))}</p><p class="sub" data-route-wind hidden></p>
       <p class="actions"><a class="btn" href="${esc(url(`plan/session/${encodeURIComponent(sessionId)}/route.gpx`))}" download="route.gpx">${esc(t("Download GPX"))}</a>
       ${can && starts.length ? `<button class="btn" type="button" data-route-other aria-expanded="false">${esc(t("Another route"))}</button>` : ""}
-      <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p></div>`;
+      <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p>
+      <details class="details" name="session-route" data-route-watch><summary>${esc(t("Route on your watch"))}</summary><p class="sub">${esc(t("The route does not go to your watch by itself. Download the GPX, open it on your phone with Garmin Connect and send the course to your watch there. On the Garmin Connect website you import it under Courses."))}</p></details></div>`;
   }
   if (can && !starts.length) {
     body += `<div class="item-row"><span>${esc(t("Add a place to start from first."))} <a href="#/zones">${esc(t("Places"))}</a></span></div>`;
