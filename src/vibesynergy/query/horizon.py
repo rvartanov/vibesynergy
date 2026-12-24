@@ -42,6 +42,7 @@ from typing import Any
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.query import equipment
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import garmin_strength_delivery
 
@@ -87,6 +88,7 @@ def status(
     now: datetime | None = None,
     mark: str | dict[str, str] | None = None,
     copy_on: bool = True,
+    pool_m: float = equipment.POOL_M,
 ) -> dict[str, Any]:
     end = today + timedelta(days=days - 1)
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
@@ -131,7 +133,7 @@ def status(
     now = now or utc_now()
     missing, pending = _causes(engine, absent, now, copy_on)
     missing = sorted(no_steps + missing, key=lambda e: e["date"])
-    outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark)
+    outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark, pool_m)
     has_plan = bool(checked) or _has_plan(engine, today)
     fill = _fill(engine, today, end) if has_plan else {"planned_through": None, "behind": False}
     level = "ok" if not (missing or duplicates or outdated or fill["behind"]) else "warn"
@@ -285,6 +287,7 @@ def _outdated(
     sports: tuple[str, ...],
     now: datetime,
     mark: str | dict[str, str] | None = None,
+    pool_m: float = equipment.POOL_M,
 ) -> list[dict[str, Any]]:
     """Workouts VibeSynergy delivers whose Garmin copy lacks the plan's current content."""
     if engine is None:
@@ -294,7 +297,7 @@ def _outdated(
     lookahead = (end - today).days
     mark = garmin_strength.MARK if mark is None else mark
     wanted = garmin_strength.desired(engine, today, lookahead, mark)
-    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
+    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark, pool_m))
     if not wanted:
         return []
     with engine.connect() as conn:
@@ -373,6 +376,7 @@ def for_runtime(rt: Any, day: date) -> dict[str, Any] | None:
             prefs.horizon_days(rt.settings.data_dir),
             tuple(stored.get("garmin_delivery") or ()),
             mark=garmin_strength.marks_from(stored),
+            pool_m=garmin_strength.pool_of(rt.settings.data_dir),
         )
     except Exception:  # a page or brief must still answer
         return None

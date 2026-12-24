@@ -61,6 +61,7 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
         "lang": lang,
         "method_version": method.version,
         "source": method.source,
+        **({"pool_m": found["pool_m"]} if found.get("pool_m") else {}),
     }
 
 
@@ -329,9 +330,9 @@ def _equipment_decides(
 ) -> bool:
     """Whether what the athlete can use makes the difference between a stored session and the
     same one built now. A strength, mobility or core session says so in its notes; a technique
-    swim does when another choice of the swim gear gives exactly the stored text. The method
-    version that built the session is tried too: when that one gives the stored text for the
-    choice of now, only the method changed."""
+    swim does when another choice of the swim gear gives exactly the stored text, and every swim
+    when the pool it was built for does. The method version that built the session is tried too:
+    when that one gives the stored text for the choice of now, only the method changed."""
     built = next((m for m in older if m.version == made.get("method_version")), method)
     stored = _normalised(text)
 
@@ -353,12 +354,18 @@ def _equipment_decides(
         return False
     if equipment.touched(text) or equipment.touched(fresh):
         return True
+    pool = made.get("pool_m")  # the pool it was built for
+    other = {**method.equipment, "pool_m": pool}
+    if pool != method.equipment.get("pool_m") and (gives(built, other) or gives(method, other)):
+        return True
     if made["id"] != "swim_technique":
         return False
     for source in (method, built):
         items = (source.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
         for n in range(len(items) + 1):
-            if any(gives(source, {"off": list(off)}) for off in combinations(items, n)):
+            if any(
+                gives(source, {"off": list(off), "pool_m": pool}) for off in combinations(items, n)
+            ):
                 return True
     return False
 

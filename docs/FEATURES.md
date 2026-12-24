@@ -1228,7 +1228,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **What you can use** (#256): a group of the plan form lists the gear the
   method's swims can need: a pool, and for the drills a pull buoy, kickboard, fins, snorkel
   and paddles. Without a pool the swims on those days are left out of the plan, and come back
-  when the pool does; open water, fixed moments and your own sessions stay. Everything
+  when the pool does; open water, fixed moments and your own sessions stay.
+  Under Training → Gear you also set the pool length (25 m, 50 m or another): the distances
+  of the swims come out on whole lengths, except in a test, and the Garmin workout uses it. Everything
   is ticked until you untick it; a drill that needs an unticked item takes the method's cue
   without it, and the gear line lists only what the session uses. A second group lists what
   the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without

@@ -275,7 +275,9 @@ def register(kit: ToolKit) -> None:
         whole block with the risk accepted; the preview's block warning lists the choices,
         moving the race to C or raising the hours are a race change and hours_min/max),
         equipment (#256: what the athlete cannot use, {"off": [item], "away": [{"item",
-        "from", "to"}], "weights": {"dumbbells": [kg], "plate": kg}}; weights: the dumbbells
+        "from", "to"}], "weights": {"dumbbells": [kg], "plate": kg}, "pool_m": metres};
+        pool_m: the length of his pool (10 to 100, null: 25), swims come out on whole lengths
+        and the watch counts with it; weights: the dumbbells
         or kettlebells the athlete has and the smallest plate, which strength weights are
         rounded down to; items are those of the workout method's [swim_drills] equipment, such
         as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and

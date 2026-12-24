@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
@@ -733,3 +734,33 @@ def test_a_plan_without_a_pool_says_so_and_keeps_its_swim_tests_for_later(runtim
     [note] = [n for n in season["notes"] if n["kind"] == "equipment"]
     assert note["text"] in plan_revision._entry_text("made up", [note])
     assert [w["text"] for w in plan_changes._warnings([note])] == [note["text"]]
+
+
+def test_the_length_of_the_pool() -> None:
+    from vibesynergy.query.plan_builder import InputError
+
+    assert equipment.validate({"pool_m": 33.333})["pool_m"] == 33.33
+    assert equipment.validate({"pool_m": None})["pool_m"] is None
+    assert equipment.pool_m({}) == equipment.pool_m({"pool_m": None}) == 25
+    for wrong in (9, 101, True, "25", float("nan")):
+        with pytest.raises(InputError):
+            equipment.validate({"pool_m": wrong})
+    assert [equipment.whole_lengths(m, 33.33) for m in (10, 50, 100, 400)] == [33, 67, 100, 400]
+    assert [equipment.whole_lengths(m, 20) for m in (50, 100)] == [60, 100]
+
+
+def test_swims_on_whole_lengths_but_a_test_keeps_its_distances() -> None:
+    method = workout_method.load(None)
+    for name in ("swim_css_test", "swim_endurance", "swim_technique", "swim_continuous"):
+        usual = workout_library.render(name, "en", method, on=DAY)
+        for pool in (20, 25, 30, 33.33, 50):
+            fitted = replace(method, equipment={"pool_m": pool})
+            done = workout_library.render(name, "en", fitted, on=DAY)
+            if name == "swim_css_test":
+                assert (done["text"], done["name"]) == (usual["text"], usual["name"])
+                continue
+            assert done["pool_m"] == pool
+            sets = [int(m) for m in re.findall(r"(\d+)mtr", done["text"])]
+            assert sets and all(abs(m - round(m / pool) * pool) < 1 for m in sets)
+    fitted = replace(method, equipment={"pool_m": 30})
+    assert "2490 m" in workout_library.render("swim_continuous", "en", fitted)["name"]
