@@ -660,7 +660,8 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  The route does not go to your watch by itself; **Route on your watch** says how to get it
+  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
   own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
   Zones & thresholds) are where a route starts or passes: you pick them on the map and name
