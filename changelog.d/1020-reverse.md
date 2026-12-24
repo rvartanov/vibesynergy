@@ -1,1 +1,1 @@
-- Replanning halfway with the reverse method keeps its order: from the intensity phase the volume phase still follows, and in the volume phase you stay there, with the recovery weeks in their own rhythm (#1020).
+- Replanning halfway with the reverse method keeps its order: from the intensity phase the volume phase still follows, and from the volume phase you do not go back to intensity unless a race with recovery weeks starts the plan anew (#1020).

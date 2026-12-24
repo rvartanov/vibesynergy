@@ -1953,7 +1953,7 @@ def _layout_phases(
             base_total = rest
         elif not base:
             base_total = 0
-        elif flex[0] in others and build_done:
+        elif flex[0] in others and (build_done or begin.get("phase") == "build"):
             # A method that lays build before base (#1020): in base the build is behind him,
             # in build the weeks of it that are done count.
             left = max(round((rest + build_done) * (1 - share)) - build_done, 0)

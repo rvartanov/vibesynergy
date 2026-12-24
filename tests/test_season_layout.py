@@ -122,6 +122,13 @@ def test_base_weeks_of_another_method_do_not_skip_the_intensity_phase() -> None:
     assert Counter(p for p, _, _ in laid)["intensity"] >= 5
 
 
+def test_a_missed_first_intensity_week_does_not_drop_the_volume_phase() -> None:
+    # A missed week gives the phase, but no week done.
+    begin = {"base_done": 0, "build_done": 0, "phase": "build", "position": 0}
+    laid = plan_builder._layout_phases(15, 2, "3:1", _phase_layout("reverse"), begin)
+    assert Counter(p for p, _, _ in laid)["volume"] == 6
+
+
 def _history(monkeypatch, rows: list[tuple[str, str]]) -> None:
     """The plan's weeks before the first new one, the last one just before it."""
     weeks = {
