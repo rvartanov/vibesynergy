@@ -965,3 +965,35 @@ def test_undoing_the_older_of_two_pool_changes_gives_its_hours_back(rt) -> None:
     hours, target = _week(rt, 9)
     assert _status(rt, 9) == "planned" and hours == once[0]
     assert target and once[1] and target["time_s"] == once[1]["time_s"]
+
+
+def test_undoing_an_older_pool_change_when_the_week_has_no_swims_left(rt) -> None:
+    _swims(rt, 9, 10)
+    each = 2700
+    plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 1.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 2 * each}],
+    )
+    monday = _week(rt, 9)
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    low = _week(rt, 9)
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    hours, target = _week(rt, 9)
+    assert hours["swim"] > low[0].get("swim", 0) and target
+    # And the other way: the return of one swim undone after the other came back too.
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _week(rt, 9)[0] == monday[0]
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    once = equipment_plan.save(rt, [], _pool(10, 10), TODAY)
+    part = _week(rt, 9)[0]
+    equipment_plan.save(rt, [], [], TODAY)
+    plan_revision.revert(rt.engine, once["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "skipped" and _week(rt, 9)[0]["swim"] < monday[0]["swim"]
+    assert part["swim"] < monday[0]["swim"]

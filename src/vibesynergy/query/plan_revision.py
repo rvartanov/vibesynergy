@@ -1109,9 +1109,9 @@ def revert(
 
 
 def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]], n: int) -> None:
-    """The hours and target time that sessions put back by an undo took from their week when
-    they were left out (#256), where the week itself could not go back because a later change
-    of the equipment lowered it once more. Hours set for another reason since stay."""
+    """The hours and target time of sessions an undo puts back after they were left out (#256),
+    or leaves out again, where the week itself could not go back because a later change of the
+    equipment wrote it once more. Hours set for another reason since stay."""
     from vibesynergy.query.plan import family
 
     done = {w["monday"] for w in restored["weeks"]}
@@ -1131,9 +1131,12 @@ def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]
 
     changed: set[Any] = set()  # what this undo wrote itself already
     for item in restored["sessions"]:
-        mark = ((item["before"] or {}).get("workout") or {}).get(LEFT_OUT)
-        if not mark or (item["after"] or {}).get("status") != "planned":
+        was, now = (
+            ((item[k] or {}).get("workout") or {}).get(LEFT_OUT) for k in ("before", "after")
+        )
+        if bool(was) == bool(now) or not item["after"]:
             continue
+        mark, sign = (was or now or {}), (1 if was else -1)
         monday = _monday(date.fromisoformat(item["after"]["date"]))
         sport = family(item["after"]["sport"]) or ""
         week = _weeks(conn, plan_id).get(monday)
@@ -1142,7 +1145,8 @@ def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]
         place = {"week": week["n"], "monday": monday.isoformat(), "sport": sport}
         if place["monday"] not in done and (monday in changed or by_equipment(week["version"])):
             had = dict(week["hours"] or {})
-            had[sport] = round(had.get(sport, 0) + int(mark.get("hours_s") or 0) / 3600, 2)
+            hours = had.get(sport, 0) + sign * int(mark.get("hours_s") or 0) / 3600
+            had[sport] = round(max(0.0, hours), 2)
             state = {**(_week_state(week) or {}), **plan_model.week_fields(hours=had)}
             _write_week(conn, plan_id, place, state, n)
             changed.add(monday)
@@ -1158,12 +1162,15 @@ def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]
             .first()
         )
         key = (place["monday"], sport)
-        if key in done_targets or target is None:
+        if key in done_targets:
             continue
-        if key in changed or by_equipment(target["version"]):
-            time_s = (target["time_s"] or 0) + int(mark.get("target_s") or 0)
-            state = {**(_target_state(target) or {}), "time_s": time_s or None}
-            _write_target(conn, plan_id, place, state, n)
+        # A target of nothing but the swims left out is gone altogether.
+        if target is None or key in changed or by_equipment(target["version"]):
+            had_s = (target["time_s"] or 0) if target else 0
+            time_s = max(0, had_s + sign * int(mark.get("target_s") or 0))
+            state = {**dict.fromkeys(TARGET_KEYS), **(_target_state(target) or {})}
+            state["time_s"] = time_s or None
+            _write_target(conn, plan_id, place, state if any(state.values()) else None, n)
             changed.add(key)
 
 
