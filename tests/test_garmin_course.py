@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from garminconnect import GarminConnectNotFoundError
 from sqlalchemy import delete, insert, select, update
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.query import garmin_course, routes
 from vibesynergy.query.brouter import LoopRoute
@@ -324,7 +325,11 @@ def test_the_plan_clears_what_is_left(runtime, garmin) -> None:
     garmin_course.send(runtime, "ride")
     garmin.locked = 0
     with runtime.engine.begin() as conn:  # the job for it gave up
-        conn.execute(update(job).values(status="dead"))
+        conn.execute(update(job).values(status="dead", finished_at=utc_now()))
+    garmin_course.follow_plan(runtime)
+    assert _state(runtime)["pending"] is False  # not at once again
+    with runtime.engine.begin() as conn:
+        conn.execute(update(job).values(finished_at=utc_now() - timedelta(days=2)))
     garmin_course.follow_plan(runtime)
     assert _work(runtime) == [] and len(garmin.ours()) == 1
     with runtime.engine.begin() as conn:
@@ -342,3 +347,41 @@ def test_an_answer_that_cannot_be_read_gets_a_plain_sentence(runtime, garmin, mo
     monkeypatch.setattr(garmin, "create_course", broken)
     with pytest.raises(ValueError, match="try again later"):
         garmin_course.send(runtime, "ride")
+
+
+def test_taken_off_while_the_job_is_busy_it_stays_off(runtime, garmin, monkeypatch) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+
+    def refuse(course_id):  # the athlete taps Take off while Garmin refuses the job's delete
+        with runtime.engine.begin() as conn:
+            conn.execute(
+                update(job).where(*garmin_course._active("ride")).values(status="cancelled")
+            )
+        raise RuntimeError("API Error 429")
+
+    monkeypatch.setattr(garmin, "delete_course", refuse)
+    worker = runtime.worker(lane="webhook")
+    assert worker.run_once()
+    monkeypatch.undo()
+    monkeypatch.setattr(garmin_course, "_api", lambda rt: garmin)
+    monkeypatch.setattr(garmin_course, "connected", lambda rt: True)
+    garmin_course.take_off(runtime, "ride")
+    assert not worker.run_once()
+    assert garmin.ours() == [] and _state(runtime) == {"sent": None, "pending": False}
+
+
+def test_switched_off_the_course_of_the_route_it_has_stays(runtime, garmin) -> None:
+    prefs.save(runtime.settings.data_dir, {"garmin_routes": False})
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _new_route(runtime)
+    garmin.locked = 99
+    garmin_course.send(runtime, "ride")
+    routes.undo(runtime.engine, "ride")  # back to the first route, whose course is the older one
+    garmin_course.send(runtime, "ride")
+    garmin.locked = 0
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    assert _state(runtime)["sent"] == "this"

@@ -105,7 +105,7 @@ function garminHtml({ route, garmin }) {
   if (!garmin) return "";
   const send = (label) => `<button class="btn small" type="button" data-route-send>${esc(t(label))}</button>`;
   if (garmin.pending && !(garmin.sent === "this" && garmin.queued)) {
-    return `<div class="session-route-text" data-route-garmin><p>${esc(route ? t("On its way to Garmin. Sync your watch in a few minutes to get it.") : t("Being taken off Garmin."))}</p></div>`;
+    return `<div class="session-route-text" data-route-garmin><p role="status">${esc(route ? t("On its way to Garmin. Sync your watch in a few minutes to get it.") : t("Being taken off Garmin."))}</p></div>`;
   }
   if (!garmin.sent) {
     return route && garmin.connected ? `<div class="session-route-text" data-route-garmin><p>${esc(t("Not on Garmin."))}</p><p class="actions">${send("Send to Garmin")}</p></div>` : "";
@@ -115,7 +115,7 @@ function garminHtml({ route, garmin }) {
     : garmin.queued
       ? t("On Garmin as “{name}”. Sync your watch, then find it there under Courses.", { name: garmin.name })
       : t("On Garmin as “{name}”, but not on its way to your watch yet.", { name: garmin.name });
-  return `<div class="session-route-text" data-route-garmin><p>${esc(where)}</p>
+  return `<div class="session-route-text" data-route-garmin><p role="status">${esc(where)}</p>
     <p class="actions">${garmin.connected && route ? send(garmin.sent === "this" ? N("Send again") : N("Send to Garmin")) : ""}
     ${garmin.connected ? `<button class="btn small" type="button" data-route-unsend>${esc(t("Take off Garmin"))}</button>` : ""}</p></div>`;
 }
@@ -154,7 +154,7 @@ function blockHtml(state, sessionId, spot) {
       <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p>
       <details class="details" name="session-route" data-route-watch><summary>${esc(t("Route on your watch"))}</summary><p class="sub">${esc(garmin?.connected ? t("The route goes to your own Garmin account as a private course, with the place where it starts. After a sync it is on your watch under Courses. Choose the course there first, then your workout, and only then press start.") : t("The route does not go to your watch by itself. Download the GPX, open it on your phone with Garmin Connect and send the course to your watch there. On the Garmin Connect website you import it under Courses."))}</p>${garmin?.connected ? `<label class="check"><input type="checkbox" data-route-by-itself${garmin.by_itself ? " checked" : ""}> ${esc(t("Send my routes to Garmin by itself"))}</label>` : ""}</details></div>`;
   }
-  body += `<div data-route-garmin-box role="status">${garminHtml(state)}</div>`;
+  body += `<div data-route-garmin-box>${garminHtml(state)}</div>`;
   if (can && !starts.length) {
     body += `<div class="item-row"><span>${esc(t("Add a place to start from first."))} <a href="#/zones">${esc(t("Places"))}</a></span></div>`;
   } else if (can) {
@@ -252,10 +252,12 @@ export function mountSessionRoute(el, sessionId, ask) {
   };
   // While a route is on its way only its line changes: a choice in the form stays as it is.
   let asking = 0;
+  let shown = {};
   let asked = 0; // an answer from before the last tap is old
   const follow = ({ garmin }) => {
     clearTimeout(asking);
     const mine = ++asked;
+    shown = { garmin };
     if (gone || !garmin?.pending) return;
     asking = setTimeout(() => {
       get(`plan/session/${id}/route`).then(({ data }) => {
@@ -310,6 +312,7 @@ export function mountSessionRoute(el, sessionId, ask) {
     } catch (error) {
       if (gone) return;
       button.disabled = false;
+      follow(shown);
       const garmin = button.matches("[data-route-send], [data-route-unsend]");
       status(garmin ? t("Not done: {error}", { error: t(error.message) }) : t("No route: {error}", { error: t(error.message) }));
     }
