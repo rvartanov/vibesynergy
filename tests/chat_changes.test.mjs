@@ -17,7 +17,23 @@ test("an activity change names the activity and shows a new value without an old
   assert.deepEqual(fieldLines({ fields: [{ field: "purpose", to: "auto" }] }), ["purpose: Automatic"]);
 });
 
+test("a route is called by its name", () => {
+  assert.equal(subject({ kind: "route", name: "Sunday loop" }), "Route: Sunday loop");
+  assert.equal(subject({ kind: "route" }), "A route");
+  assert.equal(summaryText({ total: 2, counts: { route: 1, note: 1 } }), "2 changes made (routes: 1, diary notes: 1)");
+});
+
 test("a field with an old value still reads from and to", () => {
   assert.deepEqual(fieldLines({ fields: [{ field: "name", from: "A", to: "B" }] }), ["name: A → B"]);
   assert.equal(summaryText({ total: 2, counts: { activity: 1, note: 1 } }), "2 changes made (activities: 1, diary notes: 1)");
+});
+
+test("limits, settings, the season plan, a check-in and a comment read as themselves", () => {
+  assert.equal(subject({ kind: "limit", text: "no jumping for now" }), "“no jumping for now”");
+  assert.equal(subject({ kind: "limit" }), "A limit");
+  assert.equal(subject({ kind: "settings" }), "The plan settings");
+  assert.equal(subject({ kind: "plan" }), "The season plan");
+  assert.equal(subject({ kind: "checkin", date: "2030-03-04" }), "Check-in, 04-03-2030");
+  assert.equal(subject({ kind: "night" }), "Sleep measurement");
+  assert.equal(subject({ kind: "comment" }), "A comment");
 });

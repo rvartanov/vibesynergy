@@ -114,6 +114,11 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Garmin backup**: save your own key for Garmin's official Personal API under Settings →
+  Sources → Garmin → Backup with your own Garmin key (#907). When the normal connection has
+  brought nothing in for a day, your workouts, sleep, HRV, heart rate, day summary, VO2max and
+  weight come in through the key; it stops by itself when the connection works again. Training
+  readiness and training status are missing meanwhile, and the Garmin card says so. It only reads.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -673,7 +678,10 @@ Details: [SOURCES.md](SOURCES.md).
   routes** takes a route you have already. **Training → Routes** (#1000) lists all your routes,
   also those of your workouts, and makes one for any day: sport and length first, then the same
   choices, starting from what you chose last. Such a route has a name you can change, goes to
-  Garmin on your tap, and can be used for a workout. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
+  Garmin on your tap, and can be used for a workout. Your AI coach can see these routes (names and
+  measures, no places) and make, rename, delete or restore one, from the chat, an AI app or the
+  **Or say it yourself** field (#1015). A deleted route stays 30 days under **Deleted routes**, to put
+  back. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
   them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
@@ -1276,6 +1284,8 @@ Details: [SOURCES.md](SOURCES.md).
   with a text of its own and a session you set or moved yourself stay as they are, and the row
   says how many still use something you do not have. An AI coach's change
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
+  In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
+  that filled in under its answer, and saving it does the same as the row.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"
@@ -1836,7 +1846,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the page stays underneath. The AI coach knows the page you write from, today's advice
   and your races. What you ask it to change (a session, a week, a race, a setting, the
   knowledge base) is done at once as your own request, with its Undo in the answer; an
-  agreement goes to its memory, a complaint or note you mention can go in your diary. What it
+  agreement goes to its memory, a complaint or note you mention can go in your diary. It can do
+  what an AI app can over MCP (#995), so also your limits, check-in, plan builder settings, a
+  replan, removing a race or fetching new data. It publishes a done activity on
+  Strava or Garmin only after the chat showed you the exact text and you said yes, each time again. It
+  looks at your lab results, photos and videos when your question asks for it; those then go
+  to the AI service you chose, except photos that came from Strava. Not from the chat: taking
+  a published text away, changing lab results or photos, bug reports, database queries,
+  starting a coach report and deleting a note. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
   count per kind when there are several kinds). Opened, each change is told in plain words
   (the race and its date, the session and its day, the first words of a memory note, and
@@ -1878,7 +1895,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
+  The coach publishes only on your yes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday
@@ -2283,7 +2300,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 164 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

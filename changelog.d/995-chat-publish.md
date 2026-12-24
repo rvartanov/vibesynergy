@@ -1,0 +1,1 @@
+- In the chat, your AI coach can now publish a done activity on Strava or Garmin: it asks, the chat shows the exact text, and does it only after your yes, each time again. It can also look at your lab results, photos and videos when your question asks for it; changing or deleting them stays yours (#995).

@@ -147,7 +147,7 @@ function formHtml(state, spot, distance, asks) {
       <div class="session-route-map route-start-map" data-route-spot-map tabindex="0" role="application" aria-label="${esc(t("Map to choose the place"))}" aria-describedby="route-spot-hint"></div>
       <p class="session-route-status sub" role="status" data-route-spot-status></p></div>
     <div class="item-row"><button class="btn" type="button" data-route-make>${esc(t("Make route"))}</button></div>
-    ${own || !asks ? "" : `<div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
+    ${!asks ? "" : `<div class="item-row"><label class="item-k" for="route-wish">${esc(t("Or say it yourself"))}</label>
       <input id="route-wish" class="session-route-wish" autocomplete="off" placeholder="${esc(t("flat, and along the water"))}">
       <button class="btn" type="button" data-route-ask>${esc(t("Ask your AI coach"))}</button></div>`}
   </div>`;

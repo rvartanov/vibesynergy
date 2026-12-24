@@ -25,6 +25,7 @@ from vibesynergy.coach_runner.model import (
     ModelError,
     accepted_limit,
 )
+from vibesynergy.coach_runner.tools import REPEATED_META
 
 SAME_CALL_LIMIT = 3  # the same call with the same answer this many times
 SAME_ERROR_LIMIT = 3  # the same tool error this many times
@@ -163,6 +164,9 @@ def stable(text: Any) -> str:
         found = json.loads(raw)
     except ValueError:
         return _STAMP.sub("", raw).strip()
+    meta = found.get("meta") if isinstance(found, dict) else None
+    if isinstance(meta, dict):  # given once per run, so a repeat of the call lacks it
+        found["meta"] = {k: v for k, v in meta.items() if k not in REPEATED_META}
     return json.dumps(_stable(found, top=True), sort_keys=True, default=str)
 
 

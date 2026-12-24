@@ -15,6 +15,8 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
+import { hydratePublish, offerOpen } from "./publish_card.js";
+import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
 import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
@@ -35,6 +37,7 @@ const NEWS_IDLE_MS = 30000;
 const DOING = [
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
+  [/^chat_equipment_form$/, N("Looking at your plan")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_plan_settings_set$/, N("Changing your plan settings")],
@@ -204,11 +207,15 @@ function messageNode(message) {
   }
   const changes = changesNode(message.changes);
   if (changes) node.append(changes);
-  for (const item of message.tools || []) {
+  for (const [index, item] of (message.tools || []).entries()) {
     if (!item.ok) continue;
     if (item.result?.kind === "activity_texts") {
       const slot = el("div", "chat-texts-slot");
       slot.dataset.chatTexts = JSON.stringify(item.result);
+      node.append(slot);
+    } else if (item.result?.kind === "equipment") {
+      const slot = el("div", "chat-equipment-slot");
+      slot.dataset.chatEquipment = JSON.stringify({ change: { ...item.result.change, ...item.result.saved }, message: message.id, index });
       node.append(slot);
     } else if (item.result?.concept_id) {
       const slot = el("div", "chat-card-slot");
@@ -219,6 +226,13 @@ function messageNode(message) {
       slot.dataset.chatAsk = JSON.stringify(item.form);
       node.append(slot);
     }
+  }
+  // The last preview of a place is the one the question is about.
+  const offers = new Map((message.tools || []).filter((i) => i.ok && i.publish).map((i) => [i.publish.destination, i.publish]));
+  for (const offer of offerOpen(message) ? offers.values() : []) {
+    const slot = el("div", "chat-publish-slot");
+    slot.dataset.chatPublish = JSON.stringify(offer);
+    node.append(slot);
   }
   if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {
@@ -339,7 +353,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // showed that concept (an older one says where it is); a question's form only on the last
   // message.
   async function hydrate() {
-    await hydrateTexts(log, { onDone: say });
+    await Promise.all([hydrateTexts(log, { onDone: say }), hydratePublish(log)]);
+    await hydrateEquipment(log, { onDone: say });
     const slots = [...log.querySelectorAll("[data-chat-card]")];
     const newest = new Map();
     for (const slot of slots) newest.set(slot.dataset.chatCard, slot);

@@ -1,0 +1,1 @@
+- The chat with your AI coach can do what an AI app can over MCP: also add, change or end a limit, save your check-in, change plan builder settings, replan, remove a race or put it back, undo a plan revision, comment on a change and fetch new data (#995).

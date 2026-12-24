@@ -37,6 +37,7 @@ DEFAULT_SYNC_JOB_TIMEOUT_MINUTES = 20
 
 DEFAULT_MINUTES = {
     "garmin": 15,  # a new activity shows up within a quarter of an hour
+    "garmin_personal": 60,  # the backup key, only while it stands in for Garmin (#907)
     "caldav": 15,
     "withings": 60,
     "strava": 60,

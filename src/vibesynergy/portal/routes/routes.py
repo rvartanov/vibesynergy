@@ -135,7 +135,13 @@ def register(kit: PortalKit) -> None:
             {**row, "family": route_suggest.outdoor_family(row["sport"])}
             for row in routes.every(engine)
         ]
-        return envelope({"routes": rows, "on": route_suggest.is_on(settings)})
+        return envelope(
+            {
+                "routes": rows,
+                "deleted": routes.deleted(engine),
+                "on": route_suggest.is_on(settings),
+            }
+        )
 
     @router.post("/routes")
     def own_route_add(request: OwnRoute) -> dict[str, Any]:

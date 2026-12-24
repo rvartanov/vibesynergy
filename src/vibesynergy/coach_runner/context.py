@@ -241,7 +241,7 @@ def _safety(rt, day, cache):
         # The athlete's limits (#332): lasting conditions to train around. They narrow what
         # the method offers, never loosen a safety rule; the plan builder applies them.
         "limits": part(lambda: _limits(rt, day)),
-        **({} if _writes_public_text(cache) else _lab_signal(rt, day, part)),
+        **({} if _writes_public_text(cache) else _lab_signal(rt, day, part, cache)),
     }
 
 
@@ -267,7 +267,7 @@ def _writes_public_text(cache) -> bool:
     return found is not None and bool(found.tools & PUBLIC_TEXT_TOOLS)
 
 
-def _lab_signal(rt, day, part) -> dict[str, Any]:
+def _lab_signal(rt, day, part, cache) -> dict[str, Any]:
     """Lab results outside their reference range (#219), only when there are any: something
     to weigh, never a block, and never part of a public line."""
     from vibesynergy.query import lab_results
@@ -275,6 +275,13 @@ def _lab_signal(rt, day, part) -> dict[str, Any]:
     found = part(lambda: lab_results.outside_range(rt.engine, day))
     if not found or not isinstance(found, list):
         return {}
+    if cache.get("task") in ("chat", "function"):
+        # The chat looks them up when they matter: only an answer that did is known to hold
+        # lab values and kept from other readers (``chat.read_labs``).
+        return {
+            "lab_outside_range": "Een recente labuitslag valt buiten de referentie. Weeg dat "
+            "mee als het ertoe doet: zoek hem op met vibesynergy_lab_results."
+        }
     return {
         "lab_outside_range": found,
         # Advice and messages can be on a shared page and are read by apps without the lab

@@ -1,0 +1,2 @@
+- A message in the chat with your AI coach costs less: it starts with the tools most messages need and looks up the others when your question asks for them, in the same answer (#913).
+- Every run of your AI coach costs a little less: after a change of model it keeps the cache lifetime that fits how often it runs, and data that every answer repeats is sent once (#913).

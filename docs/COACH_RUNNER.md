@@ -690,6 +690,12 @@ provider is an adapter and tests run on a scripted fake with no network.
 - **Per run:** no token limit of its own (see Guards): `max_turns` (default 40) is a
   last-resort backstop, and `max_output_tokens` in `[coach_runner]` sets a total only when
   given (it stops the run before the next call; it never cuts a response short).
+- **The chat's tools** (#913, `coach_runner/chat_tools.py`): the model gets a fixed core of
+  tools in full, plus what the active function needs; every other tool the chat may use is
+  listed with one line and found and run in the same turn through `chat_tool_find` and
+  `chat_tool_call`. The tool list does not change with a lookup, so the cache stays valid. Every
+  MCP tool is in the chat's lists or has its reason in `chat.NOT_IN_CHAT`; a test fails for a
+  new one without a place. The choice, the limits, the sizes and the cost are in [design/chat-tool-set.md](design/chat-tool-set.md).
 - **Per chat turn** (#382): each tool result is cut at `chat_tool_result_chars` characters
   (default 8 000). A breakpoint on the last message before the new one lets the next turn
   read the conversation so far from the cache. The newest `chat_history_messages` messages
@@ -1145,7 +1151,8 @@ full.
 the start-to-start gaps of the last 14 days of runs on the same model: a 1-hour write costs
 2x the input, a 5-minute write 1.25x, a read 0.05x to 0.1x (`pricing.py`); the 1-hour cache
 wins when enough runs follow within the hour but not within five minutes. With fewer than
-five measured gaps it is 1 hour. The task's prompt block follows its own task's gaps and is
+five measured gaps on that model it looks at the gaps on any model, so a change of model does
+not start over (#913); with too few of those it is 1 hour. The task's prompt block follows its own task's gaps and is
 never longer than the prefix (a 1-hour entry may not follow a 5-minute one). "1 hour" and
 "5 minutes" fix it.
 

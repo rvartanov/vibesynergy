@@ -52,7 +52,8 @@ def register(kit: ToolKit) -> None:
         ``seq`` to page back, ``has_more`` says whether older ones exist). Each message has
         role (user or assistant), text, the page it was sent from, and for an answer its
         status (done, running, stopped, limit, budget or failed), its cost and the tools
-        used in that turn (with the undo of a change it applied). Read it to
+        used in that turn (with the undo of a change it applied). An answer about lab
+        results comes without its text. Read it to
         know what the athlete and the AI coach agreed; null session when the chat was never
         used. ``list_sessions``: instead, every session (main and extra, also those set
         aside) with its id, title, dates, number of messages and the start of its summary."""

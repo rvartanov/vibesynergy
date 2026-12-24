@@ -60,7 +60,9 @@ class SourceRegistry:
         return on_disk if source_id in on_disk.sources else self._settings
 
     def source_enabled(self, source_id: str) -> bool:
-        return self._live(source_id).source_enabled(source_id)
+        cls = self._classes.get(source_id)
+        own = cls.switched_on(self._settings) if cls else None
+        return self._live(source_id).source_enabled(source_id) if own is None else own
 
     def enabled_ids(self) -> list[str]:
         return [sid for sid in self.available() if self.source_enabled(sid)]

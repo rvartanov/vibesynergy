@@ -1,0 +1,1 @@
+- Tell your AI coach what you cannot use, such as "no pool next week": a small form with that filled in shows under the answer, and saving it adapts your plan, with undo (part of #256).

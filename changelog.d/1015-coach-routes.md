@@ -1,0 +1,1 @@
+- The AI coach, in the chat and in an AI app, can now see all your routes and make, rename, delete and restore a route without a workout, or use one of your routes for a workout. It sees names and measures, never where they are. On the Routes page you can also ask in your own words, and put back a route you deleted in the last 30 days (#1015).

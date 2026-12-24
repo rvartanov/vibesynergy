@@ -431,7 +431,8 @@ favicon of the connector's site instead, is up to the app.
   message's `seq`, `has_more` says whether older ones exist). Each message has its role,
   text and the portal page it was sent from; an answer also its status (`done`, `running`,
   `stopped`, `limit`, `budget` or `failed`), its cost and the tools used in
-  that turn, with the undo of a change it applied. `session` is null while the chat was never
+  that turn, with the undo of a change it applied. An answer that read the lab results
+  comes without its text (`vibesynergy_lab_results` has them, with `lab.read`). `session` is null while the chat was never
   used. `list_sessions=true` lists every session instead (main and extra, also those set
   aside) with its id, title, dates, number of messages and the start of its summary. The
   chat's own AI coach uses the same tool to read another session.
@@ -1421,10 +1422,11 @@ Records and performance curves.
   power) and critical speed where enough data exists.
 
 #### `vibesynergy_session_route`
-The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal. A route that is set goes to the athlete's own Garmin
-by itself as a private course, unless the athlete switched that off in the portal.
-- Params: `session_id`.
+The route of a planned run or ride, or one without a workout, without places: no coordinates and
+no GPX. The athlete sees the map and downloads the GPX in the portal. The route of a workout goes
+to the athlete's own Garmin by itself as a private course, unless the athlete switched that off in
+the portal; one without a workout goes only on the athlete's tap.
+- Params: `session_id` (or the id of a route without a workout, from `vibesynergy_routes`).
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
   `params` with `hard_blocks_m`, `stops_in_blocks`, `crossings_at_m` and `crossings_in_blocks` =
@@ -1443,10 +1445,35 @@ Makes a route for a planned session and sets it at once; the session does not ch
   `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
   `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
-  along water), `undo` (true takes back the last change; `route` null: there was none before).
+  along water), `route_id` (take this route the athlete has already, of the same sport, instead of
+  making one), `undo` (true takes back the last change; `route` null: there was none before; the first line of a
+  route without a workout cannot be undone, only deleted).
 - Returns: the route as in `vibesynergy_session_route`. It compares four directions, or a
   few ways past the place of `via_id` (an error when it is too far for the length), and can
   take up to a minute.
+
+#### `vibesynergy_routes`
+All routes, the newest first: those of planned workouts and those without a workout (#1015). No
+coordinates and no GPX.
+- Params: `past` (default false: the routes of workouts from today on; true adds earlier ones).
+- Returns: `routes` (`id`, `own` = true for one without a workout, `name`, `sport`, `date` of the
+  workout, `distance_m`, `ascent_m`, `start` = the name of the place it starts), `can_suggest` (a
+  router is configured), `deleted` (routes without a workout that can still be restored: id, name,
+  sport) and `starts` (the saved places: id, name, default start).
+
+#### `vibesynergy_route_make` *(scope `plan.write`)*
+Makes a route without a workout and saves it at once. It never goes to Garmin by itself: the
+athlete taps that on the Routes page.
+- Params: `name`, `sport` (`Run` | `Ride`), `distance_km`, and `start_id`, `via_id`, `out_and_back`,
+  `surface`, `hills` and `near_water` as in `vibesynergy_session_route_suggest`.
+- Returns: `route_id`, `name`, `sport`, and `route` as in `vibesynergy_session_route`. For another
+  line give `route_id` as the `session_id` of `vibesynergy_session_route_suggest`.
+
+#### `vibesynergy_route_change` *(scope `plan.write`)*
+Renames, deletes or restores a route without a workout.
+- Params: `route_id` and one of `name`, `delete`, `restore` (a deleted route can come back for 30
+  days). A course of a deleted route leaves Garmin some ten minutes later.
+- Returns: `route_id`, `name`, `name_before`, `sport`, `deleted`.
 
 #### Lab results *(scopes `lab.read`, `lab.write`)*
 Lab results the athlete stored. Both rights are opt-in: no token or app has them unless its
@@ -2331,7 +2358,10 @@ Its "texts" function (a name and public text for an activity) writes them with i
 tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The chat
 also has `vibesynergy_activity_set_purpose` and `vibesynergy_activity_set_effort`, and its own
 tool `chat_insight_correct`: the athlete's correction of an activity's public insight, after
-which the insight run writes the line again (the chat writes no public line itself). The athlete edits an own workout in Training → Workouts, which
+which the insight run writes the line again (the chat writes no public line itself). Its own
+tool `chat_equipment_form` shows the small form "What you can use" (#256) under an answer, with
+what the athlete said filled in; it writes nothing, he saves it. Your own AI agent uses
+`vibesynergy_plan_settings_set` with `equipment`. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
@@ -2623,7 +2653,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 164 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 167 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import anyio
 import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
 from vibesynergy.coach_runner import context
 from vibesynergy.mcp.identity import reset_connection, set_connection
@@ -322,6 +322,121 @@ def test_mcp_tools_give_no_place(rt, asked) -> None:
     assert json.loads(read.content[0].text)["data"]["starts"][0]["name"] == "Home"
     for hidden in ("1.234", "2.345", "trkpt"):
         assert hidden not in text
+
+
+def test_an_ai_makes_a_route_without_a_workout(rt, asked, monkeypatch) -> None:
+    from vibesynergy.query import chat_changes, garmin_course
+
+    told: list[str] = []
+    monkeypatch.setattr(garmin_course, "changed", lambda rt, held: told.append(held))
+    routes.add_start(rt.engine, name="Home", latitude=1.234, longitude=2.345)
+
+    def calls(*wanted):
+        async def go():
+            tokens = set_connection(
+                "pat:own", scopes=frozenset({"read", "plan.write"}), label="App"
+            )
+            try:
+                async with Client(build_server(rt)) as client:
+                    return [
+                        await client.call_tool(f"vibesynergy_{name}", args) for name, args in wanted
+                    ]
+            finally:
+                reset_connection(tokens)
+
+        out = anyio.run(go)
+        for reply in out:
+            for hidden in ("1.234", "2.345", "trkpt"):
+                assert hidden not in reply.content[0].text
+        return out
+
+    def data(reply):
+        assert not reply.is_error, reply.content[0].text
+        return json.loads(reply.content[0].text)["data"]
+
+    def one(tool, **args):
+        return data(calls((tool, args))[0])
+
+    make = {"name": "Sunday", "sport": "Run", "distance_km": 9, "hills": "flat"}
+    made = one("route_make", **make)
+    own = made["route_id"]
+    assert asked["calls"][-1][2] == 9000 and made["route"]["params"]["hills"] == "flat"
+    assert told == []  # to Garmin only on the athlete's own tap
+    (row,) = one("routes")["routes"]
+    assert (row["id"], row["own"], row["name"], row["start"]) == (own, True, "Sunday", "Home")
+    assert one("session_route", session_id=own)["route"]["distance_m"] == row["distance_m"]
+
+    # Another line for it, and the route of a workout.
+    again = one("session_route_suggest", session_id=own, distance_km=7)
+    assert asked["calls"][-1][2] == 7000 and again["link"] == "#/routes"
+    taken = one("session_route_suggest", session_id="run", route_id=own)
+    assert taken["params"]["hard_blocks_m"] and "link" not in taken
+    assert len(asked["calls"]) == 2 and told[-1] == "run"
+    assert len(one("routes", past=True)["routes"]) == 2
+
+    assert "id" not in again and "id" not in made["route"]  # no second id to confuse it with
+
+    # The first line of a route without a workout stays: without it nobody would see the route.
+    other = one("route_make", **{**make, "name": "Other"})["route_id"]
+    first = calls(("session_route_suggest", {"session_id": other, "undo": True}))[0]
+    assert first.is_error and "nothing to undo" in first.content[0].text
+    one("route_change", route_id=other, delete=True)
+
+    assert [r["id"] for r in one("routes")["routes"]] == [own]  # this workout is long ago
+    with rt.engine.begin() as conn:
+        conn.execute(update(plan_session).values(date=date.today() + timedelta(days=30)))
+    assert len(one("routes")["routes"]) == 2
+
+    renamed = one("route_change", route_id=own, name="Monday")
+    assert (renamed["name_before"], renamed["name"]) == ("Sunday", "Monday")
+    gone = one("route_change", route_id=own, delete=True)
+    assert gone["deleted"] and told[-1] == own
+    left = one("routes")
+    assert [r["id"] for r in left["routes"]] == ["run"]
+    assert [r["name"] for r in left["deleted"]] == ["Monday", "Other"]
+    refused = calls(
+        ("route_change", {"route_id": "run", "restore": True}),
+        ("route_change", {"route_id": "route_1", "delete": True}),
+        ("session_route_suggest", {"session_id": own, "undo": True}),
+        ("route_change", {"route_id": own, "name": "Tuesday"}),
+        ("route_change", {"route_id": "run", "delete": True}),
+        ("route_change", {"route_id": own}),
+        ("route_change", {"route_id": own, "name": "x", "delete": True}),
+        ("route_make", {**make, "distance_km": 0}),
+        ("route_make", {**make, "via_id": "start_x"}),
+    )
+    assert all(reply.is_error for reply in refused)
+    assert "vibesynergy_session_route_suggest" in refused[0].content[0].text
+    assert "vibesynergy_routes" in refused[1].content[0].text
+    back = one("route_change", route_id=own, restore=True)
+    again = calls(("route_change", {"route_id": own, "restore": True}))[0]
+    assert again.is_error and "not deleted" in again.content[0].text
+    assert back["name"] == "Monday" and len(one("routes")["routes"]) == 2
+    with rt.engine.connect() as conn:  # what failed left nothing the athlete sees
+        assert conn.scalar(select(func.count()).where(own_route.c.removed_at.is_(None))) == 1
+
+    # What the chat says about each; a delete and a restore in one answer: it is back.
+    assert (
+        chat_changes.group(
+            [
+                {"ok": True, "write": True, "what": {"kind": "route", "key": "r", "action": action}}
+                for action in ("remove", "put_back")
+            ]
+        )["entries"][0]["action"]
+        == "put_back"
+    )
+
+    def said(name, args, result):
+        return chat_changes.describe(rt.engine, f"vibesynergy_{name}", args, result)
+
+    added = said("route_make", make, made)
+    assert added == {"kind": "route", "name": "Sunday", "action": "add", "key": f"route:{own}"}
+    changed = said("route_change", {"route_id": own, "name": "Monday"}, renamed)
+    assert changed["fields"] == [{"field": "name", "from": "Sunday", "to": "Monday"}]
+    assert said("route_change", {"route_id": own, "delete": True}, gone)["action"] == "remove"
+    assert said("route_change", {"route_id": own, "restore": True}, back)["action"] == "put_back"
+    workout = said("session_route_suggest", {"session_id": "run"}, taken)
+    assert workout["key"] == "route:run" and workout["date"]
 
 
 def test_a_router_error_is_told(rt, monkeypatch) -> None:

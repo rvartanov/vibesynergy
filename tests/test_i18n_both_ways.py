@@ -19,7 +19,7 @@ _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft bic
     bricks c celsius chat check clubs coach coaching code compact connect cross crunches css curls d
     darwin dashboard data database dataset datasets deadlifts details direct doi f
     fahrenheit faraday filter filters fondo franklin ftp full garmin gran gravel half
-    hamstring hand hard hartslag hrv icu in intervals is issue item items john km l la link
+    hamstring hand hard hartslag hrv icu in ins intervals is issue item items john km l la link
     links m marathon max menu middle min model muir multisport open opinion paddles per
     pilates plan push quotable r rem rm rochefoucauld route routes rpe rpm runs s score second set
     sets shackleton sit smith snorkel sport sprint sql squats start status stop stress stroom

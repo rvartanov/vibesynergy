@@ -8,7 +8,7 @@ from vibesynergy.derive import unify
 from vibesynergy.store.schema import activity, activity_link, activity_unified
 
 _STRAVA = frozenset({"strava", "strava_export"})
-_GARMIN = frozenset({"garmin", "garmin_export"})
+_GARMIN = frozenset({"garmin", "garmin_export", "garmin_personal"})
 
 
 def activity_quality(engine: Engine, *, limit: int = 200) -> dict:
