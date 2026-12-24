@@ -35,7 +35,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -247,7 +247,7 @@ function noMethodHtml(s, ids) {
 }
 
 // What a method needs that you ticked off under What you can use (#256): it is greyed with that reason.
-const lackedGear = (s, c, id) => (methodInfo(c, id).needs?.gear?.required || []).filter((key) => (c.ride_equipment || []).includes(key) && s.equipment?.off?.includes(key));
+const lackedGear = (s, c, id) => (methodInfo(c, id).needs?.gear?.required || []).filter((key) => [...(c.ride_equipment || []), ...(c.pool_equipment || [])].includes(key) && s.equipment?.off?.includes(key));
 
 function methodOptions(s, c) {
   return offeredMethods(s, c).map((id) => {
@@ -503,7 +503,7 @@ function equipmentHtml(s, c) {
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
-  return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. The swim drills then go without it.") : t("Swim sessions use these; your plan has no swimming."), off)
+  return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. Without a pool your swims are left out; the drills go without the rest.") : t("Swim sessions use these; your plan has no swimming."), off)
     + equipmentGroupHtml(t("Running"), running, runs, runs ? t("Untick what you do not have. Hill sessions then become repeats on the flat.") : t("Runs use this; your plan has no running."), off)
     + equipmentGroupHtml(t("Cycling"), riding, rides, rides ? t("Untick what you do not have. Your rides then go by heart rate, without an FTP test.") : t("Rides use these; your plan has no cycling."), off)
     + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
@@ -837,14 +837,14 @@ export async function mountBuilder(host, stale) {
       }
       if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
-      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
+      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || methodsMayChange(shown.settings, settings, shown.choices?.custom_bands) || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
         || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || settings.strength !== Boolean(shown.settings.strength)
         || settings.tests !== Boolean(shown.settings.tests)
-        || (shown.choices.ride_equipment || []).some((key) => Boolean(settings.equipment?.off?.includes(key)) !== Boolean(shown.settings.equipment?.off?.includes(key)));
+        || [...(shown.choices.ride_equipment || []), ...(shown.choices.pool_equipment || [])].some((key) => Boolean(settings.equipment?.off?.includes(key)) !== Boolean(shown.settings.equipment?.off?.includes(key)));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
         draw({ ...shown, settings, season_races: withPicks(shown.season_races, picksOf(form)) });

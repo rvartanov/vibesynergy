@@ -125,6 +125,8 @@ def test_a_strength_workout_shows_its_exercises(runtime) -> None:
     found = own_workouts.detail(runtime.engine, "strength_aa", "en", method)
     assert found["exercises"]
     assert any(e["kind"] == "exercise" and e["sets"] for e in found["exercises"])
+    codes = [e["code"] for e in found["exercises"] if e["kind"] == "exercise"]
+    assert codes and all("/" in code for code in codes)  # as the exercise library names them
 
 
 def test_copy_makes_a_private_article_logged_with_an_undo(runtime) -> None:

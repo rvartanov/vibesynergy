@@ -10,7 +10,7 @@
 // cancel.
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
-import { draftKey } from "./session_state.js";
+import { draftKey, tabStorage } from "./session_state.js";
 
 const dirty = new Set();
 
@@ -68,7 +68,7 @@ export function watchEdits(root) {
 }
 
 /** Keep unsaved input for `key` in this tab, under the signed-in athlete (survives a reload, not closing the tab; gone on logout). */
-export function keepUnsaved(key, value, storage = globalThis.sessionStorage) {
+export function keepUnsaved(key, value, storage = tabStorage()) {
   try {
     storage.setItem(draftKey(key), JSON.stringify({ at: Date.now(), value }));
   } catch {
@@ -76,7 +76,7 @@ export function keepUnsaved(key, value, storage = globalThis.sessionStorage) {
   }
 }
 
-export function storedUnsaved(key, storage = globalThis.sessionStorage) {
+export function storedUnsaved(key, storage = tabStorage()) {
   try {
     const raw = storage.getItem(draftKey(key));
     return raw ? JSON.parse(raw).value ?? null : null;
@@ -85,7 +85,7 @@ export function storedUnsaved(key, storage = globalThis.sessionStorage) {
   }
 }
 
-export function dropUnsaved(key, storage = globalThis.sessionStorage) {
+export function dropUnsaved(key, storage = tabStorage()) {
   try {
     storage.removeItem(draftKey(key));
   } catch {
@@ -129,13 +129,13 @@ export function offerRestore(host, key, { onRestore, onDiscard = () => {}, befor
 // entry goes when it is saved or cancelled; the rest stays.
 
 /** Keep one form's snapshot under the page's `key`. */
-export function keepForm(key, form, snapshot, storage = globalThis.sessionStorage) {
+export function keepForm(key, form, snapshot, storage = tabStorage()) {
   const all = { ...(storedUnsaved(key, storage) || {}), [form]: snapshot };
   keepUnsaved(key, all, storage);
 }
 
 /** Forget one form's kept input (saved or cancelled); the page's key goes with the last. */
-export function dropForm(key, form, storage = globalThis.sessionStorage) {
+export function dropForm(key, form, storage = tabStorage()) {
   const all = { ...(storedUnsaved(key, storage) || {}) };
   delete all[form];
   if (Object.keys(all).length) keepUnsaved(key, all, storage);
@@ -171,7 +171,7 @@ export function fillForm(form, snapshot) {
  * opens what holds it (a closed row, a hidden form) and focus goes to the first one.
  * Call after every draw of the page; `offer: false` after redrawing one part of it.
  */
-export function keepForms(host, key, { reveal = () => {}, offer = true, storage = globalThis.sessionStorage } = {}) {
+export function keepForms(host, key, { reveal = () => {}, offer = true, storage = tabStorage() } = {}) {
   const forms = [...host.querySelectorAll("form[data-keep]")];
   for (const form of forms) {
     const save = () => keepForm(key, formKey(form), snapshotOf(form), storage);

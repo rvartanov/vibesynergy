@@ -272,6 +272,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
             tuple(stored.get("garmin_delivery") or ()),
             mark=garmin_strength.marks_from(stored),
             copy_on=plan_model.copy_enabled(rt.settings.data_dir),
+            pool_m=garmin_strength.pool_of(rt.settings.data_dir),
         )
         for key in ("missing", "duplicates", "outdated"):
             for item in guard.get(key) or []:

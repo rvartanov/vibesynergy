@@ -27,6 +27,7 @@ from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
     coach,
+    garmin_strength,
     limits,
     plan_builder,
     plan_changes,
@@ -1179,3 +1180,57 @@ def test_a_limit_with_a_substitute_rewrites_the_planned_strength_sessions(runtim
     texts = [plan_model.session_text(r) for r in _strength_rows(runtime)]
     assert texts and not any("SQUAT/" in t for t in texts)
     assert any("LEG_CURL/LEG_CURL" in t for t in texts)
+
+
+PRESS = "BENCH_PRESS/KETTLEBELL_CHEST_PRESS"
+
+
+def _rule(code: str, action: str, **extra) -> dict:
+    return {"code": code, "label": code.lower(), "action": action, **extra}
+
+
+def _limit(ident: str, *rules: dict) -> dict:
+    return {"id": ident, "text": "made-up", "exercises": list(rules)}
+
+
+NO_PUSH_UP = _limit(
+    "lim_p", _rule("PUSH_UP", "exclude", instead={"code": PRESS, "label": "Machine press"})
+)
+PUSH_UP = {"code": "PUSH_UP/PUSH_UP", "label": "Push-up"}
+
+
+def test_a_substitute_that_a_limit_allows_by_name_is_used() -> None:
+    """The most specific rule decides about the substitute too."""
+    other = _limit("lim_b", _rule("BENCH_PRESS", "exclude"), _rule(PRESS, "allow"))
+    kept, _ = limits.filter_exercises([PUSH_UP], [NO_PUSH_UP, other])
+    assert [e["code"] for e in kept] == [PRESS]
+    strict = _limit("lim_b", _rule("BENCH_PRESS", "exclude"))
+    assert limits.filter_exercises([PUSH_UP], [NO_PUSH_UP, strict])[0] == []
+
+
+def test_a_substitute_carries_the_instruction_of_another_limit() -> None:
+    light = _limit("lim_l", _rule("BENCH_PRESS", "adjust", said="use a light weight"))
+    (kept,), changed = limits.filter_exercises([PUSH_UP], [NO_PUSH_UP, light])
+    assert kept["code"] == PRESS and kept["label"] == "Machine press: use a light weight"
+    by_id = {c["id"]: c for c in changed}
+    assert by_id["lim_p"]["swapped"] == ["Machine press (Push-up)"]
+    assert by_id["lim_l"]["adjusted"] == ["Machine press"]
+    assert by_id["lim_l"]["said"] == ["use a light weight"]
+
+
+def test_a_substitute_already_in_the_workout_is_not_added_in_either_order() -> None:
+    press = {"code": PRESS, "label": "Chest press", "sets": 3}
+    for order in ([PUSH_UP, press], [press, PUSH_UP]):
+        kept, _ = limits.filter_exercises(order, [NO_PUSH_UP])
+        assert kept == [press]
+
+
+def test_a_quote_in_a_substitute_or_instruction_keeps_the_watch_block_readable() -> None:
+    method = workout_method.seed_method()
+    template, params = _strength_template(method)
+    swap = {"code": "LEG_CURL/LEG_CURL", "label": 'Curl on 12" bench \\'}
+    rule = _limit("lim_q", _rule("SQUAT", "exclude", instead=swap))
+    done = workout_library.render(template, "en", method, limits=[rule], **params)
+    block = garmin_strength.parse_block(done["text"])
+    assert block is not None
+    assert "Curl on 12' bench /" in {step.label for step in block.steps}

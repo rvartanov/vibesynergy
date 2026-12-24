@@ -1423,8 +1423,8 @@ Records and performance curves.
 
 #### `vibesynergy_session_route`
 The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal. The route does not go to Garmin or the watch;
-the athlete imports the GPX in Garmin Connect as a course and sends it to the watch there.
+sees the map and downloads the GPX in the portal. A route that is set goes to the athlete's own Garmin
+by itself as a private course, unless the athlete switched that off in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
@@ -1433,7 +1433,9 @@ the athlete imports the GPX in Garmin Connect as a course and sends it to the wa
   by time, so the places are an estimate; `via` = the name of the saved place it passes,
   `via_on_map` = true when the athlete tapped a spot), `can_suggest` (a router is configured
   and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
-  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts`
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) `garmin` (`sent` = `this` when this route is
+  on Garmin as a course, `earlier` when an earlier one of the session is, or null; `name`, `queued`
+  = Garmin has it ready for the watch, `pending` = still being sent) and `starts`
   (the saved places: id, name, default start).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
@@ -1680,6 +1682,17 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   false: a skipped session that a revision, a gone event, a sync or a later change took out
   stays out of `sessions`; true lists it too, marked `superseded`; a session skipped by hand always
   stays, with status `skipped`).
+- Also returns `empty_days` (#964; left out when every day has a planned session, or for more
+  than 31 days): `days[]` without a planned session, each with `date`, `week_kind`,
+  `chosen_rest_day` and `taken_out[]` (what the last change took off that day: `name`, `sport`,
+  `moved_to`, `at`, `by`, `why`: the reason as the athlete or an AI coach wrote it, also for a
+  session skipped or moved by hand), and a `note` on how to read it.
+- `planned_through` (#991) is the last day of the plan with a session, also after the window.
+  A session whose exercises have a weight carries `weights` (#992): `filled_in` (exercises
+  VibeSynergy filled in from earlier sessions), `written` (by the athlete or an AI coach) and
+  `last_written` (`by`, `at`, `why` of the last change of its content, not of a move; left out
+  when unknown). A written weight is a
+  choice, not an error of the calculation.
 - Returns: `plan_id`, `source` (always `vibesynergy`), `version` (the plan's current
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
@@ -1693,7 +1706,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   mobility and fixed moments not chosen to count) and `reason`: null while the target lies
   within the feasible range, else `minima_above_target` or `maxima_below_target`. The fields
   are derived, not stored. The plan revision diffs (`weeks` of a revision) carry the builder's
-  fields as `hours_detail.before` (the last revision that recorded them) and `.after`.
+  fields as `hours_detail.before` (the last revision that recorded them) and `.after`, also
+  for a week where only the sessions change.
 - Write with the five tools below. intervals.icu is no plan source (there is no
   `vibesynergy plan source` switch). `vibesynergy plan import` copies a plan that lives in
   intervals.icu into VibeSynergy once (it then leads); it never runs by itself.
@@ -1824,8 +1838,8 @@ when the season's sport is another; default yes) and `race_blocks` (`{race_id:
 the long ride); the method places every other session, and `vibesynergy_plan_session_move`
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
-"to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`) and `[ride_power] equipment` (`power_meter`: without it rides go by heart rate and no FTP test is planned) and `[run_flat] equipment` (`hills`: without it a hill session becomes repeats on the flat); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+"to"}], "weights": {"dumbbells": [kg], "plate": kg}, "pool_m": metres}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`) and `[ride_power] equipment` (`power_meter`: without it rides go by heart rate and no FTP test is planned) and `[run_flat] equipment` (`hills`: without it a hill session becomes repeats on the flat) and `[swim_pool] equipment` (`pool`: without it the swims on those days are left out of the whole plan, not only of the coming 14 days, and come back when the pool does); a list you pass replaces that list, the other stays; `pool_m` is the length of the pool (10 to 100; null or left out: 25 on the watch): swims come out on whole lengths, except a test, and the Garmin workout counts with it; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
 empty list or null clears it). When only `equipment` changes, the season is not rebuilt: the planned sessions of the
 coming 14 days are written again as one revision (its undo puts the choice back too), later ones
@@ -2201,6 +2215,7 @@ Monday to Sunday, planned against what was done.
   plan's week note: `id`, `title`, `text`, or null), `targets` (weekly time targets
   per sport with `done_s`, as in `vibesynergy_plan` `weeks`). Garmin workouts that are not
   VibeSynergy's are not shown (#153).
+  Also `empty_days`, as in `vibesynergy_plan_model`.
 - `progress` (the start page's week card, `query/week_progress.py`): `season`, `note`
   (`title`, `focus`, `text`), `sports` (per sport `target_s`, `planned_s`, `goal_s` with
   `basis` target/planned, `done_s`, `done_distance_m`, `done_load`, `remaining_s`,

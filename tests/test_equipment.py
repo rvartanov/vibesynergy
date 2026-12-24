@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from vibesynergy.query import equipment, plan_builder, swim_drills, workout_library, workout_method
 
@@ -464,7 +466,7 @@ def test_an_ftp_test_moves_off_a_day_without_a_power_meter() -> None:
     iso = DAY.isoformat()
     away = {"away": [{"item": "power_meter", "from": iso, "to": iso}]}
     method = replace(workout_method.load(None), equipment=away)
-    no_power = partial(plan_builder._no_power, DAY, method)
+    no_power = partial(plan_builder._no_test, DAY, method)
     assert no_power("ride_ftp_test") == {0}
     for sport, test, stays in (
         ("ride:test", "ride_ftp_test", False),
@@ -561,3 +563,268 @@ def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
         week = [{"date": DAY.isoformat(), "template": tid, **up, "description": up["text"]}]
         [there] = equipment.refit(week, replace(base, equipment=away))
         assert (there["name"], there["description"]) == (flat["name"], flat["text"])
+
+
+def test_a_week_without_a_pool_keeps_its_swims_apart() -> None:
+    away = {"away": [{"item": "pool", "from": "2027-01-04", "to": "2027-01-06"}]}
+    method = replace(workout_method.load(None), equipment=away)
+    week = [
+        {"date": "2027-01-06", "sport": "swim"},
+        {"date": "2027-01-06", "sport": "swim", "fixed": True},
+        {"date": "2027-01-06", "sport": "run"},
+        {"date": "2027-01-07", "sport": "swim"},
+    ]
+    assert equipment.without_pool(week, method) == (week[1:], week[:1])
+    assert equipment.without_pool(week, None) == (week, [])
+    assert plan_builder._no_test(date(2027, 1, 4), method, "swim_css_test") == {0, 1, 2}
+
+
+def test_a_season_leaves_the_swims_out_without_a_pool_and_keeps_them_for_later(runtime) -> None:
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import equipment_plan, plan_checks, plan_model
+    from vibesynergy.query.plan_revision import LEFT_OUT
+    from vibesynergy.store.schema import plan_week
+
+    data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
+    first, last = date(2027, 1, 11), date(2027, 1, 24)
+    away = [{"item": "pool", "from": first.isoformat(), "to": last.isoformat()}]
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "rhythm": "3:1",
+        "taper_weeks": 2,
+        "strength": False,
+        "tests": True,
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    whole = plan_builder.draft(runtime.engine, data_dir, today)
+    prefs.save(data_dir, {"plan_builder": {**settings, "equipment": {"away": away}}})
+    season = plan_builder.draft(runtime.engine, data_dir, today)
+    for w, full in zip(season["weeks"], whole["weeks"], strict=True):
+        swims = [s for s in w["sessions"] if s["sport"] == "swim"]
+        if first.isoformat() <= w["start"] <= last.isoformat():
+            assert not swims and w["left_out"]
+            assert w["hours"] < full["hours"]
+        else:
+            assert swims or not [s for s in full["sessions"] if s["sport"] == "swim"]
+            assert not w["left_out"]
+    assert [n for n in season["notes"] if n["kind"] == "equipment"]
+
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=date(2026, 12, 28),
+        end=date(2027, 5, 16),
+        reason="new season",
+        author="athlete",
+    )
+    build = partial(
+        plan_builder.apply,
+        runtime.engine,
+        data_dir,
+        today,
+        reason="made up",
+        author="athlete",
+        cause={"kind": "settings"},
+        horizon_end=date(2027, 1, 31),
+    )
+    build()
+    plan_id = plan_model.current_plan_id(runtime.engine)
+
+    def swims(marked: bool = False) -> dict[str, str]:
+        rows = equipment_plan._rows(runtime.engine, plan_id, first, last, status=None)
+        return {
+            k: r["status"]
+            for k, r in rows.items()
+            if r["sport"] == "Swim" and (not marked or r["workout"].get(LEFT_OUT))
+        }
+
+    def hours() -> list[float]:
+        with runtime.engine.connect() as conn:
+            query = select(plan_week.c.hours, plan_week.c.monday).order_by(plan_week.c.monday)
+            return [
+                r.hours.get("swim", 0) for r in conn.execute(query) if first <= r.monday <= last
+            ]
+
+    assert swims() and set(swims().values()) == {"skipped"}
+    assert build()["revision"] is None  # the same choice changes nothing
+    low = hours()
+    # The plan check judges those weeks, without the rules about their swims.
+    read = plan_checks.stored(runtime.engine, data_dir)
+    assert not read.closed_weeks
+    found = plan_checks.plan_findings(read)["findings"]
+    weeks = {"2027-01-11", "2027-01-18"}
+    assert not [
+        f
+        for f in found
+        if f["id"] == "week.complete" and f["where"].get("monday") in weeks and "swim" in f["seen"]
+    ]
+    assert [w["start"] for w in read.season["weeks"] if w["left_out"]] == [
+        "2027-01-11",
+        "2027-01-18",
+    ]
+
+    # Swims the season no longer wants stay out when the pool is back.
+    def day(ident: str) -> int:
+        return date.fromisoformat(ident.split(":")[1]).weekday()
+
+    old = day(min(swims()))
+    settings["training_days"] = [d for d in range(7) if d != old]
+    prefs.save(data_dir, {"plan_builder": {**settings, "equipment": {"away": away}}})
+    build()
+    out = {k for k, v in swims(marked=True).items() if v == "skipped"}
+    assert out and old not in {day(k) for k in out}
+    done = equipment_plan.save(runtime, [], [], today)
+    assert done["back"] == len(out)
+    assert {k for k, v in swims().items() if v == "planned"} == out
+    # The week's hours are those of a plan built with a pool.
+    built = plan_builder.draft(runtime.engine, data_dir, today)["weeks"]
+    full = [
+        w["sports"]["swim"] for w in built if first.isoformat() <= w["start"] <= last.isoformat()
+    ]
+    assert hours() == pytest.approx(full, abs=0.05) and low != full
+
+
+def test_a_method_that_needs_a_pool_is_greyed_with_its_reason() -> None:
+    options = {"method": [{"value": "a", "no_pool": True}, {"value": "b"}]}
+    found = plan_builder.form_reasons("method", options, {}, DAY)
+    assert list(found) == ["a"] and found["a"]["text"] == "Needs a swimming pool."
+
+
+def test_a_plan_without_a_pool_says_so_and_keeps_its_swim_tests_for_later(runtime) -> None:
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_changes, plan_revision
+
+    data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "rhythm": "3:1",
+        "taper_weeks": 2,
+        "strength": False,
+        "tests": True,
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    whole = plan_builder.draft(runtime.engine, data_dir, today)
+    prefs.save(data_dir, {"plan_builder": {**settings, "equipment": {"off": ["pool"]}}})
+    season = plan_builder.draft(runtime.engine, data_dir, today)
+
+    def tests(weeks, key: str) -> list[str]:
+        return [
+            s["date"]
+            for w in weeks
+            for s in w[key]
+            if s["sport"] == "swim" and s.get("role") == "test"
+        ]
+
+    assert tests(whole["weeks"], "sessions")
+    assert tests(season["weeks"], "left_out") == tests(whole["weeks"], "sessions")
+    # The week is short of its hours for want of a pool, not of the limits.
+    assert not [
+        n for n in season["notes"] if n["kind"] == "limits" and "zwem" in str(n.get("text")).lower()
+    ]
+    [note] = [n for n in season["notes"] if n["kind"] == "equipment"]
+    assert note["text"] in plan_revision._entry_text("made up", [note])
+    assert [w["text"] for w in plan_changes._warnings([note])] == [note["text"]]
+
+
+def test_the_length_of_the_pool() -> None:
+    from vibesynergy.query.plan_builder import InputError
+
+    assert equipment.validate({"pool_m": 33.333})["pool_m"] == 33.33
+    assert equipment.validate({"pool_m": None})["pool_m"] is None
+    assert equipment.pool_m({}) == equipment.pool_m({"pool_m": None}) == 25
+    for wrong in (9, 101, True, "25", float("nan")):
+        with pytest.raises(InputError):
+            equipment.validate({"pool_m": wrong})
+    assert [equipment.whole_lengths(m, 33.33) for m in (10, 50, 100, 400)] == [33, 67, 100, 400]
+    assert [equipment.whole_lengths(m, 20) for m in (50, 100)] == [60, 100]
+
+
+def test_swims_on_whole_lengths_but_a_test_keeps_its_distances() -> None:
+    method = workout_method.load(None)
+    for name in ("swim_css_test", "swim_endurance", "swim_technique", "swim_continuous"):
+        usual = workout_library.render(name, "en", method, on=DAY)
+        for pool in (20, 25, 30, 33.33, 50):
+            fitted = replace(method, equipment={"pool_m": pool})
+            done = workout_library.render(name, "en", fitted, on=DAY)
+            if name == "swim_css_test":
+                assert (done["text"], done["name"]) == (usual["text"], usual["name"])
+                continue
+            assert done["pool_m"] == pool
+            sets = [int(m) for m in re.findall(r"(\d+)mtr", done["text"])]
+            assert sets and all(abs(m - round(m / pool) * pool) < 1 for m in sets)
+    fitted = replace(method, equipment={"pool_m": 30})
+    assert "2490 m" in workout_library.render("swim_continuous", "en", fitted)["name"]
+
+
+def test_a_swim_for_another_pool_is_recognised_without_its_stamp() -> None:
+    from vibesynergy.query import workout_rerender
+
+    method = workout_method.load(None)
+    for pool in (20, 30, 33, 33.33, 50):
+        for name in ("swim_endurance", "swim_technique"):
+            fitted = replace(method, equipment={"pool_m": pool})
+            week = {"week": DAY.isocalendar()[1]} if name == "swim_technique" else {}
+            done = workout_library.render(name, "en", fitted, on=DAY, **week)
+            found = workout_rerender.recognise(done["name"], DAY, done["text"], [method])
+            assert found and found["id"] == name, (pool, name)
+
+
+def test_the_swims_of_a_built_season_follow_another_pool(runtime) -> None:
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import equipment_plan, plan_model
+
+    data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "strength": False,
+        "tests": False,
+        "equipment": {"pool_m": 30},
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=date(2026, 12, 28),
+        end=date(2027, 5, 16),
+        reason="new season",
+        author="athlete",
+    )
+    plan_builder.apply(
+        runtime.engine,
+        data_dir,
+        today,
+        reason="made up",
+        author="athlete",
+        cause={"kind": "settings"},
+        horizon_end=date(2027, 1, 31),
+    )
+    plan_id = plan_model.current_plan_id(runtime.engine)
+
+    def swims() -> list[dict]:
+        rows = equipment_plan._rows(
+            runtime.engine, plan_id, date(2027, 1, 2), date(2027, 1, 15)
+        ).values()
+        return [r for r in rows if r["sport"] == "Swim"]
+
+    before = swims()
+    assert before and all(r["workout"]["template"]["pool_m"] == 30 for r in before)
+    assert equipment_plan.save(runtime, [], [], today, pool_m=50)["changed"] == len(before)
+    for row in swims():
+        metres = [int(m) for m in re.findall(r"(\d+)mtr", plan_model.session_text(row))]
+        assert metres and all(m % 50 == 0 for m in metres)
+        assert all(int(n) % 50 == 0 for n in re.findall(r"x(\d+)", row["name"]))

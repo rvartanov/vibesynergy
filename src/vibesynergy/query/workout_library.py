@@ -17,6 +17,7 @@ read, and the ``method`` stamp: which version of the method built it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -220,18 +221,39 @@ def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
         side = f" side={ex['side']}" if ex.get("side") else ""
         pause = ex.get("rest_s", change_over_s)
         rest = f" rest={pause:g}s" if pause else ""
+        # The block reads the text in double quotes: a quote or backslash from the athlete's own
+        # words (a substitute, an instruction) would break the line.
         label = workout_method.word(ex.get("label"), v.lang)
+        label = " ".join(label.replace('"', "'").replace("\\", "/").split())
         lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{label}"')
     return lines
+
+
+def _timed_s(v: Values, rounds: int, change_over_s: float) -> float:
+    """The seconds of a mobility session's timed exercises with their rests, without the last
+    rest. An exercise in repetitions has no set time and counts for its rests only."""
+    total = pause = 0.0
+    for ex in v.get("exercises") or []:
+        sets = rounds if isinstance(ex["sets"], str) else ex["sets"]
+        hold = garmin_strength.seconds(str(ex["time"])) if "time" in ex else 0
+        pause = ex.get("rest_s", change_over_s)
+        other_side = hold if ex.get("side") == "both" else 0
+        total += sets * (hold + other_side + pause)
+    return total - pause
 
 
 def _mobility(v: Values, **params: Any) -> list[str]:
     """A mobility session (#126) on Garmin's mobility sport: the warm-up when the method has
     one, then each exercise of the method. The session's length sets the rounds: one round
     per ``round_minutes``, each exercise its ``"sets"`` that many times. The method's
-    ``[mobility] change_over_s`` is the rest after a set, for an exercise without its own."""
-    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
+    ``[mobility] change_over_s`` is the rest after a set, for an exercise without its own;
+    those rests count in the length."""
     change_over = v.settings.get(workout_method.MOBILITY, {}).get("change_over_s", 0)
+    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
+    # The holds and the change-overs between them fit the session's minutes.
+    room = timedelta(minutes=params["minutes"]).total_seconds()
+    while rounds > 1 and _timed_s(v, rounds, change_over) > room:
+        rounds -= 1
     return [
         garmin_strength.sport_line(garmin_strength.MOBILITY),
         *_strength(v, change_over, sets=rounds),
@@ -514,7 +536,10 @@ def progressed(
             if scale is not None and scale[0] in out:
                 out[scale[0]] = max(scale[1], round(out[scale[0]] * min(step, 1)))
         elif name in out and not sized_by_week:
-            out[name] = step
+            # The template's own value is the most: an article with a smaller session keeps it.
+            usual = out[name]
+            known = isinstance(usual, (int, float)) and not isinstance(usual, bool)
+            out[name] = min(step, usual) if known else step
     return out
 
 
@@ -540,19 +565,36 @@ def _half_up(x: float) -> int:
     return int(Decimal(str(x)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def _whole_minutes(values: dict[str, Any]) -> dict[str, Any]:
-    """Minute parameters (``minutes``, ``work_min``, ...) as whole minutes in a name (#788): a
-    brick run sized to 22.5 min is "22'" or "23'", never "22.5'"."""
-    return {
-        k: _half_up(x) if "min" in k and isinstance(x, float) and not isinstance(x, bool) else x
-        for k, x in values.items()
-    }
+def _name_values(values: dict[str, Any], lang: str) -> dict[str, Any]:
+    """The parameters as a name shows them: a whole session in whole minutes (#788: a brick run
+    sized to 22.5 min is "23'"), the length of one interval (``work_min``, ``rest_min``) as it
+    is: "3,5'"; below a minute ``_name`` writes seconds."""
+    out: dict[str, Any] = {}
+    for key, x in values.items():
+        if isinstance(x, float) and "min" in key:
+            if key.endswith("_min") and not x.is_integer():
+                x = f"{x:g}".replace(".", "," if lang == "nl" else ".")
+            else:
+                x = _half_up(x)
+        out[key] = x
+    return out
+
+
+# An interval's length in a name with its minute mark: ``{work_min}'``.
+_INTERVAL = re.compile(r"\{(\w+_min)\}'")
 
 
 def _name(v: Values, lang: str, values: dict[str, Any]) -> str:
     text = v.text("name", lang) or v.id
+
+    def short(match: re.Match[str]) -> str:
+        length = values.get(match.group(1))
+        if isinstance(length, float) and 0 < length < 1:
+            return f"{round(timedelta(minutes=length).total_seconds())}s"
+        return match.group(0)
+
     try:
-        return text.format(**_whole_minutes(values))
+        return _INTERVAL.sub(short, text).format(**_name_values(values, lang))
     except (KeyError, IndexError, ValueError):
         return text
 
@@ -752,6 +794,21 @@ def render(
             f"{template_id} with {values} has a step without a length: check the steps of "
             f"[{template_id}] in the knowledge-base article {workout_method.SLUG}"
         )
+    # A swim on whole lengths of the athlete's pool (#256); a test keeps its distances, which
+    # its outcome is worked out from.
+    pool = method.equipment.get("pool_m") if found.sport == "swim" else None
+    if pool and "test" not in (v.get("phases") or []):
+        for step in _leaves(steps):
+            if step.get("distance_m"):
+                step["distance_m"] = equipment.whole_lengths(step["distance_m"], pool)
+        name = base["name"]
+        if values.get("metres"):
+            swum = equipment.whole_lengths(values["metres"], pool)
+            name = _name(v, lang, {**values, "metres": swum})
+        elif hundreds := values.get("hundreds"):  # the name writes them as "2500 m"
+            metres = int(hundreds) * SWIM_HUNDRED_M
+            name = name.replace(str(metres), str(equipment.whole_lengths(metres, pool)))
+        base |= {"name": name, "pool_m": pool}
     # A block that does not fit in the asked length makes the session longer: the name
     # and the parameters say what the steps take (#831).
     if v.get("structure") == "two_part" and total_minutes(steps) > values["minutes"]:

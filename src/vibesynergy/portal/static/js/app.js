@@ -31,6 +31,7 @@ const PAGE_LOADERS = {
   inbox: () => import("./pages/inbox.js"),
   search: () => import("./pages/search.js"),
   gear: () => import("./pages/gear.js"),
+  routes: () => import("./pages/routes.js"),
   workouts: () => import("./pages/workouts.js"),
   coach: () => import("./pages/coach.js"),
   diary: () => import("./pages/diary.js"),

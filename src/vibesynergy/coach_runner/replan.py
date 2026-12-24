@@ -838,6 +838,7 @@ def queue_stale_notes(
     revision: int | None,
     weeks: list[str],
     at_once: bool = True,
+    large: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """A plan change left week notes that describe another week (``week_note_stale``, #733):
@@ -845,7 +846,9 @@ def queue_stale_notes(
     rewrites those notes. After a rebuild (#755) the run is queued at once (``queue_now``).
     Without ``at_once`` (a small change, #942) several changes give one run: the note of today
     or tomorrow follows after ``NOTE_QUIET``, a later week's by the usual rules for plan
-    changes (the evening moment and the day's limit). With the task off it is only
+    changes (the evening moment and the day's limit). ``large``: the change also needs the AI
+    coach's look at the weeks themselves (a rebuild always does), so the run is a full one
+    (``notes_only``). With the task off it is only
     logged, like every change. Nothing is queued without weeks."""
     from vibesynergy.coach_runner import settings as runner_settings
 
@@ -853,6 +856,8 @@ def queue_stale_notes(
         return {"queued": False, "why": "no_change"}
     now = now or utc_now()
     found = {"week_notes": {"weeks": sorted(set(weeks))}}
+    if at_once or large:
+        found["week_notes"]["rebuilt"] = sorted(set(weeks))
     if not enabled(rt):
         _audit(rt, now, ACTION, {"changes": found, "kinds": ["week_notes"]})
         return {"queued": False, "why": "off"}
@@ -875,6 +880,11 @@ def queue_stale_notes(
     return queue_now(rt, revision=revision, now=now)
 
 
+# A change to one session or week leaves at most two notes behind (a session moved to another
+# week). More than that is a large change: the AI coach checks those weeks too (#1002).
+SMALL_CHANGE_WEEKS = 2
+
+
 class NoteWatch:
     """Weeks whose note a plan change left behind (#788); ``queued`` says what was done."""
 
@@ -884,9 +894,10 @@ class NoteWatch:
         self.weeks: list[str] = []
         self.queued: dict[str, Any] | None = None
 
-    def finish(self, revision: int | None = None) -> list[str]:
+    def finish(self, revision: int | None = None, *, large: bool = False) -> list[str]:
         """Compare the plan with how it was and note every week whose note no longer fits,
-        for the AI coach's next replan run (#942). Never fails the change itself."""
+        for the AI coach's next replan run (#942). ``large``: a change of whole weeks (a
+        concept), however few notes it left. Never fails the change itself."""
         from vibesynergy.query import plan_revision
 
         try:
@@ -894,7 +905,11 @@ class NoteWatch:
             self.weeks = plan_revision.stale_between(self.before, after)
             if self.weeks:
                 self.queued = queue_stale_notes(
-                    self.rt, revision=revision, weeks=self.weeks, at_once=False
+                    self.rt,
+                    revision=revision,
+                    weeks=self.weeks,
+                    at_once=False,
+                    large=large or len(self.weeks) > SMALL_CHANGE_WEEKS,
                 )
         except Exception:
             log.warning("queueing the week-note rewrite failed", exc_info=True)
@@ -1088,6 +1103,7 @@ def cause_of(
             {
                 "kind": "week_note",
                 "weeks": list(found["week_notes"].get("weeks") or []),
+                "rebuilt": bool(found["week_notes"].get("rebuilt")),
                 "action": "tune",
                 "text": tr("Week notes after a rebuild"),
             }
@@ -1401,6 +1417,24 @@ def finish(rt, run_id: int, prepared: dict[str, Any]) -> None:
     plan_revision.mark_read(rt.engine, prepared.get("comments") or [], run_id)
 
 
+def notes_only(prepared: dict[str, Any] | None) -> bool:
+    """The run only rewrites week notes that small plan changes left behind (#1002): it needs
+    the planned sessions and the writing style, not the whole method, so it is shown few tools
+    (``task_tools``, family ``replan_notes``). After a rebuild, a concept or a change of many
+    weeks the AI coach checks those weeks as well, so that stays a full run; so does a run
+    with anything else to do."""
+    prepared = prepared or {}
+    items = (prepared.get("cause") or {}).get("items") or []
+    return (
+        bool(items)
+        and all(i.get("kind") == "week_note" and i.get("rebuilt") is False for i in items)
+        and not any(
+            prepared.get(k)
+            for k in ("builder", "limits", "rerender", "requests", "interrupted", "comments")
+        )
+    )
+
+
 def start_lines(prepared: dict[str, Any]) -> str:
     """What the replan run is about, for its first message (Dutch, like the prompts)."""
     lines = [f"Aanleiding: {prepared['cause']['text']}."]
@@ -1488,6 +1522,28 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "geplande sessies met hun geplande duur, geen extra sessie en geen andere limiet; "
             "een herstelweek beschrijft herstel. De plancontrole "
             "week.note_matches laat zien welke notities nog niet kloppen."
+        )
+        # Said beforehand (#1002): learned only from the check, it had the same notes
+        # written two to four times.
+        lines.append(
+            "Zo telt een notitie goed op: Totalen beschrijft de geplande sessies, en alleen "
+            "wat meetelt voor de uren van de week. Dat staat per week in hours_detail van "
+            "vibesynergy_plan_model: covers (endurance: alleen zwemmen, fietsen en lopen; all: "
+            "ook kracht), counted_min (wat meetelt) en target_min (de uren van de week). Core "
+            "en mobiliteit tellen nooit mee en een vast moment ook niet altijd "
+            "(non_counting_min); wat niet meetelt staat alleen bij zijn dag. De plancontrole "
+            "legt de som van Totalen naast de uren van de week. Uren die de atleet zelf koos "
+            "blijven staan, en in een wedstrijdweek zit de wedstrijd zelf in de uren: noem "
+            "zo'n verschil met de sessies hooguit in één regel onder Let op. Heeft een week "
+            "geen uren, dan volgen de totalen gewoon uit de sessies. Lees eerst alle weken die "
+            "je herschrijft, schrijf hun notities dan in één aanroep, en "
+            "verbeter daarna alleen een notitie die in findings staat."
+        )
+    if notes_only(prepared):
+        lines.append(
+            "Deze run herschrijft alleen die notities, na een kleine wijziging. Lees daarvoor "
+            "alleen coach-writing-style en de weken zelf (vibesynergy_plan_model); stap 2, 3, "
+            "3a en 3b van de werkwijze gelden niet en de sessies blijven zoals ze zijn."
         )
     rerender = prepared.get("rerender") or {}
     if rerender:

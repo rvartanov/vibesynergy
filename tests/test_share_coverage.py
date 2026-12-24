@@ -44,6 +44,7 @@ OWNER_ONLY = {
     # The route of a planned session and the start points (#315): places, only for the owner.
     ("GET", "/route-starts"),
     ("POST", "/route-starts"),
+    ("GET", "/routes"),
     ("GET", "/plan/session/x"),
     ("POST", "/plan/session/x"),
     # The item sheet (#424 phase b): edits and its lists, never on a shared view.

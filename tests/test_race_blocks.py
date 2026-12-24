@@ -35,6 +35,7 @@ week_hours_share = 0.8
 easy_days_before = 2
 easy_days_after = 1
 long_share = 0.5
+give_up = ["easy", "steady", ["recovery", "long", "brick", "test", "key"], "strength"]
 recovery_days = [
   { up_to_minutes = 75, days = 2 },
   { up_to_minutes = 150, days = 3 },

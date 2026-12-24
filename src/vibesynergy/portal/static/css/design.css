@@ -1203,6 +1203,8 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .plain-services li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .gear-service-add { display: grid; gap: var(--space-1); }
 .gear-service-add[hidden] { display: none; }
+.pool-length { display: grid; gap: var(--space-1); }
+.pool-length [data-pool-other]:not([hidden]) { display: grid; gap: var(--space-1); }
 
 /* Settings on a phone. A long line in the update log wraps instead of making the whole page
    wider than the screen, and a group of radio choices reads as rows: button, then label,
@@ -1456,6 +1458,7 @@ fieldset.item-row { border-left: 0; border-right: 0; border-bottom: 0; }
 .session-route-text p { margin: 0 0 var(--space-1); }
 .session-route-text .actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .item-row input.session-route-wish { flex: 2; min-width: 10em; }
+.item-row input.session-route-length { flex: 0 1 6em; width: 6em; }
 .session-route-status { margin: 0; padding: 0 var(--space-3) var(--space-1); }
 .session-route-status:empty { display: none; }
 .route-start-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }

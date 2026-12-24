@@ -1,0 +1,23 @@
+{
+ "Length ({unit})": "Lengte ({unit})",
+ "New route": "Nieuwe route",
+ "Your routes, also those of your workouts. Open one for the map, or make a new one for any day.": "Je routes, ook die van je trainingen. Open er een voor de kaart, of maak een nieuwe voor een willekeurige dag.",
+ "Routes are not set up on this VibeSynergy.": "Routes zijn niet ingesteld op deze VibeSynergy.",
+ "No routes yet.": "Nog geen routes.",
+ "The route of your workout on {date}.": "De route van je training op {date}.",
+ "Use for a workout": "Gebruiken voor een training",
+ "Use for {name}, {date}": "Gebruiken voor {name}, {date}",
+ "Use": "Gebruiken",
+ "Use {name}": "{name} gebruiken",
+ "No planned workouts for this sport in the next two weeks.": "Geen geplande trainingen voor deze sport in de komende twee weken.",
+ "Give the route a name.": "Geef de route een naam.",
+ "This is now the route of your workout.": "Dit is nu de route van je training.",
+ "Fill in the length.": "Vul de lengte in.",
+ "Choose one of my routes": "Kies een van mijn routes",
+ "You have no other routes for this sport yet.": "Je hebt nog geen andere routes voor deze sport.",
+ "Garmin still has the earlier version of this route.": "Garmin heeft nog de vorige versie van deze route.",
+ "Send to Garmin puts the route in your own Garmin account as a private course, with the place where it starts. After a sync it is on your watch under Courses.": "Stuur naar Garmin zet de route als privé-koers in je eigen Garmin-account, met de plek waar je start. Na het synchroniseren staat hij op je horloge bij Koersen.",
+ "this route is not there any more": "deze route is er niet meer",
+ "this route is for another sport": "deze route is voor een andere sport",
+ "{date}, has a route already": "{date}, heeft al een route"
+}

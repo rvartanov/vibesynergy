@@ -15,6 +15,7 @@ the mirror to intervals.icu, Zwift and Garmin apply.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import replace
 from datetime import date
@@ -22,7 +23,7 @@ from functools import lru_cache
 from itertools import combinations
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.engine import Engine
 
 from vibesynergy.query import equipment, workout_library, workout_method
@@ -64,6 +65,7 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
         "lang": lang,
         "method_version": method.version,
         "source": method.source,
+        **({"pool_m": found["pool_m"]} if found.get("pool_m") else {}),
     }
 
 
@@ -97,13 +99,27 @@ def _with_equipment(method: Method, template: workout_library.Template) -> list[
     ]
 
 
+def _with_pool(method: Method, text: str) -> list[Method]:
+    """The method for each length of pool in which the distances of ``text`` are whole lengths
+    (#256): which pool a swim without a stamp was built for is not stored."""
+    metres = [int(m) for m in re.findall(r"(\d+)mtr", text)]
+    low, high = equipment.POOL_RANGE
+    shared = math.gcd(*metres)
+    pools = [float(n) for n in range(low, high + 1) if shared and shared % n == 0]
+    third = equipment.THIRD_M  # its lengths are no whole metres
+    if metres and all(equipment.whole_lengths(m, third) == m for m in metres):
+        pools.append(third)
+    return [replace(method, equipment={"pool_m": pool}) for pool in pools]
+
+
 def recognise(
     name: str | None, day: date, text: str, methods: list[Method]
 ) -> dict[str, Any] | None:
     """The template (and method version) whose workout is exactly this session: same name
     pattern, same text. None when the session was written or changed by hand. A workout that
     says it was fitted to the athlete's equipment (#256) is compared with what each choice of
-    the equipment its exercises need gives: which one held then is not stored."""
+    the equipment its exercises need gives, and a swim with what the pools it fits give: which
+    one held then is not stored."""
     if not name or not text:
         return None
     fitted = equipment.touched(text)
@@ -119,7 +135,10 @@ def recognise(
                 params = {k: _number(x) for k, x in match.groupdict().items()}
                 if template.id == "swim_technique":
                     params["week"] = day.isocalendar()[1]
-                for choice in _with_equipment(method, template) if fitted else [method]:
+                choices = _with_equipment(method, template) if fitted else [method]
+                if template.sport == "swim":
+                    choices += _with_pool(method, text)
+                for choice in choices:
                     try:
                         found = workout_library.render(template.id, lang, choice, **params)
                     except (ValueError, KeyError, TypeError):
@@ -146,7 +165,9 @@ def retimed(row: dict[str, Any]) -> float | None:
     return float(seconds) if stored is None or abs(seconds - float(stored)) >= 1 else None
 
 
-def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
+def _planned(
+    engine: Engine, start: date, also: set[str] | frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
     from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_session
 
@@ -158,7 +179,7 @@ def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
             select(plan_session)
             .where(
                 plan_session.c.plan_id == plan_id,
-                plan_session.c.status == "planned",
+                or_(plan_session.c.status == "planned", plan_session.c.id.in_(also)),
                 plan_session.c.date >= start,
             )
             .order_by(plan_session.c.date, plan_session.c.id)
@@ -175,6 +196,7 @@ def changes(
     only_equipment: bool = False,
     last: date | None = None,
     data_dir: Any = None,  # the athlete's unavailable equipment (#256)
+    also: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """What building the planned sessions from ``from_date`` again with the current method
     would change. Nothing is written. The athlete's limits in force on each session's day
@@ -182,7 +204,8 @@ def changes(
 
     ``only_limits``: only the sessions a limit changes now, or changed before (its line is
     in the workout), so a limit's revision carries no change of the method itself.
-    ``only_equipment``: the same for what the athlete can use. ``last``: the last day."""
+    ``only_equipment``: the same for what the athlete can use. ``last``: the last day.
+    ``also``: ids of sessions that are out of the plan and come back."""
     from vibesynergy.query import limits, strength_fill
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
@@ -191,7 +214,7 @@ def changes(
     older: list[Method] | None = None
     out: list[dict[str, Any]] = []
     same, by_hand = 0, 0
-    for row in _planned(engine, start):
+    for row in _planned(engine, start, also):
         if last is not None and row["date"] > last:
             continue
         text = strength_fill.unfilled(row)
@@ -329,9 +352,9 @@ def _equipment_decides(
 ) -> bool:
     """Whether what the athlete can use makes the difference between a stored session and the
     same one built now. A strength, mobility or core session says so in its notes; a technique
-    swim does when another choice of the swim gear gives exactly the stored text. The method
-    version that built the session is tried too: when that one gives the stored text for the
-    choice of now, only the method changed."""
+    swim does when another choice of the swim gear gives exactly the stored text, and every swim
+    when the pool it was built for does. The method version that built the session is tried too:
+    when that one gives the stored text for the choice of now, only the method changed."""
     built = next((m for m in older if m.version == made.get("method_version")), method)
     stored = _normalised(text)
 
@@ -353,12 +376,18 @@ def _equipment_decides(
         return False
     if equipment.touched(text) or equipment.touched(fresh):
         return True
+    pool = made.get("pool_m")  # the pool it was built for
+    other = {**method.equipment, "pool_m": pool}
+    if pool != method.equipment.get("pool_m") and (gives(built, other) or gives(method, other)):
+        return True
     if made["id"] != "swim_technique":
         return False
     for source in (method, built):
         items = (source.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
         for n in range(len(items) + 1):
-            if any(gives(source, {"off": list(off)}) for off in combinations(items, n)):
+            if any(
+                gives(source, {"off": list(off), "pool_m": pool}) for off in combinations(items, n)
+            ):
                 return True
     return False
 
@@ -393,7 +422,8 @@ def _template_names(
     names = set()
     for method in [m for m in methods if m.version == made.get("method_version")] + methods[-1:]:
         for off in ([], workout_method.run_kit(method)):
-            choice = replace(method, equipment={"off": off})
+            # The pool it was built for: its name can hold the distance on whole lengths.
+            choice = replace(method, equipment={"off": off, "pool_m": made.get("pool_m")})
             try:
                 names.add(workout_library.render(made["id"], lang, choice, **params)["name"])
             except ValueError:  # that version does not know the template

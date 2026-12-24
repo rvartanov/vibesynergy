@@ -3,6 +3,7 @@ undo for the sessions and the choice, and the sessions that come near later on."
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -321,8 +322,8 @@ def _stamped_with(monkeypatch, version: int) -> None:
 
     planned = workout_rerender._planned
 
-    def rows(engine, start):
-        out = [dict(r) for r in planned(engine, start)]
+    def rows(engine, start, also=frozenset()):
+        out = [dict(r) for r in planned(engine, start, also)]
         for r in out:
             made = (r.get("workout") or {}).get("template")
             if made:
@@ -643,3 +644,457 @@ def test_an_own_uphill_session_is_counted() -> None:
     assert equipment_plan._asks(method, text, {"hills"}, "run")
     assert not equipment_plan._asks(method, text, {"fins"}, "run")
     assert not equipment_plan._asks(method, "- Easy 30m Z2 HR", {"hills"}, "run")
+
+
+def _status(rt, n: int) -> str:
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(n), _day(n), status=None)
+    [row] = [r for r in rows.values() if r["slot"] == "swim"]
+    return row["status"]
+
+
+def _pool(first: int, last: int) -> list[dict]:
+    return [{"item": "pool", "from": _day(first).isoformat(), "to": _day(last).isoformat()}]
+
+
+def _swims(rt, *days: int) -> None:
+    for n in days:
+        new = _session(n, "swim_endurance")
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name=new["name"],
+            sport="Swim",
+            description=new["description"],
+            slot="swim",
+            reason="made up",
+            author="mcp",
+            template=new["template"],
+        )
+
+
+def test_swims_go_without_a_pool_and_come_back_with_it(rt) -> None:
+    _swims(rt, 3, 6, 25)
+    done = equipment_plan.save(rt, [], _pool(2, 4), TODAY)
+    assert (done["dropped"], done["changed"], done["by_hand"]) == (1, 0, 0)
+    assert [_status(rt, n) for n in (3, 6, 25)] == ["skipped", "planned", "planned"]
+    before = _texts(rt)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)  # the whole plan, not 14 days
+    assert done["dropped"] == 2 and _status(rt, 25) == "skipped"
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["revision"] is None
+    done = equipment_plan.save(rt, [], [], TODAY)
+    assert done["back"] == 3
+    assert {n: t for n, t in _texts(rt).items() if n != 3} == before
+
+
+def test_the_undo_brings_the_swims_and_the_pool_back(rt) -> None:
+    _swims(rt, 3)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    plan_revision.revert(rt.engine, done["revision"], author="athlete", today=TODAY)
+    assert equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _status(rt, 3) == "planned" and not _choice(rt).get("off")
+
+
+def test_open_water_and_a_swim_of_your_own_stay(rt) -> None:
+    for n, sport in ((3, "OpenWaterSwim"), (4, "Swim")):
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=_day(n),
+            name="My own swim",
+            sport=sport,
+            description="- 20m Z2 Pace",
+            slot="swim",
+            reason="made up",
+            author="mcp",
+        )
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert (done["dropped"], done["by_hand"]) == (0, 1)
+    assert [_status(rt, n) for n in (3, 4)] == ["planned", "planned"]
+
+
+def test_a_swim_stays_out_while_a_limit_pauses_swimming(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    limits.add(
+        rt.engine, "no swimming for 2 weeks", author="portal", today=TODAY, confirm_sports=True
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0
+    assert _status(rt, 3) == "skipped"
+
+
+def test_an_undone_return_of_a_swim_is_not_done_again(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    paused = limits.add(
+        rt.engine, "no swimming for 2 weeks", author="portal", today=TODAY, confirm_sports=True
+    )
+    equipment_plan.save(rt, [], [], TODAY)
+    limits.end(rt.engine, paused["limit"]["id"], author="portal", today=TODAY)
+    done = equipment_plan.keep(rt, TODAY)
+    assert done and done["back"] == 1 and _status(rt, 3) == "planned"
+    plan_revision.revert(rt.engine, done["revision"], author="athlete", today=TODAY)
+    again = equipment_plan.keep(rt, TODAY)
+    assert again and again["revision"] is None and _status(rt, 3) == "skipped"
+
+
+def test_a_swim_that_comes_back_follows_the_rest_of_the_equipment(rt) -> None:
+    new = _session(3, "swim_technique")
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Swim",
+        description=new["description"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    gear = [x for x in equipment_plan.groups(workout_method.load(None))["swim"] if x != "pool"]
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    before = plan_model.session_text(
+        next(
+            r
+            for r in equipment_plan._rows(
+                rt.engine, "made-up", _day(3), _day(3), status="skipped"
+            ).values()
+        )
+    )
+    done = equipment_plan.save(rt, gear, [], TODAY)
+    assert (done["back"], done["changed"]) == (1, 0) and _status(rt, 3) == "planned"
+    assert _texts(rt)[3] != before
+
+
+def _week(rt, n: int) -> tuple[dict, dict | None]:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_target, plan_week
+
+    with rt.engine.connect() as conn:
+        monday = _day(n) - timedelta(days=_day(n).weekday())
+        row = conn.execute(select(plan_week).where(plan_week.c.monday == monday)).one()
+        target = (
+            conn.execute(
+                select(plan_target).where(
+                    plan_target.c.week == row.n, plan_target.c.sport == "swim"
+                )
+            )
+            .mappings()
+            .first()
+        )
+    return row.hours, dict(target) if target else None
+
+
+def _swim_week(rt, reason: str = "made up", **target: float) -> None:
+    _swims(rt, 9)
+    plan_revision.apply(
+        rt.engine,
+        reason=reason,
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 2.0}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 7200, **target}],
+    )
+
+
+def test_the_hours_and_target_of_the_week_follow_the_swims(rt) -> None:
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours["run"] == 3.0 and hours.get("swim", 0) < 2.0
+    assert target is None or target["time_s"] < 7200
+    equipment_plan.save(rt, [], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours == {"run": 3.0, "swim": 2.0} and target and target["time_s"] == 7200
+
+
+def test_a_target_with_a_distance_stays(rt) -> None:
+    _swim_week(rt, distance_m=5000)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    target = _week(rt, 9)[1]
+    assert target and (target["time_s"], target["distance_m"]) == (7200, 5000)
+
+
+def test_an_agreed_week_keeps_its_hours(rt) -> None:
+    _swim_week(rt, reason="made up (approved by the athlete)")
+    for off in (["pool"], []):
+        assert equipment_plan.save(rt, off, [], TODAY)["revision"]
+        hours, target = _week(rt, 9)
+        assert hours == {"run": 3.0, "swim": 2.0} and target and target["time_s"] == 7200
+
+
+def test_a_swim_that_comes_back_has_the_limits_of_now(rt) -> None:
+    from vibesynergy.query import limits
+
+    _swims(rt, 3, 25)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    limits.add(rt.engine, "careful with my left shoulder", author="portal", today=TODAY)
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 2
+    fresh = plan_model.session_text
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(1), _day(41))
+    swims = [fresh(r) for r in rows.values() if r["slot"] == "swim"]
+    assert len(swims) == 2 and all(limits.touched(x) for x in swims)
+
+
+def test_a_week_of_only_swims_gets_its_hours_back(rt) -> None:
+    _swims(rt, 9)
+    plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"swim": 0.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 1500}],
+    )
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert _week(rt, 9) == (None, None)
+    equipment_plan.save(rt, [], [], TODAY)
+    hours, target = _week(rt, 9)
+    assert hours == {"swim": 0.5} and target and target["time_s"] == 1500
+
+
+def test_the_hours_follow_again_after_an_undo(rt) -> None:
+    _swim_week(rt)
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    low = _week(rt, 9)[0]
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=TODAY)
+    equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _week(rt, 9)[0]["swim"] == 2.0
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
+    assert _week(rt, 9)[0] == low
+
+
+def test_a_ready_made_plan_ends_the_swims_left_out(rt) -> None:
+    from vibesynergy.query import ready_plans
+    from vibesynergy.query.plan_revision import left_out_ids
+
+    _swims(rt, 25)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert len(left_out_ids(rt.engine, "made-up", _day(1))) == 1
+    choice = ready_plans.Choice(days=(1, 3, 5, 6), long_day=5)
+    ready_plans.apply(rt.engine, None, TODAY, "run-half", choice, author="portal", reason="made up")
+    assert left_out_ids(rt.engine, "made-up", _day(1)) == []
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 0
+
+
+def test_hours_set_while_the_swims_are_out_stay(rt) -> None:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_week
+
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    monday = _day(9) - timedelta(days=_day(9).weekday())
+    with rt.engine.connect() as conn:
+        n = conn.execute(select(plan_week.c.n).where(plan_week.c.monday == monday)).scalar_one()
+    plan_model.set_week(
+        rt.engine, week=n, hours={"run": 3.0, "swim": 2.0}, reason="made up", author="mcp"
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1
+    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+
+
+def test_the_workout_of_a_calendar_item_stays(rt, monkeypatch) -> None:
+    from vibesynergy.query import calendar_items
+
+    _swims(rt, 3)
+    [ident] = [
+        k
+        for k, r in equipment_plan._rows(rt.engine, "made-up", _day(3), _day(3)).items()
+        if r["slot"] == "swim"
+    ]
+    monkeypatch.setattr(calendar_items, "linked_sessions", lambda rows: {ident})
+    done = equipment_plan.save(rt, ["pool"], [], TODAY)
+    assert (done["dropped"], done["by_hand"]) == (0, 1) and _status(rt, 3) == "planned"
+
+
+def test_a_swim_comes_back_next_to_one_that_stayed(rt) -> None:
+    _swims(rt, 3)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name="My own swim",
+        sport="OpenWaterSwim",
+        description="- 20m Z2 Pace",
+        slot="open_water",
+        reason="made up",
+        author="mcp",
+    )
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1 and _status(rt, 3) == "planned"
+
+
+def test_hours_tuned_by_the_coach_while_the_swims_are_out_stay(rt) -> None:
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    shared = {"author": "mcp", "today": TODAY, "horizon_end": _day(13)}
+    done = plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        cause={"kind": "settings"},
+        weeks=[{"monday": _day(9), "note": "made up"}],
+        **shared,
+    )
+    plan_revision.amend(
+        rt.engine,
+        done["revision"],
+        reason="made up",
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 2.0}}],
+        **shared,
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1
+    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+
+
+def test_undoing_the_older_of_two_pool_changes_gives_its_hours_back(rt) -> None:
+    _swim_week(rt)
+    _swims(rt, 10)
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    once = _week(rt, 9)
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    assert _week(rt, 9) != once
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    hours, target = _week(rt, 9)
+    assert _status(rt, 9) == "planned" and hours == once[0]
+    assert target and once[1] and target["time_s"] == once[1]["time_s"]
+
+
+def test_undoing_an_older_pool_change_when_the_week_has_no_swims_left(rt) -> None:
+    _swims(rt, 9, 10)
+    each = 2700
+    plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 1.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 2 * each}],
+    )
+    monday = _week(rt, 9)
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    low = _week(rt, 9)
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    hours, target = _week(rt, 9)
+    assert hours["swim"] > low[0].get("swim", 0) and target
+    # And the other way: the return of one swim undone after the other came back too.
+    equipment_plan.save(rt, [], [], TODAY)
+    assert _week(rt, 9)[0] == monday[0]
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    once = equipment_plan.save(rt, [], _pool(10, 10), TODAY)
+    part = _week(rt, 9)[0]
+    equipment_plan.save(rt, [], [], TODAY)
+    plan_revision.revert(rt.engine, once["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "skipped" and _week(rt, 9)[0]["swim"] < monday[0]["swim"]
+    assert part["swim"] < monday[0]["swim"]
+
+
+def _stored(rt, n: int) -> str:
+    return _texts(rt)[n]
+
+
+def _metres(text: str) -> list[int]:
+    return [int(m) for m in re.findall(r"(\d+)mtr", text)]
+
+
+def test_swims_come_out_on_whole_lengths_of_the_pool(rt) -> None:
+    _swims(rt, 3, 20)
+    first, later = _stored(rt, 3), _stored(rt, 20)
+    done = equipment_plan.save(rt, [], [], TODAY, pool_m=30)
+    assert (done["changed"], done["pool_m"]) == (1, 30)
+    assert _choice(rt)["pool_m"] == 30
+    now = _stored(rt, 3)
+    assert now != first and _stored(rt, 20) == later  # the coming 14 days
+    assert _metres(now)
+    for metres in _metres(now):
+        assert metres % 30 == 0
+    # Another save of the form leaves the length alone; the undo brings the old one back.
+    assert equipment_plan.save(rt, [], [], TODAY)["pool_m"] == 30
+    plan_revision.revert(rt.engine, done["revision"], today=TODAY, author="athlete")
+    assert equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _stored(rt, 3) == first and not _choice(rt).get("pool_m")
+
+
+def test_the_same_distances_change_nothing_but_the_watch_hears_of_the_pool(rt, monkeypatch) -> None:
+    from vibesynergy.query import garmin_strength
+
+    _swims(rt, 3)
+    asked: list[str] = []
+    monkeypatch.setattr(rt.jobs, "enqueue", lambda job, *a, **k: asked.append(job))
+    text = _stored(rt, 3)
+    assert equipment_plan.save(rt, [], [], TODAY, pool_m=25)["changed"] == 0
+    assert asked == [] and _stored(rt, 3) == text  # 25 m is what the watch had
+    equipment_plan.save(rt, [], [], TODAY, pool_m=50)
+    assert garmin_strength.JOB in asked
+    assert garmin_strength.pool_of(rt.settings.data_dir) == 50
+
+
+def test_the_name_of_a_swim_follows_the_pool_too(rt) -> None:
+    equipment_plan.save(rt, [], [], TODAY, pool_m=33)
+    new = _session(3, "swim_css", {"pool_m": 33})
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Swim",
+        description=new["description"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    assert equipment_plan.save(rt, [], [], TODAY, pool_m=50)["changed"] == 1
+    assert _rows(rt)[3]["name"] == _session(3, "swim_css")["name"] != new["name"]
+
+
+def _change(rt, **parts) -> dict:
+    return plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        **parts,
+    )
+
+
+def test_an_undo_does_not_bring_back_a_target_removed_for_another_reason(rt) -> None:
+    _swims(rt, 9, 10)
+    _change(
+        rt,
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 1.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 5400}],
+    )
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    _change(rt, targets=[{"monday": _day(9), "sport": "swim", "remove": True}])
+    assert _week(rt, 9)[1] is None
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "planned" and _week(rt, 9)[1] is None
+
+
+def test_the_undo_of_only_a_mark_moves_no_hours(rt) -> None:
+    _swim_week(rt)
+    _swims(rt, 9, 10)
+    equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(9), _day(9), status=None)
+    ident = next(i for i, r in rows.items() if r["sport"] == "Swim")
+    taken = _change(rt, sessions=[{"id": ident, "date": _day(9), "remove": True}])
+    before = _week(rt, 9)
+    plan_revision.revert(rt.engine, taken["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "skipped" and _week(rt, 9) == before

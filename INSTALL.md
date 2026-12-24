@@ -325,8 +325,9 @@ Without Docker, see [below](#route-router-without-docker).
 New map files appear weekly; once every few months is enough. Run the `map-data` line again and
 then `docker compose -f brouter.yaml restart brouter`.
 
-The start point of a route and a place it passes are sent to that address and nowhere else, so
-use a router of your own. BRouter prints every request with these places, so the file keeps no log for it, and
+The start point of a route and a place it passes are sent to that address, so use a router of
+your own. The finished route goes to the athlete's own Garmin account as a private course when
+Garmin is connected; they can switch that off at the route. BRouter prints every request with these places, so the file keeps no log for it, and
 only this computer can reach it. Map data is from OpenStreetMap contributors.
 
 ### Route router without Docker
@@ -422,7 +423,9 @@ update backup) use the SQLite backup API. A copy is written to a temporary name 
 folder, checked (integrity and migration revision) and flushed to disk, then renamed, so an
 interrupted or full-disk copy never looks like a backup and the older good copies stay; a
 failed copy does not rotate anything out. They contain neither the key nor the encrypted
-documents. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
+documents, nor the photos and files from the chat (`chat-files/` in the data directory): include that
+folder in a file-level backup. After going back to a version without them, delete that folder by
+hand. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
 prints how long the restore took and how old the copy is. The `backups/` and `reports/` folders
 and the files in them (and `deploy.json`) are readable by their owner only (0700 and 0600), and
 the folders are set back to that at every backup or update: a job that copies them elsewhere

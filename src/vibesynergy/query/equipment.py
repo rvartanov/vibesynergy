@@ -1,16 +1,20 @@
 """What the athlete cannot use (#256): items switched off, or away for a period.
 
 Stored in the plan builder settings (``equipment``): ``{"off": [item], "away": [{"item",
-"from", "to"}], "weights": {...}}``. An item never touched is available. The items are the
-workout method's in the knowledge base (``equipment`` of ``[swim_drills]``, ``[strength_kit]``
-and ``[ride_power]``); a drill that needs one the athlete cannot use on the session's date takes
-the method's ``plain`` cue (``swim_drills``), a ride goes by heart rate, a strength
-exercise the method's substitute, and a mobility or core exercise the one its own ``kit`` names
-(``fit_exercises``).
+"from", "to"}], "weights": {...}, "pool_m": 50}``. An item never touched is available. The items
+are the workout method's in the knowledge base (``equipment`` of ``[swim_drills]``,
+``[strength_kit]`` and ``[ride_power]``); a drill that needs one the athlete cannot use on
+the session's date takes the method's ``plain`` cue (``swim_drills``), a ride goes by heart rate, a
+strength exercise the method's substitute, and a mobility or core exercise the one its own
+``kit`` names (``fit_exercises``).
 
 ``weights`` is what the athlete has to load a strength exercise with, in kg: ``dumbbells``, the
 dumbbells or kettlebells, and ``plate``, the smallest plate (a barbell goes up by two of them).
 Without it a weight is rounded to the step of the strength-load method (``liftable``).
+
+``pool_m`` is the length of the athlete's pool in metres: the distances of a swim come out on
+whole lengths (``whole_lengths``) and the watch counts with it (``garmin_endurance``). Without
+it the watch gets ``POOL_M`` and the distances stay the method's.
 """
 
 from __future__ import annotations
@@ -28,6 +32,9 @@ MAX_ENTRIES = 40
 MAX_KG = 100  # one dumbbell or plate
 # The sports whose exercises follow the equipment; a swim's drills do in ``swim_drills``.
 FITTED = ("strength", "mobility", "core")
+POOL_M = 25.0  # the watch's usual pool
+POOL_RANGE = (10, 100)
+THIRD_M = 33.33  # three lengths in 100 m
 BARBELL = "barbell"
 DUMBBELLS = "dumbbells"
 
@@ -49,6 +56,29 @@ def _kg(value: Any) -> float:
             kg=MAX_KG,
         )
     return kg
+
+
+def _pool(value: Any) -> float | None:
+    """None clears it."""
+    from vibesynergy.query.plan_builder import InputError
+
+    if value is None:
+        return None
+    low, high = POOL_RANGE
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not number or not low <= value <= high:
+        raise InputError("Pool length: {low} to {high} metres.", low=low, high=high)
+    return round(float(value), 2)
+
+
+def pool_m(choice: dict[str, Any] | None) -> float:
+    """The length of the athlete's pool, for the watch."""
+    return float((choice or {}).get("pool_m") or POOL_M)
+
+
+def whole_lengths(metres: float, pool: float) -> int:
+    """``metres`` as whole lengths of the pool, at least one, a half up."""
+    return round(max(1, math.floor(metres / pool + 0.5)) * pool)
 
 
 def _weights(value: Any) -> dict[str, Any]:
@@ -75,15 +105,18 @@ def merge(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
 
 
 def validate(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) - {"off", "away", "weights"}:
+    if not isinstance(value, dict) or set(value) - {"off", "away", "weights", "pool_m"}:
         raise ValueError(
             "plan_builder.equipment: {off: [item], away: [{item, from, to}], "
-            "weights: {dumbbells: [kg], plate: kg}}"
+            "weights: {dumbbells: [kg], plate: kg}, pool_m: metres}"
         )
     out: dict[str, Any] = {}
     for key, entries in value.items():
         if key == "weights":
             out[key] = _weights(entries)
+            continue
+        if key == "pool_m":
+            out[key] = _pool(entries)
             continue
         if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
             raise ValueError(f"plan_builder.equipment.{key}: at most {MAX_ENTRIES}")
@@ -219,6 +252,36 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
             s = {**s, "description": f"{head}{done['text']}"}
         out.append(s)
     return out
+
+
+def lacks_pool(method: Any) -> bool:
+    """Whether the athlete has no pool at all, not only for a period (#256)."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return False
+    pool = workout_method.pool_kit(method)
+    return bool(pool) and set(pool) <= set((method.equipment or {}).get("off") or [])
+
+
+def without_pool(
+    sessions: list[dict[str, Any]], method: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(a built week, the swims left out of it): those on a day without a pool. Fixed moments
+    stay as they are."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return sessions, []
+    pool = workout_method.pool_kit(method)
+    out = [
+        s
+        for s in sessions
+        if s["sport"] == "swim"
+        and not s.get("fixed")
+        and missing(pool, method.equipment, date.fromisoformat(s["date"]))
+    ]
+    return [s for s in sessions if s not in out], out
 
 
 def fitted_line(what: str, lang: str) -> str:

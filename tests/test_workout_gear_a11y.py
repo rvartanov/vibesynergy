@@ -171,7 +171,10 @@ def test_what_you_can_use_by_keyboard_and_axe(runtime):
 
     today = user_today()
     day = today + timedelta(days=3)
-    done = workout_library.render("strength_ms", "nl", load(None), on=day)
+    built = [
+        workout_library.render(name, "nl", load(None), on=day)
+        for name in ("strength_ms", "swim_endurance")
+    ]
     plan_revision.apply(
         runtime.engine,
         reason="made-up plan",
@@ -189,6 +192,7 @@ def test_what_you_can_use_by_keyboard_and_axe(runtime):
                 "description": done["text"],
                 "template": workout_rerender.stamp(done, load(None), "nl"),
             }
+            for done in built
         ],
     )
 
@@ -248,6 +252,35 @@ def test_what_you_can_use_by_keyboard_and_axe(runtime):
             assert summary.inner_text() == "Alles"
             assert card.locator('input[value="barbell"]').is_checked()
             assert not stored().get("off") and not stored().get("away")
+            card.locator('input[value="pool"]').uncheck()
+            card.locator("[type=submit]").click()
+            undo.wait_for()
+            assert "1 zwemtraining vervalt." in status.inner_text()
+            card.locator('input[value="pool"]').check()
+            card.locator("[type=submit]").click()
+            page.get_by_text("1 zwemtraining staat weer in je plan.").wait_for()
+            # The length of the pool: a usual one, or typed; one that does not fit is not saved.
+            length = card.get_by_label("Badlengte")
+            typed = card.get_by_label("Lengte in meters")
+            assert length.input_value() == "25" and not typed.is_visible()
+            length.select_option("")
+            typed.fill("5")
+            card.locator("[type=submit]").click()
+            assert "10 tot 100 meter" in card.locator("[data-pool-error]").inner_text()
+            assert typed.evaluate("(x) => x === document.activeElement")
+            assert run_axe(page) == []
+            typed.fill("30")
+            card.locator("[type=submit]").click()
+            undo.wait_for()
+            assert "1 training in de komende 14 dagen aangepast." in status.inner_text()
+            assert stored()["pool_m"] == 30
+            undo.click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-available-status]').textContent"
+                " === 'Ongedaan gemaakt.'"
+            )
+            assert length.input_value() == "25" and not typed.is_visible()
+            assert not stored().get("pool_m")
             assert run_axe(page) == []
             assert not errors, errors
             browser.close()

@@ -256,12 +256,14 @@ def start_point(
     today: date,
     start: date,
     sports: list[str],
+    rhythm_in: set[str] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]]]:
     """(begin, info, notes): ``begin`` is what the season engine starts from (None: build
     from the settings alone, as with ``recent`` off); ``info`` is the starting point to
     show (None with the setting off); ``notes`` are what the revision must name.
 
-    ``sports``: the plan's endurance sports; strength counts when it is on."""
+    ``sports``: the plan's endurance sports; strength counts when it is on. ``rhythm_in``: the
+    standard phases the method's rhythm covers (None: base and build)."""
     from vibesynergy.query import season_method
 
     if current.get("recent") is False:
@@ -340,7 +342,8 @@ def start_point(
         if phase is None:
             phase = week_phase
         if rhythm_open and kind is not None:
-            if kind == "load" and week_phase == phase:
+            # One cycle runs on from base into build, as the builder lays it out.
+            if kind == "load" and (rhythm_in is None or week_phase in rhythm_in):
                 position += 1
             else:
                 rhythm_open = False
@@ -366,14 +369,38 @@ def start_point(
     low = float(current.get("hours_min") or 0)
     high = float(current.get("hours_max") or 0)
     first = _floor_quarter(min(high, average * (1 + first_ramp))) if high else 0.0
-    if first < low:
+    # A replan from a later week (#824): the load weeks that stay before it already build on
+    # today, so the new ones go on from the last of them, not from today's hours again. A
+    # race with recovery weeks starts anew: the weeks before it do not count.
+    kept_hours = next(
+        (
+            float(weeks[monday]["planned"])
+            for monday in sorted(weeks, reverse=True)
+            if this_monday < monday < start
+            and (race is None or monday > _monday(race["date"]))
+            and weeks[monday].get("kind") == "load"
+            and weeks[monday]["planned"]
+        ),
+        None,
+    )
+    if recovery:
+        kept_hours = None
+    begins = first if kept_hours is None else kept_hours
+    if begins < low:
         notes.append(
             plan_texts.with_text(
-                {"kind": "setting", "setting": "hours_min", "chosen": low, "used": first}
+                {
+                    "kind": "setting",
+                    "setting": "hours_min",
+                    "chosen": low,
+                    "used": begins,
+                    **({"kept": True} if kept_hours is not None else {}),
+                }
             )
         )
     begin = {
         "recovery_weeks": recovery,
+        "kept_hours": kept_hours,
         "position": position,
         "phase": phase,
         "base_done": base_done,

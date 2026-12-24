@@ -210,25 +210,10 @@ and elevation centimetres. The activityId of a FIT file is read from its name
 Garmin does not document the export format. After a mapper changes, `vibesynergy normalise
 garmin_export` maps the archived files again; nothing needs to be imported again.
 
-### Garmin's official Personal API (own key, test only)
+### Garmin's official Personal API (not used)
 
-Garmin offers a personal API key for a person's own data. Settings → Sources → Garmin →
-**Backup with your own Garmin key** keeps such a key and tests what it gives. No source reads
-data with it: the normal connection above stays the source.
-
-- **Save:** make the key [at Garmin](https://connect.garmin.com/app/settings/personalApiToken),
-  which shows it once, and paste it with its end date. VibeSynergy checks it with Garmin first;
-  a refused key is not saved. The key is encrypted in the secret store
-  (`secrets/garmin_personal/`) and never shown again.
-- **Test:** asks once per kind of data for last week and, for sleep, HRV, heart rate and steps,
-  for a week (heart rate: a day) in earlier years, up to ten. It keeps only whether data was there and the
-  answer codes, no measurements. "Not found with this key" means Garmin answered "not found"
-  or "not allowed"; "Not clear yet" means another error, no answer, or nothing to try it on.
-- **Renew:** a key lasts at most a year and cannot be renewed from VibeSynergy. The card says so
-  from a week before the end date: make a new key at Garmin and save it over the old one.
-- **Remove:** takes the key and the test result away here; delete the key at Garmin too.
-
-The code is `sources/garmin/personal.py`.
+Garmin offers a personal API key for a person's own data. VibeSynergy does not use it; this
+is what is known for a possible optional source next to the current one.
 
 Garmin's own [overview](https://developer.garmin.com/gc-developer-program/overview/),
 [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)

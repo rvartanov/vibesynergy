@@ -1638,6 +1638,32 @@ session_route = Table(
     Column("orphan_since", UTCDateTime),  # when the session was first seen gone from the plan
 )
 
+# A route the athlete made without a planned session (#1000): its name and sport. ``route`` and
+# ``session_route`` hold the route itself, with this id as ``session_id``. No places.
+own_route = Table(
+    "own_route",
+    metadata,
+    Column("id", String, primary_key=True),  # own_…
+    Column("subject_id", Integer, nullable=False),
+    Column("name", String, nullable=False),
+    Column("sport", String, nullable=False),  # Run | Ride
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+)
+
+# The courses VibeSynergy put on Garmin (#988), so that it never touches another one. No places.
+garmin_course = Table(
+    "garmin_course",
+    metadata,
+    Column("course_id", String, primary_key=True),  # Garmin's
+    Column("subject_id", Integer, nullable=False),
+    Column("session_id", String, nullable=False, index=True),  # plan_session.id, no foreign key
+    Column("route_id", String, nullable=False),  # route.id, no foreign key: old routes are deleted
+    Column("name", String, nullable=False),
+    Column("queued_at", UTCDateTime),  # when Garmin was asked to send it to the watch
+    Column("created_at", UTCDateTime, nullable=False),
+)
+
 # One plan revision (#229): every week, target and session change of one rewrite of the
 # season, in one plan version (``version``), with each item's state before and after
 # (``changes``), the cause and a reason. A revision applies at once (the athlete's decision
@@ -2225,4 +2251,43 @@ chat_message = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),
+)
+
+# A photo or file in the chat (#1014, ``query.chat_files``): the athlete's, or one the AI coach
+# made. ``text``: what stands in a file with words; ``pages``: how many pages of a scan are kept
+# as pictures. ``removed_at``: the athlete took it out of a sent message; its files, name and
+# text are gone, the row says that it was there.
+chat_file = Table(
+    "chat_file",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("origin", String, nullable=False),  # athlete | coach
+    Column("kind", String, nullable=False),  # photo | file
+    Column("name", String),
+    Column("content_type", String, nullable=False),
+    Column("size", Integer, nullable=False),
+    Column("width", Integer),
+    Column("height", Integer),
+    Column("pages", Integer),
+    Column("text", Text),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+)
+
+# Where a file stands: in a message, or without ``message_id`` in the message field of the
+# session, waiting to be sent. One file can stand in more than one message.
+chat_file_use = Table(
+    "chat_file_use",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("file_id", String, ForeignKey("chat_file.id"), nullable=False, index=True),
+    Column("session_id", Integer, ForeignKey("chat_session.id"), nullable=False),
+    Column("message_id", Integer, ForeignKey("chat_message.id"), index=True),
+    Index(
+        "uq_chat_file_use_waiting",
+        "session_id",
+        "file_id",
+        unique=True,
+        sqlite_where=text("message_id IS NULL"),
+    ),
 )

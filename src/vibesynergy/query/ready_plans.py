@@ -312,7 +312,12 @@ def apply(
         and r.id not in linked
         and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
     ]
-    sessions += [{"id": r.id, "remove": True} for r in replaced if r.id not in ids]
+    gone = [r.id for r in replaced]
+    # A swim left out for want of a pool (#256) does not come back in the new plan.
+    gone += plan_revision.left_out_ids(
+        engine, None if new_plan else plan_id, max(first, today + timedelta(days=1))
+    )
+    sessions += [{"id": ident, "remove": True} for ident in gone if ident not in ids]
     week_rows = [
         {
             "monday": w["monday"],

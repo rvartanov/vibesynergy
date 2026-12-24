@@ -338,6 +338,7 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     workout = workout_method.load(rt.engine)
     switched_off = set((stored.get("equipment") or {}).get("off") or [])
     no_power = set(workout_method.ride_kit(workout)) & switched_off
+    no_pool = set(workout_method.pool_kit(workout)) & switched_off
     formats = race_formats.load(rt.engine)
     judged = plan_custom_distance.read(formats, settings, strict=False)[0]
     methods = plan_methods.offered(
@@ -413,6 +414,7 @@ def plan_form(rt, today: date) -> dict[str, Any]:
                 **({"incomplete": True} if m["missing"] else {}),
                 # It needs power and the athlete has nothing that measures it (#256).
                 **({"no_power": True} if _needs(defs.get(m["id"])) & no_power else {}),
+                **({"no_pool": True} if _needs(defs.get(m["id"])) & no_pool else {}),
             }
             for m in methods
             if m["season"]

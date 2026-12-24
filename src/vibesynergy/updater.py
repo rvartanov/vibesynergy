@@ -37,6 +37,9 @@ from typing import Any
 
 from vibesynergy.core.timeutil import utc_now
 
+# Not inside run(): by then the files on disk are the new version's.
+from vibesynergy.query.kb_seeds import NOT_UPDATED
+
 BRANCH = "main"
 DEFAULT_URL = "https://github.com/rvartanov/vibesynergy"
 SERVICE = "vibesynergy.service"
@@ -60,8 +63,21 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Also right after "/", "=" or ":" and before a full stop: a token in a URL path or at the end
 # of a sentence is still a token.
 _TOKEN = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])")
+# A full commit id is public and stays, but only where the text says it is one: a credential can
+# be 40 hex digits too.
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_NAMES_COMMIT = re.compile(
+    r"(?:\b(?:no such|unknown) revision[ :'\"`]{1,3}|\bgit\+(?:https?|ssh)://[^\s@?]+@)\Z",
+    re.IGNORECASE,
+)
 _IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 _HOME = re.compile(r"/(?:home|Users)/[^/\s]+")
+
+
+def _token(found: re.Match[str]) -> str:
+    before = found.string[: found.start()]
+    commit = _COMMIT.fullmatch(found.group(0)) and _NAMES_COMMIT.search(before)
+    return found.group(0) if commit else "[redacted]"
 
 
 def safe_tail(text: str | None, limit: int = 300) -> str:
@@ -71,10 +87,7 @@ def safe_tail(text: str | None, limit: int = 300) -> str:
     value = (text or "").strip()[-limit * 2 :]
     value = _URL_USERINFO.sub("", value)
     value = _EMAIL.sub("[email]", value)
-    # (a full commit id is public and stays)
-    value = _TOKEN.sub(
-        lambda m: m.group(0) if re.fullmatch(r"[0-9a-f]{40}", m.group(0)) else "[redacted]", value
-    )
+    value = _TOKEN.sub(_token, value)
     value = _IPV4.sub("[address]", value)
     value = _HOME.sub("~", value)
     home = str(Path.home())
@@ -772,6 +785,12 @@ def run(
         record["migrated"] = True
         record["states"]["installed"] = record["states"]["migrated"] = True
         note("Database up to date")
+        _, failed, detail = (migrate.stdout or "").partition(NOT_UPDATED)
+        if failed:
+            # The new version runs fine on it, so no rollback; the fixed line is what the
+            # deploy workflow reports (#1004).
+            record["knowledge_base"] = "not updated"
+            note(f"{NOT_UPDATED}{safe_tail(detail[:500], 500)}")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
         record["release"] = _new_release(str(command))
