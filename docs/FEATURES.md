@@ -678,7 +678,10 @@ Details: [SOURCES.md](SOURCES.md).
   routes** takes a route you have already. **Training → Routes** (#1000) lists all your routes,
   also those of your workouts, and makes one for any day: sport and length first, then the same
   choices, starting from what you chose last. Such a route has a name you can change, goes to
-  Garmin on your tap, and can be used for a workout. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
+  Garmin on your tap, and can be used for a workout. Your AI coach can see these routes (names and
+  measures, no places) and make, rename, delete or restore one, from the chat, an AI app or the
+  **Or say it yourself** field (#1015). A deleted route stays 30 days under **Deleted routes**, to put
+  back. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
   them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
@@ -2288,7 +2291,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 164 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

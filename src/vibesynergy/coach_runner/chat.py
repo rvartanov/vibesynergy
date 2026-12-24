@@ -197,6 +197,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_race_predictions",
         "vibesynergy_races",
         "vibesynergy_recovery",
+        "vibesynergy_routes",
         "vibesynergy_series",
         "vibesynergy_session_route",
         "vibesynergy_similar_activities",
@@ -236,6 +237,9 @@ WRITE_TOOLS = frozenset(
         "vibesynergy_activity_set_effort",
         # A route beside a planned session (#315); the session does not change.
         "vibesynergy_session_route_suggest",
+        # Routes without a workout (#1015); a deleted one can come back.
+        "vibesynergy_route_make",
+        "vibesynergy_route_change",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -253,6 +257,8 @@ WRITE_LINKS = {
     "vibesynergy_add_note": "#/diary",
     "vibesynergy_log_injury": "#/injuries",
     "vibesynergy_session_route_suggest": "#/schedule",
+    "vibesynergy_route_make": "#/routes",
+    "vibesynergy_route_change": "#/routes",
 }
 UNDO_ELSEWHERE = frozenset(
     {
@@ -264,6 +270,8 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_activity_set_purpose",
         "vibesynergy_activity_set_effort",
         "vibesynergy_session_route_suggest",
+        "vibesynergy_route_make",
+        "vibesynergy_route_change",
     }
 )
 

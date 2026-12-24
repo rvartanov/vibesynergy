@@ -48,8 +48,8 @@ publications or logs.
 - Places do not linger: only the current route and the one undo needs are kept, a deleted
   place goes after 30 days, and a route whose session left the plan after 90 days, at the next
   change.
-- MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
-  coordinates or the GPX: the athlete downloads that in the portal.
+- MCP: `vibesynergy_routes`, `vibesynergy_session_route`, `vibesynergy_session_route_suggest`,
+  `vibesynergy_route_make` and `vibesynergy_route_change` (#1015). None gives coordinates or the GPX: the athlete downloads that in the portal.
 
 The AI coach picks distance and shape from the workout structure; code routes, measures and
 checks.
