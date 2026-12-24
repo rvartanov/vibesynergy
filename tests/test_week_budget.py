@@ -198,3 +198,18 @@ def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
         ("2027-01-14", 40),
     ]
     assert [(c["kind"], c["why"]) for c in race["checks"]] == [("race_dropped", "race")] * 2
+
+
+def test_every_warning_of_a_built_season_has_its_sentence(audit) -> None:
+    """The builder writes the Dutch from the shared catalogue (#972): none is left empty."""
+    seen = set()
+    for case in plan_audit.fast(DEFS)[::9]:
+        season, _, _ = plan_audit.build(audit, case)
+        for note in season["notes"] if season else ():
+            if "text" not in note:
+                continue
+            assert note["text"] and "{" not in note["text"], note
+            english = plan_texts.text(note, "en")
+            assert english and "{" not in english, note
+            seen.add(note["kind"])
+    assert len(seen) >= 4, seen
