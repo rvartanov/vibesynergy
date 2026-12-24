@@ -30,7 +30,11 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   in de hersteldagen van `recovery_days` geen krachttraining; die vervalt en het schema zegt dat).
   Alleen voor `[races.B]` (#730): `sharpen_per_sport` (in de raceweek hooguit zoveel scherpe
   sessies per sport: sleutel-, harde sessies en tests; de rest wordt zijn lichtere sjabloon of
-  vervalt) en `heavy_strength_days` (zoveel dagen voor de race geen zware krachttraining).
+  vervalt) `heavy_strength_days` (zoveel dagen voor de race geen zware krachttraining) en `give_up`
+  (#969: past de raceweek niet in haar uren of is een dag voller dan een gewone dag, dan vervallen
+  deze soorten trainingen, in deze volgorde: `easy`, `steady`, `recovery`, `long`, `brick`, `test`,
+  `key`, `strength`, `mobility`, `core`; een lijst binnen de lijst gaat samen, de kortste eerst; wat
+  er niet in staat blijft; zonder `give_up` blijft alles staan en zegt het plan dat de week te vol is).
 - `[race_length]`: `minutes_per_km` per sport, om te schatten hoe lang een race zonder
   doeltijd duurt. Een B- of C-race die minstens zo lang duurt als de lange training van die
   sport in die week is de lange training van die week; de hersteldagen gaan naar de lengte.
@@ -213,6 +217,9 @@ recovery_week_over_minutes = 150
 recovery_week_long_share = 0.5
 sharpen_per_sport = 1
 heavy_strength_days = 6
+# Welke trainingen een volle B-raceweek als eerste kwijtraakt (#290 F30, #969), in volgorde; soorten
+# in één lijst gaan samen, de kortste eerst. Interpretatie van VS, te controleren.
+give_up = ["easy", "steady", ["recovery", "long", "brick", "test", "key"], "strength", ["mobility", "core"]]
 # #783. Interpretatie: in de hersteldagen na een B-race geen krachttraining (dezelfde dagen als
 # `recovery_days`: geen test, sleutel- of harde training).
 recovery_strength = false

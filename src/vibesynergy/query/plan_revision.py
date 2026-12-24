@@ -786,6 +786,8 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             # block in another sport and one that does not fit (#254); swims left out for want
             # of a pool (#256).
             lines.append(str(plan_texts.text(flag, language)))
+        elif plan_texts.shown(flag):
+            lines.append(str(plan_texts.text(flag, language)))
     return "\n".join(lines)[:REASON_LIMIT]
 
 

@@ -14,6 +14,7 @@ import {
   dailyKindHtml,
 } from "../daily_review.js";
 import { N, t } from "../i18n.js";
+import { flagIsSaid } from "../plan_flags.js";
 import { coachTextHtml, isStructured } from "../rich_text.js";
 import { entryTone, sessionsHtml, splitCurrent } from "../coach_message.js";
 import { continuityHtml, reportHeadHtml, versionsHtml, viewHeadHtml } from "../daily_advice.js";
@@ -404,7 +405,7 @@ function revisionLine(plan) {
     if (REVISION_FLAGS[flag.kind]) bits.push(t(REVISION_FLAGS[flag.kind]));
     if (flag.kind === "setting" && flag.setting === "taper_weeks") {
       bits.push(t("Your chosen taper of {chosen} weeks did not fit before {race}: {used} weeks instead.", { chosen: flag.chosen, race: flag.race || "", used: flag.used }));
-    } else if (flag.text && ["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference"].includes(flag.kind)) {
+    } else if (flagIsSaid(flag)) {
       bits.push(flag.text);  // in the plan's language, like the entry (#126)
     }
   }

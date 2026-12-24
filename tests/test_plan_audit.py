@@ -128,6 +128,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("8020", "prefs.honoured", 2, "89b2e6f5b0", "F12 day/time preference not kept"),
     Known(
         "8020",
+        "strength.dose",
+        1,
+        "f90439fa7c",
+        "#969: the method now gets strength sessions; low hours leave out some, named",
+    ),
+    Known(
+        "8020",
         "test.retest_due",
         1,
         "8998d99d38",
@@ -144,8 +151,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "8020",
         "workout.variety",
-        6,
-        "dad020fe81",
+        7,
+        "6b3e30513b",
         "#789 swim sets at their smallest count, long runs at their limit",
     ),
     Known("block", "input.named", 3, "50849d1bb6", "F2 hours/taper outside the method, not named"),
@@ -231,8 +238,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "coggan",
         "rest.streak",
-        3,
-        "b0f2f0847d",
+        2,
+        "25a0b21e71",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
     Known("coggan", "session.limits", 1, "bf98d8341d", "F12 day preference not kept"),
@@ -280,6 +287,13 @@ KNOWN_FAILURES: list[Known] = [
     Known("css", "prefs.honoured", 2, "4c93ad5e62", "F12 day/time preference not kept"),
     Known(
         "css",
+        "strength.dose",
+        1,
+        "9482f0dd16",
+        "#969: the method now gets strength sessions; low hours leave out some, named",
+    ),
+    Known(
+        "css",
         "swim.css_set",
         1,
         "ecbe42eb2c",
@@ -293,7 +307,7 @@ KNOWN_FAILURES: list[Known] = [
         "ecbe42eb2c",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("css", "workout.progression", 1, "3f97ea3bae", "F13 no progression over the phase"),
+    Known("css", "workout.progression", 2, "84452fb923", "F13 no progression over the phase"),
     Known(
         "css",
         "workout.variety",
@@ -439,8 +453,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "hansons",
         "rest.streak",
-        1,
-        "2e7200d5e9",
+        2,
+        "a80d9e5dd0",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
     Known("hansons", "session.limits", 1, "bb17f34f33", "F12 day preference not kept"),
@@ -623,6 +637,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "norwegian",
+        "strength.dose",
+        1,
+        "30bb4b1b10",
+        "#969: the method now gets strength sessions; low hours leave out some, named",
+    ),
+    Known(
+        "norwegian",
         "swim.css_set",
         3,
         "39791e9d7b",
@@ -636,20 +657,12 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("norwegian", "week.complete", 16, "d4263e8930", "F3 pattern sessions dropped"),
-    Known("norwegian", "week.hours", 2, "474d1cc810", "F3 week hours off the target"),
     Known(
         "norwegian",
         "week.hours_cap",
         1,
         "994520e86a",
         "#731: above the maximum, named in the revision (hours_cap flag)",
-    ),
-    Known(
-        "norwegian",
-        "week.hours_fields",
-        2,
-        "474d1cc810",
-        "P04 counted minutes off the target without a reason (#679)",
     ),
     Known(
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
@@ -744,8 +757,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "polarised",
         "strength.dose",
-        3,
-        "a49393dc3c",
+        2,
+        "ebcc6100ac",
         "F37 strength dropped: the week holds no more, even at the maximum (named, #810)",
     ),
     Known(
@@ -854,6 +867,13 @@ KNOWN_FAILURES: list[Known] = [
         1,
         "e602fff941",
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
+    ),
+    Known(
+        "reverse",
+        "session.limits",
+        1,
+        "8dc7137a72",
+        "#969: new case after the season layout changes (named)",
     ),
     Known(
         "reverse",

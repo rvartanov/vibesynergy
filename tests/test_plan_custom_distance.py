@@ -56,8 +56,8 @@ def _case(audit, sport: str, method: str):
     )
 
 
-def _draft(audit, case, custom):
-    settings = {**case.settings(), "custom": custom}
+def _draft(audit, case, custom, **more):
+    settings = {**case.settings(), "custom": custom, **more}
     with (
         tempfile.TemporaryDirectory() as tmp,
         plan_builder.pending(plan_builder.validate(settings)),
@@ -122,12 +122,30 @@ def test_every_custom_pair_differs_explainably_or_is_refused(audit) -> None:
 
 def test_the_entered_kilometres_scale_the_long_session(audit) -> None:
     case = _case(audit, "run", "friel")
-    short = _draft(audit, case, {"run_km": 12})  # 10k band, 1.2 times its standard
-    standard = _draft(audit, case, {"run_km": 10})
-    long = lambda s: max(  # noqa: E731
-        v["minutes"] for w in s["weeks"] for v in w["sessions"] if v.get("role") == "long"
-    )
-    assert long(short) >= long(standard)
+
+    def longs(km: float) -> list[int]:
+        # Few enough hours that the long run stays under the method's maximum.
+        season = _draft(audit, case, {"run_km": km}, hours_min=3, hours_max=5, strength=False)
+        return [v["minutes"] for w in season["weeks"] for v in w["sessions"] if _long(v)]
+
+    # The 10k band, 0.8, 1 and 1.2 times its standard: this band has no growth target (#969).
+    short, standard, far = longs(8), longs(10), longs(12)
+    assert sum(short) < sum(standard) < sum(far), (short, standard, far)
+
+
+def test_a_shorter_distance_has_a_shorter_longest_run_with_ample_hours(audit) -> None:
+    case = _case(audit, "run", "friel")
+
+    def longest(km: float) -> int:
+        season = _draft(audit, case, {"run_km": km}, hours_min=6, hours_max=9, strength=False)
+        return max(v["minutes"] for w in season["weeks"] for v in w["sessions"] if _long(v))
+
+    assert longest(8) < longest(10)
+    assert longest(12) == longest(10)  # the method's maximum holds
+
+
+def _long(session) -> bool:
+    return session.get("role") == "long"
 
 
 def test_a_goal_beyond_the_largest_band_is_refused_in_both_languages(audit) -> None:
