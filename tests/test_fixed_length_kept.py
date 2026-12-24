@@ -291,3 +291,26 @@ def test_a_week_edited_by_hand_stays_the_athletes_after_an_undo(runtime) -> None
     )
     plan_revision.revert(runtime.engine, done["revision"], author="portal", today=TODAY)
     assert kept() == [monday.isoformat()]
+
+
+def test_a_filled_workout_without_a_moment_key_is_matched_by_name(runtime) -> None:
+    plan_id = _plan(runtime)
+    second = {**_moment(), "name": "Training geven Other group", "moment": "moment:two"}
+    ident = plan_model.set_session(
+        runtime.engine,
+        session_id=f"{plan_id}:{THURSDAY.isoformat()}:Run-2",
+        day=THURSDAY,
+        name=second["name"],
+        sport="Run",
+        description=STEPS_45,
+        reason="made-up",
+        author="athlete",
+        slot="Run-2",
+        template={"id": "fixed", "kind": "coaching"},
+    )["session_id"]
+    season = _season()
+    season["weeks"][0]["sessions"] = [_moment(), second]
+    done = plan_builder.merge(runtime.engine, plan_id, season, first=TODAY, today=TODAY)
+    found = {s["id"]: s["name"] for s in done["sessions"]}
+    assert len(found) == 2 and found[ident] == second["name"]
+    assert sorted(found.values()) == sorted([_moment()["name"], second["name"]])

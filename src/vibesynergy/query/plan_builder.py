@@ -7333,7 +7333,7 @@ def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int], set[int]]:
     weeks = set()
     for n in agreements(engine, plan_id, release=True) & set(summaries):
         said = summaries[n]
-        weeks.add(said.get("week") or (said.get("target") or [None])[0])
+        weeks.add(said.get("week"))
         edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
     return edited - {None}, weeks - {None}, undone
 
@@ -7408,17 +7408,27 @@ def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, list[dict[str, Any
 
 
 def _filled_for(
-    filled: list[dict[str, Any]], moment: str | None, others: set[str | None]
+    filled: list[dict[str, Any]], moment: str | None, others: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
     """The filled session of this moment, taken from the day's ``filled``: by the moment's key,
-    else one whose key none of the day's other moments (``others``) has."""
+    else one that is not of the day's other moments (``others``), by key or, for a session
+    stored without one, by name."""
+    keys = {o.get("moment") for o in others}
+    names = {o["name"] for o in others}
 
     def key(row: dict[str, Any]) -> str | None:
         return row["workout"]["template"].get("moment")
 
     found = next((r for r in filled if key(r) is not None and key(r) == moment), None)
     if found is None:
-        found = next((r for r in filled if key(r) is None or key(r) not in others), None)
+        found = next(
+            (
+                r
+                for r in filled
+                if (r["name"] not in names if key(r) is None else key(r) not in keys)
+            ),
+            None,
+        )
     if found is not None:
         filled.remove(found)
     return found
@@ -7753,11 +7763,11 @@ def merge(
                 continue  # a hand edit or an agreement holds that day for this sport
             stored = None
             if s.get("fixed") and s.get("kind") == "coaching":
-                others = {
-                    o.get("moment")
+                others = [
+                    o
                     for o in w["sessions"]
                     if o is not s and o.get("kind") == "coaching" and o["date"] == s["date"]
-                }
+                ]
                 stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
             while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
