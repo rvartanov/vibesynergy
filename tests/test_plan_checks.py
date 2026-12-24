@@ -840,3 +840,99 @@ def test_the_answer_counts_the_rules_that_were_not_checked(kb) -> None:
         assert str(cover["not_checked"]) in cover["statement"][lang]
         assert "{" not in cover["statement"][lang]
     assert cover["statement"]["nl"] != cover["statement"]["en"]
+
+
+# --- the hours of a stored week (#973) ------------------------------------------------------
+
+RACE_RULES = {
+    "races": {
+        "B": {"week_hours_share": 0.8, "race_load_share": 1.0, "race_load_max_share": 0.8},
+        "C": {"race_load_share": 1.0, "race_load_max_share": 0.5},
+    },
+    "race_length": {"minutes_per_km": {"run": 6.0}},
+}
+
+
+def test_hours_worked_back_from_a_race_week_stay_within_their_margin() -> None:
+    def quarter(x: float) -> float:
+        return round(x * 4) / 4
+
+    for priority, cut in (("B", 0.8), ("C", 1.0)):
+        for km in (None, 5, 10, 30, 100):
+            race = {"sport": "run", "distance_m": km and km * 1000, "priority": priority}
+            for quarters in range(8, 80):
+                planned = quarters / 4
+                total = quarter(planned * cut)
+                own, _ = plan_builder.race_own_hours([race], RACE_RULES, total, set())
+                kept = max(quarter(total - own), 0.0)
+                back, slack, _ = plan_checks._before_races(kept, [race], RACE_RULES, cut)
+                assert abs(back - planned) <= slack, (priority, km, planned, back, slack)
+
+
+def test_two_b_race_weeks_give_no_false_recovery_warning() -> None:
+    """A 6.5 h load week and its 4.25 h recovery week (share 0.65), each with a B race that
+    keeps 80 %: stored as 5.25 h and 3.5 h."""
+    race = {"sport": "run", "distance_m": None, "priority": "B"}
+
+    def week(start: str, kind: str, hours: float) -> dict[str, Any]:
+        planned, slack, _ = plan_checks._before_races(hours, [race], RACE_RULES, 0.8)
+        return {"start": start, "kind": kind, "method_phase": "base", "hours": hours,
+                "planned_hours": planned, "planned_slack": slack}  # fmt: skip
+
+    plan = SimpleNamespace(
+        rhythm_for=lambda chosen: "3:1", rhythm={"recovery_share": 0.65, "recovery_in": ["base"]}
+    )
+    case = SimpleNamespace(id="made-up", rhythm="3:1")
+
+    def found(recovery: float) -> list[Any]:
+        weeks = [week("2027-01-04", "load", 5.25), week("2027-01-11", "recovery", recovery)]
+        return plan_invariants._recovery(None, case, {"weeks": weeks}, plan, None)
+
+    assert found(3.5) == []
+    assert [f.invariant for f in found(5.25)] == ["season.recovery"]  # no recovery at all
+
+
+def test_a_race_week_that_kept_all_its_hours_is_found_in_a_stored_plan(kb) -> None:
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import plan_week
+
+    case = CASES["races"]
+    with applied(kb, case) as (rt, _season):
+        plan = _read(rt, case)
+        week = next(
+            w for w in plan.season["weeks"] if w["race_hours"] > 0 and sum(w["sports"].values())
+        )
+        before = plan_checks.plan_findings(plan)
+        assert "week.race_load" not in {f["id"] for f in before["findings"]}
+        partly = [n for n in before["not_checked"] if n["ids"] == ["week.race_load"]]
+        assert partly and week["n"] in partly[0]["weeks"]
+        with rt.engine.begin() as conn:  # the week holds the athlete's maximum next to the race
+            conn.execute(
+                update(plan_week)
+                .where(plan_week.c.n == week["n"])
+                .values(hours={"run": case.hours[1]})
+            )
+        after = plan_checks.plan_findings(_read(rt, case))
+    found = [f["where"]["week"] for f in after["findings"] if f["id"] == "week.race_load"]
+    assert found == [week["n"]]
+
+
+def test_a_stored_week_without_hours_has_no_target_in_its_hours_fields(kb) -> None:
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import plan_week
+
+    case = CASES["polarised"]
+    with applied(kb, case) as (rt, _season):
+        with rt.engine.begin() as conn:
+            conn.execute(update(plan_week).where(plan_week.c.n == 2).values(hours=None))
+        plan = _read(rt, case)
+        findings = plan_checks.plan_findings(plan)["findings"]
+    week = next(w for w in plan.season["weeks"] if w["n"] == 2)
+    assert week["hours"] > 0  # what its sessions add up to, for the other checks
+    assert week["hours_detail"]["target_min"] is None and week["hours_detail"]["reason"] is None
+    assert week["hours_detail"]["counted_min"] > 0
+    other = next(w for w in plan.season["weeks"] if w["n"] == 3)
+    assert other["hours_detail"]["target_min"] == round(other["hours"] * 60, 1)
+    assert not [f for f in findings if f["id"].startswith("week.hours") and f["where"]["week"] == 2]

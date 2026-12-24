@@ -1141,7 +1141,7 @@ Details: [SOURCES.md](SOURCES.md).
   session's notes (it stays in the plan; skip it when tired) and says so in the revision. Fixed
   moments, key, long and test sessions do not move; a run without such a day stays and is
   named. The plan check `rest.streak` reads the longest run in a built or a stored plan; a session
-  marked optional does not count.
+  marked optional does not count, a race day does.
 - **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
@@ -1286,7 +1286,8 @@ Details: [SOURCES.md](SOURCES.md).
   when the target and the feasible range differ, a reason (`minima_above_target`,
   `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
   the plan revision diffs show them, and the plan audit checks that a week whose counted
-  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  minutes miss its target says why (`week.hours_fields`). A session outside its limits does not
+  stretch the range, and a stored week without configured hours has no target. A fixed session is linked to its
   moment by a stable key, not by name.
 - **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
   its sessions can hold, the calendar's week view shows one quiet line under the week header
@@ -1321,7 +1322,8 @@ Details: [SOURCES.md](SOURCES.md).
   intensity band from the race profile of the knowledge base, with a reason in its text when a
   band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
   bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
-  counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
+  counts only pairs that meet the ride, run, window and last-day rules, with the run straight
+  after the ride, and names what blocks a
   missing one; the builder plans such pairs itself: the long ride of the last weeks becomes a
   brick ride with race-pace blocks and no cool-down, the brick run follows it the same day,
   and the fuelling cue (FUEL-2) is in the ride's text; when the long ride cannot grow to the
@@ -1395,6 +1397,8 @@ Details: [SOURCES.md](SOURCES.md).
   (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
   hours) comes off the hours of its week, so the other sessions get the rest. A group session
   on a race day is not counted twice. The plan audit checks it as `week.race_load`.
+  A stored week does not keep its hours before the race, so there the sessions and the race are
+  held to the athlete's maximum hours per week, and `not_checked` says so.
 - **B and C races steer the rhythm** (#730, #783): the week after a B or C race that takes
   longer than the season method's `[races.<P>] recovery_week_over_minutes` is a recovery
   week in the 3:1 rhythm (the rhythm counts again from it), and its long session keeps at
