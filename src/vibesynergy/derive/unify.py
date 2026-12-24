@@ -4,7 +4,8 @@ Activities: the same session recorded by Garmin, copied to Strava, found in the 
 export and in an old FIT folder becomes one ``activity_unified`` row. Copies are linked by,
 in order of certainty:
 
-1. ``same_id``: the Garmin API and the Garmin export share the activityId.
+1. ``same_id``: the Garmin API, the Garmin backup key and the Garmin export share the
+   activityId.
 2. ``fit_file``: a FIT file downloaded or exported for a Garmin activity has the same
    fit_id as an imported file.
 3. ``external_id``: Strava keeps the Garmin activityId in ``external_id``
@@ -48,7 +49,18 @@ from vibesynergy.store.schema import (
 )
 
 # Which source's activity row is the primary one of a group.
-ACTIVITY_PRIORITY = ("garmin", "garmin_export", "files", "strava", "strava_export", "withings")
+ACTIVITY_PRIORITY = (
+    "garmin",
+    "garmin_personal",
+    "garmin_export",
+    "files",
+    "strava",
+    "strava_export",
+    "withings",
+)
+# The copies of Garmin's activities, all under Garmin's own number: the normal connection,
+# the backup with the athlete's key (#907) and the account export.
+_GARMIN_COPIES = ("garmin_personal", "garmin_export")
 _STRAVA = ("strava", "strava_export")  # the API's copy and the account archive's
 
 DEFAULT_BEST_SOURCE: dict[str, list[str]] = {
@@ -69,6 +81,16 @@ DEFAULT_BEST_SOURCE: dict[str, list[str]] = {
     "fitness.running_economy": ["garmin"],
     "fitness.cycling_ability.": ["garmin"],
 }
+
+
+def with_backup(order: Sequence[str]) -> list[str]:
+    """The order with the Garmin backup (#907) right after Garmin, wherever Garmin stands: it
+    is the same data over another connection, so nobody has to rank it."""
+    if "garmin" not in order or "garmin_personal" in order:
+        return list(order)
+    at = list(order).index("garmin") + 1
+    return [*order[:at], "garmin_personal", *order[at:]]
+
 
 START_TOLERANCE = timedelta(minutes=2)
 # Two sessions can't be recorded at once: this much overlap means the same session.
@@ -296,26 +318,27 @@ def link_activities(
     fit_to_garmin = {fid: str(aid) for fid, aid in fits}
     for key, r in by_key.items():
         uf.find(key)
-        if r["source"] == "garmin_export":
-            link(key, _key("garmin", r["source_id"]), "same_id")
+        if r["source"] in _GARMIN_COPIES:
+            for source in ("garmin", *_GARMIN_COPIES):
+                link(key, _key(source, r["source_id"]), "same_id")
         if r["source"] == "strava_export":
             link(key, _key("strava", r["source_id"]), "same_id")
         if r["source"] == "files" and r["source_id"] in fit_to_garmin:
             garmin_id = fit_to_garmin[r["source_id"]]
-            link(key, _key("garmin", garmin_id), "fit_file")
-            link(key, _key("garmin_export", garmin_id), "fit_file")
+            for source in ("garmin", *_GARMIN_COPIES):
+                link(key, _key(source, garmin_id), "fit_file")
         if r["source"] == "strava":
             extra = r.get("extra") or {}
             external = str(extra.get("external_id") or "")
             if match := _GARMIN_EXTERNAL.search(external):
-                link(key, _key("garmin", match.group(1)), "external_id")
-                link(key, _key("garmin_export", match.group(1)), "external_id")
+                for source in ("garmin", *_GARMIN_COPIES):
+                    link(key, _key(source, match.group(1)), "external_id")
         if r["source"] in _STRAVA:
             extra = r.get("extra") or {}
             upload = extra.get("filename") or extra.get("external_id") or ""
             if gid := _garmin_id_from_upload_name(str(upload)):
-                link(key, _key("garmin", gid), "filename")
-                link(key, _key("garmin_export", gid), "filename")
+                for source in ("garmin", *_GARMIN_COPIES):
+                    link(key, _key(source, gid), "filename")
 
     ordered = sorted(rows, key=lambda r: r["start_utc"])
     candidates = []
@@ -440,7 +463,7 @@ def _unified(primary: str, members: list[dict], garmin_fit: dict[str, str], now)
     stream_key = None
     for m in members:  # original FIT files beat Strava streams
         fit = m["fit_id"] or (
-            garmin_fit.get(m["source_id"]) if m["source"] in ("garmin", "garmin_export") else None
+            garmin_fit.get(m["source_id"]) if m["source"] in ("garmin", *_GARMIN_COPIES) else None
         )
         if fit and not fit.startswith("strava-"):
             stream_key = fit
@@ -469,10 +492,10 @@ def source_order(
     """The sources to prefer for ``metric``, best first: an exact rule, else the longest
     matching prefix."""
     if exact and exact.get(metric):
-        return list(exact[metric])
+        return with_backup(exact[metric])
     rules = {**DEFAULT_BEST_SOURCE, **(best_source or {})}
     prefix = max((p for p in rules if metric.startswith(p)), key=len, default="")
-    return list(rules.get(prefix, []))
+    return with_backup(rules.get(prefix, []))
 
 
 def _rebuild_daily(
@@ -487,7 +510,7 @@ def _rebuild_daily(
         if not sources:
             continue
         params[f"e{i}"] = metric
-        for rank, source in enumerate(sources):
+        for rank, source in enumerate(with_backup(sources)):
             params[f"e{i}_{rank}"] = source
             cases.append(f"WHEN metric = :e{i} AND source = :e{i}_{rank} THEN {rank}")
         cases.append(f"WHEN metric = :e{i} THEN 1000")
@@ -496,7 +519,7 @@ def _rebuild_daily(
     for i, (prefix, sources) in enumerate(sorted(rules.items(), key=lambda kv: -len(kv[0]))):
         params[f"p{i}"] = prefix.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
         match = f"metric LIKE :p{i} ESCAPE '\\'"
-        for rank, source in enumerate(sources):
+        for rank, source in enumerate(with_backup(sources)):
             params[f"s{i}_{rank}"] = source
             cases.append(f"WHEN {match} AND source = :s{i}_{rank} THEN {rank}")
         cases.append(f"WHEN {match} THEN 1000")

@@ -114,6 +114,11 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Garmin backup**: save your own key for Garmin's official Personal API under Settings →
+  Sources → Garmin → Backup with your own Garmin key (#907). When the normal connection has
+  brought nothing in for a day, your workouts, sleep, HRV, heart rate, day summary, VO2max and
+  weight come in through the key; it stops by itself when the connection works again. Training
+  readiness and training status are missing meanwhile, and the Garmin card says so. It only reads.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -1279,6 +1284,8 @@ Details: [SOURCES.md](SOURCES.md).
   with a text of its own and a session you set or moved yourself stay as they are, and the row
   says how many still use something you do not have. An AI coach's change
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
+  In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
+  that filled in under its answer, and saving it does the same as the row.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

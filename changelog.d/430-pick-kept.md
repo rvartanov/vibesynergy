@@ -1,1 +1,0 @@
-- A ready-made plan you pick while the list is still loading after another choice now stays picked (#430).

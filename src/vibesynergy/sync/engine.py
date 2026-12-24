@@ -461,6 +461,8 @@ class SyncEngine:
 # Errors from a source's own client library, by class name (they are optional imports).
 _RATE_LIMIT_ERRORS = frozenset({"GarminConnectTooManyRequestsError"})
 _LOGIN_ERRORS = frozenset({"GarminConnectAuthenticationError"})
+# These end the whole sync, so the datasets after it keep the state they had.
+STOPPING_ERRORS = _RATE_LIMIT_ERRORS | _LOGIN_ERRORS
 RATE_LIMIT_PAUSE = timedelta(hours=1)
 
 

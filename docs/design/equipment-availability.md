@@ -7,7 +7,8 @@ Training → Gear. The athlete's own dumbbells and smallest plate, for rounding 
 weights, are in the plan builder. Everything is in the builder settings, not in tables of its
 own. The length of the pool (`pool_m`) is in that row too: the distances of a swim come out on
 whole lengths, except in a test, and the Garmin workout counts with it. The other groups below
-(the rest of run, ride and measuring) and the form in the chat are a proposal. Part of the one-chat coaching (#382).
+(the rest of run, ride and measuring) are a proposal. In the chat the AI coach shows the small
+form with what the athlete said filled in (`chat_equipment_form`, `js/equipment_card.js`). Part of the one-chat coaching (#382).
 
 ## Purpose
 

@@ -47,6 +47,7 @@ _.refuse_if_worse
 _.CalDAVSource
 _.DemoSource
 _.FilesSource
+_.GarminBackupSource
 _.GarminExportSource
 _.RunSynergySource
 
@@ -116,3 +117,6 @@ _.strictness  # query/coach.py: the policy field, read through the payload
 _.coach_profile_custom  # portal/routes/coach.py: a route
 _.single_language  # query/kb_seeds.py: read by tests/test_kb_language.py
 _.en_pending  # query/kb_seeds.py: read by tests/test_kb_language.py
+_._connectapi  # sources/garmin/personal.py: garminconnect reads it
+_._token_expires_soon  # sources/garmin/personal.py: garminconnect calls it
+_.get_api_headers  # sources/garmin/personal.py: garminconnect calls it

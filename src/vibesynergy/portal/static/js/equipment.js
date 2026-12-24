@@ -25,7 +25,7 @@ export const availableSummary = (off, away) => [
   away.length ? t("{n} away for a while", { n: away.length }) : "",
 ].filter(Boolean).join(" · ") || t("Everything");
 
-const awayText = (p) => t("{item}: {from} to {to}", { item: equipmentName(p.item), from: longDate(p.from), to: longDate(p.to) });
+export const awayText = (p) => t("{item}: {from} to {to}", { item: equipmentName(p.item), from: longDate(p.from), to: longDate(p.to) });
 
 function awayHtml(away) {
   if (!away.length) return `<p class="sub">${esc(t("Nothing is away."))}</p>`;

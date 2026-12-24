@@ -87,6 +87,12 @@ class GarminSource(Source):
         return self._api
 
     def fetch(self, dataset: DatasetSpec, window: Window | None) -> Iterator[FetchedItem]:
+        yield from self._fetch(dataset, window)
+        if self._api is not None:
+            with self.ctx.secrets.lock("tokens"):
+                client.save_tokens(self.ctx.secrets, self._api.wrapped)
+
+    def _fetch(self, dataset: DatasetSpec, window: Window | None) -> Iterator[FetchedItem]:
         match dataset.kind:
             case DatasetKind.SNAPSHOT:
                 yield self._snapshot(dataset)
@@ -102,21 +108,22 @@ class GarminSource(Source):
                     yield from self._activities(window)
                 else:
                     yield from self._activity_files(window)
-        if self._api is not None:
-            with self.ctx.secrets.lock("tokens"):
-                client.save_tokens(self.ctx.secrets, self._api.wrapped)
 
     def mappers(self) -> Mapping[str, Mapper]:
         return mappers.build(self.ctx.settings.timezone)
 
     # Fetchers per kind -------------------------------------------------------------
 
+    def _call(self, name: str) -> Any:
+        """How the dataset is asked for (``datasets.py``)."""
+        return BY_NAME[name].call
+
     def _snapshot(self, spec: DatasetSpec) -> FetchedItem:
-        payload = _or_empty(BY_NAME[spec.name].call, self.api)
+        payload = _or_empty(self._call(spec.name), self.api)
         return FetchedItem("current", payload, request={"dataset": spec.name})
 
     def _daily(self, spec: DatasetSpec, window: Window) -> Iterator[FetchedItem]:
-        call = BY_NAME[spec.name].call
+        call = self._call(spec.name)
         today = today_in(self.ctx.settings.timezone)
         settled = today - timedelta(days=_WELLNESS_SETTLED_DAYS)
         for day in window.days():
@@ -142,7 +149,7 @@ class GarminSource(Source):
 
     def _range(self, spec: DatasetSpec, window: Window) -> Iterator[FetchedItem]:
         """One item per calendar month, so item keys stay stable as the month fills."""
-        call = BY_NAME[spec.name].call
+        call = self._call(spec.name)
         for month in window.months():
             end = min(month.end, window.end)
             request = {"dataset": spec.name, "start": str(month.start), "end": str(end)}

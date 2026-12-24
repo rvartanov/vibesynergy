@@ -145,6 +145,7 @@ _SOURCE_IDS = frozenset(
         "files",
         "garmin",
         "garmin_export",
+        "garmin_personal",
         "intervals_icu",
         "runsynergy",
         "strava",
