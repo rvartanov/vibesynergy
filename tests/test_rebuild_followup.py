@@ -93,7 +93,11 @@ def test_a_rebuild_queues_the_rewrite_of_stale_week_notes(replan_rt) -> None:  #
     asked = replan.queue_stale_notes(replan_rt, revision=None, weeks=[monday.isoformat()])
     assert "queued" in asked
     pending = replan.state(replan_rt)["pending"]["changes"]
-    assert pending["week_notes"] == {"weeks": [monday.isoformat()]}
+    # Marked as a rebuild's: that run also checks the rebuilt weeks (#1002).
+    assert pending["week_notes"] == {
+        "weeks": [monday.isoformat()],
+        "rebuilt": [monday.isoformat()],
+    }
 
 
 def test_no_stale_weeks_queue_nothing(replan_rt) -> None:  # noqa: F811

@@ -853,6 +853,8 @@ def queue_stale_notes(
         return {"queued": False, "why": "no_change"}
     now = now or utc_now()
     found = {"week_notes": {"weeks": sorted(set(weeks))}}
+    if at_once:  # a rebuild: the run also checks the rebuilt weeks (``notes_only``)
+        found["week_notes"]["rebuilt"] = sorted(set(weeks))
     if not enabled(rt):
         _audit(rt, now, ACTION, {"changes": found, "kinds": ["week_notes"]})
         return {"queued": False, "why": "off"}
@@ -1088,6 +1090,7 @@ def cause_of(
             {
                 "kind": "week_note",
                 "weeks": list(found["week_notes"].get("weeks") or []),
+                "rebuilt": bool(found["week_notes"].get("rebuilt")),
                 "action": "tune",
                 "text": tr("Week notes after a rebuild"),
             }
@@ -1401,6 +1404,23 @@ def finish(rt, run_id: int, prepared: dict[str, Any]) -> None:
     plan_revision.mark_read(rt.engine, prepared.get("comments") or [], run_id)
 
 
+def notes_only(prepared: dict[str, Any] | None) -> bool:
+    """The run only rewrites week notes that small plan changes left behind (#1002): it needs
+    the planned sessions and the writing style, not the whole method, so it is shown few tools
+    (``task_tools``, family ``replan_notes``). After a rebuild the AI coach checks the rebuilt
+    weeks as well, so that stays a full run; so does a run with anything else to do."""
+    prepared = prepared or {}
+    items = (prepared.get("cause") or {}).get("items") or []
+    return (
+        bool(items)
+        and all(i.get("kind") == "week_note" and i.get("rebuilt") is False for i in items)
+        and not any(
+            prepared.get(k)
+            for k in ("builder", "limits", "rerender", "requests", "interrupted", "comments")
+        )
+    )
+
+
 def start_lines(prepared: dict[str, Any]) -> str:
     """What the replan run is about, for its first message (Dutch, like the prompts)."""
     lines = [f"Aanleiding: {prepared['cause']['text']}."]
@@ -1488,6 +1508,24 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "geplande sessies met hun geplande duur, geen extra sessie en geen andere limiet; "
             "een herstelweek beschrijft herstel. De plancontrole "
             "week.note_matches laat zien welke notities nog niet kloppen."
+        )
+        # Said beforehand (#1002): learned only from the check, it had the same notes
+        # written two to four times.
+        lines.append(
+            "Zo telt een notitie goed op: onder Totalen staan alleen de sporten uit "
+            "hours_by_sport van die week, samen gelijk aan de uren van de week. Kracht, core "
+            "en mobiliteit staan alleen bij hun dag. Vullen de sessies die uren niet, zeg dat "
+            "in één regel onder Let op. Lees eerst alle weken die je herschrijft, schrijf hun "
+            "notities dan in één aanroep, en verbeter daarna alleen een notitie die in "
+            "findings staat."
+        )
+    if notes_only(prepared):
+        lines.append(
+            "Deze run herschrijft alleen die notities, na een kleine wijziging. Lees daarvoor "
+            "alleen coach-writing-style en de weken zelf (vibesynergy_plan_model); stap 2, 3, "
+            "3a en 3b van de werkwijze gelden niet en de sessies en uren blijven zoals ze zijn. "
+            "Klopt een weekdoel per sport niet meer met de sessies van die week, zet het dan "
+            "gelijk (targets)."
         )
     rerender = prepared.get("rerender") or {}
     if rerender:

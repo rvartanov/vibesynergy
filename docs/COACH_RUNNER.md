@@ -470,7 +470,11 @@ session leaves behind is bundled too (#942): the change itself is immediate, and
 follows after 20 quiet minutes (at most 25 after the first change) for the week of today or
 tomorrow, so the next advice reads it, and with the day's run for a later week. After a rebuild
 the notes are rewritten at once. Never two at once: while one is queued or running,
-new changes wait for the next. Like every run nothing is queued with the runner off, over its
+new changes wait for the next. A run that only rewrites notes after small changes is a small run
+(`replan.notes_only`, #1002): it is shown the few tools of the family `replan_notes` and reads
+the weeks and the writing style, not the whole method. After a rebuild, or with anything else to
+do, it is a full run. Both are told beforehand how a note's totals add up to the week's hours, so
+a note is written once. Like every run nothing is queued with the runner off, over its
 monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
 
@@ -486,7 +490,8 @@ write tool is refused in this run. An injury, a missed week or a comment has no 
 revision: the AI coach's first change makes one with the run's cause. When the builder
 changed nothing and no comment waits, the run ends without a model call (`no_change`). After
 a good run the comments it was shown are marked read. Tests:
-`tests/test_replan_foundations.py`, `tests/test_replan_task.py`.
+`tests/test_replan_foundations.py`, `tests/test_replan_task.py`,
+`tests/test_replan_notes_only.py`.
 
 ### KB triggers (#259)
 
