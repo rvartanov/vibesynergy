@@ -2219,7 +2219,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `vibesynergy db upgrade` (so also `vibesynergy update` and the container start) brings new
   articles and newer versions of articles you have not edited; `vibesynergy kb sync` also
   handles the edited ones with a three-way merge that keeps your own edits and shows a
-  conflict instead of overwriting (each change with an undo). Your own
+  conflict instead of overwriting (each change with an undo). When updating the articles or
+  their search index fails, `db upgrade` says so in a warning that names the reasons; running
+  it again repairs both. Your own
   additions go in a private article that names the product article it supplements; it never
   replaces a product article or rule, and the booklet and the export print its rules after
   the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.

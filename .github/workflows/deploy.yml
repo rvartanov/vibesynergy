@@ -112,6 +112,10 @@ jobs:
           fi
           login="$(printf '%s\n' "$status" | grep -iE 'vs deploy.*done' | grep -oiE 'login[^0-9]{0,3}[0-9]{3}' | grep -oE '[0-9]{3}' | tail -n1 || true)"
           echo "deploy $SHA done, login ${login:-unknown}"
+          # The database is migrated and the new version runs, so this warns and does not fail.
+          if grep -q 'Knowledge base not up to date' "$out"; then
+            echo "::warning::Knowledge base not up to date: run 'vibesynergy db upgrade' again on the server; details are in the server log"
+          fi
       - name: Remove the key
         if: always()
         run: rm -f ~/.ssh/deploy ~/.ssh/known_hosts
