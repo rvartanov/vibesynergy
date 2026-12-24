@@ -24,7 +24,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy import i18n
+from vibesynergy.query import plan_texts
 
 TABLE = "recent"
 # The keys of ``[recent]`` and what each must be. "share": a number from 0 to 1; "ramp": a
@@ -46,7 +47,6 @@ COUNTED = ("run", "ride", "swim", "strength")
 # its test (``plan_builder.TESTS``) sets.
 _THRESHOLD_SPORT = {"run": "run", "bike": "ride", "swim": "swim"}
 _TESTED = {"run": ("threshold_pace", "lthr"), "bike": ("ftp",), "swim": ("css",)}
-SPORT_TEXT = {"run": "loop", "ride": "fiets", "swim": "zwem", "strength": "kracht"}
 
 
 def rule(kb: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
@@ -285,12 +285,10 @@ def start_point(
             missed.add(monday)
     averaged = [m for m in lookback if values["missed_in_average"] or m not in missed]
     if not averaged or not any(sum(done.get(m, {}).values()) > 0 for m in averaged):
-        text = (
-            "Geen recente training gevonden om op verder te bouwen: het schema begint bij je "
-            "gekozen uren."
-        )
+        note = plan_texts.with_text({"kind": "recent", "reason": "no_history"})
+        text = note["text"]
         info = {"on": True, "used": False, "reason": "no_history", "weeks": n, "text": text}
-        return None, info, [{"kind": "recent", "reason": "no_history", "text": text}]
+        return None, info, [note]
     per_sport = {
         s: round(sum(done.get(m, {}).get(s, 0.0) for m in averaged) / len(averaged), 2)
         for s in COUNTED
@@ -387,21 +385,15 @@ def start_point(
     begins = first if kept_hours is None else kept_hours
     if begins < low:
         notes.append(
-            {
-                "kind": "setting",
-                "setting": "hours_min",
-                "chosen": low,
-                "used": begins,
-                "text": (
-                    f"Je gekozen minimum van {_hours_text(low)} u ligt boven wat je de laatste "
-                    f"weken trainde: het schema begint op {_hours_text(first)} u en bouwt "
-                    "vandaar op."
-                    if kept_hours is None
-                    else f"Je gekozen minimum van {_hours_text(low)} u ligt boven de laatste "
-                    f"opbouwweek die blijft staan ({_hours_text(kept_hours)} u): het schema "
-                    "bouwt vandaar op."
-                ),
-            }
+            plan_texts.with_text(
+                {
+                    "kind": "setting",
+                    "setting": "hours_min",
+                    "chosen": low,
+                    "used": begins,
+                    **({"kept": True} if kept_hours is not None else {}),
+                }
+            )
         )
     begin = {
         "recovery_weeks": recovery,
@@ -472,10 +464,6 @@ def _after_long_race(
     return None, None
 
 
-def _hours_text(hours: float) -> str:
-    return f"{hours:.1f}".replace(".", ",").replace(",0", "")
-
-
 def finish(info: dict[str, Any], season_weeks: list[dict[str, Any]]) -> dict[str, Any]:
     """The starting point with the season's first week and next recovery week, and its
     line in Dutch (the plan's language), e.g. "Laatste 4 weken gemiddeld 8,5 u (loop 3,1 ·
@@ -504,18 +492,11 @@ def finish(info: dict[str, Any], season_weeks: list[dict[str, Any]]) -> dict[str
         if recovery
         else None
     )
-    info["text"] = line(info)
+    info["text"] = plan_texts.recent_line(info, i18n.translator("nl"))
     return info
 
 
-def _week_text(item: dict[str, Any]) -> str:
-    if item.get("week"):
-        return f"week {item['week']}"
-    day = date.fromisoformat(item["monday"])
-    return f"de week van {format_user_date(day)}"
-
-
-# What ``line`` is written from; the revision stores it with the line (#273).
+# What ``plan_texts.recent_line`` is written from; the revision stores it with the line (#273).
 LINE_KEYS = (
     "weeks",
     "average",
@@ -529,39 +510,3 @@ LINE_KEYS = (
     "missed_counted",
     "longest",
 )
-
-
-def line(info: dict[str, Any]) -> str:
-    """The starting point in one Dutch line."""
-    split = " · ".join(
-        f"{SPORT_TEXT.get(s, s)} {_hours_text(h)}" for s, h in info["sports"].items() if h > 0
-    )
-    out = f"Laatste {info['weeks']} weken gemiddeld {_hours_text(info['average'])} u"
-    out += f" ({split})" if split else ""
-    first = info["first"]
-    out += f"; start {_week_text(first)} op {_hours_text(first['hours'])} u"
-    recovery = info.get("next_recovery")
-    if recovery and recovery["monday"] == first["monday"]:
-        out += " (een herstelweek)"
-    elif recovery and recovery.get("week"):
-        out += f", herstelweek {recovery['week']} volgt je ritme"
-    elif recovery:
-        out += f", de herstelweek in {_week_text(recovery)} volgt je ritme"
-    extra = []
-    if info.get("race_recovery_weeks"):
-        extra.append(f"eerst {info['race_recovery_weeks']} herstelweek na je wedstrijd")
-    if info.get("injuries"):
-        extra.append("met een open blessure bouw je de eerste weken niet sneller op")
-    if info.get("held"):
-        extra.append("je bent moe, dus de eerste week bouwt niet op")
-    if info.get("missed"):
-        counted = "telt mee" if info.get("missed_counted") else "telt niet mee"
-        extra.append(f"{info['missed']} gemiste week {counted} in het gemiddelde")
-    longest = " · ".join(
-        f"{SPORT_TEXT.get(s, s)} {m} min" for s, m in (info.get("longest") or {}).items()
-    )
-    if longest:
-        extra.append(f"je langste sessie nu: {longest}")
-    if extra:
-        out += "; " + "; ".join(extra)
-    return out + "."

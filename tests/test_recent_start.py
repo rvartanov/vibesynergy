@@ -185,7 +185,7 @@ def test_after_a_recovery_week_the_first_week_is_load_week_1_near_the_recent_ave
     point = season["start_point"]
     assert point["used"] and point["average"] == 8.0 and point["sports"]["run"] == 5.0
     assert point["text"].startswith(
-        "Laatste 4 weken gemiddeld 8 u (loop 5 · fiets 3); start week 6"
+        "Laatste 4 weken gemiddeld 8 u (hardlopen 5 · fietsen 3); start week 6"
     )
     assert "herstelweek 9 volgt je ritme" in point["text"]
     assert season["notes"][0]["kind"] == "recent"

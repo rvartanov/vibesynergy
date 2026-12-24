@@ -199,6 +199,20 @@ def test_the_hours_go_on_from_the_last_load_week_not_the_highest(runtime) -> Non
     assert 9.0 <= first["hours"] <= 9.0 * 1.1 + 0.25
 
 
+def test_the_start_note_names_the_week_the_hours_follow(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime, hours_min=10, hours_max=14)
+    _trained(runtime)
+    _stored(runtime, ["load", "load"])
+    plan_model.set_week(
+        runtime.engine, week=4, hours={"run": 7.0}, reason="season layer", author="athlete"
+    )
+    notes = _season_from(runtime, NEXT_MONDAY + timedelta(days=14))["notes"]
+    note = next(n for n in notes if n.get("setting") == "hours_min")
+    assert note["used"] == 7.0
+    assert "laatste opbouwweek die blijft staan (7" in note["text"]
+
+
 def test_the_hours_before_a_kept_a_race_do_not_carry_over(runtime) -> None:
     _kb(runtime, f"{RECENT}\n[races.A]\nrecovery_weeks = 1\n")
     _settings(runtime)

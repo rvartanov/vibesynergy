@@ -113,6 +113,9 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Backup with your own Garmin key** (Settings → Sources → Garmin): keeps your key for
+  Garmin's official Personal API and tests which data it gives and how far back; it does not
+  bring in data yet ([SOURCES.md](SOURCES.md)).
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -660,7 +663,8 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  The route does not go to your watch by itself; **Route on your watch** says how to get it
+  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
   own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
   Zones & thresholds) are where a route starts or passes: you pick them on the map and name
@@ -1572,8 +1576,8 @@ Details: [SOURCES.md](SOURCES.md).
   long a test stays fresh) comes from `[recent]` in the KB season method; without it the
   build names the missing rule and starts from the settings alone, as with the checkbox off.
   The preview, the draft and the revision's entry show the starting point ("Laatste 4 weken
-  gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
-  herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
+  gemiddeld 8,5 u (hardlopen 3,1 · fietsen 3,4 · zwemmen 1,6 · kracht 0,4); start week 6 op
+  9 u, herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
 - **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
   `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
