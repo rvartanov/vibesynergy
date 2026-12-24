@@ -941,6 +941,7 @@ def serve(
         from vibesynergy.query import (
             agent_events,
             calendar_mirror,
+            chat_files,
             equipment_plan,
             garmin_backup,
             garmin_rides,
@@ -964,6 +965,8 @@ def serve(
             housekeeping=(
                 lambda: media_upload.cleanup(rt.engine, rt.raw.blobs),
                 lambda: equipment_plan.keep(rt),
+                # Files of the chat that no message holds any more (#1014).
+                lambda: chat_files.tidy(rt.engine, chat_files.folder(rt.settings.data_dir)),
             ),
             services={
                 # New workouts to Strava and/or Garmin, when Settings → Publishing and sync

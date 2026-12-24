@@ -6,6 +6,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
+import build_once
 import pytest
 from tests_helpers import contact_window_off, no_live_intervals_icu, portal_login_off
 
@@ -99,6 +100,13 @@ def _migrate_once(tmp_path_factory: pytest.TempPathFactory):
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(db, "upgrade", upgrade)
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _repeated_work_once():
+    with pytest.MonkeyPatch.context() as patch:
+        build_once.install(patch)
         yield
 
 
