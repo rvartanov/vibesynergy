@@ -67,7 +67,7 @@ _TOKEN = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])")
 # be 40 hex digits too.
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _NAMES_COMMIT = re.compile(
-    r"(?:\b(?:commit|revision|rev|ref)[ :='\"`]{1,3}|\.git@|\bgit\+https?://[^\s@]+@)$",
+    r"(?:\b(?:no such|unknown) revision[ :'\"`]{1,3}|\bgit\+(?:https?|ssh)://[^\s@?]+@)\Z",
     re.IGNORECASE,
 )
 _IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
