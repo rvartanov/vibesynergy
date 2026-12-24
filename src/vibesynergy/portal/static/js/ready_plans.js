@@ -76,7 +76,8 @@ export function mountReadyPlans(host, { today = new Date().toISOString().slice(0
     try {
       const { data } = await get("plan/ready", { days: picked.days.join(",") || " ", long_day: picked.long_day, start: picked.start, race: picked.race, lang: picked.lang });
       if (now !== asked) return;
-      list.innerHTML = data.plans.map((plan) => planHtml(plan, plan.id === picked.plan && !plan.reason)).join("");
+      const plan = choice().plan; // as it is now: it can be picked while this was loading
+      list.innerHTML = data.plans.map((p) => planHtml(p, p.id === plan && !p.reason)).join("");
     } catch (error) {
       if (now === asked) say(errorText(error));
     }
