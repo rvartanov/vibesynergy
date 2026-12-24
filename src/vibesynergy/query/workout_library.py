@@ -234,7 +234,8 @@ def _timed_s(v: Values, rounds: int, change_over_s: float) -> float:
         sets = rounds if isinstance(ex["sets"], str) else ex["sets"]
         hold = garmin_strength.seconds(str(ex["time"])) if "time" in ex else 0
         pause = ex.get("rest_s", change_over_s)
-        total += sets * (hold * (2 if ex.get("side") == "both" else 1) + pause)
+        other_side = hold if ex.get("side") == "both" else 0
+        total += sets * (hold + other_side + pause)
     return total - pause
 
 
@@ -247,7 +248,8 @@ def _mobility(v: Values, **params: Any) -> list[str]:
     change_over = v.settings.get(workout_method.MOBILITY, {}).get("change_over_s", 0)
     rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
     # The holds and the change-overs between them fit the session's minutes.
-    while rounds > 1 and _timed_s(v, rounds, change_over) > params["minutes"] * 60:
+    room = timedelta(minutes=params["minutes"]).total_seconds()
+    while rounds > 1 and _timed_s(v, rounds, change_over) > room:
         rounds -= 1
     return [
         garmin_strength.sport_line(garmin_strength.MOBILITY),
@@ -585,7 +587,7 @@ def _name(v: Values, lang: str, values: dict[str, Any]) -> str:
     def short(match: re.Match[str]) -> str:
         length = values.get(match.group(1))
         if isinstance(length, float) and 0 < length < 1:
-            return f"{round(length * 60)}s"
+            return f"{round(timedelta(minutes=length).total_seconds())}s"
         return match.group(0)
 
     try:
