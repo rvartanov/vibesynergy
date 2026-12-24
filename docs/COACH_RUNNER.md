@@ -902,9 +902,9 @@ runs no model.
 **Recommendation.** `settings.RECOMMENDED` holds, per task, a kind of model (light: fast and
 economical; medium: balanced; heavy: most thorough) and a thinking level. It is product
 configuration: shown as one quiet line under the task's controls, used for the suggestion in
-the model dropdown, never applied by itself. The kinds for the chat, morning, evening, weekly
-and insight tasks follow [MODEL_COMPARISON.md](MODEL_COMPARISON.md). The line says so, once and without blocking,
-when the chosen model is of a lighter kind or the thinking level is lower. A model's kind
+the model dropdown, never applied by itself. The kinds for the morning, evening, weekly and
+insight tasks follow [MODEL_COMPARISON.md](MODEL_COMPARISON.md). The line says so, once and
+without blocking, when the chosen model is of a lighter kind or the thinking level is lower. A model's kind
 (`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Flash-Lite,
 Flash, Pro; mini, nano, the fast variants), else in a list with prices (OpenRouter) from its
 price within the list; where neither tells, the model has no kind and nothing is guessed.

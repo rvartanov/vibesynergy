@@ -96,3 +96,14 @@ def test_a_longer_run_is_a_finding() -> None:
         plan_invariants._rest_streak(None, case, optional, None, {"rest": {"max_streak_days": 7}})
         == []
     )
+
+
+def test_a_race_day_counts_in_the_run_of_days() -> None:
+    kb = {"rest": {"max_streak_days": 7}}
+    days = [MONDAY + timedelta(days=i) for i in range(9)]
+    sessions = [_s(d) for i, d in enumerate(days) if i != 4]
+    week = {"sessions": sessions, "races": [{"date": days[4].isoformat(), "priority": "C"}]}
+    found = plan_invariants._rest_streak(None, SimpleNamespace(id="x"), {"weeks": [week]}, None, kb)
+    assert len(found) == 1 and "9 days" in found[0].seen
+    main = {"weeks": [{"sessions": sessions, "races": []}], "race_date": days[4].isoformat()}
+    assert plan_invariants.endurance_streaks(main) == [(MONDAY, 9)]
