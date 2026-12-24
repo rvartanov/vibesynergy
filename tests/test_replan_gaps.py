@@ -182,6 +182,44 @@ def test_the_hours_go_on_from_the_load_weeks_that_stay(runtime) -> None:
     assert 9.5 <= first["hours"] <= 9.5 * 1.1 + 0.25  # the KB's step above the last kept week
 
 
+def test_the_hours_go_on_from_the_last_load_week_not_the_highest(runtime) -> None:
+    _kb(runtime)
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "load"])
+    for week, hours in ((3, 11.0), (4, 9.0)):
+        plan_model.set_week(
+            runtime.engine, week=week, hours={"run": hours}, reason="season layer", author="athlete"
+        )
+    first = next(
+        w
+        for w in _season_from(runtime, NEXT_MONDAY + timedelta(days=14))["weeks"]
+        if w["kind"] == "load"
+    )
+    assert 9.0 <= first["hours"] <= 9.0 * 1.1 + 0.25
+
+
+def test_the_hours_before_a_kept_a_race_do_not_carry_over(runtime) -> None:
+    _kb(runtime, f"{RECENT}\n[races.A]\nrecovery_weeks = 1\n")
+    _settings(runtime)
+    _trained(runtime)
+    _stored(runtime, ["load", "race", "recovery"])
+    plan_model.set_week(
+        runtime.engine, week=3, hours={"run": 11.5}, reason="season layer", author="athlete"
+    )
+    add_race(
+        runtime.engine,
+        "Parkside 10K",
+        NEXT_MONDAY + timedelta(days=13),
+        "A",
+        kind="race",
+        sport="run",
+    )
+    season = _season_from(runtime, NEXT_MONDAY + timedelta(days=21))
+    first = next(w for w in season["weeks"] if w["kind"] == "load")
+    assert first["hours"] < 10
+
+
 def test_the_recovery_days_of_a_race_in_a_kept_week_run_on(runtime) -> None:
     """A B race on the Sunday before the first rebuilt week: no key session, test or
     strength in its recovery days."""

@@ -1059,7 +1059,7 @@ def _skip_put_back(conn: Any, plan_id: str, row: dict[str, Any], last: Any) -> A
     before = next((i["before"] for i in items if i["id"] == row["id"]), None)
     if revision is None or not before or before.get("status") != SKIPPED:
         return None
-    return (
+    skip = (
         conn.execute(
             select(plan_version)
             .where(
@@ -1072,6 +1072,36 @@ def _skip_put_back(conn: Any, plan_id: str, row: dict[str, Any], last: Any) -> A
         .mappings()
         .first()
     )
+    if skip is None or _written_between(conn, plan_id, row["id"], skip["n"], revision["version"]):
+        return None  # something else took it out after that skip
+    return skip
+
+
+def _written_between(conn: Any, plan_id: str, session_id: str, after: int, before: int) -> bool:
+    """Whether a version between these two changed the session: the athlete's own edit, or a
+    revision that was not undone again before ``before``."""
+    from vibesynergy.store.schema import plan_revision
+
+    for said in conn.execute(
+        select(plan_version.c.summary).where(
+            plan_version.c.plan_id == plan_id,
+            plan_version.c.n > after,
+            plan_version.c.n < before,
+        )
+    ).scalars():
+        said = said if isinstance(said, dict) else {}
+        if session_id in (said.get("session"), said.get("put_back"), (said.get("move") or [""])[0]):
+            return True
+    revisions = conn.execute(
+        select(plan_revision.c.changes).where(
+            plan_revision.c.plan_id == plan_id,
+            plan_revision.c.version > after,
+            plan_revision.c.version < before,
+            plan_revision.c.reverted_version.is_(None)
+            | (plan_revision.c.reverted_version > before),
+        )
+    ).scalars()
+    return any(i["id"] == session_id for c in revisions for i in (c or {}).get("sessions") or [])
 
 
 def put_back_check(

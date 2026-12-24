@@ -105,3 +105,21 @@ def test_fine_tuning_keeps_the_first_before_and_the_last_after(planned) -> None:
         "before": _detail(60.0),
         "after": _detail(75.0),
     }
+
+
+def test_a_week_a_session_only_leaves_is_not_shown_empty(planned) -> None:
+    moved = _change(60)
+    moved["sessions"][0]["date"] = MONDAY + timedelta(days=7)
+    moved["weeks"][0]["hours_detail"] = _detail(0.0)
+    done = plan_revision.apply(
+        planned.engine,
+        reason="made-up change",
+        author="athlete",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=MONDAY,
+        **moved,
+    )
+    assert [w["monday"] for w in done["weeks"]] == [(MONDAY + timedelta(days=7)).isoformat()]
+    # It is recorded all the same.
+    assert _shown(_apply(planned, 75)["weeks"])["hours_detail"]["before"] == _detail(0.0)

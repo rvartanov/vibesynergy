@@ -393,3 +393,36 @@ def test_a_skip_that_an_undo_put_back_still_shows_as_skipped(runtime) -> None:
     assert _row(rt, session)["status"] == plan_model.SKIPPED
     shown = plan_model.skipped_sessions(rt.engine, row["date"], row["date"], _today(rt))
     assert [s["session_id"] for s in shown] == [session]
+
+
+def test_an_old_skip_does_not_make_a_revisions_removal_the_athletes(runtime) -> None:
+    """Skipped, put back, taken out by a revision; a later revision that planned it again is
+    undone: it is out through the first revision, not through the old skip."""
+    rt = runtime
+    session = _plan(rt)
+    row = _row(rt, session)
+    plan_model.skip_session(rt.engine, session_id=session, reason="busy", author="portal")
+    plan_model.put_back_session(
+        rt.engine, session_id=session, reason="free again", author="portal", today=_today(rt)
+    )
+    again = {
+        "id": session,
+        "date": row["date"],
+        "name": row["name"],
+        "sport": row["sport"],
+        "description": "- 30m Z1 HR",
+    }
+    done = {}
+    for change in ({"id": session, "date": row["date"], "remove": True}, again):
+        done = plan_revision.apply(
+            rt.engine,
+            reason="made-up",
+            author="coach",
+            cause={"kind": "disruption"},
+            today=_today(rt),
+            horizon_end=_today(rt) + timedelta(days=14),
+            sessions=[change],
+        )
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=_today(rt))
+    assert _row(rt, session)["status"] == plan_model.SKIPPED
+    assert plan_model.skipped_sessions(rt.engine, row["date"], row["date"], _today(rt)) == []

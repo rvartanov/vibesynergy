@@ -368,33 +368,40 @@ def start_point(
     low = float(current.get("hours_min") or 0)
     high = float(current.get("hours_max") or 0)
     first = _floor_quarter(min(high, average * (1 + first_ramp))) if high else 0.0
-    if first < low:
+    # A replan from a later week (#824): the load weeks that stay before it already build on
+    # today, so the new ones go on from the last of them, not from today's hours again. A
+    # race with recovery weeks starts anew: the weeks before it do not count.
+    kept_hours = next(
+        (
+            float(weeks[monday]["planned"])
+            for monday in sorted(weeks, reverse=True)
+            if this_monday < monday < start
+            and (race is None or monday > _monday(race["date"]))
+            and weeks[monday].get("kind") == "load"
+            and weeks[monday]["planned"]
+        ),
+        None,
+    )
+    if recovery:
+        kept_hours = None
+    begins = first if kept_hours is None else kept_hours
+    if begins < low:
         notes.append(
             {
                 "kind": "setting",
                 "setting": "hours_min",
                 "chosen": low,
-                "used": first,
+                "used": begins,
                 "text": (
                     f"Je gekozen minimum van {_hours_text(low)} u ligt boven wat je de laatste "
-                    f"weken trainde: het schema begint op {_hours_text(first)} u en bouwt "
+                    f"weken trainde: het schema begint op {_hours_text(begins)} u en bouwt "
                     "vandaar op."
                 ),
             }
         )
-    # A replan from a later week (#824): the load weeks that stay before it already build on
-    # today, so the new ones go on from the highest of them, not from today's hours again.
-    kept_hours = max(
-        (
-            float(row["planned"])
-            for monday, row in weeks.items()
-            if this_monday < monday < start and row.get("kind") == "load" and row["planned"]
-        ),
-        default=None,
-    )
     begin = {
         "recovery_weeks": recovery,
-        "kept_hours": kept_hours if not recovery else None,
+        "kept_hours": kept_hours,
         "position": position,
         "phase": phase,
         "base_done": base_done,

@@ -601,10 +601,6 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
         found["hours_detail"] = item.get("hours_detail")
         found["before"] = item["before"] and {k: item["before"].get(k) for k in pick}
         found["after"] = item["after"] and {k: item["after"].get(k) for k in pick}
-    for item in changes.get("hours") or []:
-        found = week(item["monday"])
-        found["week"] = item["week"]
-        found["hours_detail"] = item["hours_detail"]
     for item in changes["targets"]:
         found = week(item["monday"])
         found["week"] = found["week"] or item["week"]
@@ -629,6 +625,12 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
             bucket["moved"].append({**line, "from": before["date"]})
         else:
             bucket["changed"].append(line)
+    # Beside what else is shown of the week; alone (a session moved out of it) they say nothing.
+    for item in changes.get("hours") or []:
+        found = by_week.get(item["monday"])
+        if found is not None:
+            found["week"] = item["week"]
+            found["hours_detail"] = item["hours_detail"]
     return [by_week[k] for k in sorted(by_week)]
 
 

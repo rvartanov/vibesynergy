@@ -2011,7 +2011,7 @@ def _hours(
     or without ``begin`` (#679 P06). ``begin`` (#251): the load weeks rise from its
     ``first_hours`` instead, each at most ``ramp`` above the load week before
     (``block_ramp`` until the first recovery week). Its ``kept_hours``: load weeks stay
-    between now and the first new week, and the most of them; the build goes on from there."""
+    between now and the first new week; the build goes on from the last of them."""
     values = values or {
         "recovery_share": RECOVERY_SHARE,
         "taper_shares": TAPER_SHARES,
