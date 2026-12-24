@@ -1134,12 +1134,29 @@ def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]
         ).scalar()
         return "equipment" in (cause or {})
 
+    def gone_by_equipment(week: int, sport: str) -> bool:
+        """Whether a change of the equipment was the last one to write this absent target."""
+        rows = conn.execute(
+            select(plan_revision.c.changes, plan_revision.c.cause)
+            .where(plan_revision.c.plan_id == plan_id, plan_revision.c.status == APPLIED)
+            .order_by(plan_revision.c.id.desc())
+        )
+        for row in rows:
+            for item in (row.changes or {}).get("targets") or []:
+                if (item["week"], item["sport"]) == (week, sport):
+                    return not item["after"] and "equipment" in (row.cause or {})
+        return False
+
     changed: set[Any] = set()  # what this undo wrote itself already
     for item in restored["sessions"]:
         was, now = (
             ((item[k] or {}).get("workout") or {}).get(LEFT_OUT) for k in ("before", "after")
         )
         if bool(was) == bool(now) or not item["after"]:
+            continue
+        # A swim that stays out of the plan and only gets or loses its mark moves no hours.
+        planned = ((item["before"] or {}) if now else item["after"]).get("status") == "planned"
+        if not planned:
             continue
         mark, sign = (was or now or {}), (1 if was else -1)
         monday = _monday(date.fromisoformat(item["after"]["date"]))
@@ -1170,7 +1187,8 @@ def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]
         if key in done_targets:
             continue
         # A target of nothing but the swims left out is gone altogether.
-        if target is None or key in changed or by_equipment(target["version"]):
+        ours = by_equipment(target["version"]) if target else gone_by_equipment(week["n"], sport)
+        if key in changed or ours:
             had_s = (target["time_s"] or 0) if target else 0
             time_s = max(0, had_s + sign * int(mark.get("target_s") or 0))
             state = {**dict.fromkeys(TARGET_KEYS), **(_target_state(target) or {})}
