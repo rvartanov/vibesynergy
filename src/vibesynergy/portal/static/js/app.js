@@ -10,10 +10,11 @@ import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
+import { applyOpenParts, chooseCompact, compactOn, loadOpenParts, screenDrawn, startScreen, watchOpenParts } from "./open_parts.js";
 import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
-import { applyCompact, compactFor, oneOpenPerGroup, rememberCompact, scrollOnOpen } from "./accordion.js";
+import { applyCompact, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 // One open collapsible per named group, on every page (#334): `<details name="…">`.
 oneOpenPerGroup(document);
@@ -176,6 +177,7 @@ function route() {
 // Behind a share link: only the link's pages are in the menu, and a banner says whose view
 // this is. The server enforces the same limits; this only keeps the page honest.
 let sharedPages = null;
+const openPartsLoaded = loadOpenParts(); // which sections each screen opens with (#960)
 let newsAsked = false; // the "What changed" card is asked for once per page load
 // The offline page: only in the owner's own portal at the root, never in a shared
 // view. A failed registration changes nothing about the page.
@@ -425,7 +427,10 @@ async function render() {
     // closes; its unsaved input stays in this tab and the page offers it back.
     markClean();
     for (const sheet of document.querySelectorAll("dialog.item-sheet[open]")) sheet.close();
+    await openPartsLoaded;
     // A newer navigation started while this one was loading: drop this one.
+    if (id !== renderId) return;
+    startScreen(view, { name, args, query });
     if (name === "settings" && args[0] === "sources") {
       await page.render(view, { args: ["data", "sources"], query, meta: m, stale: () => id !== renderId });
     } else {
@@ -451,7 +456,10 @@ async function render() {
   }
   if (id !== renderId) return;
   // Before the sections you had open come back: in All open they must not close each other.
-  if (rendered) syncCompact();
+  if (rendered) {
+    syncCompact();
+    screenDrawn(view);
+  }
   if (rendered && !loadedOnce) {
     // The first page of this load: when the browser threw the tab away while you were in
     // another app, you get back the sections you had open and where you were (#340).
@@ -745,20 +753,22 @@ const pageRefresh = mountPageRefresh(header, {
   },
   dirty: () => holdsInput(view),
   onCompact: (on) => {
-    rememberCompact(route().name, on);
-    syncCompact();
+    chooseCompact(view, on, syncCompact);
   },
 });
-// Compact or All open for the open screen (#618): remembered per screen on this device. The
+// Compact or All open for the open screen (#618): remembered per screen (#960). The
 // button shows only where the screen has collapsible parts; parts drawn later (a section
 // that loads when opened) follow the mode through the observer.
 function syncCompact() {
-  const on = compactFor(route().name);
+  const on = compactOn();
   const available = applyCompact(view, on);
   pageRefresh.compact({ available, on });
 }
-new MutationObserver(() => {
-  if (!compactFor(route().name)) syncCompact();
+new MutationObserver((changes) => {
+  const parts = changes.some(({ addedNodes }) => [...addedNodes].some((node) => node.matches?.("details") || node.querySelector?.("details")));
+  if (!parts) return;
+  if (!compactOn()) syncCompact();
+  applyOpenParts(view);
 }).observe(view, { childList: true, subtree: true });
 setInterval(refreshPage, REFRESH_POLL_MS);
 // Timers are suspended on mobile/background tabs. Catch up as soon as the user returns.
@@ -770,6 +780,12 @@ document.addEventListener("visibilitychange", () => {
   else if (loadedOnce) forgetView();
 });
 window.addEventListener("pagehide", () => rememberView(view));
+// Which sections each screen opens with (#960): what changed on another device meanwhile
+// counts from the next page you open.
+watchOpenParts(view);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !sharedPages) loadOpenParts();
+});
 window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 

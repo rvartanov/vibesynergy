@@ -14,7 +14,7 @@ import json
 from urllib.parse import urlparse
 
 import pytest
-from browser_helpers import portal_server, require_browser
+from browser_helpers import forget_open_parts, portal_server, require_browser
 from test_dashboard_phone import _seed
 from test_week_view_browser import (
     PLANNING,
@@ -114,6 +114,7 @@ def test_the_line_names_the_gap_and_offers_three_choices(runtime):
     _seed(runtime)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         for width in (375, 320):
+            forget_open_parts(runtime)
             browser, page, errors = _open(playwright, chrome, width)
             _serve(page, LITTLE_ROOM, free_day=True)
             page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
@@ -259,6 +260,7 @@ def test_a_revision_row_shows_the_same_line_without_the_choices(runtime):
     )["revision"]
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         for width in (375, 320):
+            forget_open_parts(runtime)
             browser, page, errors = _open(playwright, chrome, width)
             page.goto(f"{base}/#/planning/builder?revision={revision}")
             article = page.locator(f"#season-revision-{revision}")

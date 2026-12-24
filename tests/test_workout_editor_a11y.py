@@ -12,6 +12,7 @@ import pytest
 from browser_helpers import (
     axe_script,
     describe_violations,
+    forget_open_parts,
     layout_settled,
     portal_server,
     require_browser,
@@ -80,6 +81,7 @@ def test_editing_an_own_workout(runtime) -> None:
         for width in (1280, 375, 320):
             where = f"{width}px"
             _seed(runtime)
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 800})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -150,7 +152,7 @@ def test_editing_an_own_workout(runtime) -> None:
             _open(page, base, "#/kb/workouts")
             _open(page, base, "#/workouts")
             row = _row(page, "My synthetic run")
-            row.locator("summary").click()
+            # The row you had open is open again (#960).
             row.get_by_role("button", name="Edit").click()
             form = row.locator("form.wk-edit")
             form.wait_for()
@@ -231,6 +233,7 @@ def test_a_planned_workout_is_saved_to_the_library_from_its_item_sheet(runtime) 
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (375, 320):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 800})
             context.add_init_script(axe_script())
             page = context.new_page()
