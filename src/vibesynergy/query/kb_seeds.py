@@ -510,11 +510,10 @@ def brief_error(exc: BaseException) -> str:
 
 
 def problems(report: Mapping[str, Any]) -> list[str]:
-    """What failed in a ``sync``, one line per article and one for the search index."""
-    out = [f"{r['slug']}: {r['reason']}" for r in report["results"] if r["action"] == "failed"]
-    if report["index"] == "failed":
-        out.append(f"search index: {report['index_error']}")
-    return out
+    """What failed in a ``sync``, one line for the search index and one per article."""
+    out = [f"search index: {report['index_error']}"] if report["index"] == "failed" else []
+    failed = [r for r in report["results"] if r["action"] == "failed"]
+    return out + [f"{r['slug']}: {r['reason']}" for r in failed]
 
 
 def _sync_one(

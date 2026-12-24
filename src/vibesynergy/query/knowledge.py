@@ -2858,9 +2858,11 @@ def _rebuild(conn: Connection) -> None:
         )
 
 
-def index_is_current(conn: Connection) -> bool:
+def index_is_current(conn: Connection, *, words: bool = False) -> bool:
     """Whether the search index holds exactly the text in use. ``_ensure_index`` only compares
-    the number of rows, so it misses an article whose text changed while the rebuild failed."""
+    the number of rows, so it misses an article whose text changed while the rebuild failed.
+    ``words`` also checks the words FTS5 stored against that text; it needs the write lock, so
+    a dry run leaves it out."""
     exists = text("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kb_fts'")
     if conn.execute(exists).first() is None:
         return False
@@ -2868,8 +2870,8 @@ def index_is_current(conn: Connection) -> bool:
         rows = conn.execute(text("SELECT kind, ref, topic, title, body FROM kb_fts")).all()
         if Counter(tuple(row) for row in rows) != Counter(_index_rows(conn)):
             return False
-        # The words FTS5 stored against the text they come from.
-        conn.execute(text("INSERT INTO kb_fts (kb_fts) VALUES ('integrity-check')"))
+        if words:
+            conn.execute(text("INSERT INTO kb_fts (kb_fts) VALUES ('integrity-check')"))
     except DatabaseError as exc:
         code = getattr(exc.orig, "sqlite_errorcode", 0) & 0xFF
         if code != sqlite3.SQLITE_CORRUPT:
@@ -2884,7 +2886,7 @@ def repair_index(engine: Engine) -> bool:
     with engine.begin() as conn:
         # The driver opens no transaction for DDL by itself.
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        if index_is_current(conn):
+        if index_is_current(conn, words=True):
             return False
         conn.execute(text("DROP TABLE IF EXISTS kb_fts"))
         _rebuild(conn)

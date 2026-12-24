@@ -1534,6 +1534,12 @@ def _sync_unedited_seeds(rt) -> None:
             f"Knowledge base: {counts['skipped_edited']} edited article(s) kept; "
             "`vibesynergy kb sync` shows what differs."
         )
+    waiting = counts.get("conflict", 0) + counts.get("diverged", 0)
+    if waiting:
+        console.print(
+            f"Knowledge base: {waiting} article(s) not updated, they wait for your choice; "
+            "`vibesynergy kb sync` shows why."
+        )
     if report["index"] == "rebuilt":
         console.print("Knowledge base: search index rebuilt")
     _warn_kb_not_updated(kb_seeds.problems(report))

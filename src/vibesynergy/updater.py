@@ -780,7 +780,7 @@ def run(
             # The new version runs fine on it, so no rollback; the fixed line is what the
             # deploy workflow reports (#1004).
             record["knowledge_base"] = "not updated"
-            note(f"{NOT_UPDATED}{safe_tail(detail, 500)}")
+            note(f"{NOT_UPDATED}{safe_tail(detail[:500], 500)}")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
         record["release"] = _new_release(str(command))

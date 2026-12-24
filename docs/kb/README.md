@@ -99,7 +99,8 @@ writes only the articles that are missing, so a new install gets the whole produ
 
 A run that writes also compares the search index with the text in use and makes it again when
 it differs, also when no article changed, so a second run repairs what an earlier one left
-half done. Without `--apply` the command says when the index is out of date. `kb sync` exits
+half done. `db upgrade` also counts the articles that wait for a choice (`conflict`,
+`diverged`). Without `--apply` the command says when the index is out of date. `kb sync` exits
 with code 1 when an article or the index failed. `vibesynergy db upgrade` then prints
 `WARNING: Knowledge base not up to date` with the reasons and keeps exit code 0: the database
 is upgraded, and running it again after solving the cause repairs the rest.

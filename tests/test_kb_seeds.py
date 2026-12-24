@@ -356,6 +356,10 @@ def test_a_second_run_repairs_the_search_index(runtime, tmp_path: Path, monkeypa
     assert report["index"] == "rebuilt" and not kb_seeds.problems(report)
     assert knowledge.search(runtime.engine, "spiksplinternieuw")
     assert kb_seeds.sync(runtime.engine, root=newer, unedited_only=True)["index"] == "current"
+    # A dry run needs no write lock: it also answers while the service writes.
+    with runtime.engine.connect() as writer:
+        writer.exec_driver_sql("BEGIN IMMEDIATE")
+        assert kb_seeds.sync(runtime.engine, root=newer, apply=False)["index"] == "current"
 
 
 def test_a_damaged_search_index_is_made_again(runtime, tmp_path: Path) -> None:
