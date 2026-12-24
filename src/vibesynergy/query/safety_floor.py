@@ -250,11 +250,10 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                     entry["rules"].append("pain_scoped")
         if found["outcome"] == "warning":
             pain_now = found.get("pain")
-            if (
-                pain_now is not None
-                and not injury_assessment.pain_meaning(pain_now)["diary_warning"]
-            ):
-                # From 3/10 the day's advice is stricter than the diary's warning (above 3).
+            meaning = injury_assessment.pain_meaning(pain_now)
+            if meaning["day"] == "flag" and not meaning["diary_warning"]:
+                # From 3/10 the day's advice is stricter than the diary's warning (above 3). A
+                # lower score that gets worse is a warning too, but not because of the score.
                 hit(
                     "injury_warning",
                     "flag",

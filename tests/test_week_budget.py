@@ -218,3 +218,18 @@ def test_a_b_race_week_keeps_only_the_left_out_swims_it_has_room_for() -> None:
     # A build with a pool has the easy swim go first; the week itself is not touched here.
     assert [s["date"] for s in race["left_out"]] == ["2027-01-14"]
     assert len(race["sessions"]) == 1 and race["checks"] == []
+
+
+def test_every_warning_of_a_built_season_has_its_sentence(audit) -> None:
+    """The builder writes the Dutch from the shared catalogue (#972): none is left empty."""
+    seen = set()
+    for case in plan_audit.fast(DEFS)[::9]:
+        season, _, _ = plan_audit.build(audit, case)
+        for note in season["notes"] if season else ():
+            if "text" not in note:
+                continue
+            assert note["text"] and "{" not in note["text"], note
+            english = plan_texts.text(note, "en")
+            assert english and "{" not in english, note
+            seen.add(note["kind"])
+    assert len(seen) >= 4, seen

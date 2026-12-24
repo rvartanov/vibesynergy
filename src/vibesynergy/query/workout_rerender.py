@@ -70,11 +70,12 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
 def _optional(text: str) -> tuple[str, str]:
     """(the reason a session is optional with the blank line after it, the workout's own text):
     the builder puts that reason on top of the template's text (#785)."""
+    from vibesynergy import i18n
     from vibesynergy.query.plan_builder import STREAK_REASON
 
     first, _, rest = text.partition("\n")
-    for reason in STREAK_REASON.values():
-        before, after = reason.split("{n}")
+    for lang in i18n.LANGUAGES:
+        before, after = i18n.translator(lang)(STREAK_REASON).split("{n}")
         if rest and first.startswith(before) and first.endswith(after):
             return first + "\n\n", rest.lstrip("\n")
     return "", text

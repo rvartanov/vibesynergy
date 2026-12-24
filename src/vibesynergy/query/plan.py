@@ -86,10 +86,12 @@ _PILATES_WORD = re.compile(r"pilates", re.IGNORECASE)
 def item_family(item: dict[str, Any]) -> str | None:
     """The sport family of a planned session; a Pilates class typed Yoga is ``pilates`` (#673)."""
     found = family(item.get("sport"))
-    if found == "mobility" and _PILATES_WORD.search(
-        f"{item.get('title') or item.get('name') or ''} {item.get('description') or ''}"
-    ):
-        return "pilates"
+    if found == "mobility":
+        name = item.get("title") or item.get("name") or ""
+        # ``plan`` moves the Garmin block out of ``extra`` only after the matching.
+        text = item.get("description") or (item.get("extra") or {}).get("description") or ""
+        if _PILATES_WORD.search(f"{name} {text}"):
+            return "pilates"
     return found
 
 
