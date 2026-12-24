@@ -20,7 +20,7 @@ const LAST_HOUR = 22;
 export async function loadDay(date) {
   const [calendar, planning] = await Promise.all([
     get("schedule", { start: date, end: date }),
-    get("planning", { week: date }).then((r) => r.data, () => null),
+    get("planning", { week: date, week_only: true }).then((r) => r.data, () => null),
   ]);
   return { date, data: calendar.data, timezone: calendar.meta?.timezone, planning };
 }

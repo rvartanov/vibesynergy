@@ -91,7 +91,7 @@ def group_trainings(engine: Engine, start: date, end: date) -> list[dict[str, An
     took out of the plan (deleted event, skipped date) is left out (#789)."""
     from vibesynergy.query import runsynergy_events
 
-    gone = runsynergy_events.dropped(engine)
+    gone = runsynergy_events.dropped(engine, start, end)
     with engine.connect() as conn:
         rows = conn.execute(
             select(planned_item)
