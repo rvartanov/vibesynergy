@@ -431,7 +431,7 @@ def test_a_capture_without_history_has_an_empty_load_and_stays_ok(runtime):
     assert captured["inputs"]["safety"]["level"] == "ok"
 
 
-def test_today_asks_once_for_its_own_days_without_week_and_block(runtime) -> None:
+def test_today_asks_once_for_its_own_days_without_week_and_block(runtime, monkeypatch) -> None:
     """The Today page asked for two whole days, each with week and block, to show at most two
     of their advices."""
     from fastapi.testclient import TestClient
@@ -465,6 +465,18 @@ def test_today_asks_once_for_its_own_days_without_week_and_block(runtime) -> Non
     assert (
         found["evening_previous"]["advice"] and found["evening_previous"] == ask(before)["evening"]
     )
+    # Yesterday failing to read does not take today away.
+    real = q._view
+
+    def broken(rt, when, kind, **kw):
+        if when == before:
+            raise RuntimeError("synthetic failure")
+        return real(rt, when, kind, **kw)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(q, "_view", broken)
+        found = ask(day, days_only=True)
+        assert found["evening_previous"] is None and "morning" in found
     write(day, "morning")
     found, whole = ask(day, days_only=True), ask(day)
     assert found["evening_previous"] is None

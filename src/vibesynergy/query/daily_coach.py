@@ -1010,13 +1010,16 @@ def read(rt, day: date | None = None, *, days_only: bool = False) -> dict:
             out["evening_previous"] = None
             if not any(out[kind]["advice"] for kind in KINDS):
                 before = day - timedelta(days=1)
-                if _daily_entry_row(conn, before, "evening") is not None:
-                    out["evening_previous"] = _with_live_safety(
-                        rt,
-                        "evening",
-                        _view(rt, before, "evening", profile_version=version, **ctx),
-                        **ctx,
-                    )
+                try:
+                    if _daily_entry_row(conn, before, "evening") is not None:
+                        out["evening_previous"] = _with_live_safety(
+                            rt,
+                            "evening",
+                            _view(rt, before, "evening", profile_version=version, **ctx),
+                            **ctx,
+                        )
+                except Exception:  # today still shows, also when yesterday cannot be read
+                    log.exception("reading last evening's review failed")
             return out
         monday = rhythm.week_start(day)
         out["weekly"] = _with_live_safety(
