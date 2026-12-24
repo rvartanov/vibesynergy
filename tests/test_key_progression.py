@@ -33,7 +33,7 @@ def test_the_steps_count_back_from_the_end_of_the_phase() -> None:
     rule = {"reps": [3, 3, 4, 4, 5, 5]}
 
     def reps(left: int) -> int:
-        return workout_library.progressed("run_intervals", {"reps": 4}, rule, left)["reps"]
+        return workout_library.progressed("run_intervals", {"reps": 5}, rule, left)["reps"]
 
     assert [reps(n) for n in (9, 6, 5, 3, 1)] == [3, 3, 3, 4, 5]
 

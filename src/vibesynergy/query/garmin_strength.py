@@ -169,6 +169,11 @@ def intro(description: str | None) -> str:
     return " ".join(lines)[:DESCRIPTION_MAX]
 
 
+def seconds(value: str) -> int:
+    """A duration of the exercise lines (``30s``, ``5m``) in seconds."""
+    return _seconds(value, value)
+
+
 def _seconds(value: str, line: str) -> int:
     match = _DURATION.match(value.strip().lower())
     if not match:

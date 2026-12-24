@@ -534,7 +534,11 @@ Next to the shape above:
   `recovery_days` after the race (it goes, named). Only for B: `sharpen_per_sport`: the B
   race's week has at most this many sharpening sessions (key, hard or test) per sport, the
   others become their easier template or go; `heavy_strength_days`: no hard strength session
-  this many days before the race. Without a key the week stays as it was and the plan names
+  this many days before the race, also when they start in the week before; `give_up`: the
+  kinds of session that go when the race week holds more than its hours or a day more than a
+  normal load day (`easy`, `steady`, `recovery`, `long`, `brick`, `test`, `key`, `strength`,
+  `mobility`, `core`), in the order they go; kinds in a nested list go together, the shortest
+  first, and a kind that is not listed stays. Without a key the week stays as it was and the plan names
   the key. The plan audit checks it (`rhythm.after_race`, `race.recovery`,
   `week.b_race_shape`).
 - One endurance session of a sport a day: a second one moved there joins the first; the long

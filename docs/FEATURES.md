@@ -48,7 +48,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
 - **Unsaved drafts belong to the signed-in athlete** (#677): what you typed and have not saved
   stays in this tab under the athlete's id (`vs:draft:<athlete>:…`, `session_state.js`). A
   reload, or signing in again after the session expired, keeps it; a different athlete on the
-  same tab never sees it. **Log out**, **Log out everywhere** and a session revoked elsewhere
+  same tab never sees it. A share link opened in the same tab leaves it alone and does not show
+  it. **Log out**, **Log out everywhere** and a session revoked elsewhere
   clear the drafts, the chat text not sent yet and the pending notification target
   (`clearSessionBound()`).
 - **Settings → Account**: change the password and the second-step methods (each asks the password again),
@@ -113,9 +114,6 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
-- **Backup with your own Garmin key** (Settings → Sources → Garmin): keeps your key for
-  Garmin's official Personal API and tests which data it gives and how far back; it does not
-  bring in data yet ([SOURCES.md](SOURCES.md)).
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -835,9 +833,9 @@ Details: [SOURCES.md](SOURCES.md).
   build-up of the nearest standard distance of the sport (the bands are data in the knowledge-base
   article `race-formats`, `[plan_bands]`; a triathlon is read by its bike leg), and the long
   sessions of each leg scale with the entered kilometres, never above the method's limits. A
-  distance beyond the largest band is refused with a plain sentence. The first line of the
-  plan's summary names the goal properties the build follows (sport, distance, type, method). The
-  replan and the plan checks read the same band, through one helper, so a stored plan is checked
+  distance beyond the largest band is refused with a plain sentence. The kilometres come from
+  the race you choose when it has them. The preview and the plan's summary name the goal
+  properties the build follows (sport, distance, type, method) and the band. The replan and the plan checks read the same band, through one helper, so a stored plan is checked
   against the limits of that band. The training
   methods on offer, the plan form and the method's rules (advice, export, booklet) judge the
   custom distance as that band too.
@@ -1412,9 +1410,10 @@ Details: [SOURCES.md](SOURCES.md).
   warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
-  or goes (named), nothing moves onto the week's other days, sessions go (named, the easy ones
-  first) while the days before the race hold more than the week's hours or a day holds more
-  than a normal load day of the phase, and its long sessions keep the
+  or goes (named), nothing moves onto the week's other days, sessions go (named, in the order
+  of the season method's `[races.B] give_up`) while the days before the race hold more than the
+  week's hours or a day holds more than a normal load day of the phase (without that rule they
+  stay and the plan says the week is too full), and its long sessions keep the
   season method's `[races.<P>] long_share` of their minutes. A B or C race that takes at
   least as long as the week's long session of its sport is that week's long session (its
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
@@ -1433,7 +1432,8 @@ Details: [SOURCES.md](SOURCES.md).
   most `recovery_week_long_share` of the longest one so far. In the recovery days after such
   a race (`recovery_days`) there is no strength training when `recovery_strength = false`;
   the plan says it left it out. A B race's week has at most `sharpen_per_sport` sharpening
-  sessions per sport and no hard strength in the `heavy_strength_days` before the race. What
+  sessions per sport and no hard strength in the `heavy_strength_days` before the race, also
+  when those start in the week before. What
   the KB does not say is named in the plan notes.
 - **Day choices per sport** (#290): the builder has no general "hard days" or "longest
   session"; such stored choices move on load to the key-session and long-session days
@@ -1454,7 +1454,8 @@ Details: [SOURCES.md](SOURCES.md).
   method in the knowledge base only, each complete with its exercises, times or reps, cues
   and a gear line (mat, band, foam roller); without them the builder makes none and says
   which rule is missing. Between the exercises is a change-over of 15 seconds
-  (`change_over_s` in the method), a rest step on the watch; `vibesynergy_workout_rerender`
+  (`change_over_s` in the method), a rest step on the watch, and those rests count in the
+  session's minutes; `vibesynergy_workout_rerender`
   adds it to sessions already planned. They reach Garmin as its mobility workout (stretches as exercise
   steps, a timed step with the text where Garmin has no exercise), intervals.icu as Yoga, and
   the calendar and iCal feed like every session. A mobility or yoga activity counts

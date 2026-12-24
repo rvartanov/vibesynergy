@@ -100,12 +100,13 @@ def _plain_distance(text: str) -> Quantity:
 
 
 def _plain_duration(text: str) -> Quantity:
-    if match := _COMPOSITE.search(text):
-        extra = int(match.group(2) or match.group(3))
-        return _quantity(_amount(match.group(1)) * 3600 + extra * 60)
-    minutes = [_amount(m.group(1)) * 60 for m in _MINUTES.finditer(text)]
-    hours = [_amount(m.group(1)) * 3600 for m in _HOURS.finditer(text)]
-    found = minutes + hours
+    found = [
+        _amount(m.group(1)) * 3600 + int(m.group(2) or m.group(3)) * 60
+        for m in _COMPOSITE.finditer(text)
+    ]
+    rest = _COMPOSITE.sub(" ", text)  # its hours and minutes are one quantity, not two more
+    found += [_amount(m.group(1)) * 60 for m in _MINUTES.finditer(rest)]
+    found += [_amount(m.group(1)) * 3600 for m in _HOURS.finditer(rest)]
     if not found:
         return Quantity()
     if len(found) > 1:
