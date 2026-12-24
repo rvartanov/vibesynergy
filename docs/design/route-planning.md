@@ -1,6 +1,6 @@
 # Route planning with GPX export (#315)
 
-Status: approved and built: the optional router service
+Status: approved and built, with the Routes page (#1000): the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen, with routes
 past a saved place or a spot tapped on the map.
@@ -29,12 +29,18 @@ the portal's own tile cache.
 
 ## Where it lives
 
-The session detail in Plan. Places sit beside About you (Training → Zones & thresholds).
+The session detail in Plan, and the page Training → Routes (#1000): all routes, those of workouts
+and those made without one, each a closed row that opens to the same view as at a workout; New
+route asks sport and length first and starts from what was chosen last. A route can be taken for a
+workout from both sides (Use for a workout, Choose one of my routes); each keeps its own copy, with
+the hard blocks measured again. Places stand below the list. Only the owner sees the page.
 Places and routes are personal: kept in the data folder, never in public text,
 publications or logs.
 
 ## Data shape
 
+- `own_route` (name, sport): a route without a session; its id stands in the place of a session's
+  in the other tables. A deleted one goes after 30 days.
 - `garmin_course`: Garmin's id of each course we made, its session and route, no places.
 - `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
   `session_route` (the route a session has, and the one before the last change, for undo). Not
@@ -65,7 +71,8 @@ checks.
   or it goes to their own Garmin account.
 - The route of a workout goes to Garmin by itself, like the workout (`garmin_routes`, on by
   default; the switch is at the route). It becomes a private course and is queued for the device
-  that synced last. A job does this, so a route made by the AI coach goes too. `garmin_course` remembers which courses are
+  that synced last. A job does this, so a route made by the AI coach goes too. A
+  route without a workout goes only on the athlete's tap. `garmin_course` remembers which courses are
   ours; only those are replaced or deleted. Replacing sends the new one first. A course goes when its
   session leaves the plan and stays after the day of the workout. Garmin refuses to
   delete a course for a while after it is made, so a delete is tried again, and what stays is

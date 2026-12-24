@@ -1,4 +1,4 @@
-// Training → Zones & thresholds → Places (#315): where a route starts or passes, each with a
+// Training → Routes → Places (#315): where a route starts or passes, each with a
 // name, one of them the default start. A new one is a point on the map: look up a place or
 // use this device's location, tap the exact spot, name it and Save. The place stays in this
 // app; an AI coach sees the name only.

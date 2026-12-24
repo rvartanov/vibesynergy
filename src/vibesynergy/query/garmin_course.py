@@ -26,7 +26,7 @@ from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import garmin_strength, routes
 from vibesynergy.query.brouter import apart_m
 from vibesynergy.query.route_suggest import outdoor_family
-from vibesynergy.store.schema import garmin_course, job, plan_session
+from vibesynergy.store.schema import garmin_course, job
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ _NAME_LIMIT = 40
 # A course that was just made can refuse a delete for minutes. A tap waits a little; a job tries
 # once and comes back later, so that it does not hold up its lane.
 _WAITS_S = {True: (0, 3, 6, 12), False: (0,)}
+_UNDO = timedelta(minutes=10)  # a deleted route can come back before its course goes
 _GAVE_UP = timedelta(days=1)  # how long ``follow_plan`` leaves a session whose job gave up
 _POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"[^>]*>(?:\s*<ele>(-?[\d.]+)</ele>)?')
 
@@ -97,10 +98,10 @@ def _course(gpx: str, name: str, sport: str | None) -> dict[str, Any]:
     }
 
 
-def _name(session: Any) -> str:
+def _name(session: dict[str, Any]) -> str:
     """The day first: many devices show only the first 15 characters."""
-    day = format_user_date(session.date)[:5]  # without the year
-    return f"{day} {session.name or 'Route'}"[:_NAME_LIMIT].rstrip()
+    day = f"{format_user_date(session['date'])[:5]} " if session["date"] else ""  # no year
+    return f"{day}{session['name'] or 'Route'}"[:_NAME_LIMIT].rstrip()
 
 
 def _ours(engine: Engine, session_id: str) -> list[dict[str, Any]]:
@@ -205,15 +206,18 @@ def _there(engine: Engine, api: Any, course_id: str, tap: bool) -> bool:
     )
 
 
-def _make(engine: Engine, api: Any, session: Any, route: dict[str, Any]) -> dict[str, Any]:
+def _make(
+    engine: Engine, api: Any, session: dict[str, Any], route: dict[str, Any]
+) -> dict[str, Any]:
     """Create the course and remember it."""
     name = _name(session)
-    made = _body(api.create_course(_course(routes.gpx(engine, session.id), name, session.sport)))
+    gpx = routes.gpx(engine, session["id"])
+    made = _body(api.create_course(_course(gpx, name, session["sport"])))
     course_id = str(made["courseId"])
     row = {
         "course_id": course_id,
         "subject_id": routes.SUBJECT,
-        "session_id": session.id,
+        "session_id": session["id"],
         "route_id": route["id"],
         "name": name,
         "queued_at": None,
@@ -292,9 +296,7 @@ def send(rt, session_id: str, *, tap: bool = True, job_id: int | None = None) ->
         route = routes.current(engine, session_id)
         if route is None:
             raise CourseError("this session has no route")
-        with engine.connect() as conn:
-            t = plan_session
-            session = conn.execute(select(t).where(t.c.id == session_id)).first()
+        session = routes.holder(engine, session_id)
         if session is None:
             raise CourseError("this session is not in the plan")
         wanted = (route["id"], _name(session))
@@ -341,20 +343,29 @@ def _off(rt, session_id: str, *, tap: bool, keep: str | None = None) -> None:
     _do(rt, work)
 
 
-def _later(rt, session_id: str, route_id: str | None) -> None:
+def _later(rt, session_id: str, route_id: str | None, wait: timedelta = timedelta(0)) -> None:
     # The route is in the key: a job that is already sending the earlier one does not stop this.
     rt.jobs.enqueue(
-        JOB, {"session_id": session_id}, priority=5, dedupe_key=f"{JOB}:{session_id}:{route_id}"
+        JOB,
+        {"session_id": session_id},
+        priority=5,
+        run_after=utc_now() + wait,
+        dedupe_key=f"{JOB}:{session_id}:{route_id}",
     )
 
 
 def changed(rt, session_id: str) -> None:
-    """The session's route was set, changed or removed: bring Garmin in line, in a job."""
-    if not connected(rt) or not by_itself(rt):
+    """The session's route was set, changed or removed: bring Garmin in line, in a job. An own
+    route (#1000) goes only on the athlete's tap; deleting one takes its course along."""
+    if not connected(rt):
+        return
+    session = routes.holder(rt.engine, session_id)
+    if session and (session["own"] or not by_itself(rt)):
         return
     route = routes.current(rt.engine, session_id)
     if route or _ours(rt.engine, session_id):
-        _later(rt, session_id, route["id"] if route else None)
+        wait = timedelta(0) if session else _UNDO
+        _later(rt, session_id, route["id"] if route else None, wait)
 
 
 def _gave_up(engine: Engine, session_id: str) -> bool:
@@ -374,20 +385,18 @@ def follow_plan(rt) -> None:
     earlier course that Garmin held on to is deleted after all."""
     if not connected(rt):
         return
-    t, s = garmin_course, plan_session
+    t = garmin_course
     with rt.engine.connect() as conn:
-        rows = conn.execute(
-            select(t.c.session_id, t.c.name.label("course"), s.c.id, s.c.date, s.c.name)
-            .select_from(t.outerjoin(s, s.c.id == t.c.session_id))
-            .order_by(t.c.created_at)
-        ).all()
-    of_session = {row.session_id: row for row in rows}  # the newest course of each
+        rows = conn.execute(select(t.c.session_id, t.c.name).order_by(t.c.created_at)).all()
+    newest = {row.session_id: row.name for row in rows}
     today, auto = today_in(rt.settings.timezone), by_itself(rt)
-    for session_id, row in of_session.items():
-        gone = row.id is None
-        renamed = not gone and auto and row.date >= today and row.course != _name(row)
-        left = sum(other.session_id == session_id for other in rows) > 1
-        if (gone or renamed or left) and not _gave_up(rt.engine, session_id):
+    for session_id, course in newest.items():
+        session = routes.holder(rt.engine, session_id)
+        renamed = False
+        if auto and session and session["date"] and session["date"] >= today:
+            renamed = course != _name(session)
+        left = sum(row.session_id == session_id for row in rows) > 1
+        if (session is None or renamed or left) and not _gave_up(rt.engine, session_id):
             route = routes.current(rt.engine, session_id)
             _later(rt, session_id, route["id"] if route else None)
 
@@ -407,13 +416,11 @@ def run(rt, session_id: str, job_id: int | None = None) -> None:
 
 
 def _bring_in_line(rt, session_id: str, job_id: int | None) -> None:
-    with rt.engine.connect() as conn:
-        t = plan_session
-        planned = conn.execute(select(t.c.id).where(t.c.id == session_id)).first()
+    session = routes.holder(rt.engine, session_id)
     route = routes.current(rt.engine, session_id)
-    if planned is None:
+    if session is None:
         _off(rt, session_id, tap=False)
-    elif not by_itself(rt):  # switched off since it was queued: only clear an earlier course
+    elif session["own"] or not by_itself(rt):  # not without a tap: only clear an earlier course
         ours = _ours(rt.engine, session_id)
         now = next((row for row in ours if route and row["route_id"] == route["id"]), None)
         if ours:
