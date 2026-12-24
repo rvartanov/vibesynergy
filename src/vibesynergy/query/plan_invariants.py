@@ -1021,19 +1021,22 @@ def _top(node: dict[str, Any], keys: list[str]) -> float | None:
     return max(found) if found else None
 
 
-def _strength_weeks(case, season, plan):
+def _strength_weeks(case, season, plan, kb):
     """(week, its strength sessions, the method's templates) for each load week of a method
     that has strength (not excluded) with the case's strength on."""
+    from vibesynergy.query import plan_builder
+
     if (
         plan is None
         or not getattr(case, "strength", True)
         or plan.addon_mode("strength") == "excludes"
     ):
         return
+    rule = plan_builder._strength_rule(kb)
     for w in season["weeks"]:
         if w["kind"] != "load":
             continue
-        templates, _ = plan.strength(w["method_phase"], w["phase"])
+        templates, _ = plan.strength(w["method_phase"], w["phase"], rule)
         mine = [s for s in w["sessions"] if s["sport"] == "strength" and not s.get("fixed")]
         yield w, mine, templates
 
@@ -1046,7 +1049,7 @@ def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
     )
     aces = [d for d, p in _races(season, case) if p == "A"]
     out = []
-    for w, mine, templates in _strength_weeks(case, season, plan):
+    for w, mine, templates in _strength_weeks(case, season, plan, kb):
         monday = date.fromisoformat(w["start"])
         week = [monday + timedelta(days=i) for i in range(7)]
         if isinstance(stop, int) and any(0 <= (a - d).days <= stop for a in aces for d in week):
@@ -1110,7 +1113,7 @@ def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
     stop = plan.data.get("addons", {}).get("strength", {}).get("stop_days_before_A")
     aces = [d for d, p in _races(season, case) if p == "A"]
     out = []
-    for w, mine, _templates in _strength_weeks(case, season, plan):
+    for w, mine, _templates in _strength_weeks(case, season, plan, kb):
         monday = date.fromisoformat(w["start"])
         if isinstance(stop, int) and any(
             0 <= (a - (monday + timedelta(days=i))).days <= stop for a in aces for i in range(7)
@@ -2154,15 +2157,20 @@ def _after_race(ctx, case, season, plan, kb) -> list[Failure]:
 def _b_race_shape(ctx, case, season, plan, kb) -> list[Failure]:
     """The week of a B race: per sport at most ``[races.B] sharpen_per_sport`` sharpening
     sessions (a key or hard session or a test, not eased for the race), and no hard strength
-    session in the ``heavy_strength_days`` before the race (#730)."""
+    session in the ``heavy_strength_days`` before the race, also when those start in the week
+    before (#730)."""
     from vibesynergy.query import season_method
 
     sharpen = season_method.number(kb, "races", "B", "sharpen_per_sport")
     stop = season_method.number(kb, "races", "B", "heavy_strength_days")
     out = []
+    weeks = {w["start"]: w for w in season["weeks"]}
     for r, week, _after in _b_races(season, case):
         counts: Counter = Counter()
-        for s in week["sessions"]:
+        monday = date.fromisoformat(week["start"])
+        before = weeks.get((monday - timedelta(days=7)).isoformat()) or {}
+        gym = [s for s in before.get("sessions", ()) if s["sport"] == "strength"]
+        for s in [*gym, *week["sessions"]]:
             if s.get("fixed"):
                 continue
             if s["sport"] == "strength":

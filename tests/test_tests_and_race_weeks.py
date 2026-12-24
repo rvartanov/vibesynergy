@@ -41,6 +41,7 @@ from test_recent_start import RECENT
 from tests_helpers import add_race, as_seed
 
 from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy.portal import prefs
 from vibesynergy.query import (
     knowledge,
     plan_builder,
@@ -343,3 +344,63 @@ def test_a_race_simulation_shortens_the_long_session_after_it(kb) -> None:  # no
     out = _apply(kb)
     assert _long_runs(kb)[sunday] == before[sunday]
     assert "race_sim.long_share" in {f.get("rule") for f in out["flags"]}
+
+
+def test_the_long_run_after_a_simulation_keeps_the_language_of_the_plan(kb) -> None:  # noqa: F811
+    """#969: ``merge`` renders that run again, and it came back in Dutch in an English plan."""
+    _season_kb(kb, SEASON_KB + SIM)
+    _settings(kb, strength=False)
+    stored = prefs.load(kb.settings.data_dir)
+    prefs.save(kb.settings.data_dir, {**stored, "language": "en"})
+    plan_model.create_plan(
+        kb.engine,
+        name="Season",
+        start=TODAY,
+        end=TODAY + timedelta(days=7 * 30),
+        reason="new season",
+        author="athlete",
+    )
+    _apply(kb)
+    season = _draft(kb)
+    assert season["language"] == "en"
+    sunday = next(
+        _day(s)
+        for w in season["weeks"][14:]
+        for s in w["sessions"]
+        if s["sport"] == "run" and s.get("role") == "long"
+    )
+    _simulation(kb, sunday - timedelta(days=1))
+    seen: list[str] = []
+    real = plan_builder._after_simulation
+
+    def spy(s, day, sims, rule, method, *rest):
+        seen.append(method.lang)
+        return real(s, day, sims, rule, method, *rest)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(plan_builder, "_after_simulation", spy)
+        _apply(kb)
+    assert set(seen) == {"en"}
+
+
+def test_strength_does_not_follow_a_key_session_into_the_days_before_a_b_race(
+    kb,  # noqa: F811
+    monkeypatch,
+) -> None:
+    """#969: strength moved along to a key session on an easy day before the race, where
+    neither may stay; the days of the race window are closed for it from the start."""
+    _season_kb(kb, SEASON_KB)
+    _settings(kb, rhythm="3:1")
+    _b_half(kb)
+    monday = B_RACE - timedelta(days=6)
+    closed: list[set[int]] = []
+    real = plan_builder._strength_on_key_days
+
+    def spy(start, sessions, current, place, blocked=frozenset()):
+        if start == monday:
+            closed.append(set(blocked))
+        return real(start, sessions, current, place, blocked)
+
+    monkeypatch.setattr(plan_builder, "_strength_on_key_days", spy)
+    _draft(kb)
+    assert closed and all({4, 5, 6} <= days for days in closed)

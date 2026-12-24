@@ -40,7 +40,7 @@ from vibesynergy.coach_runner import chat as chat_runner
 from vibesynergy.coach_runner import full_ai, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import agent_events
+from vibesynergy.query import agent_events, chat_files
 from vibesynergy.query import chat as chat_q
 from vibesynergy.runtime import Runtime
 
@@ -344,13 +344,14 @@ def build_chat_router(rt: Runtime) -> APIRouter:
     def chat_session_delete(session_id: int) -> Any:
         """Delete an extra session and its messages for good (the page asks first)."""
         try:
-            chat_q.delete_session(engine, session_id)
+            files = chat_q.delete_session(engine, session_id)
         except LookupError:
             return _error(*NO_SESSION)
         except chat_q.Main as exc:
             return _error(str(exc), 409, "main")
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
+        chat_files.drop(chat_files.folder(rt.settings.data_dir), files)
         return {"data": {"deleted": session_id}}
 
     @router.get("/chat/messages/{message_id}/stream")

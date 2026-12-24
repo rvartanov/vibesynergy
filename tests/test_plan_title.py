@@ -2,7 +2,7 @@
 
 import pytest
 
-from vibesynergy.query import plan
+from vibesynergy.query import plan, plan_title
 
 
 def item(title, **extra):
@@ -81,3 +81,17 @@ def test_explicit_fields_win_over_a_contradicting_title():
     assert plan.planned_duration_s(contra) == 1800
     assert plan.planned_distance_m({**contra, "title": "4 x 1 km"}) == 5000
     assert plan.planned_duration_s(item("6 x 3 min", duration_s=2700)) == 2700
+
+
+@pytest.mark.parametrize(
+    ("title", "seconds", "confidence"),
+    [
+        ("Run 1 uur 30 min of 2 uur", 7200, "low"),
+        ("Run 1h30 or 45 min", 5400, "low"),
+        ("Run 1 uur 30 min", 5400, "high"),
+    ],
+)
+def test_a_composite_duration_competes_with_another_one(title, seconds, confidence) -> None:
+    """#969: ``1 uur 30 min of 2 uur`` names two lengths, so the longest is a guess."""
+    found = plan_title.parse_title(title).duration
+    assert (found.value, found.confidence) == (seconds, confidence)

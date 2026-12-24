@@ -58,6 +58,8 @@ def create_db_engine(db_path: Path) -> Engine:
         pool_size=POOL_SIZE,
         max_overflow=-1,
         pool_pre_ping=False,
+        # The archive is private: a failed statement is logged without the values it carried.
+        hide_parameters=True,
         connect_args={"check_same_thread": False},
     )
 

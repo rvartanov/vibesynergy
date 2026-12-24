@@ -41,7 +41,8 @@ def valid_relation(lthr: float | None, rest: float, top: float) -> bool:
 
 
 def _trimp(minutes: float, hr: float, rest: float, top: float) -> float:
-    ratio = (hr - rest) / (top - rest)
+    # A spike far above a tiny range would overflow the exponent; no real session reaches 10.
+    ratio = min((hr - rest) / (top - rest), 10.0)
     return minutes * ratio * 0.64 * math.exp(1.92 * ratio)
 
 

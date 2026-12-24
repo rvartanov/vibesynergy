@@ -24,7 +24,14 @@ import copy
 from datetime import date, timedelta
 from typing import Any
 
-from vibesynergy.query import evidence, garmin_strength, thresholds, workout_method, workout_model
+from vibesynergy.query import (
+    equipment,
+    evidence,
+    garmin_strength,
+    thresholds,
+    workout_method,
+    workout_model,
+)
 
 # Indoor rides (VirtualRide) stay with intervals.icu, which also feeds Zwift.
 SPORTS = ("swim", "run", "ride")
@@ -281,16 +288,32 @@ def build_ride(
     return out
 
 
+def _on_lengths(steps: list[dict], pool_m: float) -> None:
+    """In a pool of 33.33 m the text says 67 m for two lengths; the watch gets 66.66."""
+    for step in steps:
+        if step["type"] == "RepeatGroupDTO":
+            _on_lengths(step["workoutSteps"], pool_m)
+        elif step["endCondition"]["conditionTypeKey"] == "distance":
+            exact = round(round(step["endConditionValue"] / pool_m) * pool_m, 2)
+            if exact and abs(exact - step["endConditionValue"]) < 1:
+                step["endConditionValue"] = exact
+
+
 def build_swim(
-    name: str, workout: workout_model.Workout, intensities: dict[str, Any] | None = None
+    name: str,
+    workout: workout_model.Workout,
+    intensities: dict[str, Any] | None = None,
+    pool_m: float = equipment.POOL_M,
 ) -> dict[str, Any]:
-    """A pool swim; ``intensities`` is the workout method's ``[garmin_swim]`` table (#244)."""
+    """A pool swim; ``intensities`` is the workout method's ``[garmin_swim]`` table (#244),
+    ``pool_m`` the length of the athlete's pool (#256)."""
     steps = _steps(trim_rest_before_lap(workout.steps), ("swim", {}, intensities))
+    _on_lengths(steps, pool_m)
     _number(steps)
     out: dict[str, Any] = {
         "workoutName": name,
         "sportType": dict(_SWIM),
-        "poolLength": 25.0,
+        "poolLength": pool_m,
         "poolLengthUnit": dict(_POOL),
         "workoutSegments": [{"segmentOrder": 1, "sportType": dict(_SWIM), "workoutSteps": steps}],
     }
@@ -408,6 +431,7 @@ def desired(
     sports: tuple[str, ...],
     lookahead: int,
     mark: garmin_strength.Marks = garmin_strength.MARK,
+    pool_m: float = equipment.POOL_M,
 ) -> dict[str, dict]:
     """Upcoming sessions of VibeSynergy's plan in the switched-on sports, by session id
     (#232): they reach Garmin whether or not intervals.icu took their copy. The content is
@@ -441,7 +465,7 @@ def desired(
                 (row.name or "").strip() or sport.capitalize(), mark, sport
             )
             if sport == "swim":
-                workout = build_swim(name, parsed, swim_table)
+                workout = build_swim(name, parsed, swim_table, pool_m)
             elif sport == "ride":
                 workout = build_ride(name, parsed, values)
             else:

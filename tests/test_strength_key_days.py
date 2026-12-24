@@ -77,7 +77,7 @@ def _plan() -> Any:
         data={"addons": {"strength": {}}},
         strength_placement=lambda: HARD,
         addon_mode=lambda name: None,
-        strength=lambda method_phase, phase: (["strength_a"], []),
+        strength=lambda method_phase, phase, default=None: (["strength_a"], []),
     )
 
 
