@@ -24,7 +24,7 @@ _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft bic
     pilates plan push quotable r rem rm rochefoucauld route routes rpe rpm runs s score second set
     sets shackleton sit smith snorkel sport sprint sql squats start status stop stress stroom
     swimrun sync taper test token trail training trend type ultra updates ups via vibesynergy
-    video volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes
+    video vo volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes
 zone
     creatinine crp egfr hba magnesium tsh triceps"""
 SAME_IN_BOTH = set(_WORDS.split())
