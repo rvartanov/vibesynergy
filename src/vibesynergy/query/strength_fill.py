@@ -43,11 +43,52 @@ Filled = list[dict[str, str]]
 
 
 def restore(text: str, filled: Filled | None) -> str:
-    """``text`` with the lines VibeSynergy filled in as they were written."""
+    """``text`` with the lines VibeSynergy filled in as they were written. A filled line that
+    was edited since keeps the edit and loses only the filled weight."""
     was = {item["now"]: item["was"] for item in filled or []}
     if not was:
         return text
-    return "\n".join(was.get(line.strip(), line) for line in text.split("\n"))
+    return "\n".join(
+        was[line.strip()] if line.strip() in was else _emptied(line, filled or [])
+        for line in text.split("\n")
+    )
+
+
+def _parts(line: str) -> tuple[str, list[str], str]:
+    """An exercise line's code, its options and its label."""
+    head, *rest = shlex.split(line) or [""]
+    label = next((p for p in rest if "=" not in p), "")
+    return head, [p for p in rest if "=" in p], label
+
+
+def _line(head: str, options: list[str], label: str) -> str:
+    text = label.replace("\\", "\\\\").replace('"', '\\"')
+    return " ".join([head, *options, *([f'"{text}"'] if text else [])])
+
+
+def _load(options: list[str]) -> set[str]:
+    return {p.lower() for p in options if p.lower().startswith(("weight=", "src="))}
+
+
+def _emptied(line: str, filled: Filled) -> str:
+    """The line without its weight when that is still the one VibeSynergy filled in for that
+    exercise; any other weight is the writer's own."""
+    code = line.split(maxsplit=1)[0] if line.strip() else ""
+    for item in filled:
+        head, options, label = _parts(item["now"])
+        if head != code:
+            continue
+        try:
+            _, given, shown = _parts(line)
+        except ValueError:  # an unclosed quote: the block check names it
+            return line
+        if _load(given) != _load(options):
+            continue
+        before = _parts(item["was"])[2]
+        cue = label[len(before) :]  # what was put behind the label
+        kept = [p for p in given if p.lower() not in _load(options)]
+        return _line(head, kept, shown.removesuffix(cue) if cue else shown)
+    return line
 
 
 def unfilled(row: dict[str, Any]) -> str:
@@ -78,18 +119,20 @@ def written(workout: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def _with(line: str, tokens: str, cue: str | None) -> str:
     """The exercise line with its tokens before the label, and the cue after the label."""
-    head, *rest = shlex.split(line)
-    options = [p for p in rest if "=" in p and not p.lower().startswith("src=")]
-    label = next((p for p in rest if "=" not in p), "")
-    text = ": ".join(p for p in (label, cue) if p).replace("\\", "\\\\").replace('"', '\\"')
-    return " ".join([head, *options, tokens, *([f'"{text}"'] if text else [])])
+    head, options, label = _parts(line)
+    kept = [p for p in options if not p.lower().startswith("src=")]
+    return _line(head, [*kept, tokens], ": ".join(p for p in (label, cue) if p))
 
 
 def block(checker: strength_load.Checker, text: str, day: date, lang: str) -> tuple[str, Filled]:
     """A ``[garmin]`` block with a weight on every loaded line that had none."""
     parsed = garmin_strength.parse_block(text)
-    lines = garmin_strength.block_lines(text) or []
-    if parsed is None or parsed.sport != "strength_training":
+    lines = [
+        line
+        for line in garmin_strength.block_lines(text) or []
+        if line.split()[0].lower() != "sport"  # not a step
+    ]
+    if parsed is None:
         return text, []
     method, library, known = checker.ready(day)
     filled: Filled = []
@@ -145,14 +188,17 @@ def _apply(checker: strength_load.Checker, day: date, workout: dict[str, Any]) -
         workout[KEY] = filled
 
 
-def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) -> list[str]:
+def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) -> list[str] | None:
     """Work out the filled weights of the coming sessions again, and fill the ones that came
-    within the window. Returns the ids of the sessions that changed. They keep their own plan
-    version: a weight says nothing about whether the athlete agreed to or edited a session."""
+    within the window. Returns the ids of the sessions that changed, or None while a revision
+    runs. They keep their own plan version: a weight says nothing about whether the athlete
+    agreed to or edited a session."""
     from vibesynergy.query import plan_model
 
     plan_id = plan_model.current_plan_id(engine)
-    if plan_id is None or plan_model.revision_in_progress(engine):
+    if plan_model.revision_in_progress(engine):
+        return None
+    if plan_id is None:
         return []
     checker = strength_load.Checker(engine)
     first, last = _window(checker, today)
@@ -222,8 +268,6 @@ def _after_derive(rt: Any) -> list[str]:
     from vibesynergy.core.timeutil import today_in
     from vibesynergy.query import plan_model
 
-    if plan_model.revision_in_progress(rt.engine):
-        return []  # the next look does it
     today = today_in(rt.settings.timezone)
     with rt.engine.connect() as conn:
         state = (
@@ -241,6 +285,8 @@ def _after_derive(rt: Any) -> list[str]:
         if _seen.get(rt.engine) == state:
             return []
         changed = refresh(rt.engine, today, i18n.for_settings(rt.settings))
+        if changed is None:  # a revision started meanwhile: the next look does it
+            return []
         _seen[rt.engine] = state
     if changed and rt.jobs is not None:
         plan_model.mirror_soon(rt.jobs)

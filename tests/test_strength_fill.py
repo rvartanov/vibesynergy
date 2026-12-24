@@ -278,11 +278,58 @@ def test_a_failure_never_stops_what_follows_new_data(runtime, monkeypatch) -> No
     assert strength_fill.after_derive(runtime) == []
 
 
-def test_a_running_revision_is_looked_at_again_later(runtime, monkeypatch) -> None:
-    calls = []
-    monkeypatch.setattr(strength_fill, "refresh", lambda *a: calls.append(a) or [])
-    monkeypatch.setattr(plan_model, "revision_in_progress", lambda *a: True)
-    assert strength_fill.after_derive(runtime) == [] and not calls
-    monkeypatch.setattr(plan_model, "revision_in_progress", lambda *a: False)
-    strength_fill.after_derive(runtime)
-    assert len(calls) == 1
+def test_a_running_revision_is_looked_at_again_later(runtime, today, monkeypatch) -> None:
+    _plan(runtime, today)
+    done = today - timedelta(days=7)
+    ident = _write(runtime, today + timedelta(days=2), PRESS)["session_id"]
+    _write(runtime, done, PRESS)
+    _guided(runtime, "1", done, ("SQUAT", "LEG_PRESS", 90.0))
+    with monkeypatch.context() as running:
+        running.setattr(plan_model, "revision_in_progress", lambda *a: True)
+        assert strength_fill.after_derive(runtime) == []
+    assert strength_fill.after_derive(runtime) == [ident]
+
+
+def test_an_edited_line_keeps_the_edit_and_its_weight_is_worked_out_again(runtime, today) -> None:
+    _plan(runtime, today)
+    done, day = today - timedelta(days=7), today + timedelta(days=2)
+    ident = _write(runtime, day, PRESS)["session_id"]
+    # The filled text comes back with other reps and another label, as a page or a chat sends it.
+    text = plan_model.session_text(_row(runtime, ident)).replace("reps=10", "reps=8")
+    text = text.replace('"Leg press: ', '"Leg press, rustig: ')
+    plan_model.set_session(
+        runtime.engine, session_id=ident, day=day, name="Kracht", sport="WeightTraining",
+        reason="r", author="athlete", slot="s", description=text,
+    )  # fmt: skip
+    (line,) = _row(runtime, ident)["workout"]["filled"]
+    assert line["was"] == 'SQUAT/LEG_PRESS sets=2 reps=8 rest=90s "Leg press, rustig"'
+    _guided(runtime, "1", done, ("SQUAT", "LEG_PRESS", 90.0))
+    assert strength_fill.refresh(runtime.engine, today) == [ident]
+    assert "kg src=recent" in _block(runtime, ident)
+    # A weight of the writer's own stays.
+    own = _block(runtime, ident).replace("src=recent", "src=baseline")
+    _write(runtime, day, *own.split("\n")[1:], session_id=ident)
+    assert "filled" not in _row(runtime, ident)["workout"]
+
+
+def test_an_own_workout_is_kept_without_the_filled_weight(runtime, today) -> None:
+    from vibesynergy.query import own_workouts
+
+    _plan(runtime, today)
+    done = today - timedelta(days=7)
+    _write(runtime, done, PRESS)
+    _guided(runtime, "1", done, ("SQUAT", "LEG_PRESS", 90.0))
+    ident = _write(runtime, today + timedelta(days=2), PRESS)["session_id"]
+    assert "weight=90kg" in _block(runtime, ident)
+    method = workout_method.load(runtime.engine)
+    kept = own_workouts.from_session(
+        runtime.engine, ident, lang="nl", method=method, author="athlete"
+    )
+    assert "LEG_PRESS" in json.dumps(kept) and "90kg" not in json.dumps(kept)
+
+
+def test_a_core_block_gets_the_weights_the_plan_check_asks_for(runtime, today) -> None:
+    _plan(runtime, today)
+    out = _write(runtime, today + timedelta(days=2), "sport core", PRESS)
+    assert "weight=" in _block(runtime, out["session_id"])
+    assert [c for c in out["checks"] if c["code"] == "strength_load"] == []
