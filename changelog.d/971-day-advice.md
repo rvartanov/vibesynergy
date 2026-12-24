@@ -1,0 +1,3 @@
+- A Pilates class under another name, such as "Evening class", counts as done when you did it (#971).
+- A complaint with pain below 3/10 that gets worse no longer says that the pain itself counts for today's advice (#971).
+- The day's advice takes your training load from the same moment as its other numbers, also when an activity arrives meanwhile (#971).

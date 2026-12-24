@@ -1419,6 +1419,7 @@ def register(kit: ToolKit) -> None:
                         weeks=week_items,
                         targets=target_items,
                         sessions=items,
+                        language=plan_changes.plan_language(rt.settings.data_dir),
                     )
                 else:
                     found = plan_revision.apply(

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from vibesynergy import updater
+from vibesynergy.query.kb_seeds import NOT_UPDATED
 
 OLD, NEW = "a" * 40, "b" * 40
 
@@ -117,6 +118,26 @@ def test_an_update_run_backs_up_upgrades_migrates_and_restarts(
     deploy = json.loads((runtime.settings.data_dir / "deploy.json").read_text())
     assert deploy["result"] == "ok"
     assert list((runtime.settings.data_dir / "reports").glob("update-*.log"))
+
+
+def test_a_failed_knowledge_base_is_reported_without_a_rollback(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _tool(monkeypatch, tmp_path)
+    _db(runtime.settings.db_path)
+    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
+    warning = f"{NOT_UPDATED}. The database itself is upgraded."
+
+    def run(args, timeout=30):
+        out = f"schema at 1\nWARNING: {warning}\n" if args[1:3] == ["db", "upgrade"] else "ok\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    said: list[str] = []
+    record = updater.run(runtime.settings, restart=False, say=said.append, rev=NEW)
+    assert record["migrated"] and "rolled_back" not in record
+    assert record["knowledge_base"] == "not updated"
+    assert warning in said
 
 
 def test_a_failed_migration_is_reported_and_keeps_the_backup(

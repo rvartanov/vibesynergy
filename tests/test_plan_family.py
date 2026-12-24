@@ -41,6 +41,11 @@ def test_a_pilates_class_typed_yoga_stays_pilates_and_reports_under_core():
     item = {"sport": "Yoga", "title": "Pilates mat class"}
     assert plan.item_family(item) == "pilates"
     assert plan.report_family("pilates") == "core"
+    # A session of the plan keeps its Garmin block in extra until the plan is put together.
+    block = {"description": "- 45m Pilates mat work"}
+    assert (
+        plan.item_family({"sport": "Yoga", "title": "Evening class", "extra": block}) == "pilates"
+    )
     assert plan.item_family({"sport": "Yoga", "title": "Mobility flow"}) == "mobility"
 
 
