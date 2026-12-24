@@ -1195,6 +1195,34 @@ def _matches(rule: dict[str, Any], exercise: dict[str, Any]) -> int | None:
     return best
 
 
+def _winner(limit: dict[str, Any], exercise: dict[str, Any]) -> dict[str, Any] | None:
+    """The rule of ``limit`` that decides about ``exercise``: the most specific one, on a tie
+    the stricter one. None when no rule names it."""
+    best: tuple[int, int, dict[str, Any]] | None = None
+    for rule in limit.get("exercises") or []:
+        score = _matches(rule, exercise)
+        if score is None:
+            continue
+        key = (score, _STRICT[rule["action"]])
+        if best is None or key > best[:2]:
+            best = (*key, rule)
+    return best[2] if best is not None else None
+
+
+def _decisions(
+    exercise: dict[str, Any], rules: list[dict[str, Any]]
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Per limit that excludes or adjusts ``exercise``, the limit and its rule, the strictest
+    first."""
+    found = [(limit, rule) for limit in rules if (rule := _winner(limit, exercise)) is not None]
+    out = [(limit, rule) for limit, rule in found if rule["action"] != ALLOW]
+    return sorted(out, key=lambda d: _STRICT[d[1]["action"]], reverse=True)
+
+
+def _excluded(decisions: list[tuple[dict[str, Any], dict[str, Any]]]) -> bool:
+    return bool(decisions) and decisions[0][1]["action"] == EXCLUDE
+
+
 def _substitute(
     decisions: list[tuple[dict[str, Any], dict[str, Any]]], rules: list[dict[str, Any]]
 ) -> dict[str, str] | None:
@@ -1205,12 +1233,14 @@ def _substitute(
     if not excluding or any(not r.get("instead") for r in excluding):
         return None
     swap = excluding[0]["instead"]
-    candidate = {"code": swap["code"], "label": swap["label"]}
-    for limit in rules:
-        for rule in limit.get("exercises") or []:
-            if rule["action"] == EXCLUDE and _matches(rule, candidate) is not None:
-                return None
-    return swap
+    return None if _excluded(_decisions(swap, rules)) else swap
+
+
+def _with_cue(label: str, code: str, cues: list[str]) -> str:
+    """An exercise's step with the athlete's own instruction, so the watch shows it: whole
+    clauses, the one naming this exercise first, never the complaint."""
+    cue = fit(cues, SAID_MAX, first=_naming(cues, code))
+    return f"{label}: {cue}" if cue else f"{label} (!)"
 
 
 def filter_exercises(
@@ -1224,31 +1254,26 @@ def filter_exercises(
     "adjusted", "said"}``: ``said`` the athlete's instructions that named them)."""
     kept: list[dict[str, Any]] = []
     touched: dict[str, dict[str, Any]] = {}
+    # What stays in the workout by itself, before or after a swap: no substitute repeats it.
+    own = {e.get("code") for e in exercises if not _excluded(_decisions(e, rules))}
     for exercise in exercises:
-        decisions: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        for limit in rules:
-            best: tuple[int, int, dict[str, Any]] | None = None
-            for rule in limit.get("exercises") or []:
-                score = _matches(rule, exercise)
-                if score is None:
-                    continue
-                key = (score, _STRICT[rule["action"]])
-                if best is None or key > best[:2]:
-                    best = (*key, rule)
-            if best is not None and best[2]["action"] != ALLOW:
-                decisions.append((limit, best[2]))
+        decisions = _decisions(exercise, rules)
         if not decisions:
             kept.append(exercise)
             continue
-        decisions.sort(key=lambda d: _STRICT[d[1]["action"]], reverse=True)
         label = str(exercise.get("label") or exercise.get("code") or "")
-        excluded = decisions[0][1]["action"] == EXCLUDE
+        excluded = _excluded(decisions)
         swap = _substitute(decisions, rules) if excluded else None
-        if swap is not None and any(k.get("code") == swap["code"] for k in kept):
+        if swap is not None and (
+            swap["code"] in own or swap["code"] in {k.get("code") for k in kept}
+        ):
             swap = None  # the substitute is in the workout already: this one is left out
-        cues = []
-        for limit, rule in decisions:
-            if excluded and rule["action"] != EXCLUDE:
+        # The limits on the substitute itself: their instruction goes on its step too.
+        care = _decisions(swap, rules) if swap is not None else []
+        cues: list[str] = []
+        said_by = [(d, False) for d in decisions] + [(d, True) for d in care]
+        for (limit, rule), on_swap in said_by:
+            if excluded and rule["action"] != EXCLUDE and not on_swap:
                 continue
             info = touched.setdefault(
                 limit["id"],
@@ -1261,23 +1286,22 @@ def filter_exercises(
                     "said": [],
                 },
             )
-            if excluded and swap is not None:
+            if on_swap and swap is not None:
+                info["adjusted"].append(swap["label"])
+            elif excluded and swap is not None:
                 info["swapped"].append(f"{swap['label']} ({label})")
             else:
                 info["dropped" if excluded else "adjusted"].append(label)
             for said in instructions(str(rule.get("said") or "")):
                 if said not in info["said"]:
                     info["said"].append(said)
-                if said not in cues:
+                if said not in cues and (on_swap or not excluded):
                     cues.append(said)
         if swap is not None:
-            kept.append({**exercise, "code": swap["code"], "label": swap["label"]})
+            step = _with_cue(swap["label"], swap["code"], cues) if care else swap["label"]
+            kept.append({**exercise, "code": swap["code"], "label": step})
         elif not excluded:
-            # The athlete's own instruction on that exercise's step, so the watch shows it:
-            # whole clauses, the one naming this exercise first, never the complaint.
-            code = str(exercise.get("code") or "")
-            cue = fit(cues, SAID_MAX, first=_naming(cues, code))
-            step = f"{label}: {cue}" if cue else f"{label} (!)"
+            step = _with_cue(label, str(exercise.get("code") or ""), cues)
             kept.append({**exercise, "label": step})
     return kept, list(touched.values())
 

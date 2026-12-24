@@ -1,0 +1,2 @@
+- A substitute for an exercise you cannot do now follows all your limits: one you allow by name is used, another limit's instruction goes with it, and an exercise already in the workout is not added twice. A quotation mark in its name no longer keeps the workout off your watch (#970).
+- Your own strength workouts show the explanation and pictures of an exercise with a text of your own too (#970).

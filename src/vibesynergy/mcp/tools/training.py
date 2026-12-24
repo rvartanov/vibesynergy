@@ -465,14 +465,21 @@ def register(kit: ToolKit) -> None:
         """Monday to Sunday, planned against what was done, including Saturday and Sunday.
         ``week`` is this_week (default) or an ISO week such as 2026-W42. Each session is
         done, changed, missed, today or upcoming. Also the week's plan note, its time
-        targets per sport with time done, and Garmin workouts that are not in the plan."""
+        targets per sport with time done, and Garmin workouts that are not in the plan.
+        empty_days: each day without a planned
+        session with what was taken off it, when, by whom and why, and whether it is a chosen
+        rest day (#964). Answer "why is there no training" from it, never with a guess."""
+        from vibesynergy.query import empty_days
+
         day = today()
         name = (week or "this_week").strip()
         if not name or name.lower() in {"this_week", "week"}:
             span = plan_q.calendar_week_window(day)
         else:
             span = window(name, None, None, "this_week")
-        return envelope(coach_brief.week_brief(rt, span.start, span.end, day), span=span)
+        found = coach_brief.week_brief(rt, span.start, span.end, day)
+        empty = empty_days.explain(engine, span.start, span.end, rt.settings.data_dir)
+        return envelope({**({"empty_days": empty} if empty else {}), **found}, span=span)
 
     @tool(READ, "read")
     def vibesynergy_plan_vs_done(

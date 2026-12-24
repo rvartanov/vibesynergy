@@ -119,3 +119,10 @@ test("a surface keeps its paragraph for plain text and shows the card for struct
   assert.equal(isStructured("Just words. - not a bullet"), false);
   assert.equal(isStructured("- a bullet"), true);
 });
+
+test("a list in the lead stays below the sentence it belongs to", () => {
+  const html = richTextHtml("**First day:**\n- one\n- two\n\n**Second day:**\n- three\n\nThe end.");
+  const words = html.replace(/<[^>]+>/g, "|").split("|").filter((x) => x.trim());
+  assert.deepEqual(words, ["First day:", "one", "two", "Second day:", "three", "The end."]);
+  assert.equal((html.match(/<ul/g) || []).length, 2);
+});
