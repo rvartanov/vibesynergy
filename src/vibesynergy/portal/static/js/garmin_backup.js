@@ -26,7 +26,7 @@ export function stateText(backup) {
 export function noticeHtml(backup) {
   const lines = [];
   if (backup.state === "active") lines.push(t("Garmin now runs through your backup. Training readiness and training status are missing for now. Sign in to Garmin again to get everything back."));
-  if (backup.state === "off") lines.push(t("Garmin is switched off here, so the backup does nothing."));
+  if (backup.state === "off") lines.push(t("Garmin is not connected here, so the backup does nothing."));
   if (backup.state === "refused") lines.push(t("Garmin no longer accepts your key. Make a new one at Garmin and save it here."));
   if (backup.state === "expired") lines.push(t("Your key has expired. Make a new one at Garmin and save it here."));
   else if (backup.state !== "none" && backup.state !== "refused" && backup.days_left <= EXPIRY_DAYS) {

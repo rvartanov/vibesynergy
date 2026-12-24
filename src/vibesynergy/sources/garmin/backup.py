@@ -14,12 +14,14 @@ source is off, so nothing is scheduled and its silence is no warning.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
 from vibesynergy.core.config import Settings
+from vibesynergy.core.secrets import SecretError
 from vibesynergy.core.timeutil import Window
 from vibesynergy.model import Record
 from vibesynergy.sources.base import DatasetSpec, FetchedItem, Mapper
@@ -27,6 +29,8 @@ from vibesynergy.sources.garmin import mappers, personal
 from vibesynergy.sources.garmin.datasets import BY_NAME, _is_fatal
 from vibesynergy.sources.garmin.source import GarminSource, Throttled
 from vibesynergy.store.raw import RawRecord
+
+log = logging.getLogger(__name__)
 
 STATE = "state"
 # A next failure months later starts near today, not where the last one ended. The normal
@@ -65,6 +69,18 @@ KINDS: dict[str, Callable[..., Any] | None] = {
     "max_metrics": None,
     "weigh_ins": None,
 }
+
+
+def chosen(settings: Settings) -> list[str]:
+    """The kinds the athlete also gets over the normal connection: a dataset switched off
+    there stays off here. Weight comes in there under either of two names."""
+    config = settings.source_config("garmin")
+    only, extra = config.get("datasets"), config.get("extra_datasets", [])
+
+    def on(name: str) -> bool:
+        return name in only if only else BY_NAME[name].spec.default_enabled or name in extra
+
+    return [n for n in KINDS if on(n) or (n == "weigh_ins" and on("body_composition"))]
 
 
 def _as(raw: RawRecord, payload: Any) -> RawRecord:
@@ -134,10 +150,19 @@ class GarminBackupSource(GarminSource):
 
     @classmethod
     def switched_on(cls, settings: Settings) -> bool:
-        return bool((personal.store(settings.secrets_dir).get(STATE) or {}).get("active"))
+        try:
+            state = personal.store(settings.secrets_dir).get(STATE) or {}
+        except (SecretError, OSError):  # unreadable: this backup is off, the others go on
+            log.warning("the Garmin backup's state cannot be read; the backup is off")
+            return False
+        return bool(state.get("active"))
 
     def datasets(self) -> Sequence[DatasetSpec]:
         return [replace(BY_NAME[name].spec, min_age_minutes=0, max_days=MAX_DAYS) for name in KINDS]
+
+    def sync_datasets(self) -> list[DatasetSpec]:
+        wanted = chosen(self.ctx.settings)
+        return [spec for spec in self.datasets() if spec.name in wanted]
 
     def configured(self) -> bool:
         return self.ctx.secrets.get(personal.KEY) is not None

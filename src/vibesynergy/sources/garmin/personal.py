@@ -71,8 +71,11 @@ def token_for(key: str, timeout_s: float = DEFAULT_HTTP_TIMEOUT_SECONDS) -> str:
             token = str(json.loads(token).get("access_token") or "")
         except ValueError:
             token = ""
-    if reply.status_code not in (200, 201) or not _TEXT.fullmatch(token) or token.count(".") != 2:
+    if reply.status_code in (400, 401, 403) and not token.startswith("<"):
         raise GarminKeyError(REFUSED)
+    if reply.status_code not in (200, 201) or not _TEXT.fullmatch(token) or token.count(".") != 2:
+        # A block page, a redirect or a page in the token's place says nothing about the key.
+        raise GarminKeyError(UNREACHABLE, "failed")
     return token
 
 

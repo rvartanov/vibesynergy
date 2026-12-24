@@ -217,16 +217,17 @@ Settings → Sources → Garmin → **Backup with your own Garmin key** (off unt
 VibeSynergy uses it only while the normal connection fails, and only to read
 (`sources/garmin/personal.py`, `backup.py`, `query/garmin_backup.py`):
 
-- After 24 hours in which the normal connection brought in no activities, day summary or
-  sleep, the source `garmin_personal` switches itself on and fetches every hour. It switches
-  itself off as soon as the normal connection works again. While Garmin is switched off in
-  VibeSynergy, the backup does nothing.
+- When the normal connection fails and has brought in no activities, day summary or sleep
+  for 24 hours, the source `garmin_personal` switches itself on and fetches every hour. It
+  switches itself off as soon as the normal connection works again. While Garmin is switched
+  off or not connected in VibeSynergy, the backup does nothing.
+- It leaves out the datasets that are switched off for the normal connection.
 - Its rows are its own. An activity is linked to Garmin's normal copy by its number, and the
   normal connection wins wherever both have a value. It starts at most 14 days back.
 - The key is checked with Garmin when it is saved and once a day after that, and is stored
   encrypted. The Garmin card says when it is refused, has expired or ends within a week.
 
-What the key answered when it was tried, in December 2026:
+What the key gives:
 
 | | |
 |---|---|

@@ -13,6 +13,7 @@ import requests
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.derive import unify
 from vibesynergy.model import DailyMetric
@@ -84,6 +85,7 @@ def rt(settings):
         replace(settings, sources=sources, server={"public_url": f"https://{HOST}"})
     )
     runtime.migrate()
+    SecretStore(runtime.settings.secrets_dir, "garmin").set("tokens", {"tokenstore": "made-up"})
     yield runtime
     runtime.close()
 
@@ -92,12 +94,19 @@ def _ends(rt, days: int = 300) -> date:
     return today_in(rt.settings.timezone) + timedelta(days=days)
 
 
-def _normal_worked(rt, ago: timedelta, dataset: str = "sleep") -> None:
-    at = utc_now() - ago
+def _normal_worked(
+    rt, ago: timedelta | None, dataset: str = "sleep", error: str | None = None
+) -> None:
+    """The normal connection last worked ``ago``; over an hour ago means it fails since."""
+    at = utc_now() - ago if ago is not None else None
+    if ago is None or ago > timedelta(hours=1):
+        error = error or "GarminConnectAuthenticationError: signed out"
     with rt.engine.begin() as conn:
         conn.execute(dataset_state.delete().where(dataset_state.c.source == "garmin"))
         conn.execute(
-            dataset_state.insert().values(source="garmin", dataset=dataset, last_success_at=at)
+            dataset_state.insert().values(
+                source="garmin", dataset=dataset, last_success_at=at, last_error=error
+            )
         )
 
 
@@ -115,8 +124,9 @@ def test_the_key_is_checked_encrypted_and_forgotten(rt, garmin) -> None:
     ("reply", "message"),
     [
         (Reply(401, ""), "does not accept"),
-        (Reply(200, "<html>sign in</html>"), "does not accept"),
-        (Reply(302, ""), "does not accept"),
+        (Reply(403, {"error": "invalid key"}), "does not accept"),
+        (Reply(200, "<html>sign in</html>"), "could not be reached"),
+        (Reply(302, ""), "could not be reached"),
         (Reply(429, ""), "slow down"),
         (Reply(503, ""), "could not be reached"),
     ],
@@ -165,8 +175,45 @@ def test_a_recorded_failure_is_no_sign_of_life(rt, garmin) -> None:
     """``sync_timestamp`` stores a failed call as its answer, so it does not count."""
     _normal_worked(rt, timedelta(minutes=5), dataset="sync_timestamp")
     garmin_backup.save(rt, KEY, _ends(rt))
-    assert not garmin_backup.run(rt)["active"]  # nothing known: a day from saving the key
+    later = utc_now() + timedelta(hours=25)
+    assert not garmin_backup.run(rt, later)["active"]
+    _normal_worked(rt, None)  # it never worked: a day from saving the key
+    assert not garmin_backup.run(rt)["active"]
     assert garmin_backup.run(rt, utc_now() + timedelta(hours=25))["active"]
+
+
+def test_silence_without_a_failure_is_no_reason(rt, garmin) -> None:
+    """After a day in which this service itself was off, the normal connection goes first."""
+    garmin_backup.save(rt, KEY, _ends(rt))
+    _normal_worked(rt, timedelta(hours=1))
+    assert not garmin_backup.run(rt, utc_now() + timedelta(days=3))["active"]
+
+
+def test_a_disconnected_garmin_stays_disconnected(rt, garmin) -> None:
+    _normal_worked(rt, timedelta(hours=48))
+    assert garmin_backup.save(rt, KEY, _ends(rt))["state"] == "active"
+    SecretStore(rt.settings.secrets_dir, "garmin").delete("tokens")
+    assert garmin_backup.run(rt) == {"active": False}
+    assert garmin_backup.card(rt)["state"] == "off"
+
+
+def test_it_leaves_out_what_is_switched_off_for_garmin(rt, garmin) -> None:
+    source = rt.registry.get(SOURCE, require_enabled=False)
+    assert [s.name for s in source.sync_datasets()] == list(KINDS)
+    garmin_backup.save(rt, KEY, _ends(rt))
+    rt.settings.sources["garmin"]["datasets"] = ["hrv", "gear", "body_composition"]
+    assert [s.name for s in source.sync_datasets()] == ["hrv", "weigh_ins"]
+    _normal_worked(rt, timedelta(hours=30), dataset="hrv")
+    assert garmin_backup.run(rt)["active"]
+    _normal_worked(rt, timedelta(minutes=5), dataset="hrv")
+    assert not garmin_backup.run(rt)["active"]
+
+
+def test_an_unreadable_state_stops_only_the_backup(rt, garmin) -> None:
+    _normal_worked(rt, timedelta(hours=48))
+    garmin_backup.save(rt, KEY, _ends(rt))
+    (rt.settings.secrets_dir / SOURCE / f"{STATE}.enc").write_bytes(b"damaged")
+    assert "garmin" in rt.registry.enabled_ids() and SOURCE not in rt.registry.enabled_ids()
 
 
 def test_not_while_garmin_is_switched_off_or_the_key_ended(rt, garmin, monkeypatch) -> None:
@@ -188,21 +235,20 @@ def test_the_daily_check_tells_a_refused_key_from_an_unreachable_garmin(rt, garm
     _normal_worked(rt, timedelta(hours=1))
     garmin_backup.save(rt, KEY, _ends(rt))
     later = utc_now() + timedelta(hours=24, minutes=1)
-    _normal_worked(rt, timedelta(hours=-24))
-    garmin.token = Reply(503, "")
-    assert garmin_backup.due(rt, later)
-    garmin_backup.run(rt, later)
-    assert garmin_backup.card(rt)["state"] == "ready"
-    assert not garmin_backup.due(rt, later)
+    for reply in (Reply(503, ""), Reply(403, "<html>blocked</html>"), Reply(302, "")):
+        garmin.token = reply
+        assert garmin_backup.due(rt, later)
+        garmin_backup.run(rt, later)
+        assert garmin_backup.card(rt)["state"] == "ready"
+        assert not garmin_backup.due(rt, later)
+        later += timedelta(hours=1)
     garmin.token = Reply(401, "")
-    later += timedelta(hours=1)
     garmin_backup.run(rt, later)
     assert garmin_backup.card(rt)["state"] == "refused"
-    asked = garmin.exchanges
-    assert not garmin_backup.due(rt, later + timedelta(days=3))  # a refused key is left alone
-    garmin.token = Reply(200, TOKEN)
-    assert garmin_backup.save(rt, KEY, _ends(rt))["state"] == "ready"
-    assert garmin.exchanges == asked + 1
+    assert not garmin_backup.due(rt, later + timedelta(hours=23))
+    garmin.token = Reply(200, TOKEN)  # Garmin was wrong: the next daily check finds out
+    garmin_backup.run(rt, later + timedelta(hours=24))
+    assert garmin_backup.card(rt)["state"] == "ready"
 
 
 def test_the_session_reads_only_and_only_from_its_own_host(rt, garmin) -> None:
@@ -411,6 +457,7 @@ def test_the_portal_never_returns_the_key(rt, garmin) -> None:
 
 def test_last_normal_is_in_utc(rt) -> None:
     _normal_worked(rt, timedelta(hours=3))
-    at = garmin_backup.last_normal(rt.engine)
+    at, failing = garmin_backup.normal_state(rt)
+    assert failing
     assert at is not None and at.tzinfo is not None
     assert abs(datetime.now(UTC) - at - timedelta(hours=3)) < timedelta(minutes=1)
