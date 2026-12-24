@@ -1155,6 +1155,8 @@ def test_a_limit_with_an_empty_reading_reaches_every_light_and_swim_session(audi
     case = replace(base, limit="keep it calm while my sleep is poor", core={"on": True})
     (outcome,) = plan_audit.run(audit, [case])
     assert not [f for f in outcome.failures if f.invariant == "limit.reaches_sessions"]
+    # The case's limit is the same one in both builds, so the season is too.
+    assert not [f for f in outcome.failures if f.invariant == "season.deterministic"]
     season, _, _ = plan_audit.build(audit, case)
     assert season is not None
     sports = {s["sport"] for w in season["weeks"] for s in w["sessions"]}

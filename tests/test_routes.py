@@ -142,7 +142,7 @@ def test_places_that_cannot_come_back_are_deleted(engine) -> None:
 
 def test_a_route_needs_its_session_and_start_point(engine) -> None:
     start = routes.add_start(engine, name="Home", latitude=1.5, longitude=2.5)["id"]
-    with pytest.raises(ValueError, match="no start point"):
+    with pytest.raises(ValueError, match="no place"):
         _save(engine, "start_x")
     with pytest.raises(ValueError, match="no planned session"):
         routes.save(engine, "s2", start, _loop(), params={}, author="user")
