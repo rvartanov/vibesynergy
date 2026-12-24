@@ -61,6 +61,7 @@ def test_the_form_in_the_chat(runtime, monkeypatch, width):
     _plan(runtime)
     enable(runtime)
     first, last = (DAY + timedelta(days=n) for n in (7, 13))
+    shorter = last - timedelta(days=2)
     ask = {"items": ["pool"], "from": first.isoformat(), "to": last.isoformat()}
     fake = FakeModel(
         tool_use("chat_equipment_form", ask), said("Dan vervalt je zwemtraining van die week.")
@@ -100,17 +101,24 @@ def test_the_form_in_the_chat(runtime, monkeypatch, width):
             card.get_by_role("button", name="Opslaan").tap()
             assert "laatste dag" in card.locator("[data-error]").inner_text()
             assert away() == []
-            until.fill(last.isoformat())
+            until.fill(shorter.isoformat())
             card.get_by_role("button", name="Opslaan").tap()
             undo = card.get_by_role("button", name="Ongedaan maken")
             undo.wait_for()
             assert "1 zwemtraining vervalt." in card.inner_text()
-            assert away() == [{"item": "pool", "from": ask["from"], "to": ask["to"]}]
+            assert away() == [{"item": "pool", "from": ask["from"], "to": shorter.isoformat()}]
             assert planned() == 0
             assert run_axe(page) == []
             undo.tap()
             card.get_by_text("Ongedaan gemaakt.").wait_for()
             assert away() == [] and planned() == 1
+            # Saved again and opened again: the period as he saved it, and no Save.
+            card.get_by_role("button", name="Opslaan").tap()
+            undo.wait_for()
+            page.reload()  # the chat opens again by itself
+            card.get_by_text("Opgeslagen.").wait_for()
+            assert card.get_by_label("Tot en met").input_value() == shorter.isoformat()
+            assert card.get_by_role("button", name="Opslaan").count() == 0
             card.get_by_role("link", name="Toon alles").tap()
             row = page.locator("[data-available]")
             row.locator("[type=submit]").wait_for()

@@ -1,5 +1,9 @@
 {
  "Available again": "Weer beschikbaar",
  "Until you tick it again.": "Tot je het weer aanvinkt.",
- "A newer form is shown further down.": "Verder naar beneden staat een nieuwer formulier."
+ "A newer form is shown further down.": "Verder naar beneden staat een nieuwer formulier.",
+ "{item}: until you tick it again": "{item}: tot je het weer aanvinkt",
+ "Takes the place of {what}.": "Komt in de plaats van {what}.",
+ "This period is over.": "Deze periode is voorbij.",
+ "Your plan is back, but what you can use was changed since and stays as it is.": "Je plan is terug, maar wat je kunt gebruiken is daarna gewijzigd en blijft zoals het is."
 }

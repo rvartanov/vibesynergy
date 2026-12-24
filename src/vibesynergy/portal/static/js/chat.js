@@ -206,7 +206,7 @@ function messageNode(message) {
   }
   const changes = changesNode(message.changes);
   if (changes) node.append(changes);
-  for (const item of message.tools || []) {
+  for (const [index, item] of (message.tools || []).entries()) {
     if (!item.ok) continue;
     if (item.result?.kind === "activity_texts") {
       const slot = el("div", "chat-texts-slot");
@@ -214,7 +214,7 @@ function messageNode(message) {
       node.append(slot);
     } else if (item.result?.kind === "equipment") {
       const slot = el("div", "chat-equipment-slot");
-      slot.dataset.chatEquipment = JSON.stringify(item.result.change);
+      slot.dataset.chatEquipment = JSON.stringify({ change: { ...item.result.change, ...item.result.saved }, message: message.id, index });
       node.append(slot);
     } else if (item.result?.concept_id) {
       const slot = el("div", "chat-card-slot");

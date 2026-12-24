@@ -76,6 +76,7 @@ def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
         "off": list(choice.get("off") or []),
         "away": [p for p in choice.get("away") or [] if p["to"] >= today.isoformat()],
         "days": DAYS,
+        "today": today.isoformat(),
         "pool_m": equipment.pool_m(choice),
     }
 
@@ -113,19 +114,43 @@ def asked(engine: Engine, args: dict[str, Any], today: date) -> dict[str, Any]:
 
 
 def with_change(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
-    """``choice`` with a change of ``asked`` in it (the form's ``applyChange`` does the same)."""
+    """``choice`` with a change of ``asked`` in it (the form's ``applyChange`` does the same).
+    A new period takes the place of what it overlaps for the same item (``replaced``), so an
+    absence can also become shorter."""
     items = change["items"]
     off, away = list(choice.get("off") or []), list(choice.get("away") or [])
     if change.get("available"):
         off = [x for x in off if x not in items]
         away = [p for p in away if p["item"] not in items]
     elif "from" in change:
+        gone = replaced(choice, change)
+        off = [x for x in off if x not in items]
+        away = [p for p in away if p not in gone["away"]]
         new = [{"item": x, "from": change["from"], "to": change["to"]} for x in items]
         away += [p for p in new if p not in away]
     else:
         off += [x for x in items if x not in off]
     pool = {"pool_m": change["pool_m"]} if "pool_m" in change else {}
     return {**choice, "off": off, "away": away, **pool}
+
+
+def replaced(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """What a change with a period takes the place of: the overlapping periods of its items,
+    and those that are switched off for good."""
+    items = change["items"] if "from" in change else []
+    away = [
+        p
+        for p in choice.get("away") or []
+        if p["item"] in items
+        and p["from"] <= change["to"]
+        and p["to"] >= change["from"]
+        and (p["from"], p["to"]) != (change["from"], change["to"])
+    ]
+    return {"away": away, "off": [x for x in choice.get("off") or [] if x in items]}
+
+
+def stored_replaced(data_dir: Any, change: dict[str, Any]) -> dict[str, Any]:
+    return replaced(_choice(data_dir), change)
 
 
 def holds(data_dir: Any, change: dict[str, Any]) -> bool:

@@ -1138,3 +1138,18 @@ def test_a_change_told_in_the_chat_is_checked_and_shown_before_it_is_stored(rt) 
 def test_a_change_that_does_not_fit_is_refused(rt, ask) -> None:
     with pytest.raises(ValueError):
         equipment_plan.asked(rt.engine, ask, TODAY)
+
+
+def test_a_told_period_takes_the_place_of_an_overlapping_one() -> None:
+    long = {"item": "pool", "from": "2027-01-04", "to": "2027-01-17"}
+    other = {"item": "band", "from": "2027-01-04", "to": "2027-01-17"}
+    choice = {"off": ["fins"], "away": [long, other]}
+    shorter = {"items": ["pool", "fins"], "from": "2027-01-04", "to": "2027-01-10"}
+    assert equipment_plan.replaced(choice, shorter) == {"away": [long], "off": ["fins"]}
+    assert equipment_plan.with_change(choice, shorter) == {
+        "off": [],
+        "away": [other]
+        + [{"item": x, "from": "2027-01-04", "to": "2027-01-10"} for x in ("pool", "fins")],
+    }
+    later = {"items": ["pool"], "from": "2027-02-01", "to": "2027-02-07"}
+    assert equipment_plan.replaced(choice, later)["away"] == []

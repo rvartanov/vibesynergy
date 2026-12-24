@@ -142,6 +142,17 @@ class GearDefaultRequest(BaseModel):
     ref: str | None = Field(default=None, max_length=100)  # None removes the default
 
 
+class ChatForm(BaseModel):
+    """The form "What you can use" under an answer in the chat: the message, the place of the
+    form among its tools, and the period as saved."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    message: int = Field(ge=1)
+    index: int = Field(ge=0, le=1000)
+    first: date | None = Field(default=None, alias="from")
+    last: date | None = Field(default=None, alias="to")
+
+
 class GearAvailableRequest(BaseModel):
     """What the athlete can use (#256): the items switched off and the periods away
     (``{"item", "from", "to"}``). ``seen_*``: the same as the form was opened with, so a
@@ -153,6 +164,7 @@ class GearAvailableRequest(BaseModel):
     seen_off: list[str] | None = Field(default=None, max_length=40)
     seen_away: list[dict[str, str]] | None = Field(default=None, max_length=40)
     pool_m: float | None = None
+    chat: ChatForm | None = None
 
 
 class PlanSessionChange(BaseModel):

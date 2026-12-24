@@ -359,9 +359,11 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
         "use vibesynergy_plan_settings_set for it. items: pool, pull_buoy, kickboard, fins, "
         "snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
         "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
-        "is until he ticks it again. available=true: he can use the items again. pool_m: the "
-        "length of his pool in metres. The answer names the days whose swim goes or comes "
-        "back. If he then wants something else in its place, change the plan as usual."
+        "is until he ticks it again. A period takes the place of an overlapping stored one of "
+        "the same item, so give the whole period, also when it becomes longer or shorter "
+        "('replaces' in the answer says which). Use one call per period. available=true: he can "
+        "use the items again. pool_m: the length of his pool in metres. "
+        "The answer names the days whose swim goes or comes back. If he then wants something else in its place, change the plan as usual."
     ),
     "input_schema": {
         "type": "object",
@@ -655,6 +657,7 @@ def equipment_form(rt, args: dict[str, Any], item: dict[str, Any], today: date) 
             "shown": True,
             "swims_left_out": swims["left_out"],
             "swims_back": swims["back"],
+            "replaces": equipment_plan.stored_replaced(rt.settings.data_dir, change),
             "note": (
                 "The form is under your answer and nothing is stored until he saves it. Say in "
                 "one or two sentences what saving does: the swims of those days go or come "
@@ -1235,9 +1238,10 @@ def conversation(
                 given = json.dumps(shown["texts"], ensure_ascii=False)
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
             if t.get("tool") == EQUIPMENT_TOOL and shown.get("change"):
-                held = equipment_plan.holds(rt.settings.data_dir, shown["change"])
+                change = {**shown["change"], **(shown.get("saved") or {})}
+                held = equipment_plan.holds(rt.settings.data_dir, change)
                 state = "opgeslagen" if held else "niet opgeslagen"
-                given = json.dumps(shown["change"], ensure_ascii=False)
+                given = json.dumps(change, ensure_ascii=False)
                 text += f"\n[Formulier Wat je kunt gebruiken ({state}): {given}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
