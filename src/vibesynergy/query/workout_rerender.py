@@ -182,7 +182,7 @@ def changes(
     ``only_limits``: only the sessions a limit changes now, or changed before (its line is
     in the workout), so a limit's revision carries no change of the method itself.
     ``only_equipment``: the same for what the athlete can use. ``last``: the last day."""
-    from vibesynergy.query import limits, plan_model
+    from vibesynergy.query import limits, strength_fill
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
     current = equipment.athlete(workout_method.load(engine), data_dir)
@@ -193,7 +193,7 @@ def changes(
     for row in _planned(engine, start):
         if last is not None and row["date"] > last:
             continue
-        text = plan_model.session_text(row)
+        text = strength_fill.unfilled(row)
         made = (row.get("workout") or {}).get("template")
         if not made:
             if older is None:
