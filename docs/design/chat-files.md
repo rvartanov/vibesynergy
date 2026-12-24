@@ -49,7 +49,8 @@ without metadata; the original is not stored. A file is kept as it came, to open
 
 Not in the blob store of the archive: that keeps one copy of equal files and never deletes,
 and here removing means gone. Never part of a share link, a publication or the SQL tool; names
-and contents reach no log. A database backup holds a file's name and words, not its bytes.
+and contents reach no log. A database backup holds a file's name and words, not its bytes; an
+older backup keeps the name and words of a file that was removed later.
 
 ## How it meets what exists
 

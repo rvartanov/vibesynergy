@@ -138,7 +138,11 @@ def build_chat_files_router(rt: Runtime) -> APIRouter:
             headers["content-disposition"] = (
                 f"attachment; filename*=UTF-8''{quote(row['name'] or 'file', safe='')}"
             )
-        return Response(data, media_type=row["content_type"], headers=headers)
+        # A text file is in the encoding it came in: no type that would claim another one.
+        kind = row["content_type"]
+        if kind.startswith("text/"):
+            kind = "application/octet-stream"
+        return Response(data, media_type=kind, headers=headers)
 
     @router.delete("/chat/files/{file_id}")
     def file_remove(file_id: str) -> Any:

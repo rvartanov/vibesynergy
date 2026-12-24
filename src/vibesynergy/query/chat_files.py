@@ -18,17 +18,22 @@ share link or a publication, and names and contents never reach a log.
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import re
 import secrets
+import threading
 import time
+import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, delete, func, select, update
+from PIL import Image
+from sqlalchemy import Engine, delete, func, literal, select, update
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import workout_media
@@ -44,10 +49,13 @@ PLAIN = "text/plain"
 MAX_WAITING = 10  # in one message field
 MAX_FILE_BYTES = 20 * 1024 * 1024  # as for a lab report; a wrong file must not hang the page
 MAX_PAGES = 20  # of a scan, as pictures
+MAX_PAGE_PIXELS = 25_000_000  # the browser makes them far smaller
 # Far more than a schedule or an export of a season; a longer text would push the conversation
 # out of what a model can keep in mind. It is refused whole, never cut.
 MAX_TEXT = 200_000
 NAME_CHARS = 120
+# Reading pictures takes memory: one upload at a time.
+_READING = threading.Lock()
 LEFT_AFTER_S = 3600  # an upload that writes now has no row yet
 _ID = re.compile(r"cfl_[0-9a-f]{32}")
 VIEW, THUMB, ORIGINAL = "view.jpg", "thumb.jpg", "file"
@@ -83,10 +91,14 @@ def _write(root: Path, file_id: str, parts: dict[str, bytes]) -> None:
 
 
 def drop(root: Path, file_ids: Iterable[str]) -> None:
-    """Delete the bytes of these files."""
+    """Delete the bytes of these files. Their rows are gone already, so one that cannot be
+    deleted now is left to ``tidy``."""
     for file_id in file_ids:
         for path in root.glob(f"{file_id}.*"):
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                log.warning("chat: a removed file could not be deleted yet")
 
 
 def clean_name(name: Any) -> str | None:
@@ -107,6 +119,20 @@ def _photo(data: bytes) -> workout_media.Processed:
         raise Refused("This photo is too large.", "too_large") from exc
     except workout_media.NotAPhoto as exc:
         raise Refused("This photo cannot be read.", "unreadable") from exc
+
+
+def _scan_page(data: bytes) -> bytes:
+    """A page of a scan as a new JPEG; its size is checked before it is unpacked."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as img:
+                too_large = img.width * img.height > MAX_PAGE_PIXELS
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise Refused("This scan cannot be read.", "unreadable") from exc
+    if too_large:
+        raise Refused("A page of this scan is too large.", "too_large")
+    return _photo(data).display
 
 
 def _words(data: bytes) -> str:
@@ -142,7 +168,7 @@ def _read(
         kind, content_type = FILE, PDF
         parts = {ORIGINAL: data}
         for number, page in enumerate(pages, 1):
-            parts[_page(number)] = _photo(page).display
+            parts[_page(number)] = _scan_page(page)
     elif _looks_like_picture(data):
         photo = _photo(data)
         return (
@@ -221,12 +247,21 @@ def _waits(session_id: int) -> Any:
 
 
 def _wait(conn: Any, session_id: int, file_id: str) -> None:
-    """Put a file in the message field of a session; there already is fine."""
+    """Put a file in the message field of a session; there already is fine. One statement, so
+    a file that is removed at this moment does not come back. LookupError when it is gone."""
     conn.execute(
         insert(chat_file_use)
-        .values(file_id=file_id, session_id=session_id)
+        .from_select(
+            ["file_id", "session_id"],
+            select(chat_file.c.id, literal(session_id)).where(
+                chat_file.c.id == file_id, chat_file.c.removed_at.is_(None)
+            ),
+        )
         .on_conflict_do_nothing()
     )
+    there = select(chat_file_use.c.id).where(_waits(session_id), chat_file_use.c.file_id == file_id)
+    if conn.scalar(there) is None:
+        raise LookupError(file_id)
     # Counted after the write, so two at once cannot both pass.
     count = conn.scalar(select(func.count()).where(_waits(session_id)))
     if int(count or 0) > MAX_WAITING:
@@ -256,39 +291,43 @@ def add(
     pages: list[bytes] | None = None,
 ) -> dict[str, Any]:
     """Keep a photo or file of the athlete, in the message field of this session. ``text`` and
-    ``pages``: what the browser read of a PDF. Raises ``Refused``."""
+    ``pages``: what the browser read of a PDF. Raises ``Refused``, or LookupError when the
+    conversation is gone."""
     shown = clean_name(name)
-    values, parts = _read(data, shown, text, pages or [])
+    with _READING:
+        values, parts = _read(data, shown, text, pages or [])
     file_id = f"cfl_{secrets.token_hex(16)}"
     now = utc_now()
-    tidy(engine, root, older_than_s=LEFT_AFTER_S)
+    row = {
+        **dict.fromkeys(c.name for c in chat_file.columns),
+        **values,
+        "id": file_id,
+        "origin": ATHLETE,
+        "name": shown,
+        "created_at": now,
+    }
     try:
         _write(root, file_id, parts)
         with engine.begin() as conn:
-            conn.execute(
-                chat_file.insert().values(
-                    id=file_id, origin=ATHLETE, name=shown, created_at=now, **values
-                )
-            )
+            conn.execute(chat_file.insert().values(row))
             _wait(conn, session_id, file_id)
-            _audit(conn, "chat.file.add", {"id": file_id, **values}, now)
+            _audit(conn, "chat.file.add", row, now)
+    except IntegrityError as exc:  # the conversation was deleted meanwhile
+        drop(root, [file_id])
+        raise LookupError(session_id) from exc
     except BaseException:
         drop(root, [file_id])
         raise
-    return view(get(engine, file_id))
+    return view(row)
 
 
 def put_in(engine: Engine, session_id: int, file_id: str) -> None:
     """Put a kept file in the message field of a session again. LookupError when it is gone."""
-    with engine.begin() as conn:
-        there = conn.scalar(
-            select(chat_file.c.id).where(
-                chat_file.c.id == file_id, chat_file.c.removed_at.is_(None)
-            )
-        )
-        if there is None:
-            raise LookupError(file_id)
-        _wait(conn, session_id, file_id)
+    try:
+        with engine.begin() as conn:
+            _wait(conn, session_id, file_id)
+    except IntegrityError as exc:  # the conversation was deleted meanwhile
+        raise LookupError(session_id) from exc
 
 
 def take_out(engine: Engine, root: Path, session_id: int, file_id: str) -> None:
@@ -382,13 +421,13 @@ def leave_session(conn: Any, session_id: int) -> set[str]:
     return gone
 
 
-def tidy(engine: Engine, root: Path, *, older_than_s: float) -> None:
+def tidy(engine: Engine, root: Path) -> None:
     """Drop files on disk that no kept file holds: of an upload, a removal or a
     deleted conversation that was cut off half-way. Younger ones may belong to an upload
     that writes now."""
     if not root.is_dir():
         return
-    before = time.time() - older_than_s
+    before = time.time() - LEFT_AFTER_S
     with engine.connect() as conn:
         live = set(conn.scalars(select(chat_file.c.id).where(chat_file.c.removed_at.is_(None))))
     for path in root.iterdir():

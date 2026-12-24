@@ -11,12 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import chat_files as att
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import audit_log, chat_file_use
+from vibesynergy.store.schema import audit_log, chat_file, chat_file_use
 
 HOST = "server.example.ts.net"
 WRITE = {"x-vibesynergy": "portal", "origin": f"https://{HOST}:8447"}
@@ -185,18 +186,41 @@ def test_deleting_a_conversation_deletes_files_that_stand_nowhere_else(rt, web) 
     assert web.get(FIELD, params={"session": extra}).json()["code"] == "no_session"
 
 
-def test_left_over_files_go_with_the_next_upload(rt, web) -> None:
-    post(web, b"een", "a.txt")
+def test_housekeeping_drops_old_files_that_nothing_holds(rt, web) -> None:
+    mine = post(web, b"een", "a.txt").json()["data"]["file"]["id"]
     root = att.folder(rt.settings.data_dir)
     old, new, foreign = (
         root / name for name in (f"cfl_{'a' * 32}.file", f"cfl_{'b' * 32}.file", "keep.txt")
     )
     for path in (old, new, foreign):
         path.write_bytes(b"x")
-    os.utime(old, (0, 0))
-    os.utime(foreign, (0, 0))
-    post(web, b"twee", "b.txt")
+    for path in (old, foreign, root / f"{mine}.file"):
+        os.utime(path, (0, 0))
+    att.tidy(rt.engine, root)
     assert not old.exists() and new.exists() and foreign.exists()
+    assert (root / f"{mine}.file").exists()
+
+
+def test_a_page_with_too_many_pixels_is_refused(rt, web, monkeypatch) -> None:
+    monkeypatch.setattr(att, "MAX_PAGE_PIXELS", 100)
+    assert post(web, PDF, "scan.pdf", pages=[photo()]).json()["code"] == "too_large"
+    assert files(rt) == []
+
+
+def test_a_removed_file_does_not_come_back_and_a_deleted_conversation_is_no_error(rt, web) -> None:
+    found = post(web, b"een", "a.txt").json()["data"]["file"]["id"]
+    root = att.folder(rt.settings.data_dir)
+    with pytest.raises(LookupError):
+        att.put_in(rt.engine, 999, found)
+    with pytest.raises(LookupError):
+        att.add(rt.engine, root, 999, b"twee", name="b.txt")
+    assert files(rt) == [f"{found}.file"]
+
+
+def test_a_failed_write_does_not_log_what_it_carried(rt) -> None:
+    with pytest.raises(IntegrityError) as failed, rt.engine.begin() as conn:
+        conn.execute(chat_file.insert().values(id="x", name="geheim.pdf", text="geheim plan"))
+    assert "geheim" not in str(failed.value)
 
 
 def test_no_name_or_text_in_the_audit_log_and_nothing_on_a_share_link(rt, web) -> None:
