@@ -1236,6 +1236,11 @@ def test_a_result_is_compared_without_its_volatile_fields():
     two = '{"id": 8, "concept_id": 3, "updated_at": "2030-03-04T08:31:10Z", "weeks": 2}'
     assert guards.stable(one) == guards.stable(two)
     assert guards.stable(one) != guards.stable(two.replace('"weeks": 2', '"weeks": 3'))
+    # What a run gets once, in ``meta`` only (#913): the same words in the data still count.
+    first = '{"data": {"timezone": "A"}, "meta": {"timezone": "A", "warnings": []}}'
+    again = '{"data": {"timezone": "A"}, "meta": {"warnings": []}}'
+    assert guards.stable(first) == guards.stable(again)
+    assert guards.stable(first) != guards.stable(again.replace('"A"', '"B"'))
     assert guards.stable("Bijgewerkt om 2030-03-04 08:30:00.") == guards.stable(
         "Bijgewerkt om 2030-03-04 09:15:02."
     )

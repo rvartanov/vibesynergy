@@ -66,6 +66,7 @@ from vibesynergy import ai_view
 from vibesynergy.coach_runner import (
     caching,
     catalog,
+    chat_tools,
     context,
     functions,
     guards,
@@ -120,8 +121,9 @@ NOTE_STOPPED = "stopped"
 NOTE_ERROR = "error"
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn
 
-# What the chat may use (#382): an explicit list, pinned by a test, so a new MCP tool never
-# lands in the chat by accident. Every read tool, and these writes only.
+# What the chat may use (#382): an explicit list, pinned by a test. The chat can do what an
+# AI app can over MCP (#995): every MCP tool is here, comes with a function
+# (``functions.Function.tools``), or has its reason in ``NOT_IN_CHAT``.
 READ_TOOLS = frozenset(
     {
         "vibesynergy_activities",
@@ -237,12 +239,86 @@ WRITE_TOOLS = frozenset(
         "vibesynergy_activity_set_effort",
         # A route beside a planned session (#315); the session does not change.
         "vibesynergy_session_route_suggest",
+        # His day, notes and nights, as he tells them.
+        "vibesynergy_checkin",
+        "vibesynergy_edit_note",
+        "vibesynergy_sleep_check_set",
+        # His limits; the plan follows as one revision with undo.
+        "vibesynergy_limit_add",
+        "vibesynergy_limit_change",
+        "vibesynergy_limit_end",
+        "vibesynergy_limit_from_memory",
+        # Races, events and the plan as a whole, each with its undo.
+        "vibesynergy_race_delete",
+        "vibesynergy_race_revert",
+        "vibesynergy_race_set_priority",
+        "vibesynergy_event_workout",
+        "vibesynergy_plan_settings_set",
+        "vibesynergy_plan_replan_apply",
+        "vibesynergy_plan_revision_revert",
+        "vibesynergy_workout_rerender",
+        # Notes on articles, comments on changes, the coach log, a model fit.
+        "vibesynergy_kb_note_add",
+        "vibesynergy_kb_note_edit",
+        "vibesynergy_kb_note_remove",
+        "vibesynergy_change_comment",
+        "vibesynergy_revision_comment",
+        "vibesynergy_coach_log",
+        "vibesynergy_coach_retract",
+        "vibesynergy_model_run_write",
+        # Fetch new data now.
+        "vibesynergy_refresh",
         # Routes without a workout (#1015); a deleted one can come back.
         "vibesynergy_route_make",
         "vibesynergy_route_change",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
+NOT_KEPT = "What is there now could not be read, so nothing was changed. Try once more."
+RERENDER = "vibesynergy_workout_rerender"  # a dry run unless asked otherwise
+REFRESH = "vibesynergy_refresh"  # fetches data; it changes nothing of the athlete's
+# Every other MCP tool and why the chat does not have it. A new MCP tool goes in one of the
+# lists above or gets its reason here (``tests/test_chat_tools.py`` fails until it does).
+_SENDS = "sends to Strava or Garmin: the athlete does that himself, on the page"
+_MEDIA = "photos and videos have their own permission, which no AI gets by itself"
+_LAB = "lab results have their own permission, which no AI gets by itself"
+_ISSUES = "bug reports go to a public place and have their own permission"
+_ITSELF = "the chat is the AI coach's own voice: it answers and summarises by itself"
+NOT_IN_CHAT: dict[str, str] = {
+    # The chat does the same in its own way: nothing is lost.
+    "vibesynergy_chat_reply": _ITSELF,
+    "vibesynergy_chat_start": _ITSELF,
+    "vibesynergy_chat_summary_write": _ITSELF,
+    "vibesynergy_coach_write": "reports and insights come from their own runs, with their own "
+    "checks; the chat has an insight written again with chat_insight_correct",
+    "vibesynergy_kb_upsert": "vibesynergy_kb_propose_change does it, with a log entry and undo",
+    "vibesynergy_activity_set_coaching": "the same as vibesynergy_activity_set_purpose",
+    "vibesynergy_plan_concept_submit": "the athlete applies a concept with the button under "
+    "the answer",
+    "vibesynergy_revision_tune": "works only inside the replan run",
+    # Limits that stay: a permission or a step of the athlete's own.
+    "vibesynergy_activity_publish": _SENDS,
+    "vibesynergy_activity_unpublish": _SENDS,
+    "vibesynergy_garmin_retry": _SENDS,
+    "vibesynergy_harness_run": "starts another paid run and mails its report",
+    "vibesynergy_sql": "free database queries go around the rules on private data",
+    "vibesynergy_schema": "only of use with vibesynergy_sql",
+    "vibesynergy_media_delete": _MEDIA,
+    "vibesynergy_media_download_link": _MEDIA,
+    "vibesynergy_media_list": _MEDIA,
+    "vibesynergy_media_restore": _MEDIA,
+    "vibesynergy_media_show": _MEDIA,
+    "vibesynergy_media_update": _MEDIA,
+    "vibesynergy_media_upload_finish": _MEDIA,
+    "vibesynergy_media_upload_start": _MEDIA,
+    "vibesynergy_lab_result_set": _LAB,
+    "vibesynergy_lab_results": _LAB,
+    "vibesynergy_issue_comment": _ISSUES,
+    "vibesynergy_issue_create": _ISSUES,
+    "vibesynergy_issue_get": _ISSUES,
+    "vibesynergy_issue_list": _ISSUES,
+    "vibesynergy_issue_search": _ISSUES,
+}
 
 SUMMARY_JOB = "chat-summary"  # its prompt: the KB article coach-prompt-chat-summary
 # Where a write of the chat is seen, and undone where its tool has an undo (the plan tools
@@ -257,6 +333,28 @@ WRITE_LINKS = {
     "vibesynergy_add_note": "#/diary",
     "vibesynergy_log_injury": "#/injuries",
     "vibesynergy_session_route_suggest": "#/schedule",
+    "vibesynergy_checkin": "#/diary",
+    "vibesynergy_edit_note": "#/diary",
+    "vibesynergy_sleep_check_set": "#/sleep",
+    "vibesynergy_limit_add": "#/injuries",
+    "vibesynergy_limit_change": "#/injuries",
+    "vibesynergy_limit_end": "#/injuries",
+    "vibesynergy_limit_from_memory": "#/injuries",
+    "vibesynergy_race_delete": "#/planning/events",
+    "vibesynergy_race_revert": "#/planning/events",
+    "vibesynergy_race_set_priority": "#/planning/events",
+    "vibesynergy_event_workout": "#/planning/events",
+    "vibesynergy_plan_settings_set": "#/planning/builder",
+    "vibesynergy_plan_replan_apply": "#/coach/log",
+    "vibesynergy_plan_revision_revert": "#/coach/log",
+    "vibesynergy_workout_rerender": "#/coach/log",
+    "vibesynergy_kb_note_add": "#/kb/changes",
+    "vibesynergy_kb_note_edit": "#/kb/changes",
+    "vibesynergy_kb_note_remove": "#/kb/changes",
+    "vibesynergy_change_comment": "#/coach/log",
+    "vibesynergy_revision_comment": "#/coach/log",
+    "vibesynergy_coach_log": "#/coach/log",
+    "vibesynergy_coach_retract": "#/coach/log",
     "vibesynergy_route_make": "#/routes",
     "vibesynergy_route_change": "#/routes",
 }
@@ -270,6 +368,14 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_activity_set_purpose",
         "vibesynergy_activity_set_effort",
         "vibesynergy_session_route_suggest",
+        "vibesynergy_race_delete",
+        "vibesynergy_race_revert",
+        "vibesynergy_race_set_priority",
+        "vibesynergy_event_workout",
+        "vibesynergy_plan_replan_apply",
+        "vibesynergy_kb_note_add",
+        "vibesynergy_kb_note_edit",
+        "vibesynergy_kb_note_remove",
         "vibesynergy_route_make",
         "vibesynergy_route_change",
     }
@@ -755,6 +861,17 @@ def function_tools(active: functions.Function | None) -> frozenset[str]:
     return CHAT_TOOLS | (active.tools - (TEXTS_REPLACED if active.id == "texts" else frozenset()))
 
 
+def chat_guard(name: str, arguments: dict[str, Any]) -> str | None:
+    """What the chat refuses of a tool it has: deleting a note is for good (no undo), so the
+    athlete does that himself."""
+    if name == "vibesynergy_edit_note" and arguments.get("delete"):
+        return (
+            "Deleting a note cannot be undone, so the athlete does it himself: point him to "
+            "the note in his diary (#/diary). Changing its text, tags or date works here."
+        )
+    return None
+
+
 def function_guard(rt, state: Any) -> Any:
     """While a function is active: a concept is opened on the athlete's message that started
     it (``request_ref`` ``chat:<message_id>``); the chat writes only into a concept of this
@@ -763,6 +880,8 @@ def function_guard(rt, state: Any) -> Any:
     from vibesynergy.query import plan_concepts
 
     def guard(name: str, arguments: dict[str, Any]) -> str | None:
+        if (problem := chat_guard(name, arguments)) is not None:
+            return problem
         now = state() or {}
         own_ref = f"chat:{now.get('message_id')}"
         if name == "vibesynergy_plan_concept_open":
@@ -1309,11 +1428,13 @@ def tool_item(
     is_error: bool,
     args: dict[str, Any] | None = None,
     engine: Any = None,
+    old: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What the chat keeps of one tool call: the tool, whether it worked, and for a write
     (``write``) where it is seen: a plan change's own undo (its id), a proposal that waits
     (``waiting``, its link), or the page where it can be undone (``undo.link``) or seen
-    (``link``). A write also says what it changed (``what``, ``query.chat_changes``)."""
+    (``link``). A write also says what it changed (``what``, ``query.chat_changes``);
+    ``old`` is what it overwrote (``chat_changes.before``)."""
     item: dict[str, Any] = {"tool": name, "ok": not is_error}
     if is_error:
         return item
@@ -1327,8 +1448,30 @@ def tool_item(
         ),
         None,
     )
-    what = chat_changes.describe(engine, name, args, data) if name in WRITE_TOOLS else None
-    if name in WRITE_TOOLS:
+    # A preview (a dry run, a move not carried out) changed nothing, and neither did a replan
+    # whose preview was out of date or that had already run. When a long result was cut, the
+    # call says whether it was a dry run (the forms of "false" the tool takes).
+    asked_dry = str((args or {}).get("dry_run", True)).lower() not in (
+        "false",
+        "0",
+        "no",
+        "off",
+        "f",
+        "n",
+    )
+    looked = (
+        data.get("applied") is False
+        or data.get("dry_run") is True
+        or (name == RERENDER and "dry_run" not in data and asked_dry)
+        or (
+            data.get("written") is False
+            and not data.get("proposal_id")
+            and bool(data.get("changed") or data.get("replay"))
+        )
+    )
+    writes = name in WRITE_TOOLS and name != REFRESH and not looked
+    what = chat_changes.describe(engine, name, args, data, old) if writes else None
+    if writes:
         item["write"] = True
         link = link or WRITE_LINKS.get(name) or (what or {}).pop("link", None)
     if data.get("status") == "applied" and data.get("change_id"):
@@ -1524,6 +1667,8 @@ def turn(
 
     def is_write(name: str) -> bool:
         # The concept tools count by what they change in the concept (``concept_state``).
+        if name == chat_tools.FIND_TOOL:
+            return False
         return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
 
     guard = guards.LoopGuard(is_write, state=concept_state)
@@ -1595,6 +1740,7 @@ def turn(
         note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
         rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
         messages[:] = rebuilt
+        live["box"].forget_meta()
         live["last_read"] = 0
         live["glue"] = False
         return True
@@ -1608,9 +1754,17 @@ def turn(
             run=under,
             role=roles.OWN,
             max_result_chars=cfg.chat_tool_result_chars,
-            guard=function_guard(rt, state) if fn is not None else None,
+            guard=function_guard(rt, state) if fn is not None else chat_guard,
+            also=frozenset({REFRESH}),
+            meta_once=True,
         )
-        definitions = live["box"].definitions()
+        # Shown in full: the core and the function's own (#913); the rest is looked up. What
+        # may run stays the whole list (``function_tools``).
+        every = live["box"].definitions()
+        in_full = chat_tools.shown(fn, function_tools(fn))
+        definitions = [d for d in every if d["name"] in in_full]
+        definitions += chat_tools.definitions(d for d in every if d["name"] not in in_full)
+        live["every"], live["described"] = every, set(in_full)
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
         live["definitions"] = (
             definitions
@@ -1721,6 +1875,8 @@ def turn(
             return to_plan_model(item)
         if name == INSIGHT_TOOL:
             return correct_insight(rt, args, item)
+        if name == chat_tools.FIND_TOOL:
+            return chat_tools.find(args.get("names"), live["every"])
         if name == EQUIPMENT_TOOL:
             return equipment_form(rt, args, item, day)
         if name == FUNCTION_START:
@@ -1995,7 +2151,8 @@ def turn(
             for block in uses:
                 if lane.stop.is_set():
                     break
-                name = str(block.get("name") or "")
+                # A looked-up tool (#913) is from here on the tool it names.
+                name, given = chat_tools.unwrap(str(block.get("name") or ""), block.get("input"))
                 lane.publish("tool", {"tool": name})
                 calls += 1
                 if name in LOCAL_TOOLS or name in (
@@ -2003,14 +2160,28 @@ def turn(
                     WORKOUT_TOOL,
                     TEXTS_TOOL,
                     INSIGHT_TOOL,
+                    chat_tools.FIND_TOOL,
                     EQUIPMENT_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
-                    text, is_error = local(name, block.get("input"), item)
+                    text, is_error = local(name, given, item)
                     item["ok"] = not is_error
                 else:
-                    text, is_error = live["box"].call(name, block.get("input"))
-                    item = tool_item(name, text, is_error, block.get("input"), rt.engine)
+                    try:
+                        old = chat_changes.before(rt.engine, name, given)
+                    except Exception:  # what it overwrites must be kept: then no write
+                        log.exception("could not read what %s overwrites", name)
+                        old, text, is_error = None, NOT_KEPT, True
+                    else:
+                        text, is_error = live["box"].call(name, given)
+                    if is_error and (why := NOT_IN_CHAT.get(name)):
+                        text += f"\nNot in the chat: {why}."
+                    if is_error and name not in live["described"]:
+                        # Called without its parameters at hand: they come with the refusal.
+                        found, missing = chat_tools.find([name], live["every"])
+                        text += "" if missing else f"\n{found}"
+                        live["described"].add(name)
+                    item = tool_item(name, text, is_error, given, rt.engine, old)
                     concept = item.get("concept")
                     if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
                         live["worked"] = True
@@ -2033,8 +2204,8 @@ def turn(
                             )
                 # The same call with the same answer again, the same error again, or nothing
                 # new (``guards.LoopGuard``); text in the round never counts as progress.
-                tripped = guard.tool(name, block.get("input"), text, is_error) or tripped
-                calls_made.append(restart.call_record(name, block.get("input"), text, is_error))
+                tripped = guard.tool(name, given, text, is_error) or tripped
+                calls_made.append(restart.call_record(name, given, text, is_error))
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(

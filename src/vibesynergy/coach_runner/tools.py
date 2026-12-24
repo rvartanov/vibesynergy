@@ -11,6 +11,7 @@ health or earlier coach entries, so private data never reaches a public line (IN
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from collections.abc import Callable, Iterable
@@ -45,7 +46,8 @@ INSIGHT_TOOLS = frozenset(
         "vibesynergy_coach_write",
     }
 )
-# Never offered: fetching from the sources and writes outside the coach's role.
+# Not offered unless a caller asks for it (``ToolBox(also=…)``): fetching from the sources
+# and writes outside the coach's role.
 NEVER = frozenset(
     {
         "vibesynergy_refresh",
@@ -58,6 +60,7 @@ NEVER = frozenset(
 )
 MAX_RESULT_CHARS = 200_000
 WRITE_RESULT_CHARS = 20_000
+REPEATED_META = frozenset({"freshness", "timezone", "portal_url"})  # the same in every answer
 Guard = Callable[[str, dict[str, Any]], str | None]
 
 
@@ -314,6 +317,8 @@ class ToolBox:
         offer: frozenset[str] | None = None,
         role: str | None = None,
         max_result_chars: int = MAX_RESULT_CHARS,
+        also: frozenset[str] = frozenset(),
+        meta_once: bool = False,
     ) -> None:
         from vibesynergy.mcp.server import build_server
 
@@ -329,10 +334,13 @@ class ToolBox:
         self._role = role
         self._max_result_chars = max(1000, int(max_result_chars))
         by_scope: dict[str, str] = self._server.vibesynergy_tool_scopes
+        # ``also``: tools of ``NEVER`` this caller offers on purpose (the chat: fetching new
+        # data now, when the athlete asks).
+        never = NEVER - also
         self._allowed = {
             name
             for name, scope in by_scope.items()
-            if scope in scopes and name not in NEVER and (only is None or name in only)
+            if scope in scopes and name not in never and (only is None or name in only)
         }
         # What the model is shown (#260): the tool definitions of the shared cached prefix,
         # the same for every task of a family (``caching.offer_scopes``), so a morning run
@@ -342,10 +350,36 @@ class ToolBox:
         self._offered = {
             name
             for name, scope in by_scope.items()
-            if scope in offered and name not in NEVER and (only is None or name in only)
+            if scope in offered and name not in never and (only is None or name in only)
         } | self._allowed
+        # ``meta_once`` (every run and chat turn, #913): what every answer repeats
+        # (``REPEATED_META``) is given the first time and again only when it changed.
+        self._meta: dict[str, Any] | None = {} if meta_once else None
+        self._given: dict[str, Any] = {}  # of the running call; kept once it is not cut
         self.calls: list[str] = []
         self.crashed: list[str] = []  # tools that crashed, for the failure warning
+
+    def forget_meta(self) -> None:
+        """The conversation was rebuilt without the earlier answers: give everything again."""
+        if self._meta is not None:
+            self._meta = {}
+
+    def _compact(self, text: str) -> str:
+        """``_compact``, without the part of ``meta`` this box already gave."""
+        if self._meta is None:
+            return _compact(text)
+        try:
+            found = json.loads(text)
+        except ValueError:
+            return text
+        meta = found.get("meta") if isinstance(found, dict) else None
+        if isinstance(meta, dict):
+            for key in REPEATED_META & meta.keys():
+                if key in self._meta and self._meta[key] == meta[key]:
+                    del meta[key]
+                else:
+                    self._given[key] = meta[key]
+        return json.dumps(found, ensure_ascii=False, separators=(",", ":"))
 
     @property
     def names(self) -> list[str]:
@@ -371,7 +405,8 @@ class ToolBox:
             out.append(
                 {
                     "name": item.name,
-                    "description": (item.description or item.name).strip(),
+                    # Python 3.12 keeps the indentation of a docstring; nobody pays for it.
+                    "description": inspect.cleandoc(item.description or item.name).strip(),
                     "input_schema": slim_schema(item.input_schema),
                 }
             )
@@ -404,8 +439,11 @@ class ToolBox:
         finally:
             contract.reset_run(under)
             reset_connection(tokens)
+        self._given = {}
         parts = [
-            _compact(block.text) for block in result.content if getattr(block, "type", "") == "text"
+            self._compact(str(getattr(block, "text", "")))
+            for block in getattr(result, "content", ())
+            if getattr(block, "type", "") == "text"
         ]
         text = "\n".join(parts) or "{}"
         limit = self._max_result_chars
@@ -420,4 +458,6 @@ class ToolBox:
                 text[:limit]
                 + "\n[cut: the result was longer; ask for a shorter period or fewer points]"
             )
+        elif self._meta is not None:
+            self._meta |= self._given
         return text, bool(getattr(result, "is_error", False))
