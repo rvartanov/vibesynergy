@@ -6,6 +6,7 @@
 // with its reason and a link to Settings, AI coach; the rest works as before and the AI never
 // blocks. Typed fields have an explicit Save; what is saved says so, with Undo.
 import { get, post } from "./api.js";
+import { readSizeFields, sizeFieldsHtml, sizesText } from "./body_sizes.js";
 import { distanceUnit, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay, weight, weightUnit } from "./format.js";
 import { N, t } from "./i18n.js";
 import { mountSay } from "./today_say.js";
@@ -63,7 +64,7 @@ export async function mountQuickAdd(body, ctx) {
     show(
       `${choices ? '<div class="say-it quick-say" data-quick-say></div>' : ""}
       <ul class="quick-menu" aria-label="${esc(t("Quick add"))}">
-        ${choice("measure", N("Measurement"), N("Weight or blood pressure"))}
+        ${choice("measure", N("Measurement"), N("Weight, blood pressure, girths or skinfolds"))}
         ${choice("checkin", N("Morning check-in"), N("How you slept and feel"))}
       </ul>
       <p class="actions quick-types" role="group" aria-label="${esc(t("What do you want to add?"))}">${ITEM_TYPES.map(
@@ -216,16 +217,31 @@ export async function mountQuickAdd(body, ctx) {
 
   function measurement() {
     const unit = weightUnit();
+    let sizes = null;
+    // The fields for the places need the places measured before; read when they are asked for.
+    const showSizes = async (slot) => {
+      if (sizes) return;
+      slot.innerHTML = `<p class="sub" role="status">${esc(t("Loading…"))}</p>`;
+      try {
+        const reply = await get("body", { period: "last_7d" });
+        slot.innerHTML = sizeFieldsHtml(reply.data.sizes, "quick");
+        sizes = reply.data.sizes;
+      } catch (problem) {
+        slot.innerHTML = `<p class="notice error" role="alert">${esc(t(problem.message || "This part could not load right now."))}</p>`;
+      }
+    };
     form(
       N("Measurement"),
       `<fieldset class="item-seg"><legend class="visually-hidden">${esc(t("Type"))}</legend>
         <label><input type="radio" name="quick_kind" value="weight" checked><span>${esc(t("Weight"))}</span></label>
-        <label><input type="radio" name="quick_kind" value="pressure"><span>${esc(t("Blood pressure"))}</span></label></fieldset>
+        <label><input type="radio" name="quick_kind" value="pressure"><span>${esc(t("Blood pressure"))}</span></label>
+        <label><input type="radio" name="quick_kind" value="sizes"><span>${esc(t("Girth"))}</span></label></fieldset>
         <div data-quick-kind="weight"><label class="quick-row" for="quick-kg"><span class="item-k">${esc(t("Weight"))} (${esc(unit)})</span><input class="item-chip" id="quick-kg" name="kg" inputmode="decimal" autocomplete="off" maxlength="7"></label></div>
         <div data-quick-kind="pressure" hidden>
           <label class="quick-row" for="quick-sys"><span class="item-k">${esc(t("Upper pressure (systolic)"))}</span><input class="item-chip" id="quick-sys" name="systolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
           <label class="quick-row" for="quick-dia"><span class="item-k">${esc(t("Lower pressure (diastolic)"))}</span><input class="item-chip" id="quick-dia" name="diastolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
           <label class="quick-row" for="quick-pulse"><span class="item-k">${esc(t("Pulse (optional)"))}</span><input class="item-chip" id="quick-pulse" name="pulse" inputmode="numeric" autocomplete="off" maxlength="3"></label></div>
+        <div data-quick-kind="sizes" hidden></div>
         ${when()}`,
       (formEl) => {
         const { date, time } = dayAndTime(formEl);
@@ -234,13 +250,20 @@ export async function mountQuickAdd(body, ctx) {
           if (!isNum(body.systolic) || !isNum(body.diastolic) || !formEl.elements.systolic.value.trim() || !formEl.elements.diastolic.value.trim()) throw new Error(t("Fill in both pressures."));
           return { send: () => post("manual/blood-pressure", body) };
         }
+        if (formEl.elements.quick_kind.value === "sizes") {
+          if (!sizes) throw new Error(t("Loading…"));
+          const values = readSizeFields(formEl, sizes);
+          return { send: () => post("manual/sizes", { date, time, values }) };
+        }
         const kg = fromInput("weight", formEl.elements.kg.value);
         if (!isNum(kg) || kg <= 0) throw new Error(t("Fill in your weight."));
         return { send: () => post("manual/weight", { date, time, kg: Math.round(kg * 100) / 100 }) };
       },
       {
         sayOf: (saved) =>
-          saved.kind === "weight"
+          saved.kind === "sizes"
+            ? t("Saved: {value}.", { value: sizesText(saved.values) })
+            : saved.kind === "weight"
             ? t("Saved: {value}.", { value: weight(saved.kg) })
             : t("Saved: {value}.", { value: `${number(saved.systolic)}/${number(saved.diastolic)} mmHg` }),
       },
@@ -248,6 +271,7 @@ export async function mountQuickAdd(body, ctx) {
     for (const radio of body.querySelectorAll('[name="quick_kind"]')) {
       radio.addEventListener("change", () => {
         for (const group of body.querySelectorAll("[data-quick-kind]")) group.hidden = group.dataset.quickKind !== radio.value;
+        if (radio.value === "sizes") showSizes(body.querySelector('[data-quick-kind="sizes"]'));
       });
     }
   }
