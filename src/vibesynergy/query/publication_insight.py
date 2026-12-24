@@ -40,7 +40,11 @@ _LAB_TESTS = (
     r"potassium|kalium|magnesium|alat|alt|crp|tsh|testostero\w*"
 )
 LAB_TEST = re.compile(
-    rf"\b({_LAB_TESTS}|white blood cells?|witte bloedcel\w*|b-?12|ijzer|iron)\b", re.IGNORECASE
+    rf"\b({_LAB_TESTS}|white blood cells?|witte bloedcel\w*|b-?12|vit\.? d|"
+    r"ijzervoorra\w*|bloedsuiker\w*|blood sugar|"
+    # Bare iron only with its value: "Iron Trail 50K" is a race.
+    r"(?:ijzer|iron)\W+(?:(?:is|was|van|of)\W+)?\d+(?:[.,]\d+)?(?!\s*k))\b",
+    re.IGNORECASE,
 )
 # Words that mean private health, diary or injury content in a public line (INS-2).
 PRIVATE = re.compile(

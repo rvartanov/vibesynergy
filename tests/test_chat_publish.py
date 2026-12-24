@@ -204,13 +204,19 @@ def test_every_tool_that_keeps_text_is_held_to_it(runtime):
         assert chat.lab_refusal(runtime, name, given)
         assert chat.lab_refusal(runtime, name, {"note": "Rustige week"}) is None
     assert chat.lab_refusal(runtime, "vibesynergy_kb_search", {"query": "ferritine"}) is None
+    assert chat.lab_refusal(runtime, "vibesynergy_add_note", {"text": "Labs:\nFerritine 41"})
+    assert chat.lab_refusal(runtime, chat.PLAN_TOOL, {"reason": "ferritine laag"}) is None
+    race = {"name": "Iron Trail 50K"}
+    assert chat.lab_refusal(runtime, "vibesynergy_race_add", race) is None
     names = [name for name, _ in lab_results.TESTS.values()]
-    for name in [*names, "Witte bloedcellen", "B12", "IJzer"]:
+    for name in [*names, "Witte bloedcellen", "B12", "IJzer", "Vit D", "IJzervoorraad"]:
         assert publication_insight.names_lab_test(f"{name} 41", runtime.engine), name
 
 
 def test_the_run_log_keeps_no_lab_result():
     kept = restart.call_record(chat_q.LAB_RESULTS, {}, '{"value": 41}', False)
+    assert "41" not in json.dumps(kept)
+    kept = restart.call_record("vibesynergy_add_note", {"text": "Ferritine 41"}, "no", True)
     assert "41" not in json.dumps(kept)
 
 

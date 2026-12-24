@@ -887,6 +887,16 @@ def chat_guard(name: str, arguments: dict[str, Any]) -> str | None:
     return None
 
 
+def _words_in(value: Any) -> list[str]:
+    """Every text in a tool call's arguments, as written: JSON would glue a line break to
+    the word after it."""
+    if isinstance(value, dict):
+        return [w for v in value.values() for w in _words_in(v)]
+    if isinstance(value, list):
+        return [w for v in value for w in _words_in(v)]
+    return [value] if isinstance(value, str) else []
+
+
 def lab_refusal(rt, name: str, arguments: Any) -> str | None:
     """What a turn that read the lab results may not do with them: keep a test and its value
     where others read without the right to see lab results (memory, diary, plan, log), or go
@@ -895,9 +905,10 @@ def lab_refusal(rt, name: str, arguments: Any) -> str | None:
         return None
     if name == FUNCTION_START and arguments.get("function") == "texts":
         return "Lab results are in view in this answer: start this function in his next message."
-    given = json.dumps(arguments, ensure_ascii=False, default=str)
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
-    if name not in READ_TOOLS and publication_insight.names_lab_test(given, rt.engine):
+    if name in READ_TOOLS or name == PLAN_TOOL:
+        return None
+    if publication_insight.names_lab_test(" ; ".join(_words_in(arguments)), rt.engine):
         return (
             "Not saved: other apps read this without the right to see lab results. Write it "
             "without the name and the value of a test; those stay with the lab results."
