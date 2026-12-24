@@ -15,8 +15,8 @@ ROOT = Path(__file__).parents[1]
 
 # Words that are the same in Dutch and English (names, units and loanwords): a text made of
 # these alone may read the same in both languages. A new one is added here on purpose.
-_WORDS = """account adam alcohol api app aquathlon band battery beaufort bft body brick bricks c
-    celsius chat check clubs coach coaching code compact connect cross crunches css curls d
+_WORDS = """account adam alcohol api app aquathlon band battery beaufort bft biceps body brick
+    bricks c celsius chat check clubs coach coaching code compact connect cross crunches css curls d
     darwin dashboard data database dataset datasets deadlifts details direct doi f
     fahrenheit faraday filter filters fondo franklin ftp full garmin gran gravel half
     hamstring hand hard hartslag hrv icu in intervals is issue item items john km l la link
@@ -24,9 +24,9 @@ _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft bod
     pilates plan push quotable r rem rm rochefoucauld route routes rpe rpm runs s score second set
     sets shackleton sit smith snorkel sport sprint sql squats start status stop stress stroom
     swimrun sync taper test token trail training trend type ultra updates ups via vibesynergy
-    video volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes
+    video vo volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes
 zone
-    creatinine crp egfr hba magnesium tsh vo"""
+    creatinine crp egfr hba magnesium tsh triceps"""
 SAME_IN_BOTH = set(_WORDS.split())
 # Function words that only one of the two languages has.
 ENGLISH_WORDS = {"the", "your", "you", "with", "and", "from", "this", "these", "are", "not"}

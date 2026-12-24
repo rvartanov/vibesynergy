@@ -129,6 +129,11 @@ def test_lab_results_by_keyboard(runtime, width):
         _clean(page, width)
         restore.click()
         assert page.locator("#lab-value").input_value() == "7"
+        # Cancelled is cancelled: the next reload does not offer it again.
+        page.locator("[data-lab-cancel]").click()
+        page.reload()
+        rows.first.wait_for()
+        assert page.get_by_role("button", name="Terugzetten").count() == 0
 
         assert not errors, errors
         context.close()
