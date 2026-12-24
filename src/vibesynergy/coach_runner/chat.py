@@ -2058,7 +2058,7 @@ def turn(
             made = chat_files.compose(
                 args.get("name"), text=args.get("text"), rows=args.get("rows"), comma=comma
             )
-            chat_files.make(rt.engine, root, session["id"], answer["id"], made)
+            chat_files.make(rt.engine, root, session["id"], answer["id"], made, labs=live["labs"])
         except chat_files.Refused as exc:
             return str(exc), True
         live["made"].add(made["id"])

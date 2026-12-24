@@ -1093,7 +1093,7 @@ def agent_reply(
         )
     files = made or [] if root is not None else []
     try:
-        return _agent_reply(
+        row, replayed = _agent_reply(
             engine, int(message_id), value, key, author, day, shown or [], files, root
         )
     except BaseException as exc:
@@ -1102,13 +1102,15 @@ def agent_reply(
         if not isinstance(exc, IntegrityError):
             raise
         with engine.connect() as conn:
-            found = _replayed(conn, key)
-        if found is None:
+            row, replayed = _replayed(conn, key), True
+        if row is None:
             raise
-        return found
+    # Outside the guard above: what is stored by now keeps its files.
+    return {"message": views(engine, [row])[0], "replayed": replayed}
 
 
-def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
+def _replayed(conn: Any, key: str) -> Any:
+    """The message stored under this key, or None."""
     run_id = _logged_run(conn, key)
     if run_id is None:
         return None
@@ -1117,7 +1119,7 @@ def _replayed(conn: Any, key: str) -> dict[str, Any] | None:
     )
     if row is None:
         raise ChatError("This idempotency key was used for something else.", "key")
-    return {"message": message_view(row), "replayed": True}
+    return row
 
 
 def _agent_reply(
@@ -1130,13 +1132,14 @@ def _agent_reply(
     shown: list[dict[str, Any]],
     made: list[dict[str, Any]],
     root: Path | None,
-) -> dict[str, Any]:
+) -> tuple[Any, bool]:
+    """The stored message, and whether it was there already."""
     now = utc_now()
     shown = [*shown, *_agent_labs(engine, message_id, value, [f["id"] for f in made])]
     with engine.begin() as conn:
         found = _replayed(conn, key)
         if found is not None:
-            return found
+            return found, True
         message = (
             conn.execute(select(chat_message).where(chat_message.c.id == message_id))
             .mappings()
@@ -1183,6 +1186,9 @@ def _agent_reply(
             "updated_at": now,
         }
         if placeholder is not None:
+            # A file the failed turn made stays; so does that it holds lab results.
+            kept = [{**t, "ok": False} for t in placeholder["tools"] or [] if t.get("labs")]
+            values["tools"] = [*shown, *kept]
             conn.execute(
                 update(chat_message).where(chat_message.c.id == placeholder["id"]).values(**values)
             )
@@ -1229,7 +1235,7 @@ def _agent_reply(
             .mappings()
             .one()
         )
-    return {"message": views(engine, [row])[0], "replayed": False}
+    return row, False
 
 
 def started_key(key: str) -> str:
@@ -1276,7 +1282,12 @@ def coach_started(
     with engine.begin() as conn:
         found = _replayed(conn, started_key(key))
         if found is not None:
-            return {**found, "urgent": False, "quiet": True}
+            return {
+                "message": message_view(found),
+                "replayed": True,
+                "urgent": False,
+                "quiet": True,
+            }
         here = chat_message.c.session_id == session["id"]
         if conn.execute(
             select(chat_message.c.id).where(here, chat_message.c.status == RUNNING)

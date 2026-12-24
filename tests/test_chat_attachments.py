@@ -435,3 +435,87 @@ def test_an_ai_app_puts_files_under_its_answer_once(rt):
     assert (file["name"], file["origin"]) == ("lijst.txt", "coach")
     assert len(list(chat_files.folder(rt.settings.data_dir).iterdir())) == 1
     assert chat_q.page(rt.engine, session["id"])["messages"][1]["files"][0]["id"] == file["id"]
+
+
+UNSAID = [["a", "b"], ["x", 41]]  # lab values that nothing in the file calls that
+
+
+def _refused(rt, ident) -> bool:
+    try:
+        _mcp(rt, {"read"}, file_id=ident)
+    except Exception as exc:
+        return "isn't allowed" in str(exc)
+    return False
+
+
+def test_a_cut_off_turn_leaves_no_lab_file_without_its_mark(rt, monkeypatch):
+    seen = []
+    close = chat._close
+
+    def cut_off(rt_, *args, **more):
+        seen.append(_refused(rt, chat_files.kept(rt.engine)[0]["id"]))  # while it still runs
+        raise SystemExit
+
+    monkeypatch.setattr(chat, "_close", cut_off)
+    model = FakeModel(run_it("lab_results", {}), make(rows=UNSAID), said("Klaar."))
+    with pytest.raises(SystemExit):
+        send(rt, model, "Zet ze in een tabel")
+    monkeypatch.setattr(chat, "_close", close)
+    chat._LANES.clear()
+    session = chat_q.main_session(rt.engine) or {}
+    chat.recover(rt.engine, session["id"])
+    assert seen == [True] and _refused(rt, chat_files.kept(rt.engine)[0]["id"])
+
+
+def test_an_apps_answer_in_place_of_a_failed_one_keeps_the_mark(rt):
+    model = FakeModel(run_it("lab_results", {}), make(rows=UNSAID), RuntimeError("made up"))
+    user, answer = send(rt, model, "Zet ze in een tabel")
+    assert answer["status"] == chat_q.FAILED
+    given = {"key": chat_q.reply_key(user["id"]), "author": "a", "day": user["created_at"].date()}
+    first = chat_q.agent_reply(rt.engine, user["id"], "Staat klaar.", **given)
+    assert first["message"]["id"] == answer["id"]
+    assert _refused(rt, chat_files.kept(rt.engine)[0]["id"])
+    assert chat_q.history(rt.engine)["messages"][-1]["text"] == "Staat klaar."
+    # The same key again names the same files.
+    again = chat_q.agent_reply(rt.engine, user["id"], "Staat klaar.", **given)
+    assert again["replayed"] and again["message"]["files"] == first["message"]["files"] != []
+
+
+def test_a_stored_answer_keeps_its_file_whatever_happens_after(rt, monkeypatch):
+    session = chat_q.main_session(rt.engine) or {}
+    user = chat_q.start_message(rt.engine, session["id"], "Maak een lijst")
+    root = chat_files.folder(rt.settings.data_dir)
+    monkeypatch.setattr(chat_q, "views", lambda *_: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        chat_q.agent_reply(
+            rt.engine,
+            user["id"],
+            "Klaar.",
+            key=chat_q.reply_key(user["id"]),
+            author="a",
+            day=user["created_at"].date(),
+            made=[chat_files.compose("lijst", text="schoenen")],
+            root=root,
+        )
+    (file,) = chat_files.kept(rt.engine)
+    assert (root / f"{file['id']}.file").is_file()
+
+
+@pytest.mark.parametrize(
+    ("cell", "runs"),
+    [
+        ("=1+1", True),
+        (" =1+1", True),
+        ("+1+\ncmd|' /C calc'!A0", True),
+        ('-HYPERLINK("https://example.test")', True),
+        ("@SUM(A1)", True),
+        ("-5", False),
+        ("- warm-up (10 min)", False),
+        ("+10% (t.o.v. vorige week)", False),
+        ("-3:20 (PR!)", False),
+        ("@home", False),
+        ("5 x 1 km (= tempo)", False),
+    ],
+)
+def test_a_cell_that_would_run_stays_text(cell, runs):
+    assert chat_files._cell(cell, ",") == (f"'{cell}" if runs else cell)

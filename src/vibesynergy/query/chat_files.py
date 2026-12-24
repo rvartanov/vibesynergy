@@ -343,8 +343,12 @@ def add(
     return view(row)
 
 
-# A cell a spreadsheet would run instead of show; "-5" and "+ warm-up" are fine.
-_FORMULA = re.compile(r"[=@\t\r]|[+-].*[(!|]")
+# A cell a spreadsheet would run instead of show. After + - or @ only what calls a function, a
+# program or another sheet: "-5", "- warm-up (10 min)" and "@home" stay as they are.
+_FORMULA = re.compile(
+    r"\s*(?:=|[+@-].*(?:[\w.]\(|\(\s*[\"']|\||!\s*\$?[a-z]+\$?\d))|[\t\r]",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def _cell(value: Any, decimal: str) -> str:
@@ -395,10 +399,18 @@ def compose(name: Any, *, text: Any = None, rows: Any = None, comma: bool = True
 
 
 def keep_made(
-    conn: Any, root: Path, session_id: int, message_id: int, made: dict[str, Any], *, actor: str
+    conn: Any,
+    root: Path,
+    session_id: int,
+    message_id: int,
+    made: dict[str, Any],
+    *,
+    actor: str,
+    labs: bool = False,
 ) -> None:
     """Inside a transaction: put a file of ``compose`` under the AI coach's message. The caller
-    drops its bytes (``drop``) when the transaction fails."""
+    drops its bytes (``drop``) when the transaction fails. ``labs``: made with lab results in
+    view. That is written here too, so a turn that is cut off leaves no file without it."""
     now = utc_now()
     count = select(func.count()).where(chat_file_use.c.message_id == message_id)
     if int(conn.scalar(count) or 0) >= MAX_WAITING:
@@ -418,14 +430,21 @@ def keep_made(
             file_id=made["id"], session_id=session_id, message_id=message_id
         )
     )
+    if labs:
+        of = chat_message.c.id == message_id
+        tools = conn.scalar(select(chat_message.c.tools).where(of)) or []
+        mark = {"tool": "vibesynergy_chat_file", "ok": True, "labs": [made["id"]]}
+        conn.execute(update(chat_message).where(of).values(tools=[*tools, mark]))
     _audit(conn, "chat.file.make", row, now, actor=actor, author=None)
 
 
-def make(engine: Engine, root: Path, session_id: int, message_id: int, made: dict) -> None:
+def make(
+    engine: Engine, root: Path, session_id: int, message_id: int, made: dict, *, labs: bool
+) -> None:
     """Keep a file of ``compose`` under an answer of the built-in AI coach."""
     try:
         with engine.begin() as conn:
-            keep_made(conn, root, session_id, message_id, made, actor="coach_runner")
+            keep_made(conn, root, session_id, message_id, made, actor="coach_runner", labs=labs)
     except BaseException:
         drop(root, [made["id"]])
         raise
