@@ -27,6 +27,7 @@ const KINDS = {
   log: N("coach log"),
   checkin: N("check-ins"),
   night: N("sleep measurements"),
+  route: N("routes"),
   other: N("other changes"),
 };
 const ACTIONS = {
@@ -113,6 +114,8 @@ export function subject(entry) {
       return entry.name || t("A text in the knowledge base");
     case "activity":
       return named || t("An activity");
+    case "route":
+      return named ? t("Route: {name}", { name: named }) : t("A route");
     default:
       return named || t("A change");
   }

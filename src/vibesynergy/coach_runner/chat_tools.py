@@ -101,6 +101,9 @@ LINES = {
     "plan_concept_check": "Run the plan checks on an open concept",
     "plan_replan_preview": "What a replan by the plan builder would change, without doing it",
     "plan_revisions": "Earlier rewrites of the season plan and why",
+    "route_change": "Rename, delete or restore a route that has no workout",
+    "route_make": "Make a route without a workout, for any day",
+    "routes": "His routes, of planned workouts and without one, and the places to start",
     "sync_status": "When each source last synced, and errors: is data missing or late",
 }
 
