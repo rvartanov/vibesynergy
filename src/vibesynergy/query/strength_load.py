@@ -24,7 +24,9 @@ the loaded exercises in the next ``plan_weeks`` of planned sessions or done in t
 ``done_weeks``.
 
 History is the athlete's own: the sets of his synced Garmin strength sessions (weight and
-reps per set, ``activity.extra.exercise_loads``, with the session's RPE) and the baselines
+reps per set, ``activity.extra.exercise_loads``, with the session's RPE; a guided workout has
+only the heaviest weight per exercise, ``summarizedExerciseSets``, and takes its reps from that
+day's planned session, #963) and the baselines
 and test results he gave (``strength_baseline``). A baseline counts as history of the same
 exercise on its own day, and its source stays ``baseline`` or ``test``. Every done session
 becomes the next starting point (step 1), so the load follows how it went.
@@ -60,6 +62,7 @@ ESTIMATE = "estimate"
 MAX = "max"
 WAITING = frozenset({"related", ESTIMATE, "basic"})  # rows that still wait for the athlete
 SESSION = "session"
+SUMMARY = "summarizedExerciseSets"  # Garmin's totals per exercise of an activity
 ASK = "baseline_or_test"
 
 _BLOCK = re.compile(r"^```toml[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
@@ -76,6 +79,14 @@ _NUMBERS = {
 }
 _TABLES = ("effort.rpe_to_rir", "percent_1rm")
 _TEXTS = ("basic", "test")
+# Keys a later version of the article added (#963): an install whose own article does not have
+# them yet reads them from the seed.
+_LATER = (
+    ("progression", "hold_weeks"),
+    ("progression", "hold_under_limit"),
+    ("loaded", "garmin"),
+    ("basic", "cue"),
+)
 
 
 class LoadError(ValueError):
@@ -123,6 +134,15 @@ def parse(body_md: str | None) -> tuple[dict[str, Any] | None, list[str]]:
         text = (data.get(table) or {}).get("text")
         if not (isinstance(text, dict) and all(isinstance(text.get(k), str) for k in ("nl", "en"))):
             problems.append(f"{table}.text needs a line in nl and en")
+    for table, key in (("progression", "hold_weeks"), ("loaded", "garmin")):
+        value = (data.get(table) or {}).get(key, [])
+        if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+            problems.append(f"{table}.{key} must be a list of names")
+    if not isinstance((data.get("progression") or {}).get("hold_under_limit", False), bool):
+        problems.append("progression.hold_under_limit must be true or false")
+    cue = (data.get("basic") or {}).get("cue", {"nl": "", "en": ""})
+    if not (isinstance(cue, dict) and all(isinstance(cue.get(k), str) for k in ("nl", "en"))):
+        problems.append("basic.cue needs a line in nl and en")
     if (data.get("basic") or {}).get("weight") != "bw":
         problems.append('basic.weight must be "bw"')
     ids = (data.get("test") or {}).get("exercises")
@@ -171,6 +191,21 @@ class Method:
     def test_exercises(self) -> list[str]:
         return [str(i) for i in self.values["test"]["exercises"]]
 
+    def loaded_codes(self) -> list[str]:
+        """Garmin exercises that take a weight though the library has no entry for them."""
+        return [str(c).upper() for c in self.values["loaded"]["garmin"]]
+
+    def holds(self, week_kind: str | None, limited: bool) -> bool:
+        """Whether the weight stays at the last one: in these kinds of week, or while a limit
+        of the athlete asks care with the exercise (#963)."""
+        rules = self.values["progression"]
+        return week_kind in rules["hold_weeks"] or (limited and rules["hold_under_limit"])
+
+    def cue(self, lang: str) -> str:
+        """How heavy it should feel, for an exercise without a weight."""
+        text = self.values["basic"]["cue"][lang if lang in ("nl", "en") else "en"]
+        return text.replace("{rir}", f"{self.get('effort', 'target_rir'):g}")
+
     def text(self, table: str, lang: str = "en") -> str:
         return self.values[table]["text"][lang if lang in ("nl", "en") else "en"]
 
@@ -202,6 +237,7 @@ def load(engine: Engine | None) -> Method:
 def _load(engine: Engine | None) -> Method:
     """The install's article when it reads, else its seed."""
     problems: list[str] = []
+    seed, seed_problems = parse(_seed_body())
     if engine is not None:
         from vibesynergy.store.schema import kb_article
 
@@ -217,12 +253,13 @@ def _load(engine: Engine | None) -> Method:
             )
         if row is not None:
             values, problems = parse(row["body_md"])
-            if values is not None:
+            if values is not None and seed is not None:
+                for table, key in _LATER:
+                    values.setdefault(table, {}).setdefault(key, seed[table][key])
                 return Method(values, "knowledge_base", row["version"])
-    values, seed_problems = parse(_seed_body())
-    if values is None:
+    if seed is None:
         raise LoadError(f"the {SLUG} seed does not read: {'; '.join(seed_problems)}")
-    return Method(values, "seed", None, [f"{SLUG}: {p}" for p in problems])
+    return Method(seed, "seed", None, [f"{SLUG}: {p}" for p in problems])
 
 
 # --- history -------------------------------------------------------------------------------
@@ -241,6 +278,7 @@ class Record:
     effort_known: bool = True
     ref: str | None = None  # garmin:<activity id>, or baseline:<id>
     note: str | None = None  # the line why of an estimate
+    reps_known: bool = True  # False: a guided session without reps; ``reps`` is the default
 
     def display_load(self) -> str:
         if self.weight_kg is None:
@@ -263,6 +301,7 @@ class Record:
             "rir": round(self.rir, 1),
             "basis": self.basis,
             "effort_known": self.effort_known,
+            "reps_known": self.reps_known,
             "ref": self.ref,
             "note": self.note,
         }
@@ -295,7 +334,9 @@ def _sessions(
                 activity.c.local_date < end,
             )
         ).all()
-        rows = [r for r in rows if (r.extra or {}).get("exercise_loads")]
+        rows = [
+            r for r in rows if (r.extra or {}).get("exercise_loads") or (r.extra or {}).get(SUMMARY)
+        ]
         refs = [f"garmin:{r.source_id}" for r in rows]
         own = (
             dict(
@@ -308,13 +349,14 @@ def _sessions(
             if refs
             else {}
         )
+    planned = _planned_reps(engine, library, {r.local_date for r in rows if r.extra.get(SUMMARY)})
     out: list[Record] = []
     for row in rows:
         ref = f"garmin:{row.source_id}"
         rpe = own.get(ref) or garmin_rpe((row.extra or {}).get("rpe"))
         rir = method.rir(rpe)
         best: dict[str, Record] = {}
-        for item in row.extra["exercise_loads"]:
+        for item in row.extra.get("exercise_loads") or []:
             if not isinstance(item, dict):
                 continue
             weight, reps = item.get("weight_kg"), item.get("reps")
@@ -326,7 +368,60 @@ def _sessions(
             )
             if key not in best or (_one_rm(method, rec) or 0) > (_one_rm(method, best[key]) or 0):
                 best[key] = rec
+        # A guided workout: the heaviest weight per exercise, without the reps (#963).
+        heaviest: dict[str, float] = {}
+        for item in row.extra.get(SUMMARY) or []:
+            if not isinstance(item, dict) or not item.get("subCategory"):
+                continue
+            grams = item.get("maxWeight")
+            key = _key(library, item.get("category"), item.get("subCategory"))
+            if key not in best and _number(grams) and grams:
+                heaviest[key] = max(heaviest.get(key, 0.0), round(grams / 1000, 2))
+        for key, weight in heaviest.items():
+            reps = planned.get((row.local_date, key))
+            out.append(
+                Record(
+                    key,
+                    row.local_date,
+                    weight,
+                    reps or int(method.get("effort", "default_reps")),
+                    rir,
+                    SESSION,
+                    rpe is not None,
+                    ref,
+                    reps_known=reps is not None,
+                )
+            )
         out += best.values()
+    return out
+
+
+def _planned_reps(
+    engine: Engine, library: exercise_library.Library, days: set[date]
+) -> dict[tuple[date, str], int]:
+    """The reps the sessions planned on ``days`` asked per exercise (the fewest when a session
+    has it twice, so the load that follows is on the low side)."""
+    from vibesynergy.query import garmin_strength
+    from vibesynergy.store.schema import plan_session
+
+    if not days:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.date, plan_session.c.workout).where(
+                plan_session.c.date.in_(sorted(days)), plan_session.c.status == "planned"
+            )
+        ).all()
+    out: dict[tuple[date, str], int] = {}
+    for day, workout in rows:
+        try:
+            block = garmin_strength.parse_block((workout or {}).get("garmin_block"))
+        except garmin_strength.BlockError:
+            continue
+        for step in block.steps if block else []:
+            if step.kind == "exercise" and step.reps:
+                key = (day, _key(library, step.category, step.name))
+                out[key] = min(out.get(key, step.reps), step.reps)
     return out
 
 
@@ -370,7 +465,9 @@ class History:
 
 def history(engine: Engine, on: date, library: exercise_library.Library, method: Method) -> History:
     """The athlete's lifts before ``on`` within the method's ``history_weeks`` (stored
-    baselines on ``on`` itself count: he gave them for this day)."""
+    baselines on ``on`` itself count: he gave them for this day). For a later day it is what
+    is known now: the weeks until then are no weeks without training."""
+    on = min(on, user_today() + timedelta(days=1))
     start = on - timedelta(weeks=method.get("windows", "history_weeks"))
     # A max the athlete gave does not run out with the history window.
     found = _sessions(engine, library, method, start, on) + [
@@ -443,9 +540,11 @@ def suggest(
     reps: int | None = None,
     rir: float | None = None,
     lang: str = "en",
+    hold: bool = False,
 ) -> dict[str, Any]:
     """The load for one exercise at ``reps`` with ``rir`` in reserve (the method's
-    defaults when not given), by the method's order, with where it came from."""
+    defaults when not given), by the method's order, with where it came from. ``hold``: not
+    above the last weight (``Method.holds``)."""
     reps = reps or int(method.get("effort", "default_reps"))
     rir = method.get("effort", "target_rir") if rir is None else rir
     on = known.on
@@ -468,12 +567,16 @@ def suggest(
         kg = None
         one_rm = _one_rm(method, own)
         if one_rm is not None and own.weight_kg is not None:
-            kg = one_rm * target * (1 - cut)
-            if reps >= own.reps:  # progression: at as many reps, never far above the last
-                kg = min(
-                    kg,
-                    own.weight_kg * (1 + method.get("progression", "max_increase_percent") / 100),
-                )
+            kg = one_rm * target
+            if own.basis != MAX:  # never far above the last weight, at any number of reps
+                top = own.weight_kg
+                if own.reps_known and not hold:
+                    top = max(
+                        top * (1 + method.get("progression", "max_increase_percent") / 100),
+                        top + method.get("progression", "round_kg"),  # one step stays possible
+                    )
+                kg = min(kg, top)
+            kg *= 1 - cut
             kg = _round_down(method, library, exercise, kg, on)
             out["too_heavy"] = kg is None
         out.update(step=step, source=source, weight_kg=kg, reduced_percent=round(cut * 100))
@@ -495,7 +598,7 @@ def suggest(
         out["from"] = ref.view()
         out["why"] = (
             f"estimate from {_name(library, str(reference), lang)} "
-            f"({ref.display_load()} x {ref.reps} on {ref.display_day()}) "
+            f"({_lift(ref)} on {ref.display_day()}) "
             f"times {entry['factor']:g}, minus "
             f"{method.get('related', 'margin_percent'):g} %: start on the low side"
         )
@@ -518,6 +621,10 @@ def suggest(
     return _tokens(out)
 
 
+def _lift(rec: Record) -> str:
+    return f"{rec.display_load()} x {rec.reps}" if rec.reps_known else rec.display_load()
+
+
 def _why(out: dict[str, Any], rec: Record) -> str:
     felt = f"RIR {rec.rir:g}" if rec.effort_known else f"RIR {rec.rir:g} assumed (no RPE)"
     what = {
@@ -527,12 +634,13 @@ def _why(out: dict[str, Any], rec: Record) -> str:
         MAX: "max",
         ESTIMATE: "estimate",
     }[rec.basis]
-    load = rec.display_load()
     if rec.basis == MAX:
-        return f"max {rec.display_day()}: {load}, the weight follows from it"
+        return f"max {rec.display_day()}: {rec.display_load()}, the weight follows from it"
     if rec.basis == ESTIMATE and rec.note:
         return f"estimate {rec.display_day()}: {rec.note}"
-    text = f"{what} {rec.display_day()}: {load} x {rec.reps} at {felt}"
+    text = f"{what} {rec.display_day()}: {_lift(rec)} at {felt}"
+    if not rec.reps_known:
+        text += " (the reps are not known, so not above that weight)"
     if out.get("reduced_percent"):
         text += f", minus {out['reduced_percent']} % for the weeks without it"
     return text
@@ -549,17 +657,71 @@ def _tokens(out: dict[str, Any]) -> dict[str, Any]:
 # --- the plan check ------------------------------------------------------------------------
 
 
-def is_loaded(library: exercise_library.Library, step: Any) -> bool:
-    """Whether a block's exercise line takes an external weight: the library says so, the
-    Garmin exercise names a barbell, dumbbell or kettlebell, or the line gives a weight."""
+def is_loaded(
+    library: exercise_library.Library, step: Any, method: Method, known: History | None = None
+) -> bool:
+    """Whether a block's exercise line takes an external weight: the library or the method says
+    so, the Garmin exercise names a barbell, dumbbell or kettlebell, the line gives a weight, or
+    the athlete did it with a weight last time (unless the line says ``weight=bw``)."""
     from vibesynergy.query import garmin_strength
 
     if step.kind != "exercise" or not step.name:
         return False
-    entry = library.get(_key(library, step.category, step.name)) or {}
-    return bool(
-        entry.get("loaded") or garmin_strength._kit_of_name(step.name) or step.weight is not None
-    )
+    key = _key(library, step.category, step.name)
+    if (
+        (library.get(key) or {}).get("loaded")
+        or f"{step.category}/{step.name}" in method.loaded_codes()
+        or garmin_strength._kit_of_name(step.name)
+        or step.weight is not None
+    ):
+        return True
+    last = known.newest(key) if known is not None and not step.bodyweight else None
+    return last is not None and last.weight_kg is not None
+
+
+class Situation:
+    """What the plan and the athlete's limits say about a day, each read once."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+        self._limits: list[dict[str, Any]] | None = None
+        self._kinds: dict[date, str | None] | None = None
+
+    def week_kind(self, on: date) -> str | None:
+        from vibesynergy.query import plan_model
+        from vibesynergy.store.schema import plan_week
+
+        if self._kinds is None:
+            plan_id = plan_model.current_plan_id(self.engine)
+            with self.engine.connect() as conn:
+                rows = conn.execute(
+                    select(plan_week.c.monday, plan_week.c.kind).where(
+                        plan_week.c.plan_id == plan_id
+                    )
+                ).all()
+            self._kinds = {r.monday: r.kind for r in rows}
+        return self._kinds.get(on - timedelta(days=on.weekday()))
+
+    def limits(self, library: exercise_library.Library, exercise: str, on: date) -> list[str]:
+        """The athlete's own words of each limit in force that names this exercise."""
+        from vibesynergy.query import limits
+
+        if self._limits is None:
+            self._limits = limits.active_rows(self.engine)
+        entry = library.get(exercise) or {}
+        shapes = [
+            {"code": code, "label": entry.get("name") or ""}
+            for code in entry.get("garmin") or [exercise]
+        ]
+        return [
+            rule["text"]
+            for rule in limits.exercise_rules(self._limits, on)
+            if any(
+                part["action"] != "allow" and limits._matches(part, shape) is not None
+                for part in rule["exercises"]
+                for shape in shapes
+            )
+        ]
 
 
 class Checker:
@@ -571,8 +733,9 @@ class Checker:
         self._method: Method | None = None
         self._library: exercise_library.Library | None = None
         self._known: dict[date, History] = {}
+        self.situation = Situation(engine)
 
-    def _ready(self, on: date) -> tuple[Method, exercise_library.Library, History]:
+    def ready(self, on: date) -> tuple[Method, exercise_library.Library, History]:
         if self._method is None:
             self._method = load(self.engine)
             self._library = exercise_library.load(self.engine)
@@ -580,6 +743,13 @@ class Checker:
         if on not in self._known:
             self._known[on] = history(self.engine, on, self._library, self._method)
         return self._method, self._library, self._known[on]
+
+    def decide(self, exercise: str, reps: int, on: date) -> dict[str, Any]:
+        """The load for one planned line on a day of the plan."""
+        method, library, known = self.ready(on)
+        limited = self.situation.limits(library, exercise, on)
+        hold = method.holds(self.situation.week_kind(on), bool(limited))
+        return suggest(method, library, known, exercise, reps, hold=hold)
 
     def check_block(self, block_text: str, on: date) -> list[dict[str, Any]]:
         """Per loaded exercise line without a load decision VibeSynergy can back: the
@@ -592,13 +762,13 @@ class Checker:
             return []
         if block is None:
             return []
-        method, library, known = self._ready(on)
+        method, library, known = self.ready(on)
         out: list[dict[str, Any]] = []
         for step in block.steps:
-            if not step.reps or not is_loaded(library, step):
+            if not step.reps or not is_loaded(library, step, method, known):
                 continue
             exercise = _key(library, step.category, step.name)
-            found = suggest(method, library, known, exercise, step.reps)
+            found = self.decide(exercise, step.reps, on)
             backed = {found["source"], "basic", "test"}
             for rec in known.records.get(exercise, []):
                 if rec.basis in BASES:
@@ -741,6 +911,7 @@ def loads(
     library = exercise_library.load(engine)
     known = history(engine, on, library, method)
     wanted: list[tuple[str, int | None]] = []
+    skipped: list[str] = []
     if test:
         return {
             "date": on.isoformat(),
@@ -749,7 +920,11 @@ def loads(
             "problems": method.problems,
         }
     if exercise:
-        wanted.append((resolve(library, exercise), reps))
+        key = resolve(library, exercise)
+        if reps is None:  # the reps of the coming session that has it, else the method's
+            weeks = timedelta(weeks=method.get("scope", "plan_weeks"))
+            reps = _planned(engine, method, library, known, on, on + weeks).get(key)
+        wanted.append((key, reps))
     elif block:
         try:
             parsed = garmin_strength.parse_block(block)
@@ -758,15 +933,25 @@ def loads(
         if parsed is None:
             raise LoadError("the text has no [garmin] block")
         for step in parsed.steps:
-            if step.reps and is_loaded(library, step):
+            if step.reps and is_loaded(library, step, method, known):
                 wanted.append((_key(library, step.category, step.name), step.reps))
+            elif step.kind == "exercise":
+                skipped.append(step.label or f"{step.category}/{step.name}")
     else:
         ids = [k for k, e in library.entries.items() if e.get("loaded")]
         ids += [k for k in known.records if k not in ids]
         wanted = [(k, reps) for k in ids]
+    situation = Situation(engine)
+    found = []
+    for key, wanted_reps in wanted:
+        limited = situation.limits(library, key, on)
+        hold = method.holds(situation.week_kind(on), bool(limited))
+        item = suggest(method, library, known, key, wanted_reps, rir, lang, hold)
+        found.append({**item, "hold": hold, "limits": limited})
     return {
         "date": on.isoformat(),
-        "loads": [suggest(method, library, known, k, r, rir, lang) for k, r in wanted],
+        "loads": found,
+        **({"without_load": skipped} if skipped else {}),
         "method": {"article": SLUG, "source": method.source, "version": method.version},
         "problems": method.problems,
     }
@@ -775,7 +960,14 @@ def loads(
 # --- starting weights (the portal card) ---------------------------------------------------
 
 
-def _planned(engine: Engine, library: exercise_library.Library, start: date, end: date) -> dict:
+def _planned(
+    engine: Engine,
+    method: Method,
+    library: exercise_library.Library,
+    known: History,
+    start: date,
+    end: date,
+) -> dict[str, int | None]:
     """The loaded exercises of the current plan's planned strength sessions from ``start`` to
     ``end``, each with the reps of its first line."""
     from vibesynergy.query import garmin_strength, plan_model
@@ -802,7 +994,7 @@ def _planned(engine: Engine, library: exercise_library.Library, start: date, end
         except garmin_strength.BlockError:
             continue
         for step in block.steps if block else []:
-            if is_loaded(library, step):
+            if is_loaded(library, step, method, known):
                 out.setdefault(_key(library, step.category, step.name), step.reps)
     return out
 
@@ -818,9 +1010,8 @@ def scope(
     exercises in the planned sessions of the next ``plan_weeks`` or lifted (with a weight, or
     entered by the athlete) in the last ``done_weeks``. Never a bodyweight-only, stretch or
     mobility exercise."""
-    found = _planned(
-        engine, library, today, today + timedelta(weeks=method.get("scope", "plan_weeks"))
-    )
+    end = today + timedelta(weeks=method.get("scope", "plan_weeks"))
+    found = _planned(engine, method, library, known, today, end)
     since = today - timedelta(weeks=method.get("scope", "done_weeks"))
     for key, records in known.records.items():
         recent = [r for r in records if r.day >= since]

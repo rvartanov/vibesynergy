@@ -975,11 +975,15 @@ def _block_view(
     return view
 
 
-def read(rt, day: date | None = None) -> dict:
+def read(rt, day: date | None = None, *, days_only: bool = False) -> dict:
     """Morning, evening, weekly and block views from coach entries and safety.
 
     Never creates work or calls a model. Last week's coach note is included when this
     week has none yet.
+
+    ``days_only``: what the Today page shows. Morning and evening, and the evening before
+    (``evening_previous``) when the day has no advice yet; no week or block, which each cost
+    another reading of the state of the day.
     """
     day = day or today_in(rt.settings.timezone)
     profile = coach.state(rt.engine, "policy")["active"]
@@ -1002,6 +1006,21 @@ def read(rt, day: date | None = None) -> dict:
             out[kind] = _with_live_safety(
                 rt, kind, _view(rt, day, kind, profile_version=version, **ctx), **ctx
             )
+        if days_only:
+            out["evening_previous"] = None
+            if not any(out[kind]["advice"] for kind in KINDS):
+                before = day - timedelta(days=1)
+                try:
+                    if _daily_entry_row(conn, before, "evening") is not None:
+                        out["evening_previous"] = _with_live_safety(
+                            rt,
+                            "evening",
+                            _view(rt, before, "evening", profile_version=version, **ctx),
+                            **ctx,
+                        )
+                except Exception:  # today still shows, also when yesterday cannot be read
+                    log.exception("reading last evening's review failed")
+            return out
         monday = rhythm.week_start(day)
         out["weekly"] = _with_live_safety(
             rt, "weekly", _view(rt, monday, "weekly", profile_version=version, **ctx), **ctx
