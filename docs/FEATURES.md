@@ -1578,8 +1578,8 @@ Details: [SOURCES.md](SOURCES.md).
   long a test stays fresh) comes from `[recent]` in the KB season method; without it the
   build names the missing rule and starts from the settings alone, as with the checkbox off.
   The preview, the draft and the revision's entry show the starting point ("Laatste 4 weken
-  gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
-  herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
+  gemiddeld 8,5 u (hardlopen 3,1 · fietsen 3,4 · zwemmen 1,6 · kracht 0,4); start week 6 op
+  9 u, herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
 - **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
   `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it

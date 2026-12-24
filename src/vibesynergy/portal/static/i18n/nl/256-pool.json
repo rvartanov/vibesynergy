@@ -6,5 +6,7 @@
  "1 swim is back in your plan.": "1 zwemtraining staat weer in je plan.",
  "{n} swims are back in your plan.": "{n} zwemtrainingen staan weer in je plan.",
  "Needs a swimming pool.": "Heeft een zwembad nodig.",
- "{choice} needs a swimming pool": "{choice} heeft een zwembad nodig"
+ "{choice} needs a swimming pool": "{choice} heeft een zwembad nodig",
+ "1 swim left out: you have no pool then.": "1 zwemtraining vervalt: je hebt dan geen zwembad.",
+ "{n} swims left out: you have no pool then.": "{n} zwemtrainingen vervallen: je hebt dan geen zwembad."
 }

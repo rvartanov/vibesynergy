@@ -7,11 +7,14 @@ test depends on the real weekday. Axe clean with the popup open. All data is mad
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from browser_helpers import portal_server, require_browser, run_axe
 from test_dashboard_phone import _seed
-from test_day_view_browser import _open, _serve
+from test_day_view_browser import DAY, _open, _serve
+from test_week_view_browser import _day
 
 from vibesynergy.portal.app import create_portal_app
 
@@ -32,9 +35,18 @@ def _wait_hash(page, *parts: str) -> None:
     )
 
 
-def _start(page, base: str, view: str, date: str = TODAY) -> None:
-    page.goto(f"{base}/#/schedule?view={view}&date={date}")
+def _start(page, base: str, view: str, day: str = TODAY) -> None:
+    page.goto(f"{base}/#/schedule?view={view}&date={day}")
     page.locator(PICKER).wait_for(timeout=20000)
+
+
+def _asked_month(route) -> None:
+    """The days the page asks for, as the app gives them. The fixed days of ``_serve`` hold no
+    November, and the Month view puts the first day it did get in the address."""
+    asked = parse_qs(urlparse(route.request.url).query)
+    first, last = (date.fromisoformat(asked[key][0]) for key in ("start", "end"))
+    days = [_day((first + timedelta(days=n)).isoformat()) for n in range((last - first).days + 1)]
+    route.fulfill(json={"data": {**DAY, "days": days}, "meta": {"timezone": "UTC"}})
 
 
 def _clean(page) -> None:
@@ -123,16 +135,19 @@ def test_month_pick_in_the_month_view_opens_that_month(runtime) -> None:
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser, page, errors = _open(playwright, chrome, 1280)
         _serve(page)
+        page.route("**/api/schedule?*", _asked_month)
         _start(page, base, "month")
         page.locator(PICKER).click()
         page.locator(POPUP).wait_for()
         _clean(page)
         page.locator(f"{POPUP} [data-step='-1']").click()
         page.locator(f"{POPUP} [data-pick-go]").click()
-        _wait_hash(page, "view=month", "date=2026-11-01")
         page.wait_for_function(
             "() => document.querySelector('#view .sched-nav [data-date-pick]')"
             ".textContent.startsWith('November 2026')"
         )
+        # Drawn, and the address still says so.
+        page.locator('#view .sched-cell[data-day="2026-11-01"][aria-pressed="true"]').wait_for()
+        _wait_hash(page, "view=month", "date=2026-11-01")
         assert not errors, errors
         browser.close()

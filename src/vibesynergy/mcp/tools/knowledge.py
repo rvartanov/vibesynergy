@@ -42,11 +42,16 @@ def register(kit: ToolKit) -> None:
 
     @tool(READ, "read")
     def vibesynergy_kb_get(
-        slug: str | None = None, rule_id: str | None = None, language: str | None = None
+        slug: str | None = None,
+        rule_id: str | None = None,
+        language: str | None = None,
+        versions: bool = False,
     ) -> dict[str, Any]:
-        """One article by slug, or one rule by id (for example HRV-2), with every older version.
-        A slug an article had before still works (the answer carries the slug it has now).
-        Without either: the list of articles in use. Each version in a history carries
+        """One article by slug as it is now, or one rule by id (for example HRV-2) with its
+        older versions. A slug an article had before still works (the answer carries the slug
+        it has now). Without either: the list of articles in use. An article's history names
+        its versions without their text; ``versions=true`` adds the full text of every older
+        version and the changed lines (long: only to compare versions). Each version carries
         proposal: the knowledge-base proposal it came from (id, decided_by, decided_at), or
         null for a direct write. To read many rules' text at once use vibesynergy_kb_rules.
 
@@ -65,16 +70,15 @@ def register(kit: ToolKit) -> None:
                 return envelope(knowledge.get_rule(engine, rule_id))
             if slug:
                 job = (contract.current_run() or {}).get("task")
-                return envelope(
-                    knowledge.get_article(
-                        engine,
-                        slug,
-                        include_notes=not coach_prompts.for_publication(job),
-                        language=language
-                        if language in kb_language.LANGUAGES
-                        else kb_language.athlete_language(kit.settings),
-                    )
+                article = knowledge.get_article(
+                    engine,
+                    slug,
+                    include_notes=not coach_prompts.for_publication(job),
+                    language=language
+                    if language in kb_language.LANGUAGES
+                    else kb_language.athlete_language(kit.settings),
                 )
+                return envelope(article if versions else knowledge.current_only(article))
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         return envelope({"articles": knowledge.active_articles(engine)})
