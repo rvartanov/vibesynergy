@@ -671,8 +671,11 @@ Details: [SOURCES.md](SOURCES.md).
   workout: choose the course on the watch first, then the workout. **Route on your watch** says
   so, or without a Garmin link how to import the GPX yourself. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
-  own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
-  Zones & thresholds) are where a route starts or passes: you pick them on the map and name
+  own words to your AI coach. A new route applies at once, with Undo. **Choose one of my
+  routes** takes a route you have already. **Training → Routes** (#1000) lists all your routes,
+  also those of your workouts, and makes one for any day: sport and length first, then the same
+  choices, starting from what you chose last. Such a route has a name you can change, goes to
+  Garmin on your tap, and can be used for a workout. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
   them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone

@@ -1,4 +1,5 @@
-"""Portal API routes: saved places and the route of a planned session (#315). They hold places,
+"""Portal API routes: saved places, the route of a planned session (#315) and routes without one
+(#1000, whose id stands in the place of a session's). They hold places,
 for the owner only: no share link lists these routes (``portal/share.py``)."""
 
 from __future__ import annotations
@@ -25,6 +26,19 @@ class StartChange(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     default: bool = False
+
+
+class OwnRoute(BaseModel):
+    name: str
+    sport: Literal["Run", "Ride"]
+
+
+class OwnRouteName(BaseModel):
+    name: str
+
+
+class UseRequest(BaseModel):
+    source_id: str
 
 
 class Spot(BaseModel):
@@ -56,8 +70,15 @@ def register(kit: PortalKit) -> None:
         found = routes.current(engine, session_id)
         on_garmin = garmin_course.state(engine, session_id)
         available = route_suggest.is_on(settings) and route_suggest.fits(engine, session_id)
+        held = routes.holder(engine, session_id) or {}
+        own = bool(held.get("own"))
         return envelope(
             {
+                "own": own,
+                "family": route_suggest.outdoor_family(held.get("sport")),
+                "last": route_suggest.last_asked(engine, held["sport"])
+                if own and found is None
+                else None,
                 "available": available or found is not None or on_garmin["sent"] is not None,
                 "can_suggest": available,
                 "garmin": {
@@ -107,6 +128,45 @@ def register(kit: PortalKit) -> None:
     @router.post("/route-starts/{start_id}/restore")
     def route_start_restore(start_id: str) -> dict[str, Any]:
         return envelope(routes.restore_start(engine, start_id))
+
+    @router.get("/routes")
+    def every_route() -> dict[str, Any]:
+        rows = [
+            {**row, "family": route_suggest.outdoor_family(row["sport"])}
+            for row in routes.every(engine)
+        ]
+        return envelope({"routes": rows, "on": route_suggest.is_on(settings)})
+
+    @router.post("/routes")
+    def own_route_add(request: OwnRoute) -> dict[str, Any]:
+        return envelope({"id": routes.add_own(engine, name=request.name, sport=request.sport)})
+
+    @router.post("/routes/{own_id}")
+    def own_route_rename(own_id: str, request: OwnRouteName) -> dict[str, Any]:
+        routes.change_own(engine, own_id, name=request.name)
+        return envelope({"id": own_id})
+
+    @router.post("/routes/{own_id}/delete")
+    def own_route_delete(own_id: str) -> dict[str, Any]:
+        routes.change_own(engine, own_id, removed=True)
+        garmin_course.changed(rt, own_id)
+        return envelope({"id": own_id})
+
+    @router.post("/routes/{own_id}/restore")
+    def own_route_restore(own_id: str) -> dict[str, Any]:
+        routes.change_own(engine, own_id, removed=False)
+        return envelope({"id": own_id})
+
+    @router.get("/routes/{own_id}/sessions")
+    def own_route_sessions(own_id: str) -> dict[str, Any]:
+        """The planned sessions ahead that this route fits."""
+        return envelope({"sessions": route_suggest.sessions_for(engine, own_id, today())})
+
+    @router.post("/plan/session/{session_id}/route/use")
+    def session_route_use(session_id: str, request: UseRequest) -> dict[str, Any]:
+        route_suggest.use(engine, session_id, request.source_id, today=today(), author=AUTHOR)
+        garmin_course.changed(rt, session_id)
+        return _state(session_id)
 
     @router.get("/plan/session/{session_id}/route")
     def session_route(session_id: str) -> dict[str, Any]:

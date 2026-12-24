@@ -38,7 +38,6 @@ import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
 import { shortText, summarySpan } from "../accordion.js";
 import { athleteProfile } from "../athlete_profile.js";
-import { routeStarts } from "../route_starts.js";
 import {
   METRIC_NAMES,
   PLATFORMS,
@@ -92,15 +91,7 @@ export async function render(view, { args = [], query, meta, stale }) {
   // Starting weights (#457) keeps its own state like About you; not part of a share link.
   const strength = meta?.data?.share ? null : document.createElement("section");
   if (strength) strength.className = "card sw-card";
-  // Start points (#315): places, so never part of a share link.
-  const starts = meta?.data?.share ? null : document.createElement("section");
-  if (starts) {
-    starts.className = "card";
-    starts.id = "route-starts";
-    starts.hidden = true;
-  }
-  draw(view, reply.data, [], stale, { profile, starts, strength, talk: meta?.data });
-  if (starts) routeStarts(starts, { stale }).catch(() => { starts.hidden = true; });
+  draw(view, reply.data, [], stale, { profile, strength, talk: meta?.data });
   if (strength) mountStrengthBaseline(strength, { stale });
   athleteProfile(profile, { stale, about: reply.data.about }).catch((error) => {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
@@ -316,7 +307,7 @@ function draw(view, data, results, stale, slots, applied = null) {
   const strengthSlot = view.querySelector("[data-strength-slot]");
   if (slots.strength) strengthSlot.replaceWith(slots.strength);
   else strengthSlot.remove();
-  view.querySelector("[data-athlete-profile-slot]").replaceWith(...[slots.profile, slots.starts].filter(Boolean));
+  view.querySelector("[data-athlete-profile-slot]").replaceWith(...[slots.profile]);
   bindThresholdTalk(view);
   bind(view, data, stale, slots);
   // The control that was tapped is gone after the redraw: focus goes to what can undo it.

@@ -30,6 +30,7 @@ _PROFILES = {
 _PAVED = ("asphalt", "concrete", "paved", "paving_stones", "sett", "cobblestone", "metal")
 _INDOOR = ("virtual", "indoor", "treadmill")
 _MIN_ACTIVITIES = 3
+_AHEAD_DAYS = 14
 _HARD_ZONE = 4
 _HARD_PCT = 90  # of the threshold
 
@@ -47,12 +48,12 @@ def outdoor_family(sport: str | None) -> str | None:
 
 
 def _session(engine: Engine, session_id: str) -> dict[str, Any]:
-    with engine.connect() as conn:
-        found = conn.execute(select(plan_session).where(plan_session.c.id == session_id))
-        row = found.mappings().first()
-    if row is None:
+    found = routes.holder(engine, session_id)
+    if found is None and session_id.startswith(routes.OWN):
+        raise ValueError("this route is not there any more")
+    if found is None:
         raise ValueError(f"no planned session {session_id!r}")
-    return dict(row)
+    return found
 
 
 def fits(engine: Engine, session_id: str) -> bool:
@@ -150,6 +151,69 @@ def surface_split(surface_m: dict[str, int]) -> dict[str, float]:
     return {k: round(v / total, 2) if total else 0.0 for k, v in split.items()}
 
 
+def _in_blocks(steps: list, blocks: list, signals: Any, crossings: Any) -> dict[str, Any]:
+    return {
+        "hard_blocks_m": [list(b) for b in blocks],
+        "blocks_estimated": bool(blocks) and by_time(steps),
+        "stops_in_blocks": stops_in(signals, blocks) if blocks else None,
+        "crossings_in_blocks": stops_in(crossings, blocks) if blocks else None,
+    }
+
+
+def use(
+    engine: Engine, session_id: str, source_id: str, *, today: date, author: str
+) -> dict[str, Any]:
+    """Make a route the athlete has already the route of this session: the same line, with the
+    hard blocks of this session measured on it."""
+    session, source = _session(engine, session_id), routes.current(engine, source_id)
+    family = outdoor_family(session["sport"])
+    if source is None:
+        raise ValueError("this route is not there any more")
+    if family is None or family != outdoor_family(_session(engine, source_id)["sport"]):
+        raise ValueError("this route is for another sport")
+    steps = (session["workout"] or {}).get("steps") or []
+    blocks = hard_blocks(steps, usual_speed(engine, family, today))
+    crossings = source["params"].get("crossings_at_m") or []
+    measured = _in_blocks(steps, blocks, source["signals_at_m"], crossings)
+    return routes.copy(engine, session_id, source_id, params=measured, author=author)
+
+
+def last_asked(engine: Engine, sport: str) -> dict[str, Any] | None:
+    """What was asked for the athlete's newest route in this sport, to start a new one from."""
+    family = outdoor_family(sport)
+    for row in routes.every(engine):
+        if outdoor_family(row["sport"]) == family:
+            found = routes.current(engine, row["id"])
+            return found and {"start": found["start"], "params": found["params"]}
+    return None
+
+
+def sessions_for(engine: Engine, own_id: str, today: date) -> list[dict[str, Any]]:
+    """The planned sessions of the next 14 days in the sport of this route."""
+    family = outdoor_family(_session(engine, own_id)["sport"])
+    t = plan_session
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(t.c.id, t.c.date, t.c.name, t.c.sport)
+            .where(
+                t.c.date >= today,
+                t.c.date <= today + timedelta(days=_AHEAD_DAYS),
+                t.c.status == "planned",
+            )
+            .order_by(t.c.date)
+        ).all()
+    return [
+        {
+            "id": r.id,
+            "date": r.date.isoformat(),
+            "name": r.name,
+            "has_route": routes.current(engine, r.id) is not None,
+        }
+        for r in rows
+        if outdoor_family(r.sport) == family
+    ]
+
+
 def suggest(
     settings: Settings,
     engine: Engine,
@@ -241,11 +305,8 @@ def suggest(
             "via": past["name"] if past else None,
             "via_on_map": bool(via) and past is None,
             "water_share": None if best.water_share is None else round(best.water_share, 2),
-            "hard_blocks_m": [list(b) for b in blocks],
-            "blocks_estimated": bool(blocks) and by_time(steps),
-            "stops_in_blocks": stops_in(best.signals_at_m, blocks) if blocks else None,
             "crossings_at_m": list(best.crossings_at_m),
-            "crossings_in_blocks": stops_in(best.crossings_at_m, blocks) if blocks else None,
+            **_in_blocks(steps, blocks, best.signals_at_m, best.crossings_at_m),
             "within_tolerance": best.within_tolerance,
         },
         author=author,
