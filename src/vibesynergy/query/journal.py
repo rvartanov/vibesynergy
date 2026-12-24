@@ -464,6 +464,8 @@ def log_injury(
     source_text: str | None = None,
     author: str = "user",
     advice: str | None = None,
+    score_only: bool = False,
+    sick_until: date | None = None,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
@@ -480,11 +482,16 @@ def log_injury(
     - ``source_text`` (#461) is the athlete's own words the entry came from, kept with it
       (a later one the same day is added below the first); ``author`` is who made the entry
       (``user`` or ``coach``); ``advice`` is the one line of what it means for training;
+    - ``score_only`` (#959) changes the day's ``pain`` and leaves the rest of that day's entry
+      (a pattern score above the new maximum becomes unknown);
+    - closing an illness returns ``sick_until``, the last sick day before that; given back with
+      the old ``status`` it undoes the days that closing added;
     - kind ``illness`` needs no body part: it is found by its title (a cold, a fever, ...),
       so the same illness is never started twice, and its days carry the ``sick`` tag.
     """
     author = _choice(author or "user", AUTHORS, "author")
     found_pattern = _pattern(pattern)
+    said_timing = timing is not None
     if kind == "illness" or (injury_id and _kind_of(engine, injury_id) == "illness"):
         # An illness has no pain score: the course may be said without one.
         found_pattern = {k: v for k, v in found_pattern.items() if k == "course"}
@@ -601,19 +608,33 @@ def log_injury(
                 # A new entry for the day replaces the old one, pattern and all.
                 **{name: found_pattern.get(name) for name in PATTERN_FIELDS},
             }
-            only_course = (
+            # A tap on "better / same / worse" or a new score (#959) says only that.
+            tap = score_only or (
                 set(found_pattern) == {"course"}
-                and timing is None
+                and not said_timing
                 and affects_movement is None
                 and not (note_text or "").strip()
                 and not words
             )
-            if old and only_course:
-                # "Better / same / worse today" on a day that has an entry: only the course
-                # is new, the score, pattern and words of the day stay.
-                for name in ("pain", "timing", "affects_movement", "note", *PATTERN_FIELDS):
-                    if name != "course":
+            if old and tap:
+                for name in ("timing", "affects_movement", "note", *PATTERN_FIELDS):
+                    if name not in found_pattern:
                         values[name] = old[name]
+                if affects_movement is not None:
+                    values["affects_movement"] = affects_movement
+                for name in PATTERN_SCORES:  # a part above the day's new maximum is unknown
+                    if values[name] is not None and values[name] > pain:
+                        values[name] = None
+            elif tap and affects_movement is None and pain:
+                # It does not say that moving is normal again: the warning of the latest entry
+                # stays until an entry says so, or a day ended without pain.
+                last = conn.execute(
+                    select(injury_log.c.affects_movement, injury_log.c.pain)
+                    .where(injury_log.c.injury_id == row["id"], injury_log.c.date < when)
+                    .order_by(injury_log.c.date.desc())
+                    .limit(1)
+                ).first()
+                values["affects_movement"] = bool(last and last.affects_movement and last.pain)
             conn.execute(
                 insert(injury_log)
                 .values(injury_id=row["id"], date=when, **values)
@@ -622,7 +643,10 @@ def log_injury(
         elif not changes and injury_id:
             raise ValueError("nothing to change: give pain, status or notes_text")
     if (changes.get("kind") or row["kind"]) == "illness":
-        _sick_days(engine, row["id"], when)
+        before = _sick_until(engine, row["id"])
+        _sick_days(engine, row["id"], sick_until or when)
+        if status == "resolved" and before:
+            return {**_injury_out(engine, row["id"], today), "sick_until": str(before)}
     return _injury_out(engine, row["id"], today)
 
 
@@ -1179,6 +1203,16 @@ def _words(text: str | None) -> str | None:
 def _advice(text: str | None) -> str | None:
     text = " ".join((text or "").split())
     return text[:300] or None
+
+
+def _sick_until(engine: Engine, injury_id: str) -> date | None:
+    """The last day of the illness's sick note, when it has one."""
+    with engine.connect() as conn:
+        return conn.execute(
+            select(note.c.end_date).where(
+                note.c.source == "complaint", note.c.source_ref == injury_id
+            )
+        ).scalar()
 
 
 def _sick_days(engine: Engine, injury_id: str, when: date) -> None:

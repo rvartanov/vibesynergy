@@ -82,6 +82,9 @@ OWNER_ONLY = {
     ("GET", "/schedule/progress"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
+    # Which sections are open on each screen (#960): a shared view starts from the defaults.
+    ("GET", "/open-parts"),
+    ("POST", "/open-parts"),
     ("POST", "/activity-effort"),  # the owner's own RPE
     ("POST", "/diary/sleep-incomplete"),  # marking a night is the owner's (#53)
     (

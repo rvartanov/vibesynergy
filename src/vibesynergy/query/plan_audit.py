@@ -192,7 +192,9 @@ class Case:
     @property
     def size(self) -> int:
         """How much the case asks beyond the defaults (the report shows the smallest)."""
-        return len(self.described()) + len(self.races) + len(self.fixed)
+        described = self.described()
+        options = described.pop("options", {})  # each option counts, however they are nested
+        return len(described) + len(options) + len(self.races) + len(self.fixed)
 
     @property
     def id(self) -> str:
@@ -752,11 +754,25 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
 
     ids = []
     now = utc_now()
-    if case.limit:
-        from vibesynergy.query import limits
-
-        limits.add(engine, case.limit, author="cli", today=TODAY)
     with engine.begin() as conn:
+        if case.limit:
+            from vibesynergy.query import limits
+            from vibesynergy.store.schema import athlete_limit
+
+            # A fixed id: the season carries it, and two builds of one case must be equal.
+            conn.execute(
+                athlete_limit.insert().values(
+                    id="audit-limit",
+                    subject_id=1,
+                    text=case.limit,
+                    reading=limits.parse(case.limit, TODAY),
+                    read_by=limits.PARSER,
+                    status=limits.ACTIVE,
+                    started_on=TODAY,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
         for i, r in enumerate(case.races):
             ident = f"audit-{i}"
             conn.execute(
@@ -808,10 +824,9 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
             for ident in ids:
                 conn.execute(calendar_item.delete().where(calendar_item.c.id == ident))
             if case.limit:
-                from vibesynergy.store.schema import athlete_limit, athlete_limit_change
+                from vibesynergy.store.schema import athlete_limit
 
-                conn.execute(athlete_limit_change.delete())
-                conn.execute(athlete_limit.delete())
+                conn.execute(athlete_limit.delete().where(athlete_limit.c.id == "audit-limit"))
 
 
 # --- running ----------------------------------------------------------------------------------
@@ -1043,6 +1058,24 @@ def report_json(
     if before is not None:
         found["overview"] = overview(before, found)
     return json.dumps(found, indent=2, ensure_ascii=False, default=str)
+
+
+def comparable(report: Any) -> bool:
+    """Whether an earlier report has what ``overview`` compares: per method the cases it ran
+    and per invariant the severity of each failing case. A report of a version before those
+    fields does not."""
+    try:
+        return all(
+            isinstance(m["case_ids"], list)
+            and all(
+                isinstance(row["severity"], str)
+                for entry in m["invariants"].values()
+                for row in entry["by_case"].values()
+            )
+            for m in report["methods"].values()
+        )
+    except (AttributeError, KeyError, TypeError):
+        return False
 
 
 def _failing(report: dict[str, Any]) -> dict[tuple[str, str, str], str]:
