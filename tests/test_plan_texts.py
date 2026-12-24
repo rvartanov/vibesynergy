@@ -467,3 +467,49 @@ def test_the_swims_left_out_without_a_pool_are_told_in_both_languages() -> None:
     flag = {"kind": "equipment", "swims": 2, "text": "2 zwemtrainingen vervallen."}
     assert plan_texts.text(flag, "en") == "2 swims left out: you have no pool then."
     assert plan_texts.text(flag, "nl") == flag["text"]
+
+
+def test_english_numbers_follow_the_chosen_region(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from vibesynergy.core import localisation
+    from vibesynergy.portal import prefs
+
+    settings = SimpleNamespace(data_dir=tmp_path, units="metric", temperature="c", wind="kmh")
+    monkeypatch.setattr(localisation, "_active", settings)
+    monkeypatch.setattr(localisation, "_cache", None)
+    race = {"title": "Test Marathon", "priority": "B"}
+    block = {
+        "sport": "run",
+        "from_week": 18,
+        "sessions_before": 2,
+        "sessions_sharpen": 0,
+        "taper_weeks": 0,
+        "borrowed_hours": 1.5,
+    }
+    week = ["2026-03-02"]
+    caps = {"max": 7.5, "covers": "endurance", "weeks": week, "over": week}
+    start = {"weeks": 4, "average": 8.5, "sports": {"run": 3.25}, "first": {"week": 6, "hours": 9}}
+    start["first"]["monday"] = week[0]
+    flags = [
+        ({"kind": "setting", "setting": "hours_min", "chosen": 6.5, "used": 4.25}, "6.5 h", "4.25"),
+        ({"kind": "limits", "sports": {"run": 5.0}, "weeks": week}, "up to 5.0 h"),
+        ({"kind": "minima", "added": 1.2, "weeks": week}, "up to 1.2 h"),
+        ({"kind": "block_plan", "race": race, "block": block}, "up to 1.5 h"),
+        ({"kind": "hours_cap", "why": "minima", **caps}, "of 7.5 hours"),
+        ({"kind": "hours_cap", "why": "agreed", **caps}, "of 7.5 hours"),
+        ({"kind": "recent", "info": start}, "averaged 8.5 h", "at 9 h"),
+    ]
+
+    def check(swap: dict[int, str]) -> None:
+        for flag, *parts in flags:
+            for part in parts:
+                assert part.translate(swap) in (plan_texts.text(flag, "en") or ""), part
+
+    check({})  # no region chosen: as the English text reads
+    prefs.save(tmp_path, {"localisation": {"region": "nl"}})
+    monkeypatch.setattr(localisation, "_cache", None)
+    check(str.maketrans(".", ","))
+    prefs.save(tmp_path, {"localisation": {"region": "nl", "custom": {"decimal": "point"}}})
+    monkeypatch.setattr(localisation, "_cache", None)
+    check({})

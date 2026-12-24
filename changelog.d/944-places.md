@@ -1,0 +1,2 @@
+- Routes can pass a place of your choice: under "Another route" choose one of your saved places, or tap a spot on the map for this route only. Start points are now called Places, because a route can start there or pass there (#944).
+- For AI apps: `vibesynergy_session_route_suggest` takes `via_id`, a saved place to pass. An AI still sees only the name of a place, never where it is (#944).
