@@ -240,6 +240,13 @@ def _setting(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
         )
     if setting in ("mobility.per_week", "core.per_week"):
         return _per_week(flag, tr)
+    if setting == "hours_min" and flag.get("kept"):
+        return tr(
+            "Your chosen minimum of {chosen} h is above the last load week that stays ({used} h): "
+            "the plan builds from there.",
+            chosen=_number(flag["chosen"], tr),
+            used=_number(flag["used"], tr),
+        )
     if setting == "hours_min":
         return tr(
             "Your chosen minimum of {chosen} h is above what you trained in recent weeks: the "
@@ -750,6 +757,14 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
     return out + "."
 
 
+def _equipment(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    if "swims" not in flag:
+        return None
+    if flag["swims"] == 1:
+        return tr("1 swim left out: you have no pool then.")
+    return tr("{n} swims left out: you have no pool then.", n=flag["swims"])
+
+
 _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "setting": _setting,
     **dict.fromkeys(LIGHT, _light),
@@ -761,6 +776,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "recent_floor": _recent_floor,
     "method": _method,
     "block": _block,
+    "equipment": _equipment,
     "preferences": _preferences,
     "preference": _preference,
     "preference_conflict": _conflict,

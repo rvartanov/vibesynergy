@@ -1638,6 +1638,32 @@ session_route = Table(
     Column("orphan_since", UTCDateTime),  # when the session was first seen gone from the plan
 )
 
+# A route the athlete made without a planned session (#1000): its name and sport. ``route`` and
+# ``session_route`` hold the route itself, with this id as ``session_id``. No places.
+own_route = Table(
+    "own_route",
+    metadata,
+    Column("id", String, primary_key=True),  # own_…
+    Column("subject_id", Integer, nullable=False),
+    Column("name", String, nullable=False),
+    Column("sport", String, nullable=False),  # Run | Ride
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+)
+
+# The courses VibeSynergy put on Garmin (#988), so that it never touches another one. No places.
+garmin_course = Table(
+    "garmin_course",
+    metadata,
+    Column("course_id", String, primary_key=True),  # Garmin's
+    Column("subject_id", Integer, nullable=False),
+    Column("session_id", String, nullable=False, index=True),  # plan_session.id, no foreign key
+    Column("route_id", String, nullable=False),  # route.id, no foreign key: old routes are deleted
+    Column("name", String, nullable=False),
+    Column("queued_at", UTCDateTime),  # when Garmin was asked to send it to the watch
+    Column("created_at", UTCDateTime, nullable=False),
+)
+
 # One plan revision (#229): every week, target and session change of one rewrite of the
 # season, in one plan version (``version``), with each item's state before and after
 # (``changes``), the cause and a reason. A revision applies at once (the athlete's decision

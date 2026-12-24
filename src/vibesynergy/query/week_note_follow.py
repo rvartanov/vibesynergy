@@ -11,16 +11,19 @@ from collections.abc import Callable
 from typing import Any
 
 
-def carry_out(rt: Any, change: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+def carry_out(
+    rt: Any, change: Callable[[], dict[str, Any]], *, large: bool = False
+) -> dict[str, Any]:
     """Run ``change`` and return its result with the weeks whose note no longer fits
     (``stale_notes``, ``queued``). A change that raises queues nothing; following the notes
-    never fails the change. Without a runtime only the change runs."""
+    never fails the change. ``large``: a change of whole weeks (undoing a revision), so the AI
+    coach also looks at the weeks themselves (#1002). Without a runtime only the change runs."""
     from vibesynergy.coach_runner import replan
 
     watch = replan.watch_notes(rt)
     out = change()
     if watch is not None and isinstance(out, dict):
         revision = out.get("revision")
-        watch.finish(revision if isinstance(revision, int) else None)
+        watch.finish(revision if isinstance(revision, int) else None, large=large)
         watch.merge_into(out)
     return out

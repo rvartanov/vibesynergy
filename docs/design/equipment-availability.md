@@ -1,7 +1,7 @@
 # Equipment availability shapes workouts (#256)
 
 Status: built for swim gear, for strength equipment (`[strength_kit]` in the workout method)
-and for the band and foam roller of the mobility and core sessions (`kit` on the exercise), for a power meter (`[ride_power]`) and for a hill (`[run_flat]`):
+and for the band and foam roller of the mobility and core sessions (`kit` on the exercise), for a power meter (`[ride_power]`), for a hill (`[run_flat]`) and for a pool (`[swim_pool]`):
 the ticks and away periods in the plan builder and in the row "What you can use" under
 Training → Gear. The athlete's own dumbbells and smallest plate, for rounding strength
 weights, are in the plan builder. Everything is in the builder settings, not in tables of its

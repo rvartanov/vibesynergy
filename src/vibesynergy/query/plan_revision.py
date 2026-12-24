@@ -94,6 +94,25 @@ REASON_LIMIT = 4000
 # --- states as stored in a revision (JSON) ---------------------------------------------------
 
 
+# In a session's ``workout`` (#256): the ``item`` it needs and the athlete cannot use, and what
+# leaving it out took from its week's hours (``hours_s``) and sport target (``target_s``), in
+# seconds, so its return gives back exactly that.
+LEFT_OUT = "left_out"
+
+
+def left_out_ids(engine: Engine, plan_id: str | None, first: date) -> list[str]:
+    """The sessions from ``first`` that are out of the plan and may come back."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.id, plan_session.c.workout).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == plan_model.SKIPPED,
+                plan_session.c.date >= first,
+            )
+        )
+        return [r.id for r in rows if (r.workout or {}).get(LEFT_OUT)]
+
+
 def _session_state(row: Any) -> dict[str, Any] | None:
     if row is None:
         return None
@@ -183,15 +202,17 @@ def _monday(day: date) -> date:
 
 def _prepare_sessions(
     engine: Engine, plan_id: str, sessions: list[dict[str, Any]]
-) -> list[tuple[str, dict[str, Any] | None]]:
-    """(id, wanted row or None to take it out) per session change; rows checked as every
-    plan write checks them."""
-    out: list[tuple[str, dict[str, Any] | None]] = []
+) -> list[tuple[str, dict[str, Any] | None, dict[str, Any]]]:
+    """(id, wanted row or None to take it out or put it back, the change) per session change;
+    rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
+    use that keeps the session out of the plan (#256); the row says so, and ``put_back``
+    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out."""
+    out: list[tuple[str, dict[str, Any] | None, dict[str, Any]]] = []
     for item in sessions:
-        if item.get("remove"):
+        if item.get("remove") or item.get("put_back"):
             if not item.get("id"):
                 raise ValueError("a session to take out needs its id")
-            out.append((str(item["id"]), None))
+            out.append((str(item["id"]), None, item))
             continue
         ident, row = plan_model.session_row(
             engine,
@@ -206,8 +227,21 @@ def _prepare_sessions(
             layer=item.get("layer"),
             origin=item.get("origin"),
         )
-        out.append((ident, row))
+        if item.get("left_out"):
+            row["status"] = plan_model.SKIPPED
+            row["workout"][LEFT_OUT] = item["left_out"]
+        out.append((ident, row, item))
     return out
+
+
+# What a revision changes and counts. Its changes can also hold ``hours``: the hours fields of
+# weeks where only the sessions change. Derived, so never counted, written or undone.
+KINDS = ("weeks", "targets", "sessions")
+
+
+def change_counts(changes: dict[str, Any] | None) -> dict[str, int]:
+    """How many weeks, targets and sessions a revision changes."""
+    return {k: len((changes or {}).get(k) or []) for k in KINDS}
 
 
 def _recorded_details(conn: Any, plan_id: str) -> dict[str, dict[str, Any]]:
@@ -219,7 +253,8 @@ def _recorded_details(conn: Any, plan_id: str) -> dict[str, dict[str, Any]]:
         .order_by(plan_revision.c.id.desc())
     ).scalars()
     for changes in rows:
-        for item in (changes or {}).get("weeks") or []:
+        found = changes or {}
+        for item in [*(found.get("weeks") or []), *(found.get("hours") or [])]:
             recorded = (item.get("hours_detail") or {}).get("after")
             if recorded:
                 out.setdefault(item["monday"], recorded)
@@ -301,7 +336,7 @@ def _diff(
                     "after": after,
                 }
             )
-        for ident, row in wanted_sessions:
+        for ident, row, item in wanted_sessions:
             current = (
                 conn.execute(
                     select(plan_session).where(
@@ -320,9 +355,17 @@ def _diff(
                 raise ValueError(f"session {ident!r} belongs to another plan")
             before = _session_state(current)
             if row is None:
-                if before is None or before["status"] != "planned":
-                    continue  # nothing planned there to take out
-                after = {**before, "status": plan_model.SKIPPED}
+                back = bool(item.get("put_back"))
+                marked = bool(((before or {}).get("workout") or {}).get(LEFT_OUT))
+                if before is None or not (
+                    marked if back else before["status"] == "planned" or marked
+                ):
+                    continue  # nothing there to take out or to put back
+                workout = {k: v for k, v in (before["workout"] or {}).items() if k != LEFT_OUT}
+                if item.get("left_out"):
+                    workout[LEFT_OUT] = item["left_out"]
+                status = "planned" if back else plan_model.SKIPPED
+                after = {**before, "status": status, "workout": workout}
             else:
                 after = _session_state(row)
             days = [d for d in ((before or {}).get("date"), (after or {}).get("date")) if d]
@@ -331,6 +374,28 @@ def _diff(
             if after == before:
                 continue
             out["sessions"].append({"id": ident, "before": before, "after": after})
+        # A week whose own fields stay as they are can still hold other hours (#968).
+        shown = {i["monday"] for i in out["weeks"]}
+        touched = {
+            _monday(date.fromisoformat(state["date"]))
+            for item in out["sessions"]
+            for state in (item["before"], item["after"])
+            if state
+        }
+        only_hours: list[dict[str, Any]] = []
+        for monday in sorted(touched & detail.keys()):
+            was = recorded.get(monday.isoformat())
+            if monday.isoformat() in shown or was == detail[monday]:
+                continue
+            only_hours.append(
+                {
+                    "week": _week_number(conn, plan_id, monday, known, start),
+                    "monday": monday.isoformat(),
+                    "hours_detail": {"before": was, "after": detail[monday]},
+                }
+            )
+        if only_hours:
+            out["hours"] = only_hours
     return out
 
 
@@ -449,8 +514,10 @@ def stale_notes(
         if before.get("hours") != after.get("hours"):
             touched.add(item["monday"])
     for item in changes["sessions"]:
-        state = item["after"] or item["before"]
-        if state and state.get("date"):
+        # A session moved to another week changes both: the week it left too.
+        for state in (item["before"], item["after"]):
+            if not state or not state.get("date"):
+                continue
             touched.add(_monday(date.fromisoformat(str(state["date"])[:10])).isoformat())
     plan_id = plan_id or plan_model.current_plan_id(engine)
     if not touched or not plan_id:
@@ -590,6 +657,12 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
             bucket["moved"].append({**line, "from": before["date"]})
         else:
             bucket["changed"].append(line)
+    # Beside what else is shown of the week; alone (a session moved out of it) they say nothing.
+    for item in changes.get("hours") or []:
+        found = by_week.get(item["monday"])
+        if found is not None:
+            found["week"] = item["week"]
+            found["hours_detail"] = item["hours_detail"]
     return [by_week[k] for k in sorted(by_week)]
 
 
@@ -706,10 +779,12 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             "block_plan",
             "hours_cap",
             "beyond_window",
+            "equipment",
         ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race
-            # block in another sport and one that does not fit (#254).
+            # block in another sport and one that does not fit (#254); swims left out for want
+            # of a pool (#256).
             lines.append(str(plan_texts.text(flag, language)))
     return "\n".join(lines)[:REASON_LIMIT]
 
@@ -742,7 +817,8 @@ def apply(
     ``weeks``: ``{"monday", "phase"?, "kind"?, "hours"?, "note"?}`` (only the fields given
     change). ``targets``: ``{"monday", "sport", "time_s", "distance_m", "load"}`` (no values
     takes the target out). ``sessions``: ``{"id"?, "date", "name", "sport", "description",
-    "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out.
+    "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out
+    (``_prepare_sessions`` for ``left_out`` and ``put_back``).
     ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
     "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
     ``{"setting", "text"}``. Without any change nothing is written (``revision`` None)."""
@@ -764,7 +840,7 @@ def apply(
     found = flags(
         engine, changes, cause=cause, horizon_end=horizon_end, notes=notes, plan_id=plan_id
     )
-    counts = {k: len(v) for k, v in changes.items()}
+    counts = change_counts(changes)
     summary = week_summary(changes)
     out: dict[str, Any] = {
         "revision": None,
@@ -850,7 +926,7 @@ def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[
     for key in ("created_at", "reverted_at"):
         data[key] = data[key].isoformat() if data.get(key) else None
     data["weeks"] = week_summary(data["changes"])
-    data["counts"] = {k: len(v) for k, v in data["changes"].items()}
+    data["counts"] = change_counts(data["changes"])
     if not full:
         data.pop("changes")
     data["comments"] = [
@@ -1045,6 +1121,7 @@ def revert(
             _write_target(conn, plan_id, item, item["after"], n)
         for item in restored["sessions"]:
             _write_session(conn, plan_id, item["id"], item["after"], n)
+        _give_back(conn, plan_id, restored, n)
         conn.execute(
             update(plan_revision)
             .where(plan_revision.c.id == int(revision_id))
@@ -1075,6 +1152,90 @@ def revert(
     if undone:
         out["limits"] = undone
     return out
+
+
+def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]], n: int) -> None:
+    """The hours and target time of sessions an undo puts back after they were left out (#256),
+    or leaves out again, where the week itself could not go back because a later change of the
+    equipment wrote it once more. Hours set for another reason since stay."""
+    from vibesynergy.query.plan import family
+
+    done = {w["monday"] for w in restored["weeks"]}
+    done_targets = {(t["monday"], t["sport"]) for t in restored["targets"]}
+
+    def by_equipment(version: int) -> bool:
+        said = conn.execute(
+            select(plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id, plan_version.c.n == version
+            )
+        ).scalar()
+        ident = said.get("revision") if isinstance(said, dict) else None
+        cause = conn.execute(
+            select(plan_revision.c.cause).where(plan_revision.c.id == ident)
+        ).scalar()
+        return "equipment" in (cause or {})
+
+    def gone_by_equipment(week: int, sport: str) -> bool:
+        """Whether a change of the equipment was the last one to write this absent target."""
+        rows = conn.execute(
+            select(plan_revision.c.changes, plan_revision.c.cause)
+            .where(plan_revision.c.plan_id == plan_id, plan_revision.c.status == APPLIED)
+            .order_by(plan_revision.c.id.desc())
+        )
+        for row in rows:
+            for item in (row.changes or {}).get("targets") or []:
+                if (item["week"], item["sport"]) == (week, sport):
+                    return not item["after"] and "equipment" in (row.cause or {})
+        return False
+
+    changed: set[Any] = set()  # what this undo wrote itself already
+    for item in restored["sessions"]:
+        was, now = (
+            ((item[k] or {}).get("workout") or {}).get(LEFT_OUT) for k in ("before", "after")
+        )
+        if bool(was) == bool(now) or not item["after"]:
+            continue
+        # A swim that stays out of the plan and only gets or loses its mark moves no hours.
+        planned = ((item["before"] or {}) if now else item["after"]).get("status") == "planned"
+        if not planned:
+            continue
+        mark, sign = (was or now or {}), (1 if was else -1)
+        monday = _monday(date.fromisoformat(item["after"]["date"]))
+        sport = family(item["after"]["sport"]) or ""
+        week = _weeks(conn, plan_id).get(monday)
+        if week is None:
+            continue
+        place = {"week": week["n"], "monday": monday.isoformat(), "sport": sport}
+        if place["monday"] not in done and (monday in changed or by_equipment(week["version"])):
+            had = dict(week["hours"] or {})
+            hours = had.get(sport, 0) + sign * int(mark.get("hours_s") or 0) / 3600
+            had[sport] = round(max(0.0, hours), 2)
+            state = {**(_week_state(week) or {}), **plan_model.week_fields(hours=had)}
+            _write_week(conn, plan_id, place, state, n)
+            changed.add(monday)
+        target = (
+            conn.execute(
+                select(plan_target).where(
+                    plan_target.c.plan_id == plan_id,
+                    plan_target.c.week == week["n"],
+                    plan_target.c.sport == sport,
+                )
+            )
+            .mappings()
+            .first()
+        )
+        key = (place["monday"], sport)
+        if key in done_targets:
+            continue
+        # A target of nothing but the swims left out is gone altogether.
+        ours = by_equipment(target["version"]) if target else gone_by_equipment(week["n"], sport)
+        if key in changed or ours:
+            had_s = (target["time_s"] or 0) if target else 0
+            time_s = max(0, had_s + sign * int(mark.get("target_s") or 0))
+            state = {**dict.fromkeys(TARGET_KEYS), **(_target_state(target) or {})}
+            state["time_s"] = time_s or None
+            _write_target(conn, plan_id, place, state if any(state.values()) else None, n)
+            changed.add(key)
 
 
 def _label(kind: str, item: dict[str, Any]) -> dict[str, Any]:
@@ -1148,6 +1309,33 @@ def merge_changes(
                 index[key] = len(items)
                 items.append(dict(item))
         out[kind] = [i for i in items if i["before"] != i["after"]]
+    # The hours fields per week: the first state before, the last state after.
+    hours: dict[str, dict[str, Any]] = {}
+    for changes in (base, extra):
+        for item in [*(changes.get("weeks") or []), *(changes.get("hours") or [])]:
+            detail = item.get("hours_detail")
+            if not detail:
+                continue
+            first = hours.get(item["monday"])
+            hours[item["monday"]] = {
+                "week": item["week"],
+                "monday": item["monday"],
+                "hours_detail": {
+                    "before": first["hours_detail"]["before"] if first else detail["before"],
+                    "after": detail["after"],
+                },
+            }
+    for item in out["weeks"]:
+        found = hours.pop(item["monday"], None)
+        if found:
+            item["hours_detail"] = found["hours_detail"]
+    changed = [
+        hours[k]
+        for k in sorted(hours)
+        if hours[k]["hours_detail"]["before"] != hours[k]["hours_detail"]["after"]
+    ]
+    if changed:
+        out["hours"] = changed
     return out
 
 
@@ -1235,7 +1423,7 @@ def amend(
         sessions=sessions or [],
         today=today,
     )
-    counts = {k: len(v) for k, v in changes.items()}
+    counts = change_counts(changes)
     out: dict[str, Any] = {"revision": int(revision_id), "version": None, "counts": counts}
     if not any(counts.values()):
         return out
@@ -1302,7 +1490,7 @@ def amend(
             {
                 "flags": found,
                 "weeks": week_summary(merged),
-                "counts": {k: len(v) for k, v in merged.items()},
+                "counts": change_counts(merged),
                 "tuning": tuning,
             },
         )

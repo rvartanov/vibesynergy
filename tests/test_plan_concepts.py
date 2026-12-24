@@ -1031,3 +1031,59 @@ def test_overlay_reads_the_plan_as_it_would_be() -> None:
     got_weeks, got_sessions = plan_revision.overlay(weeks, sessions, changes)
     assert [w["n"] for w in got_weeks] == [3, 4] and got_weeks[1]["kind"] == "recovery"
     assert [s["id"] for s in got_sessions] == ["b"] and got_sessions[0]["date"] == monday
+
+
+def test_an_empty_concept_ends_the_swims_left_out_without_a_pool(runtime, frozen) -> None:
+    from vibesynergy.query import equipment_plan, workout_library, workout_method, workout_rerender
+
+    call = _mcp(runtime)
+    _plan(runtime)
+    method = workout_method.load(None)
+    done = workout_library.render("swim_endurance", "en", method)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=MONDAY + timedelta(days=4),
+        name=done["name"],
+        sport="Swim",
+        description=done["text"],
+        reason="made-up",
+        author="mcp",
+        template=workout_rerender.stamp(done, method, "en"),
+    )
+    assert equipment_plan.save(runtime, ["pool"], [], TODAY)["dropped"] == 1
+    ident = _open(call, start_from="empty")
+    _write_run(call, ident)
+    call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
+    assert equipment_plan.save(runtime, [], [], TODAY)["back"] == 0
+    assert done["name"] not in _planned(runtime).values()
+
+
+def test_an_agreed_swim_left_out_is_not_held_by_an_empty_concept(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    pid = _plan(runtime)
+    day = MONDAY + timedelta(days=4)
+    plan_revision.apply(
+        runtime.engine,
+        reason="made up (approved by the athlete)",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=day,
+        sessions=[
+            {
+                "id": f"{pid}:{day.isoformat()}:swim",
+                "date": day,
+                "name": "Made-up swim",
+                "sport": "Swim",
+                "description": "- 30m Z2 HR",
+                "slot": "swim",
+                "left_out": {"item": "pool"},
+            }
+        ],
+    )
+    assert len(plan_revision.left_out_ids(runtime.engine, pid, TODAY)) == 1
+    ident = _open(call, start_from="empty")
+    _write_run(call, ident)
+    call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
+    assert plan_revision.left_out_ids(runtime.engine, pid, TODAY) == []

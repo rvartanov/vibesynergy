@@ -48,7 +48,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
 - **Unsaved drafts belong to the signed-in athlete** (#677): what you typed and have not saved
   stays in this tab under the athlete's id (`vs:draft:<athlete>:…`, `session_state.js`). A
   reload, or signing in again after the session expired, keeps it; a different athlete on the
-  same tab never sees it. **Log out**, **Log out everywhere** and a session revoked elsewhere
+  same tab never sees it. A share link opened in the same tab leaves it alone and does not show
+  it. **Log out**, **Log out everywhere** and a session revoked elsewhere
   clear the drafts, the chat text not sent yet and the pending notification target
   (`clearSessionBound()`).
 - **Settings → Account**: change the password and the second-step methods (each asks the password again),
@@ -113,9 +114,6 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
-- **Backup with your own Garmin key** (Settings → Sources → Garmin): keeps your key for
-  Garmin's official Personal API and tests which data it gives and how far back; it does not
-  bring in data yet ([SOURCES.md](SOURCES.md)).
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -219,7 +217,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
-  Performance, Zones & thresholds, Workouts and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
+  Performance, Zones & thresholds, Workouts, Routes and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
@@ -663,11 +661,19 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  The route does not go to your watch by itself; **Route on your watch** says how to get it
-  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  With Garmin connected the route goes to your own Garmin account by itself (#988), as a private
+  course named after the day and the workout, and to your watch at the next sync. A new route
+  replaces it, a moved workout gives it the new date, a workout that leaves the plan takes it along, and **Take off Garmin** deletes it; under
+  **Route on your watch** you switch the sending off, and then **Send to Garmin** does it on
+  your tap. Only VibeSynergy's own courses are touched. Garmin cannot tie a course to a
+  workout: choose the course on the watch first, then the workout. **Route on your watch** says
+  so, or without a Garmin link how to import the GPX yourself. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
-  own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
-  Zones & thresholds) are where a route starts or passes: you pick them on the map and name
+  own words to your AI coach. A new route applies at once, with Undo. **Choose one of my
+  routes** takes a route you have already. **Training → Routes** (#1000) lists all your routes,
+  also those of your workouts, and makes one for any day: sport and length first, then the same
+  choices, starting from what you chose last. Such a route has a name you can change, goes to
+  Garmin on your tap, and can be used for a workout. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
   them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
@@ -893,6 +899,8 @@ Details: [SOURCES.md](SOURCES.md).
   recomputed inside that window only, and what the build would otherwise have changed after it
   is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
   not applied. Say so and the plan is rebuilt from that day on.
+  A replan that starts in a later week goes on from the weeks that stay before it: the rhythm,
+  the hours of the last load weeks, and the recovery days after a B or C race just before it.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season once a day, at the time of the evening report, with all of the day's
@@ -1238,7 +1246,9 @@ Details: [SOURCES.md](SOURCES.md).
   zo"). Options show only when they apply (an add-on's options while it is on, the long
   ride and swim days for a plan with those sports). Save stays at the bottom of the screen.
 - **What you can use** (#256): a group of the plan form lists the gear the
-  method's swim drills can need (pull buoy, kickboard, fins, snorkel, paddles). Everything
+  method's swims can need: a pool, and for the drills a pull buoy, kickboard, fins, snorkel
+  and paddles. Without a pool the swims on those days are left out of the plan, and come back
+  when the pool does; open water, fixed moments and your own sessions stay. Everything
   is ticked until you untick it; a drill that needs an unticked item takes the method's cue
   without it, and the gear line lists only what the session uses. A second group lists what
   the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without
@@ -1695,7 +1705,7 @@ Details: [SOURCES.md](SOURCES.md).
   mobility and core workouts leave out excluded exercises and say so in the workout, an
   exercise to take care with carries your words on its own step, an excluded exercise
   with a substitute you named (a machine press instead of push-ups) is replaced by it, with
-  the same sets and reps, and the workout says what was swapped (#787), a workout with no exercise
+  the same sets and reps (your other limits hold for that one too), and the workout says what was swapped (#787), a workout with no exercise
   left is dropped with a note, a limit with nothing to read (no exercise, no sport) puts its
   own words as a reminder ("Adjusted for your limit: keep this in mind: …") on every
   strength, core and swim workout while it is in force and until it ends (#736; its review
@@ -2223,7 +2233,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `vibesynergy db upgrade` (so also `vibesynergy update` and the container start) brings new
   articles and newer versions of articles you have not edited; `vibesynergy kb sync` also
   handles the edited ones with a three-way merge that keeps your own edits and shows a
-  conflict instead of overwriting (each change with an undo). Your own
+  conflict instead of overwriting (each change with an undo). When updating the articles or
+  their search index fails, `db upgrade` says so in a warning that names the reasons; running
+  it again repairs both. Your own
   additions go in a private article that names the product article it supplements; it never
   replaces a product article or rule, and the booklet and the export print its rules after
   the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.

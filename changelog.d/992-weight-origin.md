@@ -1,0 +1,1 @@
+- Your AI coach sees which weights VibeSynergy filled in, which were written, and by whom and why, so it no longer calls a weight you agreed to an error (#992).

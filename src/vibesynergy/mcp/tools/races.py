@@ -138,7 +138,12 @@ def register(kit: ToolKit) -> None:
         if found is None:
             return {}
         out: dict[str, Any] = {
-            "equipment": {"sessions_changed": found["changed"], "still_ask": found["by_hand"]}
+            "equipment": {
+                "sessions_changed": found["changed"],
+                "swims_left_out": found["dropped"],
+                "swims_put_back": found["back"],
+                "still_ask": found["by_hand"],
+            }
         }
         if found["by_hand"]:
             out["equipment"]["note"] = (
@@ -276,7 +281,9 @@ def register(kit: ToolKit) -> None:
         as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and
         core exercises, band and foam_roller, and [ride_power] equipment, power_meter
         (without it rides go by heart rate and no FTP test is planned), and [run_flat]
-        equipment, hills (without it hill sessions go on the flat); a list you pass
+        equipment, hills (without it hill sessions go on the flat), and [swim_pool]
+        equipment, pool (without it the swims on those days are left out of the whole plan,
+        and come back when the pool does); a list you pass
         replaces that list. A drill
         that needs one of them takes the method's cue without it and an exercise the method's
         substitute, on the dates it applies; when only the equipment changes, the season
@@ -454,10 +461,12 @@ def register(kit: ToolKit) -> None:
         links is an item of its own with origin plan, id plan:<session id> and plan_week.
         Read only: change a plan item with vibesynergy_plan_session_move or _skip, any other
         item with vibesynergy_race_update. For one item's full form fields use
-        vibesynergy_races."""
+        vibesynergy_races. empty_days: each day without a planned
+        session with what was taken off it, when, by whom and why, and whether it is a chosen
+        rest day (#964). Answer "why is there no training" from it, never with a guess."""
         from mcp.server.mcpserver.exceptions import ToolError
 
-        from vibesynergy.query import calendar_items
+        from vibesynergy.query import calendar_items, empty_days
 
         span = kit.window(period, start, end, "next_14d")
         try:
@@ -466,7 +475,8 @@ def register(kit: ToolKit) -> None:
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        return envelope({"items": found}, span=span)
+        empty = empty_days.explain(engine, span.start, span.end, rt.settings.data_dir)
+        return envelope({**({"empty_days": empty} if empty else {}), "items": found}, span=span)
 
     @tool(WRITE, "plan.write")
     def vibesynergy_race_add(
