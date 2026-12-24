@@ -3,6 +3,7 @@ undo for the sessions and the choice, and the sessions that come near later on."
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -999,6 +1000,65 @@ def test_undoing_an_older_pool_change_when_the_week_has_no_swims_left(rt) -> Non
     plan_revision.revert(rt.engine, once["revision"], author="portal", today=TODAY)
     assert _status(rt, 9) == "skipped" and _week(rt, 9)[0]["swim"] < monday[0]["swim"]
     assert part["swim"] < monday[0]["swim"]
+
+
+def _stored(rt, n: int) -> str:
+    return _texts(rt)[n]
+
+
+def _metres(text: str) -> list[int]:
+    return [int(m) for m in re.findall(r"(\d+)mtr", text)]
+
+
+def test_swims_come_out_on_whole_lengths_of_the_pool(rt) -> None:
+    _swims(rt, 3, 20)
+    first, later = _stored(rt, 3), _stored(rt, 20)
+    done = equipment_plan.save(rt, [], [], TODAY, pool_m=30)
+    assert (done["changed"], done["pool_m"]) == (1, 30)
+    assert _choice(rt)["pool_m"] == 30
+    now = _stored(rt, 3)
+    assert now != first and _stored(rt, 20) == later  # the coming 14 days
+    assert _metres(now)
+    for metres in _metres(now):
+        assert metres % 30 == 0
+    # Another save of the form leaves the length alone; the undo brings the old one back.
+    assert equipment_plan.save(rt, [], [], TODAY)["pool_m"] == 30
+    plan_revision.revert(rt.engine, done["revision"], today=TODAY, author="athlete")
+    assert equipment_plan.restore(rt.engine, rt.settings.data_dir, done["revision"])
+    assert _stored(rt, 3) == first and not _choice(rt).get("pool_m")
+
+
+def test_the_same_distances_change_nothing_but_the_watch_hears_of_the_pool(rt, monkeypatch) -> None:
+    from vibesynergy.query import garmin_strength
+
+    _swims(rt, 3)
+    asked: list[str] = []
+    monkeypatch.setattr(rt.jobs, "enqueue", lambda job, *a, **k: asked.append(job))
+    text = _stored(rt, 3)
+    assert equipment_plan.save(rt, [], [], TODAY, pool_m=25)["changed"] == 0
+    assert asked == [] and _stored(rt, 3) == text  # 25 m is what the watch had
+    equipment_plan.save(rt, [], [], TODAY, pool_m=50)
+    assert garmin_strength.JOB in asked
+    assert garmin_strength.pool_of(rt.settings.data_dir) == 50
+
+
+def test_the_name_of_a_swim_follows_the_pool_too(rt) -> None:
+    equipment_plan.save(rt, [], [], TODAY, pool_m=33)
+    new = _session(3, "swim_css", {"pool_m": 33})
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=new["name"],
+        sport="Swim",
+        description=new["description"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=new["template"],
+    )
+    assert equipment_plan.save(rt, [], [], TODAY, pool_m=50)["changed"] == 1
+    assert _rows(rt)[3]["name"] == _session(3, "swim_css")["name"] != new["name"]
 
 
 def _change(rt, **parts) -> dict:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
@@ -733,3 +734,97 @@ def test_a_plan_without_a_pool_says_so_and_keeps_its_swim_tests_for_later(runtim
     [note] = [n for n in season["notes"] if n["kind"] == "equipment"]
     assert note["text"] in plan_revision._entry_text("made up", [note])
     assert [w["text"] for w in plan_changes._warnings([note])] == [note["text"]]
+
+
+def test_the_length_of_the_pool() -> None:
+    from vibesynergy.query.plan_builder import InputError
+
+    assert equipment.validate({"pool_m": 33.333})["pool_m"] == 33.33
+    assert equipment.validate({"pool_m": None})["pool_m"] is None
+    assert equipment.pool_m({}) == equipment.pool_m({"pool_m": None}) == 25
+    for wrong in (9, 101, True, "25", float("nan")):
+        with pytest.raises(InputError):
+            equipment.validate({"pool_m": wrong})
+    assert [equipment.whole_lengths(m, 33.33) for m in (10, 50, 100, 400)] == [33, 67, 100, 400]
+    assert [equipment.whole_lengths(m, 20) for m in (50, 100)] == [60, 100]
+
+
+def test_swims_on_whole_lengths_but_a_test_keeps_its_distances() -> None:
+    method = workout_method.load(None)
+    for name in ("swim_css_test", "swim_endurance", "swim_technique", "swim_continuous"):
+        usual = workout_library.render(name, "en", method, on=DAY)
+        for pool in (20, 25, 30, 33.33, 50):
+            fitted = replace(method, equipment={"pool_m": pool})
+            done = workout_library.render(name, "en", fitted, on=DAY)
+            if name == "swim_css_test":
+                assert (done["text"], done["name"]) == (usual["text"], usual["name"])
+                continue
+            assert done["pool_m"] == pool
+            sets = [int(m) for m in re.findall(r"(\d+)mtr", done["text"])]
+            assert sets and all(abs(m - round(m / pool) * pool) < 1 for m in sets)
+    fitted = replace(method, equipment={"pool_m": 30})
+    assert "2490 m" in workout_library.render("swim_continuous", "en", fitted)["name"]
+
+
+def test_a_swim_for_another_pool_is_recognised_without_its_stamp() -> None:
+    from vibesynergy.query import workout_rerender
+
+    method = workout_method.load(None)
+    for pool in (20, 30, 33, 33.33, 50):
+        for name in ("swim_endurance", "swim_technique"):
+            fitted = replace(method, equipment={"pool_m": pool})
+            week = {"week": DAY.isocalendar()[1]} if name == "swim_technique" else {}
+            done = workout_library.render(name, "en", fitted, on=DAY, **week)
+            found = workout_rerender.recognise(done["name"], DAY, done["text"], [method])
+            assert found and found["id"] == name, (pool, name)
+
+
+def test_the_swims_of_a_built_season_follow_another_pool(runtime) -> None:
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import equipment_plan, plan_model
+
+    data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "strength": False,
+        "tests": False,
+        "equipment": {"pool_m": 30},
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=date(2026, 12, 28),
+        end=date(2027, 5, 16),
+        reason="new season",
+        author="athlete",
+    )
+    plan_builder.apply(
+        runtime.engine,
+        data_dir,
+        today,
+        reason="made up",
+        author="athlete",
+        cause={"kind": "settings"},
+        horizon_end=date(2027, 1, 31),
+    )
+    plan_id = plan_model.current_plan_id(runtime.engine)
+
+    def swims() -> list[dict]:
+        rows = equipment_plan._rows(
+            runtime.engine, plan_id, date(2027, 1, 2), date(2027, 1, 15)
+        ).values()
+        return [r for r in rows if r["sport"] == "Swim"]
+
+    before = swims()
+    assert before and all(r["workout"]["template"]["pool_m"] == 30 for r in before)
+    assert equipment_plan.save(runtime, [], [], today, pool_m=50)["changed"] == len(before)
+    for row in swims():
+        metres = [int(m) for m in re.findall(r"(\d+)mtr", plan_model.session_text(row))]
+        assert metres and all(m % 50 == 0 for m in metres)
+        assert all(int(n) % 50 == 0 for n in re.findall(r"x(\d+)", row["name"]))
