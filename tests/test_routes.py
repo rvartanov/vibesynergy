@@ -152,5 +152,5 @@ def test_an_ai_gets_no_places(runtime, engine) -> None:
     start = routes.add_start(engine, name="Home", latitude=1.234, longitude=2.345)["id"]
     seen = json.dumps([_save(engine, start), routes.start_names(engine)])
     assert "1.234" not in seen and "2.345" not in seen and "gpx" not in seen
-    for table in ("route", "route_start", "session_route"):
+    for table in ("route", "route_start", "session_route", "garmin_course"):
         assert table not in sql.TABLES

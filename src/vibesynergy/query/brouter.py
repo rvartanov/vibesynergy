@@ -424,14 +424,14 @@ def _turn(degrees: float) -> float:
     return (degrees + 180) % 360 - 180
 
 
-def _apart_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+def apart_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     """Metres between two near points (latitude, longitude)."""
     east = _turn(b[1] - a[1]) * math.cos(math.radians(a[0]))
     return _DEGREE_M * math.hypot(b[0] - a[0], east)
 
 
 def _nearest_m(track: list[list[float]], place: tuple[float, float]) -> float:
-    return min(_apart_m((lat, lon), place) for lon, lat, *_ in track)
+    return min(apart_m((lat, lon), place) for lon, lat, *_ in track)
 
 
 def _shapes(
@@ -498,7 +498,7 @@ def suggest_past(
     and back, one per shape that works. Raises ``NoRouteFound`` when the place is too far away
     for the length or no route passes it."""
     base = _base(settings, [start, place], target_m, profile)
-    if _apart_m(start, place) <= _AT_START_M:  # every route passes it
+    if apart_m(start, place) <= _AT_START_M:  # every route passes it
         return suggest_routes(
             settings,
             *start,

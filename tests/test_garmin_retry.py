@@ -24,7 +24,7 @@ FULL = frozenset({"read", "plan.write"})
 def api(runtime, monkeypatch) -> Garmin:
     fake = Garmin()
     monkeypatch.setattr(garmin_strength, "today_in", lambda tz: TODAY)
-    monkeypatch.setattr(garmin_strength, "_garmin_connected", lambda rt: True)
+    monkeypatch.setattr(garmin_strength, "garmin_connected", lambda rt: True)
     monkeypatch.setattr(garmin_strength, "_api", lambda rt: fake)
     plan_model.create_plan(
         runtime.engine,

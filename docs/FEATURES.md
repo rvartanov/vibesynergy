@@ -663,8 +663,13 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  The route does not go to your watch by itself; **Route on your watch** says how to get it
-  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  With Garmin connected the route goes to your own Garmin account by itself (#988), as a private
+  course named after the day and the workout, and to your watch at the next sync. A new route
+  replaces it, a moved workout gives it the new date, a workout that leaves the plan takes it along, and **Take off Garmin** deletes it; under
+  **Route on your watch** you switch the sending off, and then **Send to Garmin** does it on
+  your tap. Only VibeSynergy's own courses are touched. Garmin cannot tie a course to a
+  workout: choose the course on the watch first, then the workout. **Route on your watch** says
+  so, or without a Garmin link how to import the GPX yourself. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
   own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
   Zones & thresholds) are where a route starts or passes: you pick them on the map and name
