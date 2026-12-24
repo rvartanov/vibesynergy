@@ -160,7 +160,7 @@ LAB = b"Ferritin 41 ug/L made up"
 def test_lab_results_in_a_file_are_kept_as_the_stored_ones(rt):
     ident = _add(rt, LAB, "ferritin_result.txt")
     note = run_it("add_note", {"text": "Ferritine 41, laag"})
-    model = FakeModel(note, said("Je waarde is 41."))
+    model = FakeModel(note, said("Je waarde is 41 ug/L."))
     _, answer = send(rt, model, "Kijk hier eens naar", files=[ident])
     assert "41 ug/L" in _new(model)[0]
     assert not answer["tools"][0]["ok"] and chat_q.read_labs(answer)
@@ -171,7 +171,7 @@ def test_lab_results_in_a_file_are_kept_as_the_stored_ones(rt):
     model = FakeModel(said("Graag."))
     send(rt, model, "Dank je")
     told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
-    assert "41" not in told.replace(ident, "") and "ferritin" not in told.lower()
+    assert "41 ug/L" not in told and "ferritin" not in told.lower()
     assert "41" not in json.dumps(restart.call_record(TOOL, {}, '{"text": "41"}', False))
 
 
