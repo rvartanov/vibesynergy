@@ -144,16 +144,24 @@ def writers(engine: Engine, plan_id: str, rows: list[dict[str, Any]]) -> dict[st
             )
             .order_by(coach_decision_log.c.id)
         ).all()
-        revised = conn.execute(
-            select(func.max(plan_revision.c.version)).where(plan_revision.c.plan_id == plan_id)
-        ).scalar()
+        revisions = conn.execute(
+            select(
+                plan_revision.c.version, plan_revision.c.reverted_version, plan_revision.c.tuning
+            )
+            .where(plan_revision.c.plan_id == plan_id)
+            .order_by(plan_revision.c.version.desc())
+        ).all()
+    tuned = [t.get("version") for r in revisions for t in r.tuning or []]
+    revised = max(
+        (n for n in [*tuned, *(n for r in revisions for n in r[:2])] if n is not None), default=0
+    )
     moved: set[tuple[str, Any]] = set()
     wrote: dict[str, dict[str, Any]] = {}
     for r in log_rows:
         meta = r.meta or {}
         if (meta.get("plan") or {}).get("action") not in ("session_add", "session_change"):
             moved.add((r.session_id, meta.get("version")))
-        elif (meta.get("version") or 0) > (revised or 0):  # a later revision may have rewritten it
+        elif (meta.get("version") or 0) > revised:  # a later revision may have rewritten it
             wrote[r.session_id] = {"by": r.author, "at": r.at.isoformat(), "why": r.text}
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
@@ -181,6 +189,17 @@ def weights(row: dict[str, Any], writer: dict[str, Any] | None) -> dict[str, Any
     if not any(codes.values()):
         return None
     return {**codes, **({"last_written": writer} if writer else {})}
+
+
+def origins(engine: Engine, plan_id: str, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """``weights`` per session that has any. A failure leaves them out, never the plan read."""
+    try:
+        loaded = [r for r in rows if weights(r, None)]
+        found = writers(engine, plan_id, loaded) if loaded else {}
+        return {r["id"]: weights(r, found.get(r["id"])) or {} for r in loaded}
+    except Exception:
+        log.warning("where the strength weights come from could not be read", exc_info=True)
+        return {}
 
 
 def stored(engine: Engine, session_id: str | None) -> Filled:

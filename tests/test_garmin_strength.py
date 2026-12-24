@@ -593,12 +593,10 @@ def test_a_race_or_a_later_session_means_the_plan_goes_on(runtime, monkeypatch) 
     assert fill == {"planned_through": "2026-11-09", "behind": False}
     # Seven days further there is nothing yet: a session after the window counts.
     assert horizon.status(runtime.engine, start, 14)["fill"]["behind"] is True
-    _event(runtime, {**EVENT, "id": 2, "start_date_local": "2026-11-20T00:00:00"})
+    _event(runtime, {**EVENT, "id": 2, "start_date_local": "2026-11-16T00:00:00"})
     fill = horizon.status(runtime.engine, start, 14)["fill"]
-    assert fill == {"planned_through": "2026-11-20", "behind": False}
+    assert fill == {"planned_through": "2026-11-16", "behind": False}
     # One session weeks later does not fill the coming days.
-    fill = horizon.status(runtime.engine, start, 9)["fill"]
-    assert fill == {"planned_through": "2026-11-09", "behind": False}
     with runtime.engine.begin() as conn:
         conn.execute(calendar_item.delete())
     assert horizon.status(runtime.engine, start, 9)["fill"]["behind"] is True

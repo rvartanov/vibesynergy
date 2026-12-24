@@ -27,11 +27,12 @@ Two more checks:
   ``not_sent`` (nothing went wrong that VibeSynergy knows of: not sent yet). ``no_steps``
   (#445): the session has no ``[garmin]`` block or no steps, so it cannot reach the watch
   (an earlier copy may still be there); ``error`` says what is missing.
-- fill: the coach keeps the plan filled up to the last day of the window. Single rest
-  days are normal, so the plan is ``behind`` when its last day, a workout or a race, is two or
-  more days before the window's end. A session within ``GOES_ON`` after the window means that
-  the plan goes on (#991). Without a plan (nothing planned in the last four weeks or
-  ahead) nothing is behind: ``has_plan`` is false and the pages say "no plan" instead.
+- fill: the coach keeps the plan filled up to the last day of the window. Single rest days are
+  normal, so the plan is ``behind`` when its last day, a workout or a race, is two or more
+  days before the window's end. A session after the window, within ``GOES_ON`` of that last
+  day, means that the plan goes on (#991). Without a plan (nothing planned in the last four
+  weeks or ahead) nothing is behind: ``has_plan`` is false and the pages say "no plan"
+  instead.
 """
 
 from __future__ import annotations
@@ -340,7 +341,7 @@ def _day(value: Any) -> date:
 def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
     """Does the plan go on past the window's end (one rest day at the end is fine)?
     ``planned_through`` is the plan's real last day. A race in the window counts as a planned
-    day, and with a session soon after the window an empty end of it is rest (#991)."""
+    day, and with the next session soon after that last day the days between are rest (#991)."""
     if engine is None:
         return {"planned_through": None, "behind": False}
     from vibesynergy.query import plan_model, races
@@ -352,13 +353,13 @@ def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
     if last is not None:
         last = max([last, *(_day(r["date"]) for r in races.rows(engine, today, last, end))])
     behind = last is None or (end - last).days >= 2
-    soon = end + timedelta(days=1)
-    if plan_model.last_planned_day(engine, own, soon, end + GOES_ON) is not None:
+    soon, until = end + timedelta(days=1), (last or today) + GOES_ON
+    if until >= soon and plan_model.last_planned_day(engine, own, soon, until) is not None:
         last, behind = plan_model.last_planned_day(engine, own, soon), False
     return {"planned_through": last.isoformat() if last else None, "behind": behind}
 
 
-# A session within this long after the window: the plan goes on, its empty end is rest.
+# With no longer than this between two sessions the plan goes on: the days between are rest.
 GOES_ON = timedelta(days=7)
 # Nothing planned this long back, and nothing ahead: there is no plan to fall behind on.
 PLAN_MEMORY = timedelta(days=28)

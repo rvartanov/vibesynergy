@@ -2218,8 +2218,7 @@ def view(
         ]
     from vibesynergy.query import strength_fill
 
-    writers = strength_fill.writers(engine, plan_id, sessions)
-    weights = {s["id"]: strength_fill.weights(s, writers.get(s["id"])) for s in sessions}
+    weights = strength_fill.origins(engine, plan_id, sessions)
     return {
         "plan_id": plan_id,
         # The last day with a planned session, also after the window (#991).
@@ -2256,7 +2255,7 @@ def view(
                 "status": s["status"],
                 **({"superseded": True} if s["id"] in superseded else {}),
                 "description": session_text(s),
-                **({"weights": weights[s["id"]]} if weights[s["id"]] else {}),
+                **({"weights": weights[s["id"]]} if s["id"] in weights else {}),
             }
             for s in sessions
         ],

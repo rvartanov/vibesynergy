@@ -70,14 +70,32 @@ def _on(state: Any, wanted: dict[str, date]) -> date | None:
     return wanted.get(str(state.get("date")))
 
 
+def _by_hand(conn: Any, ids: list[str]) -> dict[str, list[int]]:
+    """The plan versions that changed one session on its own, by session id."""
+    out: dict[str, list[int]] = {}
+    known = set(ids)
+    for r in conn.execute(
+        select(coach_decision_log.c.session_id, coach_decision_log.c.plan_version_id).where(
+            coach_decision_log.c.entry_type == "plan_change",
+            coach_decision_log.c.at >= utc_now() - _LOOK_BACK,
+            coach_decision_log.c.session_id.is_not(None),
+        )
+    ):
+        if r.session_id in known and str(r.plan_version_id or "").isdigit():
+            out.setdefault(r.session_id, []).append(int(r.plan_version_id))
+    return out
+
+
 def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> Off:
     """The sessions a revision moved off a day or removed without a trace in the plan, and the
     ones it had put there before it was undone."""
     wanted = {d.isoformat(): d for d in days}
+    hand = _by_hand(conn, list(now))
     out: Off = {}
     for r in conn.execute(
         select(
             plan_revision.c.changes,
+            plan_revision.c.tuning,
             plan_revision.c.version,
             plan_revision.c.status,
             plan_revision.c.reverted_version,
@@ -86,14 +104,17 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
         .order_by(plan_revision.c.id.desc())
         .limit(_REVISIONS)
     ):
+        tuned = {t.get("version") for t in r.tuning or [] if isinstance(t, dict)}
         for item in (r.changes or {}).get("sessions") or []:
             before, after = item.get("before"), item.get("after")
             was, put = _on(before, wanted), _on(after, wanted)
             row = now.get(item.get("id"))
             if r.status != "applied":
-                # Moved by hand since: the undo left it there, and the move has its own reason.
-                back = str((before or {}).get("date"))
-                kept = row is not None and row.status == "planned" and str(row.date) != back
+                # Changed by hand in between: the undo left it alone, and that change has its
+                # own reason.
+                kept = any(
+                    r.version < n < (r.reverted_version or n) for n in hand.get(item.get("id"), ())
+                )
                 if put and put != was and not kept:
                     out.setdefault(put, []).append(
                         _off(after.get("name"), after.get("sport"), r.reverted_version)
@@ -102,9 +123,13 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
             # Taken out on its own day: the stored session says by which version.
             if not was or put == was or (after and after.get("status") != "planned"):
                 continue
-            out.setdefault(was, []).append(
-                _off(before.get("name"), before.get("sport"), r.version, item.get("id"))
-            )
+            # Fine-tuned later: the record does not say which of the two moved it, so both speak.
+            latest = row.version if row is not None and row.version in tuned else None
+            entry = _off(
+                before.get("name"), before.get("sport"), latest or r.version,
+                item.get("id"),
+            )  # fmt: skip
+            out.setdefault(was, []).append({**entry, "first": r.version} if latest else entry)
     return out
 
 
@@ -193,7 +218,15 @@ def _explain(engine: Engine, start: date, end: date, data_dir: Any = None) -> di
             for r in conn.execute(
                 select(plan_version).where(
                     plan_version.c.plan_id == plan_id,
-                    plan_version.c.n.in_({x["version"] for items in off.values() for x in items}),
+                    plan_version.c.n.in_(
+                        {
+                            x[key]
+                            for items in off.values()
+                            for x in items
+                            for key in ("version", "first")
+                            if x.get(key) is not None
+                        }
+                    ),
                 )
             )
         }
@@ -221,11 +254,12 @@ def _last(
         return []
     last = max(x["version"] for x in known)
     row = versions[last]
-    why = _TUNED.sub("", row.reason.strip())
     out: dict[tuple, dict[str, Any]] = {}
     for x in known:
         if x["version"] != last:
             continue
+        reasons = [versions[n].reason for n in (x.get("first"), last) if n in versions]
+        why = " / ".join(_TUNED.sub("", reason.strip()) for reason in reasons)
         there = now.get(x["id"])  # where the session is now, also after another move
         moved = there.date.isoformat() if there is not None and there.status == "planned" else None
         out[(x["name"], x["sport"], moved)] = {

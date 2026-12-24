@@ -143,6 +143,14 @@ def test_a_moved_session_keeps_the_reason_of_its_own_change(runtime, plan, day) 
     )  # fmt: skip
     (out,) = _one(runtime, day)["taken_out"]
     assert out["why"] == "The builder's reason"
+    # Fine-tuned itself: both reasons, since the record does not tell them apart.
+    plan_revision.amend(
+        runtime.engine, revision, reason="Shorter", author="Claude", today=today,
+        horizon_end=today + timedelta(days=9),
+        sessions=[{**away, "description": "Easy.\n\n- 30m Z2 Pace"}],
+    )  # fmt: skip
+    (out,) = _one(runtime, day)["taken_out"]
+    assert out["why"] == "The builder's reason / Shorter"
     # Moved on again: the day it is on now.
     last = day + timedelta(days=2)
     plan_model.move_session(
@@ -185,3 +193,18 @@ def test_a_hand_move_keeps_its_reason_when_the_revision_is_undone(runtime, plan,
         runtime.engine, revision, author="portal", today=user_today(), reason="Put it back"
     )
     assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Hand move"]
+
+
+def test_a_move_after_the_undo_does_not_hide_the_undo(runtime, plan, day) -> None:
+    ident = _run(runtime, day + timedelta(days=1))
+    here = {"id": ident, "date": day, "name": "Easy run", "sport": "Run", "description": RUN,
+            "slot": "run"}  # fmt: skip
+    revision = _revise(runtime, plan, [here], "New season")
+    plan_revision.revert(
+        runtime.engine, revision, author="portal", today=user_today(), reason="Put it back"
+    )
+    plan_model.move_session(
+        runtime.engine, session_id=ident, day=day + timedelta(days=3), reason="Later",
+        author="portal",
+    )  # fmt: skip
+    assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Put it back"]
