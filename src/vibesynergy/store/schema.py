@@ -1638,6 +1638,19 @@ session_route = Table(
     Column("orphan_since", UTCDateTime),  # when the session was first seen gone from the plan
 )
 
+# The courses VibeSynergy put on Garmin (#988), so that it never touches another one. No places.
+garmin_course = Table(
+    "garmin_course",
+    metadata,
+    Column("course_id", String, primary_key=True),  # Garmin's
+    Column("subject_id", Integer, nullable=False),
+    Column("session_id", String, nullable=False, index=True),  # plan_session.id, no foreign key
+    Column("route_id", String, nullable=False),  # route.id, no foreign key: old routes are deleted
+    Column("name", String, nullable=False),
+    Column("queued_at", UTCDateTime),  # when Garmin was asked to send it to the watch
+    Column("created_at", UTCDateTime, nullable=False),
+)
+
 # One plan revision (#229): every week, target and session change of one rewrite of the
 # season, in one plan version (``version``), with each item's state before and after
 # (``changes``), the cause and a reason. A revision applies at once (the athlete's decision

@@ -13,7 +13,7 @@ from test_calendar_overview_browser import _plan
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import brouter, plan_model, route_frequent, route_wind, routes
+from vibesynergy.query import brouter, garmin_course, plan_model, route_frequent, route_wind, routes
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -61,6 +61,17 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
     )
     wind = {"wind_ms": 8.0, "blocks": "against", "out": "against", "back": "behind"}
     monkeypatch.setattr(route_wind, "on_route", lambda rt, session_id: wind)
+    on_garmin = {"sent": None}
+
+    def send(rt, session_id):
+        on_garmin.update(sent="this", name="24-12 Synthetic intervals", queued=True)
+
+    monkeypatch.setattr(garmin_course, "connected", lambda rt: True)
+    monkeypatch.setattr(garmin_course, "state", lambda engine, session_id: dict(on_garmin))
+    monkeypatch.setattr(garmin_course, "send", send)
+    monkeypatch.setattr(
+        garmin_course, "take_off", lambda rt, session_id: on_garmin.update(sent=None)
+    )
     settings = replace(runtime.settings, routing={"url": "https://brouter.example.test"})
     rt = Runtime.open(settings)
     day = today_in(settings.timezone) + timedelta(days=1)
@@ -126,7 +137,14 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             assert "11" in box.locator(".session-route-text .sub").first.inner_text()
             box.locator("[data-route-wind]:not([hidden])").wait_for()
             box.locator("[data-route-watch] summary").click()  # how it gets on the watch
-            assert "Garmin Connect" in box.locator("[data-route-watch] p").inner_text()
+            assert "Garmin" in box.locator("[data-route-watch] p").inner_text()
+            assert box.locator("[data-route-unsend]").count() == 0
+            box.locator("[data-route-send]").click()
+            box.locator("[data-route-unsend]").wait_for()
+            assert "Synthetic intervals" in box.locator("[data-route-garmin]").inner_text()
+            clean()
+            box.locator("[data-route-unsend]").click()
+            box.locator("[data-route-unsend]").wait_for(state="detached")
             clean()
             box.locator("[data-route-other]").click()
             box.locator("[name=route-shape][value=back]").check(force=True)

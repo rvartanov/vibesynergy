@@ -1,0 +1,19 @@
+{
+ "Send to Garmin": "Stuur naar Garmin",
+ "Take off Garmin": "Van Garmin halen",
+ "Garmin still has an earlier route of this workout.": "Garmin heeft nog een eerdere route van deze training.",
+ "On Garmin as “{name}”. Sync your watch, then find it there under Courses.": "Op Garmin als “{name}”. Synchroniseer je horloge; daarna vind je hem daar bij Koersen.",
+ "On Garmin as “{name}”, but not on its way to your watch yet.": "Op Garmin als “{name}”, maar nog niet onderweg naar je horloge.",
+ "Asking Garmin…": "Garmin vragen…",
+ "Sent to Garmin. Sync your watch to get it.": "Naar Garmin gestuurd. Synchroniseer je horloge om hem te krijgen.",
+ "Taken off Garmin Connect.": "Van Garmin Connect gehaald.",
+ "Garmin is not connected": "Garmin is niet gekoppeld",
+ "Garmin did not answer as expected; try again later": "Garmin gaf geen goed antwoord; probeer het later opnieuw",
+ "Garmin did not delete the route; try again later": "Garmin wiste de route niet; probeer het later opnieuw",
+ "Garmin did not keep the route private, so it was taken off again": "Garmin hield de route niet privé, dus hij is er weer afgehaald",
+ "The route goes to your own Garmin account as a private course, with the place where it starts. After a sync it is on your watch under Courses. Choose the course there first, then your workout, and only then press start.": "De route gaat als privé-koers naar je eigen Garmin-account, met de plek waar je start. Na het synchroniseren staat hij op je horloge bij Koersen. Kies daar eerst de koers, dan je training, en druk pas dan op start.",
+ "On its way to Garmin. Sync your watch in a few minutes to get it.": "Onderweg naar Garmin. Synchroniseer je horloge over een paar minuten om hem te krijgen.",
+ "Being taken off Garmin.": "Wordt van Garmin gehaald.",
+ "Not on Garmin.": "Staat niet op Garmin.",
+ "Send my routes to Garmin by itself": "Stuur mijn routes vanzelf naar Garmin"
+}

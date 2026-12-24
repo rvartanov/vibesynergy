@@ -108,6 +108,7 @@ class Runtime:
         from vibesynergy.query import (
             agent_events,
             calendar_mirror,
+            garmin_course,
             garmin_strength,
             publication_auto,
         )
@@ -123,9 +124,17 @@ class Runtime:
 
         handlers[media_pull.JOB] = lambda _job: media_pull.run(self)
         handlers[calendar_mirror.JOB] = lambda _job: calendar_mirror.run(self)
-        handlers[garmin_strength.JOB] = lambda job: garmin_strength.run(
-            self, (job.payload or {}).get("session_id")
-        )
+
+        def garmin_workouts(job: Any) -> None:
+            garmin_strength.run(self, (job.payload or {}).get("session_id"))
+            garmin_course.follow_plan(self)
+
+        handlers[garmin_strength.JOB] = garmin_workouts
+
+        def garmin_route(job: Any) -> None:
+            garmin_course.run(self, job.payload["session_id"])
+
+        handlers[garmin_course.JOB] = garmin_route
         from vibesynergy.query import garmin_rides
 
         handlers[garmin_rides.JOB] = lambda _job: garmin_rides.run(self)
@@ -160,8 +169,9 @@ class Runtime:
             raise ValueError("Unknown worker lane")
         # Strava notifications are fetch_one/tombstone. Their own lane claims them while a
         # source sync is already running; the sync lane can still claim them when it is free.
+        # A route for the watch (#988) goes there too: it should not wait for a long sync.
         # Coach runs take minutes, so they have a lane of their own and the sync lane skips them.
-        webhook_kinds = ("fetch_one", "tombstone")
+        webhook_kinds = ("fetch_one", "tombstone", garmin_course.JOB)
         kinds = {
             "archive": (history.ARCHIVE_JOB,),
             "webhook": webhook_kinds,

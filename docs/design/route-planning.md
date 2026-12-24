@@ -1,6 +1,6 @@
 # Route planning with GPX export (#315)
 
-Status: approved, with GPX download only. Built: the optional router service
+Status: approved and built: the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
 the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen, with routes
 past a saved place or a spot tapped on the map.
@@ -35,6 +35,7 @@ publications or logs.
 
 ## Data shape
 
+- `garmin_course`: Garmin's id of each course we made, its session and route, no places.
 - `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
   `session_route` (the route a session has, and the one before the last change, for undo). Not
   readable over SQL.
@@ -56,12 +57,18 @@ checks.
 2. Optional router service in `deploy/`, off by default, and a client in `query/`.
 3. Route store and GPX export.
 4. MCP tools, then the session detail UI.
-5. Delivery to Garmin as a course, only on a later decision.
+5. Delivery to Garmin as a course (#988).
 
 ## Decisions
 
-- Self-hosted router only; no coordinates leave the install.
-- GPX download only; no delivery to Garmin.
+- Self-hosted router only. A route leaves the install in two ways: the athlete downloads the GPX,
+  or it goes to their own Garmin account.
+- The route of a workout goes to Garmin by itself, like the workout (`garmin_routes`, on by
+  default; the switch is at the route). It becomes a private course and is queued for the device
+  that synced last. A job does this, so a route made by the AI coach goes too. `garmin_course` remembers which courses are
+  ours; only those are replaced or deleted. Replacing sends the new one first. Garmin refuses to
+  delete a course for a while after it is made, so a delete is tried again, and what stays is
+  shown with Take off Garmin. Garmin has no way to tie a course to a workout.
 - One short named list of places, to start from (one is the default) or to pass. The AI coach
   sees the names, not where they are, and can ask for a route past one of them. The profile
   offers a place where many workouts start as a new one.

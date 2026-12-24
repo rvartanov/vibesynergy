@@ -1420,8 +1420,8 @@ Records and performance curves.
 
 #### `vibesynergy_session_route`
 The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal. The route does not go to Garmin or the watch;
-the athlete imports the GPX in Garmin Connect as a course and sends it to the watch there.
+sees the map and downloads the GPX in the portal. A route that is set goes to the athlete's own Garmin
+by itself as a private course, unless the athlete switched that off in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
@@ -1430,7 +1430,9 @@ the athlete imports the GPX in Garmin Connect as a course and sends it to the wa
   by time, so the places are an estimate; `via` = the name of the saved place it passes,
   `via_on_map` = true when the athlete tapped a spot), `can_suggest` (a router is configured
   and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
-  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts`
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) `garmin` (`sent` = `this` when this route is
+  on Garmin as a course, `earlier` when an earlier one of the session is, or null; `name`, `queued`
+  = Garmin has it ready for the watch, `pending` = still being sent) and `starts`
   (the saved places: id, name, default start).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*

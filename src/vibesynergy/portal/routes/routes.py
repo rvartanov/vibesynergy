@@ -9,7 +9,7 @@ from fastapi import Response
 from pydantic import BaseModel
 
 from vibesynergy.portal.api import PortalKit
-from vibesynergy.query import route_frequent, route_suggest, route_wind, routes
+from vibesynergy.query import garmin_course, route_frequent, route_suggest, route_wind, routes
 
 AUTHOR = "portal"
 
@@ -54,11 +54,17 @@ def register(kit: PortalKit) -> None:
     def _state(session_id: str) -> dict[str, Any]:
         """What the session's Route line shows. ``available`` False: no line at all."""
         found = routes.current(engine, session_id)
+        on_garmin = garmin_course.state(engine, session_id)
         available = route_suggest.is_on(settings) and route_suggest.fits(engine, session_id)
         return envelope(
             {
-                "available": available or found is not None,
+                "available": available or found is not None or on_garmin["sent"] is not None,
                 "can_suggest": available,
+                "garmin": {
+                    **on_garmin,
+                    "connected": garmin_course.connected(rt),
+                    "by_itself": garmin_course.by_itself(rt),
+                },
                 "starts": routes.start_names(engine),
                 "route": found
                 and {
@@ -116,16 +122,29 @@ def register(kit: PortalKit) -> None:
         if request.via:
             asked["via"] = (request.via.latitude, request.via.longitude)
         route_suggest.suggest(settings, engine, session_id, today=today(), author=AUTHOR, **asked)
+        garmin_course.changed(rt, session_id)
         return _state(session_id)
 
     @router.post("/plan/session/{session_id}/route/delete")
     def session_route_delete(session_id: str) -> dict[str, Any]:
         routes.remove(engine, session_id)
+        garmin_course.changed(rt, session_id)
         return _state(session_id)
 
     @router.post("/plan/session/{session_id}/route/undo")
     def session_route_undo(session_id: str) -> dict[str, Any]:
         routes.undo(engine, session_id)
+        garmin_course.changed(rt, session_id)
+        return _state(session_id)
+
+    @router.post("/plan/session/{session_id}/route/garmin")
+    def session_route_to_garmin(session_id: str) -> dict[str, Any]:
+        garmin_course.send(rt, session_id)
+        return _state(session_id)
+
+    @router.post("/plan/session/{session_id}/route/garmin/delete")
+    def session_route_off_garmin(session_id: str) -> dict[str, Any]:
+        garmin_course.take_off(rt, session_id)
         return _state(session_id)
 
     @router.get("/plan/session/{session_id}/route.gpx")
