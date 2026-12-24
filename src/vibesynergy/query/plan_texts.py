@@ -355,14 +355,20 @@ def _race_rhythm(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+def _in_sentence(words: dict[str, str], key: Any, tr: i18n.Translator) -> str:
+    """A label of the form inside a sentence: without its capital."""
+    word = _word(words, key, tr)
+    return word[:1].lower() + word[1:]
+
+
 def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     """What the plan follows from the goal (#802); a custom distance also names the standard
     distance its kilometres are closest to."""
     if "method_name" not in flag:
         return None  # a revision from before the values were stored
-    parts = [sport_word(flag.get("sport"), tr), _word(DISTANCE, flag.get("distance"), tr)]
+    parts = [sport_word(flag.get("sport"), tr), _in_sentence(DISTANCE, flag.get("distance"), tr)]
     if flag.get("type"):
-        parts.append(_word(GOAL_TYPE, flag["type"], tr))
+        parts.append(_in_sentence(GOAL_TYPE, flag["type"], tr))
     if flag.get("method_name"):
         parts.append(tr("method {name}", name=flag["method_name"]))
     line = tr("This plan follows your goal: {parts}.", parts=", ".join(parts))
@@ -373,7 +379,7 @@ def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     return tr(
         "{line} It is built as {distance}, the standard distance closest to your {km} km.",
         line=line,
-        distance=_word(DISTANCE, flag.get("distance"), tr),
+        distance=_in_sentence(DISTANCE, flag.get("distance"), tr),
         km=legs,
     )
 

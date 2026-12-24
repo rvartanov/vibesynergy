@@ -133,6 +133,17 @@ def test_the_entered_kilometres_scale_the_long_session(audit) -> None:
     assert sum(short) < sum(standard) < sum(far), (short, standard, far)
 
 
+def test_a_shorter_distance_has_a_shorter_longest_run_with_ample_hours(audit) -> None:
+    case = _case(audit, "run", "friel")
+
+    def longest(km: float) -> int:
+        season = _draft(audit, case, {"run_km": km}, hours_min=6, hours_max=9, strength=False)
+        return max(v["minutes"] for w in season["weeks"] for v in w["sessions"] if _long(v))
+
+    assert longest(8) < longest(10)
+    assert longest(12) == longest(10)  # the method's maximum holds
+
+
 def _long(session) -> bool:
     return session.get("role") == "long"
 

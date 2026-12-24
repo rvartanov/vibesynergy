@@ -4215,6 +4215,12 @@ class LongSessions:
         anchor = self.prev.get((sport, role), now)
         most = anchor + step if step is not None and anchor is not None else None
         low = _limit_value(node.get("min"), week_keys(week, self.plan)) if node else None
+        if role == "long" and top is not None and self._by_scale(sport):
+            # A shorter custom distance also asks a shorter longest one (#802); a longer one
+            # stays within the KB's maximum.
+            short = top * min(self.scale.get(sport, 1.0), 1.0)
+            if short < top:
+                most = short if most is None else min(most, short)
         if most is not None and low is not None:
             most = max(most, low)
         if least is not None and most is not None:
@@ -4231,12 +4237,17 @@ class LongSessions:
         }
         return least, most
 
+    def _by_scale(self, sport: str) -> bool:
+        """Whether the long session itself follows the custom distance's scale: without a
+        ``grow`` target, which has the scale already."""
+        return not any(self.targets(sport, "long"))
+
     def scaled(self, spec: Spec) -> Spec:
         """The long session's share at the scale of a custom distance (#802), for a distance
         without a ``grow`` target of its own (``grow_target`` scales the target)."""
         day, sport, template, wanted, role = spec
         scale = self.scale.get(sport, 1.0)
-        if role != "long" or wanted is None or scale == 1.0 or any(self.targets(sport, "long")):
+        if role != "long" or wanted is None or scale == 1.0 or not self._by_scale(sport):
             return spec
         return (day, sport, template, wanted * scale, role)
 
@@ -5936,6 +5947,9 @@ def _fit_b_race_weeks(
                 ]
                 heavy = sum(s["minutes"] for s in mine) > most[0] + 5
                 many = sum(s.get("role") in KEY_ROLES and not s.get("eased_for") for s in mine)
+                if heavy and len(mine) == 1 and not order:
+                    w["crowded"] = True
+                    break
                 if (
                     order
                     and heavy

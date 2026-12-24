@@ -354,22 +354,25 @@ def test_a_block_session_whose_risk_was_accepted_keeps_its_day() -> None:
     assert all(s.get("load") != "hard" for s in eased if s["sport"] == "run")
 
 
-def _race_week(kb_rules: dict[str, Any]) -> dict[str, Any]:
+def _race_week(
+    kb_rules: dict[str, Any], sessions: list[dict[str, Any]] | None = None, hours: float = 1.5
+) -> dict[str, Any]:
     load = {
         "start": "2027-01-04",
         "phase": "build",
         "kind": "load",
         "races": [],
-        "sessions": [],
+        "sessions": [_s(1, "run", "easy")],
     }
     race = {
         "start": MONDAY.isoformat(),
         "phase": "build",
         "kind": "load",
-        "hours": 1.5,
+        "hours": hours,
         "races": [{"date": (MONDAY + timedelta(days=6)).isoformat(), "priority": "B"}],
         "checks": [],
-        "sessions": [_s(1, "swim", "key1"), _s(2, "swim", "easy"), _s(3, "swim", "steady")],
+        "sessions": sessions
+        or [_s(1, "swim", "key1"), _s(2, "swim", "easy"), _s(3, "swim", "steady")],
     }
     plan_builder._fit_b_race_weeks([load, race], {}, [], {}, METHOD, kb_rules)
     return race
@@ -380,6 +383,13 @@ def test_the_knowledge_base_says_what_a_full_race_week_gives_up_first() -> None:
     assert [s["role"] for s in race["sessions"]] == ["key1", "steady"]
     other = _race_week({"races": {"B": {"give_up": ["steady", "easy"]}}})
     assert [s["role"] for s in other["sessions"]] == ["key1", "easy"]
+
+
+def test_without_that_rule_a_single_session_that_is_too_long_is_said_too() -> None:
+    long = {**_s(1, "run", "long"), "minutes": 150}
+    race = _race_week({"races": {"B": {}}}, [long], hours=8)
+    assert race["sessions"] == [long]
+    assert [c["kind"] for c in race["checks"]] == ["race_crowded"]
 
 
 def test_without_that_rule_the_race_week_keeps_its_sessions_and_says_so() -> None:
