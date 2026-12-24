@@ -63,6 +63,7 @@ from vibesynergy.core.timeutil import utc_now
 log = logging.getLogger(__name__)
 
 FAMILIES = ("coach", "insight")
+CHAT = "chat"
 KEEP_WARM_JOB = "keep_warm"
 KEEP_WARM_TRIGGER = "keep_warm"
 TTLS = {"5m": timedelta(minutes=5), "1h": timedelta(hours=1)}
@@ -74,6 +75,12 @@ PLACEHOLDER = "."  # the keep-warm's question; never answered (max_tokens 0)
 CACHE_KEY = "vibesynergy-coach"  # OpenAI's prompt_cache_key, xAI's conversation id
 # Scheduled reports that run whenever their day comes (the others only on a condition).
 ALWAYS_SCHEDULED = ("morning", "evening", "weekly", "monthly", "kb")
+# The guide's first paragraph sends an AI app to the coach handbook. The chat has its working
+# method in its own prompt and rules, so that long read is left out.
+CHAT_GUIDE_START = (
+    "Your working method is in your instructions below; vibesynergy_coach_handbook is the "
+    "protocol for AI apps from outside and adds nothing to an ordinary answer.\n\n"
+)
 STABLE_HEAD = (
     "Vaste context over de atleet (verandert alleen als de atleet of jij hem wijzigt; de "
     "context van deze run staat in het startbericht):"
@@ -140,10 +147,12 @@ def build_prefix(rt, fam: str, tools: list[dict[str, Any]], day: date) -> Prefix
     the stable context. ``day`` only gives the age in the profile."""
     from vibesynergy.mcp.server import GUIDE
 
+    guide = CHAT_GUIDE_START + GUIDE.split("\n\n", 1)[1] if fam == CHAT else GUIDE
+
     found = context.stable(rt, day)
     stable_text = f"{STABLE_HEAD}\n{found['text']}"
-    blocks = [{"type": "text", "text": GUIDE}, {"type": "text", "text": stable_text}]
-    parts = {"tools": digest(tools), "guide": digest(GUIDE)}
+    blocks = [{"type": "text", "text": guide}, {"type": "text", "text": stable_text}]
+    parts = {"tools": digest(tools), "guide": digest(guide)}
     parts |= {name: digest(text) for name, text in found["parts"].items()}
     tools_text = json.dumps(tools, sort_keys=True, ensure_ascii=False)
     return Prefix(
@@ -152,7 +161,7 @@ def build_prefix(rt, fam: str, tools: list[dict[str, Any]], day: date) -> Prefix
         blocks=blocks,
         parts=parts,
         fingerprint=digest({"tools": tools, "system": blocks}),
-        chars=len(tools_text) + len(GUIDE) + len(stable_text),
+        chars=len(tools_text) + len(guide) + len(stable_text),
         context_blocks=found["blocks"],
     )
 
@@ -160,20 +169,25 @@ def build_prefix(rt, fam: str, tools: list[dict[str, Any]], day: date) -> Prefix
 # --- the TTL ----------------------------------------------------------------------------------
 
 
-def _starts(rt, since: datetime, *, jobs: tuple[str, ...] | None, fam: str, model: str):
+def _starts(rt, since: datetime, *, jobs: tuple[str, ...] | None, fam: str, model: str | None):
+    """When the family's runs started, oldest first; ``model`` None: on any model."""
     from vibesynergy.store.schema import coach_run
 
     stmt = (
         select(coach_run.c.job, coach_run.c.run_key, coach_run.c.started_at)
-        .where(coach_run.c.started_at >= since, coach_run.c.model == model)
+        .where(coach_run.c.started_at >= since)
         .order_by(coach_run.c.started_at)
     )
+    if model is not None:
+        stmt = stmt.where(coach_run.c.model == model)
     with rt.engine.connect() as conn:
         rows = conn.execute(stmt).all()
     out = []
     for job, run_key, started in rows:
         if job == KEEP_WARM_JOB:
             mine = str(run_key).startswith(f"{fam}-")
+        elif fam == CHAT and str(run_key).startswith("summary-"):
+            mine = False  # the rolling summary has its own request, without this prefix
         else:
             mine = family(job) == fam and (jobs is None or job in jobs)
         if mine and started is not None:
@@ -218,7 +232,14 @@ def choose_ttl(rt, cfg, job: str, model: str, now: datetime | None = None) -> di
     def gaps(starts: list[datetime]) -> list[timedelta]:
         return [b - a for a, b in pairwise(starts)]
 
-    prefix, why = pick_ttl(gaps(_starts(rt, since, jobs=None, fam=fam, model=model)), model)
+    measured = gaps(_starts(rt, since, jobs=None, fam=fam, model=model))
+    if fam == CHAT and len(measured) < MIN_GAPS:
+        # The chat runs on one model at a time and its rhythm is the athlete's: after a
+        # change of model the gaps of before still say how soon he writes again.
+        measured = gaps(_starts(rt, since, jobs=None, fam=fam, model=None))
+        prefix, why = pick_ttl(measured, model)
+        return {"prefix": prefix, "job": prefix, "why": why}
+    prefix, why = pick_ttl(measured, model)
     own, _ = pick_ttl(gaps(_starts(rt, since, jobs=(job,), fam=fam, model=model)), model)
     if prefix == "5m":
         own = "5m"  # a 1-hour entry may not follow a 5-minute one

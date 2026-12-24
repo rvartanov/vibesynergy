@@ -970,7 +970,11 @@ def register(kit: ToolKit) -> None:
                 "session_id": change["session_id"],
                 "template": change["template"],
             }
-            out = _plan_write("vibesynergy_plan_session_set", args, reason, approval_id)
+            try:
+                out = _plan_write("vibesynergy_plan_session_set", args, reason, approval_id)
+            except ToolError as exc:  # one refused day leaves the others
+                results.append({"session_id": change["session_id"], "refused": str(exc)})
+                continue
             results.append({"session_id": change["session_id"], "result": out.get("data", out)})
         return envelope({**found, "dry_run": False, "results": results})
 

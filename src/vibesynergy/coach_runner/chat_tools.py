@@ -86,7 +86,7 @@ LINES = {
     "calendar": "Table of a few weeks, one row per day, one column per metric",
     "catalog": "Search the metrics there are: ids, units, coverage",
     "chat_function": "The brief of a chat message sent with a function's form",
-    "coach_handbook": "The coach protocol: roles, runs, privacy rules for public text",
+    "coach_handbook": "The protocol for AI apps from outside; here only for public text rules",
     "coach_state": "His coaching preferences, the coach memory and availability",
     "coach_threshold_propose": "Propose a new threshold (FTP, threshold heart rate, pace)",
     "correlate": "How two daily metrics go together, also with days in between",

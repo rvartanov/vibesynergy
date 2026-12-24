@@ -1,1 +1,1 @@
-- A message in the chat with your AI coach costs less: it starts with the tools most messages need and looks up the others when your question asks for them, in the same answer. It can do everything it could before (#913).
+- A message in the chat with your AI coach costs less: it starts with the tools most messages need and looks up the others when your question asks for them, in the same answer; it no longer pays the dearer cache after a change of model, and gets repeated data once (#913).

@@ -16,7 +16,7 @@ ROOT = Path(__file__).parents[1]
 # Words that are the same in Dutch and English (names, units and loanwords): a text made of
 # these alone may read the same in both languages. A new one is added here on purpose.
 _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft body brick bricks c
-    celsius chat check clubs coach coaching code compact connect cross crunches css curls d
+    celsius chat check ins clubs coach coaching code compact connect cross crunches css curls d
     darwin dashboard data database dataset datasets deadlifts details direct doi f
     fahrenheit faraday filter filters fondo franklin ftp full garmin gran gravel half
     hamstring hand hard hartslag hrv icu in intervals is issue item items john km l la link

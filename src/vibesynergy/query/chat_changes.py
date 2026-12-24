@@ -39,6 +39,32 @@ RACE_FIELDS = (
     "kind",
 )
 
+RACE_ACTIONS = {
+    "vibesynergy_race_update": "change",
+    "vibesynergy_race_set_priority": "change",
+    "vibesynergy_event_workout": "change",
+    "vibesynergy_race_delete": "remove",
+    "vibesynergy_race_revert": "revert",
+}
+# What else the chat can write (#995): the kind and the action; the words are the page's.
+SIMPLE = {
+    "vibesynergy_limit_add": ("limit", "add"),
+    "vibesynergy_limit_change": ("limit", "change"),
+    "vibesynergy_limit_end": ("limit", "end"),
+    "vibesynergy_limit_from_memory": ("limit", "add"),
+    "vibesynergy_plan_settings_set": ("settings", "change"),
+    "vibesynergy_plan_replan_apply": ("plan", "change"),
+    "vibesynergy_plan_revision_revert": ("plan", "revert"),
+    "vibesynergy_workout_rerender": ("plan", "change"),
+    "vibesynergy_kb_note_add": ("knowledge", "add"),
+    "vibesynergy_kb_note_edit": ("knowledge", "change"),
+    "vibesynergy_kb_note_remove": ("knowledge", "remove"),
+    "vibesynergy_change_comment": ("comment", "add"),
+    "vibesynergy_revision_comment": ("comment", "add"),
+    "vibesynergy_coach_log": ("comment", "add"),
+    "vibesynergy_coach_retract": ("comment", "remove"),
+}
+
 
 def first_words(text: Any) -> str | None:
     """The first words of a note or memory item, cut short."""
@@ -80,7 +106,7 @@ def _race(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str
     before, after = detail.get("before"), detail.get("after")
     shown = after or before or race or args
     kind = shown.get("kind") or args.get("kind") or ("race" if "race" in name else "event")
-    action = "change" if name == "vibesynergy_race_update" else "add"
+    action = RACE_ACTIONS.get(name, "add")
     out: dict[str, Any] = {
         "kind": "race" if kind == "race" else "event",
         "action": action,
@@ -89,7 +115,7 @@ def _race(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str
         "date": shown.get("date"),
         "end_date": shown.get("end_date") if action == "add" else None,
     }
-    if action == "change" and isinstance(before, dict) and isinstance(after, dict):
+    if action in ("change", "revert") and isinstance(before, dict) and isinstance(after, dict):
         out["fields"] = _fields(before, after, RACE_FIELDS)
     return out
 
@@ -184,6 +210,57 @@ def _activity(engine: Engine | None, name: str, args: dict[str, Any]) -> dict[st
     return out
 
 
+def _limit(engine: Engine | None, args: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """A limit by its own words: the call's, the answer's or the stored ones."""
+    found = data["limit"] if isinstance(data.get("limit"), dict) else data
+    ident = args.get("limit_id") or found.get("id")
+    text = args.get("text") or found.get("text")
+    if not text and ident and engine is not None:
+        from vibesynergy.store.schema import athlete_limit
+
+        with engine.connect() as conn:
+            text = conn.execute(
+                select(athlete_limit.c.text).where(athlete_limit.c.id == ident)
+            ).scalar()
+    return {"key": f"limit:{ident}" if ident else None, "text": first_words(text)}
+
+
+def _day_entry(name: str, args: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """A check-in, or his verdict on a night's measurement: one per day."""
+    kind = "checkin" if name == "vibesynergy_checkin" else "night"
+    inner = next((v for v in data.values() if isinstance(v, dict) and v.get("date")), {})
+    day = args.get("date") or data.get("date") or inner.get("date")
+    return {
+        "kind": kind,
+        "action": "change",
+        "key": f"{kind}:{day or 'today'}",
+        "date": str(day) if day else None,
+    }
+
+
+def _simple(
+    engine: Engine | None, name: str, args: dict[str, Any], data: dict[str, Any]
+) -> dict[str, Any] | None:
+    kind, action = SIMPLE[name]
+    if name == "vibesynergy_limit_from_memory" and not args.get("apply"):
+        return None
+    out: dict[str, Any] = {"kind": kind, "action": action, "key": None}
+    if kind == "limit":
+        return {**out, **_limit(engine, args, data)}
+    if kind == "settings":
+        return {**out, "key": "settings"}
+    if kind == "knowledge":
+        note = args.get("note_id")
+        return {
+            **out,
+            "key": f"knowledge:note:{note}" if note else None,
+            "name": args.get("article"),
+        }
+    if kind == "comment":
+        return {**out, "text": first_words(args.get("text") or args.get("reason"))}
+    return out
+
+
 def describe(
     engine: Engine | None, name: str, args: dict[str, Any] | None, data: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -191,7 +268,7 @@ def describe(
     does not know. Never raises: the answer matters more than its description."""
     args = args if isinstance(args, dict) else {}
     try:
-        if name in ("vibesynergy_race_add", "vibesynergy_race_update", "vibesynergy_event_add"):
+        if name in RACE_ACTIONS or name in ("vibesynergy_race_add", "vibesynergy_event_add"):
             return _race(engine, name, args, data)
         if name.startswith("vibesynergy_plan_session_"):
             return _session(engine, name, args, data)
@@ -209,6 +286,18 @@ def describe(
             }
         if name == "vibesynergy_coach_memory_write":
             return _memory(engine, args, data)
+        if name in SIMPLE:
+            return _simple(engine, name, args, data)
+        if name in ("vibesynergy_checkin", "vibesynergy_sleep_check_set"):
+            return _day_entry(name, args, data)
+        if name == "vibesynergy_edit_note":
+            return {
+                "kind": "note",
+                "action": "change",
+                "key": f"note:{args.get('id')}",
+                "date": args.get("date"),
+                "text": first_words(args.get("text")),
+            }
         if name == "vibesynergy_add_note":
             return {
                 "kind": "note",
@@ -256,7 +345,7 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
         fields[f["field"]] = {**f, "from": old["from"]} if old and "from" in old else dict(f)
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
-    if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
+    if entry["action"] != "add" and what.get("action") in ("remove", "skip", "end"):
         entry["action"] = what["action"]
 
 

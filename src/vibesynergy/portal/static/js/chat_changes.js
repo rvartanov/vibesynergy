@@ -20,6 +20,12 @@ const KINDS = {
   knowledge: N("knowledge base"),
   zones: N("zones and thresholds"),
   activity: N("activities"),
+  limit: N("limits"),
+  settings: N("plan settings"),
+  plan: N("changes to the season plan"),
+  comment: N("comments"),
+  checkin: N("check-ins"),
+  night: N("sleep measurements"),
   other: N("other changes"),
 };
 const ACTIONS = {
@@ -29,6 +35,8 @@ const ACTIONS = {
   skip: N("Skipped"),
   put_back: N("Put back"),
   move: N("Moved"),
+  end: N("Ended"),
+  revert: N("Put back"),
 };
 const FIELDS = {
   name: N("name"),
@@ -74,6 +82,18 @@ export function subject(entry) {
     case "memory":
     case "note":
       return [entry.text ? `“${entry.text}”` : "", entry.kind === "note" ? range : ""].filter(Boolean).join(", ") || t("A note");
+    case "comment":
+      return entry.text ? `“${entry.text}”` : t("A comment");
+    case "limit":
+      return entry.text ? `“${entry.text}”` : t("A limit");
+    case "settings":
+      return t("The plan settings");
+    case "plan":
+      return t("The season plan");
+    case "checkin":
+      return [t("Check-in"), range].filter(Boolean).join(", ");
+    case "night":
+      return [t("Sleep measurement"), range].filter(Boolean).join(", ");
     case "zones":
       return t("Zones and thresholds");
     case "injury":

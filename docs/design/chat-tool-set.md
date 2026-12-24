@@ -32,32 +32,61 @@ keeps the full tool list.
 - **Shorter descriptions only.** They carry the rules for using a tool well; without the
   repeated parts of the schemas a fifth goes, not more.
 
+## What the chat can reach
+
+The chat can do what an AI app can over MCP (#995). Every MCP tool is in `chat.READ_TOOLS` or
+`chat.WRITE_TOOLS`, comes with a chat function, or stands in `chat.NOT_IN_CHAT` with its reason;
+`tests/test_chat_tools.py` fails when a new MCP tool has no place. Two kinds of reasons:
+
+- **The chat does it another way.** Answering and summarising (it is the coach's own voice), an
+  insight written again (`chat_insight_correct`), a knowledge-base change
+  (`kb_propose_change`), what an activity was (`activity_set_purpose`), applying a concept (the
+  button under the answer), fine-tuning a revision (inside the replan run).
+- **A limit that stays.** Sending to Strava or Garmin, free database queries, starting another
+  paid run, photos and videos, lab results and bug reports: each is a step of the athlete's own
+  or has its own permission.
+
+Deleting a diary note cannot be undone, so the chat points to the note instead. Everything else
+it writes is a line in the answer, with its undo or the page where it is seen.
+
 ## Sizes
 
-An ordinary message, without an active function, on an empty database. Tokens are estimated at
-4 characters each.
+An ordinary message, without an active function, on an empty database: the tools, with the
+chat's own.
 
-| | Tools in full | Characters | Tokens |
-|---|---|---|---|
-| Every tool in full | 104 | 124,000 | 31,000 |
-| Slimmed schemas | 104 | 99,000 | 25,000 |
-| Core and lookup, with the chat's own tools | 32 | 45,000 | 11,000 |
+| | Tools in full | Characters |
+|---|---|---|
+| Every tool in full | 129 | 130,000 |
+| Core and lookup | 32 | 48,000 |
 
 `tests/test_chat_tools.py` fails when the set of an ordinary message grows past 50,000
 characters. A new chat tool therefore goes to the lookup by itself; it enters the core only when
 most messages need it.
 
+## Three smaller savings
+
+- **The cache's lifetime.** A one-hour cache write costs 2x the input price, a five-minute one
+  1.25x. `auto` measures how soon messages follow each other on the model in use; after a change
+  of model it would start at one hour again. For the chat it then uses the gaps on the model
+  before, as the rhythm is the athlete's. The rolling summary's runs do not count as messages.
+- **No handbook in an ordinary answer.** The MCP guide sends an AI app to the coach handbook
+  first. The chat has its working method in its own prompt, so its guide leaves that out.
+- **Repeated data once.** Freshness, time zone and portal address stand in every tool answer; in
+  one chat turn they are given the first time and again when they change.
+
 ## Cost with a cold and a warm cache
 
-The fixed part (tools, guide and prompt) for one message of three model calls, at an input price
-of 2, a one-hour cache write of 4, a cache read of 0.10 and output of 10 dollars per million
-tokens. A lookup adds one model call, about 200 tokens written and 400 read.
+The fixed part (tools, guide and prompt) for one message of three model calls, on a heavy model:
+4 dollars per million input tokens, 5 for a five-minute and 8 for a one-hour cache write, 0.20
+for a cache read. At 2.55 characters a token the fixed part is 57,000 tokens with every tool in
+full and 24,500 with the core.
 
-| | Cold cache | Warm cache |
-|---|---|---|
-| Every tool in full | $0.149 | $0.011 |
-| Core, no lookup | $0.062 | $0.004 |
-| Core, with one lookup | $0.067 | $0.009 |
+| | Cold, one-hour write | Cold, five-minute write | Warm |
+|---|---|---|---|
+| Every tool in full | $0.48 | $0.31 | $0.034 |
+| Core, no lookup | $0.21 | $0.13 | $0.015 |
+| Core, with one lookup | $0.21 | $0.14 | $0.022 |
 
-A message with a lookup is slower by one model call. These are calculations from the sizes and
-list prices, not a bill.
+A message with a lookup is slower by one model call. The conversation, the data the tools return
+and the answer come on top and are the same in every row. These are calculations from the sizes
+and list prices, not a bill.

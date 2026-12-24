@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ MAX_CORE_CHARS = 50_000  # the tools of an ordinary message; it was 124,000 befo
 
 def box(rt, fn=None) -> ToolBox:  # noqa: F811
     scopes = COACH_SCOPES | set(chat.registry.BY_ID["chat"].scopes)
-    return ToolBox(rt, scopes, only=chat.function_tools(fn))
+    return ToolBox(rt, scopes, only=chat.function_tools(fn), also=frozenset({chat.REFRESH}))
 
 
 def look_up(*names: str, n: int = 1):
@@ -104,7 +105,7 @@ def test_a_wrong_call_gets_the_parameters_with_the_refusal(rt):  # noqa: F811
     assert '"name":"vibesynergy_correlate"' in text and '"parameters"' in text
 
 
-@pytest.mark.parametrize("name", ["race_delete", "vibesynergy_sql", "chat_tool_call"])
+@pytest.mark.parametrize("name", ["activity_publish", "vibesynergy_sql", "chat_tool_call"])
 def test_the_lookup_opens_no_other_tool(rt, name):  # noqa: F811
     enable(rt)
     model = FakeModel(look_up(name), run_it(name, {}), said("Dat kan ik niet."))
@@ -134,3 +135,169 @@ def test_unwrap_reads_arguments_sent_as_text():
     assert chat_tools.unwrap(call, {"name": "gear"}) == ("vibesynergy_gear", {})
     assert chat_tools.unwrap(call, {"name": "gear", "arguments": "{"})[1] == "{"
     assert chat_tools.unwrap("vibesynergy_day", {"day": "x"}) == ("vibesynergy_day", {"day": "x"})
+
+
+# --- the chat can do what an AI app can over MCP -------------------------------------------------
+
+
+def test_every_mcp_tool_is_reachable_in_the_chat_or_has_its_reason(rt):  # noqa: F811
+    """A new MCP tool goes in ``chat.READ_TOOLS`` or ``WRITE_TOOLS``, comes with a function,
+    or gets its reason in ``chat.NOT_IN_CHAT``. The first two are then really offered: in
+    full, or on the list of the lookup."""
+    from vibesynergy.mcp.server import build_server
+
+    every = set(build_server(rt).vibesynergy_tool_scopes)
+    by_function = set().union(*(fn.tools for fn in functions.FUNCTIONS.values()))
+    reachable = chat.CHAT_TOOLS | by_function
+    forgotten = every - reachable - set(chat.NOT_IN_CHAT)
+    assert not forgotten, f"in the MCP server, not in the chat, no reason: {sorted(forgotten)}"
+    assert not set(chat.NOT_IN_CHAT) - every, "a reason for a tool that is gone"
+    assert not set(chat.NOT_IN_CHAT) & reachable
+    assert all(len(why.split()) > 3 for why in chat.NOT_IN_CHAT.values())
+    offered = {d["name"] for d in box(rt).definitions()}
+    assert offered == chat.CHAT_TOOLS
+    assert set(chat.WRITE_LINKS) <= chat.WRITE_TOOLS
+
+
+def do(rt, tool, arguments, words="Doe het"):  # noqa: F811
+    """One looked-up call in a turn of its own: the chat's item and the tool's data."""
+    model = FakeModel(run_it(tool, arguments), said("Gedaan."))
+    _, answer = send(rt, model, words)
+    (item,) = answer["tools"]
+    (text,) = results(model, 1)
+    return item, (json.loads(text)["data"] if item["ok"] else text)
+
+
+def test_the_chat_adds_and_ends_a_limit(rt):  # noqa: F811
+    enable(rt)
+    item, data = do(rt, "limit_add", {"text": "voorlopig niet springen"})
+    assert item["ok"], data
+    assert item["write"] and item["link"] and "waiting" not in item
+    assert item["what"]["kind"] == "limit" and item["what"]["action"] == "add"
+    assert item["what"]["text"] == "voorlopig niet springen"
+    ident = data["id"]
+    item, data = do(rt, "limit_end", {"limit_id": ident, "reason": "klaar"})
+    assert item["ok"], data
+    assert item["what"]["action"] == "end" and item["what"]["key"] == f"limit:{ident}"
+    assert item["what"]["text"] == "voorlopig niet springen"
+
+
+def test_the_chat_deletes_a_race_and_brings_it_back(rt):  # noqa: F811
+    enable(rt)
+    _, added = do(
+        rt,
+        "race_add",
+        {"name": "Example run", "date": "2030-05-04", "sport": "run", "reason": "asked"},
+    )
+    ident = added["race"]["id"]
+    item, gone = do(rt, "race_delete", {"race_id": ident, "reason": "asked"})
+    assert item["ok"], gone
+    assert item["what"]["action"] == "remove" and item["what"]["name"] == "Example run"
+    assert item["link"] == "#/planning/events" and item["undo"]
+    item, back = do(rt, "race_revert", {"audit_id": gone["audit_id"], "reason": "asked"})
+    assert item["ok"], back
+    assert item["what"]["action"] == "revert"
+
+
+def test_the_chat_saves_a_check_in_and_changes_a_note_but_deletes_none(rt):  # noqa: F811
+    from vibesynergy.query import journal
+
+    enable(rt)
+    item, data = do(rt, "checkin", {"soreness": 2, "date": "2030-03-04"})
+    assert item["ok"], data
+    assert item["what"] == {
+        "kind": "checkin",
+        "action": "change",
+        "key": "checkin:2030-03-04",
+        "date": "2030-03-04",
+    }
+    note = journal.add_note(rt.engine, start=date(2030, 3, 4), text="Example note")
+    item, data = do(rt, "edit_note", {"id": note["id"], "text": "Another example"})
+    assert item["ok"], data
+    assert journal.get_note(rt.engine, note["id"])["text"] == "Another example"
+    item, text = do(rt, "edit_note", {"id": note["id"], "delete": True})
+    assert not item["ok"] and "#/diary" in text
+    assert journal.get_note(rt.engine, note["id"])
+
+
+def test_the_chat_changes_a_plan_setting_he_asks_for(rt):  # noqa: F811
+    from vibesynergy.query import plan_builder
+
+    enable(rt)
+    item, data = do(rt, "plan_settings_set", {"hours_max": 9, "reason": "asked"})
+    assert item["ok"], data
+    assert "waiting" not in item and item["what"]["kind"] == "settings"
+    assert plan_builder.chosen_settings(rt.settings.data_dir)["hours_max"] == 9
+
+
+def test_fetching_new_data_is_no_change(rt):  # noqa: F811
+    enable(rt)
+    item, data = do(rt, "refresh", {})
+    assert item["ok"] and "queued" in data
+    assert "write" not in item and "what" not in item
+
+
+# --- what a message costs ------------------------------------------------------------------------
+
+
+def test_what_every_answer_repeats_is_given_once(rt):  # noqa: F811
+    from vibesynergy.coach_runner.tools import REPEATED_META
+
+    enable(rt)
+    model = FakeModel(
+        tool_use("vibesynergy_races", {}, 1), tool_use("vibesynergy_notes", {}, 2), said("Hoi.")
+    )
+    send(rt, model, "Hoi")
+    first, second = (json.loads(results(model, n)[0])["meta"] for n in (1, 2))
+    assert first.keys() >= {"timezone", "warnings"}
+    assert "warnings" in second and not REPEATED_META & second.keys()
+
+
+def test_the_chat_is_not_sent_to_the_handbook(rt):  # noqa: F811
+    from vibesynergy.mcp.server import GUIDE
+
+    enable(rt)
+    model = FakeModel(said("Hoi."))
+    send(rt, model, "Hoi")
+    text = model.requests[0]["system"][0]["text"]
+    assert "Call" not in text.split("\n\n")[0] and GUIDE.split("\n\n", 1)[1] in text
+
+
+def test_a_change_of_model_keeps_the_measured_rhythm(rt):  # noqa: F811
+    """The 1-hour cache costs more to write. A chat that is mostly quiet for hours keeps the
+    5-minute one, also on the first messages on another model; the summary, which runs right
+    after an answer without the shared start, is no message."""
+    from vibesynergy.coach_runner import caching
+    from vibesynergy.coach_runner import settings as runner_settings
+    from vibesynergy.store.schema import coach_run
+
+    now = datetime(2030, 3, 4, 8, 30, tzinfo=UTC)
+    rows = []
+    for n in range(8):
+        at = now - timedelta(hours=5 * (n + 1))
+        rows += [(f"msg-{n}", at), (f"summary-1-{n}", at + timedelta(minutes=10))]
+    with rt.engine.begin() as conn:
+        for key, at in rows:
+            conn.execute(
+                coach_run.insert().values(
+                    job="chat",
+                    run_key=key,
+                    for_date=at.date(),
+                    trigger="chat",
+                    status="done",
+                    attempts=1,
+                    model="claude-haiku-5-5",
+                    started_at=at,
+                    updated_at=at,
+                    turns=1,
+                    input_tokens=0,
+                    output_tokens=0,
+                    cache_write_tokens=0,
+                    cache_read_tokens=0,
+                    cost_usd=0.0,
+                )
+            )
+    cfg = runner_settings.load(rt)
+    for model in ("claude-haiku-5-5", "claude-opus-5-6"):
+        found = caching.choose_ttl(rt, cfg, "chat", model, now)
+        assert found["prefix"] == found["job"] == "5m", found
