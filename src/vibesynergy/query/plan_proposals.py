@@ -340,16 +340,17 @@ def execute(
     ``vibesynergy_plan_settings_set``). ``rt``: the runtime, for a limit (#332), whose
     plan follows through the revision path, and for the week notes: a call that changes a
     week's sessions or hours and not its note has the AI coach rewrite that note (#788)."""
-    watch = None
-    if rt is not None and tool != REPLAN_TOOL and tool not in RACE_TOOLS:
-        from vibesynergy.coach_runner import replan
 
-        watch = replan.watch_notes(rt)
-    out = _execute(engine, tool, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt)
-    if watch is not None and isinstance(out, dict):
-        watch.finish(out.get("revision") if isinstance(out.get("revision"), int) else None)
-        watch.merge_into(out)
-    return out
+    def change() -> dict[str, Any]:
+        return _execute(
+            engine, tool, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt
+        )
+
+    if rt is None or tool == REPLAN_TOOL or tool in RACE_TOOLS:
+        return change()
+    from vibesynergy.query import week_note_follow
+
+    return week_note_follow.carry_out(rt, change)
 
 
 def _execute(

@@ -1,1 +1,1 @@
-- Settings → AI coach now recommends a light model for the chat, the morning and evening advice and the week review, and a balanced one for the line under a workout, after comparing models on made-up situations. Your own choices stay as they are (#552).
+- Settings → AI coach now recommends a light model for the morning and evening advice and the week review, and a balanced one for the line under a workout, after comparing models on made-up situations. Your own choices stay as they are (#552).

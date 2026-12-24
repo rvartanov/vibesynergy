@@ -672,7 +672,7 @@ def from_session(
 ) -> dict[str, Any]:
     """Keep the workout of a planned session in the library as an own workout (a private
     article, applied at once, logged with an undo). The session stays as it is."""
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import strength_fill
 
     with engine.connect() as conn:
         row = (
@@ -682,7 +682,8 @@ def from_session(
         )
     if row is None:
         raise LookupError(f"no planned workout {session_id}")
-    text = plan_model.session_text(dict(row))
+    # Without the weights VibeSynergy filled in: each session made from it gets its own (#963).
+    text = strength_fill.unfilled(dict(row))
     parsed = workout_model.parse_intervals(text)
     if not parsed.steps and not parsed.garmin_block:
         raise ValueError("this workout has no steps to keep")

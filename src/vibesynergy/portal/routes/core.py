@@ -48,6 +48,7 @@ from vibesynergy.portal.api import (
 )
 from vibesynergy.query import (
     activity_effort,
+    body_sizes,
     catalog,
     chart_ranges,
     coach_workouts,
@@ -120,6 +121,8 @@ def register(kit: PortalKit) -> None:
         when = _date(date) if date else today()
         span = Window(when - timedelta(days=TREND_DAYS - 1), when)
         day = views.day(engine, when)
+        if request.scope.get("vibesynergy_share"):
+            day = body_sizes.left_out(day)
         # The day already holds the baselines of its own five metrics: not computed twice.
         baselines: dict[str, Any] = {}
         for m in TODAY_METRICS:
@@ -162,13 +165,15 @@ def register(kit: PortalKit) -> None:
         )
 
     @router.get("/day")
-    def day_page(date: str | None = None) -> dict[str, Any]:
+    def day_page(request: Request, date: str | None = None) -> dict[str, Any]:
         """The Day page: everything for one date, with a timeline in local minutes since
         midnight (0-1440) for the intraday samples, the night's sleep stages and activities."""
         when = _date(date) if date else today()
         tz = ZoneInfo(settings.timezone)
         midnight = datetime.combine(when, time(), tzinfo=tz)
         day = views.day(engine, when)
+        if request.scope.get("vibesynergy_share"):
+            day = body_sizes.left_out(day)
         nights = views.sleep(engine, Window(when, when), stages=True)["nights"]
         intraday = training.intraday(
             rt.parquet,

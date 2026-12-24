@@ -1,7 +1,7 @@
 """Morning and evening coaching reads the coach feed and the fixed safety rules."""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from test_evidence import START, put
@@ -429,3 +429,57 @@ def test_a_capture_without_history_has_an_empty_load_and_stays_ok(runtime):
     captured = q.capture(runtime, DAY, "morning")
     assert captured["inputs"]["load"]["acwr"] is None
     assert captured["inputs"]["safety"]["level"] == "ok"
+
+
+def test_today_asks_once_for_its_own_days_without_week_and_block(runtime, monkeypatch) -> None:
+    """The Today page asked for two whole days, each with week and block, to show at most two
+    of their advices."""
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    day, before = DAY, DAY - timedelta(days=1)
+
+    def write(when: date, kind: str) -> None:
+        coach_workouts.coach_write(
+            runtime.engine,
+            entry_type=kind,
+            summary=f"{kind} {when}",
+            for_date=when,
+            idempotency_key=f"{kind}-{when}",
+            meta=coach_workouts.write_meta(runtime, entry_type=kind, for_date=when),
+        )
+
+    client = TestClient(create_portal_app(runtime), base_url="http://127.0.0.1:8447")
+
+    def ask(when: date, **params) -> dict:
+        reply = client.get("/api/daily-coaching", params={"date": when.isoformat(), **params})
+        assert reply.status_code == 200
+        return reply.json()["data"]
+
+    assert ask(day, days_only=True)["evening_previous"] is None  # nothing written yet
+    write(before, "evening")
+    found = ask(day, days_only=True)
+    assert not {"weekly", "weekly_previous", "block"} & set(found)
+    # No advice today yet: last evening's, exactly as that day itself gives it.
+    assert (
+        found["evening_previous"]["advice"] and found["evening_previous"] == ask(before)["evening"]
+    )
+    # Yesterday failing to read does not take today away.
+    real = q._view
+
+    def broken(rt, when, kind, **kw):
+        if when == before:
+            raise RuntimeError("synthetic failure")
+        return real(rt, when, kind, **kw)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(q, "_view", broken)
+        found = ask(day, days_only=True)
+        assert found["evening_previous"] is None and "morning" in found
+    write(day, "morning")
+    found, whole = ask(day, days_only=True), ask(day)
+    assert found["evening_previous"] is None
+    assert found["morning"]["advice"] and {k: found[k] for k in ("morning", "evening")} == {
+        k: whole[k] for k in ("morning", "evening")
+    }

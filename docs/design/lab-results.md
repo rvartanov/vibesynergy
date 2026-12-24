@@ -2,8 +2,8 @@
 
 Status: built with the recommended defaults below (#219): the store, the MCP tools with their
 own rights, the page and the import from a file: a CSV file, a PDF with text, a scan or a
-photo ([FEATURES.md](../FEATURES.md#health)). Girth and skinfolds on
-Body are not built (#955).
+photo ([FEATURES.md](../FEATURES.md#health)). Girths and skinfolds
+are on Body (#955).
 
 ## Purpose
 
