@@ -921,6 +921,8 @@ def _complete(ctx, case, season, plan, kb) -> list[Failure]:
             have[(_family(s), s.get("role"))] += 1
         named_roles = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}
         for (sport, role), n in sorted(want.items(), key=str):
+            if sport == "swim" and w.get("left_out"):
+                continue  # for want of a pool (#256)
             got = have[(sport, role)]
             if got < n and role not in (*KEY_ROLES, "long", "brick"):
                 # A fixed moment of the sport stands for one of its easy sessions.
@@ -1194,6 +1196,8 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
             top = _top(node, [*keys, "base", "build", "peak"])
             if top is None:
                 continue
+            if sport == "swim" and any(w.get("left_out") for w in loads):
+                continue  # swims left out for want of a pool (#256)
             want = min(top, top * float(rule["to"]) * _scale(case, sport))
             got = max(
                 (s["minutes"] for w in loads for s in w["sessions"]
@@ -1240,6 +1244,8 @@ def _long_reaches_max(ctx, case, season, plan, kb) -> list[Failure]:
         top = _top(node, [*keys, "base", "build", "peak"])
         if top is None:
             continue
+        if sport == "swim" and any(w.get("left_out") for w in loads):
+            continue  # swims left out for want of a pool (#256)
         want = min(top, top * float(reach) * _scale(case, sport))
         got = max(
             (_long_minutes(w, sport) or 0 for w in loads),
@@ -1268,10 +1274,17 @@ def _swim_sessions(season: dict[str, Any], phases: tuple[str, ...]):
     ]
 
 
+def _swims_left_out(season: dict[str, Any], phases: tuple[str, ...]) -> bool:
+    """Whether swims of these load weeks are left out for want of a pool (#256)."""
+    return any(
+        w.get("left_out") for w in season["weeks"] if w["kind"] == "load" and w["phase"] in phases
+    )
+
+
 def _swim_css_set(ctx, case, season, plan, kb) -> list[Failure]:
     """A season with swims in its build or peak load weeks has a CSS-pace set among them
     (#738): a ``swim_css`` session, whatever the method calls its role."""
-    if "swim" not in _sports(case):
+    if "swim" not in _sports(case) or _swims_left_out(season, ("build", "peak")):
         return []
     swims = _swim_sessions(season, ("build", "peak"))
     if swims and not any(s.get("template") == "swim_css" for s in swims):
@@ -1300,7 +1313,7 @@ def _swim_continuous(ctx, case, season, plan, kb) -> list[Failure]:
     if case.distance not in applies or not isinstance(wanted, (int, float)):
         return []
     swims = _swim_sessions(season, ("build", "peak"))
-    if not swims:
+    if not swims or _swims_left_out(season, ("build", "peak")):
         return []
     got = max((_longest_continuous(s) for s in swims), default=0.0)
     if got < wanted:
@@ -1449,6 +1462,8 @@ def _recent_floor(ctx, case, season, plan, kb) -> list[Failure]:
                 continue
             want = float(recent) * 60 * share
             mine = [s for s in w["sessions"] if _family(s) == sport]
+            if sport == "swim" and w.get("left_out"):
+                continue  # for want of a pool (#256)
             if any(s.get("fixed") or s.get("eased_for") for s in mine):
                 continue
             got = sum(s["minutes"] for s in mine)
@@ -1797,15 +1812,15 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
         last, percent = 0, False
         for i, w in enumerate(season["weeks"]):
             mine = [s for s in w["sessions"] if s.get("role") == "test" and _family(s) == sport]
-            # Without what measures power there is no FTP test to miss (#256).
-            powerless = (
-                sport == "ride"
+            # No test to miss in a week the athlete cannot do it (#256).
+            undoable = (
+                sport in ("ride", "swim")
                 and len(
-                    plan_builder._no_power(date.fromisoformat(w["start"]), fitted, test["template"])
+                    plan_builder._no_test(date.fromisoformat(w["start"]), fitted, test["template"])
                 )
                 == 7
             )
-            if mine or powerless:
+            if mine or undoable or (sport == "swim" and w.get("left_out")):
                 last = i
                 continue
             seen = percent  # the sport's key sessions in the weeks before this one

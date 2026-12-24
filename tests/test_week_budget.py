@@ -201,6 +201,27 @@ def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
     assert [(c["kind"], c["why"]) for c in race["checks"]] == [("race_dropped", "race")] * 2
 
 
+def test_a_b_race_week_keeps_only_the_left_out_swims_it_has_room_for() -> None:
+    def swim(day: str, role: str) -> dict:
+        return {"date": day, "sport": "swim", "minutes": 45, "role": role, "name": "swim"}
+
+    race = {
+        "start": "2027-01-11",
+        "phase": "build",
+        "kind": "load",
+        "hours": 0.0,
+        "races": [{"date": "2027-01-17", "priority": "B"}],
+        "checks": [],
+        "sessions": [{**swim("2027-01-12", "steady"), "sport": "run", "minutes": 60}],
+        "left_out": [swim("2027-01-13", "easy"), swim("2027-01-14", "key1")],
+    }
+    rules = {"races": {"B": {"give_up": ["easy", "steady", "key"]}}}
+    plan_builder._fit_left_out([race], {}, [], {}, None, rules)
+    # A build with a pool has the easy swim go first; the week itself is not touched here.
+    assert [s["date"] for s in race["left_out"]] == ["2027-01-14"]
+    assert len(race["sessions"]) == 1 and race["checks"] == []
+
+
 def test_every_warning_of_a_built_season_has_its_sentence(audit) -> None:
     """The builder writes the Dutch from the shared catalogue (#972): none is left empty."""
     seen = set()

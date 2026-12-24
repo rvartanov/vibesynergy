@@ -84,6 +84,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.SWIM_DRILLS,  # the swim technique drill rotation (#155)
         workout_method.STRENGTH_KIT,  # what a strength exercise needs (#256)
         workout_method.RIDE_POWER,  # a ride without a power meter (#256)
+        workout_method.SWIM_POOL,  # a swim without a pool (#256)
         workout_method.RUN_FLAT,  # a hill session without a hill (#256)
         workout_method.PROFILES,  # the fields a step of each sport can have (#443)
     }

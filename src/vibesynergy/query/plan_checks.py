@@ -470,6 +470,7 @@ def stored(
         plan_custom_distance,
         plan_invariants,
         plan_model,
+        plan_revision,
         plan_week_hours,
         race_formats,
         season_method,
@@ -504,17 +505,27 @@ def stored(
                 .order_by(plan_session.c.date, plan_session.c.id)
             ).mappings()
         ]
-        closed = {
-            (d - timedelta(days=d.weekday())).isoformat()
-            for (d,) in conn.execute(
-                select(plan_session.c.date).where(
+        gone = {
+            r.id: (r.date, bool((r.workout or {}).get(plan_revision.LEFT_OUT)))
+            for r in conn.execute(
+                select(plan_session.c.id, plan_session.c.date, plan_session.c.workout).where(
                     plan_session.c.plan_id == plan_id, plan_session.c.status != "planned"
                 )
             )
         }
+    for item in (overlay or {}).get("sessions") or []:
+        after = item["after"] or {}
+        if (after.get("workout") or {}).get(plan_revision.LEFT_OUT):
+            gone[item["id"]] = (date.fromisoformat(str(after["date"])[:10]), True)
+        elif gone.get(item["id"], (None, False))[1]:
+            del gone[item["id"]]  # planned again, or no longer wanted
+    # A swim left out for want of a pool (#256) is not one done or skipped: the week is
+    # judged, without the rules about its swims.
+    closed = {
+        (d - timedelta(days=d.weekday())).isoformat() for d, left in gone.values() if not left
+    }
+    left_out = {d - timedelta(days=d.weekday()) for d, left in gone.values() if left}
     if overlay:
-        from vibesynergy.query import plan_revision
-
         week_rows, session_rows = plan_revision.overlay(week_rows, session_rows, overlay)
     missing: set[str] = set()
     has_settings = bool(chosen.get("sport"))
@@ -607,6 +618,7 @@ def stored(
             ],
             "note": (row.get("note") or "").strip(),
             "sessions": [],
+            "left_out": monday in left_out,
         }
         if season_plan is not None and method_phase:
             week["intensity"] = season_plan.intensity(method_phase, week["phase"], week["kind"])
@@ -1948,7 +1960,7 @@ def _span_unread(stored_plan: StoredPlan, invariant: str) -> bool:
     for w in stored_plan.season["weeks"]:
         if w["kind"] != "load" or w["phase"] not in ("build", "peak"):
             continue
-        if w["start"] in stored_plan.closed_weeks:
+        if w["start"] in stored_plan.closed_weeks or (sport == "swim" and w["left_out"]):
             return True
         if any(
             s["id"] in unknown and (sport is None or s["sport"] == sport) for s in w["sessions"]

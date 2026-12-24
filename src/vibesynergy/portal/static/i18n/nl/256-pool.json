@@ -1,0 +1,12 @@
+{
+ "Untick what you do not have. Without a pool your swims are left out; the drills go without the rest.": "Vink uit wat je niet hebt. Zonder zwembad vervallen je zwemtrainingen; de oefeningen gaan zonder de rest.",
+ "Swimming pool": "Zwembad",
+ "1 swim left out.": "1 zwemtraining vervalt.",
+ "{n} swims left out.": "{n} zwemtrainingen vervallen.",
+ "1 swim is back in your plan.": "1 zwemtraining staat weer in je plan.",
+ "{n} swims are back in your plan.": "{n} zwemtrainingen staan weer in je plan.",
+ "Needs a swimming pool.": "Heeft een zwembad nodig.",
+ "{choice} needs a swimming pool": "{choice} heeft een zwembad nodig",
+ "1 swim left out: you have no pool then.": "1 zwemtraining vervalt: je hebt dan geen zwembad.",
+ "{n} swims left out: you have no pool then.": "{n} zwemtrainingen vervallen: je hebt dan geen zwembad."
+}

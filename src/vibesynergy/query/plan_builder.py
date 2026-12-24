@@ -1308,6 +1308,7 @@ FORM_REASONS = {
     "past_race": "Longer than the time up to your race.",
     "incomplete": "Not complete in the knowledge base yet.",
     "needs_power": "Needs a power meter or smart trainer.",
+    "needs_pool": "Needs a swimming pool.",
     "needs_race": "Only with a race.",
     "sports": "Does not fit the sports you picked.",
     "distance": "Not made for this race distance.",
@@ -1327,6 +1328,7 @@ FORM_BECAUSE = {
     "past_race": "your race comes sooner",
     "incomplete": "{choice} is not complete yet",
     "needs_power": "{choice} needs a power meter",
+    "needs_pool": "{choice} needs a swimming pool",
     "sports": "{choice} does not fit the sports you picked",
     "distance": "{choice} is not made for this race distance",
     "race_sports": "{choice} is not made for this race",
@@ -1462,8 +1464,8 @@ def form_reasons(
         if option.get("incomplete"):
             out[value] = _reason("incomplete")
             continue
-        if option.get("no_power"):
-            out[value] = _reason("needs_power")
+        if option.get("no_power") or option.get("no_pool"):
+            out[value] = _reason("needs_power" if option.get("no_power") else "needs_pool")
             continue
         own = set(option.get("sports") or [])
         if made_of and own and not (own & made_of):
@@ -1655,10 +1657,9 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
             },
             # Mobility and core (#126, #250): only on or off; how often and when come from
             # the method's [mobility] and [core] (#339; None: not in the KB yet).
-            # The gear a swim drill can need (#256): what you can tick off.
-            "equipment": list(
-                (method.settings.get(workout_method.SWIM_DRILLS) or {}).get("equipment") or []
-            ),
+            # What a swim can need (#256): what you can tick off.
+            "equipment": workout_method.swim_kit(method),
+            "pool_equipment": workout_method.pool_kit(method),
             # What the strength, and the mobility and core exercises can need, in the same
             # setting.
             "strength_equipment": list(
@@ -2417,7 +2418,7 @@ def _sessions(
         )
     if isinstance(grow, _WeekLong):
         specs = [grow.scaled(spec) for spec in specs]
-    specs = _test_days(specs, current, avoid, partial(_no_power, start, method))
+    specs = _test_days(specs, current, avoid, partial(_no_test, start, method))
     if info is not None:
         info["specs"] = specs
 
@@ -2746,14 +2747,23 @@ def _capped(
     return out, below
 
 
-def _no_power(start: date, method: Any, template: str) -> set[int]:
-    """The weekdays of the week of ``start`` a test cannot be done for want of what measures
-    power (#256): none for a test that does not measure FTP."""
+def _no_test(start: date, method: Any, template: str) -> set[int]:
+    """The weekdays of the week of ``start`` a test cannot be done (#256): an FTP test for
+    want of what measures power, a swim test for want of a pool. With no pool at all, not only
+    for a period, the swim tests keep their place among the swims left out, so they are there
+    when the pool is."""
     from vibesynergy.query import workout_library, workout_method
 
-    if method is None or not workout_library.measures_power(template, method):
+    if method is None or (found := workout_library.template(template, method)) is None:
         return set()
-    kit = workout_method.ride_kit(method)
+    if found.sport == "swim":
+        if equipment.lacks_pool(method):
+            return set()
+        kit = workout_method.pool_kit(method)
+    elif workout_library.measures_power(template, method):
+        kit = workout_method.ride_kit(method)
+    else:
+        return set()
     return {
         i for i in range(7) if equipment.missing(kit, method.equipment, start + timedelta(days=i))
     }
@@ -2763,15 +2773,15 @@ def _test_days(
     specs: list[Spec],
     current: dict[str, Any],
     avoid: set[int] | frozenset[int] = frozenset(),
-    no_power: Callable[[str], set[int]] = lambda _template: set(),
+    no_test: Callable[[str], set[int]] = lambda _template: set(),
 ) -> list[Spec]:
     """A test on a day without another session of its sport (#268), without a long session
     of any sport (#290 F17), after a day without a key session (an easy day, #290 F10) and
     not on ``avoid`` (the easy days around a race, the day before one, a day not available).
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
-    session, ``avoid``); it stays when no day is free of its sport. An FTP test is never moved
-    to a day without what measures power (``no_power`` of its template, #256)."""
+    session, ``avoid``); it stays when no day is free of its sport. A test is never moved
+    to a day it cannot be done (``no_test`` of its template, #256)."""
     rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
@@ -2784,7 +2794,7 @@ def _test_days(
         after_hard = {d + 1 for d in hard}
         tiers = (avoid | longs | after_hard, avoid | longs, set(avoid), set())
         for banned in tiers:
-            free = [d for d in range(7) if d not in taken | rest | banned | no_power(template)]
+            free = [d for d in range(7) if d not in taken | rest | banned | no_test(template)]
             if free:
                 if day not in free:
                     best = min(free, key=lambda d: (abs(d - day), -d))
@@ -5982,6 +5992,34 @@ def _fit_b_race_weeks(
             )
 
 
+def _fit_left_out(
+    weeks: list[dict[str, Any]],
+    limits_of: dict[str, Any],
+    moments: list[dict[str, Any]],
+    current: dict[str, Any],
+    method: Any = None,
+    kb: dict[str, Any] | None = None,
+) -> None:
+    """Of the swims left out for want of a pool (#256), keep for later what the week of a B
+    race has room for (``_fit_b_race_weeks``), as a build with a pool gives it."""
+    if not any(w["left_out"] and w["races"] for w in weeks):
+        return
+    whole = []
+    for w in weeks:
+        out = w["left_out"]
+        sessions = sorted([*w["sessions"], *out], key=lambda s: (s["date"], s["sport"]))
+        hours = w["hours"] + sum(s["minutes"] for s in out) / 60
+        whole.append({**w, "sessions": sessions, "hours": hours})
+    _fit_b_race_weeks(whole, limits_of, moments, current, method, kb)
+    for w, full in zip(weeks, whole, strict=True):
+        days = {s["date"] for s in w["left_out"]}
+        w["left_out"] = [
+            s
+            for s in full["sessions"]
+            if s["sport"] == "swim" and s["date"] in days and s not in w["sessions"]
+        ]
+
+
 def _shorten(sessions: list[dict[str, Any]], s: dict[str, Any], minutes: int, method: Any) -> bool:
     """Put a version of ``s`` of at most ``minutes`` in its place in ``sessions``; False
     when its template cannot be made that short."""
@@ -6480,11 +6518,13 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         }
         # A sport tested recently gets no new test yet (#251).
         fresh = {sport for sport, until in no_tests.items() if monday < until}
-        # No FTP test in a week without what measures power (#256).
-        ride_test = (plan.tests("ride") or {}).get("template") if plan else TESTS["ride"][1]
-        no_power = _no_power(monday, method, ride_test or "")
-        if len(no_power) == 7:
-            fresh.add("ride")
+        # No FTP test in a week without what measures power, no swim test without a pool (#256).
+        no_test = {}
+        for sport in ("ride", "swim"):
+            mine = (plan.tests(sport) or {}).get("template") if plan else TESTS[sport][1]
+            no_test[sport] = _no_test(monday, method, mine or "")
+            if len(no_test[sport]) == 7:
+                fresh.add(sport)
         specs = None
         if plan is not None:
             specs, gone = _method_specs(
@@ -6789,9 +6829,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             kept = sorted(kept + added, key=lambda s: (s["date"], s["sport"]))
         longs.done(frame.index(w), kept)
         for s in kept:
-            lost = (
-                _family(s) == "ride" and (date.fromisoformat(s["date"]) - monday).days in no_power
-            )
+            day_of = (date.fromisoformat(s["date"]) - monday).days
+            lost = day_of in no_test.get(_family(s) or "", ())
             if s.get("role") == "test" and not lost:
                 tested[_family(s) or s["sport"]] = frame.index(w)
         percent_sports |= percent_key_sports(kept)
@@ -6835,6 +6874,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                     }
                 ]
         kept = equipment.refit(kept, method)  # for the days they ended up on (#256)
+        kept, no_pool = equipment.without_pool(kept, method)
         limit_cut: dict[str, int] = {}
         if limit_rows:
             # After the week's checks: a session a limit leaves out is not "missing".
@@ -6843,6 +6883,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 mine = limit_counts.setdefault(ident, {"dropped": 0, "changed": 0})
                 for key, value in n.items():
                     mine[key] = mine.get(key, 0) + value
+        for s in no_pool:
+            limit_cut["swim"] = limit_cut.get("swim", 0) + int(s.get("minutes") or 0)
         built = {
             "start": monday.isoformat(),
             "phase": w["phase"],
@@ -6854,6 +6896,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 sport: round(m / 60, 2) for sport, m in {**minutes, **block_minutes}.items()
             },
             "sessions": kept,
+            # What the athlete cannot do now (#256): stored, so it can come back.
+            "left_out": no_pool,
             "checks": checks,
             "races": [
                 {
@@ -6876,7 +6920,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         if w.get("after_race"):
             built["after_race"] = w["after_race"]
         for sport, cut_minutes in limit_cut.items():
-            # The hours of a sport a limit pauses go with its sessions (#332).
+            # The hours of a sport a limit pauses go with its sessions (#332), as do those of
+            # a swim without a pool (#256).
             if sport in built["sports"]:
                 left = max(0.0, built["sports"][sport] - cut_minutes / 60)
                 built["hours"] = round(
@@ -6946,7 +6991,9 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                     continue
                 built["hours"] = round(max(0.0, built["hours"] - cut), 2)
                 built["sports"][sport] = round(built["sports"][sport] - cut, 2)
-                if not any(d == built["start"] for d, _ in below.get(sport, [])):
+                # A week without its swims (#256) is short for want of a pool, not of the limits.
+                dry = sport == "swim" and bool(no_pool)
+                if not dry and not any(d == built["start"] for d, _ in below.get(sport, [])):
                     below.setdefault(sport, []).append((built["start"], round(cut * 60, 1)))
             built["hours_detail"] = plan_week_hours.week_hours(
                 built["hours"], built["sessions"], limit, moments, covers
@@ -6991,11 +7038,14 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                 }
             )
         )
+    _fit_left_out(weeks, limits_of, fixed_moments(current), current, method, kb)
     _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current, method, kb, race_lacking)
     notes += completeness_notes(weeks, relocated, below)
     if above:
         notes.append(minima_note(above))
     notes += athlete_limits.season_notes(limit_rows, limit_counts)
+    if pool_cut := sum(len(w.get("left_out") or []) for w in weeks):
+        notes.append(plan_texts.with_text({"kind": "equipment", "swims": pool_cut}))
     notes += longs.notes()
     if pairs is not None and pair_rule is not None and pairs.made_n < pair_rule["count_min"]:
         notes.append(pairs.note())
@@ -7475,7 +7525,13 @@ def merge(
     is recomputed inside the window only."""
     from sqlalchemy import select
 
-    from vibesynergy.query import group_training, sport_types, workout_method, workout_rerender
+    from vibesynergy.query import (
+        group_training,
+        plan_revision,
+        sport_types,
+        workout_method,
+        workout_rerender,
+    )
     from vibesynergy.store.schema import plan_session, plan_week
 
     all_agreed = agreements(engine, plan_id)
@@ -7571,7 +7627,9 @@ def merge(
             protected.append(row)
             if row["status"] == "planned":
                 kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})
-        elif row["status"] == "planned":
+        elif row["status"] == "planned" or (row["workout"] or {}).get(plan_revision.LEFT_OUT):
+            # A swim left out for want of a pool (#256) goes for good when the season no
+            # longer has it.
             replaceable[row["id"]] = row
     # A planned multisport is one workout (#806): when any part is protected the whole group
     # stays, so no part is replaced and the group keeps no hole.
@@ -7598,9 +7656,12 @@ def merge(
     rule = season.get("race_sim")
     test_free = season.get("race_sim_tests")
     eased: list[tuple[str, str]] = []  # (week, day) of a long session after a simulation
+    marks = {r["id"]: (r["workout"] or {}).get(plan_revision.LEFT_OUT) or {} for r in current}
+    agreed_weeks = {monday for monday, _, _ in held}
     waited: list[tuple[str, str]] = []  # (week, day) of a test close after a simulation (#784)
     for w in wanted:
-        for s in w["sessions"]:
+        gone = [{**s, "left_out": s["minutes"] * 60} for s in w.get("left_out") or []]
+        for s in [*w["sessions"], *gone]:
             day = date.fromisoformat(s["date"])
             if day < first or (until is not None and day > until):
                 continue
@@ -7665,6 +7726,12 @@ def merge(
                     # A race block's session (#254) is no pattern session of the week: the
                     # stored plan keeps that, so a check reads it as the draft does (#408).
                     stamp["block"] = s["block"]
+            mark: dict[str, Any] | None = None
+            if s.get("left_out"):
+                mark = {"item": "pool", "hours_s": s["left_out"], "target_s": s["left_out"]}
+                if date.fromisoformat(w["start"]) in agreed_weeks:
+                    # The week keeps its hours: only what was taken from them before comes back.
+                    mark |= {"hours_s": 0, "target_s": 0} | marks.get(ident, {})
             out["sessions"].append(
                 {
                     "id": ident,
@@ -7677,6 +7744,7 @@ def merge(
                     "slot": slot,
                     "template": stamp,
                     "layer": (stored["workout"] or {}).get("layer") if stored else "season",
+                    **({"left_out": mark} if mark else {}),
                 }
             )
     stay = (
