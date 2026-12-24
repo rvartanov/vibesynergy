@@ -871,8 +871,8 @@ def function_tools(active: functions.Function | None) -> frozenset[str]:
     """The MCP tools the chat may use now: ``CHAT_TOOLS``, and the active function's."""
     if active is None:
         return CHAT_TOOLS
-    if active.id == "texts":  # it writes public text, so no lab results (#219)
-        return (CHAT_TOOLS | active.tools) - TEXTS_REPLACED - {LAB_RESULTS}
+    if active.id == "texts":  # public text: no lab results (#219), no publishing
+        return (CHAT_TOOLS | active.tools) - TEXTS_REPLACED - {LAB_RESULTS, chat_publish.PUBLISH}
     return CHAT_TOOLS | active.tools
 
 
@@ -2271,8 +2271,10 @@ def turn(
                         text += "" if missing else f"\n{found}"
                         live["described"].add(name)
                     item = tool_item(name, text, is_error, given, rt.engine, old)
+                    # The texts function has a preview too, but does not publish.
+                    can = not is_error and chat_publish.PUBLISH in function_tools(live["fn"])
                     if name == chat_publish.PREVIEW and (
-                        found := None if is_error else chat_publish.offer(rt, given, _data(text))
+                        found := chat_publish.offer(rt, given, _data(text)) if can else None
                     ):
                         item["publish"] = found
                         text += f"\n{chat_publish.ask(found)}"
