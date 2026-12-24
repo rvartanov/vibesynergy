@@ -24,7 +24,7 @@ import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
-import { allRated, bindInjuryTiles, injuryTilesHtml, sayOnTile } from "../injury_tiles.js";
+import { allRated, bindInjuryTiles, injuryTilesHtml, redrawInjuryTiles, sayOnTile } from "../injury_tiles.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { titleOf, trendHtml } from "../complaint_parts.js";
@@ -295,9 +295,7 @@ export async function render(view, { args, query, meta, stale }) {
         return;
       }
       const host = view.querySelector("[data-injury-tiles]");
-      if (!host) return;
-      host.outerHTML = injuryTilesHtml(injuries, today);
-      bindInjuryTiles(view.querySelector("[data-injury-tiles]"), injuries, today, stale);
+      if (host) redrawInjuryTiles(host, injuries, today, stale);
     };
     mountQuickLog(checkin, meta, stale, { variant: "dashboard", onInjuries });
   }

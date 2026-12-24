@@ -9,6 +9,7 @@ import pytest
 from browser_helpers import (
     axe_script,
     describe_violations,
+    forget_open_parts,
     layout_settled,
     portal_server,
     require_browser,
@@ -77,6 +78,7 @@ def test_the_workout_library_page(runtime) -> None:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (1280, 375, 320):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 800})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -240,6 +242,7 @@ def test_a_new_workout_from_parts_and_asking_the_coach(runtime, monkeypatch) -> 
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (375, 320):
             where = f"{width}px"
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 800})
             context.add_init_script(axe_script())
             page = context.new_page()
