@@ -1279,6 +1279,8 @@ Details: [SOURCES.md](SOURCES.md).
   with a text of its own and a session you set or moved yourself stay as they are, and the row
   says how many still use something you do not have. An AI coach's change
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
+  In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
+  that filled in under its answer, and saving it does the same as the row.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

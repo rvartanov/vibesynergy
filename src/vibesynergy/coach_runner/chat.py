@@ -95,7 +95,7 @@ from vibesynergy.core.user_datetime import (
     format_user_short_day,
 )
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_changes, chat_results
+from vibesynergy.query import chat_changes, chat_results, equipment_plan
 from vibesynergy.store.schema import coach_run
 
 log = logging.getLogger(__name__)
@@ -359,6 +359,37 @@ INSIGHT_DEFINITION: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+# "No pool next week" (#256): the small form "What you can use" under the answer, with what the
+# athlete said filled in. It writes nothing: he saves it there, and his plan follows.
+EQUIPMENT_TOOL = "chat_equipment_form"
+EQUIPMENT_DEFINITION: dict[str, Any] = {
+    "name": EQUIPMENT_TOOL,
+    "description": (
+        "When the athlete says he cannot use something for a while or for good, can use it "
+        "again, or names the length of his pool: show the small form 'What you can use' under "
+        "your answer with that filled in. He saves it himself; it writes nothing, so do not "
+        "use vibesynergy_plan_settings_set for it. items: pool, pull_buoy, kickboard, fins, "
+        "snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
+        "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
+        "is until he ticks it again. A period takes the place of an overlapping stored one of "
+        "the same item, so give the whole period, also when it becomes longer or shorter "
+        "('replaces' in the answer says which). Use one call per period. available=true: he can "
+        "use the items again. pool_m: the length of his pool in metres. "
+        "The answer names the days whose swim goes or comes back. If "
+        "he then wants something else in its place, change the plan as usual."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "string"}},
+            "from": {"type": "string"},
+            "to": {"type": "string"},
+            "available": {"type": "boolean"},
+            "pool_m": {"type": "number"},
+        },
+        "additionalProperties": False,
+    },
+}
 # MCP writes of the "texts" function that the chat does through ``TEXTS_TOOL`` instead: they
 # stay in the function's tools for the athlete's own AI agent.
 TEXTS_REPLACED = frozenset({"vibesynergy_activity_set_texts", "vibesynergy_activity_restore_text"})
@@ -619,6 +650,32 @@ def correct_insight(rt, args: dict[str, Any], item: dict[str, Any]) -> tuple[str
                 if queued is not None
                 else "His correction is stored. The rewrite follows when the insight task "
                 "can run (it is off, busy, or today's rewrites are used up)."
+            ),
+        }
+    ), False
+
+
+def equipment_form(rt, args: dict[str, Any], item: dict[str, Any], today: date) -> tuple[str, bool]:
+    """``chat_equipment_form``: ``item`` gets the form with the change filled in (#256)."""
+    try:
+        change = equipment_plan.asked(rt.engine, args, today)
+    except ValueError as exc:
+        return str(exc), True
+    if equipment_plan.holds(rt.settings.data_dir, change):
+        return json.dumps({"shown": False, "note": "This is stored already: tell him so."}), False
+    item["result"] = {"kind": "equipment", "change": change}
+    swims = equipment_plan.swims_with(rt.engine, rt.settings.data_dir, change, today)
+    return json.dumps(
+        {
+            "shown": True,
+            "swims_left_out": swims["left_out"],
+            "swims_back": swims["back"],
+            "replaces": equipment_plan.stored_replaced(rt.settings.data_dir, change),
+            "note": (
+                "The form is under your answer and nothing is stored until he saves it. Say in "
+                "one or two sentences what saving does: the swims of those days go or come "
+                "back, the rest of the week stays, and other sessions of the coming "
+                f"{equipment_plan.DAYS} days are adapted to do without."
             ),
         }
     ), False
@@ -1193,6 +1250,12 @@ def conversation(
                 state = "opgeslagen" if shown.get("saved") else "nog niet opgeslagen"
                 given = json.dumps(shown["texts"], ensure_ascii=False)
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
+            if t.get("tool") == EQUIPMENT_TOOL and shown.get("change"):
+                change = {**shown["change"], **(shown.get("saved") or {})}
+                held = equipment_plan.holds(rt.settings.data_dir, change)
+                state = "opgeslagen" if held else "niet opgeslagen"
+                given = json.dumps(change, ensure_ascii=False)
+                text += f"\n[Formulier Wat je kunt gebruiken ({state}): {given}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
@@ -1552,7 +1615,7 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -1658,6 +1721,8 @@ def turn(
             return to_plan_model(item)
         if name == INSIGHT_TOOL:
             return correct_insight(rt, args, item)
+        if name == EQUIPMENT_TOOL:
+            return equipment_form(rt, args, item, day)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -1938,6 +2003,7 @@ def turn(
                     WORKOUT_TOOL,
                     TEXTS_TOOL,
                     INSIGHT_TOOL,
+                    EQUIPMENT_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
