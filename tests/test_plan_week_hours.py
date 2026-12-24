@@ -82,3 +82,15 @@ def test_endurance_only_counts_supporting_work_apart():
     assert endurance["counted_min"] == 120 and endurance["non_counting_min"] == 60
     assert pwh.covers_of({"hours_covers": "endurance"}) == "endurance"
     assert pwh.covers_of({"hours_covers": "bogus"}) == "all" and pwh.covers_of({}) == "all"
+
+
+def test_a_session_outside_its_limits_does_not_stretch_the_feasible_range():
+    limit = _limit({("run", "easy"): (60, 90)})
+    short = pwh.week_hours(0.5, [_s("run", 30)], limit)
+    assert (short["feasible_min"], short["counted_min"]) == (60, 30)
+    assert short["reason"] == pwh.MINIMA_ABOVE_TARGET
+    long = pwh.week_hours(2.0, [_s("run", 120)], limit)
+    assert (long["feasible_max"], long["counted_min"]) == (90, 120)
+    assert long["reason"] == pwh.MAXIMA_BELOW_TARGET
+    # Without a KB minimum the builder's floor is no limit a short session breaks.
+    assert pwh.week_hours(0.25, [_s("run", 15)], None)["feasible_min"] == 15
