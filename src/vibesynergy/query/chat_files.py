@@ -1,0 +1,443 @@
+"""Photos and files in the chat with the AI coach (#1014, docs/design/chat-files.md).
+
+The athlete adds a photo or a file in the message field. It is stored at once, so leaving the
+app loses nothing, and waits there (a use without ``message_id``) until the message is sent or
+the athlete takes it out. After that it stays until the athlete removes it, or deletes the last
+conversation it stands in. A file can be put in a message again; it is stored once.
+
+**What is kept.** A photo: two JPEG sizes without the camera's metadata, so neither the place
+nor the time it was taken; the original file is not stored. A file (PDF, CSV or text): the file
+itself, for the athlete to open again, and what the AI coach can read of it: its words, or for a
+scan its pages as pictures. The browser reads a PDF, as for lab results (#219).
+
+**Where.** In a folder of its own in the data folder, readable by the service only, each file
+under the file's random id. Not in the blob store: that keeps one copy of equal files for
+the whole archive and never deletes, and here removing means gone. Nothing of it is part of a
+share link or a publication, and names and contents never reach a log.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+import warnings
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+from sqlalchemy import Engine, delete, func, literal, select, update
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import IntegrityError
+
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import workout_media
+from vibesynergy.store.schema import audit_log, chat_file, chat_file_use
+
+log = logging.getLogger(__name__)
+
+PHOTO, FILE = "photo", "file"
+ATHLETE = "athlete"
+PDF = "application/pdf"
+CSV = "text/csv"
+PLAIN = "text/plain"
+MAX_WAITING = 10  # in one message field
+MAX_FILE_BYTES = 20 * 1024 * 1024  # as for a lab report; a wrong file must not hang the page
+MAX_PAGES = 20  # of a scan, as pictures
+MAX_PAGE_PIXELS = 25_000_000  # the browser makes them far smaller
+# Far more than a schedule or an export of a season; a longer text would push the conversation
+# out of what a model can keep in mind. It is refused whole, never cut.
+MAX_TEXT = 200_000
+NAME_CHARS = 120
+# Reading pictures takes memory: one upload at a time.
+_READING = threading.Lock()
+LEFT_AFTER_S = 3600  # an upload that writes now has no row yet
+_ID = re.compile(r"cfl_[0-9a-f]{32}")
+VIEW, THUMB, ORIGINAL = "view.jpg", "thumb.jpg", "file"
+
+
+class Refused(ValueError):
+    """The photo or file cannot be added; ``code`` picks the page's own text."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def folder(data_dir: Path) -> Path:
+    return Path(data_dir) / "chat-files"
+
+
+def _page(number: int) -> str:
+    return f"page-{number:02d}.jpg"
+
+
+def _path(root: Path, file_id: str, part: str) -> Path:
+    return root / f"{file_id}.{part}"
+
+
+def _write(root: Path, file_id: str, parts: dict[str, bytes]) -> None:
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    for part, data in parts.items():
+        fd = os.open(_path(root, file_id, part), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+
+
+def drop(root: Path, file_ids: Iterable[str]) -> None:
+    """Delete the bytes of these files. Their rows are gone already, so one that cannot be
+    deleted now is left to ``tidy``."""
+    for file_id in file_ids:
+        for path in root.glob(f"{file_id}.*"):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                log.warning("chat: a removed file could not be deleted yet")
+
+
+def clean_name(name: Any) -> str | None:
+    """The file's own name, without a folder and on one line."""
+    value = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(name or "")).split())
+    value = re.split(r"[/\\]", value)[-1].strip()
+    if len(value) > NAME_CHARS:
+        stem, dot, end = value.rpartition(".")
+        end = f"{dot}{end}" if stem and len(end) <= 8 else ""
+        value = (stem if end else value)[: NAME_CHARS - len(end) - 1] + "…" + end
+    return value or None
+
+
+def _photo(data: bytes) -> workout_media.Processed:
+    try:
+        return workout_media.process(data)
+    except workout_media.TooLarge as exc:
+        raise Refused("This photo is too large.", "too_large") from exc
+    except workout_media.NotAPhoto as exc:
+        raise Refused("This photo cannot be read.", "unreadable") from exc
+
+
+def _scan_page(data: bytes) -> bytes:
+    """A page of a scan as a new JPEG; its size is checked before it is unpacked."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as img:
+                too_large = img.width * img.height > MAX_PAGE_PIXELS
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise Refused("This scan cannot be read.", "unreadable") from exc
+    if too_large:
+        raise Refused("A page of this scan is too large.", "too_large")
+    return _photo(data).display
+
+
+def _words(data: bytes) -> str:
+    """The text of a CSV or text file; refused when it is something else."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encodings = ("utf-16",)
+    else:
+        encodings = ("utf-8-sig", "cp1252")
+    for encoding in encodings:
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if "\x00" not in text:
+            return text
+    raise Refused("Choose a photo, a PDF, a CSV or a text file.", "kind")
+
+
+def _read(
+    data: bytes, name: str | None, text: str | None, pages: list[bytes]
+) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """The row's values and the files to keep."""
+    if not data:
+        raise Refused("This file is empty.", "empty")
+    if data.lstrip()[:5] == b"%PDF-":
+        if len(data) > MAX_FILE_BYTES:
+            raise Refused("This file is too large.", "too_large")
+        if len(pages) > MAX_PAGES:
+            raise Refused(f"A scan can have at most {MAX_PAGES} pages.", "too_long")
+        words = (text or "").strip()
+        if not words and not pages:
+            raise Refused("Nothing in this PDF can be read.", "unreadable")
+        kind, content_type = FILE, PDF
+        parts = {ORIGINAL: data}
+        for number, page in enumerate(pages, 1):
+            parts[_page(number)] = _scan_page(page)
+    elif _looks_like_picture(data):
+        photo = _photo(data)
+        return (
+            {
+                "kind": PHOTO,
+                "content_type": "image/jpeg",
+                "size": len(photo.display),
+                "width": photo.width,
+                "height": photo.height,
+            },
+            {VIEW: photo.display, THUMB: photo.thumb},
+        )
+    else:
+        if len(data) > MAX_FILE_BYTES:
+            raise Refused("This file is too large.", "too_large")
+        words, pages = _words(data).strip(), []
+        if not words:
+            raise Refused("This file is empty.", "empty")
+        kind = FILE
+        content_type = CSV if str(name or "").lower().endswith(".csv") else PLAIN
+        parts = {ORIGINAL: data}
+    if len(words) > MAX_TEXT:
+        raise Refused("There is too much text in this file for the chat.", "too_long")
+    return (
+        {
+            "kind": kind,
+            "content_type": content_type,
+            "size": len(data),
+            "pages": len(pages) or None,
+            "text": words or None,
+        },
+        parts,
+    )
+
+
+def _looks_like_picture(data: bytes) -> bool:
+    return (
+        data.startswith((b"\xff\xd8\xff", b"\x89PNG", b"GIF8"))
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or data[4:8] == b"ftyp"  # HEIC and AVIF: refused as a photo, not as a text
+    )
+
+
+def view(row: Any) -> dict[str, Any]:
+    """What the page shows of a file; its text stays out."""
+    return {
+        "id": row["id"],
+        "origin": row["origin"],
+        "kind": row["kind"],
+        "name": row["name"],
+        "content_type": row["content_type"],
+        "size": row["size"],
+        "width": row["width"],
+        "height": row["height"],
+        "pages": row["pages"],
+        "at": row["created_at"].isoformat(),
+        "removed": row["removed_at"] is not None,
+    }
+
+
+def _audit(conn: Any, action: str, file: Any, now: Any) -> None:
+    conn.execute(
+        audit_log.insert().values(
+            at=now,
+            actor="portal",
+            action=action,
+            author="user",
+            target=f"chat_file:{file['id']}",
+            detail={"kind": file["kind"]},
+        )
+    )
+
+
+def _waits(session_id: int) -> Any:
+    return (chat_file_use.c.session_id == session_id) & chat_file_use.c.message_id.is_(None)
+
+
+def _wait(conn: Any, session_id: int, file_id: str) -> None:
+    """Put a file in the message field of a session; there already is fine. One statement, so
+    a file that is removed at this moment does not come back. LookupError when it is gone."""
+    conn.execute(
+        insert(chat_file_use)
+        .from_select(
+            ["file_id", "session_id"],
+            select(chat_file.c.id, literal(session_id)).where(
+                chat_file.c.id == file_id, chat_file.c.removed_at.is_(None)
+            ),
+        )
+        .on_conflict_do_nothing()
+    )
+    there = select(chat_file_use.c.id).where(_waits(session_id), chat_file_use.c.file_id == file_id)
+    if conn.scalar(there) is None:
+        raise LookupError(file_id)
+    # Counted after the write, so two at once cannot both pass.
+    count = conn.scalar(select(func.count()).where(_waits(session_id)))
+    if int(count or 0) > MAX_WAITING:
+        raise Refused(f"At most {MAX_WAITING} in one message.", "too_many")
+
+
+def _drop_unused(conn: Any, file_ids: list[str]) -> set[str]:
+    """Delete the rows of these files that stand nowhere any more; which ones."""
+    used = select(chat_file_use.c.file_id)
+    return set(
+        conn.scalars(
+            delete(chat_file)
+            .where(chat_file.c.id.in_(file_ids), chat_file.c.id.not_in(used))
+            .returning(chat_file.c.id)
+        )
+    )
+
+
+def add(
+    engine: Engine,
+    root: Path,
+    session_id: int,
+    data: bytes,
+    *,
+    name: Any = None,
+    text: str | None = None,
+    pages: list[bytes] | None = None,
+) -> dict[str, Any]:
+    """Keep a photo or file of the athlete, in the message field of this session. ``text`` and
+    ``pages``: what the browser read of a PDF. Raises ``Refused``, or LookupError when the
+    conversation is gone."""
+    shown = clean_name(name)
+    with _READING:
+        values, parts = _read(data, shown, text, pages or [])
+    file_id = f"cfl_{secrets.token_hex(16)}"
+    now = utc_now()
+    row = {
+        **dict.fromkeys(c.name for c in chat_file.columns),
+        **values,
+        "id": file_id,
+        "origin": ATHLETE,
+        "name": shown,
+        "created_at": now,
+    }
+    try:
+        _write(root, file_id, parts)
+        with engine.begin() as conn:
+            conn.execute(chat_file.insert().values(row))
+            _wait(conn, session_id, file_id)
+            _audit(conn, "chat.file.add", row, now)
+    except IntegrityError as exc:  # the conversation was deleted meanwhile
+        drop(root, [file_id])
+        raise LookupError(session_id) from exc
+    except BaseException:
+        drop(root, [file_id])
+        raise
+    return view(row)
+
+
+def put_in(engine: Engine, session_id: int, file_id: str) -> None:
+    """Put a kept file in the message field of a session again. LookupError when it is gone."""
+    try:
+        with engine.begin() as conn:
+            _wait(conn, session_id, file_id)
+    except IntegrityError as exc:  # the conversation was deleted meanwhile
+        raise LookupError(session_id) from exc
+
+
+def take_out(engine: Engine, root: Path, session_id: int, file_id: str) -> None:
+    """Take a file out of the message field. One that stands nowhere else is gone."""
+    with engine.begin() as conn:
+        conn.execute(
+            delete(chat_file_use).where(_waits(session_id), chat_file_use.c.file_id == file_id)
+        )
+        gone = _drop_unused(conn, [file_id])
+    if gone:
+        drop(root, [file_id])
+
+
+def get(engine: Engine, file_id: str) -> dict[str, Any]:
+    """One file; LookupError when there is none."""
+    with engine.connect() as conn:
+        row = conn.execute(select(chat_file).where(chat_file.c.id == file_id)).mappings().first()
+    if row is None:
+        raise LookupError(file_id)
+    return dict(row)
+
+
+def waiting(engine: Engine, session_id: int) -> list[dict[str, Any]]:
+    """What stands in the message field of this session, in the order it was put there."""
+    query = (
+        select(chat_file)
+        .join(chat_file_use, chat_file_use.c.file_id == chat_file.c.id)
+        .where(_waits(session_id))
+        .order_by(chat_file_use.c.id)
+    )
+    with engine.connect() as conn:
+        return [view(row) for row in conn.execute(query).mappings()]
+
+
+def kept(engine: Engine) -> list[dict[str, Any]]:
+    """The files of every conversation, newest first: those that stand in a message."""
+    sent = select(chat_file_use.c.file_id).where(chat_file_use.c.message_id.is_not(None))
+    query = (
+        select(chat_file)
+        .where(chat_file.c.removed_at.is_(None), chat_file.c.id.in_(sent))
+        .order_by(chat_file.c.created_at.desc(), chat_file.c.id)
+    )
+    with engine.connect() as conn:
+        return [view(row) for row in conn.execute(query).mappings()]
+
+
+def read_part(engine: Engine, root: Path, file_id: str, part: str) -> tuple[bytes, dict]:
+    """The bytes of ``view``, ``thumb`` (a photo) or ``file`` (a file), with the row.
+    LookupError when it is not there, or no longer."""
+    row = get(engine, file_id)
+    allowed = {"view": VIEW, "thumb": THUMB} if row["kind"] == PHOTO else {"file": ORIGINAL}
+    if row["removed_at"] is not None or part not in allowed:
+        raise LookupError(file_id)
+    try:
+        return _path(root, row["id"], allowed[part]).read_bytes(), row
+    except FileNotFoundError as exc:
+        raise LookupError(file_id) from exc
+
+
+def remove(engine: Engine, root: Path, file_id: str) -> None:
+    """Take a file away for good, in every message it stands in: its bytes, name and text. The
+    messages show that a file was removed. LookupError when there is none."""
+    row = get(engine, file_id)
+    now = utc_now()
+    with engine.begin() as conn:
+        conn.execute(
+            delete(chat_file_use).where(
+                chat_file_use.c.file_id == file_id, chat_file_use.c.message_id.is_(None)
+            )
+        )
+        if not _drop_unused(conn, [file_id]):
+            conn.execute(
+                update(chat_file)
+                .where(chat_file.c.id == file_id, chat_file.c.removed_at.is_(None))
+                .values(removed_at=now, name=None, text=None)
+            )
+        if row["removed_at"] is None:
+            _audit(conn, "chat.file.remove", row, now)
+    drop(root, [row["id"]])
+
+
+def leave_session(conn: Any, session_id: int) -> set[str]:
+    """Inside the transaction that deletes a conversation: its files go, but for those that
+    also stand in another one. Returns which, for ``drop`` once it is committed."""
+    of_session = chat_file_use.c.session_id == session_id
+    ids = list(conn.scalars(select(chat_file_use.c.file_id).where(of_session).distinct()))
+    conn.execute(delete(chat_file_use).where(of_session))
+    gone: set[str] = set()
+    for start in range(0, len(ids), 500):
+        gone |= _drop_unused(conn, ids[start : start + 500])
+    return gone
+
+
+def tidy(engine: Engine, root: Path) -> None:
+    """Drop files on disk that no kept file holds: of an upload, a removal or a
+    deleted conversation that was cut off half-way. Younger ones may belong to an upload
+    that writes now."""
+    if not root.is_dir():
+        return
+    before = time.time() - LEFT_AFTER_S
+    with engine.connect() as conn:
+        live = set(conn.scalars(select(chat_file.c.id).where(chat_file.c.removed_at.is_(None))))
+    for path in root.iterdir():
+        owner = path.name.split(".", 1)[0]
+        if not _ID.fullmatch(owner) or owner in live:
+            continue
+        try:
+            if path.stat().st_mtime <= before:
+                path.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            log.warning("chat: a removed file could not be deleted")
