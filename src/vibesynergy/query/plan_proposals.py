@@ -218,6 +218,8 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 SETTINGS_TOOL = "vibesynergy_plan_settings_set"
 # The season engine run again from a day on (#643): the replan builder as a tool.
 REPLAN_TOOL = "vibesynergy_plan_replan_apply"
+# These change whole weeks, not one session or week (``week_note_follow``, #1002).
+WHOLE_WEEKS = frozenset({SETTINGS_TOOL, "vibesynergy_plan_revision_revert"})
 
 
 def _race_values(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -350,7 +352,7 @@ def execute(
         return change()
     from vibesynergy.query import week_note_follow
 
-    return week_note_follow.carry_out(rt, change)
+    return week_note_follow.carry_out(rt, change, large=tool in WHOLE_WEEKS)
 
 
 def _execute(

@@ -989,6 +989,7 @@ def _replan_prepare(rt, row, for_date, payload) -> dict[str, Any]:
 
 def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     prepared: dict[str, Any] | None = None
+    fam = caching.family(job)
     if job == "replan":
         from vibesynergy.coach_runner import replan
 
@@ -1000,6 +1001,8 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             # The builder changed nothing and no comment waits: no model call.
             _save(rt, row["id"], status="done", finished_at=utc_now(), stop_reason="no_change")
             return RunResult(status="done", run_id=row["id"], stop="no_change")
+        if replan.notes_only(prepared):
+            fam = task_tools.REPLAN_NOTES  # few tools: it only rewrites week notes (#1002)
         payload = {**(payload or {}), "prepared": prepared}
     provider = provider_for(cfg, job)
     model = _client(rt, client, provider)
@@ -1057,7 +1060,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             guard=replan_guard(),
             run=under,
             offer=caching.offer_scopes("coach"),
-            only=task_tools.only(caching.family(job)),
+            only=task_tools.only(fam),
         )
         replies = []
     else:
@@ -1084,7 +1087,6 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     tools = box.definitions()
     # The shared cached prefix (#260): tools, guide and stable context, byte-identical
     # across the family's tasks and runs; the TTLs from the settings or the measured spacing.
-    fam = caching.family(job)
     prefix = caching.build_prefix(rt, fam, tools, utc_now().astimezone(zone(rt)).date())
     cached = "prompt_cache" in model_capabilities(provider, model_name)
     ttl = caching.choose_ttl(rt, cfg, job, model_name) if cached else None
