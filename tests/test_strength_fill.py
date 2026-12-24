@@ -333,3 +333,17 @@ def test_a_core_block_gets_the_weights_the_plan_check_asks_for(runtime, today) -
     out = _write(runtime, today + timedelta(days=2), "sport core", PRESS)
     assert "weight=" in _block(runtime, out["session_id"])
     assert [c for c in out["checks"] if c["code"] == "strength_load"] == []
+
+
+def test_only_the_filled_line_of_the_block_loses_its_weight() -> None:
+    was = 'SQUAT/LEG_PRESS sets=2 reps=10 "Leg press"'
+    now = 'SQUAT/LEG_PRESS sets=2 reps=10 weight=90kg src=recent "Leg press"'
+    filled = [{"was": was, "now": now}]
+    second = now.replace("reps=10", "reps=6")  # the writer's own line, same weight
+    intro = "SQUAT/LEG_PRESS is heavy today, weight=90kg src=recent as before"
+    text = f"{intro}\n\n[garmin]\n{{}}\n{second}\n"
+    assert strength_fill.restore(text.format(now), filled) == text.format(was)
+    # Lines the block check refuses go there as they are.
+    for odd in (f"{now[:-11]}Leg press heavy", now[:-1]):
+        block = f"[garmin]\n{odd}\n"
+        assert strength_fill.restore(block, filled) == block

@@ -44,14 +44,31 @@ Filled = list[dict[str, str]]
 
 def restore(text: str, filled: Filled | None) -> str:
     """``text`` with the lines VibeSynergy filled in as they were written. A filled line that
-    was edited since keeps the edit and loses only the filled weight."""
-    was = {item["now"]: item["was"] for item in filled or []}
-    if not was:
+    was edited since keeps the edit and loses only the filled weight. Each filled line stands
+    for one line of the ``[garmin]`` block: a second one with the same weight is the writer's."""
+    if not filled:
         return text
-    return "\n".join(
-        was[line.strip()] if line.strip() in was else _emptied(line, filled or [])
-        for line in text.split("\n")
+    lines = text.split("\n")
+    start = next(
+        (i for i, x in enumerate(lines) if x.strip().lower() == garmin_strength.MARKER), len(lines)
     )
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip()), len(lines))
+    left = list(filled)
+    edited = []
+    for i in range(start + 1, end):
+        item = next((x for x in left if x["now"] == lines[i].strip()), None)
+        if item is None:
+            edited.append(i)
+            continue
+        lines[i] = item["was"]
+        left.remove(item)
+    for i in edited:
+        for item in left:
+            if (found := _emptied(lines[i], item)) is not None:
+                lines[i] = found
+                left.remove(item)
+                break
+    return "\n".join(lines)
 
 
 def _parts(line: str) -> tuple[str, list[str], str]:
@@ -70,25 +87,24 @@ def _load(options: list[str]) -> set[str]:
     return {p.lower() for p in options if p.lower().startswith(("weight=", "src="))}
 
 
-def _emptied(line: str, filled: Filled) -> str:
-    """The line without its weight when that is still the one VibeSynergy filled in for that
-    exercise; any other weight is the writer's own."""
-    code = line.split(maxsplit=1)[0] if line.strip() else ""
-    for item in filled:
-        head, options, label = _parts(item["now"])
-        if head != code:
-            continue
-        try:
-            _, given, shown = _parts(line)
-        except ValueError:  # an unclosed quote: the block check names it
-            return line
-        if _load(given) != _load(options):
-            continue
-        before = _parts(item["was"])[2]
-        cue = label[len(before) :]  # what was put behind the label
-        kept = [p for p in given if p.lower() not in _load(options)]
-        return _line(head, kept, shown.removesuffix(cue) if cue else shown)
-    return line
+def _emptied(line: str, item: dict[str, str]) -> str | None:
+    """The line without its weight when that is still the one VibeSynergy filled in for
+    ``item``; None when it is another exercise, another weight or no valid line."""
+    head, options, label = _parts(item["now"])
+    if line.split(maxsplit=1)[0] != head:
+        return None
+    try:
+        words = shlex.split(line)[1:]
+    except ValueError:  # an unclosed quote: the block check names it
+        return None
+    if sum("=" not in p for p in words) > 1:  # a label without quotes: likewise
+        return None
+    _, given, shown = _parts(line)
+    if _load(given) != _load(options):
+        return None
+    cue = label[len(_parts(item["was"])[2]) :]  # what was put behind the label
+    kept = [p for p in given if p.lower() not in _load(options)]
+    return _line(head, kept, shown.removesuffix(cue) if cue else shown)
 
 
 def unfilled(row: dict[str, Any]) -> str:
