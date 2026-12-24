@@ -91,7 +91,15 @@ def test_starting_weights_list_confirm_and_sheet_on_a_phone(runtime) -> None:
         errors: list[str] = []
         posts: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        # What is saved; which parts are open is kept by every page (#960).
+        page.on(
+            "request",
+            lambda req: (
+                posts.append(req.url)
+                if req.method == "POST" and not req.url.endswith("/api/open-parts")
+                else None
+            ),
+        )
         page.goto(f"{base}/#/zones")
         card = page.locator("section.sw-card")
         # The card folds closed like the sport cards; its row says how many exercises it holds.

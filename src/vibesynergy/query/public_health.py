@@ -194,7 +194,7 @@ _NAME_STRENGTH = _words(
 )
 
 
-def _flat(text: str) -> str:
+def flat(text: str) -> str:
     """The text as a reader sees it: no invisible characters, one form of each letter."""
     seen = unicodedata.normalize("NFKC", str(text or ""))
     seen = "".join(ch for ch in seen if unicodedata.category(ch) != "Cf")
@@ -203,7 +203,7 @@ def _flat(text: str) -> str:
 
 def plain(text: str) -> str:
     """``text`` without the names of exercises: what is left to check."""
-    return _EXERCISE.sub(" ", _flat(text))
+    return _EXERCISE.sub(" ", flat(text))
 
 
 def found(text: str) -> set[str]:
@@ -220,7 +220,7 @@ def found_in_name(name: str) -> set[str]:
     """The health details in the name of a planned session: as ``found``, but a body part
     counts only when the name is about how it is (see ``_NAME_ABOUT``)."""
     # Any dash, bar or full stop between two parts of the name separates like " - ".
-    seen = re.sub(r"\s*[\u2013\u2014|]\s*|\s+/\s+|(?<=\w\w)\.\s+", " - ", _flat(name))
+    seen = re.sub(r"\s*[\u2013\u2014|]\s*|\s+/\s+|(?<=\w\w)\.\s+", " - ", flat(name))
     if _NAME_STROKE.search(seen):
         seen = re.sub(r"(?<=[,:-]\s)(?:back|rug)(?=\s*(?:$|,))", " ", seen, flags=re.IGNORECASE)
     left = plain(name_words(name))
@@ -238,7 +238,7 @@ def found_in_name(name: str) -> set[str]:
 
 def name_words(name: str) -> str:
     """The name without the training words that only look like a health detail."""
-    return _NAME_FINE.sub(" ", _flat(name))
+    return _NAME_FINE.sub(" ", flat(name))
 
 
 def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
@@ -266,7 +266,7 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
 def _parts(*names: str | None) -> set[str]:
     """The body parts that the names mention."""
     pattern = _words(_NAME_PART)
-    return {m.group(0).casefold() for n in names if n for m in pattern.finditer(_flat(n))}
+    return {m.group(0).casefold() for n in names if n for m in pattern.finditer(flat(n))}
 
 
 def check_plan_name(engine: Any, name: str | None, *known: str | None) -> None:

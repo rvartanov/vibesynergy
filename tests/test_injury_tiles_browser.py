@@ -96,9 +96,42 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     assert first.locator("[data-today]").count() == 3
     assert {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[calf]["latest_pain"] == 2
 
+    # The score changes on the tile; what else the day's entry says stays (#959).
+    change = tile.locator("[data-pain-open]")
+    assert not tile.locator("[data-pain-today]").is_visible()
+    change.click()
+    assert change.get_attribute("aria-expanded") == "true"
+    assert tile.locator("[data-pain-today] select").input_value() == "3"
     violations = axe_at_top(phone)
     assert not violations, describe_violations(violations)
     assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390
+    tile.locator("[data-pain-today] select").select_option("5")
+    tile.locator("[data-pain-today] button").click()
+    tile.locator(".complaint-score", has_text="5/10").wait_for()
+    _saved(tile)
+    assert phone.evaluate("() => 'painOpen' in document.activeElement.dataset")
+    entry = {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[knee]["pain_log"][-1]
+    assert (entry["pain"], entry["course"]) == (5, "worse")
+
+    # Closed on the tile, with Undo in the same place.
+    first.locator("[data-resolve]").click()
+    first.locator("[data-reopen]").wait_for()
+    assert "Right calf: resolved" in first.inner_text()
+    assert phone.evaluate("() => 'reopen' in document.activeElement.dataset")
+    assert calf not in {i["id"] for i in journal.injuries(rt.engine, DAY)}
+    violations = axe_at_top(phone)
+    assert not violations, describe_violations(violations)
+    # Logging something else draws the tiles again: Undo and a score being chosen stay.
+    tile.locator("[data-pain-open]").click()
+    tile.locator("[data-pain-today] select").select_option("8")
+    phone.locator("[data-ill-open]").click()
+    phone.locator("[data-ill-choice]").nth(1).click()
+    phone.wait_for_function(f"() => document.querySelectorAll('{TILE}').length === 4")
+    assert tile.locator("[data-pain-today] select").input_value() == "8"
+    tile.locator("[data-pain-open]").click()
+    first.locator("[data-reopen]").click()
+    first.locator("[data-resolve]").wait_for()
+    assert calf in {i["id"] for i in journal.injuries(rt.engine, DAY)}
 
     # An answer that lands after the athlete went on typing leaves the focus there, and a
     # check-in tap meanwhile does not lose it.
@@ -122,6 +155,29 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
         f'[data-injury-tile="{knee}"] [data-today="same"][aria-pressed="true"]'
     ).wait_for()
     assert phone.evaluate("() => document.activeElement.tagName") == "TEXTAREA"
+
+    # A score chosen and saved while another answer is still on its way is saved after it.
+    phone.evaluate("() => { window.letGo = null; }")
+    tile.locator('[data-today="worse"]').click()
+    phone.wait_for_function("() => window.letGo")
+    tile.locator("[data-pain-open]").click()
+    tile.locator("[data-pain-today] select").select_option("7")
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    tile.locator('[data-today="worse"][aria-pressed="true"]').wait_for()
+    assert tile.locator("[data-pain-today] select").input_value() == "7"
+    assert phone.evaluate("() => document.activeElement.name") == "pain"
+    tile.locator('[data-today="same"]').click()
+    phone.wait_for_function("() => window.letGo")
+    tile.locator("[data-pain-today] button").click()
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    phone.wait_for_function("() => window.letGo")
+    phone.evaluate("() => { const go = window.letGo; window.letGo = null; go(); }")
+    tile.locator(".complaint-score", has_text="7/10").wait_for()
+    assert not tile.locator("[data-pain-today]").is_visible()
+    entry = {i["id"]: i for i in journal.injuries(rt.engine, DAY)}[knee]["pain_log"][-1]
+    assert (entry["pain"], entry["course"]) == (7, "stable")
+    phone.reload()
+    phone.locator("[data-say-box]").wait_for(state="attached")
 
     # Hidden in the arrange panel, the tiles stay away and the check-in no longer waits.
     phone.click("[data-arrange-toggle]")

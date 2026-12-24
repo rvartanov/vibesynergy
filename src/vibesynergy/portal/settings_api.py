@@ -34,7 +34,7 @@ from vibesynergy.core.config import (
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE
-from vibesynergy.portal import auth_gate, prefs, share
+from vibesynergy.portal import auth_gate, open_parts, prefs, share
 from vibesynergy.portal.hosts import (
     LOCAL_HOSTS,
     aliases,
@@ -260,6 +260,12 @@ class UpdateBody(BaseModel):
 class PassphraseBody(BaseModel):
     new: str
     current: str | None = None
+
+
+class OpenPartsChange(BaseModel):
+    screen: str
+    parts: dict[str, bool] | None = None
+    all_open: bool | None = None
 
 
 class PrefsChange(BaseModel):
@@ -1106,6 +1112,16 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                         key=f"plan_conflict:{plan_conflict.INTERVALS}",
                     )
             plan_model.mirror_soon(rt.jobs)
+        return {"data": saved}
+
+    @router.get("/open-parts")
+    def get_open_parts() -> dict[str, Any]:
+        """Which collapsible parts are open on each screen (#960)."""
+        return {"data": open_parts.load(settings.data_dir)}
+
+    @router.post("/open-parts")
+    def change_open_parts(request: OpenPartsChange) -> dict[str, Any]:
+        saved = open_parts.save(settings.data_dir, request.screen, request.parts, request.all_open)
         return {"data": saved}
 
     @router.post("/garmin_rides/remove")

@@ -1,0 +1,2 @@
+- The max heart rate suggestion looks at every session of the last year. A sensor spike no longer hides a real maximum, backs up another spike or passes as one because the stream has few readings (#971).
+- Time in zones: with a maximum heart rate below zone 5, time at that maximum counts in the highest zone that exists, not in the empty zone 5 (#971).

@@ -153,7 +153,14 @@ class RequestMemo:
 
 # What the first visit after a start asks for. The first call of each pays for importing
 # modules and compiling statements (about 200 ms for the dashboard), so it is made here.
-WARM_UP_PATHS = ("/api/dashboard", "/api/today", "/api/day", "/api/planning")
+# Daily coaching also works out the loads that only this process remembers.
+WARM_UP_PATHS = (
+    "/api/dashboard",
+    "/api/today",
+    "/api/day",
+    "/api/planning",
+    "/api/daily-coaching",
+)
 
 
 async def _get(app: ASGIApp, path: str) -> None:
