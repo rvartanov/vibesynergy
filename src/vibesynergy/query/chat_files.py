@@ -32,13 +32,13 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from sqlalchemy import Engine, delete, func, literal, select, update
+from sqlalchemy import Engine, String, cast, delete, func, literal, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import workout_media
-from vibesynergy.store.schema import audit_log, chat_file, chat_file_use
+from vibesynergy.store.schema import audit_log, chat_file, chat_file_use, chat_message
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +58,7 @@ NAME_CHARS = 120
 # Reading pictures takes memory: one upload at a time.
 _READING = threading.Lock()
 LEFT_AFTER_S = 3600  # an upload that writes now has no row yet
+LISTED = 50  # files in one answer of the lookup tool
 PIECE = 15_000  # characters of a file's text in one answer of the lookup tool
 _ID = re.compile(r"cfl_[0-9a-f]{32}")
 VIEW, THUMB, ORIGINAL = "view.jpg", "thumb.jpg", "file"
@@ -402,11 +403,36 @@ def of_messages(engine: Engine, message_ids: Iterable[int]) -> dict[int, list[di
 
 
 def about_labs(engine: Engine, row: Any) -> bool:
-    """Whether a file's name or words are about lab results. A picture cannot be checked."""
+    """Whether a file is about lab results: its name or words say so, the athlete's words in a
+    message it stands in, or an answer that looked at it (``chat.labs_item``). A picture itself
+    cannot be checked."""
     from vibesynergy.query import publication_insight
 
     name = re.sub(r"[_.\-]+", " ", row["name"] or "")
-    return publication_insight.about_labs(f"{name}\n{row['text'] or ''}", engine)
+    if publication_insight.about_labs(f"{name}\n{row['text'] or ''}", engine):
+        return True
+    with engine.connect() as conn:
+        said = conn.scalars(
+            select(chat_message.c.text)
+            .join(chat_file_use, chat_file_use.c.message_id == chat_message.c.id)
+            .where(chat_file_use.c.file_id == row["id"])
+        ).all()
+        answers = conn.scalars(
+            select(chat_message.c.tools).where(
+                cast(chat_message.c.tools, String).contains(row["id"], autoescape=True)
+            )
+        ).all()
+    if any(row["id"] in (t.get("labs") or []) for tools in answers for t in tools or []):
+        return True
+    return any(publication_insight.about_labs(text or "", engine) for text in said)
+
+
+def pictures_of(engine: Engine, file_ids: Iterable[str]) -> list[str]:
+    """Which of these files are photos or scans: the ones without words of their own to say
+    what they are about."""
+    query = select(chat_file.c.id).where(chat_file.c.id.in_(file_ids), chat_file.c.text.is_(None))
+    with engine.connect() as conn:
+        return list(conn.scalars(query))
 
 
 def brief(engine: Engine, row: Any) -> dict[str, Any]:

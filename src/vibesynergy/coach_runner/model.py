@@ -532,13 +532,15 @@ class OpenAICompatClient:
                             "content": str(value or ""),
                         }
                     )
-            images = [
-                {"type": "image_url", "image_url": {"url": _image_url(b)}}
-                for b in content
-                if b.get("type") == "image"
-            ]
-            if images:
-                parts = [*images, {"type": "text", "text": "\n".join(texts)}]
+            if any(b.get("type") == "image" for b in content):
+                # In their order: a line that says which picture follows stands before it.
+                parts = [
+                    {"type": "image_url", "image_url": {"url": _image_url(b)}}
+                    if b.get("type") == "image"
+                    else {"type": "text", "text": b.get("text", "")}
+                    for b in content
+                    if b.get("type") in ("image", "text")
+                ]
                 messages.append({"role": "user", "content": parts})
             elif texts:
                 messages.append({"role": "user", "content": "\n".join(texts)})
@@ -883,13 +885,15 @@ class ResponsesClient:
                             "output": str(value or ""),
                         }
                     )
-            images = [
-                {"type": "input_image", "image_url": _image_url(b)}
-                for b in content
-                if b.get("type") == "image"
-            ]
-            if images:
-                parts = [*images, {"type": "input_text", "text": "\n".join(texts)}]
+            if any(b.get("type") == "image" for b in content):
+                # In their order: a line that says which picture follows stands before it.
+                parts = [
+                    {"type": "input_image", "image_url": _image_url(b)}
+                    if b.get("type") == "image"
+                    else {"type": "input_text", "text": b.get("text", "")}
+                    for b in content
+                    if b.get("type") in ("image", "text")
+                ]
                 items.append({"role": "user", "content": parts})
             elif texts:
                 items.append({"role": "user", "content": "\n".join(texts)})

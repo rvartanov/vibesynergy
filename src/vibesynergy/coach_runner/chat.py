@@ -1753,7 +1753,7 @@ def turn(
     # result was shown ends the function (its larger context and tools go).
     live["worked"] = False
     live["labs"] = False  # whether this turn read lab results (``lab_refusal``)
-    live["files"] = False  # whether it read a photo or file, which can hold them unseen
+    live["files"] = set()  # the photos and files it read, which can hold them unseen
     # The texts of the turn so far (a response that only repeats one is going round).
     live.update(said=set(), last_read=0, continued=0)
 
@@ -1857,23 +1857,25 @@ def turn(
     def opening() -> list[dict[str, Any]]:
         """The conversation with the athlete's new message and what he sent with it."""
         attached = chat_attachments.attached(rt, user, reads=reads_pictures(), public=public_text())
-        live["files"] = live["files"] or attached.some
+        live["files"] |= attached.ids
         live["labs"] = live["labs"] or attached.labs
         live["file_labs"] = live.get("file_labs") or attached.labs
         cache = live["ttl"] is not None
         return conversation(rt, session, user, day, cache=cache, attached=attached)
 
-    def read_file(data: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool, list]:
+    def read_file(
+        ident: str, data: dict[str, Any], item: dict[str, Any], sent: Any, more: Any
+    ) -> tuple[str, bool, list]:
         """After the lookup tool gave a photo or file: what to add to its answer (or the
         refusal instead of it), and its picture."""
-        if "id" not in data:
-            return "", False, []  # the list
+        if data.get("id") != ident:
+            return "This file could not be read.", True, []
         if data.get("labs") and public_text():
             return chat_attachments.NOT_FOR_PUBLIC, True, []
-        live["files"] = True
+        live["files"].add(ident)
         if data.get("labs"):
-            live["labs"] = item["labs"] = True
-        blocks, line = chat_attachments.show(rt, data, reads=reads_pictures())
+            live["labs"], item["labs"] = True, [ident]
+        blocks, line = chat_attachments.show(rt, data, reads=reads_pictures(), sent=sent, more=more)
         return line, False, blocks
 
     def turn_guard(inner: Any) -> Any:
@@ -2352,8 +2354,11 @@ def turn(
                         )
                         pictures += blocks
                         text += f"\n{said}"
-                    if not is_error and name == chat_attachments.TOOL:
-                        line, is_error, blocks = read_file(_data(text), item)
+                    ident = given.get("file_id") if isinstance(given, dict) else None
+                    if not is_error and name == chat_attachments.TOOL and ident is not None:
+                        line, is_error, blocks = read_file(
+                            str(ident), _data(text), item, messages, pictures
+                        )
                         pictures += blocks
                         text = line if is_error else f"{text}\n{line}".strip()
                         item["ok"] = not is_error
@@ -2435,7 +2440,7 @@ def turn(
         # and other readers, as one that read the stored results is.
         said_all = "\n\n".join([user["text"], *parts])
         if live.get("file_labs") or publication_insight.about_labs(said_all, rt.engine):
-            tools.append(chat_q.labs_item())
+            tools.append(chat_q.labs_item(chat_files.pictures_of(rt.engine, live["files"])))
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",

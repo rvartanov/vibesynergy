@@ -16,6 +16,7 @@ length), never the text.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy import Engine, delete, func, select, update
@@ -350,15 +351,26 @@ LAB_HIDDEN = "(An answer about lab results, not shown here; vibesynergy_lab_resu
 CHAT_FILE = "vibesynergy_chat_file"
 
 
-def labs_item() -> dict[str, Any]:
-    """The mark on an answer about lab results that came from a photo or file."""
-    return {"tool": CHAT_FILE, "ok": True, "labs": True}
+def labs_item(file_ids: Iterable[str]) -> dict[str, Any]:
+    """The mark on an answer about lab results that came from a photo or file. The photos and
+    scans it may have come from count as lab results from then on (``chat_files.about_labs``)."""
+    return {"tool": CHAT_FILE, "ok": True, "labs": sorted(file_ids)}
+
+
+def _agent_labs(engine: Engine, message_id: int | None, text: str) -> list[dict[str, Any]]:
+    """The mark on what an AI agent wrote in the main session, when it is about lab results and
+    photos or files were sent there: what the agent looked at is not known here. ``message_id``:
+    the message it answers, whose files then count as lab results."""
+    if not chat_files.sent_rows(engine) or not publication_insight.about_labs(text, engine):
+        return []
+    files = chat_files.of_messages(engine, [message_id] if message_id else [])
+    return [labs_item(f["id"] for rows in files.values() for f in rows if f["text"] is None)]
 
 
 def read_labs(row: Any) -> bool:
     """Whether an answer's turn read lab results: the stored ones, or in a photo or file."""
     return any(
-        t.get("ok") and (t.get("tool") == LAB_RESULTS or t.get("labs")) for t in row["tools"] or []
+        t.get("ok") and (t.get("tool") == LAB_RESULTS or "labs" in t) for t in row["tools"] or []
     )
 
 
@@ -1102,9 +1114,7 @@ def _agent_reply(
     shown: list[dict[str, Any]],
 ) -> dict[str, Any]:
     now = utc_now()
-    labs = bool(chat_files.of_messages(engine, [message_id])) and publication_insight.about_labs(
-        value, engine
-    )
+    shown = [*shown, *_agent_labs(engine, message_id, value)]
     with engine.begin() as conn:
         found = _replayed(conn, key)
         if found is not None:
@@ -1147,7 +1157,7 @@ def _agent_reply(
         )
         values = {
             "text": value,
-            "tools": [*shown, labs_item()] if labs else shown,
+            "tools": shown,
             "cost_usd": 0.0,
             "status": DONE,
             "note": None,
@@ -1240,6 +1250,7 @@ def coach_started(
     session = main_session(engine)
     assert session is not None
     now = now or utc_now()
+    shown = [*(shown or []), *_agent_labs(engine, None, value)]
     started = chat_message.c.note == NOTE_STARTED
     with engine.begin() as conn:
         found = _replayed(conn, started_key(key))
@@ -1287,7 +1298,7 @@ def coach_started(
                     seq=int(last or 0) + 1,
                     role=ASSISTANT,
                     text=value,
-                    tools=[*(tools or []), *(shown or [])],
+                    tools=[*(tools or []), *shown],
                     cost_usd=0.0,
                     status=DONE,
                     note=NOTE_STARTED,

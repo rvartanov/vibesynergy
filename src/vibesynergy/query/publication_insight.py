@@ -89,7 +89,8 @@ def names_lab_test(text: str, engine: Any) -> bool:
 # Words about a lab report as a whole, for a file or picture that may be one.
 _LAB_REPORT = re.compile(
     r"\b(labs?|lab\w*(uitslag|waarde|result|onderzoek|test|report|rapport)\w*|laborator\w*|"
-    r"bloed(?!druk)\w*|blood(?!\s*pressure)\w*)\b",
+    r"bloed(uitslag|waarde|onderzoek|test|beeld|prik|afname|resulta)\w*|"
+    r"blood\W?(results?|values?|tests?|work|panel|counts?|draw))\b",
     re.IGNORECASE,
 )
 

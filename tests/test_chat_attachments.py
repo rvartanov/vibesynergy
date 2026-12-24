@@ -188,6 +188,36 @@ def test_a_picture_of_lab_results_is_known_by_the_words_around_it(rt, asked, ans
     assert chat_q.read_labs(answer) is marked
 
 
+def test_a_photo_once_called_lab_results_stays_so(rt):
+    photo = _add(rt, _jpeg(), "a.jpg")
+    send(rt, FakeModel(said("Die is 41.")), "Dit is mijn bloeduitslag", files=[photo])
+    again = run_it("chat_file", {"file_id": photo})
+    _, answer = send(rt, FakeModel(again, said("De derde regel is 4,1.")), "Kijk nog eens")
+    assert chat_q.read_labs(answer)
+    session = chat_q.main_session(rt.engine) or {}
+    chat_q.set_function(rt.engine, session["id"], "texts", by=chat_q.BY_ATHLETE)
+    model = FakeModel(again, said("Dat laat ik liggen."))
+    _, answer = send(rt, model, "Schrijf een tekst")
+    assert not answer["tools"][0]["ok"] and '"image"' not in json.dumps(model.requests)
+
+
+def test_a_photo_is_known_by_an_answer_about_it(rt):
+    photo = _add(rt, _jpeg(), "a.jpg")
+    send(rt, FakeModel(said("Je ferritine is 41.")), "Wat zie je?", files=[photo])
+    assert chat_files.about_labs(rt.engine, chat_files.get(rt.engine, photo))
+    other = _add(rt, _jpeg("blue"), "b.jpg")
+    send(rt, FakeModel(said("Plak de bloedblaar af.")), "En dit?", files=[other])
+    assert not chat_files.about_labs(rt.engine, chat_files.get(rt.engine, other))
+
+
+def test_no_more_pictures_than_a_request_takes(rt, monkeypatch):
+    monkeypatch.setattr(chat_attachments, "MAX_SENT_PICTURES", 1)
+    photo = _add(rt, _jpeg(), "a.jpg")
+    model = FakeModel(run_it("chat_file", {"file_id": photo}), said("Gezien."))
+    send(rt, model, "Kijk", files=[photo])
+    assert chat_attachments.NO_ROOM in results(model, 1)[0]
+
+
 def test_a_picture_puts_no_lab_test_in_a_note(rt):
     model = FakeModel(
         run_it("add_note", {"text": "Ferritine 41"}, 1),
@@ -245,6 +275,17 @@ def test_an_agents_answer_about_lab_results_is_marked_too(rt):
         rt.engine,
         user["id"],
         "Je ferritine is 41.",
+        key=chat_q.reply_key(user["id"]),
+        author="client:agent-a",
+        day=user["created_at"].date(),
+    )
+    assert chat_q.history(rt.engine)["messages"][-1]["text"] == chat_q.LAB_HIDDEN
+    # Also in answer to a later message without a file.
+    user = chat_q.start_message(rt.engine, session["id"], "En nu?")
+    chat_q.agent_reply(
+        rt.engine,
+        user["id"],
+        "Je ferritine van 41 is prima.",
         key=chat_q.reply_key(user["id"]),
         author="client:agent-a",
         day=user["created_at"].date(),

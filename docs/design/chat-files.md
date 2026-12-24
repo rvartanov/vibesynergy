@@ -57,8 +57,10 @@ older backup keeps the name and words of a file that was removed later.
   Health → Lab results, where the athlete covers parts and checks each value first. An answer
   about such a report is treated as one that read the stored results: left out of later turns,
   the summary and what other AI apps read, no test in a note, memory or the plan, and the
-  report is not in view while public text is written. A file is known by its name and words; a
-  photo or scan by the words of the athlete and the answer, as nobody can check a picture.
+  report is not in view while public text is written. A file is known as such by its name and
+  words, by what the athlete wrote with it and by an answer about it, and stays so. Nobody can
+  check what a picture shows, so one that none of these call lab results can be in view, also
+  for a public text; the check on that text still refuses the name of a test.
 - **Photos of a workout** (#624): a photo in the chat stays in the chat.
 - **An AI app that answers the chat over MCP** reads the files of the messages it may read
   (`vibesynergy_chat_file`); one about lab results, and every picture, only with those rights.

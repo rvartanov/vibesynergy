@@ -968,16 +968,6 @@
                 }
             }
         ],
-        "./src/vibesynergy/portal/chat_api.py": [
-            {
-                "code": "reportOptionalSubscript",
-                "range": {
-                    "startColumn": 48,
-                    "endColumn": 59,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/vibesynergy/portal/prefs.py": [
             {
                 "code": "reportReturnType",
