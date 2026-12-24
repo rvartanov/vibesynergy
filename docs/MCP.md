@@ -1692,7 +1692,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   mobility and fixed moments not chosen to count) and `reason`: null while the target lies
   within the feasible range, else `minima_above_target` or `maxima_below_target`. The fields
   are derived, not stored. The plan revision diffs (`weeks` of a revision) carry the builder's
-  fields as `hours_detail.before` (the last revision that recorded them) and `.after`.
+  fields as `hours_detail.before` (the last revision that recorded them) and `.after`, also
+  for a week where only the sessions change.
 - Write with the five tools below. intervals.icu is no plan source (there is no
   `vibesynergy plan source` switch). `vibesynergy plan import` copies a plan that lives in
   intervals.icu into VibeSynergy once (it then leads); it never runs by itself.
