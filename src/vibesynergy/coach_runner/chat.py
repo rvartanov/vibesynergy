@@ -363,7 +363,8 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
         "the same item, so give the whole period, also when it becomes longer or shorter "
         "('replaces' in the answer says which). Use one call per period. available=true: he can "
         "use the items again. pool_m: the length of his pool in metres. "
-        "The answer names the days whose swim goes or comes back. If he then wants something else in its place, change the plan as usual."
+        "The answer names the days whose swim goes or comes back. If "
+        "he then wants something else in its place, change the plan as usual."
     ),
     "input_schema": {
         "type": "object",

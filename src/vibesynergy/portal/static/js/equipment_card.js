@@ -46,9 +46,13 @@ export function supersedes(later, earlier) {
 
 let count = 0;
 
-function cardHtml(change, id, data) {
+function replacedText(data, change) {
   const gone = replaced(data, change);
   const was = [...gone.away.map(awayText), ...gone.off.map((x) => t("{item}: until you tick it again", { item: equipmentName(x) }))];
+  return was.length ? t("Takes the place of {what}.", { what: was.join("; ") }) : "";
+}
+
+function cardHtml(change, id, data) {
   const names = (change.items || []).map(equipmentName).join(", ");
   const line = (label, value) => `<p>${esc(label)}: <strong>${esc(value)}</strong></p>`;
   return `<h4 id="${id}">${esc(t("What you can use"))}</h4>
@@ -59,7 +63,7 @@ function cardHtml(change, id, data) {
         <label for="${id}-from">${esc(t("From"))}</label><input class="btn" type="date" id="${id}-from" value="${esc(change.from)}" data-from>
         <label for="${id}-to">${esc(t("Until and including"))}</label><input class="btn" type="date" id="${id}-to" value="${esc(change.to)}" data-to aria-describedby="${id}-error"></div>
         <p class="sub" role="alert" id="${id}-error" data-error></p>
-        ${was.length ? `<p class="sub">${esc(t("Takes the place of {what}.", { what: was.join("; ") }))}</p>` : ""}` : names && !change.available ? `<p class="sub">${esc(t("Until you tick it again."))}</p>` : ""}
+        <p class="sub" role="status" data-replaced>${esc(replacedText(data, change))}</p>` : names && !change.available ? `<p class="sub">${esc(t("Until you tick it again."))}</p>` : ""}
       <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button> <a class="btn" href="#/gear?open=available">${esc(t("Show all"))}</a></p>
     </form>
     <p class="sub fn-card-status" role="status" tabindex="-1" data-status></p>`;
@@ -73,13 +77,18 @@ function draw(node, form, data, ui, message = "") {
   const save = node.querySelector("[type=submit]");
   const status = find("status");
   status.textContent = message;
+  // Which stored period goes follows the dates as they are now.
+  node.querySelectorAll("input").forEach((x) => x.addEventListener("change", () => {
+    const [from, to] = [find("from").value, find("to").value];
+    find("replaced").textContent = from && to ? replacedText(data, { ...change, from, to }) : "";
+  }));
   node.querySelector("form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const asked = { ...change };
     if (change.from) {
       asked.from = find("from").value;
       asked.to = find("to").value;
-      const error = !asked.from || !asked.to ? t("Give both dates.") : asked.to < asked.from ? t("The last day is before the first.") : "";
+      const error = !asked.from || !asked.to ? t("Give both dates.") : asked.to < asked.from ? t("The last day is before the first.") : asked.to < data.today ? t("This period is over.") : "";
       find("error").textContent = error;
       if (error) {
         find(asked.from ? "to" : "from").focus();
@@ -97,7 +106,7 @@ function draw(node, form, data, ui, message = "") {
         ...(asked.pool_m ? { pool_m: asked.pool_m } : {}),
         chat: { message: form.message, index: form.index, ...(asked.from ? { from: asked.from, to: asked.to } : {}) },
       });
-      closed(node, { ...form, change: asked }, done, ui, savedText(done), done.revision);
+      closed(node, { ...form, change: asked }, { ...done, today: data.today }, ui, savedText(done), done.revision);
       ui.onDone(savedText(done));
     } catch (error) {
       save.disabled = false;

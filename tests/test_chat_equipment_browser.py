@@ -101,6 +101,12 @@ def test_the_form_in_the_chat(runtime, monkeypatch, width):
             card.get_by_role("button", name="Opslaan").tap()
             assert "laatste dag" in card.locator("[data-error]").inner_text()
             assert away() == []
+            card.get_by_label("Van").fill((DAY - timedelta(days=9)).isoformat())
+            until.fill((DAY - timedelta(days=2)).isoformat())
+            card.get_by_role("button", name="Opslaan").tap()
+            assert "voorbij" in card.locator("[data-error]").inner_text()
+            assert away() == []
+            card.get_by_label("Van").fill(first.isoformat())
             until.fill(shorter.isoformat())
             card.get_by_role("button", name="Opslaan").tap()
             undo = card.get_by_role("button", name="Ongedaan maken")
