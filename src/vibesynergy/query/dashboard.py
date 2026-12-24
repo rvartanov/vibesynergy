@@ -750,7 +750,7 @@ def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
     # (VibeSynergy) loads over the last 28 days, so every load number comes from one model.
     # One 180-day series (#203): its last 28 days are the ACWR's, as the same loads a
     # separate 28-day window with its own warm-up gave.
-    current, rows = training.load_snapshot(rt, today)
+    current, rows = training.load_snapshot(rt, today, engine)
     loads = [row[1] for row in rows[-ACWR_DAYS:]]
     acute = statistics.fmean(loads[-7:]) if loads else 0.0
     chronic = statistics.fmean(loads) if loads else 0.0
@@ -771,10 +771,11 @@ def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
     }
 
 
-def coach_load(engine: Engine, today: date, rt) -> dict[str, Any]:
+def coach_load(engine: Any, today: date, rt) -> dict[str, Any]:
     """The dashboard's load numbers for the daily coach's inputs (#684): ACWR, form and the
     knowledge base's form bands, from the one function the dashboard itself uses, so the
-    safety floor reads the same load in the advice as on the dashboard."""
+    safety floor reads the same load in the advice as on the dashboard. ``engine`` is the
+    capture's own snapshot, so the load describes the same moment as its other inputs."""
     block = _load(engine, today, rt)
     return {key: block.get(key) for key in ("acwr", "tsb", "form", "form_bands")}
 

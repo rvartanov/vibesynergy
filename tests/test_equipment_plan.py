@@ -561,7 +561,7 @@ def test_a_planned_ftp_test_becomes_a_ride_of_the_same_length(rt) -> None:
 
 
 def test_an_optional_ride_keeps_the_reason(rt) -> None:
-    note = plan_builder.STREAK_REASON["en"].format(n=7) + "\n"
+    note = plan_builder.STREAK_REASON.format(n=7) + "\n"
     _put(rt, 3, "ride_endurance", note)
     before = _texts(rt)[3]
     equipment_plan.save(rt, ["power_meter"], [], TODAY)
