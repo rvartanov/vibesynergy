@@ -280,7 +280,7 @@ Details: [SOURCES.md](SOURCES.md).
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
   (the former This week and Coming up, #463) shows the week with a bar per sport, the day strip, a new best of the last 12 months and the way to
   this week in the calendar, and the days after this week. **The day in numbers** for today is a closed row at the bottom of Health → Recovery & sleep: the key numbers with 14-day sparklines,
-  the timeline and other measurements (notes are in the Diary, weight and blood pressure under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
+  the timeline and other measurements (notes are in the Diary, weight, blood pressure, girths and skinfolds under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,
   the diary and the calendar have their own pages. Another day shows its plan and what was
@@ -338,7 +338,7 @@ Details: [SOURCES.md](SOURCES.md).
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
 - **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
-  button; below it are **Measurement** (weight or blood pressure), **Morning check-in** and the
+  button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** and the
   four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
   sentence into a "Check and save" card through the same AI parser as Today's say-it box
   (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,
@@ -1141,7 +1141,7 @@ Details: [SOURCES.md](SOURCES.md).
   session's notes (it stays in the plan; skip it when tired) and says so in the revision. Fixed
   moments, key, long and test sessions do not move; a run without such a day stays and is
   named. The plan check `rest.streak` reads the longest run in a built or a stored plan; a session
-  marked optional does not count.
+  marked optional does not count, a race day does.
 - **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
@@ -1288,7 +1288,8 @@ Details: [SOURCES.md](SOURCES.md).
   when the target and the feasible range differ, a reason (`minima_above_target`,
   `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
   the plan revision diffs show them, and the plan audit checks that a week whose counted
-  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  minutes miss its target says why (`week.hours_fields`). A session outside its limits does not
+  stretch the range, and a stored week without configured hours has no target. A fixed session is linked to its
   moment by a stable key, not by name.
 - **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
   its sessions can hold, the calendar's week view shows one quiet line under the week header
@@ -1323,7 +1324,8 @@ Details: [SOURCES.md](SOURCES.md).
   intensity band from the race profile of the knowledge base, with a reason in its text when a
   band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
   bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
-  counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
+  counts only pairs that meet the ride, run, window and last-day rules, with the run straight
+  after the ride, and names what blocks a
   missing one; the builder plans such pairs itself: the long ride of the last weeks becomes a
   brick ride with race-pace blocks and no cool-down, the brick run follows it the same day,
   and the fuelling cue (FUEL-2) is in the ride's text; when the long ride cannot grow to the
@@ -1397,6 +1399,8 @@ Details: [SOURCES.md](SOURCES.md).
   (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
   hours) comes off the hours of its week, so the other sessions get the rest. A group session
   on a race day is not counted twice. The plan audit checks it as `week.race_load`.
+  A stored week does not keep its hours before the race, so there the sessions and the race are
+  held to the athlete's maximum hours per week, and `not_checked` says so.
 - **B and C races steer the rhythm** (#730, #783): the week after a B or C race that takes
   longer than the season method's `[races.<P>] recovery_week_over_minutes` is a recovery
   week in the 3:1 rhythm (the rhythm counts again from it), and its long session keeps at
@@ -1640,7 +1644,15 @@ Details: [SOURCES.md](SOURCES.md).
   never drawn as zero. The AI coach also reads the 7-night averages of HRV (against your
   own range) and sleep duration.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
-  pressure are closed rows with their latest value.
+  pressure are closed rows with their latest value. **Girths and skinfolds** (#955) is a row
+  too: you type in what you measured yourself (waist, thigh, hip, chest, upper arm, calf, and
+  eight skinfolds), only the places you did, with one Save and Undo. Each girth shows its latest
+  value, the change since the time before and a chart; skinfolds show as their sum in mm,
+  compared only with a time you measured the same places, and never as a body fat percentage.
+  "All measurements" lists every time with Edit and Delete. There is no judgement, target or
+  reminder. The AI coach can read them like your weight; an AI may not name them in public text.
+  Body, Today, Day and Recovery & sleep behind a share link leave them out; a link to Metrics,
+  Correlations or the SQL page shows every metric, these too.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
   AI coach. You tell the coach in your own words what hurts or that you are ill (a message field
   that opens the chat); the coach turns it into entries: body part and side, illness or injury,

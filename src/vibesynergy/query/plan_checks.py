@@ -99,7 +99,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "test.retest_due": ("method", "method_phase"),
     "race.easy_days": (),
     "race.week_load": (),
-    "week.race_load": (),
+    "week.race_load": ("hours",),
     "race.long_session": (),
     "race.recovery": (),
     "rhythm.after_race": (),
@@ -568,6 +568,12 @@ def stored(
                 for r in races
                 if monday <= r["date"] <= sunday and r["priority"] != "A"
             ],
+            # The main race stands apart: only the week's note is compared with it.
+            "main_races": [
+                {"title": r["title"], "date": r["date"].isoformat(), "priority": "A"}
+                for r in races
+                if monday <= r["date"] <= sunday and r["priority"] == "A"
+            ],
             "note": (row.get("note") or "").strip(),
             "sessions": [],
             "left_out": monday in left_out,
@@ -609,6 +615,8 @@ def stored(
             x["minutes"] for x in week["sessions"] if plan_week_hours.counts(x, case.fixed, covers)
         )
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
+        if not sports:
+            week["no_target"] = True  # its hours are only what its sessions add up to
         week["hours_detail"] = plan_week_hours.for_week(
             week,
             ctx.season_kb(season_plan) if season_plan is not None else ctx.kb,
@@ -626,14 +634,16 @@ def stored(
             cut *= share if share else 1.0
         # The races' own time counts in their week (#734): the hours the sessions hold plus it.
         week_races = [r for r in races if monday <= r["date"] <= sunday]
-        target, own = plan_builder.week_target(week["hours"], week_races, rules)
+        planned_hours, slack, own = _before_races(week["hours"], week_races, rules, cut)
         week["race_hours"] = round(own, 2)
         week["race_load"] = [
             {"priority": r["priority"], "minutes": plan_builder.race_minutes(r, kb)}
             for r in week_races
         ]
         if cut != 1.0 or own:
-            week["planned_hours"] = round(target / cut * 4) / 4
+            week["planned_hours"], week["planned_slack"] = planned_hours, slack
+        if week["race_load"] and hours_max is not None:
+            week["race_budget"] = hours_max
         numbers[week["start"]] = row["n"]
         weeks.append(week)
     notes = _current(_notes(engine, plan_id), weeks)
@@ -658,6 +668,27 @@ def stored(
         races=races,
         closed_weeks=closed,
     )
+
+
+def _before_races(
+    hours: float, races: list[dict[str, Any]], rules: dict[str, Any], cut: float
+) -> tuple[float, float, float]:
+    """(the week's hours before its B and C races, how far off they can be, the races' own
+    hours) from the hours a stored week keeps. The builder takes ``cut`` of the hours, then
+    the races' own time off them, and rounds to a quarter of an hour each time; so what is
+    worked back is a value with a margin, not the exact hours."""
+    from vibesynergy.query import plan_builder
+
+    half = 0.125  # half the quarter of an hour the builder rounds to
+    target, own = plan_builder.week_target(hours, races, rules)
+    margin = half if cut != 1.0 else 0.0
+    if own:
+        # Most where the races' share of the week is capped: ask both sides of the rounding.
+        margin += max(
+            abs(plan_builder.week_target(max(hours + side, 0.0), races, rules)[0] - target)
+            for side in (-half, half)
+        )
+    return round(target / cut, 2), round(margin / cut + 0.005, 3), own
 
 
 def _week_n(week_rows: list[dict[str, Any]], start: date | None, monday: date) -> int:
@@ -1045,6 +1076,11 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by no_run$",
             "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
             "What blocks the next one: the long ride has no brick run after it.",
+        ),
+        (
+            r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by run_apart$",
+            "The plan has {n} long ride and run pairs; the knowledge base asks {want}. "
+            "What blocks the next one: the run does not come straight after the ride.",
         ),
         (
             r"^(?P<n>\d+) valid ride\+run pairs, KB asks (?P<want>\d+), blocked by ride_short$",
@@ -1842,6 +1878,10 @@ SPAN_TEXT = (
     "the build and peak weeks are not all read: one holds a session already done or skipped, "
     "or a session whose template or role is not known"
 )
+RACE_BUDGET_TEXT = (
+    "a stored week does not keep the hours it had before its race: the sessions and the race "
+    "are held to your maximum hours per week only"
+)
 NOT_APPLICABLE_PREFIX = "about "
 STATEMENT = (
     "{checked} rules ran on this plan, {partly} of them on part of it; {not_checked} were not "
@@ -2041,6 +2081,15 @@ def _not_checked(
         if ids and mine:
             out.append({"ids": ids, "sessions": mine, "missing": [kind], "partly": True,
                         "why": _both(SESSION_TEXT[kind])})  # fmt: skip
+    raced = [
+        stored_plan.week_numbers[w["start"]]
+        for w in stored_plan.season["weeks"]
+        if w.get("race_hours")
+    ]
+    raced = [n for n in raced if weeks is None or weeks[0] <= n <= weeks[1]]
+    if raced and "week.race_load" in ok:
+        out.append({"ids": ["week.race_load"], "weeks": raced, "partly": True,
+                    "why": _both(RACE_BUDGET_TEXT)})  # fmt: skip
     kindless = [
         n for n in stored_plan.weeks_without_kind if weeks is None or weeks[0] <= n <= weeks[1]
     ]

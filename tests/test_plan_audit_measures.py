@@ -167,3 +167,58 @@ def test_a_preference_that_gave_way_to_a_hard_limit_is_fine_and_a_soft_one_is_na
     assert soft.severity == "warning" and soft.seen.endswith("gave way to hard_days")
     (silent,) = inv._prefs(None, case, _prefs_season(None), None, {})
     assert silent.severity == "error"
+
+
+def test_a_fixed_moment_is_one_session_in_a_split_by_sessions() -> None:
+    plan = _plan({**CHECK, "unit": "sessions", "denominator": "sessions"})
+    for minutes in (1, 60):
+        fixed = _session("", "easy", fixed=True, minutes=minutes)
+        season = _season([*[_session(HARD, "hard")] * 5, fixed])
+        # At least 5 of 6 sessions are hard, whatever the fixed one is; the method says 10 %.
+        found = inv._intensity_split(None, CASE, season, plan, {})
+        assert [f.invariant for f in found] == ["intensity.split"], minutes
+
+
+def _load_week(start: str, hours: float, most: float) -> dict[str, Any]:
+    return {
+        "start": start,
+        "kind": "load",
+        "phase": "build",
+        "hours": hours,
+        "sessions": [],
+        "hours_detail": {"feasible_max": most, "counted_min": hours * 60},
+    }
+
+
+def test_a_later_week_near_its_most_does_not_excuse_a_jump() -> None:
+    kb = {"recent": {"max_ramp": 0.1}}
+    later = _load_week("2027-01-11", 8.0, 600)
+    free, capped = _load_week("2027-01-04", 2.0, 600), _load_week("2027-01-04", 2.0, 120)
+    found = inv._ramp(None, CASE, {"weeks": [free, later]}, None, kb)
+    assert [f.invariant for f in found] == ["season.ramp"]
+    # The first week holds no more than it has: its own hours were lowered, no real jump.
+    assert inv._ramp(None, CASE, {"weeks": [capped, later]}, None, kb) == []
+    # A week raised to what its sessions take at least (#810) is no jump of the method.
+    raised = _load_week("2027-01-11", 4.0, 250)
+    raised["hours_detail"]["feasible_min"] = 226
+    before = _load_week("2027-01-04", 3.0, 600)
+    assert inv._ramp(None, CASE, {"weeks": [before, raised]}, None, kb) == []
+
+
+def test_an_easy_and_a_hard_session_at_one_single_target_are_found() -> None:
+    def found(easy: str, hard: str) -> bool:
+        week = {
+            "sessions": [
+                _session(f"- 30m {easy}", "easy", name="Easy", date="2027-01-04"),
+                _session(f"- 30m {hard}", "hard", name="Hard", date="2027-01-06"),
+            ]
+        }
+        return bool(inv._pacing_consistent(None, CASE, {"weeks": [week]}, None, None))
+
+    assert found("Z2 HR", "Z2 HR") and found("90% LTHR", "90% LTHR")
+    assert found("Z2 HR", "Z2-Z3 HR") and found("90% LTHR", "85-95% LTHR")
+    assert not found("Z2 HR", "Z4 HR") and not found("80-90% LTHR", "90-100% LTHR")
+    assert not found("90% LTHR", "90% Pace")
+    # Easy work beside the hard work of a session is no contradiction.
+    assert not found("Z2 HR", "Z2 HR\n- 20m 95-100% LTHR")
+    assert not found("Z2 HR", "Z2 HR\n- 20m free")
