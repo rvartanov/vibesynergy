@@ -84,7 +84,7 @@ def garmin(runtime, monkeypatch):
     return fake
 
 
-def _new_route(rt) -> None:
+def _new_route(rt, session_id="ride") -> None:
     found = LoopRoute(
         gpx=GPX,
         distance_m=2200,
@@ -99,7 +99,7 @@ def _new_route(rt) -> None:
         within_tolerance=True,
     )
     start = routes.starts(rt.engine)[0]["id"]
-    routes.save(rt.engine, "ride", start, found, params={}, author="user")
+    routes.save(rt.engine, session_id, start, found, params={}, author="user")
 
 
 def _state(rt) -> dict:
@@ -271,6 +271,22 @@ def test_switched_off_or_taken_off_nothing_goes(runtime, garmin, monkeypatch) ->
     monkeypatch.setattr(garmin_course, "connected", lambda rt: False)
     garmin_course.changed(runtime, "ride")
     assert _state(runtime)["pending"] is False
+
+
+def test_a_route_without_a_workout_goes_on_a_tap_only(runtime, garmin) -> None:
+    own = routes.add_own(runtime.engine, name="Sunday", sport="Run")
+    _new_route(runtime, own)
+    garmin_course.changed(runtime, own)
+    assert garmin_course.state(runtime.engine, own) == {"sent": None, "pending": False}
+    garmin_course.send(runtime, own)
+    garmin_course.follow_plan(runtime)
+    assert garmin.ours() == ["Sunday"] and _work(runtime) == []
+    routes.change_own(runtime.engine, own, removed=True)
+    garmin_course.changed(runtime, own)
+    assert _work(runtime) == [] and garmin.ours() == ["Sunday"]  # there is still an undo
+    with runtime.engine.begin() as conn:
+        conn.execute(update(job).values(run_after=job.c.created_at))
+    assert _work(runtime) == [] and garmin.ours() == []
 
 
 def test_a_moved_session_gives_its_course_the_new_date(runtime, garmin, monkeypatch) -> None:
