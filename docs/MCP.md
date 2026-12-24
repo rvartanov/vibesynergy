@@ -1681,7 +1681,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
   per `sport` with `time_s`, `distance_m`, `load`, and `hours_detail`). `hours_detail`
-  keeps the week's hours apart, in minutes: `target_min` (the hours target),
+  keeps the week's hours apart, in minutes: `target_min` (the hours target; null for a week
+  without configured hours),
   `feasible_min` and `feasible_max` (what the week's counting sessions can hold within the
   knowledge base's limits per session; `feasible_max` null when a session has no maximum),
   `counted_min` (sessions that count toward the target), `non_counting_min` (core,
@@ -2376,7 +2377,9 @@ Open-Meteo at its start and hour).
 - Params: period (default `last_90d`), `metrics` (default weight, fat %, muscle mass),
   `smoothing` (`none` | `ewma` default, shows trend weight next to raw).
 - Returns: measurements (with time of day and device), smoothed trend, rate of change,
-  min/max, measurement frequency.
+  min/max, measurement frequency. `sizes`, when measured: the latest girths (cm) per place and
+  the sum of the skinfolds (mm), each with the change since the time before. Their series are the
+  metrics `body.girth.*` and `body.skinfold.*`.
 
 #### `vibesynergy_blood_pressure`
 - Params: period.
@@ -2410,8 +2413,10 @@ The tool follows its order and stops at the first step with data:
 4. nothing usable: `weight_kg` null, `source` `basic`, `ask: "baseline_or_test"`, with `basic`
    (the basic level) and `test` (the initial test: reps, reserve, sets, rest, text and the
    line `tokens`).
-- Params: `exercise` (an id, name or Garmin code) with `reps` and `rir` (default: the
-  article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
+- The plan fills in missing weights itself when it stores a session of the coming weeks, and
+  works them out again after each done session (#963). A weight that you or the athlete wrote stays.
+- Params: `exercise` (an id, name or Garmin code) with `reps` (default: those of the coming
+  session that has it, else the article's) and `rir` (default: the article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
   its reps); neither: every loaded library exercise and every exercise with history. `date`
   (the session's day, default today: history counts before it), `lang`. `test` true returns
   only `test_session` (#457): the initial test as a session, its exercises from the article's
@@ -2426,8 +2431,11 @@ The tool follows its order and stops at the first step with data:
   weight is `bw` and `why` says so.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
-  line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
-  `why`, `estimate`, `ask`; `method` (the article and whether the install's own version or the
+  line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`,
+  `reps_known`: false when only the weight is known), `why`, `estimate`, `ask`, `limits` (the
+  athlete's own words of each limit on that exercise), `hold` (not above the last weight: such a
+  limit, or a recovery, taper or race week); `without_load` (exercise lines of the `block` that
+  take no weight); `method` (the article and whether the install's own version or the
   seed was read) and `problems`.
 
 #### `vibesynergy_strength_baseline_set` *(scope `diary.write`)*

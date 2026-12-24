@@ -50,6 +50,8 @@ UNGROUPED = {
     "training_analysis.js": 1,
     "workout_gear.js": 1,  # the gear picker
     # Exceptions with a reason.
+    "body_sizes.js": 1,  # "Other places" of the girths and of the skinfolds, in one form: what
+    # is typed in the one stays in sight while the other is open (#955)
     "pages/schedule.js": 5,  # the week note; two reading views of a multisport's parts, open
     # on purpose so the parts show (several may be open at once); the closed "plan against
     # done" row, alone in its place; the day tiles of Month + Overview, where today and the day

@@ -87,7 +87,15 @@ def _new_id() -> str:
     return new_id("manual").replace("_", "-", 1)
 
 
-def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: list[Record]):
+def _store(
+    rt: Any,
+    entry_id: str,
+    kind: str,
+    payload: dict[str, Any],
+    records: list[Record],
+    replaces: Iterable[str] = (),
+) -> None:
+    """Write one entry. ``replaces``: the metrics the entry had before; they give way."""
     stored = rt.raw.put(
         source=SOURCE,
         dataset=DATASET,
@@ -97,10 +105,17 @@ def _store(rt: Any, entry_id: str, kind: str, payload: dict[str, Any], records: 
     )
     rt.raw.mark_normalised(stored.id)  # nothing maps it again: the records are written here
     with rt.engine.begin() as conn:
+        if replaces:
+            conn.execute(
+                delete(body_measurement).where(
+                    body_measurement.c.source == SOURCE, body_measurement.c.source_id == entry_id
+                )
+            )
         write_records(conn, records, source=SOURCE, raw_item_id=stored.id)
         # A backdated reading must not become the day's value: the day's value is always the
         # chronologically latest reading of that day, whatever order they were entered in.
-        _redo_daily(conn, {r.metric for r in records if isinstance(r, BodyMeasurement)})
+        measured = {r.metric for r in records if isinstance(r, BodyMeasurement)}
+        _redo_daily(conn, measured | set(replaces))
     best_source.rebuild(rt.engine, rt.settings)
 
 
@@ -224,6 +239,12 @@ def remove(rt: Any, entry_id: str) -> bool:
     return True
 
 
+def in_order(row: Any) -> tuple[datetime, str]:
+    """Sort key of readings: when they were taken, then when they were first typed in (readings
+    without a time share midday, and correcting the first must not make it the last)."""
+    return row.measured_at, row.extra.get("added") or row.updated_at.isoformat()
+
+
 def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
     """Rewrite the manual daily rows of ``metrics`` from the readings that remain: the day's
     last reading. Rows of days without a manual reading are dropped."""
@@ -234,11 +255,12 @@ def _redo_daily(conn: Any, metrics: Iterable[str]) -> None:
             )
         )
         last: dict[date, Any] = {}
-        for row in conn.execute(
-            select(body_measurement)
-            .where(body_measurement.c.source == SOURCE, body_measurement.c.metric == metric)
-            .order_by(body_measurement.c.measured_at)
-        ):
+        rows = conn.execute(
+            select(body_measurement).where(
+                body_measurement.c.source == SOURCE, body_measurement.c.metric == metric
+            )
+        ).all()
+        for row in sorted(rows, key=in_order):
             last[date.fromisoformat(row.extra["local_date"])] = row
         for day, row in last.items():
             conn.execute(

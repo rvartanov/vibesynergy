@@ -17,7 +17,10 @@ Elke belaste oefening in een `[garmin]`-blok krijgt `weight=` (`22.5kg` of `bw`)
    sessie (herhalingen en reserve) met de tabel *herhalingen tot falen → % 1RM*. Hoe zwaar het
    voelde komt uit de RPE die de atleet gaf (RPE 8 = nog 2 herhalingen over). Zonder RPE gaat
    de coach uit van `unknown_rir`. Nooit meer dan `max_increase_percent` boven het vorige
-   gewicht.
+   gewicht, ook niet als er nu minder herhalingen staan; één stap van `round_kg` mag altijd.
+   Een training die je op het horloge volgt, geeft wel het gewicht maar niet de herhalingen: die
+   komen dan uit de geplande sessie van die dag. Staan ze daar ook niet, dan telt de set als
+   `default_reps` herhalingen en blijft het gewicht hooguit gelijk.
 2. **Dezelfde oefening, langer geleden** (tot `history_weeks`): hetzelfde, min
    `percent_per_period` per begonnen `period_weeks` buiten het recente venster, samen
    hooguit `max_percent`.
@@ -32,6 +35,19 @@ Elke belaste oefening in een `[garmin]`-blok krijgt `weight=` (`22.5kg` of `bw`)
 Een baseline van de atleet, een opgegeven maximum of een testuitslag telt als geschiedenis
 van dezelfde oefening, met haar eigen datum. Na elke gedane sessie worden gewicht en gevoel
 van die sessie het nieuwe startpunt (stap 1): zo groeit de belasting mee met hoe het ging.
+
+## Wanneer het gewicht gelijk blijft
+In een week van een soort uit `hold_weeks` (herstel, afbouw, wedstrijd) gaat het gewicht niet
+omhoog. Vraagt een beperking van de atleet om voorzichtig te zijn met een oefening, dan ook niet
+(`hold_under_limit`). Lager mag altijd.
+
+## Geen training zonder gewicht
+VibeSynergy vult in elke krachtsessie van de komende `plan_weeks` weken zelf `weight=` en `src=`
+in waar ze ontbreken, volgens de volgorde hierboven, en werkt ze bij na elke gedane training. Een
+gewicht dat de atleet of de coach zelf invulde, blijft staan. Is een gewicht niet te bepalen, dan
+komt `cue` uit `[basic]` bij de oefening: hoe zwaar het moet voelen. Belast is een oefening die
+dat in de oefeningenbibliotheek is, die in `[loaded]` staat, of die de atleet de vorige keer met
+gewicht deed.
 
 ## Het maximum (1RM)
 Elke belaste oefening heeft een maximum waaruit de werkgewichten volgen: het gewicht is het
@@ -134,11 +150,18 @@ done_weeks = 13
 [progression]
 max_increase_percent = 10
 round_kg = 2.5
+hold_weeks = ["recovery", "taper", "race"]
+hold_under_limit = true
+
+[loaded]
+garmin = ["SQUAT/LEG_PRESS", "LEG_CURL/WEIGHTED_LEG_CURL"]
 
 [basic]
 weight = "bw"
 text.nl = "Eigen gewicht of het lichtste gewicht, techniek eerst; plan de begintest of vraag de atleet om een werkgewicht dat hij kent."
 text.en = "Bodyweight or the lightest weight, technique first; plan the initial test or ask the athlete for a working weight he knows."
+cue.nl = "kies een gewicht waarmee je nog {rir} herhalingen over hebt"
+cue.en = "pick a weight that leaves {rir} reps in reserve"
 
 [test]
 target_reps = 8

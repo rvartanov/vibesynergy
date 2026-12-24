@@ -184,13 +184,15 @@ def register(kit: PortalKit) -> None:
         )
 
     @router.get("/daily-coaching")
-    def daily_coaching(date: str | None = None) -> dict[str, Any]:
-        """Morning, evening, weekly and block reviews with freshness. Never creates work."""
+    def daily_coaching(date: str | None = None, days_only: bool = False) -> dict[str, Any]:
+        """Morning, evening, weekly and block reviews with freshness. Never creates work.
+        ``days_only``: without week and block, for the Today page."""
         from datetime import date as _date
 
         from vibesynergy.query import daily_coach
 
-        return envelope(daily_coach.read(rt, _date.fromisoformat(date) if date else None))
+        day = _date.fromisoformat(date) if date else None
+        return envelope(daily_coach.read(rt, day, days_only=days_only))
 
     @router.get("/knowledge")
     def knowledge_index() -> dict[str, Any]:

@@ -89,6 +89,10 @@ class Runtime:
 
         # The cutoff for the AI coach's names of new workouts (#114, #188).
         auto_names.after_derive(self)
+        from vibesynergy.query import strength_fill
+
+        # The coming strength sessions carry their weights, from the newest history (#963).
+        strength_fill.after_derive(self)
         from vibesynergy.query import race_test_marks
 
         # A workout on the day of a planned test or race is marked, and its thresholds

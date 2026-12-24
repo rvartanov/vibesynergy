@@ -1,0 +1,43 @@
+# Holds a pull request until every finding of a review bot has an answer
+# (tools/check_review_findings.py). A review or an answer runs it again; the outcome is the
+# check run "review-findings" on the head commit, updated in place.
+name: Review findings
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+  pull_request_review_comment:
+    types: [created, deleted]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-findings-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    steps:
+      # The script of the base commit, so a branch behind or ahead of it is checked the same way.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Findings without an answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ ! -f tools/check_review_findings.py ]; then
+            echo "The base of this pull request does not have this check yet."; exit 0
+          fi
+          python3 tools/check_review_findings.py --number "$NUMBER" --sha "$SHA"

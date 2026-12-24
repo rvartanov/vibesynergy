@@ -782,10 +782,12 @@ def set_session(
             },
         )
     days = [day] if before in (None, day) else [before, day]
+    filled = [item["now"] for item in row["workout"].get("filled") or []]
     return {
         "session_id": ident,
         "version": n,
         "checks": _checks(engine, plan_id, ident, days, name),
+        **({"weights_filled": filled} if filled else {}),
     }
 
 
@@ -820,6 +822,10 @@ def session_row(
     from vibesynergy.query import workout_method
 
     workout_method.use_athlete_css(engine)  # a swim's planned time follows the athlete's CSS (#800)
+    from vibesynergy.query import strength_fill
+
+    # A weight VibeSynergy filled in before is worked out again, not taken for a hand edit (#963).
+    description = strength_fill.restore(description, strength_fill.stored(engine, session_id))
     # One vocabulary (#232): intervals.icu's type, or a clear refusal with the allowed ones.
     sport = sport_types.normalise(sport)
     parsed = workout_model.parse_intervals(description)
@@ -856,6 +862,7 @@ def session_row(
         # Who wrote it, when not by hand (``CONCEPT``: an AI session's concept plan, #382),
         # so the plan builder's merge does not take it for the athlete's own session.
         row["workout"]["origin"] = origin
+    strength_fill.on_write(engine, day, row["workout"])
     return ident, row
 
 

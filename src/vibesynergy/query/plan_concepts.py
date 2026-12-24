@@ -41,7 +41,7 @@ from typing import Any
 from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import plan_model, plan_revision
+from vibesynergy.query import plan_model, plan_revision, strength_fill
 from vibesynergy.store.schema import (
     audit_log,
     plan,
@@ -1372,7 +1372,7 @@ def proposal_calls(changes: dict[str, list[dict[str, Any]]]) -> list[tuple[str, 
                     "session_id": item["id"],
                     "date": after["date"],
                     "name": after.get("name") or "",
-                    "description": plan_model.session_text(after),
+                    "description": strength_fill.unfilled(after),
                     "sport": after.get("sport"),
                     "slot": after.get("slot"),
                     "template": template,
