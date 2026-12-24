@@ -26,7 +26,7 @@ _WORDS = """account adam alcohol api app aquathlon band battery beaufort bft bod
     swimrun sync taper test token trail training trend type ultra updates ups via vibesynergy
     video volt volume was water week wetsuit wikiquote wind workouts y yoga z zenquotes
 zone
-    creatinine crp egfr hba magnesium tsh"""
+    creatinine crp egfr hba magnesium tsh vo"""
 SAME_IN_BOTH = set(_WORDS.split())
 # Function words that only one of the two languages has.
 ENGLISH_WORDS = {"the", "your", "you", "with", "and", "from", "this", "these", "are", "not"}
