@@ -284,8 +284,10 @@ favicon of the connector's site instead, is up to the app.
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
-  articles, rules and sources. `vibesynergy_kb_get` returns an article's `body_md` and `title` in
-  the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
+  articles, rules and sources. `vibesynergy_kb_get` returns an article as it is now: its
+  `history` names the older versions without their text and its `changes` leave out the changed
+  lines; `versions=true` adds both, and the history of its rules and sources (#1002). `body_md`
+  and `title` come in the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
   `language`, `languages` and `fallback` say what came back, and `fallback: true` means the
   article has no text in that language yet and the Dutch source is returned. Rules and sources
   keep their wording. Only what is in use is searched and listed (#331): an
@@ -295,8 +297,8 @@ favicon of the connector's site instead, is up to the app.
   `knowledge` (`articles`, `rule_ids`), the article list `vibesynergy_kb_get` returns without
   `slug` or `rule_id`, the coach booklet, the plan export, the lint, the knowledge-base care
   task's `kb_due` or any context (a method's `adjust` rules cite only rules in use).
-  `vibesynergy_kb_get` still reads it by slug, with every version and `in_use: false`, for
-  an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
+  `vibesynergy_kb_get` still reads it by slug, with `in_use: false` (and every version with
+  `versions=true`), for an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
   the rules come from the method the plan follows. An install that still has an active
   article whose slug ends in `-plan` keeps its rules in the booklet, the export, Methods &
   rules and the coach context (`legacy_plan` in `vibesynergy_coach_state`) until that article
@@ -1420,7 +1422,8 @@ Records and performance curves.
 
 #### `vibesynergy_session_route`
 The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal.
+sees the map and downloads the GPX in the portal. The route does not go to Garmin or the watch;
+the athlete imports the GPX in Garmin Connect as a course and sends it to the watch there.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,

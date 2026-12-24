@@ -768,12 +768,15 @@ def current_load(rt, today: date) -> dict[str, Any]:
     return load_snapshot(rt, today)[0]
 
 
-def load_snapshot(rt, today: date) -> tuple[dict[str, Any], list[list[Any]]]:
+def load_snapshot(
+    rt, today: date, engine: Engine | None = None
+) -> tuple[dict[str, Any], list[list[Any]]]:
     """``current_load`` and the daily rows it came from (oldest first, ``today`` last), so
-    the start page slices its 28 days from the same series instead of computing it again."""
+    the start page slices its 28 days from the same series instead of computing it again.
+    ``engine``: what to read from when that is not ``rt.engine`` (an open snapshot)."""
     start = today - timedelta(days=CURRENT_WARMUP_DAYS - 1)
     result = training_load(
-        rt.engine,
+        rt.engine if engine is None else engine,
         Window(start, today),
         athlete=rt.settings.athlete,
         warmup_days=0,
