@@ -239,6 +239,8 @@ def call_record(name: str, arguments: Any, text: str, is_error: bool) -> dict[st
     import json
 
     args = json.dumps(arguments, ensure_ascii=False, default=str) if arguments else ""
+    if name == "chat_file_make":
+        args = "(what is in the file is not kept here)"
     if name in (LAB_RESULTS, CHAT_FILE) and not is_error:
         text = "(not kept here; read them again)"  # the run log is read without lab.read
     if LAB_TEST.search(args):

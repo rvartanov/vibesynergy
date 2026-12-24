@@ -441,11 +441,12 @@ favicon of the connector's site instead, is up to the app.
   files: a file's words, in pieces (`next_start`), or the picture of a photo or of one page of
   a scan; without `file_id` it lists them all. A file about lab results also needs `lab.read`;
   a picture needs `media.read` and `lab.read`, as nobody can check what is on it.
-  `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?)` (`coach.write`, the athlete's
+  `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?, files?)` (`coach.write`, the athlete's
   own agent or the primary AI coach; an advisory one is refused) answers in that chat as the
   AI coach (#643): for a `coach.due` with task `chat`, whose `context.message_id` is
   `in_reply_to` and whose `idempotency_key` is the key. The answer is stored in the permanent
-  main session as the AI coach's own message (in the place of the failed turn), with a run
+  main session as the AI coach's own message (in the place of the failed turn), with what
+  `files` holds under it (at most 10, each `{name, rows}` for a CSV table or `{name, text}`), with a run
   by "mcp agent" at no cost; the same key returns it again (`replayed`), and another key
   than `chat-<message id>`, a message that is answered already, or an answer still being
   written, is refused. A message the athlete sent with a chat function's small form (today's
@@ -2366,7 +2367,9 @@ tool `chat_insight_correct`: the athlete's correction of an activity's public in
 which the insight run writes the line again (the chat writes no public line itself). Its own
 tool `chat_equipment_form` shows the small form "What you can use" (#256) under an answer, with
 what the athlete said filled in; it writes nothing, he saves it. Your own AI agent uses
-`vibesynergy_plan_settings_set` with `equipment`. The athlete edits an own workout in Training → Workouts, which
+`vibesynergy_plan_settings_set` with `equipment`. Its own tool `chat_file_make` (#1014) puts a
+text file or a CSV table under an answer; your own AI agent uses `files` of
+`vibesynergy_chat_reply`. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

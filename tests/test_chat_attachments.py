@@ -11,12 +11,14 @@ import json
 import anyio
 import pytest
 from PIL import Image
-from test_chat import enable, said, send
+from test_chat import enable, said, send, tool_use
 from test_chat_tools import results, run_it
+from test_coach_roles import OWN_AGENT
 from test_coach_runner import FakeModel
 
 from vibesynergy.coach_runner import catalog, chat, chat_attachments, restart
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.mcp import roles
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import chat as chat_q
@@ -356,3 +358,80 @@ def test_a_photo_of_a_food_plan_stays_an_ordinary_photo(rt):
     model = FakeModel(said("Die met glucose."))
     send(rt, model, "Welke gel raadde je net aan?")
     assert advice in json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+
+
+def make(name="made-up week", **given):
+    return tool_use("chat_file_make", {"name": name, **given})
+
+
+ROWS = [["dag", "km", "opmerking"], ["maandag", 10.5, "rustig; één ronde"], ["dinsdag", -2, "=1+1"]]
+
+
+def test_the_ai_coach_makes_a_table_under_its_answer(rt, monkeypatch):
+    seen = []
+    publish = chat.Lane.publish
+    monkeypatch.setattr(
+        chat.Lane, "publish", lambda lane, *a: (seen.append(a), publish(lane, *a))[1]
+    )
+    _, answer = send(rt, FakeModel(make(rows=ROWS), said("Staat klaar.")), "Maak een tabel")
+    assert answer["tools"][0]["ok"]
+    (file,) = next(data for event, data in seen if event == "done")["message"]["files"]
+    assert (file["name"], file["origin"]) == ("made-up week.csv", "coach")
+    data = (chat_files.folder(rt.settings.data_dir) / f"{file['id']}.file").read_bytes()
+    assert data.startswith(b"\xef\xbb\xbf")  # a spreadsheet then reads the accents
+    # A comma as decimal sign, so ";" between the cells; nothing a spreadsheet would run.
+    assert data.decode("utf-8-sig").split("\r\n")[1:3] == [
+        'maandag;10,5;"rustig; één ronde"',
+        "dinsdag;-2;'=1+1",
+    ]
+    assert [f["id"] for f in chat_files.kept(rt.engine)] == [file["id"]]
+    # Later turns name it, the coach reads it back, and an app that reads the chat does too.
+    model = FakeModel(run_it("chat_file", {"file_id": file["id"]}), said("10,5."))
+    send(rt, model, "Hoeveel op maandag?")
+    told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
+    assert "made-up week.csv" in told and "rustig" not in told
+    assert "10,5" in results(model, 1)[0]
+    assert _mcp(rt, {"read"}).structured_content["data"]["files"][0]["from"] == "AI coach"
+
+
+@pytest.mark.parametrize(
+    "given", [{}, {"text": "a", "rows": [["a"]]}, {"rows": "a"}, {"rows": [[{}]]}, {"text": " "}]
+)
+def test_a_file_that_cannot_be_made_leaves_nothing(rt, given):
+    _, answer = send(rt, FakeModel(make(**given), said("Dat lukt niet.")), "Maak iets")
+    assert not answer["tools"][0]["ok"] and chat_files.kept(rt.engine) == []
+    root = chat_files.folder(rt.settings.data_dir)
+    assert not root.is_dir() or not list(root.iterdir())
+
+
+def test_a_file_made_from_lab_results_needs_that_right(rt):
+    model = FakeModel(run_it("lab_results", {}), make(rows=[["a", "b"], ["x", 41]]), said("Klaar."))
+    _, answer = send(rt, model, "Zet ze in een tabel")
+    assert [t["ok"] for t in answer["tools"][:2]] == [True, True]
+    (file,) = chat_files.kept(rt.engine)
+    with pytest.raises(Exception, match="isn't allowed"):
+        _mcp(rt, {"read"}, file_id=file["id"])
+    kept = restart.call_record("chat_file_make", {"text": "x 41"}, "{}", False)
+    assert "41" not in json.dumps(kept)
+
+
+def test_an_ai_app_puts_files_under_its_answer_once(rt):
+    session = chat_q.main_session(rt.engine) or {}
+    user = chat_q.start_message(rt.engine, session["id"], "Maak een lijst")
+    roles.set_role(rt.engine, OWN_AGENT, roles.OWN)
+    tokens = set_connection(OWN_AGENT, scopes={"read", "coach.write"})
+    given = {
+        "text": "Staat klaar.",
+        "in_reply_to": user["id"],
+        "idempotency_key": chat_q.reply_key(user["id"]),
+        "files": [{"name": "lijst.txt", "text": "schoenen"}],
+    }
+    try:
+        for _ in range(2):  # the second is a replay
+            anyio.run(build_server(rt).call_tool, "vibesynergy_chat_reply", given)
+    finally:
+        reset_connection(tokens)
+    (file,) = chat_files.kept(rt.engine)
+    assert (file["name"], file["origin"]) == ("lijst.txt", "coach")
+    assert len(list(chat_files.folder(rt.settings.data_dir).iterdir())) == 1
+    assert chat_q.page(rt.engine, session["id"])["messages"][1]["files"][0]["id"] == file["id"]

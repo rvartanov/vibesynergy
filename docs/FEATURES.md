@@ -1858,6 +1858,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   you send it, also on your other devices, and goes to the AI service you chose only then,
   without the place where a photo was taken. The **Files** tab shows the photos and files of
   every conversation; tap one to put it in the conversation, download it or remove it for good.
+  Ask for a list or a table to keep, and the AI coach puts a text file or a CSV for your
+  spreadsheet under its answer; it stands in the same tab.
   An answer about lab results in a file stays between you and the page, as with your stored
   ones. A model that cannot look at pictures shows the photo choices in grey, with the reason. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
