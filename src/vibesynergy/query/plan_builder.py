@@ -1925,7 +1925,8 @@ def _layout_phases(
     phases (a peak) their weeks, the taper the chosen weeks, the race one week, and the
     weeks left over the phases with a share. The rhythm's recovery weeks fall in the phases
     ``recovery_in`` names; a phase with a ``cycle`` follows it when the rhythm is ``block``.
-    ``begin`` (#251) as in ``_phases``: the base phases count the base weeks already done."""
+    ``begin`` (#251) as in ``_phases``: the phases the season starts with (base, or build in a
+    method that lays it first) count their weeks already done."""
     from vibesynergy.query import plan_methods
 
     layout = plan.phases
@@ -1947,13 +1948,20 @@ def _layout_phases(
         others = [p for p in flex if p["maps_to"] != "base"]
         total = sum(float(p["share"]) for p in flex) or 1.0
         share = sum(float(p["share"]) for p in base) / total
-        done = begin["base_done"]
-        if begin["build_done"] or begin.get("phase") == "build" or not base:
-            base_total = 0
-        else:
-            base_total = min(max(round((rest + done) * share) - done, 0), rest)
+        base_done, build_done = begin["base_done"], begin["build_done"]
         if not others:
             base_total = rest
+        elif not base:
+            base_total = 0
+        elif flex[0] in others and build_done:
+            # A method that lays build before base (#1020): in base the build is behind him,
+            # in build the weeks of it that are done count.
+            left = max(round((rest + build_done) * (1 - share)) - build_done, 0)
+            base_total = rest if begin.get("phase") == "base" else rest - min(left, rest)
+        elif build_done or begin.get("phase") == "build":
+            base_total = 0
+        else:
+            base_total = min(max(round((rest + base_done) * share) - base_done, 0), rest)
         counts = {**_alloc(base, base_total), **_alloc(others, rest - base_total)}
     if begin is None:
         counts = _fit_band(flex, counts)

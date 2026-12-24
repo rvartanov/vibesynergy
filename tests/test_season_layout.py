@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,6 +75,51 @@ def test_the_rhythm_goes_on_when_the_plan_restarts_in_the_next_phase() -> None:
     begin = {"base_done": 9, "build_done": 0, "phase": "base", "position": 2}
     laid = plan_builder._phases(6, 1, "3:1", peak_weeks=0, begin=begin)
     assert laid[0] == ("build", "load") and laid[1] == ("build", "recovery")
+
+
+def _phase_layout(method: str) -> Any:
+    """A seed method's phases and rhythm, as the builder reads them."""
+    text = (DOCS / "plan-methods" / f"method-{method}.md").read_text(encoding="utf-8")
+    data = next(d for d in map(tomllib.loads, re.findall(r"```toml\n(.*?)```", text, re.S)) if d)
+    season = data["season"]
+    return SimpleNamespace(phases=season["phases"], rhythm=season["rhythm"], week_kinds={})
+
+
+def _begin_at(laid: list[tuple[str, str, Any]], plan: Any, week: int) -> dict[str, Any]:
+    """Where ``recent_start`` says the athlete is, before ``week`` of this layout."""
+    std = {p["id"]: p["maps_to"] for p in plan.phases}
+    follows = {std[p] for p in plan.rhythm["recovery_in"]}
+    before = [(std[p], kind) for p, kind, _ in laid[:week]]
+    position = 0
+    for phase, kind in reversed(before):
+        if kind != "load" or phase not in follows:
+            break
+        position += 1
+    done = Counter(phase for phase, _ in before)
+    return {
+        "base_done": done["base"],
+        "build_done": done["build"],
+        "phase": before[-1][0],
+        "position": position,
+    }
+
+
+@pytest.mark.parametrize("rhythm", ["3:1", "2:1"])
+@pytest.mark.parametrize("weeks", [12, 16, 20])
+def test_a_reverse_plan_goes_on_where_it_was_at_every_week(rhythm: str, weeks: int) -> None:
+    """The method lays its base phase after the intensity phase (#1020)."""
+    plan = _phase_layout("reverse")
+    whole = plan_builder._layout_phases(weeks, 2, rhythm, plan)
+    for week in range(1, weeks - 3):
+        begin = _begin_at(whole, plan, week)
+        left = plan_builder._layout_phases(weeks - week, 2, rhythm, plan, begin)
+        assert left == whole[week:], (week, begin)
+
+
+def test_base_weeks_of_another_method_do_not_skip_the_intensity_phase() -> None:
+    begin = {"base_done": 6, "build_done": 0, "phase": "base", "position": 0}
+    laid = plan_builder._layout_phases(12, 2, "3:1", _phase_layout("reverse"), begin)
+    assert Counter(p for p, _, _ in laid)["intensity"] >= 5
 
 
 def _history(monkeypatch, rows: list[tuple[str, str]]) -> None:
