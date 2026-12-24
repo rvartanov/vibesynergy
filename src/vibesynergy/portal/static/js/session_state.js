@@ -57,6 +57,8 @@ export function setAthlete(id, storage) {
     // A different athlete on this tab: what the last one left is gone before anything draws.
     if (last !== null && last !== next) clearSessionBound({ storage: store, local: storage ? null : undefined, caches: null });
     store.setItem(LAST, next);
+    // What was typed behind a share link in this tab ends when someone signs in.
+    for (const key of keysOf(store)) if (key?.startsWith(`${DRAFT_PREFIX}${SHARED}:`)) store.removeItem(key);
     for (const key of keysOf(store)) {
       const legacy = LEGACY.find(([prefix]) => key?.startsWith(prefix));
       if (!legacy) continue;

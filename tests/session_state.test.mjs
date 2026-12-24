@@ -127,3 +127,13 @@ test("blocked storage still sets the athlete and never throws", async () => {
     }
   }
 });
+
+test("what was typed behind a share link ends when someone signs in", () => {
+  const store = memory();
+  setAthlete("7", store);
+  setAthlete(null, store);
+  keepUnsaved("note", { a: 1 }, store);
+  setAthlete("7", store);
+  setAthlete(null, store);
+  assert.equal(storedUnsaved("note", store), null);
+});
