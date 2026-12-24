@@ -157,8 +157,9 @@ def test_only_the_tools_and_the_coach_use_the_results() -> None:
         and any(word in path.read_text() for word in ("lab_results", "lab_result,"))
     }
     assert users <= {
-        # Only the names of the tools, with the reason the chat does not have them.
+        # The names of the tools: the chat reads them, never while it writes public text.
         "coach_runner/chat.py",
+        "coach_runner/chat_tools.py",
         "coach_runner/context.py",
         # Only to refuse a public line that names a test (``private``).
         "query/publication_insight.py",

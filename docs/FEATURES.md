@@ -1823,9 +1823,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   knowledge base) is done at once as your own request, with its Undo in the answer; an
   agreement goes to its memory, a complaint or note you mention can go in your diary. It can do
   what an AI app can over MCP (#995), so also your limits, check-in, plan builder settings, a
-  replan, removing a race or fetching new data. Not from the chat: publishing to Strava or
-  Garmin, photos and videos, lab results, bug reports, database queries, starting a coach
-  report and deleting a note. What it
+  replan, removing a race or fetching new data. It publishes a done activity on
+  Strava or Garmin only after it showed you the text and you said yes, each time again. It
+  looks at your lab results, photos and videos when your question asks for it; those then go
+  to the AI service you chose, except photos that came from Strava. Not from the chat: taking
+  a published text away, changing lab results or photos, bug reports, database queries,
+  starting a coach report and deleting a note. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
   count per kind when there are several kinds). Opened, each change is told in plain words
   (the race and its date, the session and its day, the first words of a memory note, and

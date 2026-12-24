@@ -425,6 +425,16 @@ def _resolve(engine: Engine, blobs: BlobStore, media_id: str, size: str) -> tupl
         raise LinkRefused("item gone", 404) from None
 
 
+def picture(engine: Engine, blobs: BlobStore, media_id: str) -> bytes | None:
+    """The JPEG of one visible photo, or a video's poster frame, as the built-in AI coach sees
+    it: the same copy a download serves, without the camera's data. None when there is none."""
+    try:
+        found, _, _ = _resolve(engine, blobs, _row(engine, media_id)["id"], "display")
+    except (LinkRefused, NotReady):
+        return None
+    return found.read_bytes() if isinstance(found, Path) else found
+
+
 def redeem_link(
     engine: Engine,
     blobs: BlobStore,

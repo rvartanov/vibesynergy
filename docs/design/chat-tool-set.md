@@ -42,9 +42,19 @@ The chat can do what an AI app can over MCP (#995). Every MCP tool is in `chat.R
   insight written again (`chat_insight_correct`), a knowledge-base change
   (`kb_propose_change`), what an activity was (`activity_set_purpose`), applying a concept (the
   button under the answer), fine-tuning a revision (inside the replan run).
-- **A limit that stays.** Sending to Strava or Garmin, free database queries, starting another
-  paid run, photos and videos, lab results and bug reports: each is a step of the athlete's own
-  or has its own permission.
+- **A limit that stays.** Taking a text away from Strava or Garmin, free database queries,
+  starting another paid run, changing photos, videos or lab results, and bug reports: each is a
+  step of the athlete's own or has its own permission.
+
+**Publishing** a done activity is public, so the model's word that the athlete agreed is not
+enough. The code checks what is stored (`coach_runner/chat_publish.py`): the answer before read
+the preview and asked one question that names every place the text goes to, his message is a yes
+and nothing else, and the call is for exactly that preview. A text that changed since is refused.
+
+**Lab results, photos and videos** are read when a question asks for them (maintainer decision).
+A photo is shown to the model as a picture, a video as one frame, without the camera's data.
+What came from Strava is left out, as for every AI. While a chat function writes public text, the
+lab results are not available.
 
 Deleting a diary note cannot be undone, so the chat points to the note instead. Everything else
 it writes is a line in the answer, with its undo or the page where it is seen.

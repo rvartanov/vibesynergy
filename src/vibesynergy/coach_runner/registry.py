@@ -342,7 +342,7 @@ TASKS: tuple[Task, ...] = (
         approval=(),
         # Its tools are an explicit list (coach_runner.chat.CHAT_TOOLS): diary.write for
         # what the athlete tells about himself, sync to fetch new data when he asks.
-        scopes=("plan.propose", "diary.write", "sync"),
+        scopes=("plan.propose", "diary.write", "sync", "lab.read", "media.read", "publish"),
         notes="What the athlete asks in the chat is his own request: the writes run as his own "
         "agent's (mcp.roles OWN), so nothing waits in an approval queue; the tools' own "
         "checks stay. One turn at a time per session; a ceiling on tool rounds and output "
