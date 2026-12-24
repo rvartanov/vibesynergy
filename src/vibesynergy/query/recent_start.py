@@ -256,12 +256,14 @@ def start_point(
     today: date,
     start: date,
     sports: list[str],
+    rhythm_in: set[str] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]]]:
     """(begin, info, notes): ``begin`` is what the season engine starts from (None: build
     from the settings alone, as with ``recent`` off); ``info`` is the starting point to
     show (None with the setting off); ``notes`` are what the revision must name.
 
-    ``sports``: the plan's endurance sports; strength counts when it is on."""
+    ``sports``: the plan's endurance sports; strength counts when it is on. ``rhythm_in``: the
+    standard phases the method's rhythm covers (None: base and build)."""
     from vibesynergy.query import season_method
 
     if current.get("recent") is False:
@@ -340,7 +342,8 @@ def start_point(
         if phase is None:
             phase = week_phase
         if rhythm_open and kind is not None:
-            if kind == "load" and week_phase == phase:
+            # One cycle runs on from base into build, as the builder lays it out.
+            if kind == "load" and (rhythm_in is None or week_phase in rhythm_in):
                 position += 1
             else:
                 rhythm_open = False

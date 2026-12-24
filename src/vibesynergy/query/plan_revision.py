@@ -711,6 +711,8 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             # (#126, #250); the starting point of a build on recent training (#251); a race
             # block in another sport and one that does not fit (#254).
             lines.append(str(plan_texts.text(flag, language)))
+        elif plan_texts.shown(flag):
+            lines.append(str(plan_texts.text(flag, language)))
     return "\n".join(lines)[:REASON_LIMIT]
 
 

@@ -622,6 +622,8 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
                     "text": plan_texts.text(flag, language),
                 }
             )
+        elif plan_texts.shown(flag):
+            out.append({"kind": kind, "text": plan_texts.text(flag, language)})
         elif kind in (
             "mobility",
             "core",

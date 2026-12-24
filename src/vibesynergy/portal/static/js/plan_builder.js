@@ -35,7 +35,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -837,7 +837,7 @@ export async function mountBuilder(host, stale) {
       }
       if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
-      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
+      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || methodsMayChange(shown.settings, settings, shown.choices?.custom_bands) || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
         || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)

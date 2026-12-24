@@ -1,0 +1,10 @@
+{
+ "The week after a long B or C race is a recovery week (knowledge base): {weeks}.": "De week na een lange B- of C-wedstrijd is een herstelweek (kennisbank): {weeks}.",
+ "method {name}": "methode {name}",
+ "This plan follows your goal: {parts}.": "Dit schema volgt je doel: {parts}.",
+ "{line} It is built as {distance}, the standard distance closest to your {km} km.": "{line} Het is gebouwd als {distance}, de standaardafstand die het dichtst bij jouw {km} km ligt.",
+ "{name}: the season has {weeks} weeks, and not every phase fits the weeks of the method: {phases}.": "{name}: het seizoen heeft {weeks} weken en niet elke fase past in de weken van de methode: {phases}.",
+ "{name} asks at least {min_weeks} weeks and there are {weeks}: the phases are shorter.": "{name} vraagt minstens {min_weeks} weken en er zijn er {weeks}: de fasen zijn korter.",
+ "A B race's week holds more than its hours or a normal day; the knowledge base does not say which sessions go first, so they stay. Skip one if it is too much.": "De week van een B-wedstrijd heeft meer dan haar uren of dan een gewone dag; de kennisbank zegt niet welke trainingen eerst wegvallen, dus blijven ze staan. Sla er een over als het te veel is.",
+ "The knowledge base does not say which sessions go first in the week of a {p} race: a full week keeps them all.": "De kennisbank zegt niet welke trainingen eerst wegvallen in de week van een {p}-wedstrijd: een volle week houdt ze allemaal."
+}

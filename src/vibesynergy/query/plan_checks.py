@@ -310,13 +310,22 @@ def _method_phase(plan: Any, phase: str | None) -> str | None:
     return None
 
 
-def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
+def _week_roles(
+    plan: Any,
+    week: dict[str, Any],
+    sport_choice: str,
+    method: Any = None,
+    strength: dict[str, Any] | None = None,
+) -> None:
     """Each session's role this week from its template (#382). The week's pattern says
     which roles it has and the method which template fills each. A template that fills one
     role gives it to all its sessions that week; key roles that share a template go by date
     (key1 first); a template that fills the long session and one easier role, with as many
     sessions as the pattern has rows for it, gives the long role to the one session that is
     longer than the others.
+    Before an open-water race the builder swaps the long swim for the continuous one (#782):
+    that swim (``method``: the workout method with its structure) has the role of the row it
+    replaced. ``strength``: the season method's strength, for a method without its own.
     A race block's session (#254) is no pattern session: it has no role, as in the draft.
     Anything else stays unknown (None), as does every role of a week whose method phase or
     cycle kind is not known (the templates depend on them)."""
@@ -339,7 +348,7 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
             continue
         wanted: dict[str, list[str]] = {}
         if sport == "strength":
-            templates, _days = plan.strength(week["method_phase"], std)
+            templates, _days = plan.strength(week["method_phase"], std, strength)
             for template in templates:
                 wanted.setdefault(template, []).append("strength")
         else:
@@ -347,6 +356,10 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
                 template = plan.template(sport, keys, std, role)
                 if template:
                     wanted.setdefault(template, []).append(role)
+            swapped = _continuous(mine, method) if sport == "swim" else None
+            if swapped and swapped not in wanted:
+                rows = plan_builder.pattern_rows(plan, sport, week) or []
+                wanted[swapped] = _swapped_role(rows)
             test = plan.tests(sport)
             if test is not None and isinstance(test.get("template"), str):
                 wanted.setdefault(test["template"], []).append("test")
@@ -359,6 +372,31 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
             groups.setdefault(s["template"], []).append(s)
         for template, sessions in groups.items():
             _assign(sessions, wanted.get(template) or [])
+
+
+def _continuous(sessions: list[dict[str, Any]], method: Any) -> str | None:
+    """The template of the week's continuous swim, if it has one."""
+    if method is None:
+        return None
+    return next(
+        (
+            s["template"]
+            for s in sessions
+            if method.values(s["template"]).get("structure") == "swim_continuous"
+        ),
+        None,
+    )
+
+
+def _swapped_role(rows: list[Any]) -> list[str]:
+    """The role of the swim row the continuous swim replaced (``_swap_continuous``): the long
+    one, else the largest that is no key session."""
+    from vibesynergy.query import plan_invariants
+
+    if any(role == "long" for _, role, _ in rows):
+        return ["long"]
+    pool = [r for r in rows if r[1] not in plan_invariants.KEY_ROLES and r[2]]
+    return [max(pool, key=lambda r: r[2])[1]] if pool else []
 
 
 def _assign(sessions: list[dict[str, Any]], roles: list[str]) -> None:
@@ -518,6 +556,8 @@ def stored(
         long_scale=band.scale if band is not None else {},
     )
     season_plan = ctx.plan(case) if has_settings else None
+    strength_rule = plan_builder._strength_rule(kb)
+    last_race = max([*(r["date"] for r in races), *([goal_day] if goal_day else [])], default=None)
     if season_plan is None:
         missing.add("method")
     elif season_plan.week_kinds:
@@ -585,7 +625,7 @@ def stored(
                     workout_rerender,
                 )
             )
-        _week_roles(season_plan, week, case.sport)
+        _week_roles(season_plan, week, case.sport, workout, strength_rule)
         for x in week["sessions"]:
             if (
                 not x.get("fixed")
@@ -627,6 +667,8 @@ def stored(
         week["race_load"] = [
             {"priority": r["priority"], "minutes": plan_builder.race_minutes(r, kb)}
             for r in week_races
+            # The race that closes the season has the whole race week (as the builder).
+            if r["date"] != last_race
         ]
         if cut != 1.0 or own:
             week["planned_hours"], week["planned_slack"] = planned_hours, slack

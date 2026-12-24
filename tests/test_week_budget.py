@@ -191,7 +191,8 @@ def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
             session("2027-01-14", "swim", 40, "steady"),
         ],
     }
-    plan_builder._fit_b_race_weeks([load, race], {}, [], {})
+    rules = {"races": {"B": {"give_up": ["easy", "steady", "key"]}}}
+    plan_builder._fit_b_race_weeks([load, race], {}, [], {}, None, rules)
     # The easy ones go first, until the days before the race hold the week's 90 minutes.
     assert [(s["date"], s["minutes"]) for s in race["sessions"]] == [
         ("2027-01-12", 45),
