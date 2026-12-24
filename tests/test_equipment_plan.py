@@ -129,9 +129,11 @@ def test_a_session_with_its_own_text_stays_and_is_counted(rt) -> None:
         reason="own",
         author="portal",
     )
+    own = _texts(rt)[2]
+    assert "weight=60kg src=recent" in own
     done = equipment_plan.save(rt, ["barbell"], [], TODAY)
     assert (done["changed"], done["by_hand"]) == (1, 1)
-    assert _texts(rt)[2] == text
+    assert _texts(rt)[2] == own
 
 
 def test_later_sessions_follow_when_they_come_near(rt) -> None:
@@ -558,7 +560,7 @@ def test_a_planned_ftp_test_becomes_a_ride_of_the_same_length(rt) -> None:
 
 
 def test_an_optional_ride_keeps_the_reason(rt) -> None:
-    note = plan_builder.STREAK_REASON["en"].format(n=7) + "\n"
+    note = plan_builder.STREAK_REASON.format(n=7) + "\n"
     _put(rt, 3, "ride_endurance", note)
     before = _texts(rt)[3]
     equipment_plan.save(rt, ["power_meter"], [], TODAY)

@@ -125,6 +125,8 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             box.locator("[data-route-map] canvas").wait_for(timeout=15000)
             assert "11" in box.locator(".session-route-text .sub").first.inner_text()
             box.locator("[data-route-wind]:not([hidden])").wait_for()
+            box.locator("[data-route-watch] summary").click()  # how it gets on the watch
+            assert "Garmin Connect" in box.locator("[data-route-watch] p").inner_text()
             clean()
             box.locator("[data-route-other]").click()
             box.locator("[name=route-shape][value=back]").check(force=True)

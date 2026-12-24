@@ -54,6 +54,8 @@ OWNER_ONLY = {
     ("GET", "/strength/baselines"),
     ("POST", "/strength/baselines"),
     ("POST", "/strength/baselines/confirm"),
+    # Girths and skinfolds (#955): the row on Body is not drawn in a shared view.
+    ("POST", "/manual/sizes"),
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.

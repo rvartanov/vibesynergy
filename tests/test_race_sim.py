@@ -138,6 +138,26 @@ def test_the_blocking_constraint_is_named() -> None:
     assert brick_pairs.count(_season(_day("2027-02-01", 270, 40)), RULE) == (0, "too_early")
 
 
+def test_a_run_counts_only_straight_after_its_ride() -> None:
+    def both(ride: dict[str, Any], run: dict[str, Any]) -> tuple[int, str | None]:
+        a, b = _day("2027-05-08", 270, 40)
+        return brick_pairs.count(_season([{**a, **ride}, {**b, **run}]), RULE)
+
+    apart = (0, "run_apart")
+    assert both({"time": "evening"}, {"time": "morning"}) == apart
+    assert both({"time": "morning"}, {"time": "evening"}) == apart  # hours between them
+    assert both({"slot": "ms2-ride"}, {"slot": "ms1-run"}) == apart
+    assert both({"slot": "ms1-ride"}, {"slot": "msb2-run"}) == apart
+    assert both({"slot": "ms1-ride"}, {"slot": "run"}) == apart
+    assert both({"slot": "ms1-ride"}, {"slot": "ms2-run"}) == (1, None)
+    assert both({"slot": "ride"}, {"slot": "run"}) == (1, None)
+    assert both({"time": "morning"}, {"time": "morning"}) == (1, None)
+    # A second brick run that day does not hide the one that follows the ride.
+    ride, run = _day("2027-05-08", 270, 40)
+    day = [{**run, "slot": "msb1-run"}, {**ride, "slot": "ms1-ride"}, {**run, "slot": "ms2-run"}]
+    assert brick_pairs.count(_season(day), RULE) == (1, None)
+
+
 def test_brick_grows_fails_without_a_pair_and_names_why(kb) -> None:
     _settings(kb, method="friel")
     season = _draft(kb)

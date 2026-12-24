@@ -5,8 +5,10 @@ name: Container
 # a tag v* pushes that version too.
 #
 # A pull request builds it only when the image can differ: the files the Dockerfile copies
-# (.dockerignore keeps the rest out, the runtime content included, #687) and this workflow. Main pushes keep the wider filter, so
-# :sha-… exists for every commit that is not docs-only; tags ignore path filters.
+# (.dockerignore keeps the rest out, the runtime content included, #687) and this workflow. Main pushes keep the wider filter;
+# tags ignore path filters. On main one build runs to its end and one waits, and a newer commit
+# takes the place of the one that waits (#951): :sha-… exists for the commits that were built.
+# A release commit skips every job, so it stands apart and replaces nothing.
 on:
   workflow_dispatch:
   push:
@@ -35,8 +37,8 @@ on:
       - ".github/workflows/container.yml"
 
 concurrency:
-  group: container-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: true
+  group: container-${{ github.ref }}${{ startsWith(github.event.head_commit.message, 'Release ') && github.sha || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Read-only token by default: a pull request never gets to write packages.
 permissions:

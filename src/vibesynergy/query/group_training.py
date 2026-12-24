@@ -45,14 +45,13 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy import i18n
 from vibesynergy.core.user_datetime import format_user_short_day
 from vibesynergy.query import coaching, plan_lint, workout_model
 from vibesynergy.store.schema import plan_session, planned_item
 
 SOURCE = "runsynergy"
 COACH_ROLES = {"coach", "assistent", "assistent-coach", "assistant"}
-REASON = "Groepstraining uit RunSynergy overgenomen"
-REASON_EN = "Group training from RunSynergy taken over"
 # A proposal for a group training without its session in the plan (#275): this plus the
 # training's RunSynergy id stands for the session that adopting it adds.
 ADD = "add:"
@@ -64,61 +63,26 @@ DEFAULT_COOLDOWN_MIN = 10
 DEFAULT_CORE_MIN = 30
 CUE_MAX = 100  # a short cue on the watch; the full text is in the description
 LAP_CUE_MAX = 500  # warm-up and cool-down name all their parts (Garmin keeps 512)
-PART_NAME = {
-    "warming_up": "Warming-up",
-    "techniek": "Techniek",
-    "kern": "Kern",
-    "cooling_down": "Cooling-down",
-}
-# VibeSynergy's own words in a group-training workout, in the athlete's language (#273). The
-# group's schedule itself (RunSynergy's part texts) stays as the trainer wrote it.
-TEXTS = {
-    "nl": {
-        "part": PART_NAME,
-        "group": "Groepstraining",
-        "warm": "Inlopen",
-        "cool": "Uitlopen",
-        "core": "Kern volgens het groepsschema",
-        "warm_group": "Inlopen met de groep",
-        "cool_group": "Uitlopen met de groep",
-        "steps": "Stappen",
-        "coach": "Training geven, {head}. Tijden volgens het groepsschema in RunSynergy, om te "
-        "fluiten; elke stap zegt wat de lopers doen, zonder doel op het horloge. "
-        "Zelf rustig mee. Warming-up en cooling-down: druk op Lap als je klaar bent.",
-        "runner": "Groepstraining, {head}. Je loopt mee in de groep, volgens het groepsschema "
-        "in RunSynergy. Warming-up en cooling-down: druk op Lap als je klaar bent.",
-        "placeholder": "Training geven, {name}. Zelf rustig mee, zonder doel op het horloge. "
-        "Warming-up en cooling-down: druk op Lap als je klaar bent. Staat de training in "
-        "RunSynergy, dan kun je die inhoud overnemen.",
-    },
-    "en": {
-        "part": {
-            "warming_up": "Warm-up",
-            "techniek": "Technique",
-            "kern": "Main set",
-            "cooling_down": "Cool-down",
-        },
-        "group": "Group training",
-        "warm": "Warm up",
-        "cool": "Cool down",
-        "core": "Main set as in the group schedule",
-        "warm_group": "Warm up with the group",
-        "cool_group": "Cool down with the group",
-        "steps": "Steps",
-        "coach": "Coaching, {head}. Times as in the group schedule in RunSynergy, for the "
-        "whistle; each step says what the runners do, with no target on the watch. "
-        "Run along easy yourself. Warm-up and cool-down: press Lap when you are done.",
-        "runner": "Group training, {head}. You run with the group, as in the group schedule "
-        "in RunSynergy. Warm-up and cool-down: press Lap when you are done.",
-        "placeholder": "Coaching, {name}. Run along easy, with no target on the watch. "
-        "Warm-up and cool-down: press Lap when you are done. Once the training is in "
-        "RunSynergy, you can take over its content.",
-    },
-}
+PARTS = ("warming_up", "techniek", "kern", "cooling_down")
 
 
-def _texts(language: str) -> dict[str, Any]:
-    return TEXTS.get(language, TEXTS["nl"])
+def _tr(language: str) -> i18n.Translator:
+    """VibeSynergy's own words in a group-training workout, in the athlete's language (#273):
+    English when chosen, else Dutch. The group's schedule itself (RunSynergy's part texts)
+    stays as the trainer wrote it."""
+    return i18n.translator("en" if language == "en" else "nl")
+
+
+def _part_line(deel: str, text: str, language: str) -> str:
+    """One part of the schedule with its name in front."""
+    tr = _tr(language)
+    if deel == "warming_up":
+        return tr("Warm-up: {content}", content=text)
+    if deel == "techniek":
+        return tr("Technique: {content}", content=text)
+    if deel == "cooling_down":
+        return tr("Cool-down: {content}", content=text)
+    return tr("Main set: {content}", content=text)
 
 
 # "3 min", "3'", "3 minuten" (not "20 m": that is metres, nor "4-minutenklok").
@@ -197,7 +161,7 @@ def _main_parts(data: dict[str, Any]) -> list[dict[str, Any]]:
     (``niveau``); the group's own part is the one without, else the first variant."""
     parts = [p for p in data.get("onderdelen") or [] if isinstance(p, dict) and p.get("deel")]
     out: list[dict[str, Any]] = []
-    for deel in PART_NAME:
+    for deel in PARTS:
         mine = [p for p in parts if p["deel"] == deel]
         main = [p for p in mine if not p.get("niveau")]
         out += main or mine[:1]
@@ -420,7 +384,9 @@ def core_steps(
         steps += found
         read = read and ok
     if not steps:
-        return [_step("work", DEFAULT_CORE_MIN, _texts(language)["core"])], "fallback"
+        tr = _tr(language)
+        whole = tr("Main set as in the group schedule")
+        return [_step("work", DEFAULT_CORE_MIN, whole)], "fallback"
     return _between(steps, easy), "text" if read else "fallback"
 
 
@@ -441,7 +407,7 @@ def _lap_step(
         text = " ".join(str(part.get("tekst") or "").split())
         text = _PART_HEAD.sub("", text).strip(" ;.")
         if part["deel"] == "techniek" and text:
-            text = f"{_texts(language)['part']['techniek']}: {text}"
+            text = _part_line("techniek", text, language)
         if text:
             texts.append(text)
     step = _step(kind, minutes, "")
@@ -454,15 +420,22 @@ def build(data: dict[str, Any], easy: Easy | None = None, language: str = "nl") 
     """intervals.icu text for the session, and how the core was read. A trainer workout,
     no target anywhere: warm-up and cool-down until lap, the core one time step per
     RunSynergy block; each cue says what the runners do."""
-    tx = _texts(language)
+    tr = _tr(language)
     parts = _main_parts(data)
     core, how = core_steps(data, easy, language)
     steps = _frame(parts, core, language)
-    lines = [tx["coach"].format(head=_head(data, language))]
+    lines: list[str] = [
+        tr(
+            "Coaching, {head}. Times as in the group schedule in RunSynergy, for the whistle; "
+            "each step says what the runners do, with no target on the watch. Run along easy "
+            "yourself. Warm-up and cool-down: press Lap when you are done.",
+            head=_head(data, language),
+        )
+    ]
     for part in parts:
         text = " ".join(str(part.get("tekst") or "").split())
         if text:
-            lines.append(f"{tx['part'][part['deel']]}: {text}")
+            lines.append(_part_line(part["deel"], text, language))
     text = workout_model.to_intervals(workout_model.Workout(steps=steps, intro="\n".join(lines)))
     return text, how
 
@@ -489,20 +462,28 @@ def _frame(
     parts: list[dict[str, Any]], core: list[dict[str, Any]], language: str
 ) -> list[dict[str, Any]]:
     """Warm-up and cool-down until the lap button around the core."""
-    tx = _texts(language)
+    tr = _tr(language)
     return [
         _lap_step(
-            parts, ("warming_up", "techniek"), "warmup", DEFAULT_WARMUP_MIN, tx["warm"], language
+            parts,
+            ("warming_up", "techniek"),
+            "warmup",
+            DEFAULT_WARMUP_MIN,
+            tr("Warm up"),
+            language,
         ),
         *core,
-        _lap_step(parts, ("cooling_down",), "cooldown", DEFAULT_COOLDOWN_MIN, tx["cool"], language),
+        _lap_step(
+            parts, ("cooling_down",), "cooldown", DEFAULT_COOLDOWN_MIN, tr("Cool down"), language
+        ),
     ]
 
 
 def _head(data: dict[str, Any], language: str) -> str:
     club = str(data.get("club") or "").strip()
     title = str(data.get("titel") or "").strip()
-    return ": ".join(x for x in (club, title) if x) or _texts(language)["group"]
+    tr = _tr(language)
+    return ": ".join(x for x in (club, title) if x) or tr("Group training")
 
 
 def build_runner(data: dict[str, Any], easy: Easy | None = None, language: str = "nl") -> str:
@@ -513,18 +494,24 @@ def build_runner(data: dict[str, Any], easy: Easy | None = None, language: str =
     if not parts and data.get("kern"):
         # The runner's schedule (MCP) gives the core as one line and the steps as text.
         parts = [{"deel": "kern", "tekst": str(data["kern"])}]
-    tx = _texts(language)
+    tr = _tr(language)
     core, _how = core_steps({**data, "onderdelen": parts}, easy, language)
     steps = _frame(parts, core, language)
-    lines = [tx["runner"].format(head=_head(data, language))]
+    lines: list[str] = [
+        tr(
+            "Group training, {head}. You run with the group, as in the group schedule in "
+            "RunSynergy. Warm-up and cool-down: press Lap when you are done.",
+            head=_head(data, language),
+        )
+    ]
     for part in parts:
         text = " ".join(str(part.get("tekst") or "").split())
         if text:
-            lines.append(f"{tx['part'][part['deel']]}: {text}")
+            lines.append(_part_line(part["deel"], text, language))
     if not _main_parts(data):
         steps_text = "; ".join(" ".join(str(x).split()) for x in data.get("stappen") or [] if x)
         if steps_text:
-            lines.append(f"{tx['steps']}: {steps_text}")
+            lines.append(tr("Steps: {content}", content=steps_text))
     return workout_model.to_intervals(workout_model.Workout(steps=steps, intro="\n".join(lines)))
 
 
@@ -554,19 +541,37 @@ def placeholder(name: str, minutes: int, language: str = "nl") -> str:
         warm, cool = max(round(warm * share), 1), max(round(cool * share), 1)
     core = max(minutes - warm - cool, 1)
     steps = []
-    tx = _texts(language)
+    tr = _tr(language)
     for kind, length, text in (
-        ("warmup", warm, tx["warm_group"]),
-        ("work", core, tx["core"]),
-        ("cooldown", cool, tx["cool_group"]),
+        ("warmup", warm, tr("Warm up with the group")),
+        ("work", core, tr("Main set as in the group schedule")),
+        ("cooldown", cool, tr("Cool down with the group")),
     ):
         step = _step(kind, length, "" if kind != "work" else text)
         if kind != "work":
             step["cue"] = _cue(text, LAP_CUE_MAX)
             step["until_lap"] = True
         steps.append(step)
-    intro = tx["placeholder"].format(name=name)
-    return workout_model.to_intervals(workout_model.Workout(steps=steps, intro=intro))
+    return workout_model.to_intervals(
+        workout_model.Workout(steps=steps, intro=_placeholder_intro(tr, name))
+    )
+
+
+def _placeholder_intro(tr: i18n.Translator, name: str) -> str:
+    return tr(
+        "Coaching, {name}. Run along easy, with no target on the watch. Warm-up and cool-down: "
+        "press Lap when you are done. Once the training is in RunSynergy, you can take over its "
+        "content.",
+        name=name,
+    )
+
+
+def is_placeholder(text: str | None) -> bool:
+    """Is this still the workout ``placeholder`` wrote, in either language? Its fixed words
+    say so, whatever the moment's name and length were."""
+    found = _norm(text)
+    fixed = (_placeholder_intro(_tr(lang), "|").split("|")[1] for lang in i18n.LANGUAGES)
+    return any(_norm(words) in found for words in fixed)
 
 
 def _norm(text: str | None) -> str:
@@ -745,7 +750,9 @@ def _proposal(
     steps = workout_model.parse_intervals(built).steps
     if extra.get("cancelled"):
         state = "cancelled"
-    elif current and _norm(current) in {_norm(build(extra, easy, other)[0]) for other in TEXTS}:
+    elif current and _norm(current) in {
+        _norm(build(extra, easy, other)[0]) for other in i18n.LANGUAGES
+    }:
         state = "adopted"
     else:
         state = "proposed"
@@ -795,6 +802,11 @@ def proposal_for(
     return found.get(session_id)
 
 
+def _adopt_reason(language: str) -> str:
+    tr = _tr(language)
+    return str(tr("Group training from RunSynergy taken over"))
+
+
 def _add(engine: Engine, ident: str, *, author: str, language: str) -> dict[str, Any]:
     """Adopt a group training that has no session in the plan (#275): add it as a
     "Training geven" session on its day. ``adds`` and ``date`` tell the caller to let the AI
@@ -821,8 +833,8 @@ def _add(engine: Engine, ident: str, *, author: str, language: str) -> dict[str,
         raise ValueError("RunSynergy cancelled this group training")
     label = proposal["club"] or proposal["title"] or ""
     # Both titles mark a training you give (session_purpose).
-    title = "Coaching:" if language == "en" else "Training geven"
-    name = " ".join(f"{title} {label} {proposal['minutes']}'".split())
+    tr = _tr(language)
+    name = " ".join(tr("Coaching: {name}", name=f"{label} {proposal['minutes']}'").split())
     out = plan_model.set_session(
         engine,
         session_id=None,
@@ -830,7 +842,7 @@ def _add(engine: Engine, ident: str, *, author: str, language: str) -> dict[str,
         name=name,
         sport="Run",
         description=proposal["workout"],
-        reason=REASON_EN if language == "en" else REASON,
+        reason=_adopt_reason(language),
         author=author,
         slot=ADD_SLOT,
     )
@@ -867,7 +879,7 @@ def adopt(
         name=plan_lint.with_minutes(session["name"] or "", proposal["minutes"]),
         sport=session["sport"],
         description=proposal["workout"],
-        reason=REASON_EN if language == "en" else REASON,
+        reason=_adopt_reason(language),
         author=author,
         plan_id=session["plan_id"],
         slot=session["slot"],

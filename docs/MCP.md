@@ -284,8 +284,10 @@ favicon of the connector's site instead, is up to the app.
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
-  articles, rules and sources. `vibesynergy_kb_get` returns an article's `body_md` and `title` in
-  the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
+  articles, rules and sources. `vibesynergy_kb_get` returns an article as it is now: its
+  `history` names the older versions without their text and its `changes` leave out the changed
+  lines; `versions=true` adds both, and the history of its rules and sources (#1002). `body_md`
+  and `title` come in the athlete's language (Settings → System; Dutch for `auto`), or in `language` (`nl` or `en`);
   `language`, `languages` and `fallback` say what came back, and `fallback: true` means the
   article has no text in that language yet and the Dutch source is returned. Rules and sources
   keep their wording. Only what is in use is searched and listed (#331): an
@@ -295,8 +297,8 @@ favicon of the connector's site instead, is up to the app.
   `knowledge` (`articles`, `rule_ids`), the article list `vibesynergy_kb_get` returns without
   `slug` or `rule_id`, the coach booklet, the plan export, the lint, the knowledge-base care
   task's `kb_due` or any context (a method's `adjust` rules cite only rules in use).
-  `vibesynergy_kb_get` still reads it by slug, with every version and `in_use: false`, for
-  an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
+  `vibesynergy_kb_get` still reads it by slug, with `in_use: false` (and every version with
+  `versions=true`), for an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
   the rules come from the method the plan follows. An install that still has an active
   article whose slug ends in `-plan` keeps its rules in the booklet, the export, Methods &
   rules and the coach context (`legacy_plan` in `vibesynergy_coach_state`) until that article
@@ -1420,7 +1422,8 @@ Records and performance curves.
 
 #### `vibesynergy_session_route`
 The route of a planned run or ride, without places: no coordinates and no GPX. The athlete
-sees the map and downloads the GPX in the portal.
+sees the map and downloads the GPX in the portal. The route does not go to Garmin or the watch;
+the athlete imports the GPX in Garmin Connect as a course and sends it to the watch there.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
   the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
@@ -1681,7 +1684,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
   per `sport` with `time_s`, `distance_m`, `load`, and `hours_detail`). `hours_detail`
-  keeps the week's hours apart, in minutes: `target_min` (the hours target),
+  keeps the week's hours apart, in minutes: `target_min` (the hours target; null for a week
+  without configured hours),
   `feasible_min` and `feasible_max` (what the week's counting sessions can hold within the
   knowledge base's limits per session; `feasible_max` null when a session has no maximum),
   `counted_min` (sessions that count toward the target), `non_counting_min` (core,
@@ -1910,15 +1914,17 @@ What the plan builder's replan would do (#643): the deterministic step the built
 coach's replan task starts with, as a dry run of the one season engine from a day on.
 Nothing is written. The engine reads the builder settings, races, limits and recent training
 and rebuilds the season layer from that day; past days, agreements and hand edits stay,
-unless `release_agreed` is set.
+unless `release_agreed` is set. A coached group training that was filled from RunSynergy keeps
+its workout.
 - Params: `from_date` (default next Monday; not in the past), `to_date` (a local replan for a
   small change such as a B or C race: the sessions after that day stay exactly as stored, the
   long-session growth, test spacing and hours cap are recomputed only up to it, and what the
-  build would have changed later is named in `warnings` as `beyond_window`, not applied),
+  build would have changed later is named in `warnings` as `beyond_window`, not applied. When that day
+  falls midweek, a session the build would move past it stays where it is: nothing is lost),
   `release_agreed` (default
   false: also rebuild the weeks that are agreed only because a plan revision was applied, the
   answer to the `hours_cap` flag; the athlete's own single-session edits and hand-made
-  sessions stay).
+  sessions stay; after an undo the same weeks can be released again).
 - Returns: `from_day`, `to_day`, `horizon_end`, `release_agreed`, `released` (the `weeks` lines of the
   agreed weeks that would change), `counts`, `sessions` (added, moved, changed, removed),
   `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),
@@ -2373,7 +2379,9 @@ Open-Meteo at its start and hour).
 - Params: period (default `last_90d`), `metrics` (default weight, fat %, muscle mass),
   `smoothing` (`none` | `ewma` default, shows trend weight next to raw).
 - Returns: measurements (with time of day and device), smoothed trend, rate of change,
-  min/max, measurement frequency.
+  min/max, measurement frequency. `sizes`, when measured: the latest girths (cm) per place and
+  the sum of the skinfolds (mm), each with the change since the time before. Their series are the
+  metrics `body.girth.*` and `body.skinfold.*`.
 
 #### `vibesynergy_blood_pressure`
 - Params: period.
@@ -2407,8 +2415,10 @@ The tool follows its order and stops at the first step with data:
 4. nothing usable: `weight_kg` null, `source` `basic`, `ask: "baseline_or_test"`, with `basic`
    (the basic level) and `test` (the initial test: reps, reserve, sets, rest, text and the
    line `tokens`).
-- Params: `exercise` (an id, name or Garmin code) with `reps` and `rir` (default: the
-  article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
+- The plan fills in missing weights itself when it stores a session of the coming weeks, and
+  works them out again after each done session (#963). A weight that you or the athlete wrote stays.
+- Params: `exercise` (an id, name or Garmin code) with `reps` (default: those of the coming
+  session that has it, else the article's) and `rir` (default: the article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
   its reps); neither: every loaded library exercise and every exercise with history. `date`
   (the session's day, default today: history counts before it), `lang`. `test` true returns
   only `test_session` (#457): the initial test as a session, its exercises from the article's
@@ -2423,8 +2433,11 @@ The tool follows its order and stops at the first step with data:
   weight is `bw` and `why` says so.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
-  line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
-  `why`, `estimate`, `ask`; `method` (the article and whether the install's own version or the
+  line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`,
+  `reps_known`: false when only the weight is known), `why`, `estimate`, `ask`, `limits` (the
+  athlete's own words of each limit on that exercise), `hold` (not above the last weight: such a
+  limit, or a recovery, taper or race week); `without_load` (exercise lines of the `block` that
+  take no weight); `method` (the article and whether the install's own version or the
   seed was read) and `problems`.
 
 #### `vibesynergy_strength_baseline_set` *(scope `diary.write`)*

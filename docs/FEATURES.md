@@ -113,6 +113,9 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Backup with your own Garmin key** (Settings → Sources → Garmin): keeps your key for
+  Garmin's official Personal API and tests which data it gives and how far back; it does not
+  bring in data yet ([SOURCES.md](SOURCES.md)).
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -280,7 +283,7 @@ Details: [SOURCES.md](SOURCES.md).
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
   (the former This week and Coming up, #463) shows the week with a bar per sport, the day strip, a new best of the last 12 months and the way to
   this week in the calendar, and the days after this week. **The day in numbers** for today is a closed row at the bottom of Health → Recovery & sleep: the key numbers with 14-day sparklines,
-  the timeline and other measurements (notes are in the Diary, weight and blood pressure under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
+  the timeline and other measurements (notes are in the Diary, weight, blood pressure, girths and skinfolds under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,
   the diary and the calendar have their own pages. Another day shows its plan and what was
@@ -338,7 +341,7 @@ Details: [SOURCES.md](SOURCES.md).
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
 - **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
-  button; below it are **Measurement** (weight or blood pressure), **Morning check-in** and the
+  button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** and the
   four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
   sentence into a "Check and save" card through the same AI parser as Today's say-it box
   (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,
@@ -660,7 +663,8 @@ Details: [SOURCES.md](SOURCES.md).
   in the hard blocks, the chosen surface, little way twice. It shows the map with the hard
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
-  **Another route**: loop or out and back, surface, flat or hilly, along the water, start
+  The route does not go to your watch by itself; **Route on your watch** says how to get it
+  there with Garmin Connect. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
   own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
   Zones & thresholds) are where a route starts or passes: you pick them on the map and name
@@ -884,8 +888,8 @@ Details: [SOURCES.md](SOURCES.md).
   setting changes wait for a running revision (`queued_behind_revision`) and are carried
   out when it ends; after a restart the scheduler carries out what was left waiting.
 - **A small change stays small** (#807): a replan with `to_date` (a B or C race, for
-  example) changes only the weeks from its first affected day to that day. Later sessions
-  stay exactly as stored, the long-session growth, the test spacing and the hours cap are
+  example) changes only the sessions from its first affected day to that day, also when that
+  day falls midweek. Later sessions stay exactly as stored, the long-session growth, the test spacing and the hours cap are
   recomputed inside that window only, and what the build would otherwise have changed after it
   is named in the revision ("beyond_window": how many sessions and weeks, and the first day),
   not applied. Say so and the plan is rebuilt from that day on.
@@ -1008,6 +1012,14 @@ Details: [SOURCES.md](SOURCES.md).
   Your done Garmin sessions (weight and reps per set, with the session's RPE) are the next
   starting point. Each loaded exercise line carries `weight=` and `src=` (where it came from;
   not shown on the watch); the plan checks name a line without them, with the suggested value.
+  No session comes without its weights (#963): in the sessions of the coming four weeks
+  VibeSynergy fills in each missing weight when the session is stored, and works it out again
+  after every done session (a line under plan changes says so). Without usable history the
+  exercise says how heavy it should feel. A weight that you or your AI coach wrote stays. A
+  workout followed on the watch counts too: Garmin gives its weights without the reps, which
+  then come from the session planned that day. A weight goes at most one step or 10 % above the
+  last one, and not up at all in a recovery, taper or race week or while a limit of yours asks
+  care with that exercise.
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.
@@ -1141,7 +1153,7 @@ Details: [SOURCES.md](SOURCES.md).
   session's notes (it stays in the plan; skip it when tired) and says so in the revision. Fixed
   moments, key, long and test sessions do not move; a run without such a day stays and is
   named. The plan check `rest.streak` reads the longest run in a built or a stored plan; a session
-  marked optional does not count.
+  marked optional does not count, a race day does.
 - **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
@@ -1286,7 +1298,8 @@ Details: [SOURCES.md](SOURCES.md).
   when the target and the feasible range differ, a reason (`minima_above_target`,
   `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
   the plan revision diffs show them, and the plan audit checks that a week whose counted
-  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  minutes miss its target says why (`week.hours_fields`). A session outside its limits does not
+  stretch the range, and a stored week without configured hours has no target. A fixed session is linked to its
   moment by a stable key, not by name.
 - **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
   its sessions can hold, the calendar's week view shows one quiet line under the week header
@@ -1321,7 +1334,8 @@ Details: [SOURCES.md](SOURCES.md).
   intensity band from the race profile of the knowledge base, with a reason in its text when a
   band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
   bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
-  counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
+  counts only pairs that meet the ride, run, window and last-day rules, with the run straight
+  after the ride, and names what blocks a
   missing one; the builder plans such pairs itself: the long ride of the last weeks becomes a
   brick ride with race-pace blocks and no cool-down, the brick run follows it the same day,
   and the fuelling cue (FUEL-2) is in the ride's text; when the long ride cannot grow to the
@@ -1395,6 +1409,8 @@ Details: [SOURCES.md](SOURCES.md).
   (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
   hours) comes off the hours of its week, so the other sessions get the rest. A group session
   on a race day is not counted twice. The plan audit checks it as `week.race_load`.
+  A stored week does not keep its hours before the race, so there the sessions and the race are
+  held to the athlete's maximum hours per week, and `not_checked` says so.
 - **B and C races steer the rhythm** (#730, #783): the week after a B or C race that takes
   longer than the season method's `[races.<P>] recovery_week_over_minutes` is a recovery
   week in the 3:1 rhythm (the rhythm counts again from it), and its long session keeps at
@@ -1558,8 +1574,8 @@ Details: [SOURCES.md](SOURCES.md).
   long a test stays fresh) comes from `[recent]` in the KB season method; without it the
   build names the missing rule and starts from the settings alone, as with the checkbox off.
   The preview, the draft and the revision's entry show the starting point ("Laatste 4 weken
-  gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
-  herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
+  gemiddeld 8,5 u (hardlopen 3,1 · fietsen 3,4 · zwemmen 1,6 · kracht 0,4); start week 6 op
+  9 u, herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
 - **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
   `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
@@ -1638,7 +1654,15 @@ Details: [SOURCES.md](SOURCES.md).
   never drawn as zero. The AI coach also reads the 7-night averages of HRV (against your
   own range) and sleep duration.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
-  pressure are closed rows with their latest value.
+  pressure are closed rows with their latest value. **Girths and skinfolds** (#955) is a row
+  too: you type in what you measured yourself (waist, thigh, hip, chest, upper arm, calf, and
+  eight skinfolds), only the places you did, with one Save and Undo. Each girth shows its latest
+  value, the change since the time before and a chart; skinfolds show as their sum in mm,
+  compared only with a time you measured the same places, and never as a body fat percentage.
+  "All measurements" lists every time with Edit and Delete. There is no judgement, target or
+  reminder. The AI coach can read them like your weight; an AI may not name them in public text.
+  Body, Today, Day and Recovery & sleep behind a share link leave them out; a link to Metrics,
+  Correlations or the SQL page shows every metric, these too.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
   AI coach. You tell the coach in your own words what hurts or that you are ill (a message field
   that opens the chat); the coach turns it into entries: body part and side, illness or injury,

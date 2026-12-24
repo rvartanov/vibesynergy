@@ -200,8 +200,10 @@ def test_task_rows_at_phone_width(runtime):
             assert _chosen(runtime, "checkin")[:2] == ("anthropic", "claude-made-up-haiku-2")
             assert _chosen(runtime, "plan_chat")[1] == "claude-made-up-opus-2"
             assert _chosen(runtime, "chat_summary")[1] == "claude-made-up-haiku-2"
-            # The daily texts and the chat take a light model (docs/MODEL_COMPARISON.md).
-            assert _chosen(runtime, "chat")[1] == "claude-made-up-haiku-2"
+            # The daily advice takes a light model, the chat a balanced one
+            # (docs/MODEL_COMPARISON.md).
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "chat")[1] == "claude-made-up-sonnet-2"
             assert _chosen(runtime, "insight")[1] == "claude-made-up-sonnet-2"
             assert not page.locator("[data-unchosen]").count()
             assert KEY not in page.content()
