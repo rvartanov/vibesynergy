@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -413,7 +414,10 @@ def test_the_rolling_summary_folds_the_older_messages(rt, monkeypatch):
     send(rt, model, "Vraag 4")
     summary_request = model.requests[1]
     assert "tools" not in summary_request
-    assert "Vraag 0" in summary_request["messages"][0]["content"]
+    folded = summary_request["messages"][0]["content"]
+    assert folded.startswith("Vandaag is het ")
+    # Each message has its day, so "tomorrow" becomes a date (#993).
+    assert re.search(r"^\[[a-z]{2} \d\d-\d\d-\d{4}\] .*: Vraag 0$", folded, re.MULTILINE)
     found = chat_q.get_session(rt.engine, session["id"])
     assert found["summary"] == "Samengevat: opbouw besproken."
     assert found["summary_through"] == 8  # all but the newest two
