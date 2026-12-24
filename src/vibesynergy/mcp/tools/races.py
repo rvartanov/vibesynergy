@@ -461,10 +461,12 @@ def register(kit: ToolKit) -> None:
         links is an item of its own with origin plan, id plan:<session id> and plan_week.
         Read only: change a plan item with vibesynergy_plan_session_move or _skip, any other
         item with vibesynergy_race_update. For one item's full form fields use
-        vibesynergy_races."""
+        vibesynergy_races. empty_days: each day without a planned
+        session with what was taken off it, when, by whom and why, and whether it is a chosen
+        rest day (#964). Answer "why is there no training" from it, never with a guess."""
         from mcp.server.mcpserver.exceptions import ToolError
 
-        from vibesynergy.query import calendar_items
+        from vibesynergy.query import calendar_items, empty_days
 
         span = kit.window(period, start, end, "next_14d")
         try:
@@ -473,7 +475,8 @@ def register(kit: ToolKit) -> None:
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        return envelope({"items": found}, span=span)
+        empty = empty_days.explain(engine, span.start, span.end, rt.settings.data_dir)
+        return envelope({**({"empty_days": empty} if empty else {}), "items": found}, span=span)
 
     @tool(WRITE, "plan.write")
     def vibesynergy_race_add(

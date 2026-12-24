@@ -20,6 +20,11 @@ N("the router cannot be reached");
 N("the length is not known: give a distance");
 N("the place is too far away for this length");
 N("the router found no route past this place");
+N("Garmin is not connected");
+N("Garmin did not answer as expected; try again later");
+N("Garmin did not delete the route; try again later");
+N("Garmin did not keep the route private, so it was taken off again");
+N("Garmin did not keep the route private and did not delete it; take it off later");
 
 function stopParts(lights, crossings) {
   const a = lights && (lights === 1 ? t("1 traffic light") : t("{n} traffic lights", { n: lights }));
@@ -95,6 +100,26 @@ function choices(name, options, chosen) {
   return options.map(([value, label]) => `<label class="item-pick"><input type="radio" name="${name}" value="${esc(value)}"${value === chosen ? " checked" : ""}><span>${esc(label)}</span></label>`).join("");
 }
 
+/** Where the route is on Garmin: one line with what can be done about it. */
+function garminHtml({ route, garmin }) {
+  if (!garmin) return "";
+  const send = (label) => `<button class="btn small" type="button" data-route-send>${esc(t(label))}</button>`;
+  if (garmin.pending && !(garmin.sent === "this" && garmin.queued)) {
+    return `<div class="session-route-text" data-route-garmin><p role="status">${esc(route ? t("On its way to Garmin. Sync your watch in a few minutes to get it.") : t("Being taken off Garmin."))}</p></div>`;
+  }
+  if (!garmin.sent) {
+    return route && garmin.connected ? `<div class="session-route-text" data-route-garmin><p>${esc(t("Not on Garmin."))}</p><p class="actions">${send("Send to Garmin")}</p></div>` : "";
+  }
+  const where = garmin.sent === "earlier"
+    ? t("Garmin still has an earlier route of this workout.")
+    : garmin.queued
+      ? t("On Garmin as “{name}”. Sync your watch, then find it there under Courses.", { name: garmin.name })
+      : t("On Garmin as “{name}”, but not on its way to your watch yet.", { name: garmin.name });
+  return `<div class="session-route-text" data-route-garmin><p role="status">${esc(where)}</p>
+    <p class="actions">${garmin.connected && route ? send(garmin.sent === "this" ? N("Send again") : N("Send to Garmin")) : ""}
+    ${garmin.connected ? `<button class="btn small" type="button" data-route-unsend>${esc(t("Take off Garmin"))}</button>` : ""}</p></div>`;
+}
+
 function formHtml(state, spot) {
   const { route, starts } = state;
   const asked = route?.params || {};
@@ -119,7 +144,7 @@ function formHtml(state, spot) {
 }
 
 function blockHtml(state, sessionId, spot) {
-  const { route, starts, can_suggest: can } = state;
+  const { route, starts, garmin, can_suggest: can } = state;
   let body = "";
   if (route) {
     body = `<div class="session-route-map" data-route-map role="group" aria-label="${esc(t("Map of the route; your hard blocks are drawn thicker"))}"></div>
@@ -127,8 +152,9 @@ function blockHtml(state, sessionId, spot) {
       <p class="actions"><a class="btn" href="${esc(url(`plan/session/${encodeURIComponent(sessionId)}/route.gpx`))}" download="route.gpx">${esc(t("Download GPX"))}</a>
       ${can && starts.length ? `<button class="btn" type="button" data-route-other aria-expanded="false">${esc(t("Another route"))}</button>` : ""}
       <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p>
-      <details class="details" name="session-route" data-route-watch><summary>${esc(t("Route on your watch"))}</summary><p class="sub">${esc(t("The route does not go to your watch by itself. Download the GPX, open it on your phone with Garmin Connect and send the course to your watch there. On the Garmin Connect website you import it under Courses."))}</p></details></div>`;
+      <details class="details" name="session-route" data-route-watch><summary>${esc(t("Route on your watch"))}</summary><p class="sub">${esc(garmin?.connected ? t("The route goes to your own Garmin account as a private course, with the place where it starts. After a sync it is on your watch under Courses. Choose the course there first, then your workout, and only then press start.") : t("The route does not go to your watch by itself. Download the GPX, open it on your phone with Garmin Connect and send the course to your watch there. On the Garmin Connect website you import it under Courses."))}</p>${garmin?.connected ? `<label class="check"><input type="checkbox" data-route-by-itself${garmin.by_itself ? " checked" : ""}> ${esc(t("Send my routes to Garmin by itself"))}</label>` : ""}</details></div>`;
   }
+  body += `<div data-route-garmin-box>${garminHtml(state)}</div>`;
   if (can && !starts.length) {
     body += `<div class="item-row"><span>${esc(t("Add a place to start from first."))} <a href="#/zones">${esc(t("Places"))}</a></span></div>`;
   } else if (can) {
@@ -224,8 +250,28 @@ export function mountSessionRoute(el, sessionId, ask) {
       hint(t("The map does not load. Try again."));
     }
   };
+  // While a route is on its way only its line changes: a choice in the form stays as it is.
+  let asking = 0;
+  let shown = {};
+  let asked = 0; // an answer from before the last tap is old
+  const follow = ({ garmin }) => {
+    clearTimeout(asking);
+    const mine = ++asked;
+    shown = { garmin };
+    if (gone || !garmin?.pending) return;
+    asking = setTimeout(() => {
+      get(`plan/session/${id}/route`).then(({ data }) => {
+        const box = el.querySelector("[data-route-garmin-box]");
+        if (gone || mine !== asked || !box) return;
+        const html = garminHtml(data);
+        if (box.innerHTML !== html) box.innerHTML = html;
+        follow(data);
+      }, () => {});
+    }, 5000);
+  };
   const draw = (state, message = "", undo = false) => {
     free();
+    follow(state);
     el.hidden = !state.available && !message; // after a removal the Undo stays
     if (el.hidden) return;
     el.innerHTML = blockHtml(state, sessionId, spot);
@@ -254,6 +300,9 @@ export function mountSessionRoute(el, sessionId, ask) {
   };
   const act = async (button, call, message, undo) => {
     button.disabled = true;
+    clearTimeout(asking);
+    asked += 1;
+    if (button.matches("[data-route-send], [data-route-unsend]")) status(t("Asking Garmin…"));
     if (button.matches("[data-route-make]")) status(chosen("route-via") === "any" ? t("Looking for a route in four directions…") : t("Looking for a route past this place…"));
     try {
       const { data } = await call();
@@ -263,7 +312,9 @@ export function mountSessionRoute(el, sessionId, ask) {
     } catch (error) {
       if (gone) return;
       button.disabled = false;
-      status(t("No route: {error}", { error: t(error.message) }));
+      follow(shown);
+      const garmin = button.matches("[data-route-send], [data-route-unsend]");
+      status(garmin ? t("Not done: {error}", { error: t(error.message) }) : t("No route: {error}", { error: t(error.message) }));
     }
   };
   const chosen = (name) => el.querySelector(`[name="${name}"]:checked`)?.value;
@@ -295,6 +346,10 @@ export function mountSessionRoute(el, sessionId, ask) {
       else field.focus();
     } else if (button.matches("[data-route-remove]")) {
       act(button, () => post(`plan/session/${id}/route/delete`), t("Route removed."), true);
+    } else if (button.matches("[data-route-send]")) {
+      act(button, () => post(`plan/session/${id}/route/garmin`), t("Sent to Garmin. Sync your watch to get it."), false);
+    } else if (button.matches("[data-route-unsend]")) {
+      act(button, () => post(`plan/session/${id}/route/garmin/delete`), t("Taken off Garmin Connect."), false);
     } else if (button.matches("[data-route-undo]")) {
       act(button, () => post(`plan/session/${id}/route/undo`), t("Undone."), false);
     }
@@ -308,11 +363,19 @@ export function mountSessionRoute(el, sessionId, ask) {
   // The choices are no edit of the session: the sheet's own form does not see them.
   el.addEventListener("change", (event) => {
     event.stopPropagation();
+    if (event.target.matches("[data-route-by-itself]")) {
+      const box = event.target;
+      post("prefs", { changes: { garmin_routes: box.checked } }).then(() => status(t("Saved.")), (error) => {
+        box.checked = !box.checked;
+        status(t("Not done: {error}", { error: t(error.message) }));
+      });
+    }
     if (["route-via", "route-start"].includes(event.target.name)) showVia();
   });
   get(`plan/session/${id}/route`).then(({ data }) => { if (!gone) draw(data); }, () => { el.hidden = true; });
   return () => {
     gone = true;
+    clearTimeout(asking);
     free();
   };
 }

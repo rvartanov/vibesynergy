@@ -344,6 +344,8 @@ def test_a_route_past_a_place(rt, asked) -> None:
         reply = client.post("/api/plan/session/run/route", json={"via": spot}, headers=WRITE)
     assert reply.status_code == 200
     assert asked["calls"][-1][3]["place"] == (1.5123, 2.5321)
-    assert "1.5123" not in reply.text and "2.5321" not in reply.text
+    # A time such as 12:00:32.532100 holds the same digits by chance.
+    told = reply.text.replace(reply.json()["data"]["route"]["created_at"], "")
+    assert "1.5123" not in told and "2.5321" not in told
     now = routes.current(rt.engine, "run")
     assert now["params"]["via"] is None and now["params"]["via_on_map"] is True

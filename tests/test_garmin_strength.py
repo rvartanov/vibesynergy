@@ -564,6 +564,44 @@ def test_one_rest_day_at_the_end_is_not_behind(runtime, monkeypatch) -> None:
     assert fill == {"planned_through": "2026-11-09", "behind": False}
 
 
+def test_a_race_or_a_later_session_means_the_plan_goes_on(runtime, monkeypatch) -> None:
+    from sqlalchemy import insert
+
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.store.schema import calendar_item
+
+    _no_calendar(monkeypatch)
+    _event(runtime, EVENT)  # the last session is on 3-11
+    start = date(2026, 11, 2)
+    assert horizon.status(runtime.engine, start, 9)["fill"]["behind"] is True
+    # Rest, a race, rest: the plan is filled.
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            insert(calendar_item).values(
+                id="r1",
+                subject_id=1,
+                kind="race",
+                date=date(2026, 11, 9),
+                name="Race",
+                links=[],
+                origin="own",
+                created_at=utc_now(),
+                updated_at=utc_now(),
+            )
+        )
+    fill = horizon.status(runtime.engine, start, 9)["fill"]
+    assert fill == {"planned_through": "2026-11-09", "behind": False}
+    # Seven days further there is nothing yet: a session after the window counts.
+    assert horizon.status(runtime.engine, start, 14)["fill"]["behind"] is True
+    _event(runtime, {**EVENT, "id": 2, "start_date_local": "2026-11-16T00:00:00"})
+    fill = horizon.status(runtime.engine, start, 14)["fill"]
+    assert fill == {"planned_through": "2026-11-16", "behind": False}
+    # One session weeks later does not fill the coming days.
+    with runtime.engine.begin() as conn:
+        conn.execute(calendar_item.delete())
+    assert horizon.status(runtime.engine, start, 9)["fill"]["behind"] is True
+
+
 def test_without_a_plan_nothing_is_behind(runtime, monkeypatch) -> None:
     """A new user has no plan: that is "no plan", not a plan that fell behind (the page
     crashed on the missing date)."""

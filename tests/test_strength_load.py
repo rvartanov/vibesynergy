@@ -401,3 +401,17 @@ def test_the_method_needs_its_scope_and_test_exercises() -> None:
     assert values["scope"] == {"plan_weeks": 4, "done_weeks": 13}
     broken = (sl._seed_body() or "").replace("exercises = [", "other = [")
     assert "test.exercises must be a list of exercise ids" in sl.parse(broken)[1]
+
+
+def test_a_chest_press_weight_is_kept_and_a_refusal_names_what_is_close(runtime) -> None:
+    today = date(2026, 11, 5)
+    saved = sl.set_baseline(
+        runtime.engine, "chest press", weight_kg=30, reps=12, rir=2, lifted_on=today,
+        author="athlete", today=today,
+    )  # fmt: skip
+    assert "chest_press" in str(saved)
+    with pytest.raises(sl.LoadError, match="LEG_PRESS"):
+        sl.set_baseline(
+            runtime.engine, "leg press machine", weight_kg=80, reps=8, lifted_on=today,
+            author="athlete", today=today,
+        )  # fmt: skip
