@@ -11,6 +11,7 @@ health or earlier coach entries, so private data never reaches a public line (IN
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from collections.abc import Callable, Iterable
@@ -404,7 +405,8 @@ class ToolBox:
             out.append(
                 {
                     "name": item.name,
-                    "description": (item.description or item.name).strip(),
+                    # Python 3.12 keeps the indentation of a docstring; nobody pays for it.
+                    "description": inspect.cleandoc(item.description or item.name).strip(),
                     "input_schema": slim_schema(item.input_schema),
                 }
             )
