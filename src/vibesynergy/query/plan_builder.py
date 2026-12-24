@@ -7313,9 +7313,10 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
     }
 
 
-def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int]]:
-    """The sessions the athlete edited one by one (set, moved, put back), and the versions
-    that undid a revision. One of those sessions that an undo put back is still their own."""
+def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int], set[int]]:
+    """The sessions the athlete edited one by one (set, moved, put back), the weeks (their
+    number) they edited so, and the versions that undid a revision. One of those sessions or
+    weeks that an undo put back is still their own."""
     from sqlalchemy import select
 
     from vibesynergy.store.schema import plan_version
@@ -7329,10 +7330,12 @@ def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int]]:
     summaries = {r.n: r.summary for r in rows if isinstance(r.summary, dict)}
     undone = {n for n, said in summaries.items() if "revert" in said}
     edited = set()
+    weeks = set()
     for n in agreements(engine, plan_id, release=True) & set(summaries):
         said = summaries[n]
+        weeks.add(said.get("week") or (said.get("target") or [None])[0])
         edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
-    return edited - {None}, undone
+    return edited - {None}, weeks - {None}, undone
 
 
 def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
@@ -7352,25 +7355,25 @@ def _pushed_out(
     ids: set[str],
     current: list[dict[str, Any]],
     wanted: list[dict[str, Any]],
-    later: dict[str, tuple[date, str | None]],
+    later: list[dict[str, Any]],
     until: date,
 ) -> set[str]:
     """The stored sessions of the week the window cuts that the build would move to a day
     after the window: writing nothing there and taking these out would lose them, so they
-    stay. One stored session per session the build has on such a day and the plan has not."""
+    stay. Counted per sport: as many as the build has more on the days of that week after the
+    window than the plan has there, whatever the day."""
     monday = _monday(until)
-    have = Counter((day, fam) for day, fam in later.values())
-    short: Counter[str | None] = Counter()
-    for w in wanted:
-        for s in w["sessions"]:
-            day = date.fromisoformat(s["date"])
-            if day <= until:
-                continue
-            fam = _row_family(_SPORT_TYPE.get(s["sport"], s["sport"]), s["sport"])
-            if have[(day, fam)] > 0:
-                have[(day, fam)] -= 1
-            else:
-                short[fam] += 1
+    short = Counter(
+        _row_family(_SPORT_TYPE.get(s["sport"], s["sport"]), s["sport"])
+        for w in wanted
+        for s in w["sessions"]
+        if date.fromisoformat(s["date"]) > until
+    )
+    short.subtract(
+        _row_family(r["sport"], r["slot"])
+        for r in later
+        if r["status"] == "planned" and r["date"] < monday + timedelta(days=7)
+    )
     out = set()
     for row in sorted(current, key=lambda r: (r["date"], r["id"]), reverse=True):
         fam = _row_family(row["sport"], row.get("slot"))
@@ -7385,14 +7388,14 @@ def _pushed_out(
     return out
 
 
-def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, dict[str, Any]]:
+def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, list[dict[str, Any]]]:
     """The replaceable sessions of a fixed coaching moment that hold a real group workout, by
     day: a rebuild knows only the moment, so it keeps their content instead of writing the
     placeholder over it."""
     from vibesynergy.query import group_training
 
-    out: dict[date, dict[str, Any]] = {}
-    for row in rows:
+    out: dict[date, list[dict[str, Any]]] = {}
+    for row in sorted(rows, key=lambda r: r["id"]):
         stamp = (row.get("workout") or {}).get("template")
         if (
             isinstance(stamp, dict)
@@ -7400,8 +7403,25 @@ def _filled_moments(rows: list[dict[str, Any]]) -> dict[date, dict[str, Any]]:
             and group_training.is_coached(row)
             and not group_training.is_placeholder(group_training.session_text(row))
         ):
-            out.setdefault(row["date"], row)
+            out.setdefault(row["date"], []).append(row)
     return out
+
+
+def _filled_for(
+    filled: list[dict[str, Any]], moment: str | None, others: set[str | None]
+) -> dict[str, Any] | None:
+    """The filled session of this moment, taken from the day's ``filled``: by the moment's key,
+    else one whose key none of the day's other moments (``others``) has."""
+
+    def key(row: dict[str, Any]) -> str | None:
+        return row["workout"]["template"].get("moment")
+
+    found = next((r for r in filled if key(r) is not None and key(r) == moment), None)
+    if found is None:
+        found = next((r for r in filled if key(r) is None or key(r) not in others), None)
+    if found is not None:
+        filled.remove(found)
+    return found
 
 
 def _sport_family(sport: str | None) -> str | None:
@@ -7591,7 +7611,9 @@ def merge(
 
     all_agreed = agreements(engine, plan_id)
     agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
-    edited, undone = own_edits(engine, plan_id) if release_agreed else (set(), set())
+    edited, edited_weeks, undone = (
+        own_edits(engine, plan_id) if release_agreed else (set(), set(), set())
+    )
     methods = workout_method.versions(engine)
     method = workout_method.load(engine)
     first = max(first, today + timedelta(days=1))
@@ -7624,15 +7646,17 @@ def merge(
         ]
         # A session moved to a day after the window keeps the id of its first day: that id
         # is not free for a new session inside the window.
-        later: dict[str, tuple[date, str | None]] = {}
+        later: list[dict[str, Any]] = []
         if until is not None:
-            for r in conn.execute(
-                select(plan_session).where(
-                    plan_session.c.plan_id == plan_id,
-                    plan_session.c.date > last,
-                )
-            ).mappings():
-                later[r["id"]] = (r["date"], _row_family(r["sport"], r["slot"]))
+            later = [
+                dict(r)
+                for r in conn.execute(
+                    select(plan_session).where(
+                        plan_session.c.plan_id == plan_id,
+                        plan_session.c.date > last,
+                    )
+                ).mappings()
+            ]
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7642,7 +7666,9 @@ def merge(
         row = weeks.get(monday)
         if only is not None:
             continue  # a local change leaves the week's phase, kind and hours as they are
-        if row is not None and row["version"] in agreed:
+        if row is not None and (
+            row["version"] in agreed or (row["version"] in undone and row["n"] in edited_weeks)
+        ):
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
             held.append((monday, stored, float(sum(w["sports"].values()))))
@@ -7689,7 +7715,7 @@ def merge(
         for r in protected
         if r["status"] == "planned"
     }
-    protected_ids = {r["id"] for r in protected}
+    protected_ids = {r["id"] for r in protected} | {r["id"] for r in later}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
@@ -7698,7 +7724,7 @@ def merge(
     out["sessions"].extend(_retimed(protected, {s["id"] for s in out["sessions"]}, first, only))
     ids: set[str] = set()
     filled = _filled_moments(list(replaceable.values()))
-    reserved = {row["id"] for row in filled.values()}
+    reserved = {row["id"] for rows in filled.values() for row in rows}
     sims = _simulation_days(protected)
     rule = season.get("race_sim")
     test_free = season.get("race_sim_tests")
@@ -7727,14 +7753,19 @@ def merge(
                 continue  # a hand edit or an agreement holds that day for this sport
             stored = None
             if s.get("fixed") and s.get("kind") == "coaching":
-                stored = filled.pop(day, None)
+                others = {
+                    o.get("moment")
+                    for o in w["sessions"]
+                    if o is not s and o.get("kind") == "coaching" and o["date"] == s["date"]
+                }
+                stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
             while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
                 slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
                 ident, slot = stored["id"], stored["slot"]
-            if ident in protected_ids or ident in later:
+            if ident in protected_ids:
                 continue
             ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.

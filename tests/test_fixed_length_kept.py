@@ -7,11 +7,12 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+from sqlalchemy import select
 from test_fixed_honoured_events import _event, _honoured, _plan
 from test_rebuild_followup import STEPS_45, THURSDAY
 
-from vibesynergy.query import group_training, plan_builder, plan_model
-from vibesynergy.store.schema import plan_session
+from vibesynergy.query import group_training, plan_builder, plan_model, plan_revision
+from vibesynergy.store.schema import plan_session, plan_week
 
 NAME = "Training geven Run group 45'"
 TODAY = date(2031, 1, 1)
@@ -196,3 +197,97 @@ def test_a_second_fixed_run_on_the_day_gets_an_id_of_its_own(runtime) -> None:
     named = {s["id"]: s["name"] for s in done["sessions"]}
     assert len(done["sessions"]) == 2
     assert named == {ident: NAME, f"{ident}-2": "Own fixed run"}
+
+
+def test_two_filled_group_workouts_on_a_day_both_stay(runtime) -> None:
+    plan_id = _plan(runtime)
+    first = _moment()
+    second = {**_moment(), "name": "Training geven Other group", "moment": "moment:two"}
+    texts = {first["moment"]: STEPS_45, second["moment"]: STEPS_45.replace("45m", "40m")}
+    for slot, moment in (("Run", second), ("Run-2", first)):
+        plan_model.set_session(
+            runtime.engine,
+            session_id=f"{plan_id}:{THURSDAY.isoformat()}:{slot}",
+            day=THURSDAY,
+            name=moment["name"],
+            sport="Run",
+            description=texts[moment["moment"]],
+            reason="made-up",
+            author="athlete",
+            slot=slot,
+            template={"id": "fixed", "kind": "coaching", "moment": moment["moment"]},
+        )
+    season = _season()
+    season["weeks"][0]["sessions"] = [first, second]
+    done = plan_builder.merge(runtime.engine, plan_id, season, first=TODAY, today=TODAY)
+    assert not [s for s in done["sessions"] if s.get("remove")]
+    found = {s["id"]: (s["name"], "40m" in s["description"]) for s in done["sessions"]}
+    assert found == {
+        f"{plan_id}:{THURSDAY.isoformat()}:Run": (second["name"], True),
+        f"{plan_id}:{THURSDAY.isoformat()}:Run-2": (first["name"], False),
+    }
+
+
+def test_a_midweek_end_does_not_double_a_session_the_build_shifts(runtime) -> None:
+    plan_id = _plan(runtime)
+    monday = THURSDAY - timedelta(days=3)
+    ids = [
+        plan_model.set_session(
+            runtime.engine,
+            session_id=f"{plan_id}:{day.isoformat()}:Run",
+            day=day,
+            name="Own fixed run",
+            sport="Run",
+            description="- 30m Z2 HR",
+            reason="made-up",
+            author="athlete",
+            template={"id": "fixed", "kind": "run"},
+        )["session_id"]
+        for day in (monday + timedelta(days=2), monday + timedelta(days=4))
+    ]
+    season = _season()
+    season["weeks"][0]["sessions"] = [
+        {**_moment(), "kind": "run", "name": "Own fixed run", "date": day.isoformat()}
+        for day in (monday + timedelta(days=1), THURSDAY)
+    ]
+    done = plan_builder.merge(
+        runtime.engine,
+        plan_id,
+        season,
+        first=TODAY,
+        today=TODAY,
+        until=monday + timedelta(days=2),
+    )
+    removed = [s["id"] for s in done["sessions"] if s.get("remove")]
+    written = [s["date"] for s in done["sessions"] if not s.get("remove")]
+    # Tuesday comes in for Wednesday; Friday, after the window, stays: still two runs.
+    assert written == [monday + timedelta(days=1)] and removed == ids[:1]
+
+
+def test_a_week_edited_by_hand_stays_the_athletes_after_an_undo(runtime) -> None:
+    plan_id = _plan(runtime)
+    monday = THURSDAY - timedelta(days=3)
+
+    def kept() -> list[Any]:
+        season = _season()
+        season["weeks"][0]["sessions"] = []
+        done = plan_builder.merge(
+            runtime.engine, plan_id, season, first=TODAY, today=TODAY, release_agreed=True
+        )
+        return [k["monday"] for k in done["kept"] if k.get("week")]
+
+    with runtime.engine.connect() as conn:
+        n = conn.execute(select(plan_week.c.n).where(plan_week.c.monday == monday)).scalar() or 1
+    plan_model.set_week(runtime.engine, week=n, reason="own", author="portal", hours={"run": 2.0})
+    assert kept() == [monday.isoformat()]
+    done = plan_revision.apply(
+        runtime.engine,
+        reason="made-up change",
+        author="coach",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=monday + timedelta(days=60),
+        weeks=[{"monday": monday, "hours": {"run": 5.0}}],
+    )
+    plan_revision.revert(runtime.engine, done["revision"], author="portal", today=TODAY)
+    assert kept() == [monday.isoformat()]
