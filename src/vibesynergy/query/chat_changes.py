@@ -13,13 +13,14 @@ changed nothing has no entries at all. All wording is added by the page (i18n), 
 
 from __future__ import annotations
 
+import contextlib
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, select
 
-from vibesynergy.core.timeutil import Window
+from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import journal
 from vibesynergy.store.schema import audit_log, plan_chat_change
 
@@ -71,7 +72,7 @@ SIMPLE = {
 
 # What a write replaces for good, so the answer keeps what was there (``before``).
 NOTE_FIELDS = {"text": "text", "tags": "tags", "date": "start_date", "end_date": "end_date"}
-ALL_DAYS = Window(date.min, date.max)
+DAY = timedelta(days=1)  # without a date it is his own today, which may be a day off UTC
 CHECKIN_FIELDS = ("sleep_quality", "soreness", "mood", "stress", "motivation", "note")
 
 
@@ -86,7 +87,10 @@ def before(engine: Engine, name: str, args: Any) -> dict[str, Any] | None:
         except ValueError:  # no such note: the tool says so
             return None
     if name == "vibesynergy_checkin":
-        return {str(c["date"]): c for c in journal.checkins(engine, ALL_DAYS)}
+        with contextlib.suppress(ValueError):  # not a date: the tool says so
+            day = date.fromisoformat(str(args["date"])) if args.get("date") else None
+            window = Window(day, day) if day else Window.last_days(3, utc_now().date() + DAY)
+            return {str(c["date"]): c for c in journal.checkins(engine, window)}
     return None
 
 
@@ -406,8 +410,10 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
     # A field without "from" (what it was is not known) is shown as its new value alone.
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
     later = what.get("action")
-    if (entry["action"] != "add" and later in ("remove", "skip", "end")) or (
-        entry["action"] in ("remove", "end") and later == "revert"
+    if (
+        later == "remove"
+        or (entry["action"] != "add" and later in ("skip", "end"))
+        or (entry["action"] in ("remove", "end") and later == "revert")
     ):
         entry["action"] = later
 

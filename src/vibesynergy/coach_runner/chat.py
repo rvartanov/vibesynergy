@@ -266,6 +266,7 @@ WRITE_TOOLS = frozenset(
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
+NOT_KEPT = "What is there now could not be read, so nothing was changed. Try once more."
 RERENDER = "vibesynergy_workout_rerender"  # a dry run unless asked otherwise
 REFRESH = "vibesynergy_refresh"  # fetches data; it changes nothing of the athlete's
 # Every other MCP tool and why the chat does not have it. A new MCP tool goes in one of the
@@ -1373,12 +1374,20 @@ def tool_item(
         None,
     )
     # A preview (a dry run, a move not carried out) changed nothing, and neither did a replan
-    # whose preview was out of date or that had already run. The dry run is also read from the
-    # call, as a long result is cut.
+    # whose preview was out of date or that had already run. When a long result was cut, the
+    # call says whether it was a dry run (the forms of "false" the tool takes).
+    asked_dry = str((args or {}).get("dry_run", True)).lower() not in (
+        "false",
+        "0",
+        "no",
+        "off",
+        "f",
+        "n",
+    )
     looked = (
         data.get("applied") is False
         or data.get("dry_run") is True
-        or (name == RERENDER and (args or {}).get("dry_run", True) is not False)
+        or (name == RERENDER and "dry_run" not in data and asked_dry)
         or (
             data.get("written") is False
             and not data.get("proposal_id")
@@ -2080,8 +2089,13 @@ def turn(
                     text, is_error = local(name, given, item)
                     item["ok"] = not is_error
                 else:
-                    old = chat_changes.before(rt.engine, name, given)
-                    text, is_error = live["box"].call(name, given)
+                    try:
+                        old = chat_changes.before(rt.engine, name, given)
+                    except Exception:  # what it overwrites must be kept: then no write
+                        log.exception("could not read what %s overwrites", name)
+                        old, text, is_error = None, NOT_KEPT, True
+                    else:
+                        text, is_error = live["box"].call(name, given)
                     if is_error and (why := NOT_IN_CHAT.get(name)):
                         text += f"\nNot in the chat: {why}."
                     if is_error and name not in live["described"]:

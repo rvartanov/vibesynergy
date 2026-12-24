@@ -220,6 +220,21 @@ def test_what_a_note_or_check_in_said_stays_in_the_answer(rt):  # noqa: F811
     ]
 
 
+def test_nothing_is_overwritten_when_the_old_words_cannot_be_read(rt, monkeypatch):  # noqa: F811
+    from vibesynergy.query import chat_changes, journal
+
+    enable(rt)
+    note = journal.add_note(rt.engine, start=date(2030, 3, 4), text="Example")
+
+    def broken(*_):
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(chat_changes, "before", broken)
+    item, text = do(rt, "edit_note", {"id": note["id"], "text": "New"})
+    assert not item["ok"] and "nothing was changed" in text
+    assert journal.get_note(rt.engine, note["id"])["text"] == "Example"
+
+
 def test_a_put_back_race_in_one_answer_is_not_shown_as_removed():
     from vibesynergy.query import chat_changes
 
@@ -232,6 +247,8 @@ def test_a_put_back_race_in_one_answer_is_not_shown_as_removed():
 
     (entry,) = chat_changes.group([item("remove"), item("revert")])["entries"]
     assert entry["action"] == "revert"
+    (entry,) = chat_changes.group([item("add"), item("remove")])["entries"]
+    assert entry["action"] == "remove"
 
 
 def test_what_wrote_nothing_is_no_change():
@@ -247,6 +264,8 @@ def test_what_wrote_nothing_is_no_change():
         assert "write" not in found and "waiting" not in found
     done = item("workout_rerender", '{"data": {"changes": [ [cut', {"dry_run": False})
     assert done["write"] and done["what"]["kind"] == "plan"
+    done = item("workout_rerender", {"dry_run": False, "results": []}, {"dry_run": "false"})
+    assert done["write"]
     held = item("plan_replan_apply", {"written": False, "status": "proposed", "proposal_id": 1})
     assert held["waiting"]
 
