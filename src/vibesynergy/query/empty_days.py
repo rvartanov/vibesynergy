@@ -70,19 +70,22 @@ def _on(state: Any, wanted: dict[str, date]) -> date | None:
     return wanted.get(str(state.get("date")))
 
 
-def _by_hand(conn: Any, ids: list[str]) -> dict[str, list[int]]:
-    """The plan versions that changed one session on its own, by session id."""
-    out: dict[str, list[int]] = {}
-    known = set(ids)
-    for r in conn.execute(
-        select(coach_decision_log.c.session_id, coach_decision_log.c.plan_version_id).where(
+def _kept(conn: Any) -> set[tuple[Any, Any]]:
+    """The sessions an undo left alone because they had changed since, by (plan version of the
+    undo, session id), as the undo itself recorded them."""
+    out: set[tuple[Any, Any]] = set()
+    for meta in conn.execute(
+        select(coach_decision_log.c.meta).where(
             coach_decision_log.c.entry_type == "plan_change",
             coach_decision_log.c.at >= utc_now() - _LOOK_BACK,
-            coach_decision_log.c.session_id.is_not(None),
+            coach_decision_log.c.session_id.is_(None),
         )
-    ):
-        if r.session_id in known and str(r.plan_version_id or "").isdigit():
-            out.setdefault(r.session_id, []).append(int(r.plan_version_id))
+    ).scalars():
+        change = (meta or {}).get("plan") or {}
+        if change.get("action") == "revision_revert":
+            for item in change.get("kept") or []:
+                if item.get("kind") == "sessions":
+                    out.add((meta.get("version"), item.get("id")))
     return out
 
 
@@ -90,7 +93,7 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
     """The sessions a revision moved off a day or removed without a trace in the plan, and the
     ones it had put there before it was undone."""
     wanted = {d.isoformat(): d for d in days}
-    hand = _by_hand(conn, list(now))
+    kept = _kept(conn)
     out: Off = {}
     for r in conn.execute(
         select(
@@ -110,12 +113,9 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
             was, put = _on(before, wanted), _on(after, wanted)
             row = now.get(item.get("id"))
             if r.status != "applied":
-                # Changed by hand in between: the undo left it alone, and that change has its
-                # own reason.
-                kept = any(
-                    r.version < n < (r.reverted_version or n) for n in hand.get(item.get("id"), ())
-                )
-                if put and put != was and not kept:
+                # What the undo left alone had already changed, and that has its own reason.
+                left = (r.reverted_version, item.get("id")) in kept
+                if put and put != was and not left:
                     out.setdefault(put, []).append(
                         _off(after.get("name"), after.get("sport"), r.reverted_version)
                     )

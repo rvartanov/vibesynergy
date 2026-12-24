@@ -208,3 +208,42 @@ def test_a_move_after_the_undo_does_not_hide_the_undo(runtime, plan, day) -> Non
         author="portal",
     )  # fmt: skip
     assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Put it back"]
+
+
+def _easy(ident, day, slot="run"):
+    return {"id": ident, "date": day, "name": "Easy run", "sport": "Run", "description": RUN,
+            "slot": slot}  # fmt: skip
+
+
+def test_a_later_rebuild_keeps_its_reason_when_an_older_one_is_undone(runtime, plan, day) -> None:
+    ident = _run(runtime, day + timedelta(days=1))
+    other = _run(runtime, day + timedelta(days=5), "run-2")
+    first = _revise(
+        runtime,
+        plan,
+        [_easy(ident, day), _easy(other, day + timedelta(days=6), "run-2")],
+        "First rebuild",
+    )
+    _revise(runtime, plan, [_easy(ident, day + timedelta(days=2))], "Second rebuild")
+    plan_revision.revert(
+        runtime.engine, first, author="portal", today=user_today(), reason="Put it back"
+    )
+    assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Second rebuild"]
+
+
+def test_an_undo_after_fine_tuning_over_a_hand_move_is_the_reason(runtime, plan, day) -> None:
+    ident = _run(runtime, day + timedelta(days=1))
+    revision = _revise(runtime, plan, [_easy(ident, day)], "New season")
+    plan_model.move_session(
+        runtime.engine, session_id=ident, day=day + timedelta(days=3), reason="Hand move",
+        author="portal",
+    )  # fmt: skip
+    today = user_today()
+    plan_revision.amend(
+        runtime.engine, revision, reason="Back", author="Claude", today=today,
+        horizon_end=today + timedelta(days=9), sessions=[_easy(ident, day)],
+    )  # fmt: skip
+    plan_revision.revert(
+        runtime.engine, revision, author="portal", today=today, reason="Put it back"
+    )
+    assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Put it back"]
