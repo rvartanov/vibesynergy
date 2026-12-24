@@ -18,7 +18,13 @@ from test_workout_media import _act, picture
 from vibesynergy.coach_runner import catalog, chat, chat_publish, functions, restart
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import lab_results, publication, text_sync, workout_media
+from vibesynergy.query import (
+    lab_results,
+    publication,
+    publication_insight,
+    text_sync,
+    workout_media,
+)
 from vibesynergy.store.schema import chat_message
 
 ASKED = "Dit komt erop: 10 km. Zal ik het op Garmin zetten?"
@@ -190,6 +196,17 @@ def test_a_turn_that_read_lab_results_keeps_no_test_elsewhere(runtime):
     # Without a lab read his own words go in the diary as before.
     _, answer = send(runtime, FakeModel(run_it("add_note", note), said("Klaar.")), "Noteer dat")
     assert answer["tools"][0]["ok"]
+
+
+def test_every_tool_that_keeps_text_is_held_to_it(runtime):
+    given = {"weeks": [{"note": "Ferritine 41, laag"}]}
+    for name in ("vibesynergy_plan_concept_write", "vibesynergy_add_note", chat.EQUIPMENT_TOOL):
+        assert chat.lab_refusal(runtime, name, given)
+        assert chat.lab_refusal(runtime, name, {"note": "Rustige week"}) is None
+    assert chat.lab_refusal(runtime, "vibesynergy_kb_search", {"query": "ferritine"}) is None
+    names = [name for name, _ in lab_results.TESTS.values()]
+    for name in [*names, "Witte bloedcellen", "B12", "IJzer"]:
+        assert publication_insight.names_lab_test(f"{name} 41", runtime.engine), name
 
 
 def test_the_run_log_keeps_no_lab_result():

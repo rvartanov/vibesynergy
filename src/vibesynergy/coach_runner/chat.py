@@ -895,9 +895,9 @@ def lab_refusal(rt, name: str, arguments: Any) -> str | None:
         return None
     if name == FUNCTION_START and arguments.get("function") == "texts":
         return "Lab results are in view in this answer: start this function in his next message."
-    writes = name in WRITE_TOOLS or name in (WORKOUT_TOOL, TEXTS_TOOL, INSIGHT_TOOL)
     given = json.dumps(arguments, ensure_ascii=False, default=str)
-    if writes and publication_insight.names_lab_test(given, rt.engine):
+    # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
+    if name not in READ_TOOLS and publication_insight.names_lab_test(given, rt.engine):
         return (
             "Not saved: other apps read this without the right to see lab results. Write it "
             "without the name and the value of a test; those stay with the lab results."

@@ -39,7 +39,9 @@ _LAB_TESTS = (
     r"gluco\w*|hba1c|cholesterol\w*|hdl|ldl|triglyceri\w*|[ck]reatin\w*|egfr|sodium|natrium|"
     r"potassium|kalium|magnesium|alat|alt|crp|tsh|testostero\w*"
 )
-LAB_TEST = re.compile(rf"\b({_LAB_TESTS})\b", re.IGNORECASE)
+LAB_TEST = re.compile(
+    rf"\b({_LAB_TESTS}|white blood cells?|witte bloedcel\w*|b-?12|ijzer|iron)\b", re.IGNORECASE
+)
 # Words that mean private health, diary or injury content in a public line (INS-2).
 PRIVATE = re.compile(
     r"\b(hrv|readiness|slaap|sleep|rusthartslag|resting heart|rustpols|gewicht|weight|"
