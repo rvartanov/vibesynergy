@@ -132,7 +132,7 @@ class Runtime:
         handlers[garmin_strength.JOB] = garmin_workouts
 
         def garmin_route(job: Any) -> None:
-            garmin_course.run(self, job.payload["session_id"])
+            garmin_course.run(self, job.payload["session_id"], job.id)
 
         handlers[garmin_course.JOB] = garmin_route
         from vibesynergy.query import garmin_rides

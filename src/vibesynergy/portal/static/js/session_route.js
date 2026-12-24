@@ -24,6 +24,7 @@ N("Garmin is not connected");
 N("Garmin did not answer as expected; try again later");
 N("Garmin did not delete the route; try again later");
 N("Garmin did not keep the route private, so it was taken off again");
+N("Garmin did not keep the route private and did not delete it; take it off later");
 
 function stopParts(lights, crossings) {
   const a = lights && (lights === 1 ? t("1 traffic light") : t("{n} traffic lights", { n: lights }));
@@ -153,7 +154,7 @@ function blockHtml(state, sessionId, spot) {
       <button class="btn" type="button" data-route-remove>${esc(t("Remove route"))}</button></p>
       <details class="details" name="session-route" data-route-watch><summary>${esc(t("Route on your watch"))}</summary><p class="sub">${esc(garmin?.connected ? t("The route goes to your own Garmin account as a private course, with the place where it starts. After a sync it is on your watch under Courses. Choose the course there first, then your workout, and only then press start.") : t("The route does not go to your watch by itself. Download the GPX, open it on your phone with Garmin Connect and send the course to your watch there. On the Garmin Connect website you import it under Courses."))}</p>${garmin?.connected ? `<label class="check"><input type="checkbox" data-route-by-itself${garmin.by_itself ? " checked" : ""}> ${esc(t("Send my routes to Garmin by itself"))}</label>` : ""}</details></div>`;
   }
-  body += `<div data-route-garmin-box>${garminHtml(state)}</div>`;
+  body += `<div data-route-garmin-box role="status">${garminHtml(state)}</div>`;
   if (can && !starts.length) {
     body += `<div class="item-row"><span>${esc(t("Add a place to start from first."))} <a href="#/zones">${esc(t("Places"))}</a></span></div>`;
   } else if (can) {
@@ -251,13 +252,15 @@ export function mountSessionRoute(el, sessionId, ask) {
   };
   // While a route is on its way only its line changes: a choice in the form stays as it is.
   let asking = 0;
+  let asked = 0; // an answer from before the last tap is old
   const follow = ({ garmin }) => {
     clearTimeout(asking);
+    const mine = ++asked;
     if (gone || !garmin?.pending) return;
     asking = setTimeout(() => {
       get(`plan/session/${id}/route`).then(({ data }) => {
         const box = el.querySelector("[data-route-garmin-box]");
-        if (gone || !box) return;
+        if (gone || mine !== asked || !box) return;
         const html = garminHtml(data);
         if (box.innerHTML !== html) box.innerHTML = html;
         follow(data);
@@ -295,6 +298,8 @@ export function mountSessionRoute(el, sessionId, ask) {
   };
   const act = async (button, call, message, undo) => {
     button.disabled = true;
+    clearTimeout(asking);
+    asked += 1;
     if (button.matches("[data-route-send], [data-route-unsend]")) status(t("Asking Garmin…"));
     if (button.matches("[data-route-make]")) status(chosen("route-via") === "any" ? t("Looking for a route in four directions…") : t("Looking for a route past this place…"));
     try {

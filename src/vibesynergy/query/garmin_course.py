@@ -39,7 +39,11 @@ _LOCKED_WAITS_S = (0, 3, 6, 12)  # a course that was just made can refuse a dele
 _POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"[^>]*>(?:\s*<ele>(-?[\d.]+)</ele>)?')
 
 
-class NotPrivateError(ValueError):
+class CourseError(ValueError):
+    """A sentence for the athlete."""
+
+
+class NotPrivateError(CourseError):
     """Trying again would only put the route on Garmin in public once more."""
 
 
@@ -60,7 +64,7 @@ def _points(gpx: str) -> list[dict[str, Any]]:
         )
         last = here
     if len(points) < 2:
-        raise ValueError("this route has no points to send")
+        raise CourseError("this route has no points to send")
     return points
 
 
@@ -114,13 +118,18 @@ def connected(rt) -> bool:
     return garmin_strength.garmin_connected(rt)
 
 
+def _active(session_id: str) -> tuple[Any, ...]:
+    """The session's jobs that are waiting or running."""
+    return (
+        job.c.dedupe_key.startswith(f"{JOB}:{session_id}:", autoescape=True),
+        job.c.status.in_(("queued", "running")),
+    )
+
+
 def _pending(engine: Engine, session_id: str) -> bool:
     with engine.connect() as conn:
-        waiting = select(job.c.id).where(
-            job.c.dedupe_key.startswith(f"{JOB}:{session_id}:", autoescape=True),
-            job.c.status.in_(("queued", "running")),
-        )
-        return conn.execute(waiting.limit(1)).first() is not None
+        waiting = select(job.c.id).where(*_active(session_id)).limit(1)
+        return conn.execute(waiting).first() is not None
 
 
 def by_itself(rt) -> bool:
@@ -154,7 +163,9 @@ def _body(reply: Any) -> Any:
 
 
 def _missing(exc: Exception) -> bool:
-    return "404" in str(exc) or "NotFound" in str(exc)
+    from garminconnect import GarminConnectNotFoundError
+
+    return isinstance(exc, GarminConnectNotFoundError)
 
 
 def _delete(engine: Engine, api: Any, course_id: str) -> bool:
@@ -172,18 +183,26 @@ def _delete(engine: Engine, api: Any, course_id: str) -> bool:
     return False
 
 
-def _there(api: Any, course_id: str) -> bool:
-    """Whether the athlete still has the course on Garmin."""
+def _there(engine: Engine, api: Any, course_id: str) -> bool:
+    """Whether the athlete still has the course on Garmin. One that is not private goes off
+    again: this is read before every send, so such a course never reaches the watch."""
     try:
-        return bool(api.get_course(course_id))
+        course = api.get_course(course_id)
     except Exception as exc:
         if _missing(exc):
             return False
         raise
+    if course.get("rulePK") == PRIVATE:
+        return True
+    if _delete(engine, api, course_id):
+        raise NotPrivateError("Garmin did not keep the route private, so it was taken off again")
+    raise CourseError(
+        "Garmin did not keep the route private and did not delete it; take it off later"
+    )
 
 
 def _make(engine: Engine, api: Any, session: Any, route: dict[str, Any]) -> dict[str, Any]:
-    """Create the course, remember it, and read back that it is private."""
+    """Create the course and remember it."""
     name = _name(session)
     made = _body(api.create_course(_course(routes.gpx(engine, session.id), name, session.sport)))
     course_id = str(made["courseId"])
@@ -198,9 +217,6 @@ def _make(engine: Engine, api: Any, session: Any, route: dict[str, Any]) -> dict
     }
     with engine.begin() as conn:
         conn.execute(insert(garmin_course).values(**row))
-    if api.get_course(course_id).get("rulePK") != PRIVATE:
-        _delete(engine, api, course_id)
-        raise NotPrivateError("Garmin did not keep the route private, so it was taken off again")
     return row
 
 
@@ -242,39 +258,50 @@ def _do(rt, work: Callable[[Any], None]) -> None:
     """One Garmin action at a time. Garmin's own error text can hold the request, and so a
     place: only the kind of error is logged, and the athlete reads a plain sentence."""
     if not connected(rt):
-        raise ValueError("Garmin is not connected")
+        raise CourseError("Garmin is not connected")
     with SecretStore(rt.settings.secrets_dir, "garmin").lock("course-write"):
         try:
             work(_api(rt))
-        except ValueError:
+        except CourseError:
             raise
         except Exception as exc:
             log.warning("Garmin: a course action failed (%s)", type(exc).__name__)
-            raise ValueError("Garmin did not answer as expected; try again later") from None
+            raise CourseError("Garmin did not answer as expected; try again later") from None
 
 
-def send(rt, session_id: str, *, again: bool = True) -> None:
+def _cancelled(engine: Engine, job_id: int | None) -> bool:
+    with engine.connect() as conn:
+        status = conn.execute(select(job.c.status).where(job.c.id == job_id)).scalar()
+    return status == "cancelled"
+
+
+def send(rt, session_id: str, *, again: bool = True, job_id: int | None = None) -> None:
     """Put the session's route on Garmin and have it sent to the watch; replaces our earlier
     course of this session, or one under an earlier date or name. ``again`` False leaves a course
-    that Garmin already has ready. Raises ``ValueError`` with a sentence for the athlete."""
+    that Garmin already has ready. Raises ``CourseError`` with a sentence for the athlete."""
     engine = rt.engine
 
     def work(api: Any) -> None:
+        if _cancelled(engine, job_id):
+            return
         route = routes.current(engine, session_id)
         if route is None:
-            raise ValueError("this session has no route")
+            raise CourseError("this session has no route")
         with engine.connect() as conn:
             t = plan_session
             session = conn.execute(select(t).where(t.c.id == session_id)).first()
         if session is None:
-            raise ValueError("this session is not in the plan")
+            raise CourseError("this session is not in the plan")
         wanted = (route["id"], _name(session))
         ours = _ours(engine, session_id)
         now = next((row for row in ours if (row["route_id"], row["name"]) == wanted), None)
-        if now and not _there(api, now["course_id"]):
+        if now and not _there(engine, api, now["course_id"]):
             _forget(engine, now["course_id"])
             now = None
-        now = now or _make(engine, api, session, route)
+        if now is None:
+            now = _make(engine, api, session, route)
+            if not _there(engine, api, now["course_id"]):
+                raise CourseError("Garmin did not answer as expected; try again later")
         if again or now["queued_at"] is None:
             _queue(engine, api, now)
         for row in _ours(engine, session_id):
@@ -285,11 +312,24 @@ def send(rt, session_id: str, *, again: bool = True) -> None:
 
 
 def take_off(rt, session_id: str) -> None:
-    """Delete our courses of this session from Garmin Connect."""
+    """Delete our courses of this session from Garmin Connect, on the athlete's tap: what was
+    still to be sent is not sent any more."""
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(job)
+            .where(*_active(session_id))
+            .values(status="cancelled", finished_at=utc_now())
+        )
+    _off(rt, session_id)
+
+
+def _off(rt, session_id: str, keep: int = 0) -> None:
+    """Delete our courses of this session, but for the ``keep`` newest."""
 
     def work(api: Any) -> None:
-        if not all([_delete(rt.engine, api, r["course_id"]) for r in _ours(rt.engine, session_id)]):
-            raise ValueError("Garmin did not delete the route; try again later")
+        old = _ours(rt.engine, session_id)[keep:]
+        if not all([_delete(rt.engine, api, row["course_id"]) for row in old]):
+            raise CourseError("Garmin did not delete the route; try again later")
 
     _do(rt, work)
 
@@ -311,32 +351,46 @@ def changed(rt, session_id: str) -> None:
 
 
 def follow_plan(rt) -> None:
-    """A session that moved or got another name: its course gets the new date and name."""
-    if not connected(rt) or not by_itself(rt):
+    """Bring our courses in line with the plan: a session that moved or got another name gives
+    its course the new date and name, one that left the plan has its course deleted, and an
+    earlier course that Garmin held on to is deleted after all."""
+    if not connected(rt):
         return
     t, s = garmin_course, plan_session
     with rt.engine.connect() as conn:
         rows = conn.execute(
-            select(t.c.session_id, t.c.name.label("course"), s.c.date, s.c.name).where(
-                t.c.session_id == s.c.id, s.c.date >= today_in(rt.settings.timezone)
-            )
+            select(t.c.session_id, t.c.name.label("course"), s.c.id, s.c.date, s.c.name)
+            .select_from(t.outerjoin(s, s.c.id == t.c.session_id))
+            .order_by(t.c.created_at)
         ).all()
-    for row in rows:
-        if row.course != _name(row):
-            changed(rt, row.session_id)
+    of_session = {row.session_id: row for row in rows}  # the newest course of each
+    today, auto = today_in(rt.settings.timezone), by_itself(rt)
+    for session_id, row in of_session.items():
+        gone = row.id is None
+        renamed = not gone and auto and row.date >= today and row.course != _name(row)
+        if gone or renamed or sum(other.session_id == session_id for other in rows) > 1:
+            route = routes.current(rt.engine, session_id)
+            _later(rt, session_id, route["id"] if route else None)
 
 
-def run(rt, session_id: str) -> dict[str, Any]:
-    """The job of ``changed``. An error is raised, so that the queue tries again later."""
+def run(rt, session_id: str, job_id: int | None = None) -> None:
+    """The job of ``changed`` and ``follow_plan``. An error is raised, so that the queue tries
+    again later. Switched off since it was queued: it only clears an earlier course."""
     if not connected(rt):
-        return {"skipped": "not_connected"}
+        return
+    with rt.engine.connect() as conn:
+        t = plan_session
+        planned = conn.execute(select(t.c.id).where(t.c.id == session_id)).first()
+    if planned is None:
+        return _off(rt, session_id)
+    if not by_itself(rt):
+        return _off(rt, session_id, keep=1)
     if routes.current(rt.engine, session_id) is None:
-        take_off(rt, session_id)
-        return {"on_garmin": False}
+        return _off(rt, session_id)
     try:
-        send(rt, session_id, again=False)
-    except NotPrivateError:
-        return {"skipped": "not_private"}
+        send(rt, session_id, again=False, job_id=job_id)
+    except NotPrivateError as exc:
+        log.warning("Garmin: a course was not private and was deleted (%s)", type(exc).__name__)
+        return
     if len(_ours(rt.engine, session_id)) > 1:
-        raise ValueError("Garmin did not delete the earlier route yet")
-    return {"on_garmin": True}
+        raise CourseError("Garmin did not delete the earlier route yet")

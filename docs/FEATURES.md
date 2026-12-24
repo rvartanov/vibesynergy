@@ -665,7 +665,7 @@ Details: [SOURCES.md](SOURCES.md).
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
   With Garmin connected the route goes to your own Garmin account by itself (#988), as a private
   course named after the day and the workout, and to your watch at the next sync. A new route
-  replaces it, a moved workout gives it the new date, and **Take off Garmin** deletes it; under
+  replaces it, a moved workout gives it the new date, a workout that leaves the plan takes it along, and **Take off Garmin** deletes it; under
   **Route on your watch** you switch the sending off, and then **Send to Garmin** does it on
   your tap. Only VibeSynergy's own courses are touched. Garmin cannot tie a course to a
   workout: choose the course on the watch first, then the workout. **Route on your watch** says

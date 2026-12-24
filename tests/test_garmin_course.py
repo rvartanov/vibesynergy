@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from garminconnect import GarminConnectNotFoundError
 from sqlalchemy import delete, insert, select, update
 
 from vibesynergy.portal import prefs
@@ -37,13 +38,13 @@ class FakeGarmin:
 
     def get_course(self, course_id: str) -> dict:
         if course_id not in self.courses:
-            raise RuntimeError("API Error 404")
+            raise GarminConnectNotFoundError("gone")
         return self.courses[course_id]
 
     def delete_course(self, course_id: str) -> None:
         if self.locked:
             self.locked -= 1
-            raise RuntimeError("API Error 429 lat 1.5")
+            raise RuntimeError("API Error 429 for /course/404 lat 1.5")
         self.get_course(course_id)
         del self.courses[course_id]
 
@@ -201,7 +202,7 @@ def _work(rt) -> list[str]:
     errors = []
     while waiting := rt.jobs.claim("test", kinds=(garmin_course.JOB,)):
         try:
-            garmin_course.run(rt, waiting.payload["session_id"])
+            garmin_course.run(rt, waiting.payload["session_id"], waiting.id)
             rt.jobs.complete(waiting.id)
         except ValueError as exc:
             errors.append(str(exc))
@@ -281,3 +282,63 @@ def test_a_moved_session_gives_its_course_the_new_date(runtime, garmin, monkeypa
         conn.execute(update(plan_session).values(date=date(2026, 3, 18)))
     garmin_course.follow_plan(runtime)
     assert _work(runtime) == [] and garmin.ours() == ["18-03 Long ride"]
+
+
+def test_a_public_course_never_reaches_the_watch(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin.public, garmin.locked = True, 99
+    garmin_course.changed(runtime, "ride")
+    assert _work(runtime) == [
+        "Garmin did not keep the route private and did not delete it; take it off later"
+    ]
+    with pytest.raises(ValueError, match="private"):
+        garmin_course.send(runtime, "ride")
+    assert garmin.messages == [] and len(garmin.ours()) == 1
+    garmin.locked = 0
+    with pytest.raises(ValueError, match="taken off again"):
+        garmin_course.send(runtime, "ride")
+    assert garmin.ours() == []
+
+
+def test_taking_it_off_also_stops_what_was_still_to_go(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+    running = runtime.jobs.claim("test", kinds=(garmin_course.JOB,))
+    garmin_course.take_off(runtime, "ride")
+    garmin_course.run(runtime, "ride", running.id)
+    assert garmin.ours() == [] and _state(runtime) == {"sent": None, "pending": False}
+
+
+def test_switched_off_after_it_was_queued_nothing_goes(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+    prefs.save(runtime.settings.data_dir, {"garmin_routes": False})
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_the_plan_clears_what_is_left(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _new_route(runtime)
+    garmin.locked = 99
+    garmin_course.send(runtime, "ride")
+    garmin.locked = 0
+    with runtime.engine.begin() as conn:  # the job for it gave up
+        conn.execute(update(job).values(status="dead"))
+    garmin_course.follow_plan(runtime)
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    with runtime.engine.begin() as conn:
+        conn.execute(delete(plan_session))
+    garmin_course.follow_plan(runtime)
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_an_answer_that_cannot_be_read_gets_a_plain_sentence(runtime, garmin, monkeypatch) -> None:
+    _new_route(runtime)
+
+    def broken(course):
+        raise ValueError("Expecting value: line 1")
+
+    monkeypatch.setattr(garmin, "create_course", broken)
+    with pytest.raises(ValueError, match="try again later"):
+        garmin_course.send(runtime, "ride")

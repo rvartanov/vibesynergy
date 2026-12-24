@@ -66,7 +66,8 @@ checks.
 - The route of a workout goes to Garmin by itself, like the workout (`garmin_routes`, on by
   default; the switch is at the route). It becomes a private course and is queued for the device
   that synced last. A job does this, so a route made by the AI coach goes too. `garmin_course` remembers which courses are
-  ours; only those are replaced or deleted. Replacing sends the new one first. Garmin refuses to
+  ours; only those are replaced or deleted. Replacing sends the new one first. A course goes when its
+  session leaves the plan and stays after the day of the workout. Garmin refuses to
   delete a course for a while after it is made, so a delete is tried again, and what stays is
   shown with Take off Garmin. Garmin has no way to tie a course to a workout.
 - One short named list of places, to start from (one is the default) or to pass. The AI coach
