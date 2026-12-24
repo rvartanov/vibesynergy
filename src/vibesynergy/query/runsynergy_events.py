@@ -696,6 +696,13 @@ def _series_start(group: list[Training]) -> str | None:
     return starts.most_common(1)[0][0] if starts else None
 
 
+def _ended(row: dict[str, Any]) -> bool:
+    """Whether the sync ended this series because RunSynergy no longer gave it, and it still
+    ends there (the athlete did not undo it)."""
+    until = (link_of(row) or {}).get("ended")
+    return until is not None and (row.get("repeat") or {}).get("until") == until
+
+
 def _standing(run: _Run) -> list[dict[str, Any]]:
     """The linked weekly series, without those the sync itself removed or ended because
     RunSynergy no longer gave them: when such a series comes back, it is a new one."""
@@ -704,7 +711,8 @@ def _standing(run: _Run) -> list[dict[str, Any]]:
         for r in run.linked()
         if r.get("repeat")
         and (info := link_of(r) or {}).get("series") is not None
-        and not (info.get("removed") or info.get("ended"))
+        and not info.get("removed")
+        and not _ended(r)
     ]
 
 
@@ -905,7 +913,7 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
         info = link_of(row) or {}
         if row["deleted_at"] is not None or row["id"] in used or info.get("removed"):
             continue
-        if info.get("ended"):
+        if _ended(row):
             continue
         ticked = info.get("role") in roles
         if row.get("repeat"):
@@ -920,7 +928,12 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                 # the coming dates goes.
                 dates = info.get("dates") or {}
                 info["dates"] = {d: v for d, v in dates.items() if d >= run.today.isoformat()}
-                run.remove(row, info, reason(REASON_GONE, run.language))
+                if row.get("origin") != ORIGIN:
+                    skipped = set(info.get("exdates") or [])  # the dates the sync skipped
+                    kept = [d for d in row["repeat"].get("exdates") or [] if d not in skipped]
+                    values = {"repeat": {**row["repeat"], "exdates": kept}}
+                    run.change(row["id"], values, reason(REASON_GONE, run.language))
+                run.remove(run.row(row["id"]), info, reason(REASON_GONE, run.language))
                 continue
             rule = {**row["repeat"], "until": (run.today - timedelta(days=1)).isoformat()}
             run.change(row["id"], {"repeat": rule}, reason(REASON_GONE, run.language))
@@ -933,7 +946,7 @@ def _gone(run: _Run, chosen: set[str], trainings: list[Training], used: set[str]
                         reason(REASON_GONE, run.language),
                         skip=False,
                     )
-            _set_link(run.engine, row["id"], {**info, "ended": True})
+            _set_link(run.engine, row["id"], {**info, "ended": rule["until"]})
             run.refresh()
             continue
         if row["date"] < run.today:
