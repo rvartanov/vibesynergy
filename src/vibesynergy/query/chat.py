@@ -110,9 +110,10 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
 
 
-def clean_text(text: Any) -> str:
+def clean_text(text: Any, files: list[str] | None = None) -> str:
+    """The message's words; a photo or file may go without any."""
     value = str(text or "").strip()
-    if not value:
+    if not value and not files:
         raise ChatError("Write a message first.")
     if len(value) > MAX_CHARS:
         raise ChatError("Keep a message within 4,000 characters.")
@@ -444,6 +445,15 @@ def running(engine: Engine, session_id: int) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def _send_files(conn: Any, session_id: int, message_id: int, files: list[str] | None) -> None:
+    if not files:
+        return
+    try:
+        chat_files.send(conn, session_id, message_id, files)
+    except LookupError as exc:
+        raise ChatError("A photo or file was taken out meanwhile.", "files_changed") from exc
+
+
 def start_turn(
     engine: Engine,
     session_id: int,
@@ -452,13 +462,15 @@ def start_turn(
     *,
     author: str = "user",
     form: dict[str, Any] | None = None,
+    files: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Store the athlete's message and the AI coach's answer to come (status running), in
     one transaction. Refused with ``Busy`` while an answer in this session still runs.
     ``form``: the preset choices the message was sent with (``{"function", "answers"}``,
     already checked by ``coach_runner.functions``); it also makes that function the active
-    one in the session."""
-    value = clean_text(text)
+    one in the session. ``files``: the photos and files from the message field that go with it
+    (#1014)."""
+    value = clean_text(text, files)
     where = clean_page(page)
     now = utc_now()
     with engine.begin() as conn:
@@ -496,6 +508,7 @@ def start_turn(
                     .returning(chat_message.c.id)
                 ).scalar_one()
             )
+        _send_files(conn, session_id, ids[0], files)
         values: dict[str, Any] = {"last_used_at": now}
         session_row = (
             conn.execute(select(chat_session).where(chat_session.c.id == session_id))
@@ -552,14 +565,15 @@ def start_message(
     *,
     author: str = "user",
     form: dict[str, Any] | None = None,
+    files: list[str] | None = None,
 ) -> dict[str, Any]:
     """Store the athlete's message alone, for a conversation the athlete's own AI agent
     answers (#643: ``vibesynergy_chat_reply``): no answer is made ready, so the message reads
     as one that is not answered yet (``unanswered``). Refused with ``Busy`` while an answer in
     this session still runs. ``form``: the function's checked preset choices (``{"function",
     "answers", "words"}``) the message was sent with; the agent reads them with the message
-    (``vibesynergy_chat_function``)."""
-    value = clean_text(text)
+    (``vibesynergy_chat_function``). ``files``: as for ``start_turn``."""
+    value = clean_text(text, files)
     where = clean_page(page)
     now = utc_now()
     with engine.begin() as conn:
@@ -587,6 +601,7 @@ def start_message(
             )
             .returning(chat_message.c.id)
         ).scalar_one()
+        _send_files(conn, session_id, message_id, files)
         conn.execute(
             update(chat_session).where(chat_session.c.id == session_id).values(last_used_at=now)
         )
@@ -764,7 +779,7 @@ def page(
     more = len(rows) > limit
     rows = rows[:limit]
     views = [message_view(r) for r in reversed(rows)]
-    return {"messages": _with_undone(engine, views), "has_more": more}
+    return {"messages": with_files(engine, _with_undone(engine, views)), "has_more": more}
 
 
 SEEN = "chat.seen"  # the audit action: an AI agent has picked up this message (#844)
@@ -815,7 +830,8 @@ def waiting_seen(engine: Engine, session_id: int) -> bool:
 def newer(engine: Engine, session_id: int, seq: int) -> list[dict[str, Any]]:
     """The messages after ``seq``, as the page shows them, oldest first."""
     rows = after(engine, session_id, seq, until=2**31)
-    return _with_undone(engine, [message_view(r) for r in rows[-MAX_PAGE_SIZE:]])
+    views = [message_view(r) for r in rows[-MAX_PAGE_SIZE:]]
+    return with_files(engine, _with_undone(engine, views))
 
 
 def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> list[dict]:
@@ -1399,6 +1415,14 @@ def _agent_summary(engine, session_id, text, through, key, keep, slack, author, 
             )
         )
     return {"session_id": session_id, "through": through, "stored": bool(stored), "replayed": False}
+
+
+def with_files(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Messages with the photos and files that stand in them (``files``, #1014)."""
+    found = chat_files.of_messages(engine, [v["id"] for v in views])
+    for shown in views:
+        shown["files"] = found.get(shown["id"], [])
+    return views
 
 
 def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, Any]]:

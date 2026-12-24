@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from sqlalchemy import Engine, delete, func, literal, select, update
+from sqlalchemy import Engine, case, delete, func, literal, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 
@@ -53,9 +53,12 @@ MAX_PAGE_PIXELS = 25_000_000  # the browser makes them far smaller
 # Far more than a schedule or an export of a season; a longer text would push the conversation
 # out of what a model can keep in mind. It is refused whole, never cut.
 MAX_TEXT = 200_000
+# What one message carries in all: a provider takes so many pictures in one request.
+MAX_PICTURES = 40
 NAME_CHARS = 120
 # Reading pictures takes memory: one upload at a time.
 _READING = threading.Lock()
+READ_CHARS, READ_MOST = 6_000, 50_000  # of a file's words in one lookup
 LEFT_AFTER_S = 3600  # an upload that writes now has no row yet
 _ID = re.compile(r"cfl_[0-9a-f]{32}")
 VIEW, THUMB, ORIGINAL = "view.jpg", "thumb.jpg", "file"
@@ -268,6 +271,15 @@ def _wait(conn: Any, session_id: int, file_id: str) -> None:
     count = conn.scalar(select(func.count()).where(_waits(session_id)))
     if int(count or 0) > MAX_WAITING:
         raise Refused(f"At most {MAX_WAITING} in one message.", "too_many")
+    pictures = case((chat_file.c.kind == PHOTO, 1), else_=func.coalesce(chat_file.c.pages, 0))
+    sizes = select(func.sum(pictures), func.sum(func.coalesce(func.length(chat_file.c.text), 0)))
+    seen, words = conn.execute(
+        sizes.join(chat_file_use, chat_file_use.c.file_id == chat_file.c.id).where(
+            _waits(session_id)
+        )
+    ).one()
+    if int(seen or 0) > MAX_PICTURES or int(words or 0) > MAX_TEXT:
+        raise Refused("This is too much for one message.", "too_much")
 
 
 def _drop_unused(conn: Any, file_ids: list[str]) -> set[str]:
@@ -362,6 +374,70 @@ def waiting(engine: Engine, session_id: int) -> list[dict[str, Any]]:
     )
     with engine.connect() as conn:
         return [view(row) for row in conn.execute(query).mappings()]
+
+
+def send(conn: Any, session_id: int, message_id: int, file_ids: list[str]) -> None:
+    """Inside the transaction that stores a message: these files go with it, out of the message
+    field. LookupError when one no longer waits there: the athlete then sees what is left and
+    sends again, so nothing goes that the page did not show."""
+    ids = list(dict.fromkeys(file_ids))
+    moved = conn.execute(
+        update(chat_file_use)
+        .where(_waits(session_id), chat_file_use.c.file_id.in_(ids))
+        .values(message_id=message_id)
+    )
+    if moved.rowcount != len(ids):
+        raise LookupError(session_id)
+
+
+def of_messages(engine: Engine, message_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    """The photos and files of these messages, per message, in the order they were added."""
+    query = (
+        select(chat_file, chat_file_use.c.message_id)
+        .join(chat_file_use, chat_file_use.c.file_id == chat_file.c.id)
+        .where(chat_file_use.c.message_id.in_(message_ids))
+        .order_by(chat_file_use.c.id)
+    )
+    found: dict[int, list[dict[str, Any]]] = {}
+    with engine.connect() as conn:
+        for row in conn.execute(query).mappings():
+            found.setdefault(row["message_id"], []).append(view(row))
+    return found
+
+
+def sent(engine: Engine, file_id: str) -> dict[str, Any]:
+    """One file as an AI may read it: it stands in a message (one that only waits in the message
+    field was not sent) and was not removed. LookupError otherwise."""
+    query = select(chat_file).where(
+        chat_file.c.id == file_id,
+        chat_file.c.removed_at.is_(None),
+        chat_file.c.id.in_(
+            select(chat_file_use.c.file_id).where(chat_file_use.c.message_id.is_not(None))
+        ),
+    )
+    with engine.connect() as conn:
+        row = conn.execute(query).mappings().first()
+    if row is None:
+        raise LookupError(file_id)
+    return dict(row)
+
+
+def pictures(root: Path, row: dict[str, Any]) -> list[bytes]:
+    """What there is to look at: the photo, or the pages of a scan (JPEG). Empty for a file with
+    words, and when the files are gone meanwhile."""
+    parts = [VIEW] if row["kind"] == PHOTO else [_page(n + 1) for n in range(row["pages"] or 0)]
+    try:
+        return [_path(root, row["id"], part).read_bytes() for part in parts]
+    except FileNotFoundError:
+        return []
+
+
+def words(row: dict[str, Any], start: int = 0, limit: int = READ_CHARS) -> dict[str, Any]:
+    """A part of a file's words for a tool result; ``next`` is where the rest starts, or None."""
+    text = row["text"] or ""
+    start = max(0, int(start))
+    end = min(len(text), start + max(1, min(int(limit), READ_MOST)))
+    return {"text": text[start:end], "start": start, "next": end if end < len(text) else None}
 
 
 def kept(engine: Engine) -> list[dict[str, Any]]:

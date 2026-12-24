@@ -1868,7 +1868,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   (a day in the past, beyond the plan) it explains; what the safety rules or your targets
   say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat
-  again. What you type stays on the device until you send it. Each answer shows its
+  again. What you type stays on the device until you send it. The **plus** next to Send adds a
+  photo (taken now or chosen) or a file: a PDF, CSV or text, up to 10 in one message (#1014).
+  They wait above the message field, on every device, and go to the AI service you chose only
+  when you send them, a photo without its place or the camera's data. The AI coach reads them
+  with that message and looks again only when a later question needs it. With a model that
+  cannot look at photos those choices are grey, with the reason. The tab **Files** in the chat
+  window lists the photos and files of every conversation, to put in the conversation again,
+  download or remove for good. Lab results in a photo or file are not stored from the chat:
+  add those under Health → Lab results. Each answer shows its
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
@@ -2300,7 +2308,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 167 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 168 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

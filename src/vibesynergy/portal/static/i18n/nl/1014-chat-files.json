@@ -28,5 +28,9 @@
  "This file could not be removed. Try again.": "Dit bestand kon niet worden verwijderd. Probeer het opnieuw.",
  "Your files could not load right now.": "Je bestanden konden nu niet laden.",
  "Photos and files from your conversations come here. Add one with the plus next to Send.": "Hier komen de foto's en bestanden uit je gesprekken. Voeg er een toe met de plus naast Versturen.",
- "Conversation": "Gesprek"
+ "Conversation": "Gesprek",
+ "This is too much for one message. Send these first.": "Dit is te veel voor één bericht. Verstuur deze eerst.",
+ "The AI model you chose cannot look at photos. Choose another one under Coach → Settings.": "Het AI-model dat je koos kan geen foto's bekijken. Kies een ander bij Coach → Instellingen.",
+ "Your photo or file is still being added. Send it in a moment.": "Je foto of bestand wordt nog toegevoegd. Verstuur het zo meteen.",
+ "Your photos or files changed on another device. Look at them and send again.": "Je foto's of bestanden zijn op een ander apparaat veranderd. Kijk ze na en verstuur opnieuw."
 }

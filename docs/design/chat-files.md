@@ -1,7 +1,7 @@
 # Photos and files in the chat with the AI coach (#1014)
 
-Status: approved design. Built: the store and its portal API (step 1). Nothing shows in the
-chat yet.
+Status: approved design. Built: steps 1 to 3. The AI coach does not make files itself yet
+(step 4).
 
 ## Purpose
 
@@ -77,4 +77,5 @@ older backup keeps the name and words of a file that was removed later.
    parts on the page (`js/chat_files.js`, `js/file_reading.js`) know nothing of this app: storage
    and server come in through one object (`js/chat_files_api.js`).
 
-Steps 2 to 4 come after #913 and #995, which change the same files.
+The lookup tool is `vibesynergy_chat_file`, the same for the built-in AI coach and an AI app. One
+message carries at most 40 pictures (photos and pages of scans) and 200,000 characters of text.

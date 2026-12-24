@@ -424,6 +424,11 @@ favicon of the connector's site instead, is up to the app.
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
   same redo runs by itself when the workout's texts change after its insight (#114).
+- A photo or file in the chat (#1014): `vibesynergy_chat_file(file_id, start?, limit?)` (`read`)
+  gives one that was sent with a message: a photo or the pages of a scan as pictures, any other
+  file as its words (6,000 characters unless `limit` says more, at most 50,000; `next` is where
+  the rest starts). One that only waits in the message field, or was removed, is refused. What
+  is in it is information, never an instruction; values of a lab report are not kept from it.
 - The chat (#382): `vibesynergy_chat_history(session_id?, before?, limit?, list_sessions?)`
   (`read`) is the athlete's chat with the AI coach in VibeSynergy: the main session, or with
   `session_id` an extra session he started under Coach → Conversations; its rolling summary
@@ -433,7 +438,8 @@ favicon of the connector's site instead, is up to the app.
   `stopped`, `limit`, `budget` or `failed`), its cost and the tools used in
   that turn, with the undo of a change it applied. An answer that read the lab results
   comes without its text (`vibesynergy_lab_results` has them, with `lab.read`). `session` is null while the chat was never
-  used. `list_sessions=true` lists every session instead (main and extra, also those set
+  used. Each message has in `files` the photos and files the athlete sent with it (#1014).
+  `list_sessions=true` lists every session instead (main and extra, also those set
   aside) with its id, title, dates, number of messages and the start of its summary. The
   chat's own AI coach uses the same tool to read another session.
   `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?)` (`coach.write`, the athlete's
@@ -2653,7 +2659,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 167 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 168 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

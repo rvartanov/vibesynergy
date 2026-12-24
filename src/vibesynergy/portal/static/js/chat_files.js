@@ -35,6 +35,7 @@ const PROBLEMS = {
   too_large: N("This file is too large. A file can be up to 20 MB."),
   too_long: N("This file is too long for the chat. Add only the part you want to ask about."),
   too_many: N("You can add up to 10 at a time. Send these first."),
+  too_much: N("This is too much for one message. Send these first."),
   gone: N("This file is no longer there."),
 };
 const OTHER_PROBLEM = N("This did not work. Try again.");

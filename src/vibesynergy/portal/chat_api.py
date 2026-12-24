@@ -34,7 +34,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy.coach_runner import chat as chat_runner
 from vibesynergy.coach_runner import full_ai, handler, runner, trigger_inbox
@@ -56,6 +56,8 @@ class NewMessage(BaseModel):
     form: dict[str, Any] | None = None
     # An extra session (#382 step 3c); none: the main session.
     session_id: int | None = None
+    # The photos and files in the message field that go with it (#1014), by id.
+    files: list[str] = Field(default=[], max_length=chat_files.MAX_WAITING)
 
 
 class FunctionStart(BaseModel):
@@ -99,7 +101,7 @@ class SessionRef(BaseModel):
 
 
 # Refusals that are a conflict with the state, not a bad request.
-CONFLICTS = ("set_aside", "elsewhere")
+CONFLICTS = ("set_aside", "elsewhere", "files_changed")
 
 
 log = logging.getLogger(__name__)
@@ -164,6 +166,9 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         found = chat_q.get_session(engine, session_id)
         return bool(found and found["kind"] == chat_q.MAIN)
 
+    def _shown(row: dict[str, Any]) -> dict[str, Any]:
+        return chat_q.with_files(engine, [chat_q.message_view(row)])[0]
+
     def _record_due(message: dict[str, Any]) -> None:
         """The athlete's new message is a ``coach.due`` for task ``chat`` (ids only; the text
         is read with ``vibesynergy_chat_history``). The inbox would find it too, a moment
@@ -219,6 +224,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 "full_ai": full_ai.status(rt, runner_settings.load(rt))["state"]
                 if _is_main(session)
                 else "off",
+                # Whether the model that answers can look at a photo (#1014).
+                "photos": agent or chat_runner.looks_at_pictures(rt),
                 "settings_link": SETTINGS_LINK,
                 "session": chat_q.session_view(session_row) if session_row else None,
                 "running": running,
@@ -261,7 +268,12 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             return _agent_send(body)
         try:
             user, answer = chat_runner.send(
-                rt, body.text, body.page, form=body.form, session_id=body.session_id
+                rt,
+                body.text,
+                body.page,
+                form=body.form,
+                session_id=body.session_id,
+                files=body.files,
             )
         except chat_runner.ChatUnavailable as exc:
             return _error(UNAVAILABLE[exc.reason], 409, exc.reason)
@@ -274,9 +286,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             runner_settings.load(rt), handler.CHAT
         ):
             _record_due(user)  # "Both": the agent may answer too; the first answer wins
-        return {
-            "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
-        }
+        return {"data": {"message": _shown(user), "answer": _shown(answer)}}
 
     def _agent_send(body: NewMessage) -> Any:
         """The message of a conversation the athlete's own AI agent answers (#643): stored
@@ -288,15 +298,17 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             if body.form is not None:
                 kept, fallback = chat_runner.form_of(rt, body.form)
                 text = str(text or "").strip() or fallback
-            session_row = chat_q.main_session(engine, create=True)
-            user = chat_q.start_message(engine, session_row["id"], text, body.page, form=kept)
+            main_id = (chat_q.main_session(engine, create=True) or {})["id"]
+            user = chat_q.start_message(
+                engine, main_id, text, body.page, form=kept, files=body.files
+            )
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
             status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
             return _error(str(exc), status, exc.code, exc.values)
         _record_due(user)
-        return {"data": {"message": chat_q.message_view(user), "answer": None, "agent": True}}
+        return {"data": {"message": _shown(user), "answer": None, "agent": True}}
 
     # --- extra sessions (#382 step 3c) ----------------------------------------------------
 

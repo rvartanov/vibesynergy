@@ -8,6 +8,7 @@ A throwaway portal with made-up pictures and text.
 
 from __future__ import annotations
 
+import copy
 import io
 
 import pytest
@@ -15,6 +16,8 @@ from browser_helpers import axe_script, portal_server, require_browser, run_axe
 from PIL import Image, ImageDraw
 from sqlalchemy import text
 
+from vibesynergy.coach_runner import catalog, runner
+from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 
@@ -193,5 +196,81 @@ def test_add_find_back_put_in_and_remove(runtime, tmp_path) -> None:
         expect(page.locator(".chat-plus-why")).to_be_visible()
         expect(page.get_by_role("button", name="Bestand kiezen")).to_be_enabled()
         page.screenshot(path=str(tmp_path / "grey.png"))
+        assert not errors, errors
+        browser.close()
+
+
+class Coach:
+    """Answers in words and keeps what it was sent."""
+
+    def __init__(self):
+        self.requests = []
+
+    def create(self, request):
+        self.requests.append(copy.deepcopy(request))  # the turn goes on with its list
+        return {
+            "content": [{"type": "text", "text": "Dat past goed in je week."}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 900, "output_tokens": 40},
+        }
+
+
+def test_the_chat_itself_sends_shows_and_removes_a_photo(runtime, monkeypatch, tmp_path) -> None:
+    """The chat window of the app: only what was sent goes to the AI coach, without words too."""
+    chrome = require_browser()
+    from playwright.sync_api import expect, sync_playwright
+
+    runner_settings.set_api_key(runtime, "sk-ant-api03-SYNTHETIC-chat-files-key")
+    runner_settings.save(runtime, {"enabled": True})
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    coach = Coach()
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": coach)
+    monkeypatch.setattr(catalog, "reads_images", lambda *_: True)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        page.locator("header .chat-open").click()
+        chat = page.locator("dialog.chat-dialog")
+        expect(chat.locator(".chat-empty")).to_be_visible()
+        send = chat.get_by_role("button", name="Versturen", exact=True)
+
+        chat.get_by_role("button", name="Foto of bestand toevoegen").click()
+        with page.expect_file_chooser() as chooser:
+            chat.get_by_role("button", name="Foto kiezen").click()
+        chooser.value.set_files({"name": "IMG_1.jpg", "mimeType": "image/jpeg", "buffer": _photo()})
+        expect(chat.locator(".chat-waiting-file.photo img")).to_have_count(1)
+        assert not coach.requests
+        assert page.evaluate(FITS) <= 0
+        assert run_axe(page) == []
+        page.screenshot(path=str(tmp_path / "chat-waiting.png"))
+        send.click()
+        expect(chat.locator(".chat-coach")).to_contain_text("Dat past goed in je week.")
+        expect(chat.locator(".chat-mine .chat-msg-photo img")).to_have_count(1)
+        expect(chat.locator(".chat-waiting-file")).to_have_count(0)
+        last = coach.requests[0]["messages"][-1]["content"]
+        assert [b["type"] for b in last].count("image") == 1
+        assert page.evaluate(FITS) <= 0
+        assert run_axe(page) == []
+        page.screenshot(path=str(tmp_path / "chat-sent.png"))
+
+        chat.get_by_role("tab", name="Bestanden").click()
+        expect(chat.locator(".chat-file-row")).to_have_count(1)
+        expect(send).to_be_hidden()
+        assert run_axe(page) == []
+        page.screenshot(path=str(tmp_path / "chat-files.png"))
+        chat.get_by_role("tab", name="Gesprek").click()
+        chat.get_by_role("button", name="Foto bekijken").click()
+        sheet = page.locator("dialog.chat-file-sheet")
+        sheet.get_by_role("button", name="Verwijderen").click()
+        sheet.get_by_role("button", name="Voorgoed verwijderen").click()
+        expect(sheet).to_have_count(0)
+        expect(chat.locator(".chat-mine")).to_contain_text("Er is een foto verwijderd.")
+        expect(chat).to_be_visible()
         assert not errors, errors
         browser.close()

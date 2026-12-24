@@ -1,0 +1,1 @@
+- In the chat you can now show your AI coach a photo or a file (PDF, CSV or text): the plus next to Send. It goes to your AI service only when you send it, a photo without its place. The new tab Files lists what you sent in every conversation, to use again, download or remove for good (#1014).

@@ -15,6 +15,8 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
+import { chatTabs, fileField, fileList, messageFiles, openFile } from "./chat_files.js";
+import { chatFiles } from "./chat_files_api.js";
 import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
@@ -140,17 +142,23 @@ function el(tag, className, text) {
 function frameHtml(ids, { head }) {
   return `<div class="chat-frame">
     ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><span class="chat-mode" data-chat-mode></span><button class="btn" type="button" data-chat-close></button></div>` : ""}
+    <div data-chat-tabs></div>
+    <div id="${ids}-files" class="chat-log" data-chat-files tabindex="0" hidden></div>
+    <div id="${ids}-talk" class="chat-talk" data-chat-talk>
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
       <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
+      <div id="${ids}-waiting" data-chat-waiting hidden></div>
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
+        <div data-chat-plus></div>
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
       </div>
     </form>
+    </div>
   </div>`;
 }
 
@@ -184,19 +192,21 @@ export function costLine(message) {
   return dollars(message.cost_usd) || "";
 }
 
-function messageNode(message) {
+function messageNode(message, filesOf) {
   const mine = message.role === "user";
   const node = el("article", `chat-msg ${mine ? "chat-mine" : "chat-coach"}`);
   node.dataset.chatId = String(message.id);
   node.dataset.chatSeq = String(message.seq);
   node.append(el("h3", "visually-hidden", mine ? t("You") : t("AI coach")));
+  const files = filesOf(message.files);
+  if (files) node.append(files);
   // A turn that went on by itself after a restart: its own line, not the note to the AI coach.
   if (!mine && message.status !== "running" && isStructured(message.text || "")) {
     // An answer in the card notation (#501): escaped, then blocks; a plain answer stays text.
     const card = el("div", "chat-rich");
     card.innerHTML = richTextHtml(message.text, { level: 4 });
     node.append(card);
-  } else {
+  } else if (!mine || message.text) {
     node.append(el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || ""));
   }
   const doingLine = el("p", "sub chat-doing");
@@ -300,6 +310,35 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     log.setAttribute("aria-label", t("Conversation with the AI coach"));
   }
 
+  // Photos and files (#1014): what waits above the field, and the Files tab.
+  const store = chatFiles(session);
+  const noPhotos = () => (state?.photos === false ? t("The AI model you chose cannot look at photos. Choose another one under Coach → Settings.") : "");
+  const field = fileField({ host: q("[data-chat-waiting]"), plusHost: q("[data-chat-plus]"), store, say, photos: noPhotos });
+  const open = (file, from) => openFile(file, { store, from, insert, removed });
+  const filesOf = (files) => messageFiles(files, { store, open });
+  const list = fileList(q("[data-chat-files]"), { store, open });
+  const tabs = chatTabs(q("[data-chat-tabs]"), {
+    ids,
+    panels: { talk: q("[data-chat-talk]"), files: q("[data-chat-files]") },
+    show: (id) => { if (id === "files") list.load(); },
+  });
+
+  async function insert(file) {
+    field.set(await store.putIn(file.id));
+    tabs.pick("talk");
+    input.focus();
+  }
+
+  function removed(file) {
+    for (const node of log.querySelectorAll(`[data-chat-file="${file.id}"]`)) {
+      node.closest(".chat-msg-files").replaceChild(filesOf([{ ...file, removed: true }]).firstChild, node);
+    }
+    field.set(field.files().filter((one) => one.id !== file.id));
+    if (q("[data-chat-files]").hidden) return log.focus();
+    q("[data-chat-files]").focus();
+    list.load();
+  }
+
   function say(text) {
     q("[data-chat-status]").textContent = text || "";
   }
@@ -334,7 +373,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   }
 
   function drawMessages(messages, { prepend = false } = {}) {
-    const nodes = messages.map(messageNode);
+    const nodes = messages.map((message) => messageNode(message, filesOf));
     if (prepend) {
       const before = log.scrollHeight;
       log.prepend(...nodes);
@@ -457,7 +496,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     closeStream();
     try {
       const { data } = await get("chat", params());
-      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null, agent: data.agent };
+      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null, agent: data.agent, photos: data.photos };
       log.replaceChildren();
       drawState(data);
       drawMessages(data.messages);
@@ -467,6 +506,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       setBusy(Boolean(data.running));
       drawSeen(data.seen);
       watchNews();
+      field.load().catch(() => {}); // what waited stays on the server; the next opening shows it
       return data;
     } catch (error) {
       log.replaceChildren(el("p", "notice error", t(error.message || "This part could not load right now.")));
@@ -541,7 +581,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       const node = answerNode(id);
       if (message && node) {
         const stick = nearBottom(log);
-        node.replaceWith(messageNode(message));
+        node.replaceWith(messageNode(message, filesOf));
         hydrate().then(() => { if (stick) toBottom(); });
         if (stick) toBottom();
       }
@@ -559,18 +599,23 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
 
   async function send() {
     const text = input.value.trim();
-    if (!text) {
+    if (!text && !field.files().length && !field.busy()) {
       say(t("Write a message first."));
       return;
     }
-    if (await sendMessage(text)) {
+    if (await sendMessage(text, null, field)) {
       input.value = "";
       keepDraft(session, "");
     }
   }
 
   // Send a message (with a function's form) and follow the answer. True when it was taken.
-  async function sendMessage(text, form = null) {
+  // `from`: the message field, when what waits there goes too; a page's own request takes none.
+  async function sendMessage(text, form = null, from = null) {
+    if (from?.busy()) {
+      say(t("Your photo or file is still being added. Send it in a moment."));
+      return false;
+    }
     if (state?.running) {
       say(t("The AI coach is still answering. Wait for it, or stop it."));
       return false;
@@ -578,9 +623,11 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     const button = q("[data-chat-send]");
     button.disabled = true;
     say(t("Sending…"));
+    const files = (from?.files() || []).map((file) => file.id);
     try {
-      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}) }));
+      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}), ...(files.length ? { files } : {}) }));
       say("");
+      from?.set(from.files().filter((file) => !files.includes(file.id)));
       q(".chat-empty")?.remove();
       for (const old of root.querySelectorAll(".chat-ask")) old.remove();
       if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
@@ -601,7 +648,10 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
-      else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
+      else if (error instanceof ApiError && error.code === "files_changed") {
+        from?.load().catch(() => {});
+        say(t("Your photos or files changed on another device. Look at them and send again."));
+      } else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
       else if (form) say((await import("./chat_function.js")).errorText(error));
       else say(t(error.message || "This part could not load right now."));
       return false;
@@ -632,11 +682,11 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       .filter((a) => a.picked.length)
       .map((a) => `${a.q.question} ${a.picked.join(", ")}`);
     const words = input.value.trim();
-    if (!lines.length && !words) {
+    if (!lines.length && !words && !field.files().length) {
       say(t("Pick an answer or write one first."));
       return;
     }
-    if (await sendMessage([...lines, words].filter(Boolean).join("\n"))) {
+    if (await sendMessage([...lines, words].filter(Boolean).join("\n"), null, field)) {
       input.value = "";
       keepDraft(session, "");
     }
@@ -649,7 +699,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     await settled(box);
     const asked = readAnswers(box, box.formData, `${pre}ask`, {});
     const text = [asked.request, input.value.trim()].filter(Boolean).join("\n");
-    if (await sendMessage(text || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
+    if (await sendMessage(text || t("Here are my answers."), { function: box.dataset.function, answers: asked }, field)) {
       input.value = "";
       keepDraft(session, "");
     }
@@ -726,6 +776,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     focus,
     sendMessage,
     showConcept,
+    talk: () => tabs.pick("talk"),
     formShown: () => !q("[data-chat-form]").hidden,
     destroy: () => {
       clearTimeout(newsTimer);
@@ -802,6 +853,7 @@ export function openChat(from) {
   opener = from || opener;
   dialog = dialog || build();
   main.label();
+  main.talk();
   if (!dialog.open) dialog.showModal();
   markOpen(true);
   fit();
