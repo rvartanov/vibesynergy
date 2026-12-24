@@ -291,3 +291,20 @@ def test_an_agents_answer_about_lab_results_is_marked_too(rt):
         day=user["created_at"].date(),
     )
     assert chat_q.history(rt.engine)["messages"][-1]["text"] == chat_q.LAB_HIDDEN
+
+
+def test_photos_leave_the_answer_its_room(rt, monkeypatch):
+    """A picture counts by its size on screen, not by the length of its data as text."""
+    monkeypatch.setattr(catalog, "reads_images", lambda *_: True)
+    monkeypatch.setattr(catalog, "context_limit", lambda *_: 200_000)
+    plain = FakeModel(said("Hoi."))
+    send(rt, plain, "Hoi")
+    noise = Image.effect_noise((1500, 1100), 90).convert("RGB")
+    out = io.BytesIO()
+    noise.save(out, "JPEG", quality=90)
+    photos = [_add(rt, out.getvalue(), f"IMG_{n}.jpg") for n in range(3)]
+    model = FakeModel(said("Mooi."))
+    send(rt, model, "Kijk", files=photos)
+    _, pictures = _new(model)
+    assert len(pictures) == 3 and len(json.dumps(pictures)) > 600_000
+    assert model.requests[0]["max_tokens"] == plain.requests[0]["max_tokens"]

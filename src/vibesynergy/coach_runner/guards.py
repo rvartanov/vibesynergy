@@ -34,6 +34,7 @@ CONTINUATIONS_LIMIT = 3  # a text cut at the model's limit goes on at most this 
 CUTS_LIMIT = 3  # tool calls cut at the model's limit in a row
 # Room kept free in the context window beside the estimate of what is sent.
 CONTEXT_MARGIN = 2_000
+PICTURE_TOKENS = 5_000  # a page of a scan, the largest picture the chat sends
 
 # The output limit a model gave in a refusal, per (provider, model): used from then on.
 _LEARNT: dict[tuple[str, str], int] = {}
@@ -78,6 +79,25 @@ def response_limit(rt, provider: str, model: str, *, context_left: int | None = 
     return limit
 
 
+def _tokens(messages: Any) -> int:
+    """A high estimate of what messages take: a picture by its size on screen, not by the
+    length of its data (#1014)."""
+    pictures = 0
+
+    def bare(value: Any) -> Any:
+        nonlocal pictures
+        if isinstance(value, list):
+            return [bare(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        if value.get("type") == "image":
+            pictures += 1
+            return None
+        return {k: bare(v) for k, v in value.items()}
+
+    return len(json.dumps(bare(messages), default=str)) // 3 + pictures * PICTURE_TOKENS
+
+
 def context_left(rt, provider: str, model: str, last_read: int, messages: Any) -> int | None:
     """What the context window has left for the answer: its size from the provider's
     list, less what the last call read and an estimate of what came after it. None when
@@ -85,7 +105,7 @@ def context_left(rt, provider: str, model: str, last_read: int, messages: Any) -
     window = catalog.context_limit(rt, provider, model)
     if not window:
         return None
-    sent = last_read or len(json.dumps(messages, default=str)) // 3
+    sent = last_read or _tokens(messages)
     return max(1_000, window - sent - CONTEXT_MARGIN)
 
 
