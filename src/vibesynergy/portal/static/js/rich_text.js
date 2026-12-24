@@ -151,6 +151,19 @@ function sectionHtml(sec, level) {
   return `<section class="rt-block rt-section${sec.level === 3 ? " rt-daily" : ""}${watch ? " rt-watch" : ""}"><h${tag} class="rt-head">${heading}</h${tag}>${list}</section>`;
 }
 
+/** The text above the first heading in the order it was written (#965): a list stays below the
+ * sentence it belongs to. */
+function leadHtml(items) {
+  let out = "";
+  for (let i = 0; i < items.length;) {
+    if (!items[i].bullet) { out += para(items[i++]); continue; }
+    const from = i;
+    while (i < items.length && items[i].bullet) i += 1;
+    out += `<ul class="rt-lines">${itemsHtml(items.slice(from, i), false)}</ul>`;
+  }
+  return out;
+}
+
 let more = 0;
 
 /** The coach's text as markup. `level` is the heading level of the title (sections go below
@@ -163,7 +176,7 @@ export function richTextHtml(text, { level = 3, collapse = true } = {}) {
     const paras = String(text).replaceAll("\r", "").trim().split(/\n\s*\n/);
     return `<div class="rich-text rt-plain">${paras.map((p) => para({ text: p.trim() })).join("")}</div>`;
   }
-  const lead = doc.lead.length ? `<div class="rt-block rt-lead">${doc.lead.map((i) => (i.bullet ? "" : para(i))).join("")}${doc.lead.some((i) => i.bullet) ? `<ul class="rt-lines">${itemsHtml(doc.lead.filter((i) => i.bullet), false)}</ul>` : ""}</div>` : "";
+  const lead = doc.lead.length ? `<div class="rt-block rt-lead">${leadHtml(doc.lead)}</div>` : "";
   const title = doc.title ? `<div class="rt-block rt-title"><h${level}>${inlineHtml(doc.title)}</h${level}></div>` : "";
   const isWatch = (s) => WATCH_HEADS.has(s.head.trim().toLowerCase());
   // A day block belongs to the section above it ("Per day"): it is as visible as that one.

@@ -60,6 +60,27 @@ def test_parity_names_every_kind_of_difference() -> None:
     ]
 
 
+def test_a_missing_package_whose_marker_applies_here_is_reported() -> None:
+    tested = lock_parity.pins(
+        "alpha==1.0 ; sys_platform != 'emscripten'\n"
+        "beta==2.0 ; implementation_name != 'PyPy' and python_full_version >= '3.9'\n"
+        "gamma==3.0 ; sys_platform == 'emscripten'\n"
+        "delta==4.0 ; python_full_version < '3.9' or sys_platform == 'emscripten'\n"
+        "omega==5.0 ; python_version >= '3.9'\n"
+    )
+    assert lock_parity.differences(tested, {}) == [
+        "missing: alpha==1.0",
+        "missing: beta==2.0",
+        "missing: omega==5.0",
+    ]
+
+
+@pytest.mark.parametrize("marker", ["(os_name == 'nt')", "extra == 'x'", "os_name in 'nt'"])
+def test_a_marker_the_check_cannot_read_is_an_error_not_a_pass(marker) -> None:
+    with pytest.raises(ValueError, match="marker"):
+        lock_parity.differences(lock_parity.pins(f"alpha==1.0 ; {marker}\n"), {})
+
+
 def test_this_environment_matches_the_lock() -> None:
     # The test environment is `uv sync --locked`: it has the dev tools on top, so only the
     # versions of the shipped set are compared.

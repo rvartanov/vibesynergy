@@ -383,6 +383,8 @@ VALIDATORS = {
     "intervals_icu.plan_copy": lambda value: _bool(value, "intervals_icu.plan_copy"),
     # Sports VibeSynergy delivers to Garmin itself: swim first, run and ride later.
     "garmin_delivery": lambda value: _sports(value),
+    # A route made at a workout goes to Garmin by itself (#988); absent = on.
+    "garmin_routes": lambda value: _bool(value, "garmin_routes"),
     # Send an activity a service is missing there, once each, from every source (#559); off
     # by default. Replaces the intervals.icu-only ``garmin_rides`` of #477 (see ``_migrate``).
     "sync_targets": _sync_targets,

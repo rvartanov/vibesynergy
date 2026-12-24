@@ -291,7 +291,7 @@ def _roads(monkeypatch, seen: list[dict[str, str]], detour: float = 1.3) -> None
         if query["format"] == "gpx":
             return GPX.replace("BRouter", query["lonlats"])
         legs = itertools.pairwise(points)
-        metres = detour * sum(brouter._apart_m((a[1], a[0]), (b[1], b[0])) for a, b in legs)
+        metres = detour * sum(brouter.apart_m((a[1], a[0]), (b[1], b[0])) for a, b in legs)
         reply = json.loads(geojson(round(metres)))
         reply["features"][0]["geometry"]["coordinates"] = points
         return json.dumps(reply)

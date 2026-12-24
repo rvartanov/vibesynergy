@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from vibesynergy.mcp.identity import current_connection
 from vibesynergy.mcp.server import READ, WRITE, ToolKit
-from vibesynergy.query import route_suggest, route_wind, routes
+from vibesynergy.query import garmin_course, route_suggest, route_wind, routes
 
 
 def register(kit: ToolKit) -> None:
@@ -29,14 +29,18 @@ def register(kit: ToolKit) -> None:
         can_suggest and the athlete's saved places by name (starts: to start from or to pass);
         params.via names the place this route passes, via_on_map=true a spot they tapped.
         There are no coordinates here: the athlete sees the map and downloads the GPX in the portal,
-        at the session in Plan. The route does not go to Garmin or the watch, only the workout
-        does: to have it there the athlete opens the GPX with Garmin Connect on the phone (or
-        imports it on the website under Courses) and sends that course to the watch."""
+        at the session in Plan. A route goes to the athlete's own Garmin by itself as a
+        private course, unless they switched that off or took it off. garmin.sent: "this" (it is
+        there), "earlier" (Garmin has an earlier route of this session) or null; garmin.pending:
+        it is on its way. When it is not there, the athlete taps Send to Garmin at the route.
+        After a sync the watch has it: choose there first the course, then the workout, and
+        then press start."""
         return envelope(
             {
                 "route": routes.current(engine, session_id),
                 "can_suggest": route_suggest.is_on(settings)
                 and route_suggest.fits(engine, session_id),
+                "garmin": garmin_course.state(engine, session_id),
                 "wind": route_wind.on_route(kit.rt, session_id),
                 "starts": routes.start_names(engine),
             }
@@ -67,23 +71,25 @@ def register(kit: ToolKit) -> None:
         length the answer says so. Another named place cannot be passed: the athlete adds it under
         Places or taps it on the map in the portal. The session itself does not change.
         undo=true takes back the last change (route null: there was
-        none before). Takes up to a minute. Tell the athlete the length, climb and stops in
-        plain words."""
+        none before). The new route goes to the athlete's Garmin by itself, as the workout does.
+        Takes up to a minute. Tell the athlete the length, climb and stops in plain words."""
         if undo:
-            return envelope(routes.undo(engine, session_id) or {"route": None})
-        return envelope(
-            route_suggest.suggest(
-                settings,
-                engine,
-                session_id,
-                today=today(),
-                author=current_connection().author,
-                start_id=start_id,
-                via_id=via_id,
-                distance_m=distance_km * 1000 if distance_km else None,
-                out_and_back=out_and_back,
-                surface=surface,
-                hills=hills,
-                near_water=near_water,
-            )
+            back = routes.undo(engine, session_id)
+            garmin_course.changed(kit.rt, session_id)
+            return envelope(back or {"route": None})
+        made = route_suggest.suggest(
+            settings,
+            engine,
+            session_id,
+            today=today(),
+            author=current_connection().author,
+            start_id=start_id,
+            via_id=via_id,
+            distance_m=distance_km * 1000 if distance_km else None,
+            out_and_back=out_and_back,
+            surface=surface,
+            hills=hills,
+            near_water=near_water,
         )
+        garmin_course.changed(kit.rt, session_id)
+        return envelope(made)

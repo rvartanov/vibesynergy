@@ -529,7 +529,32 @@ def resolve(library: exercise_library.Library, query: str) -> str:
     text = (query or "").strip().upper()
     if re.match(r"^[A-Z0-9_]+/[A-Z0-9_]+$", text):
         return text
-    raise LoadError(f"no exercise {query!r} in the library; use its id, name or Garmin code")
+    near = _near(library, text)
+    raise LoadError(
+        f"no exercise {query!r} in the library; use its id, name or Garmin code"
+        + (f". Close to it: {', '.join(near)}" if near else "")
+    )
+
+
+def _near(library: exercise_library.Library, text: str, most: int = 8) -> list[str]:
+    """Library ids, then Garmin codes, whose name shares the most words with ``text``."""
+    from vibesynergy.query.workouts import _load_catalog
+
+    def split(name: str) -> set[str]:
+        return {w for w in re.findall(r"[A-Z0-9]+", name.upper()) if len(w) > 2}
+
+    words = split(text)
+    names = [(key, exercise_library.normalize(name)) for name, key in library.names.items()]
+    codes = [(f"{cat}/{name}", name) for cat, name in _load_catalog()[0] if name]
+    scored = [
+        (-len(words & split(name)), len(split(name)), at, key)
+        for at, found in enumerate((names, codes))
+        for key, name in found
+    ]
+    best = min((score for score, *_ in scored), default=0)
+    if not best:
+        return []
+    return list(dict.fromkeys(key for score, _, _, key in sorted(scored) if score == best))[:most]
 
 
 def suggest(
