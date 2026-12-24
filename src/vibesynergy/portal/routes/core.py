@@ -791,6 +791,7 @@ def register(kit: PortalKit) -> None:
                 tuple(stored.get("garmin_delivery") or ()),
                 prefs.horizon_days(settings.data_dir) - 1,
                 garmin_strength.marks_from(stored),
+                garmin_strength.pool_of(settings.data_dir),
             )
         except Exception:  # the jobs are queued; the report is extra
             sessions = None
@@ -836,7 +837,8 @@ def register(kit: PortalKit) -> None:
             seen = None
             if request.seen_off is not None and request.seen_away is not None:
                 seen = {"off": request.seen_off, "away": request.seen_away}
-            return envelope(equipment_plan.save(rt, request.off, request.away, today(), seen))
+            chosen = (request.off, request.away)
+            return envelope(equipment_plan.save(rt, *chosen, today(), seen, request.pool_m))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 

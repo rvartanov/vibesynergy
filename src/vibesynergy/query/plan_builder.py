@@ -2854,6 +2854,7 @@ def _render(
         "params": done["params"],
         "load": done["load"],
         "easier": done["easier"],
+        **({"pool_m": done["pool_m"]} if done.get("pool_m") else {}),  # a swim's pool (#256)
     }
 
 
@@ -7710,7 +7711,11 @@ def merge(
                 stamp["built"] = s["built"]  # so it can follow the equipment (#256)
             if not s.get("fixed"):
                 stamp = workout_rerender.stamp(
-                    {"template": s["template"], "params": s.get("params") or {}},
+                    {
+                        "template": s["template"],
+                        "params": s.get("params") or {},
+                        "pool_m": s.get("pool_m"),
+                    },
                     method,
                     season.get("language") or "nl",
                 )

@@ -495,3 +495,11 @@ def test_a_long_multisport_name_fits_garmins_80_characters(runtime) -> None:
     assert len(name) <= 80 and name.startswith("⚡ Example-simulatie: zwemmen")
     assert name.count(" + ") == 2 and name.count("Example") == 1
     assert found[key]["workout"]["workoutName"] == name
+
+
+def test_a_swim_counts_with_the_length_of_the_athletes_pool() -> None:
+    long = ge.build_swim("x", parse_intervals(SWIM), TABLE, 50)
+    assert long["poolLength"] == 50
+    third = ge.build_swim("x", parse_intervals("Main set\n- Middel 67mtr Z2 Pace"), TABLE, 33.33)
+    (step,) = third["workoutSegments"][0]["workoutSteps"]
+    assert (third["poolLength"], step["endConditionValue"]) == (33.33, 66.66)

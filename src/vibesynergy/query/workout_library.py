@@ -794,6 +794,21 @@ def render(
             f"{template_id} with {values} has a step without a length: check the steps of "
             f"[{template_id}] in the knowledge-base article {workout_method.SLUG}"
         )
+    # A swim on whole lengths of the athlete's pool (#256); a test keeps its distances, which
+    # its outcome is worked out from.
+    pool = method.equipment.get("pool_m") if found.sport == "swim" else None
+    if pool and "test" not in (v.get("phases") or []):
+        for step in _leaves(steps):
+            if step.get("distance_m"):
+                step["distance_m"] = equipment.whole_lengths(step["distance_m"], pool)
+        name = base["name"]
+        if values.get("metres"):
+            swum = equipment.whole_lengths(values["metres"], pool)
+            name = _name(v, lang, {**values, "metres": swum})
+        elif hundreds := values.get("hundreds"):  # the name writes them as "2500 m"
+            metres = int(hundreds) * SWIM_HUNDRED_M
+            name = name.replace(str(metres), str(equipment.whole_lengths(metres, pool)))
+        base |= {"name": name, "pool_m": pool}
     # A block that does not fit in the asked length makes the session longer: the name
     # and the parameters say what the steps take (#831).
     if v.get("structure") == "two_part" and total_minutes(steps) > values["minutes"]:

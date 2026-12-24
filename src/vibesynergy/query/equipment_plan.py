@@ -75,6 +75,7 @@ def page(engine: Engine, data_dir: Any, today: date) -> dict[str, Any]:
         "off": list(choice.get("off") or []),
         "away": [p for p in choice.get("away") or [] if p["to"] >= today.isoformat()],
         "days": DAYS,
+        "pool_m": equipment.pool_m(choice),
     }
 
 
@@ -92,14 +93,17 @@ def save(
     away: list[dict[str, Any]],
     today: date,
     seen: dict[str, Any] | None = None,
+    pool_m: float | None = None,
 ) -> dict[str, Any]:
     """Save the row and let the plan follow (``plan_changes.follow``), also when the choice
     is the stored one: a plan that could not follow the first time does then. ``seen``: the
-    choice the form was opened with."""
-    from vibesynergy.query import plan_changes
+    choice the form was opened with. ``pool_m``: another length of the pool (None: as it is);
+    Garmin's copies of the swims follow it, also when no text of the plan changes."""
+    from vibesynergy.query import garmin_strength, plan_changes
 
     before = _choice(rt.settings.data_dir)
-    sent = equipment.validate({"off": off, "away": away})
+    pool = {} if pool_m is None else {"pool_m": pool_m}
+    sent = equipment.validate({"off": off, "away": away, **pool})
     if seen is not None:
         known = equipment.validate({"off": seen["off"], "away": seen["away"]})
         for key in ("off", "away"):
@@ -109,9 +113,13 @@ def save(
     done = plan_changes.follow(
         rt, settings=[KEY], author="athlete", today=today, equipment_before=before
     )
+    now = _choice(rt.settings.data_dir)
+    if equipment.pool_m(now) != equipment.pool_m(before) and rt.jobs is not None:
+        rt.jobs.enqueue(garmin_strength.JOB, {}, dedupe_key=garmin_strength.JOB, priority=5)
     fitted = done.get(KEY) or {}
     return {
         **{k: sent[k] for k in ("off", "away")},
+        "pool_m": equipment.pool_m(now),
         "revision": done.get("revision"),
         **{k: fitted.get(k, 0) for k in ("changed", "dropped", "back", "by_hand")},
         "waits": "behind" in done,
@@ -122,7 +130,8 @@ def save(
 def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     def said(choice: dict[str, Any]) -> tuple[Any, ...]:
         away = sorted((p["item"], p["from"], p["to"]) for p in choice.get("away") or [])
-        return sorted(choice.get("off") or []), away, choice.get("weights") or {}
+        pool = equipment.pool_m(choice)
+        return sorted(choice.get("off") or []), away, choice.get("weights") or {}, pool
 
     return said(a) == said(b)
 

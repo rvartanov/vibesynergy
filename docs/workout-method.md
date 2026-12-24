@@ -156,6 +156,8 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   tabel; `note` is hoe de training het zegt.
 - `[swim_pool]` (#256): `equipment` is wat een zwemtraining nodig heeft. Kan de atleet dat op
   een dag niet gebruiken, dan vervalt de zwemtraining; open water en vaste momenten blijven.
+  Heeft de atleet een badlengte gekozen, dan rondt VibeSynergy de afstanden van de sjablonen af
+  op hele banen; een sjabloon met de fase `test` houdt zijn afstanden.
 - `kit` bij een oefening van een `mobility_*`- of `core_*`-sjabloon (#256): hetzelfde, maar
   bij de oefening zelf: `any` is het materiaal (`band`, `foam_roller`), `instead` de vervanger
   met `reps` of `time`. De vervanger mag dezelfde Garmin-code hebben, voor de uitvoering zonder

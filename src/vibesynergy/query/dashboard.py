@@ -336,7 +336,8 @@ def _horizon_args(rt) -> tuple:
     from vibesynergy.query import garmin_strength
 
     marks = garmin_strength.marks_from(stored)
-    return prefs.horizon_days(data_dir), sports, None, marks, plan_model.copy_enabled(data_dir)
+    copied, pool = plan_model.copy_enabled(data_dir), garmin_strength.pool_of(data_dir)
+    return prefs.horizon_days(data_dir), sports, None, marks, copied, pool
 
 
 def _shown_day(day: Any) -> str:
