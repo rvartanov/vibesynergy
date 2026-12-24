@@ -677,7 +677,8 @@ Details: [SOURCES.md](SOURCES.md).
   choices, starting from what you chose last. Such a route has a name you can change, goes to
   Garmin on your tap, and can be used for a workout. Your AI coach can see these routes (names and
   measures, no places) and make, rename, delete or restore one, from the chat, an AI app or the
-  **Or say it yourself** field (#1015). **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
+  **Or say it yourself** field (#1015). A deleted route stays 30 days under **Deleted routes**, to put
+  back. **Places**, on the same page, are where a route starts or passes: you pick them on the map and name
   them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone

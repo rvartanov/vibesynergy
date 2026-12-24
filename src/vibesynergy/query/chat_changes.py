@@ -286,6 +286,8 @@ def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
     entry["fields"] = [f for f in fields.values() if "from" not in f or f["from"] != f["to"]]
     if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
         entry["action"] = what["action"]
+    elif entry["action"] in ("remove", "skip") and what.get("action") == "put_back":
+        entry["action"] = "put_back"
 
 
 def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:

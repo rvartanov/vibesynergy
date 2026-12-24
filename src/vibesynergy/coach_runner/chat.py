@@ -270,6 +270,8 @@ UNDO_ELSEWHERE = frozenset(
         "vibesynergy_activity_set_purpose",
         "vibesynergy_activity_set_effort",
         "vibesynergy_session_route_suggest",
+        "vibesynergy_route_make",
+        "vibesynergy_route_change",
     }
 )
 

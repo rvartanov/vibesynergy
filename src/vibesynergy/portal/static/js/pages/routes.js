@@ -14,7 +14,14 @@ const SPORTS = ["Run", "Ride"];
 // The athlete's own words go to the AI coach's chat, which can make and change routes too.
 async function askCoach(from, text) {
   const { askChat } = await import("../chat.js");
-  await askChat(from, { text });
+  return askChat(from, { text });
+}
+
+function deletedHtml(gone) {
+  if (!gone.length) return "";
+  return `<details class="collapsible card" name="routes"><summary>${esc(t("Deleted routes"))} <span class="sub">${gone.length}</span></summary>
+    <p class="sub">${esc(t("They stay here for 30 days."))}</p>
+    <ul class="route-start-list">${gone.map((r) => `<li class="route-start"><span class="route-start-name"><strong>${esc(r.name)}</strong> <span class="sub">${esc(sportName(r.sport))}</span></span><button class="btn small" type="button" data-own-restore="${esc(r.id)}" aria-label="${esc(t("Put back {name}", { name: r.name }))}">${esc(t("Put back"))}</button></li>`).join("")}</ul></details>`;
 }
 
 function rowHtml(row) {
@@ -47,6 +54,7 @@ export async function render(view, { stale }) {
     <div data-new-slot></div>
     <p role="status" data-routes-status>${esc(t("Loading…"))}</p>
     <div data-routes></div>
+    <div data-routes-deleted></div>
     <section class="card" id="route-starts" hidden></section>`;
   const $ = (selector) => view.querySelector(selector);
   const say = (html) => { $("[data-routes-status]").innerHTML = html; };
@@ -54,6 +62,12 @@ export async function render(view, { stale }) {
   let freeOpen = () => {}; // the map of the open row
   let freeNew = () => {};
 
+  const openRow = (id) => {
+    const row = $(`[data-route-row="${CSS.escape(id)}"]`);
+    if (!row) return;
+    row.open = true;
+    row.querySelector("summary").focus();
+  };
   const load = async (open = null) => {
     const { data } = await get("routes");
     if (stale()) return;
@@ -61,13 +75,10 @@ export async function render(view, { stale }) {
     rows = data.routes;
     $("[data-new]").hidden = !data.on;
     $("[data-routes]").innerHTML = rows.map(rowHtml).join("");
+    $("[data-routes-deleted]").innerHTML = deletedHtml(data.deleted);
     if (!data.on && !rows.length) say(esc(t("Routes are not set up on this VibeSynergy.")));
     else say(rows.length ? "" : esc(t("No routes yet.")));
-    if (!open) return;
-    const row = $(`[data-route-row="${CSS.escape(open)}"]`);
-    if (!row) return;
-    row.open = true;
-    row.querySelector("summary").focus();
+    if (open) openRow(open);
   };
   const failed = (error) => say(esc(t("Not done: {error}", { error: t(error.message) })));
 
@@ -87,17 +98,44 @@ export async function render(view, { stale }) {
     freeNew();
   }, { once: true });
 
+  // The coach may change routes in the chat: when it closes, show them as they are now. A new
+  // one opens in place of the form it was asked from; what you are typing stays.
+  const ask = async (from, text) => {
+    if (!(await askCoach(from, text))) return;
+    document.querySelector("dialog.chat-dialog[open]")?.addEventListener("close", async () => {
+      if (stale()) return;
+      const known = new Set(rows.map((r) => r.id));
+      const open = view.querySelector("[data-route-row][open]")?.dataset.routeRow;
+      const field = view.querySelector("#route-name");
+      const typed = field && field.value !== field.defaultValue ? field.value : null;
+      try {
+        await load(open);
+        if (stale()) return;
+        const made = rows.find((r) => r.own && !known.has(r.id));
+        if (made && $("[data-new-form]")) {
+          closeNew();
+          openRow(made.id);
+        } else if (typed !== null && $("#route-name")) $("#route-name").value = typed;
+      } catch (error) {
+        failed(error);
+      }
+    }, { once: true });
+  };
+
   const fill = (el) => {
     const row = rows.find((r) => r.id === el.dataset.routeRow);
     const body = el.querySelector("[data-route-body]");
     body.innerHTML = `<div class="item-group" data-route-view></div>${row.own ? ownHtml(row) : `<p class="sub">${esc(t("The route of your workout on {date}.", { date: longDate(row.date) }))}</p>`}`;
-    const ask = (wish) => {
-      const name = rows.find((r) => r.id === row.id)?.name || sportName(row.sport);
-      askCoach(el.querySelector("summary"), row.own ? t("Make another line for my route {name}: {wish}", { name, wish }) : t("Make a route for {name} on {date}: {wish}", { name, date: shortDay(row.date), wish }));
+    const askRow = (wish) => {
+      const name = row.own ? `${row.name} (${routeFacts(row)})` : row.name || sportName(row.sport);
+      ask(el.querySelector("summary"), row.own ? t("Make another line for my route {name}: {wish}", { name, wish }) : t("Make a route for {name} on {date}: {wish}", { name, date: shortDay(row.date), wish }));
     };
-    const free = mountSessionRoute(body.querySelector("[data-route-view]"), row.id, ask, {
+    const free = mountSessionRoute(body.querySelector("[data-route-view]"), row.id, askRow, {
       // A new length or climb shows in the closed row too.
-      onRoute: ({ route }) => { el.querySelector("summary .sub").textContent = [sportName(row.sport), routeFacts({ ...row, ...route })].join(" · "); },
+      onRoute: ({ route }) => {
+        Object.assign(row, { distance_m: route.distance_m, ascent_m: route.ascent_m });
+        el.querySelector("summary .sub").textContent = [sportName(row.sport), routeFacts(row)].join(" · ");
+      },
     });
     freeOpen = () => {
       free();
@@ -179,12 +217,14 @@ export async function render(view, { stale }) {
       tell(t("Not done: {error}", { error: t(error.message) }));
     }
   });
-  $("[data-routes-status]").addEventListener("click", (event) => {
+  const restore = (event) => {
     const button = event.target.closest("[data-own-restore]");
     if (!button) return;
+    closeNew();
     const id = button.dataset.ownRestore;
     post(`routes/${encodeURIComponent(id)}/restore`).then(() => load(id)).catch(failed);
-  });
+  };
+  for (const box of ["[data-routes-status]", "[data-routes-deleted]"]) $(box).addEventListener("click", restore);
 
   $("[data-new]").addEventListener("click", async () => {
     try {
@@ -212,7 +252,7 @@ export async function render(view, { stale }) {
       return;
     }
     const sport = $('[name="new-sport"]:checked').value;
-    askCoach($("[data-new-ask]"), t("Make a route without a workout ({sport}): {wish}", { sport: sportName(sport), wish }));
+    ask($("[data-new-ask]"), t("Make a route without a workout ({sport}): {wish}", { sport: sportName(sport), wish }));
   };
   $("[data-new-slot]").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.target.id !== "new-wish") return;

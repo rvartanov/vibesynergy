@@ -1445,7 +1445,8 @@ Makes a route for a planned session and sets it at once; the session does not ch
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
   `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
   along water), `route_id` (take this route the athlete has already, of the same sport, instead of
-  making one), `undo` (true takes back the last change; `route` null: there was none before).
+  making one), `undo` (true takes back the last change; `route` null: there was none before; the first line of a
+  route without a workout cannot be undone, only deleted).
 - Returns: the route as in `vibesynergy_session_route`. It compares four directions, or a
   few ways past the place of `via_id` (an error when it is too far for the length), and can
   take up to a minute.
@@ -1453,9 +1454,11 @@ Makes a route for a planned session and sets it at once; the session does not ch
 #### `vibesynergy_routes`
 All routes, the newest first: those of planned workouts and those without a workout (#1015). No
 coordinates and no GPX.
+- Params: `past` (default false: the routes of workouts from today on; true adds earlier ones).
 - Returns: `routes` (`id`, `own` = true for one without a workout, `name`, `sport`, `date` of the
   workout, `distance_m`, `ascent_m`, `start` = the name of the place it starts), `can_suggest` (a
-  router is configured) and `starts` (the saved places: id, name, default start).
+  router is configured), `deleted` (routes without a workout that can still be restored: id, name,
+  sport) and `starts` (the saved places: id, name, default start).
 
 #### `vibesynergy_route_make` *(scope `plan.write`)*
 Makes a route without a workout and saves it at once. It never goes to Garmin by itself: the

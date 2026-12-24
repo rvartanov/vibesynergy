@@ -20,9 +20,15 @@ def register(kit: ToolKit) -> None:
     today = kit.today
     envelope = kit.envelope
 
+    def _seen(route: dict[str, Any]) -> dict[str, Any]:
+        """A route without the id of its line, which no tool takes."""
+        return {key: value for key, value in route.items() if key != "id"}
+
     def _own(route_id: str) -> dict[str, Any]:
         """A route without a workout, or an error that says what to do."""
         found = routes.holder(engine, route_id)
+        if found is None and not route_id.startswith(routes.OWN):
+            raise ValueError("no such route: take the id from vibesynergy_routes")
         if found is None:
             raise ValueError("this route is not there any more")
         if not found["own"]:
@@ -32,16 +38,19 @@ def register(kit: ToolKit) -> None:
         return found
 
     @tool(READ, "read")
-    def vibesynergy_routes() -> dict[str, Any]:
-        """All the athlete's routes, the newest first: those of planned workouts (own=false, id =
-        the session) and those without a workout (own=true, with a name of their own): name,
-        sport, date of the workout, length, climb and the name of the place it starts. Also
+    def vibesynergy_routes(past: bool = False) -> dict[str, Any]:
+        """The athlete's routes, the newest first: those of planned workouts from today on
+        (own=false, id = the session; past=true adds those of earlier workouts) and all those
+        without a workout (own=true, with a name of their own): name, sport, date of the workout,
+        length, climb and the name of the place it starts. deleted: routes without a workout
+        that vibesynergy_route_change can restore. Also
         can_suggest (routes can be made here) and the saved places by name (starts: to start
         from or to pass). vibesynergy_session_route with an id gives more about one route. No
         coordinates: the athlete sees the maps under Training, Routes."""
         return envelope(
             {
-                "routes": routes.every(engine),
+                "routes": routes.every(engine, since=None if past else today()),
+                "deleted": routes.deleted(engine),
                 "can_suggest": route_suggest.is_on(settings),
                 "starts": routes.start_names(engine),
             }
@@ -87,7 +96,7 @@ def register(kit: ToolKit) -> None:
             routes.change_own(engine, route_id, removed=True)  # no route: nothing to keep
             raise
         kept = {"route_id": route_id, "name": _own(route_id)["name"], "sport": sport}
-        return envelope({**kept, "route": made, "link": PAGE})
+        return envelope({**kept, "route": _seen(made), "link": PAGE})
 
     @tool(WRITE, "plan.write")
     def vibesynergy_route_change(
@@ -104,6 +113,8 @@ def register(kit: ToolKit) -> None:
         if [name is not None, delete, restore].count(True) != 1:
             raise ValueError("give one of name, delete or restore")
         if restore:
+            if not route_id.startswith(routes.OWN):
+                _own(route_id)  # says what it is instead
             routes.change_own(engine, route_id, removed=False)
             now = before = _own(route_id)
         elif delete:
@@ -145,9 +156,10 @@ def register(kit: ToolKit) -> None:
         it is on its way. When it is not there, the athlete taps Send to Garmin at the route.
         After a sync the watch has it: choose there first the course, then the workout, and
         then press start."""
+        found = routes.current(engine, session_id)
         return envelope(
             {
-                "route": routes.current(engine, session_id),
+                "route": found and _seen(found),
                 "can_suggest": route_suggest.is_on(settings)
                 and route_suggest.fits(engine, session_id),
                 "garmin": garmin_course.state(engine, session_id),
@@ -185,16 +197,19 @@ def register(kit: ToolKit) -> None:
         route_id (an id from vibesynergy_routes) takes that route the athlete has already, of the
         same sport, instead of making one; the other choices then do nothing.
         undo=true takes back the last change (route null: there was
-        none before). The new route of a workout goes to the athlete's Garmin by itself, as the
+        none before; the first line of a route without a workout cannot be undone, only deleted).
+        The new route of a workout goes to the athlete's Garmin by itself, as the
         workout does; one without a workout only on their tap.
         Takes up to a minute. Tell the athlete the length, climb and stops in plain words."""
-        seen = {"link": PAGE} if session_id.startswith(routes.OWN) else {}
+        link = {"link": PAGE} if session_id.startswith(routes.OWN) else {}
         if undo:
             back = routes.undo(engine, session_id)
             garmin_course.changed(kit.rt, session_id)
-            return envelope({**(back or {"route": None}), **seen})
+            return envelope({**(_seen(back) if back else {"route": None}), **link})
         author = current_connection().author
         if route_id:
+            if routes.holder(engine, route_id) is None:
+                _own(route_id)  # says why not
             made = route_suggest.use(engine, session_id, route_id, today=today(), author=author)
         else:
             made = route_suggest.suggest(
@@ -212,4 +227,4 @@ def register(kit: ToolKit) -> None:
                 near_water=near_water,
             )
         garmin_course.changed(kit.rt, session_id)
-        return envelope({**made, **seen})
+        return envelope({**_seen(made), **link})

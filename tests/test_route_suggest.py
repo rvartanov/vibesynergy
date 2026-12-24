@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import anyio
 import pytest
@@ -372,14 +372,32 @@ def test_an_ai_makes_a_route_without_a_workout(rt, asked, monkeypatch) -> None:
     taken = one("session_route_suggest", session_id="run", route_id=own)
     assert taken["params"]["hard_blocks_m"] and "link" not in taken
     assert len(asked["calls"]) == 2 and told[-1] == "run"
+    assert len(one("routes", past=True)["routes"]) == 2
+
+    assert "id" not in again and "id" not in made["route"]  # no second id to confuse it with
+
+    # The first line of a route without a workout stays: without it nobody would see the route.
+    other = one("route_make", **{**make, "name": "Other"})["route_id"]
+    first = calls(("session_route_suggest", {"session_id": other, "undo": True}))[0]
+    assert first.is_error and "nothing to undo" in first.content[0].text
+    one("route_change", route_id=other, delete=True)
+
+    assert [r["id"] for r in one("routes")["routes"]] == [own]  # this workout is long ago
+    with rt.engine.begin() as conn:
+        conn.execute(update(plan_session).values(date=date.today() + timedelta(days=30)))
     assert len(one("routes")["routes"]) == 2
 
     renamed = one("route_change", route_id=own, name="Monday")
     assert (renamed["name_before"], renamed["name"]) == ("Sunday", "Monday")
     gone = one("route_change", route_id=own, delete=True)
     assert gone["deleted"] and told[-1] == own
-    assert [r["id"] for r in one("routes")["routes"]] == ["run"]
+    left = one("routes")
+    assert [r["id"] for r in left["routes"]] == ["run"]
+    assert [r["name"] for r in left["deleted"]] == ["Monday", "Other"]
     refused = calls(
+        ("route_change", {"route_id": "run", "restore": True}),
+        ("route_change", {"route_id": "route_1", "delete": True}),
+        ("session_route_suggest", {"session_id": own, "undo": True}),
         ("route_change", {"route_id": own, "name": "Tuesday"}),
         ("route_change", {"route_id": "run", "delete": True}),
         ("route_change", {"route_id": own}),
@@ -388,13 +406,24 @@ def test_an_ai_makes_a_route_without_a_workout(rt, asked, monkeypatch) -> None:
         ("route_make", {**make, "via_id": "start_x"}),
     )
     assert all(reply.is_error for reply in refused)
-    assert "vibesynergy_session_route_suggest" in refused[1].content[0].text
+    assert "vibesynergy_session_route_suggest" in refused[0].content[0].text
+    assert "vibesynergy_routes" in refused[1].content[0].text
     back = one("route_change", route_id=own, restore=True)
     assert back["name"] == "Monday" and len(one("routes")["routes"]) == 2
     with rt.engine.connect() as conn:  # what failed left nothing the athlete sees
         assert conn.scalar(select(func.count()).where(own_route.c.removed_at.is_(None))) == 1
 
-    # What the chat says about each.
+    # What the chat says about each; a delete and a restore in one answer: it is back.
+    assert (
+        chat_changes.group(
+            [
+                {"ok": True, "write": True, "what": {"kind": "route", "key": "r", "action": action}}
+                for action in ("remove", "put_back")
+            ]
+        )["entries"][0]["action"]
+        == "put_back"
+    )
+
     def said(name, args, result):
         return chat_changes.describe(rt.engine, f"vibesynergy_{name}", args, result)
 
