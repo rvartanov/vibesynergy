@@ -191,7 +191,8 @@ def test_a_b_race_week_gets_lighter_and_names_what_went() -> None:
             session("2027-01-14", "swim", 40, "steady"),
         ],
     }
-    plan_builder._fit_b_race_weeks([load, race], {}, [], {})
+    rules = {"races": {"B": {"give_up": ["easy", "steady", "key"]}}}
+    plan_builder._fit_b_race_weeks([load, race], {}, [], {}, None, rules)
     # The easy ones go first, until the days before the race hold the week's 90 minutes.
     assert [(s["date"], s["minutes"]) for s in race["sessions"]] == [
         ("2027-01-12", 45),
@@ -214,7 +215,8 @@ def test_a_b_race_week_keeps_only_the_left_out_swims_it_has_room_for() -> None:
         "sessions": [{**swim("2027-01-12", "steady"), "sport": "run", "minutes": 60}],
         "left_out": [swim("2027-01-13", "easy"), swim("2027-01-14", "key1")],
     }
-    plan_builder._fit_left_out([race], {}, [], {})
+    rules = {"races": {"B": {"give_up": ["easy", "steady", "key"]}}}
+    plan_builder._fit_left_out([race], {}, [], {}, None, rules)
     # A build with a pool has the easy swim go first; the week itself is not touched here.
     assert [s["date"] for s in race["left_out"]] == ["2027-01-14"]
     assert len(race["sessions"]) == 1 and race["checks"] == []

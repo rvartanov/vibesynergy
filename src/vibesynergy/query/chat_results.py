@@ -447,6 +447,8 @@ def settings_change(
                 and own not in plan_builder.SPORTS[sport]["distances"]
             ):
                 change["distance"] = "custom"
+                km = plan_builder.race_km(race)
+                change.update(plan_builder.race_custom(sport, km))
     sports = answers.get("sports")
     if isinstance(sports, list) and sports:
         endurance = [s for s in sports if s in functions.ENDURANCE]

@@ -48,6 +48,12 @@ export function judgedDistance(s, bands) {
   return (km && table.bands.find((b) => km <= b.upto_km)?.distance) || s.distance;
 }
 
+/** Whether a change of the settings changes the methods on offer: another distance, or a
+ * custom one whose kilometres now fall in another band. */
+export function methodsMayChange(before, after, bands) {
+  return after.distance !== before.distance || judgedDistance(after, bands) !== judgedDistance(before, bands);
+}
+
 /** The ids of the methods on offer for these settings: complete season methods that fit,
  * and without a main race only those with `no_race`. `methods` is the builder's
  * `method_info` (by id) or, without it, a plain list of ids. */
