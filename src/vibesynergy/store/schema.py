@@ -2252,3 +2252,42 @@ chat_message = Table(
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),
 )
+
+# A photo or file in the chat (#1014, ``query.chat_files``): the athlete's, or one the AI coach
+# made. ``text``: what stands in a file with words; ``pages``: how many pages of a scan are kept
+# as pictures. ``removed_at``: the athlete took it out of a sent message; its files, name and
+# text are gone, the row says that it was there.
+chat_file = Table(
+    "chat_file",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("origin", String, nullable=False),  # athlete | coach
+    Column("kind", String, nullable=False),  # photo | file
+    Column("name", String),
+    Column("content_type", String, nullable=False),
+    Column("size", Integer, nullable=False),
+    Column("width", Integer),
+    Column("height", Integer),
+    Column("pages", Integer),
+    Column("text", Text),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("removed_at", UTCDateTime),
+)
+
+# Where a file stands: in a message, or without ``message_id`` in the message field of the
+# session, waiting to be sent. One file can stand in more than one message.
+chat_file_use = Table(
+    "chat_file_use",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("file_id", String, ForeignKey("chat_file.id"), nullable=False, index=True),
+    Column("session_id", Integer, ForeignKey("chat_session.id"), nullable=False),
+    Column("message_id", Integer, ForeignKey("chat_message.id"), index=True),
+    Index(
+        "uq_chat_file_use_waiting",
+        "session_id",
+        "file_id",
+        unique=True,
+        sqlite_where=text("message_id IS NULL"),
+    ),
+)

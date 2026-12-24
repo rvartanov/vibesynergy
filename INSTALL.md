@@ -423,7 +423,8 @@ update backup) use the SQLite backup API. A copy is written to a temporary name 
 folder, checked (integrity and migration revision) and flushed to disk, then renamed, so an
 interrupted or full-disk copy never looks like a backup and the older good copies stay; a
 failed copy does not rotate anything out. They contain neither the key nor the encrypted
-documents. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
+documents, nor the photos and files from the chat (`chat-files/` in the data directory): include that
+folder in a file-level backup. `vibesynergy db restore-drill` restores the newest usable copy into scratch space and
 prints how long the restore took and how old the copy is. The `backups/` and `reports/` folders
 and the files in them (and `deploy.json`) are readable by their owner only (0700 and 0600), and
 the folders are set back to that at every backup or update: a job that copies them elsewhere
