@@ -407,9 +407,9 @@ careful.en = "Wrist, elbow or shoulder complaints: hands on a raised surface or 
 
 [chest_press]
 category = "strength"
-name.nl = "Borstpers"
-name.en = "Chest press"
-aliases = ["borstpers op de machine", "borstpers machine", "machine chest press", "chest press machine", "seated chest press"]
+name.nl = "Borstpers op de machine"
+name.en = "Machine chest press"
+aliases = ["borstpers", "chest press", "borstpers machine", "chest press machine", "seated chest press"]
 loaded = true
 area.nl = "borst, triceps, voorkant schouder"
 area.en = "chest, triceps, front of the shoulder"

@@ -78,7 +78,6 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
     for r in conn.execute(
         select(
             plan_revision.c.changes,
-            plan_revision.c.tuning,
             plan_revision.c.version,
             plan_revision.c.status,
             plan_revision.c.reverted_version,
@@ -87,12 +86,15 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
         .order_by(plan_revision.c.id.desc())
         .limit(_REVISIONS)
     ):
-        own = {r.version, *(t.get("version") for t in r.tuning or [] if isinstance(t, dict))}
         for item in (r.changes or {}).get("sessions") or []:
             before, after = item.get("before"), item.get("after")
             was, put = _on(before, wanted), _on(after, wanted)
+            row = now.get(item.get("id"))
             if r.status != "applied":
-                if put and put != was:
+                # Moved by hand since: the undo left it there, and the move has its own reason.
+                back = str((before or {}).get("date"))
+                kept = row is not None and row.status == "planned" and str(row.date) != back
+                if put and put != was and not kept:
                     out.setdefault(put, []).append(
                         _off(after.get("name"), after.get("sport"), r.reverted_version)
                     )
@@ -100,10 +102,8 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
             # Taken out on its own day: the stored session says by which version.
             if not was or put == was or (after and after.get("status") != "planned"):
                 continue
-            row = now.get(item.get("id"))
-            version = row.version if row is not None and row.version in own else r.version
             out.setdefault(was, []).append(
-                _off(before.get("name"), before.get("sport"), version, item.get("id"))
+                _off(before.get("name"), before.get("sport"), r.version, item.get("id"))
             )
     return out
 

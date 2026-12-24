@@ -168,3 +168,20 @@ def test_a_failure_never_takes_the_plan_read_with_it(runtime, plan, day, monkeyp
 
     monkeypatch.setattr(empty_days, "_explain", broken)
     assert empty_days.explain(runtime.engine, day, day) is None
+
+
+def test_a_hand_move_keeps_its_reason_when_the_revision_is_undone(runtime, plan, day) -> None:
+    ident = _run(runtime, day + timedelta(days=1))
+    here = {"id": ident, "date": day, "name": "Easy run", "sport": "Run", "description": RUN,
+            "slot": "run"}  # fmt: skip
+    more = {"id": f"{plan}:x", "date": day + timedelta(days=2), "name": "Ride", "sport": "Ride",
+            "description": "Ride.\n\n- 60m 65%"}  # fmt: skip
+    revision = _revise(runtime, plan, [here, more], "New season")
+    plan_model.move_session(
+        runtime.engine, session_id=ident, day=day + timedelta(days=3), reason="Hand move",
+        author="portal",
+    )  # fmt: skip
+    plan_revision.revert(
+        runtime.engine, revision, author="portal", today=user_today(), reason="Put it back"
+    )
+    assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Hand move"]

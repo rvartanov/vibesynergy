@@ -28,8 +28,11 @@ from vibesynergy.query import garmin_strength, strength_load
 from vibesynergy.store.schema import (
     activity,
     activity_effort,
+    coach_decision_log,
     plan,
+    plan_revision,
     plan_session,
+    plan_version,
     strength_baseline,
 )
 
@@ -114,13 +117,61 @@ def unfilled(row: dict[str, Any]) -> str:
     return restore(plan_model.session_text(row), (row.get("workout") or {}).get(KEY))
 
 
-def weights(row: dict[str, Any], version: Any) -> dict[str, Any] | None:
+def writers(engine: Engine, plan_id: str, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per session who last wrote its content, when and why. A session moved since has the
+    move's plan version, so its own last change is looked up; unknown is left out."""
+    ids = [r["id"] for r in rows]
+    with engine.connect() as conn:
+        versions = {
+            r.n: {"by": r.author, "at": r.created_at.isoformat(), "why": r.reason}
+            for r in conn.execute(
+                select(
+                    plan_version.c.n,
+                    plan_version.c.author,
+                    plan_version.c.reason,
+                    plan_version.c.created_at,
+                ).where(
+                    plan_version.c.plan_id == plan_id,
+                    plan_version.c.n.in_({r["version"] for r in rows}),
+                )
+            )
+        }
+        log_rows = conn.execute(
+            select(coach_decision_log)
+            .where(
+                coach_decision_log.c.entry_type == "plan_change",
+                coach_decision_log.c.session_id.in_(ids),
+            )
+            .order_by(coach_decision_log.c.id)
+        ).all()
+        revised = conn.execute(
+            select(func.max(plan_revision.c.version)).where(plan_revision.c.plan_id == plan_id)
+        ).scalar()
+    moved: set[tuple[str, Any]] = set()
+    wrote: dict[str, dict[str, Any]] = {}
+    for r in log_rows:
+        meta = r.meta or {}
+        if (meta.get("plan") or {}).get("action") not in ("session_add", "session_change"):
+            moved.add((r.session_id, meta.get("version")))
+        elif (meta.get("version") or 0) > (revised or 0):  # a later revision may have rewritten it
+            wrote[r.session_id] = {"by": r.author, "at": r.at.isoformat(), "why": r.text}
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        found = (
+            wrote.get(r["id"]) if (r["id"], r["version"]) in moved else versions.get(r["version"])
+        )
+        if found:
+            out[r["id"]] = found
+    return out
+
+
+def weights(row: dict[str, Any], writer: dict[str, Any] | None) -> dict[str, Any] | None:
     """Where the weights of a stored session come from, for an AI coach (#992): the exercises
     VibeSynergy filled in, the ones written by hand, and who last wrote the session
-    (``version``: its plan version) and why. None without a weight."""
+    (``writers``). None without a weight."""
     workout = row.get("workout") or {}
     codes = {"filled_in": [], "written": []}
-    filled = [item["now"] for item in workout.get(KEY) or []]
+    filled = [item.get("now") for item in workout.get(KEY) or []]
     for line in garmin_strength.block_lines(workout.get("garmin_block")) or []:
         if line in filled:
             codes["filled_in"].append(line.split()[0])
@@ -129,16 +180,7 @@ def weights(row: dict[str, Any], version: Any) -> dict[str, Any] | None:
             codes["written"].append(line.split()[0])
     if not any(codes.values()):
         return None
-    if version is None:
-        return codes
-    return {
-        **codes,
-        "last_written": {
-            "by": version.author,
-            "at": version.created_at.isoformat(),
-            "why": version.reason,
-        },
-    }
+    return {**codes, **({"last_written": writer} if writer else {})}
 
 
 def stored(engine: Engine, session_id: str | None) -> Filled:

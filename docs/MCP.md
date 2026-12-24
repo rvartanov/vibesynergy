@@ -1684,7 +1684,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
 - `planned_through` (#991) is the last day of the plan with a session, also after the window.
   A session whose exercises have a weight carries `weights` (#992): `filled_in` (exercises
   VibeSynergy filled in from earlier sessions), `written` (by the athlete or an AI coach) and
-  `last_written` (`by`, `at`, `why` of the session's last change). A written weight is a
+  `last_written` (`by`, `at`, `why` of the last change of its content, not of a move; left out
+  when unknown). A written weight is a
   choice, not an error of the calculation.
 - Returns: `plan_id`, `source` (always `vibesynergy`), `version` (the plan's current
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,

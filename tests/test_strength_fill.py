@@ -363,3 +363,10 @@ def test_the_plan_says_where_a_weight_comes_from(runtime, today) -> None:
     assert weights["written"] == ["SQUAT/GOBLET_SQUAT"]
     assert (weights["last_written"]["by"], weights["last_written"]["why"]) == ("Claude", "r")
     assert view["planned_through"] == day.isoformat()
+    # A move says nothing about who chose the weights.
+    plan_model.move_session(
+        runtime.engine, session_id=session["session_id"], day=day + timedelta(days=1),
+        reason="Away that day", author="portal",
+    )  # fmt: skip
+    (session,) = plan_model.view(runtime.engine, today, day + timedelta(days=1))["sessions"]
+    assert session["weights"]["last_written"]["by"] == "Claude"

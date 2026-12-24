@@ -8,4 +8,4 @@ Schrijf een geldige stand, geen verslag:
 - Spreken twee berichten elkaar tegen, houd dan alleen het nieuwste. Wat de atleet zelf zegt, gaat voor op wat de AI-coach zei.
 - Zeg bij een gewicht of andere waarde wie die koos: de atleet of de AI-coach.
 
- Geen inleiding, alleen de samenvatting.
+Geen inleiding, alleen de samenvatting.

@@ -2216,23 +2216,10 @@ def view(
                 )
             ).mappings()
         ]
-        versions = {
-            r.n: r
-            for r in conn.execute(
-                select(
-                    plan_version.c.n,
-                    plan_version.c.author,
-                    plan_version.c.reason,
-                    plan_version.c.created_at,
-                ).where(
-                    plan_version.c.plan_id == plan_id,
-                    plan_version.c.n.in_({s["version"] for s in sessions}),
-                )
-            )
-        }
     from vibesynergy.query import strength_fill
 
-    weights = {s["id"]: strength_fill.weights(s, versions.get(s["version"])) for s in sessions}
+    writers = strength_fill.writers(engine, plan_id, sessions)
+    weights = {s["id"]: strength_fill.weights(s, writers.get(s["id"])) for s in sessions}
     return {
         "plan_id": plan_id,
         # The last day with a planned session, also after the window (#991).
