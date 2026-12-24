@@ -536,6 +536,8 @@ WRITES = {
     "vibesynergy_activity_set_purpose",
     "vibesynergy_activity_set_effort",
     "vibesynergy_session_route_suggest",
+    "vibesynergy_route_make",
+    "vibesynergy_route_change",
 }
 NEVER_IN_CHAT = (
     "vibesynergy_harness_run",

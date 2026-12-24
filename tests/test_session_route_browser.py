@@ -204,6 +204,12 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             page.locator("[data-new]").click()
             page.locator("#new-length").fill("8")
             clean()
+            page.locator("[data-new-ask]").click()  # nothing said yet: to the field
+            assert page.evaluate("document.activeElement.id") == "new-wish"
+            page.locator("#new-wish").fill("8 km along the water")
+            page.keyboard.press("Enter")
+            page.locator("dialog[open] textarea").wait_for()
+            page.keyboard.press("Escape")
             page.locator("[data-new-form] [type=submit]").click()
             view = page.locator("[data-new-view]")
             view.locator("[data-route-make]").wait_for()
