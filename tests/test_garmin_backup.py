@@ -393,18 +393,18 @@ def test_the_backup_follows_garmin_in_every_order() -> None:
 def test_the_portal_never_returns_the_key(rt, garmin) -> None:
     client = TestClient(create_portal_app(rt), base_url=f"https://{HOST}:8447")
     body = {"api_key": KEY, "expires": _ends(rt).isoformat()}
-    saved = client.post("/api/v1/sources/garmin/backup", json=body, headers=WRITE)
+    saved = client.post("/api/sources/garmin/backup", json=body, headers=WRITE)
     assert saved.status_code == 200 and saved.json()["data"]["state"] == "ready"
-    page = client.get("/api/v1/settings")
+    page = client.get("/api/settings")
     rows = {s["id"]: s for s in page.json()["data"]["sources"]}
     assert rows["garmin"]["backup"]["state"] == "ready" and SOURCE not in rows
     bad = client.post(
-        "/api/v1/sources/garmin/backup", json={**body, "expires": "2001-01-01"}, headers=WRITE
+        "/api/sources/garmin/backup", json={**body, "expires": "2001-01-01"}, headers=WRITE
     )
     assert bad.status_code in (400, 422)
     for reply in (saved, page, bad):
         assert KEY not in reply.text
-    gone = client.post("/api/v1/sources/garmin/backup/remove", headers=WRITE)
+    gone = client.post("/api/sources/garmin/backup/remove", headers=WRITE)
     assert gone.json()["data"]["state"] == "none"
     assert personal.store(rt.settings.secrets_dir).get(STATE) is None
 
