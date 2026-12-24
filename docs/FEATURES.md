@@ -219,7 +219,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events, Build a plan and Progress; Training has Activities, Form,
-  Performance, Zones & thresholds, Workouts and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
+  Performance, Zones & thresholds, Workouts, Routes and Gear; Today has Today and Diary (#336; the Diary says a note first, #463; its search is the Search page in the More menu); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Conversations, Memory and Log. The More menu has the Knowledge base, a wiki with Methods, Workouts, Articles, Rules, Sources and Changes. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
