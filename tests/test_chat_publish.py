@@ -146,7 +146,7 @@ def test_the_chat_reads_lab_results_but_not_while_it_writes_public_text(runtime)
     assert "vibesynergy_lab_results" in chat.function_tools(None)
 
 
-def test_an_answer_about_lab_results_needs_the_right_to_read_them(runtime, monkeypatch):
+def test_only_the_athlete_reads_an_answer_about_lab_results(runtime, monkeypatch):
     enable(runtime)
     monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_HISTORY", 2)
     monkeypatch.setattr(chat, "SUMMARY_SLACK", 0)
@@ -154,13 +154,12 @@ def test_an_answer_about_lab_results_needs_the_right_to_read_them(runtime, monke
     send(runtime, model, "Hoe is mijn ferritine?")
     texts = [m["text"] for m in chat_q.history(runtime.engine)["messages"]]
     assert texts[-1] == chat_q.LAB_HIDDEN
-    texts = [m["text"] for m in chat_q.history(runtime.engine, labs=True)["messages"]]
-    assert texts[-1] == "Je waarde is 41."
-    # The next turn reads it, with the line to look a value up again; the summary does not.
+    assert chat_q.page(runtime.engine, 1)["messages"][-1]["text"] == "Je waarde is 41."
+    # Nor does the next turn or the summary read it: the coach looks a value up again.
     model = FakeModel(said("Graag gedaan."), said("Samengevat."))
     send(runtime, model, "Dank je")
     told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
-    assert "Je waarde is 41." in told and chat.LAB_AGAIN in told
+    assert "41" not in told and chat.LAB_LEFT_OUT in told
     folded = json.dumps(model.requests[1]["messages"], ensure_ascii=False)
     assert "41" not in folded and chat.LAB_LEFT_OUT in folded
 

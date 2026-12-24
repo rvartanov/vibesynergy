@@ -56,10 +56,9 @@ not retold by the model, so what he says yes to is what he saw.
 **Lab results, photos and videos** are read when a question asks for them (maintainer decision).
 A photo is shown to the model as a picture, a video as one frame, without the camera's data.
 What came from Strava is left out, as for every AI. While a chat function writes public text, the
-lab results are not available. An AI app without `lab.read` does not get the text of a chat
-answer that read them (`vibesynergy_chat_history`); the rolling summary and the run log leave
-them out. In a later answer the coach looks a value up again instead of repeating it from the
-conversation, so that answer is marked as well.
+lab results are not available. Only the athlete
+reads a chat answer that used them, on the page: a later turn, the rolling summary, the run log
+and `vibesynergy_chat_history` leave its text out, and the coach looks a value up again.
 
 Deleting a diary note cannot be undone, so the chat points to the note instead. Everything else
 it writes is a line in the answer, with its undo or the page where it is seen.

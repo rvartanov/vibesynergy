@@ -15,7 +15,7 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
-import { hydratePublish } from "./publish_card.js";
+import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateTexts } from "./texts_card.js";
 import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
@@ -223,7 +223,7 @@ function messageNode(message) {
   }
   // The last preview of a place is the one the question is about.
   const offers = new Map((message.tools || []).filter((i) => i.ok && i.publish).map((i) => [i.publish.destination, i.publish]));
-  for (const offer of mine ? [] : offers.values()) {
+  for (const offer of offerOpen(message) ? offers.values() : []) {
     const slot = el("div", "chat-publish-slot");
     slot.dataset.chatPublish = JSON.stringify(offer);
     node.append(slot);

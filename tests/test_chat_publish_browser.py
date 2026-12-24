@@ -3,10 +3,11 @@ model is a scripted fake and nothing is sent."""
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
-from test_chat import DAY, NOW, FakeModel, enable, said, send, tool_use
+from test_chat import DAY, FakeModel, enable, said, send, tool_use
 from test_publication import FakeProvider, ready
 
 from vibesynergy.coach_runner import chat_publish
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import api, prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import publication
@@ -37,7 +38,7 @@ def test_the_exact_text_shows_under_the_question(runtime, monkeypatch, width):
             viewport={"width": width, "height": 812}, is_mobile=True, has_touch=True
         )
         page.add_init_script(axe_script())
-        page.clock.set_fixed_time(NOW)
+        page.clock.set_fixed_time(utc_now())
         try:
             page.goto(f"{base}/#/")
             page.locator(".chat-open").first.tap()

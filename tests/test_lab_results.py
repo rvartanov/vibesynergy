@@ -160,6 +160,8 @@ def test_only_the_tools_and_the_coach_use_the_results() -> None:
         # The names of the tools: the chat reads them, never while it writes public text.
         "coach_runner/chat.py",
         "coach_runner/chat_tools.py",
+        # Only the tool's name, to leave out an answer that used it.
+        "query/chat.py",
         "coach_runner/context.py",
         # Only to refuse a public line that names a test (``private``).
         "query/publication_insight.py",

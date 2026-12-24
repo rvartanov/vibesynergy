@@ -120,8 +120,7 @@ NOTE_ERROR = "error"
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn
 
 LAB_RESULTS = chat_q.LAB_RESULTS
-LAB_AGAIN = "Labuitslagen: zoek ze opnieuw op voordat je er weer een waarde van noemt"
-LAB_LEFT_OUT = "(antwoord over labuitslagen; de waarden staan bij de labuitslagen)"
+LAB_LEFT_OUT = "(antwoord over labuitslagen; zoek ze opnieuw op als je ze nodig hebt)"
 MEDIA_SHOW = "vibesynergy_media_show"
 # What the chat may use (#382): an explicit list, pinned by a test. The chat can do what an
 # AI app can over MCP (#995): every MCP tool is here, comes with a function
@@ -1301,7 +1300,7 @@ def conversation(
         if row["role"] == chat_q.USER:
             entries.append(("user", _with_form(row)))
             continue
-        text = (row["text"] or "").strip() or "(geen antwoord: die beurt werd afgebroken)"
+        text = lab_free(row) or "(geen antwoord: die beurt werd afgebroken)"
         for t in row.get("tools") or []:
             shown = t.get("result") or {}
             if t.get("tool") == TEXTS_TOOL and shown.get("texts"):
@@ -1310,8 +1309,6 @@ def conversation(
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
             if t.get("publish"):
                 text += f"\n{chat_publish.note(t['publish'])}"
-        if chat_q.read_labs(row):
-            text += f"\n[{LAB_AGAIN}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
@@ -1331,6 +1328,13 @@ def conversation(
             {"type": "text", "text": before["content"], "cache_control": {"type": "ephemeral"}}
         ]
     return messages
+
+
+def lab_free(row: dict[str, Any]) -> str:
+    """A stored message's text for a later turn or the summary. An answer that read the lab
+    results is left out: a later answer, readable without the right to see them, or a public
+    text could repeat its values. The coach looks them up again."""
+    return LAB_LEFT_OUT if chat_q.read_labs(row) else (row["text"] or "").strip()
 
 
 def _active(rt, session_id: int) -> functions.Function | None:
@@ -2342,9 +2346,7 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     lines = []
     for row in fold:
         who = name if row["role"] == chat_q.USER else "AI-coach"
-        text = (row["text"] or "").strip()
-        if chat_q.read_labs(row):
-            text = LAB_LEFT_OUT  # the summary is read without the right to see lab results
+        text = lab_free(row)
         if text:
             lines.append(f"{who}: {text}")
     found = _summary_model(rt, cfg, client)
