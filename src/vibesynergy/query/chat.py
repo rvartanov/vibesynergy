@@ -352,8 +352,8 @@ CHAT_FILE = "vibesynergy_chat_file"
 
 
 def labs_item(file_ids: Iterable[str]) -> dict[str, Any]:
-    """The mark on an answer about lab results that came from a photo or file. The photos and
-    scans it may have come from count as lab results from then on (``chat_files.about_labs``)."""
+    """The mark on an answer about lab results that came from a photo or file. The files it
+    may have come from count as lab results from then on (``chat_files.about_labs``)."""
     return {"tool": CHAT_FILE, "ok": True, "labs": sorted(file_ids)}
 
 
@@ -364,7 +364,7 @@ def _agent_labs(engine: Engine, message_id: int | None, text: str) -> list[dict[
     if not chat_files.sent_rows(engine) or not publication_insight.about_labs(text, engine):
         return []
     files = chat_files.of_messages(engine, [message_id] if message_id else [])
-    return [labs_item(f["id"] for rows in files.values() for f in rows if f["text"] is None)]
+    return [labs_item(f["id"] for rows in files.values() for f in rows)]
 
 
 def read_labs(row: Any) -> bool:

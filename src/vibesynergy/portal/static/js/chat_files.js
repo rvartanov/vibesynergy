@@ -206,7 +206,10 @@ export function fileField({ host, plusHost, store, say, photos = () => "", chang
         // A scan goes as pictures of its pages, so it needs a model that reads images too.
         const reason = read.pages || !read.name ? photos() : "";
         if (reason) say(reason);
-        else files = [...files, await store.add(read)];
+        else {
+          const added = await store.add(read);
+          files = [...files, added]; // what was taken out meanwhile stays out
+        }
       } catch (error) {
         say(problemText(error));
       }

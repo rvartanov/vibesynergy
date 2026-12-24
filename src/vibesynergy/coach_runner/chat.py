@@ -900,18 +900,21 @@ def _words_in(value: Any) -> list[str]:
     return [value] if isinstance(value, str) else []
 
 
-def lab_refusal(rt, name: str, arguments: Any) -> str | None:
+def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str | None:
     """What a turn that read the lab results may not do with them: keep a test and its value
     where others read without the right to see lab results (memory, diary, plan, log), or go
-    on to write public text with them in view."""
+    on to write public text with them in view. ``certain`` False: a photo or file was read that
+    may hold them unseen (#1014); then sodium in a drink is not a lab test, and writing public
+    text may start."""
     if not isinstance(arguments, dict):
         return None
-    if name == FUNCTION_START and arguments.get("function") == "texts":
+    if certain and name == FUNCTION_START and arguments.get("function") == "texts":
         return "Lab results are in view in this answer: start this function in his next message."
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
     if name in READ_TOOLS or name == PLAN_TOOL:
         return None
-    if publication_insight.names_lab_test(" ; ".join(_words_in(arguments)), rt.engine):
+    names = publication_insight.names_lab_test if certain else publication_insight.about_labs
+    if names(" ; ".join(_words_in(arguments)), rt.engine):
         return (
             "Not saved: other apps read this without the right to see lab results. Write it "
             "without the name and the value of a test; those stay with the lab results."
@@ -1878,20 +1881,21 @@ def turn(
         blocks, line = chat_attachments.show(rt, data, reads=reads_pictures(), sent=sent, more=more)
         return line, False, blocks
 
+    def kept_out(name: str, arguments: Any) -> str | None:
+        """``lab_refusal`` for what this turn read: a photo can show them without anyone
+        knowing."""
+        if not live["labs"] and not live["files"]:
+            return None
+        return lab_refusal(rt, name, arguments, certain=live["labs"])
+
     def turn_guard(inner: Any) -> Any:
         """The chat's own refusals, then the active function's."""
 
         def guard(name: str, arguments: dict[str, Any]) -> str | None:
             if (problem := chat_guard(name, arguments)) is not None:
                 return problem
-            if live["labs"] and (problem := lab_refusal(rt, name, arguments)) is not None:
+            if (problem := kept_out(name, arguments)) is not None:
                 return problem
-            if (
-                live["files"]
-                and name != FUNCTION_START
-                and (problem := lab_refusal(rt, name, arguments))
-            ):
-                return problem  # a photo can show lab results without anyone knowing
             if name == chat_publish.PUBLISH:
                 return chat_publish.refusal(rt, session["id"], user, arguments)
             return inner(name, arguments) if inner is not None else None
@@ -2320,8 +2324,7 @@ def turn(
                     EQUIPMENT_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
-                    kept_out = live["labs"] or (live["files"] and name != FUNCTION_START)
-                    refused = lab_refusal(rt, name, given) if kept_out else None
+                    refused = kept_out(name, given)
                     text, is_error = (refused, True) if refused else local(name, given, item)
                     item["ok"] = not is_error
                 else:
@@ -2439,7 +2442,9 @@ def turn(
         # An answer about lab results that came from a photo or file is kept from later turns
         # and other readers, as one that read the stored results is.
         said_all = "\n\n".join([user["text"], *parts])
-        if live.get("file_labs") or publication_insight.about_labs(said_all, rt.engine):
+        if publication_insight.about_labs(said_all, rt.engine):
+            tools.append(chat_q.labs_item(live["files"]))  # it can come from any of them
+        elif live.get("file_labs"):
             tools.append(chat_q.labs_item(chat_files.pictures_of(rt.engine, live["files"])))
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(

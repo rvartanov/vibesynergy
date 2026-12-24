@@ -58,7 +58,8 @@ older backup keeps the name and words of a file that was removed later.
   about such a report is treated as one that read the stored results: left out of later turns,
   the summary and what other AI apps read, no test in a note, memory or the plan, and the
   report is not in view while public text is written. A file is known as such by its name and
-  words, by what the athlete wrote with it and by an answer about it, and stays so. Nobody can
+  words, by what the athlete wrote with it and by an answer about it, and stays so. What is
+  also in a drink or gel, such as sodium, counts only with a value or a verdict. Nobody can
   check what a picture shows, so one that none of these call lab results can be in view, also
   for a public text; the check on that text still refuses the name of a test.
 - **Photos of a workout** (#624): a photo in the chat stays in the chat.

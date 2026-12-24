@@ -20,7 +20,7 @@ from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_files
+from vibesynergy.query import chat_files, publication_insight
 
 TOOL = chat_attachments.TOOL
 
@@ -308,3 +308,51 @@ def test_photos_leave_the_answer_its_room(rt, monkeypatch):
     _, pictures = _new(model)
     assert len(pictures) == 3 and len(json.dumps(pictures)) > 600_000
     assert model.requests[0]["max_tokens"] == plain.requests[0]["max_tokens"]
+
+
+def test_a_file_is_known_by_an_answer_about_it(rt):
+    """A report whose own words say nothing: the answer names the test, the file counts too."""
+    ident = _add(rt, b"Hgb 8,9 / MCV 90 / Ferr. 23 made up", "made-up.txt")
+    send(rt, FakeModel(said("Je ferritine van 23 is laag.")), "Wat vind je?", files=[ident])
+    found = _mcp(rt, {"read"}).structured_content["data"]["files"][0]
+    assert found["labs"] and found["name"] is None
+    with pytest.raises(Exception, match="isn't allowed"):
+        _mcp(rt, {"read"}, file_id=ident)
+
+
+@pytest.mark.parametrize(
+    ("text", "labs"),
+    [
+        ("Neem 500 mg natrium per uur en een gel met glucose.", False),
+        ("Glucose 30-60 g per uur, magnesium 300 mg, vitamine C 500 mg", False),
+        ("sodium 500mg, potassium 200 mg", False),
+        ("time,dist,alt,hr", False),
+        ("Vitamine B12 en magnesium 1x per dag, creatine 5 g", False),
+        ("alt 1200 m, dan dalen", False),
+        ("Glucose 5,4", True),
+        ("Glucose 5.4 mmol/l", True),
+        ("Hb 8,9", True),
+        ("Je vitamine D is 45 en dat is weinig", True),
+        ("vitamin B12 210 pmol/L", True),
+        ("Je natrium is te laag", True),
+        ("Een tekort aan magnesium", True),
+        ("ALT: 31 U/L", True),
+        ("Magnesium 0,8 g/l", True),
+        ("Je ferritine is prima", True),
+        ("HbA1c 38", True),
+        ("Dit is mijn bloeduitslag", True),
+    ],
+)
+def test_sports_food_is_no_lab_result_and_a_value_is(rt, text, labs):
+    assert publication_insight.about_labs(text, rt.engine) is labs
+
+
+def test_a_photo_of_a_food_plan_stays_an_ordinary_photo(rt):
+    photo = _add(rt, _jpeg(), "a.jpg")
+    advice = "Neem 500 mg natrium per uur en een gel met glucose."
+    model = FakeModel(run_it("add_note", {"text": advice}), said(advice))
+    _, answer = send(rt, model, "Zet dit in een notitie", files=[photo])
+    assert answer["tools"][0]["ok"] and not chat_q.read_labs(answer)
+    model = FakeModel(said("Die met glucose."))
+    send(rt, model, "Welke gel raadde je net aan?")
+    assert advice in json.dumps(model.requests[0]["messages"], ensure_ascii=False)
