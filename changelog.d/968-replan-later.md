@@ -1,0 +1,3 @@
+- A replan from a later week goes on from the weeks before it: the hours build on from your last planned load week, and a B or C race just before it still gets its recovery days (part of #968).
+- When you let a week's hours follow what the week can hold, the goals per sport move along. A workout you skipped stays skipped after you undo a revision, with Put back (part of #968).
+- A plan change that only changes the workouts in a week also shows what that means for the week's hours (part of #968).

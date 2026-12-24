@@ -188,7 +188,9 @@ def apply(
         "from_day": first.isoformat(),
         "to_day": until.isoformat() if until else None,
         "counts": done.get("counts"),
-        "warnings": plan_changes._warnings(done.get("flags") or []),  # pyright: ignore[reportPrivateUsage]
+        "warnings": plan_changes._warnings(  # pyright: ignore[reportPrivateUsage]
+            done.get("flags") or [], plan_changes.plan_language(data_dir)
+        ),
         "kept": (done.get("kept") or [])[:LIST_KEPT],
         "release_agreed": release_agreed,
         "released": [r["monday"] for r in done.get("released") or []],

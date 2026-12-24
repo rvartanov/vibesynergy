@@ -37,6 +37,9 @@ from typing import Any
 
 from vibesynergy.core.timeutil import utc_now
 
+# Not inside run(): by then the files on disk are the new version's.
+from vibesynergy.query.kb_seeds import NOT_UPDATED
+
 BRANCH = "main"
 DEFAULT_URL = "https://github.com/rvartanov/vibesynergy"
 SERVICE = "vibesynergy.service"
@@ -772,6 +775,12 @@ def run(
         record["migrated"] = True
         record["states"]["installed"] = record["states"]["migrated"] = True
         note("Database up to date")
+        _, failed, detail = (migrate.stdout or "").partition(NOT_UPDATED)
+        if failed:
+            # The new version runs fine on it, so no rollback; the fixed line is what the
+            # deploy workflow reports (#1004).
+            record["knowledge_base"] = "not updated"
+            note(f"{NOT_UPDATED}{safe_tail(detail[:500], 500)}")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
         record["release"] = _new_release(str(command))

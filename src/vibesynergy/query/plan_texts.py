@@ -259,6 +259,13 @@ def _setting(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
         )
     if setting in ("mobility.per_week", "core.per_week"):
         return _per_week(flag, tr)
+    if setting == "hours_min" and flag.get("kept"):
+        return tr(
+            "Your chosen minimum of {chosen} h is above the last load week that stays ({used} h): "
+            "the plan builds from there.",
+            chosen=_number(flag["chosen"], tr),
+            used=_number(flag["used"], tr),
+        )
     if setting == "hours_min":
         return tr(
             "Your chosen minimum of {chosen} h is above what you trained in recent weeks: the "

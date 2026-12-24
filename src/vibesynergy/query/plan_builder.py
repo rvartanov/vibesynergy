@@ -2018,7 +2018,8 @@ def _hours(
     A load week is at most ``max_ramp`` (KB ``[recent]``) above the load week before it, with
     or without ``begin`` (#679 P06). ``begin`` (#251): the load weeks rise from its
     ``first_hours`` instead, each at most ``ramp`` above the load week before
-    (``block_ramp`` until the first recovery week)."""
+    (``block_ramp`` until the first recovery week). Its ``kept_hours``: load weeks stay
+    between now and the first new week; the build goes on from the last of them."""
     values = values or {
         "recovery_share": RECOVERY_SHARE,
         "taper_shares": TAPER_SHARES,
@@ -2037,6 +2038,10 @@ def _hours(
         planned = _round_quarter(low)
         ramp = begin["block_ramp"] if begin.get("block_ramp") is not None else begin["ramp"]
     previous: float | None = None
+    if begin is not None and begin.get("kept_hours"):
+        kept = min(float(begin["kept_hours"]), high)
+        low = last = kept + (high - kept) / max(loading, 1)
+        planned, previous = _round_quarter(kept), kept
     for phase, kind in weeks:
         if phase in ("base", "build") and kind == "load":
             last = low + (high - low) * (seen / max(loading - 1, 1))
@@ -5661,6 +5666,10 @@ def week_target(
     return target, own
 
 
+# How far before the first new week a race can still ask for easy days in it.
+RACE_BEHIND_DAYS = 21
+
+
 def recovery_days(race: dict[str, Any], kb: dict[str, Any], lacking: set[str]) -> int | None:
     """The days after a B or C race without a test or a key or hard session (#290 F32):
     the season method's ``[races.<P>] recovery_days``, a list of rows ``{up_to_minutes,
@@ -6362,7 +6371,13 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     race_lacking: set[str] = set()
     recovering: set[date] = set()
     no_strength: set[date] = set()  # recovery days without strength (#783)
-    for r in side:
+    # A B or C race just before the first new week: its recovery days and the days without a
+    # test run on into the season, also when its own week stays as it is stored.
+    before = own_races.rows(
+        engine, today, since=start - timedelta(days=RACE_BEHIND_DAYS), until=start
+    )
+    before = [r for r in before if r["date"] < start]
+    for r in [*(r for r in before if r.get("priority") in ("B", "C")), *side]:
         n = recovery_days(r, kb, race_lacking)
         days = {r["date"] + timedelta(days=k) for k in range(1, (n or 0) + 1)}
         recovering |= days
@@ -6373,7 +6388,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     # No test within the KB's days of a race, before or after (#735).
     buffer_days = test_kb["race_buffer_days"]
     test_calm: set[date] = (
-        {d + timedelta(days=k) for d in race_days for k in range(-buffer_days, buffer_days + 1)}
+        {
+            d + timedelta(days=k)
+            for d in race_days | _race_days(before)
+            for k in range(-buffer_days, buffer_days + 1)
+        }
         if buffer_days
         else set()
     )

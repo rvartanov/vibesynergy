@@ -210,6 +210,16 @@ def _prepare_sessions(
     return out
 
 
+# What a revision changes and counts. Its changes can also hold ``hours``: the hours fields of
+# weeks where only the sessions change. Derived, so never counted, written or undone.
+KINDS = ("weeks", "targets", "sessions")
+
+
+def change_counts(changes: dict[str, Any] | None) -> dict[str, int]:
+    """How many weeks, targets and sessions a revision changes."""
+    return {k: len((changes or {}).get(k) or []) for k in KINDS}
+
+
 def _recorded_details(conn: Any, plan_id: str) -> dict[str, dict[str, Any]]:
     """Per week (Monday) the hours fields the newest applied revision recorded for it."""
     out: dict[str, dict[str, Any]] = {}
@@ -219,7 +229,8 @@ def _recorded_details(conn: Any, plan_id: str) -> dict[str, dict[str, Any]]:
         .order_by(plan_revision.c.id.desc())
     ).scalars()
     for changes in rows:
-        for item in (changes or {}).get("weeks") or []:
+        found = changes or {}
+        for item in [*(found.get("weeks") or []), *(found.get("hours") or [])]:
             recorded = (item.get("hours_detail") or {}).get("after")
             if recorded:
                 out.setdefault(item["monday"], recorded)
@@ -331,6 +342,28 @@ def _diff(
             if after == before:
                 continue
             out["sessions"].append({"id": ident, "before": before, "after": after})
+        # A week whose own fields stay as they are can still hold other hours (#968).
+        shown = {i["monday"] for i in out["weeks"]}
+        touched = {
+            _monday(date.fromisoformat(state["date"]))
+            for item in out["sessions"]
+            for state in (item["before"], item["after"])
+            if state
+        }
+        only_hours: list[dict[str, Any]] = []
+        for monday in sorted(touched & detail.keys()):
+            was = recorded.get(monday.isoformat())
+            if monday.isoformat() in shown or was == detail[monday]:
+                continue
+            only_hours.append(
+                {
+                    "week": _week_number(conn, plan_id, monday, known, start),
+                    "monday": monday.isoformat(),
+                    "hours_detail": {"before": was, "after": detail[monday]},
+                }
+            )
+        if only_hours:
+            out["hours"] = only_hours
     return out
 
 
@@ -449,8 +482,10 @@ def stale_notes(
         if before.get("hours") != after.get("hours"):
             touched.add(item["monday"])
     for item in changes["sessions"]:
-        state = item["after"] or item["before"]
-        if state and state.get("date"):
+        # A session moved to another week changes both: the week it left too.
+        for state in (item["before"], item["after"]):
+            if not state or not state.get("date"):
+                continue
             touched.add(_monday(date.fromisoformat(str(state["date"])[:10])).isoformat())
     plan_id = plan_id or plan_model.current_plan_id(engine)
     if not touched or not plan_id:
@@ -590,6 +625,12 @@ def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any
             bucket["moved"].append({**line, "from": before["date"]})
         else:
             bucket["changed"].append(line)
+    # Beside what else is shown of the week; alone (a session moved out of it) they say nothing.
+    for item in changes.get("hours") or []:
+        found = by_week.get(item["monday"])
+        if found is not None:
+            found["week"] = item["week"]
+            found["hours_detail"] = item["hours_detail"]
     return [by_week[k] for k in sorted(by_week)]
 
 
@@ -766,7 +807,7 @@ def apply(
     found = flags(
         engine, changes, cause=cause, horizon_end=horizon_end, notes=notes, plan_id=plan_id
     )
-    counts = {k: len(v) for k, v in changes.items()}
+    counts = change_counts(changes)
     summary = week_summary(changes)
     out: dict[str, Any] = {
         "revision": None,
@@ -852,7 +893,7 @@ def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[
     for key in ("created_at", "reverted_at"):
         data[key] = data[key].isoformat() if data.get(key) else None
     data["weeks"] = week_summary(data["changes"])
-    data["counts"] = {k: len(v) for k, v in data["changes"].items()}
+    data["counts"] = change_counts(data["changes"])
     if not full:
         data.pop("changes")
     data["comments"] = [
@@ -1150,6 +1191,33 @@ def merge_changes(
                 index[key] = len(items)
                 items.append(dict(item))
         out[kind] = [i for i in items if i["before"] != i["after"]]
+    # The hours fields per week: the first state before, the last state after.
+    hours: dict[str, dict[str, Any]] = {}
+    for changes in (base, extra):
+        for item in [*(changes.get("weeks") or []), *(changes.get("hours") or [])]:
+            detail = item.get("hours_detail")
+            if not detail:
+                continue
+            first = hours.get(item["monday"])
+            hours[item["monday"]] = {
+                "week": item["week"],
+                "monday": item["monday"],
+                "hours_detail": {
+                    "before": first["hours_detail"]["before"] if first else detail["before"],
+                    "after": detail["after"],
+                },
+            }
+    for item in out["weeks"]:
+        found = hours.pop(item["monday"], None)
+        if found:
+            item["hours_detail"] = found["hours_detail"]
+    changed = [
+        hours[k]
+        for k in sorted(hours)
+        if hours[k]["hours_detail"]["before"] != hours[k]["hours_detail"]["after"]
+    ]
+    if changed:
+        out["hours"] = changed
     return out
 
 
@@ -1237,7 +1305,7 @@ def amend(
         sessions=sessions or [],
         today=today,
     )
-    counts = {k: len(v) for k, v in changes.items()}
+    counts = change_counts(changes)
     out: dict[str, Any] = {"revision": int(revision_id), "version": None, "counts": counts}
     if not any(counts.values()):
         return out
@@ -1304,7 +1372,7 @@ def amend(
             {
                 "flags": found,
                 "weeks": week_summary(merged),
-                "counts": {k: len(v) for k, v in merged.items()},
+                "counts": change_counts(merged),
                 "tuning": tuning,
             },
         )
