@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from typer.testing import CliRunner
 
 from vibesynergy.cli.main import app
@@ -12,8 +14,8 @@ def run(*args: str):
 
 
 def test_init_sync_status(env) -> None:
-    assert "schema at revision 0115" in run("init")
-    assert "revision 0115" in run("init")  # idempotent
+    assert "schema at revision 0117" in run("init")
+    assert "revision 0117" in run("init")  # idempotent
     out = run("sync", "demo", "--start", "2026-03-01", "--end", "2026-03-03")
     assert "demo.daily" in out and "ok" in out
     status = run("status")
@@ -292,8 +294,30 @@ def test_init_demo_and_database_backups(env, tmp_path) -> None:
     # Nothing pending: no backup before the upgrade.
     upgraded = run("db", "upgrade", "--backup")
     assert "backed up" not in upgraded
-    assert "not synced" not in upgraded  # the KB seeds follow an upgrade (#451)
+    assert "not up to date" not in upgraded  # the KB seeds follow an upgrade (#451)
     assert not list((tmp_path / "data" / "backups").glob("before-update-*.sqlite"))
+
+
+def test_an_upgrade_says_when_the_knowledge_base_failed(env, monkeypatch) -> None:
+    from vibesynergy.query import kb_seeds, knowledge
+
+    run("init")
+
+    def fail(engine):
+        raise OSError("disk I/O error [/x]")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(knowledge, "repair_index", fail)
+        # Exit code 0: an updater would put the previous version back on another code (#1004).
+        out = run("db", "upgrade")
+        assert f"WARNING: {kb_seeds.NOT_UPDATED}. The database itself is upgraded." in out
+        assert "search index: OSError: disk I/O error [/x]" in out
+        synced = runner.invoke(app, ["kb", "sync", "--apply"])
+        assert synced.exit_code == 1 and kb_seeds.NOT_UPDATED in synced.output
+    assert kb_seeds.NOT_UPDATED not in run("db", "upgrade")
+    # The deploy workflow looks for the same words.
+    workflow = Path(__file__).parents[1] / ".github" / "workflows" / "deploy.yml"
+    assert f"grep -q '{kb_seeds.NOT_UPDATED}'" in workflow.read_text(encoding="utf-8")
 
 
 def test_plan_create_starts_a_plan_that_vibesynergy_leads(env) -> None:

@@ -325,8 +325,9 @@ Without Docker, see [below](#route-router-without-docker).
 New map files appear weekly; once every few months is enough. Run the `map-data` line again and
 then `docker compose -f brouter.yaml restart brouter`.
 
-The start point of a route and a place it passes are sent to that address and nowhere else, so
-use a router of your own. BRouter prints every request with these places, so the file keeps no log for it, and
+The start point of a route and a place it passes are sent to that address, so use a router of
+your own. The finished route goes to the athlete's own Garmin account as a private course when
+Garmin is connected; they can switch that off at the route. BRouter prints every request with these places, so the file keeps no log for it, and
 only this computer can reach it. Map data is from OpenStreetMap contributors.
 
 ### Route router without Docker

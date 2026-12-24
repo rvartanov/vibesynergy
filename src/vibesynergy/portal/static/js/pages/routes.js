@@ -1,0 +1,229 @@
+// Training → Routes (#1000): all your routes, those of your workouts and those you made for any
+// day, the newest first. Each is a closed row; open, it shows the same map, choices and Garmin line
+// as at a workout. A route of your own also has a name to change, "Use for a workout" and Delete with
+// Undo. "New route" asks run or ride and the length first; the rest starts from what you chose last.
+// Below the list your places, to start from or to pass. Only the owner sees this page.
+import { get, post } from "../api.js";
+import { esc, fromInput, inputUnit, km, longDate, sportName } from "../format.js";
+import { t } from "../i18n.js";
+import { routeStarts } from "../route_starts.js";
+import { mountSessionRoute, routeFacts } from "../session_route.js";
+
+const SPORTS = ["Run", "Ride"];
+
+function rowHtml(row) {
+  return `<details class="collapsible card" name="routes" data-route-row="${esc(row.id)}"><summary>${esc(row.name || sportName(row.sport))} <span class="sub">${esc([sportName(row.sport), routeFacts(row)].join(" · "))}</span></summary><div data-route-body></div></details>`;
+}
+
+function ownHtml(row) {
+  return `<div class="settings-field"><label for="route-name">${esc(t("Name"))}</label>
+      <div class="settings-save"><input class="btn" id="route-name" maxlength="60" autocomplete="off" value="${esc(row.name)}"><button class="btn" type="button" data-own-save>${esc(t("Save"))}</button></div></div>
+    <p class="actions"><button class="btn" type="button" data-own-use aria-expanded="false">${esc(t("Use for a workout"))}</button>
+      <button class="btn" type="button" data-own-delete>${esc(t("Delete"))}</button></p>
+    <div data-own-sessions hidden></div>
+    <p class="sub" role="status" data-own-status></p>`;
+}
+
+function newHtml() {
+  return `<form class="card" data-new-form novalidate><h2>${esc(t("New route"))}</h2>
+    <fieldset class="item-row"><legend class="visually-hidden">${esc(t("Sport"))}</legend><span class="item-k" aria-hidden="true">${esc(t("Sport"))}</span><span class="item-picks">${SPORTS.map((sport, i) => `<label class="item-pick"><input type="radio" name="new-sport" value="${sport}"${i ? "" : " checked"}><span>${esc(sportName(sport))}</span></label>`).join("")}</span></fieldset>
+    <div class="item-row"><label class="item-k" for="new-length">${esc(t("Length ({unit})", { unit: inputUnit("distance") }))}</label><input id="new-length" class="session-route-length" inputmode="decimal" autocomplete="off"></div>
+    <p class="actions"><button class="btn primary" type="submit">${esc(t("Continue"))}</button> <button class="btn" type="button" data-new-cancel>${esc(t("Cancel"))}</button></p></form>`;
+}
+
+export async function render(view, { stale }) {
+  document.title = `${t("Routes")} · ${t("Training")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Routes"))}</h1><p class="sub">${esc(t("Your routes, also those of your workouts. Open one for the map, or make a new one for any day."))}</p></div></div>
+    <p><button class="btn primary" type="button" data-new hidden>${esc(t("New route"))}</button></p>
+    <div data-new-slot></div>
+    <p role="status" data-routes-status>${esc(t("Loading…"))}</p>
+    <div data-routes></div>
+    <section class="card" id="route-starts" hidden></section>`;
+  const $ = (selector) => view.querySelector(selector);
+  const say = (html) => { $("[data-routes-status]").innerHTML = html; };
+  let rows = [];
+  let freeOpen = () => {}; // the map of the open row
+  let freeNew = () => {};
+
+  const load = async (open = null) => {
+    const { data } = await get("routes");
+    if (stale()) return;
+    freeOpen();
+    rows = data.routes;
+    $("[data-new]").hidden = !data.on;
+    $("[data-routes]").innerHTML = rows.map(rowHtml).join("");
+    if (!data.on && !rows.length) say(esc(t("Routes are not set up on this VibeSynergy.")));
+    else say(rows.length ? "" : esc(t("No routes yet.")));
+    if (!open) return;
+    const row = $(`[data-route-row="${CSS.escape(open)}"]`);
+    if (!row) return;
+    row.open = true;
+    row.querySelector("summary").focus();
+  };
+  const failed = (error) => say(esc(t("Not done: {error}", { error: t(error.message) })));
+
+  const closeNew = () => {
+    freeNew();
+    freeNew = () => {};
+    if (!$("[data-new-slot]").innerHTML) return;
+    $("[data-new-slot]").innerHTML = "";
+    $("[data-new]").hidden = false;
+  };
+  const closeRows = (but = null) => {
+    for (const row of view.querySelectorAll("[data-route-row][open]")) if (row !== but) row.open = false;
+  };
+  // Leaving the page frees the map and stops asking about Garmin.
+  window.addEventListener("hashchange", () => {
+    freeOpen();
+    freeNew();
+  }, { once: true });
+
+  const fill = (el) => {
+    const row = rows.find((r) => r.id === el.dataset.routeRow);
+    const body = el.querySelector("[data-route-body]");
+    body.innerHTML = `<div class="item-group" data-route-view></div>${row.own ? ownHtml(row) : `<p class="sub">${esc(t("The route of your workout on {date}.", { date: longDate(row.date) }))}</p>`}`;
+    const free = mountSessionRoute(body.querySelector("[data-route-view]"), row.id, null, {
+      // A new length or climb shows in the closed row too.
+      onRoute: ({ route }) => { el.querySelector("summary .sub").textContent = [sportName(row.sport), routeFacts({ ...row, ...route })].join(" · "); },
+    });
+    freeOpen = () => {
+      free();
+      freeOpen = () => {};
+    };
+  };
+  // A details element's toggle event does not bubble.
+  $("[data-routes]").addEventListener("toggle", (event) => {
+    const el = event.target;
+    if (!el.matches("[data-route-row]")) return;
+    if (el.open) {
+      // One route at a time: two would share the names of their choices.
+      closeNew();
+      closeRows(el);
+      freeOpen();
+      fill(el);
+    } else if (el.querySelector("[data-route-view]")) {
+      if (!view.querySelector("[data-route-row][open]")) freeOpen();
+      el.querySelector("[data-route-body]").innerHTML = "";
+    }
+  }, true);
+
+  const sessions = async (button, el, id) => {
+    const box = el.querySelector("[data-own-sessions]");
+    box.hidden = !box.hidden;
+    button.setAttribute("aria-expanded", String(!box.hidden));
+    if (box.hidden) return;
+    const { data } = await get(`routes/${encodeURIComponent(id)}/sessions`);
+    if (stale() || !box.isConnected) return;
+    box.innerHTML = data.sessions.length
+      ? `<ul class="route-start-list">${data.sessions.map((s) => `<li class="route-start"><span class="route-start-name"><strong>${esc(s.name || "")}</strong> <span class="sub">${esc(s.has_route ? t("{date}, has a route already", { date: longDate(s.date) }) : longDate(s.date))}</span></span><button class="btn small" type="button" data-own-session="${esc(s.id)}" aria-label="${esc(t("Use for {name}, {date}", { name: s.name || "", date: longDate(s.date) }))}">${esc(t("Use"))}</button></li>`).join("")}</ul>`
+      : `<p class="sub">${esc(t("No planned workouts for this sport in the next two weeks."))}</p>`;
+    box.querySelector("button")?.focus();
+  };
+
+  $("[data-routes]").addEventListener("click", async (event) => {
+    const button = event.target.closest("button");
+    const el = event.target.closest("[data-route-row]");
+    if (!button || !el) return;
+    const id = el.dataset.routeRow;
+    const path = `routes/${encodeURIComponent(id)}`;
+    const tell = (text) => { if (el.isConnected) el.querySelector("[data-own-status]").textContent = text; };
+    try {
+      if (button.matches("[data-own-save]")) {
+        const name = el.querySelector("#route-name").value.trim();
+        if (!name) {
+          tell(t("Give the route a name."));
+          el.querySelector("#route-name").focus();
+          return;
+        }
+        await post(path, { name });
+        rows.find((r) => r.id === id).name = name;
+        el.querySelector("summary").firstChild.textContent = `${name} `;
+        tell(t("Saved."));
+      } else if (button.matches("[data-own-use]")) {
+        await sessions(button, el, id);
+      } else if (button.matches("[data-own-session]")) {
+        button.disabled = true;
+        await post(`plan/session/${encodeURIComponent(button.dataset.ownSession)}/route/use`, { source_id: id });
+        const undo = `plan/session/${encodeURIComponent(button.dataset.ownSession)}/route/undo`;
+        el.querySelector("[data-own-status]").innerHTML = `${esc(t("This is now the route of your workout."))} <button class="btn small" type="button" data-own-undo="${esc(undo)}">${esc(t("Undo"))}</button>`;
+        el.querySelector("[data-own-sessions]").hidden = true;
+        const opener = el.querySelector("[data-own-use]");
+        opener.setAttribute("aria-expanded", "false");
+        opener.focus();
+      } else if (button.matches("[data-own-undo]")) {
+        await post(button.dataset.ownUndo);
+        tell(t("Undone."));
+        el.querySelector("[data-own-use]").focus();
+      } else if (button.matches("[data-own-delete]")) {
+        const { name } = rows.find((r) => r.id === id);
+        await post(`${path}/delete`);
+        await load();
+        say(`${esc(t("Deleted: {name}.", { name }))} <button class="btn small" type="button" data-own-restore="${esc(id)}">${esc(t("Undo"))}</button>`);
+        $("[data-own-restore]").focus();
+      }
+    } catch (error) {
+      button.disabled = false;
+      tell(t("Not done: {error}", { error: t(error.message) }));
+    }
+  });
+  $("[data-routes-status]").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-own-restore]");
+    if (!button) return;
+    const id = button.dataset.ownRestore;
+    post(`routes/${encodeURIComponent(id)}/restore`).then(() => load(id)).catch(failed);
+  });
+
+  $("[data-new]").addEventListener("click", async () => {
+    try {
+      const { data } = await get("route-starts");
+      if (stale()) return;
+      if (!data.starts.length) {
+        say(esc(t("Add a place to start from first.")));
+        $("[data-start-add]")?.focus();
+        return;
+      }
+    } catch (error) {
+      failed(error);
+      return;
+    }
+    closeRows();
+    $("[data-new]").hidden = true;
+    say("");
+    $("[data-new-slot]").innerHTML = newHtml();
+    $("[data-new-slot] input:checked").focus();
+  });
+  $("[data-new-slot]").addEventListener("click", (event) => {
+    if (!event.target.closest("[data-new-cancel]")) return;
+    closeNew();
+    $("[data-new]").focus();
+  });
+  $("[data-new-slot]").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const field = $("#new-length");
+    const distance = fromInput("distance", field.value);
+    if (!(distance > 0)) {
+      say(esc(t("Fill in the length.")));
+      field.focus();
+      return;
+    }
+    const sport = $('[name="new-sport"]:checked').value;
+    try {
+      const { data } = await post("routes", { sport, name: `${sportName(sport)} ${km(distance)}` });
+      if (stale()) return;
+      say("");
+      $("[data-new-slot]").innerHTML = `<section class="card" aria-label="${esc(t("New route"))}"><div data-new-view></div><p class="actions"><button class="btn" type="button" data-new-cancel>${esc(t("Cancel"))}</button></p></section>`;
+      freeNew = mountSessionRoute($("[data-new-view]"), data.id, null, {
+        distance,
+        onRoute: () => {
+          closeNew();
+          load(data.id).catch(failed);
+        },
+      });
+    } catch (error) {
+      failed(error);
+    }
+  });
+
+  routeStarts($("#route-starts"), { stale }).catch(() => { $("#route-starts").hidden = true; });
+  await load().catch((error) => { if (!stale()) say(esc(t("Could not load: {error}", { error: error.message }))); });
+}

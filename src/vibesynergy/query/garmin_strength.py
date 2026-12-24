@@ -629,7 +629,7 @@ def fingerprint(name: str, day: date, block: Block, description: str | None) -> 
 # Delivery -----------------------------------------------------------------------------------
 
 
-def _garmin_connected(rt) -> bool:
+def garmin_connected(rt) -> bool:
     try:
         return "garmin" in rt.registry.enabled_ids() and rt.registry.get("garmin").configured()
     except Exception:
@@ -637,7 +637,7 @@ def _garmin_connected(rt) -> bool:
 
 
 def due(rt) -> bool:
-    return _garmin_connected(rt)
+    return garmin_connected(rt)
 
 
 def _api(rt):
@@ -1197,7 +1197,7 @@ def _window_rows(engine, today: date, lookahead: int) -> list[Any]:
 
 
 def run(rt, only: str | None = None) -> dict[str, Any]:
-    if not _garmin_connected(rt):
+    if not garmin_connected(rt):
         return {"skipped": "not_connected"}
     from vibesynergy.portal import prefs
 
@@ -1311,7 +1311,7 @@ def retry_session(rt, session_id: str, job_id: int | None = None) -> dict[str, A
     """Retry the delivery of one planned session (#444), or look up how an earlier retry
     went when ``job_id`` is given. Never changes the plan and never creates a second copy:
     the delivery keys on the session, and a workout Garmin lists is left alone."""
-    if not _garmin_connected(rt):
+    if not garmin_connected(rt):
         return {
             "session_id": session_id,
             "status": "failed",

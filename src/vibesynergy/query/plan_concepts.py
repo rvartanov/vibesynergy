@@ -1492,7 +1492,7 @@ def submit(
                 revision_table.c.id == revision_id
             )
         ).one()
-        counts = {k: len(v) for k, v in (row.changes or {}).items()}
+        counts = plan_revision.change_counts(row.changes)
         mark(
             conn,
             revision_id,

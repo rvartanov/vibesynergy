@@ -1,0 +1,2 @@
+- New page Training → Routes: all your routes together, also those of your workouts. Make a route for any day, give it a name, send it to your watch, or use it for a workout. At a workout you can now also choose one of your routes (#1000).
+- Your places for routes moved from Zones & thresholds to the Routes page (#1000).

@@ -1,0 +1,2 @@
+- The route of a planned run or ride now goes to your watch by itself. It becomes a private course in your own Garmin account, named after the day and the workout, and arrives at the next sync. A new route replaces it and Take off Garmin deletes it. Rather not? Switch it off under Route on your watch at the route (#988).
+- For AI apps: `vibesynergy_session_route` says whether the route is on Garmin or on its way there (#988).
