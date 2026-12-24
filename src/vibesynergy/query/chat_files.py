@@ -128,7 +128,9 @@ def _scan_page(data: bytes) -> bytes:
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(data)) as img:
                 too_large = img.width * img.height > MAX_PAGE_PIXELS
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    except Image.DecompressionBombError:  # so large that Pillow does not open it
+        too_large = True
+    except (OSError, ValueError, SyntaxError) as exc:
         raise Refused("This scan cannot be read.", "unreadable") from exc
     if too_large:
         raise Refused("A page of this scan is too large.", "too_large")

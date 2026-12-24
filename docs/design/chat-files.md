@@ -73,5 +73,8 @@ older backup keeps the name and words of a file that was removed later.
 2. The button, the pictures in the conversation, sending them to the AI coach, the lookup tool.
 3. The Files tab.
 4. A tool with which the AI coach makes a text or CSV file, with its line under the answer.
+5. The look, the behaviour and the rules go to the shared design system, for other apps. So the
+   parts on the page (`js/chat_files.js`, `js/file_reading.js`) know nothing of this app: storage
+   and server come in through one object (`js/chat_files_api.js`).
 
 Steps 2 to 4 come after #913 and #995, which change the same files.
