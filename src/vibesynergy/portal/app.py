@@ -47,6 +47,7 @@ from vibesynergy.portal import share
 from vibesynergy.portal.api import build_router, tile_cache, tile_cache_enabled, tile_url
 from vibesynergy.portal.caldav_api import build_caldav_router
 from vibesynergy.portal.chat_api import build_chat_router
+from vibesynergy.portal.chat_files_api import build_chat_files_router
 from vibesynergy.portal.coach_runner_api import (
     build_coach_runner_router,
     build_signin_callback_router,
@@ -333,6 +334,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         app.include_router(build_runsynergy_router(rt), prefix="/api")
         app.include_router(build_coach_runner_router(rt), prefix="/api")
         app.include_router(build_chat_router(rt), prefix="/api")
+        app.include_router(build_chat_files_router(rt), prefix="/api")
         app.include_router(build_thresholds_router(rt), prefix="/api")
 
     @app.get("/", include_in_schema=False)

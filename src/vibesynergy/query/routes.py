@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, delete, insert, or_, select, update
@@ -38,10 +38,10 @@ OWN_SPORTS = ("Run", "Ride")
 _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 
 
-def _name(value: str) -> str:
+def _name(value: str, of: str = "place") -> str:
     name = " ".join(str(value or "").split())
     if not name:
-        raise ValueError("give the place a name")
+        raise ValueError(f"give the {of} a name")
     if len(name) > NAME_LIMIT:
         raise ValueError(f"the name is at most {NAME_LIMIT} characters")
     return name
@@ -115,7 +115,7 @@ def add_own(engine: Engine, *, name: str, sport: str) -> str:
     """A route without a session; it gets its line like a session does. Returns its id."""
     if sport not in OWN_SPORTS:
         raise ValueError(f"sport is one of {', '.join(OWN_SPORTS)}")
-    row = {"id": new_id("own"), "subject_id": SUBJECT, "name": _name(name), "sport": sport}
+    row = {"id": new_id("own"), "subject_id": SUBJECT, "name": _name(name, "route"), "sport": sport}
     with engine.begin() as conn:
         conn.execute(insert(own_route).values(**row, created_at=utc_now()))
     return row["id"]
@@ -124,7 +124,7 @@ def add_own(engine: Engine, *, name: str, sport: str) -> str:
 def change_own(engine: Engine, own_id: str, **values: Any) -> None:
     """``name``, or ``removed`` True (delete) or False (restore)."""
     if "name" in values:
-        values["name"] = _name(values["name"])
+        values["name"] = _name(values["name"], "route")
     if "removed" in values:
         values["removed_at"] = utc_now() if values.pop("removed") else None
     with engine.begin() as conn:
@@ -133,8 +133,9 @@ def change_own(engine: Engine, own_id: str, **values: Any) -> None:
             raise ValueError("this route is not there any more")
 
 
-def every(engine: Engine) -> list[dict[str, Any]]:
-    """All routes, the athlete's own and those of planned sessions, the newest first; no places."""
+def every(engine: Engine, since: date | None = None) -> list[dict[str, Any]]:
+    """All routes, the athlete's own and those of planned sessions (from ``since`` on), the newest
+    first; no places."""
     with engine.connect() as conn:
         rows = conn.execute(
             select(route, session_route.c.session_id.label("held_by"))
@@ -154,8 +155,21 @@ def every(engine: Engine) -> list[dict[str, Any]]:
             "start": row["start_name"],
         }
         for row, of in found
-        if of
+        if of and (of["own"] or since is None or of["date"] >= since)
     ]
+
+
+def deleted(engine: Engine) -> list[dict[str, Any]]:
+    """The own routes that were deleted and can still come back, the last deleted first."""
+    t = own_route
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(t.c.id, t.c.name, t.c.sport)
+            .join(session_route, session_route.c.session_id == t.c.id)
+            .where(t.c.removed_at >= utc_now() - _KEEP_START, session_route.c.route_id.is_not(None))
+            .order_by(t.c.removed_at.desc())
+        ).mappings()
+        return [dict(row) for row in rows]
 
 
 def starts(engine: Engine) -> list[dict[str, Any]]:
@@ -426,7 +440,11 @@ def undo(engine: Engine, session_id: str) -> dict[str, Any] | None:
     no route. Undoing twice puts the change back."""
     with engine.begin() as conn:
         state = _state(conn, session_id)
-        if state is None:
+        own = session_id.startswith(OWN)
+        if own and _holder(conn, session_id) is None:
+            raise ValueError("this route is not there any more")
+        # An own route without a line would be nowhere to be seen: that one is deleted instead.
+        if state is None or (own and state[1] is None):
             raise ValueError("nothing to undo")
         _set(conn, session_id, state[1], state[0])
         row = _live(conn, session_id)

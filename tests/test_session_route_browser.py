@@ -37,6 +37,19 @@ def _loop(direction: int, length: int) -> brouter.LoopRoute:
     )
 
 
+# A chat that takes every message: this install has no AI coach.
+CHAT = """export async function askChat() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "chat-dialog";
+  dialog.innerHTML = '<button data-chat-stop>Stop</button>';
+  dialog.firstChild.hidden = !window.answering;
+  document.querySelector("dialog.chat-dialog")?.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  return true;
+}"""
+
+
 @pytest.mark.parametrize(("width", "language"), [(375, "nl"), (1280, "nl"), (320, "en")])
 def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
     chrome = require_browser()
@@ -199,11 +212,46 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             page.locator(f"{sheet} [data-item-close]").click()
             page.locator("dialog.item-sheet").wait_for(state="detached")
             # All routes on one page, and a new one without a workout (#1000).
+            page.route(
+                "**/js/chat.js*",
+                lambda route: route.fulfill(content_type="text/javascript", body=CHAT),
+            )
             page.goto(f"{base}/#/routes")
             page.locator("[data-route-row]").wait_for()
             page.locator("[data-new]").click()
             page.locator("#new-length").fill("8")
             clean()
+            page.locator("[data-new-ask]").click()  # nothing said yet: to the field
+            assert page.evaluate("document.activeElement.id") == "new-wish"
+            page.locator("#new-wish").fill("8 km along the water")
+            page.keyboard.press("Enter")
+            page.locator("dialog.chat-dialog[open]").wait_for()
+            loop = routes.add_own(rt.engine, name="Coach loop", sport="Run")  # by the coach
+            routes.copy(rt.engine, loop, session, params={}, author="synthetic")
+            page.keyboard.press("Escape")
+            row = page.locator("[data-route-row][open]")
+            row.locator("summary", has_text="Coach loop").wait_for()  # open, instead of the form
+            assert page.locator("[data-new-form]").count() == 0
+            # The coach is still writing when the chat closes: the change shows when it is done,
+            # with the name you are typing kept.
+            row.locator("#route-name").fill("Typed")
+            row.locator("[data-route-other]").click()
+            row.locator("#route-wish").fill("flatter")
+            page.evaluate("window.answering = true")
+            row.locator("[data-route-ask]").click()
+            page.locator("dialog.chat-dialog[open]").wait_for()
+            page.keyboard.press("Escape")
+            routes.change_own(rt.engine, loop, name="Renamed loop")
+            page.evaluate("document.querySelector('[data-chat-stop]').hidden = true")
+            row.locator("summary", has_text="Renamed loop").wait_for()
+            page.wait_for_function("() => document.querySelector('#route-name')?.value === 'Typed'")
+            routes.change_own(rt.engine, loop, removed=True)
+            page.reload()
+            page.locator("[data-routes-deleted] summary").click()
+            page.locator("[data-routes-deleted] [data-own-restore]").wait_for()
+            clean()
+            page.locator("[data-new]").click()
+            page.locator("#new-length").fill("8")
             page.locator("[data-new-form] [type=submit]").click()
             view = page.locator("[data-new-view]")
             view.locator("[data-route-make]").wait_for()
@@ -234,7 +282,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             row.locator("[data-route-map] canvas").wait_for(timeout=15000)
             assert page.locator("[data-new-form]").count() == 0
             row.locator("[data-own-delete]").click()
-            page.locator("[data-own-restore]").click()
+            page.locator("[data-routes-status] [data-own-restore]").click()
             row.locator("[data-route-map] canvas").wait_for(timeout=15000)
             assert not errors, errors
             browser.close()
