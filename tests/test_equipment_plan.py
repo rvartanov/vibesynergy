@@ -913,3 +913,55 @@ def test_the_workout_of_a_calendar_item_stays(rt, monkeypatch) -> None:
     monkeypatch.setattr(calendar_items, "linked_sessions", lambda rows: {ident})
     done = equipment_plan.save(rt, ["pool"], [], TODAY)
     assert (done["dropped"], done["by_hand"]) == (0, 1) and _status(rt, 3) == "planned"
+
+
+def test_a_swim_comes_back_next_to_one_that_stayed(rt) -> None:
+    _swims(rt, 3)
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name="My own swim",
+        sport="OpenWaterSwim",
+        description="- 20m Z2 Pace",
+        slot="open_water",
+        reason="made up",
+        author="mcp",
+    )
+    assert equipment_plan.save(rt, ["pool"], [], TODAY)["dropped"] == 1
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1 and _status(rt, 3) == "planned"
+
+
+def test_hours_tuned_by_the_coach_while_the_swims_are_out_stay(rt) -> None:
+    _swim_week(rt)
+    equipment_plan.save(rt, ["pool"], [], TODAY)
+    shared = {"author": "mcp", "today": TODAY, "horizon_end": _day(13)}
+    done = plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        cause={"kind": "settings"},
+        weeks=[{"monday": _day(9), "note": "made up"}],
+        **shared,
+    )
+    plan_revision.amend(
+        rt.engine,
+        done["revision"],
+        reason="made up",
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 2.0}}],
+        **shared,
+    )
+    assert equipment_plan.save(rt, [], [], TODAY)["back"] == 1
+    assert _week(rt, 9)[0] == {"run": 3.0, "swim": 2.0}
+
+
+def test_undoing_the_older_of_two_pool_changes_gives_its_hours_back(rt) -> None:
+    _swim_week(rt)
+    _swims(rt, 10)
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    once = _week(rt, 9)
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    assert _week(rt, 9) != once
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    hours, target = _week(rt, 9)
+    assert _status(rt, 9) == "planned" and hours == once[0]
+    assert target and once[1] and target["time_s"] == once[1]["time_s"]

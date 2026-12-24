@@ -738,10 +738,12 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             "block_plan",
             "hours_cap",
             "beyond_window",
+            "equipment",
         ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race
-            # block in another sport and one that does not fit (#254).
+            # block in another sport and one that does not fit (#254); swims left out for want
+            # of a pool (#256).
             lines.append(str(plan_texts.text(flag, language)))
     return "\n".join(lines)[:REASON_LIMIT]
 
@@ -1073,6 +1075,7 @@ def revert(
             _write_target(conn, plan_id, item, item["after"], n)
         for item in restored["sessions"]:
             _write_session(conn, plan_id, item["id"], item["after"], n)
+        _give_back(conn, plan_id, restored, n)
         conn.execute(
             update(plan_revision)
             .where(plan_revision.c.id == int(revision_id))
@@ -1103,6 +1106,65 @@ def revert(
     if undone:
         out["limits"] = undone
     return out
+
+
+def _give_back(conn: Any, plan_id: str, restored: dict[str, list[dict[str, Any]]], n: int) -> None:
+    """The hours and target time that sessions put back by an undo took from their week when
+    they were left out (#256), where the week itself could not go back because a later change
+    of the equipment lowered it once more. Hours set for another reason since stay."""
+    from vibesynergy.query.plan import family
+
+    done = {w["monday"] for w in restored["weeks"]}
+    done_targets = {(t["monday"], t["sport"]) for t in restored["targets"]}
+
+    def by_equipment(version: int) -> bool:
+        said = conn.execute(
+            select(plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id, plan_version.c.n == version
+            )
+        ).scalar()
+        ident = said.get("revision") if isinstance(said, dict) else None
+        cause = conn.execute(
+            select(plan_revision.c.cause).where(plan_revision.c.id == ident)
+        ).scalar()
+        return "equipment" in (cause or {})
+
+    changed: set[Any] = set()  # what this undo wrote itself already
+    for item in restored["sessions"]:
+        mark = ((item["before"] or {}).get("workout") or {}).get(LEFT_OUT)
+        if not mark or (item["after"] or {}).get("status") != "planned":
+            continue
+        monday = _monday(date.fromisoformat(item["after"]["date"]))
+        sport = family(item["after"]["sport"]) or ""
+        week = _weeks(conn, plan_id).get(monday)
+        if week is None:
+            continue
+        place = {"week": week["n"], "monday": monday.isoformat(), "sport": sport}
+        if place["monday"] not in done and (monday in changed or by_equipment(week["version"])):
+            had = dict(week["hours"] or {})
+            had[sport] = round(had.get(sport, 0) + int(mark.get("hours_s") or 0) / 3600, 2)
+            state = {**(_week_state(week) or {}), **plan_model.week_fields(hours=had)}
+            _write_week(conn, plan_id, place, state, n)
+            changed.add(monday)
+        target = (
+            conn.execute(
+                select(plan_target).where(
+                    plan_target.c.plan_id == plan_id,
+                    plan_target.c.week == week["n"],
+                    plan_target.c.sport == sport,
+                )
+            )
+            .mappings()
+            .first()
+        )
+        key = (place["monday"], sport)
+        if key in done_targets or target is None:
+            continue
+        if key in changed or by_equipment(target["version"]):
+            time_s = (target["time_s"] or 0) + int(mark.get("target_s") or 0)
+            state = {**(_target_state(target) or {}), "time_s": time_s or None}
+            _write_target(conn, plan_id, place, state, n)
+            changed.add(key)
 
 
 def _label(kind: str, item: dict[str, Any]) -> dict[str, Any]:

@@ -1800,7 +1800,7 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
                 )
                 == 7
             )
-            if mine or undoable:
+            if mine or undoable or (sport == "swim" and w.get("left_out")):
                 last = i
                 continue
             seen = percent  # the sport's key sessions in the weeks before this one

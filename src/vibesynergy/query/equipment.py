@@ -221,6 +221,16 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
     return out
 
 
+def lacks_pool(method: Any) -> bool:
+    """Whether the athlete has no pool at all, not only for a period (#256)."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return False
+    pool = workout_method.pool_kit(method)
+    return bool(pool) and set(pool) <= set((method.equipment or {}).get("off") or [])
+
+
 def without_pool(
     sessions: list[dict[str, Any]], method: Any
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

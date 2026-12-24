@@ -243,7 +243,7 @@ def _pool_changes(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(the swims to leave out, the ones to put back) from ``first`` to the end of the plan:
     a swim of the plan's own on a day without a pool, and one that was left out for that on a
-    day that has one again and no other swim. A fixed moment, a session made by hand, the
+    day that has one again and no swim planned since. A fixed moment, a session made by hand, the
     workout of a calendar item and a
     part of a planned multisport stay; a limit that pauses swimming keeps it out,
     and so does an undo of its return (``undone``)."""
@@ -267,18 +267,17 @@ def _pool_changes(
         )
     out, back = [], []
     rows = _rows(engine, plan_id, first, date.max, status=None)
-    swims = {
-        r["date"]
-        for r in rows.values()
-        if r["status"] == "planned" and family(r["sport"]) == "swim"
-    }
+    swims: dict[date, int] = {}  # per day the plan version of its newest planned swim
+    for r in rows.values():
+        if r["status"] == "planned" and family(r["sport"]) == "swim":
+            swims[r["date"]] = max(r["version"], swims.get(r["date"], 0))
     for ident, row in rows.items():
         away = _pool_swim(method, row, equipment.unavailable(method.equipment, row["date"]))
         workout = row.get("workout") or {}
         if row["status"] == plan_model.SKIPPED:
-            free = row["date"] not in swims and "swim" not in limits.paused_sports(
-                paused, row["date"]
-            )
+            free = swims.get(row["date"], 0) <= row[
+                "version"
+            ] and "swim" not in limits.paused_sports(paused, row["date"])
             if (
                 (workout.get(LEFT_OUT) or {}).get("item") == "pool"
                 and not away
@@ -313,7 +312,13 @@ def _pool_weeks(
     given, and hours or a target set since a swim was left out already say what is wanted."""
     from vibesynergy.query import plan_builder
     from vibesynergy.query.plan_revision import LEFT_OUT
-    from vibesynergy.store.schema import plan_session, plan_target, plan_version, plan_week
+    from vibesynergy.store.schema import (
+        plan_revision,
+        plan_session,
+        plan_target,
+        plan_version,
+        plan_week,
+    )
 
     agreed = plan_builder.agreements(engine, plan_id) - undone
     with engine.connect() as conn:
@@ -338,16 +343,27 @@ def _pool_weeks(
                 )
             )
         }
-        # ``plan_model.set_week`` and ``set_target``.
-        given = {
-            v.n
-            for v in conn.execute(
-                select(plan_version.c.n, plan_version.c.summary).where(
-                    plan_version.c.plan_id == plan_id
+        # Hours or a target set on purpose: ``plan_model.set_week`` and ``set_target``, a
+        # concept plan and the AI coach's fine-tuning.
+        causes = {
+            r.id: r.cause or {}
+            for r in conn.execute(
+                select(plan_revision.c.id, plan_revision.c.cause).where(
+                    plan_revision.c.plan_id == plan_id
                 )
             )
-            if isinstance(v.summary, dict) and {"week", "target"} & set(v.summary)
         }
+        given = set()
+        for v in conn.execute(
+            select(plan_version.c.n, plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id
+            )
+        ):
+            said = v.summary if isinstance(v.summary, dict) else {}
+            cause = causes.get(said.get("revision"), {})
+            tuned = "tuning" in said and KEY not in cause
+            if {"week", "target"} & set(said) or cause.get("concept") or tuned:
+                given.add(v.n)
 
     def since(found: Any, row: Any) -> bool:
         return found is not None and found.version in given and found.version > row.version

@@ -632,9 +632,11 @@ def _warnings(flags: list[dict[str, Any]], language: str = "nl") -> list[dict[st
             "preferences",
             "preference",
             "beyond_window",
+            "equipment",
         ) and flag.get("text"):
             # Complete weeks (#268): what moved, what could not be placed, the limits; the
-            # day and time preferences (#270): where they landed and what was not met.
+            # day and time preferences (#270): where they landed and what was not met; the
+            # swims left out for want of a pool (#256).
             out.append({"kind": kind, "text": plan_texts.text(flag, language)})
         elif kind == "block" and flag.get("text"):
             # A race block that does not fit, with the athlete's choices (#254).

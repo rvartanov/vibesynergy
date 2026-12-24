@@ -692,3 +692,44 @@ def test_a_method_that_needs_a_pool_is_greyed_with_its_reason() -> None:
     options = {"method": [{"value": "a", "no_pool": True}, {"value": "b"}]}
     found = plan_builder.form_reasons("method", options, {}, DAY)
     assert list(found) == ["a"] and found["a"]["text"] == "Needs a swimming pool."
+
+
+def test_a_plan_without_a_pool_says_so_and_keeps_its_swim_tests_for_later(runtime) -> None:
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_changes, plan_revision
+
+    data_dir, today = runtime.settings.data_dir, date(2027, 1, 1)
+    settings = {
+        "goal": {"new": {"name": "Hometown 70.3", "date": "2027-05-16"}},
+        "sport": "triathlon",
+        "distance": "middle",
+        "type": "road",
+        "hours_min": 6,
+        "hours_max": 10,
+        "rhythm": "3:1",
+        "taper_weeks": 2,
+        "strength": False,
+        "tests": True,
+    }
+    prefs.save(data_dir, {"plan_builder": settings})
+    whole = plan_builder.draft(runtime.engine, data_dir, today)
+    prefs.save(data_dir, {"plan_builder": {**settings, "equipment": {"off": ["pool"]}}})
+    season = plan_builder.draft(runtime.engine, data_dir, today)
+
+    def tests(weeks, key: str) -> list[str]:
+        return [
+            s["date"]
+            for w in weeks
+            for s in w[key]
+            if s["sport"] == "swim" and s.get("role") == "test"
+        ]
+
+    assert tests(whole["weeks"], "sessions")
+    assert tests(season["weeks"], "left_out") == tests(whole["weeks"], "sessions")
+    # The week is short of its hours for want of a pool, not of the limits.
+    assert not [
+        n for n in season["notes"] if n["kind"] == "limits" and "zwem" in str(n.get("text")).lower()
+    ]
+    [note] = [n for n in season["notes"] if n["kind"] == "equipment"]
+    assert note["text"] in plan_revision._entry_text("made up", [note])
+    assert [w["text"] for w in plan_changes._warnings([note])] == [note["text"]]

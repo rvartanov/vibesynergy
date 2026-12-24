@@ -2713,12 +2713,16 @@ def _capped(
 
 def _no_test(start: date, method: Any, template: str) -> set[int]:
     """The weekdays of the week of ``start`` a test cannot be done (#256): an FTP test for
-    want of what measures power, a swim test for want of a pool."""
+    want of what measures power, a swim test for want of a pool. With no pool at all, not only
+    for a period, the swim tests keep their place among the swims left out, so they are there
+    when the pool is."""
     from vibesynergy.query import workout_library, workout_method
 
     if method is None or (found := workout_library.template(template, method)) is None:
         return set()
     if found.sport == "swim":
+        if equipment.lacks_pool(method):
+            return set()
         kit = workout_method.pool_kit(method)
     elif workout_library.measures_power(template, method):
         kit = workout_method.ride_kit(method)
@@ -7087,7 +7091,9 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                     continue
                 built["hours"] = round(max(0.0, built["hours"] - cut), 2)
                 built["sports"][sport] = round(built["sports"][sport] - cut, 2)
-                if not any(d == built["start"] for d, _ in below.get(sport, [])):
+                # A week without its swims (#256) is short for want of a pool, not of the limits.
+                dry = sport == "swim" and bool(no_pool)
+                if not dry and not any(d == built["start"] for d, _ in below.get(sport, [])):
                     below.setdefault(sport, []).append((built["start"], round(cut * 60, 1)))
             built["hours_detail"] = plan_week_hours.week_hours(
                 built["hours"], built["sessions"], limit, moments, covers
