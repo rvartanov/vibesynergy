@@ -40,6 +40,20 @@ def rule(kb: Any, distance: str) -> dict[str, Any] | None:
     return found
 
 
+def _follows(run: dict[str, Any], ride: dict[str, Any]) -> bool:
+    """Whether the run comes straight after the ride, as far as the plan says: parts of a
+    planned multisport are in one group with the run later; other sessions have the same time
+    of day, or one of them names none. A part of a multisport and a session outside it are two
+    workouts."""
+    from vibesynergy.query import multisport
+
+    a, b = multisport.slot_part(ride.get("slot")), multisport.slot_part(run.get("slot"))
+    if a is not None or b is not None:
+        return a is not None and b is not None and a[0] == b[0] and b[1] > a[1]
+    times = {ride.get("time"), run.get("time")} - {None}
+    return len(times) < 2
+
+
 def _problem(
     day: date, rides: list[dict[str, Any]], run: dict[str, Any] | None, r: Any, race: date
 ):
@@ -90,8 +104,16 @@ def count(season: dict[str, Any], r: dict[str, Any]) -> tuple[int, str | None]:
         long_rides = [s for s in found["ride"] if s["minutes"] >= r["ride_min"]]
         if not found["run"] and not long_rides:
             continue
-        run = found["run"][0] if found["run"] else None
-        why = _problem(date.fromisoformat(iso), found["ride"], run, r, race)
+        day = date.fromisoformat(iso)
+        # Each brick run with the rides it follows; a run that follows none is no pair.
+        tries = []
+        for run in found["run"]:
+            rides = [s for s in found["ride"] if _follows(run, s)]
+            why = _problem(day, rides, run, r, race)
+            tries.append("run_apart" if why == "no_ride" and found["ride"] else why)
+        if not tries:
+            tries.append(_problem(day, found["ride"], None, r, race))
+        why = None if None in tries else tries[0]
         if why is None:
             valid += 1
         else:

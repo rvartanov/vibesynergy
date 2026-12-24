@@ -36,6 +36,7 @@ from vibesynergy.query import (
     sleep_quality,
     thresholds,
     training,
+    training_plan,
     views,
     workouts,
 )
@@ -93,61 +94,59 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/session/move")
     def plan_session_move(request: PlanSessionChange) -> dict[str, Any]:
         """Move a planned session from the calendar while VibeSynergy leads."""
-        from vibesynergy.coach_runner import replan
-        from vibesynergy.query import plan_model
+        from vibesynergy.query import plan_model, week_note_follow
 
         _own_plan_leads()
         if not request.date:
             raise ValueError("date is required")
-        watch = replan.watch_notes(rt)
-        out = plan_model.move_session(
-            engine,
-            session_id=request.session_id,
-            day=_date(request.date),
-            reason="moved in the calendar",
-            author="portal",
+        day = _date(request.date)
+        out = week_note_follow.carry_out(
+            rt,
+            lambda: plan_model.move_session(
+                engine,
+                session_id=request.session_id,
+                day=day,
+                reason="moved in the calendar",
+                author="portal",
+            ),
         )
-        if watch is not None:
-            watch.finish()
-            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
     @router.post("/plan/session/skip")
     def plan_session_skip(request: PlanSessionChange) -> dict[str, Any]:
         """Take a planned session out of the plan from the calendar."""
-        from vibesynergy.coach_runner import replan
-        from vibesynergy.query import plan_model
+        from vibesynergy.query import plan_model, week_note_follow
 
         _own_plan_leads()
-        watch = replan.watch_notes(rt)
-        out = plan_model.skip_session(
-            engine, session_id=request.session_id, reason="skipped in the calendar", author="portal"
+        out = week_note_follow.carry_out(
+            rt,
+            lambda: plan_model.skip_session(
+                engine,
+                session_id=request.session_id,
+                reason="skipped in the calendar",
+                author="portal",
+            ),
         )
-        if watch is not None:
-            watch.finish()
-            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
     @router.post("/plan/session/put-back")
     def plan_session_put_back(request: PlanSessionChange) -> dict[str, Any]:
         """Put a skipped session back in the plan as it was before the skip (#330)."""
-        from vibesynergy.coach_runner import replan
-        from vibesynergy.query import plan_model
+        from vibesynergy.query import plan_model, week_note_follow
 
         _own_plan_leads()
-        watch = replan.watch_notes(rt)
-        out = plan_model.put_back_session(
-            engine,
-            session_id=request.session_id,
-            reason="put back in the calendar",
-            author="portal",
-            today=today(),
+        out = week_note_follow.carry_out(
+            rt,
+            lambda: plan_model.put_back_session(
+                engine,
+                session_id=request.session_id,
+                reason="put back in the calendar",
+                author="portal",
+                today=today(),
+            ),
         )
-        if watch is not None:
-            watch.finish()
-            watch.merge_into(out)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
@@ -157,25 +156,22 @@ def register(kit: PortalKit) -> None:
         P04): ``target`` moves the target to what the week can hold (one revision with undo),
         ``keep`` leaves the week as it is and remembers that for that week."""
         from vibesynergy.portal import prefs
-        from vibesynergy.query import horizon, plan_model, plan_week_choice
+        from vibesynergy.query import horizon, plan_model, plan_week_choice, week_note_follow
 
         _own_plan_leads()
         day = today()
-        from vibesynergy.coach_runner import replan
-
-        watch = replan.watch_notes(rt)
-        done = plan_week_choice.choose(
-            engine,
-            settings.data_dir,
-            monday=_date(body.monday),
-            choice=body.choice,
-            today=day,
-            horizon_end=horizon.window(settings.data_dir, day)[1],
-            language=kb_language.for_request(http, settings),
+        done = week_note_follow.carry_out(
+            rt,
+            lambda: plan_week_choice.choose(
+                engine,
+                settings.data_dir,
+                monday=_date(body.monday),
+                choice=body.choice,
+                today=day,
+                horizon_end=horizon.window(settings.data_dir, day)[1],
+                language=kb_language.for_request(http, settings),
+            ),
         )
-        if watch is not None:
-            watch.finish(done.get("revision") if isinstance(done.get("revision"), int) else None)
-            watch.merge_into(done)
         if body.choice == "keep":
             kept = dict(prefs.load(settings.data_dir).get("plan_hours_kept") or {})
             kept[done["monday"]] = done["kept"]
@@ -258,10 +254,14 @@ def register(kit: PortalKit) -> None:
         return envelope({"date": date, "activities": activity_weather.for_day(rt, day, lang)})
 
     @router.get("/planning")
-    def planning_page(week: str | None = None, range: int = 90) -> dict[str, Any]:
+    def planning_page(
+        week: str | None = None, range: int = 90, week_only: bool = False
+    ) -> dict[str, Any]:
         """Planning & progress page: the chosen week against the plan, the trend over
         the weeks and phases, fitness (intervals.icu's), the projection to each race, and
-        the plan itself (weeks, phases, races, the plan horizon's days)."""
+        the plan itself (weeks, phases, races, the plan horizon's days). ``week_only``: only
+        the plan and its watch check, for the week and day view on Today and Calendar, which
+        do not show the trend, the fitness or the projection."""
         chosen = None
         if week:
             try:
@@ -271,16 +271,23 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.portal import prefs
         from vibesynergy.query import horizon
 
-        data = planning.page(
-            engine,
-            rt.raw,
-            today(),
-            week=chosen,
-            athlete=settings.athlete,
-            fitness_days=range,
-            parquet=rt.parquet,
-            upcoming_days=prefs.horizon_days(settings.data_dir),
-        )
+        upcoming_days = prefs.horizon_days(settings.data_dir)
+        if week_only:
+            data = {
+                "today": str(today()),
+                "plan": training_plan.overview(engine, today(), upcoming_days),
+            }
+        else:
+            data = planning.page(
+                engine,
+                rt.raw,
+                today(),
+                week=chosen,
+                athlete=settings.athlete,
+                fitness_days=range,
+                parquet=rt.parquet,
+                upcoming_days=upcoming_days,
+            )
         # Are the coming days on the Garmin? The dashboard's warnings link here.
         # Only with a plan and a connected Garmin: without either there is nothing to check.
         guard = horizon.for_runtime(rt, today())
@@ -301,6 +308,8 @@ def register(kit: PortalKit) -> None:
                 wanted,
                 prefs.load(settings.data_dir).get("plan_hours_kept"),
             )
+        if week_only:
+            return envelope(data)
         # The coming days' sessions can be moved and skipped while VibeSynergy leads (#247).
         data["plan_editable"] = plan_model.current_plan_id(engine) is not None
         # RunSynergy workouts that wait for a yes, with their day (#113).

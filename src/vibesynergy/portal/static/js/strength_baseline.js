@@ -102,7 +102,7 @@ function historyHtml(row) {
   if (!row.history?.length) return `<p class="sub">${esc(t("Nothing yet."))}</p>`;
   const basis = { session: t("session"), baseline: t("your entry"), test: t("initial test"), max: t("max"), estimate: t("estimate") };
   return `<ul class="sw-history plain">${row.history.map((x) => {
-    const line = x.basis === "max" ? t("Max {weight}", { weight: loadText(x.weight_kg) }) : `${loadText(x.weight_kg)} × ${x.reps}`;
+    const line = x.basis === "max" ? t("Max {weight}", { weight: loadText(x.weight_kg) }) : x.reps_known === false ? loadText(x.weight_kg) : `${loadText(x.weight_kg)} × ${x.reps}`;
     return `<li>${esc([line, basis[x.basis] || x.basis, userDate(x.date)].join(" · "))}${x.note ? ` <span class="sub">${esc(x.note)}</span>` : ""}</li>`;
   }).join("")}</ul>`;
 }

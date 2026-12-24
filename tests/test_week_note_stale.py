@@ -128,3 +128,46 @@ def test_a_week_without_a_note_is_never_stale(runtime) -> None:
     _plan(runtime)
     _revise(runtime, phase="build", kind="load", hours={"run": 4.0})
     assert _stale(_revise(runtime, hours={"run": 8.0})) == []
+
+
+def test_the_english_article_is_no_race_priority() -> None:
+    race = {"title": "Parkside race", "priority": "B"}
+    for right in (
+        "Parkside race (B-race): enjoy it as a race, not a test.",
+        "Parkside race is a B race.\n- A race is a good test of your pacing.",
+        "Parkside race: make the race a good day.",
+    ):
+        assert plan_week_notes.mismatches(right, hours=None, races=[race]) == [], right
+    for text in ("your A-race", "an a-race", "your A race", "(A race)", "race A", "priority A"):
+        assert plan_week_notes.priorities(text) == ["A"], text
+    assert plan_week_notes.priorities("A wedstrijd in juni") == ["A"]
+    assert plan_week_notes.priorities("a b race, then a C race") == ["B", "C"]
+
+
+def test_a_main_race_is_compared_with_the_note_of_its_week(runtime) -> None:
+    from tests_helpers import add_race
+
+    _plan(runtime)
+    day = NEXT + timedelta(days=5)
+    add_race(runtime.engine, "Hometown race", day, "A")
+    _revise(
+        runtime, phase="race", kind="race", hours={"run": 3.0}, note="Hometown race is your C-race."
+    )
+    found = plan_checks.check(runtime.engine, runtime.settings.data_dir)
+    notes = [f["seen"] for f in found["findings"] if f["id"] == "week.note_matches"]
+    assert notes == ["race Hometown race is A, note says C"]
+
+
+def test_a_look_back_at_another_race_is_no_claim_about_this_one() -> None:
+    race = {"title": "Example Marathon", "priority": "A"}
+    for right in (
+        "Taper for Example Marathon. Same warm-up as in your B-race three weeks ago.",
+        "Example Marathon: pace it more evenly than your B-race.",
+        "Example Marathon, na je B-race van vorige maand.",
+        "Rustig, je B-race was drie weken geleden.",
+    ):
+        assert plan_week_notes.mismatches(right, hours=None, races=[race]) == [], right
+    wrong = "Example Marathon, your B-race, is on Sunday."
+    assert plan_week_notes.mismatches(wrong, hours=None, races=[race]) == [
+        "race Example Marathon is A, note says B"
+    ]

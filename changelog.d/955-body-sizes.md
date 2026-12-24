@@ -1,0 +1,2 @@
+- Health → Body has a row **Girths and skinfolds**: type in what you measured, see each girth and the sum of your skinfolds change over time, and edit, delete or undo. Quick add (+) has it under Measurement too (#955).
+- Typed input on Lab results is no longer offered back after you saved or cancelled it.

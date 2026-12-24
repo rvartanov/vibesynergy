@@ -139,6 +139,28 @@ def test_a_deleted_event_takes_every_future_session_and_past_ones_stay(rt) -> No
     assert {status[made[d]] for d in days[1:]} == {"skipped"}
 
 
+def test_a_date_with_its_own_row_goes_with_its_series(rt) -> None:
+    ident, days, made = _setup(rt, weeks=3)
+    changed = race_series.occurrence_id(ident, days[1])
+    race_events.change(
+        rt.engine, changed, {"notes": "Bring lights"}, reason="n", author="athlete", scope="one"
+    )
+    race_events.delete(rt.engine, ident, reason="gone", author="athlete", scope="all")
+    event_gone.sync(rt.engine, _today(rt))
+    assert _status(rt)[made[days[1]]] == "skipped"
+
+
+def test_undoing_a_change_of_one_date_keeps_its_session(rt) -> None:
+    ident, days, _made = _setup(rt, weeks=3)
+    changed = race_series.occurrence_id(ident, days[1])
+    done = race_events.change(
+        rt.engine, changed, {"notes": "Bring lights"}, reason="n", author="athlete", scope="one"
+    )
+    race_events.revert(rt.engine, done["audit_id"], reason="undo", author="athlete")
+    # The date is a plain date of the series again, so its event still exists.
+    assert event_gone.gone(rt.engine, _today(rt)) == []
+
+
 def test_an_undone_removal_stays_undone(rt) -> None:
     ident, days, made = _setup(rt, weeks=2)
     race_events.delete(rt.engine, ident, reason="gone", author="athlete", scope="all")

@@ -16,7 +16,8 @@ const dirty = new Set();
 
 /** The key a form is known by: `data-dirty-key`, else its id. */
 export function formKey(form) {
-  return form?.dataset?.dirtyKey || form?.id || "form";
+  // The attribute, not `form.id`: a field named "id" hides that property.
+  return form?.dataset?.dirtyKey || form?.getAttribute?.("id") || "form";
 }
 
 // Filters on data pages (a period, a search) are not unsaved work: the page refreshes with them.

@@ -569,6 +569,13 @@ def placeholder(name: str, minutes: int, language: str = "nl") -> str:
     return workout_model.to_intervals(workout_model.Workout(steps=steps, intro=intro))
 
 
+def is_placeholder(text: str | None) -> bool:
+    """Is this still the workout ``placeholder`` wrote, in either language? Its fixed words
+    say so, whatever the moment's name and length were."""
+    found = _norm(text)
+    return any(_norm(tx["placeholder"].split("{name}")[1]) in found for tx in TEXTS.values())
+
+
 def _norm(text: str | None) -> str:
     return "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
 

@@ -91,7 +91,10 @@ def counts(session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL)
 
 
 def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
-    """(least, most) minutes this session can have within the KB's limits."""
+    """(least, most) minutes this session can have within the KB's limits. The KB's own
+    minimum and maximum hold whatever the session's length is now: a session outside them is
+    what the feasible range must show. Only the builder's floor for a session without a KB
+    minimum yields to a shorter one."""
     minutes = float(session["minutes"])
     sport, role = session["sport"], session.get("role")
     if session.get("fixed") or sport not in ENDURANCE or role not in SHARED_ROLES:
@@ -102,9 +105,8 @@ def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
         top = top(sport) if top is not None else None
         bound = (None, top)
     low, high = bound
-    least = min(float(low) if low is not None else float(SHARED_FLOOR), minutes)
-    most = None if high is None else max(float(high), minutes)
-    return least, most
+    least = float(low) if low is not None else min(float(SHARED_FLOOR), minutes)
+    return least, None if high is None else float(high)
 
 
 def week_hours(
@@ -152,7 +154,8 @@ def for_week(
     covers: str = COVERS_ALL,
 ):
     """``week_hours`` of a season week (the builder's shape, or a stored plan's): its target
-    is the week's ``hours``, its limits are the KB's for the week's keys."""
+    is the week's ``hours`` (none for a stored week without configured hours, ``no_target``),
+    its limits are the KB's for the week's keys."""
     from vibesynergy.query import plan_builder
 
     table = plan_builder.limits_table(kb, plan) if kb is not None else None
@@ -161,4 +164,5 @@ def for_week(
         if table is not None
         else None
     )
-    return week_hours(week.get("hours"), week["sessions"], limit, moments, covers)
+    target = None if week.get("no_target") else week.get("hours")
+    return week_hours(target, week["sessions"], limit, moments, covers)

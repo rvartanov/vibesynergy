@@ -19,6 +19,8 @@ scan runs in CI (`.github/workflows/secret-scan.yml`); do not try to get around 
 - One theme per pull request, small. Open it as a draft and say in the description which
   checks you ran. Merge only with every CI check green and after a review,
   and only where the maintainer allows it; deploying is a separate maintainer step.
+- Answer every finding of a review bot in its thread before you merge (the fixing commit, or
+  why it is no defect); the check `review-findings` holds the pull request until then.
 - If `main` moves and you conflict, merge `origin/main` into your branch (no rebase) and keep
   both sides.
 - Never `git add -A` blindly; read `git status` before every commit. English in code,
