@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 
 from vibesynergy.query import plan_model, plan_revision, plan_week_hours
-from vibesynergy.store.schema import plan_week
+from vibesynergy.store.schema import plan_target, plan_week
 
 CHOICES = ("target", "keep")
 # Weeks of these kinds stay as the plan has them: a race week holds its race.
@@ -61,6 +61,31 @@ def _hours_by_monday(engine: Any, plan_id: str) -> dict[str, dict[str, float]]:
             select(plan_week.c.monday, plan_week.c.hours).where(plan_week.c.plan_id == plan_id)
         ).all()
     return {m.isoformat(): dict(h) for m, h in rows if isinstance(h, dict) and h}
+
+
+def _scaled_targets(engine: Any, plan_id: str, monday: date, factor: float) -> list[dict[str, Any]]:
+    """The week's time targets per sport, scaled with its hours: the goals the calendar
+    shows. A target without a time stays as it is."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_target)
+            .join(
+                plan_week,
+                (plan_week.c.plan_id == plan_target.c.plan_id)
+                & (plan_week.c.n == plan_target.c.week),
+            )
+            .where(plan_target.c.plan_id == plan_id, plan_week.c.monday == monday)
+        ).mappings()
+        return [
+            {
+                **{k: r[k] for k in plan_model.TARGET_FIELDS},
+                "monday": monday,
+                "sport": r["sport"],
+                "time_s": round(r["time_s"] * factor),
+            }
+            for r in rows
+            if r["time_s"]
+        ]
 
 
 def annotate(
@@ -140,6 +165,7 @@ def choose(
         today=today,
         horizon_end=horizon_end,
         weeks=[{"monday": monday, "hours": new}],
+        targets=_scaled_targets(engine, plan_id, monday, move / 60 / sum(hours.values())),
         language=language,
     )
     return {"monday": monday.isoformat(), "revision": done["revision"], "target_min": move}

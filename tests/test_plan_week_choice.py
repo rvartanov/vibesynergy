@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import plan_model, plan_revision, plan_week_choice
-from vibesynergy.store.schema import plan_week
+from vibesynergy.store.schema import plan_target, plan_week
 
 TODAY = date(2026, 11, 9)  # a Monday
 HORIZON_END = TODAY + timedelta(days=13)
@@ -197,3 +197,27 @@ def test_the_routes_give_the_line_apply_a_choice_and_remember_leave_it(
     assert prefs.load(runtime.settings.data_dir)["plan_hours_kept"] == {
         MONDAY.isoformat(): "720|300|630"
     }
+
+
+def test_the_targets_per_sport_move_with_the_hours_and_back(runtime, plan) -> None:
+    for sport, hours in (("run", 8.0), ("bike", 4.0)):
+        plan_model.set_target(
+            runtime.engine,
+            week=2,
+            sport=sport,
+            time_s=hours * 3600,
+            distance_m=1000.0,
+            reason="targets",
+            author="athlete",
+        )
+
+    def targets() -> dict[str, tuple[float, float]]:
+        with runtime.engine.connect() as conn:
+            rows = conn.execute(select(plan_target).where(plan_target.c.week == 2)).mappings()
+            return {r["sport"]: (r["time_s"] / 3600, r["distance_m"]) for r in rows}
+
+    before = targets()
+    done = _choose(runtime, "target")
+    assert targets() == {"run": (7.0, 1000.0), "bike": (3.5, 1000.0)}
+    plan_revision.revert(runtime.engine, done["revision"], author="portal", today=TODAY)
+    assert targets() == before

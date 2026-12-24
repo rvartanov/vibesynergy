@@ -382,6 +382,16 @@ def kb_sync(
         console.print(f"{row['slug']}: {row['action']}" + (f" ({parts})" if parts else ""))
     counts = ", ".join(f"{k} {v}" for k, v in sorted(report["counts"].items()))
     console.print(("Applied: " if apply else "Dry run (use --apply to write): ") + counts)
+    if report["index"] == "stale":
+        console.print("Search index: out of date; --apply rebuilds it")
+    elif report["index"] == "rebuilt":
+        console.print("Search index: rebuilt")
+    problems = kb_seeds.problems(report)
+    if problems:
+        console.print(
+            "\n".join([f"{kb_seeds.NOT_UPDATED}:", *problems]), style="bold red", markup=False
+        )
+        raise typer.Exit(1)
 
 
 @kb_app.command("check-seeds")
