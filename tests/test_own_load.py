@@ -44,7 +44,7 @@ def test_stream_load_weights_hard_minutes_and_skips_pauses():
 
 import math  # noqa: E402
 
-from hypothesis import given  # noqa: E402
+from hypothesis import example, given  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 
@@ -178,6 +178,7 @@ _HR = st.one_of(
     rest=st.one_of(st.floats(min_value=0, max_value=100), st.just(float("nan"))),
     top=st.one_of(st.floats(min_value=0, max_value=250), st.just(float("nan"))),
 )
+@example(hrs=[370.0, None], step=1.0, lthr=1.0, rest=0.0, top=1.0)  # overflowed
 def test_stream_load_is_finite_non_negative_and_bounded_by_valid_time(hrs, step, lthr, rest, top):
     times = [i * step for i in range(len(hrs))]
     found = own_load.hr_stream_detail(times, hrs, lthr, rest, top)
