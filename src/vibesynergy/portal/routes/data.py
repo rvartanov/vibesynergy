@@ -14,6 +14,7 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import translator
 from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
+    BodySizesEntry,
     CheckinRequest,
     DraftRequest,
     InjuryEntryRequest,
@@ -28,6 +29,7 @@ from vibesynergy.portal.api import (
     _date,
 )
 from vibesynergy.query import (
+    body_sizes,
     chart_ranges,
     journal,
     limits,
@@ -298,10 +300,12 @@ def register(kit: PortalKit) -> None:
         scores = request.model_dump(exclude={"date"})
         return diary_changed(journal.set_checkin(engine, when, **scores))
 
-    def _manual_day(request: ManualEntry) -> str:
+    def _manual_day(request: ManualEntry | BodySizesEntry) -> str:
         day = request.date or today().isoformat()
         if _date(day) > today():
             raise ValueError("the date is in the future")
+        if _date(day).year < 1900:  # a slip in the year, not a measurement
+            raise ValueError("the date is too long ago")
         return day
 
     @router.post("/manual/weight")
@@ -326,6 +330,25 @@ def register(kit: PortalKit) -> None:
                 pulse=request.pulse,
             )
         )
+
+    @router.post("/manual/sizes")
+    def manual_sizes(request: BodySizesEntry) -> dict[str, Any]:
+        """Girths (cm) and skinfolds (mm) of one time of measuring; ``id`` changes an entry."""
+        return diary_changed(
+            body_sizes.save(
+                rt,
+                day=_manual_day(request),
+                clock=request.time,
+                values=request.values,
+                entry_id=request.id,
+                added=request.added,
+            )
+        )
+
+    @router.post("/manual/sizes/remove")
+    def manual_sizes_remove(request: ManualUndo) -> dict[str, Any]:
+        """Delete one time of measuring; ``before`` in the answer puts it back."""
+        return diary_changed(body_sizes.remove(rt, request.id))
 
     @router.post("/manual/activity")
     def manual_activity(request: ManualEntry) -> dict[str, Any]:
