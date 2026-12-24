@@ -66,6 +66,8 @@ DEFAULT_BEST_SOURCE: dict[str, list[str]] = {
     "fitness.hill_score": ["garmin"],
     "fitness.lactate_threshold.": ["garmin"],
     "fitness.cycling_ftp": ["garmin"],
+    "fitness.running_economy": ["garmin"],
+    "fitness.cycling_ability.": ["garmin"],
 }
 
 START_TOLERANCE = timedelta(minutes=2)

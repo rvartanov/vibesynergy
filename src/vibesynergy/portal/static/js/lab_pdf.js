@@ -5,11 +5,20 @@ const WORKER = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).hr
 
 export const isPdf = (bytes) => /^\s*%PDF-/.test(new TextDecoder("latin1").decode(bytes.subarray(0, 64)));
 
-/** Per page the words as ``lab_file.readPages`` takes them. */
-export async function pdfWords(bytes) {
+// The decoders for the pictures in some scans, as plain JavaScript: the content security policy
+// allows no WebAssembly. They load only for a scan that needs one.
+const DECODERS = new URL("../vendor/pdfjs/wasm/", import.meta.url).href;
+
+async function open(bytes) {
   const pdfjs = await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = WORKER;
-  const task = pdfjs.getDocument({ data: bytes, disableFontFace: true, useWasm: false, stopAtErrors: true });
+  // PDF.js takes the bytes over, so it gets a copy.
+  return pdfjs.getDocument({ data: bytes.slice(), disableFontFace: true, useWasm: false, wasmUrl: DECODERS, stopAtErrors: true });
+}
+
+/** Per page the words as ``lab_file.readPages`` takes them. */
+export async function pdfWords(bytes) {
+  const task = await open(bytes);
   try {
     const pdf = await task.promise;
     const pages = [];
@@ -23,6 +32,29 @@ export async function pdfWords(bytes) {
       );
     }
     return pages;
+  } finally {
+    task.destroy();
+  }
+}
+
+/** ``{pages, partial}``: the pages as pictures, ``side`` pixels at the long side, each made
+ * into what ``keep`` returns before the next one; ``partial`` when there are more than ``most``. */
+export async function pdfPictures(bytes, { side, most, keep }) {
+  const task = await open(bytes);
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    for (let n = 1; n <= Math.min(pdf.numPages, most); n += 1) {
+      const page = await pdf.getPage(n);
+      const size = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: side / Math.max(size.width, size.height) });
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [Math.round(viewport.width), Math.round(viewport.height)];
+      await page.render({ canvas, viewport }).promise;
+      pages.push(await keep(canvas));
+      page.cleanup();
+    }
+    return { pages, partial: pdf.numPages > most };
   } finally {
     task.destroy();
   }

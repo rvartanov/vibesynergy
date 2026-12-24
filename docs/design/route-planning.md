@@ -2,8 +2,8 @@
 
 Status: approved, with GPX download only. Built: the optional router service
 ([install steps](../../INSTALL.md#route-router-optional)), the client (`query/brouter.py`),
-the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen. Not built:
-routes through waypoints or named places, a wish for hills, and the wind note.
+the store, the suggestion (`query/route_suggest.py`), the MCP tools and the screen, with routes
+past a saved place or a spot tapped on the map.
 
 ## Purpose
 
@@ -14,12 +14,14 @@ stops in the hard blocks, and export it as GPX.
 
 On a planned run or ride: a "Route" line. Without a route: "Suggest a route". With one: a
 map, distance, climb, surface split, one line about stops, and a GPX download. Without a
-start point the line says so and links to the setting.
+saved place the line says so and links to the setting.
 
 ## Behind a tap
 
 - Alternatives: loop, out-and-back.
-- Surface, flat and along the water as presets, plus free text ("flat, and along the water").
+- Surface, flat or hilly and along the water as presets, plus free text ("flat, and along the water").
+- A place to pass: a saved one, or a spot tapped on a map for this route only. That map opens
+  only when it is asked for.
 - Where the hard blocks fall on the map; for steps by time the text says "probably".
 
 Free text goes to the AI coach's chat. A chosen route applies at once, with undo. The map uses
@@ -27,8 +29,8 @@ the portal's own tile cache.
 
 ## Where it lives
 
-The session detail in Plan. Start points sit beside About you (Training → Zones & thresholds).
-Start points and routes are personal: kept in the data folder, never in public text,
+The session detail in Plan. Places sit beside About you (Training → Zones & thresholds).
+Places and routes are personal: kept in the data folder, never in public text,
 publications or logs.
 
 ## Data shape
@@ -36,8 +38,8 @@ publications or logs.
 - `route_start` (name, place, default), `route` (GPX, measures, start name, what was asked) and
   `session_route` (the route a session has, and the one before the last change, for undo). Not
   readable over SQL.
-- Places do not linger: only the current route and the one undo needs are kept, a deleted start
-  point goes after 30 days, and a route whose session left the plan after 90 days, at the next
+- Places do not linger: only the current route and the one undo needs are kept, a deleted
+  place goes after 30 days, and a route whose session left the plan after 90 days, at the next
   change.
 - MCP: `vibesynergy_session_route` and `vibesynergy_session_route_suggest`. Neither gives
   coordinates or the GPX: the athlete downloads that in the portal.
@@ -60,8 +62,10 @@ checks.
 
 - Self-hosted router only; no coordinates leave the install.
 - GPX download only; no delivery to Garmin.
-- A short named list of start points with one default. The AI coach sees the names, not the
-  places. The profile offers a place where many workouts start as a new start point.
+- One short named list of places, to start from (one is the default) or to pass. The AI coach
+  sees the names, not where they are, and can ask for a route past one of them. The profile
+  offers a place where many workouts start as a new one.
+- A tapped spot is not kept: the route's own record says only that there was one.
 
 ## Research
 
@@ -164,3 +168,33 @@ four directions each.
 
   The gain is real but small, because the loop shape is fixed by its via points. So the screen
   shows the climb and the share along water that came out, instead of promising either.
+- **Hilly**: no profile looks for climbs, so the suggestion takes the hilliest of the four
+  directions, and the profile's own dislike of climbs is off. Mean climb per 10 km against the
+  middle one of eight directions: 200 against 175 m on foot, 175 against 129 m by bike.
+- **Busy crossings**: the map files mark where a small way crosses a primary or secondary road
+  without lights, a zebra or a roundabout, with a risk from 1 to 6 that follows mostly from the
+  traffic. Class 4 and up counts as a busy crossing: about 1 per 10 km on foot and 5 by bike,
+  before leaving out the points where the route follows the main road itself. Stops within 40 m of
+  each other count as one.
+
+- **Past a place**: BRouter's round trip takes no place to pass, so the client sets the points
+  itself: out on one side and back on the other, or straight to the place and back on one side,
+  both ways round, with the distance to the side adjusted until the length fits; out and back
+  turns beyond the place. The place may lie off the road: a route counts when it comes within
+  100 m of the closest the direct way comes. On 10 start points with a made-up place each:
+
+  | Asked | A route of the right length | Median time (slowest) | Passed twice, best (median) |
+  |---|---|---|---|
+  | 10 km on foot, place 1 km away | 10 of 10 | 1.1 s (4.1 s) | 10 % |
+  | 10 km on foot, place 3 km away | 10 of 10 | 0.6 s (5.1 s) | 5 % |
+  | 15 km out and back on foot, 3 km away | 10 of 10 | 0.8 s (5.7 s) | all |
+  | 50 km ride (`trekking`), 12 km away | 10 of 10 | 3.8 s (6.2 s) | 6 % |
+
+## Wind
+
+One line, for the day of the session, from the forecast that the calendar already fetches. No place
+of a route or start point goes to the weather service; when the route starts more than 50 km from
+the place the forecast is for, there is no line. It compares the direction of travel with the wind
+in the hard blocks, or on the first and second half without hard blocks, and says headwind, tailwind
+or changing. Below 5 m/s nothing shows. The wind does not steer the choice of a route: the forecast
+changes until the day itself.

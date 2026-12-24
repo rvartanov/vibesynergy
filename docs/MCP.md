@@ -718,8 +718,9 @@ favicon of the connector's site instead, is up to the app.
   correction (at once), run key `text-<group>-<version>`, at most
   `[coach_runner] insight_rewrites_per_day` (default 3, 0 = off) per workout per day. The
   run's context block `insight_rewrite` holds the current insight, the texts changed after
-  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` that quotes the private text or a correction is
-  refused. The new line reaches every published section on Strava and Garmin within
+  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` or
+  `workout_name` that quotes the private text, a correction or that day's notes, check-in,
+  complaints or limits is refused, from every AI (#937). The new line reaches every published section on Strava and Garmin within
   about five minutes, whether or not new workouts are public.
 - Training: `vibesynergy_training_load`, `vibesynergy_volume`, `vibesynergy_fitness`,
   `vibesynergy_intensity_distribution`
@@ -1088,6 +1089,7 @@ body.*       weight, fat_pct, fat_mass, muscle_mass, lean_mass, bone_mass, water
 bp.*         systolic, diastolic, pulse
 fitness.*    vo2max.run|ride, fitness_age, endurance_score, hill_score, hill_score.endurance|
              strength, lactate_threshold.hr|pace|power, cycling_ftp, acclimation.heat|altitude,
+             running_economy, cycling_ability.aerobic_endurance|aerobic_capacity|anaerobic_capacity,
              race_pred.5k|10k|half|marathon
 training.*   Garmin's own load model: load.acute|chronic|ratio,
              load_balance.aerobic_low|aerobic_high|anaerobic, running_tolerance,
@@ -1421,18 +1423,24 @@ The route of a planned run or ride, without places: no coordinates and no GPX. T
 sees the map and downloads the GPX in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
-  the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
-  `params` with `hard_blocks_m`, `stops_in_blocks` and `blocks_estimated` = true when steps go
-  by time, so the places are an estimate), `can_suggest` (a router is configured
-  and the session is a run or ride outdoors) and `starts` (id, name, default).
+  the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
+  `params` with `hard_blocks_m`, `stops_in_blocks`, `crossings_at_m` and `crossings_in_blocks` =
+  busy roads crossed without lights, and `blocks_estimated` = true when steps go
+  by time, so the places are an estimate; `via` = the name of the saved place it passes,
+  `via_on_map` = true when the athlete tapped a spot), `can_suggest` (a router is configured
+  and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts`
+  (the saved places: id, name, default start).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
 Makes a route for a planned session and sets it at once; the session does not change.
-- Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
+- Params: `session_id`, `start_id`, `via_id` (a saved place to pass, an id from `starts`),
+  `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
-  `unpaved`), `flat` and `near_water` (preferences; `params.water_share` in the answer is the part
+  `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
   along water), `undo` (true takes back the last change; `route` null: there was none before).
-- Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
+- Returns: the route as in `vibesynergy_session_route`. It compares four directions, or a
+  few ways past the place of `via_id` (an error when it is too far for the length), and can
   take up to a minute.
 
 #### Lab results *(scopes `lab.read`, `lab.write`)*
@@ -1704,6 +1712,11 @@ Create or change one session.
   stored as that type, an unknown sport is refused with the allowed list), `session_id` (the session
   to change; omit to create one), `slot` (optional, for a new session's id; `ms1-swim`, `ms2-ride`, `ms3-run` link the
   sessions of one day into one multisport in that order, such as a triathlon).
+- A `name` with a health detail is refused ([COACH_PROTOCOL.md](COACH_PROTOCOL.md), Privacy),
+  except what the session's name already says. A body part as what to train is fine ("Stretch
+  calves"); how it is, sparing it, its side, or a part in the
+  name of a run, ride or swim ("Easy run, knee") is not. The same holds in `vibesynergy_plan_concept_write`,
+  `vibesynergy_revision_tune` and `vibesynergy_event_workout`.
 - Or `template_id` and `template_params` (from `vibesynergy_workout_library`) instead of
   `description` (#142): VibeSynergy builds the text from the current workout method and
   records the template, its parameters and the method version in the session
@@ -1807,7 +1820,7 @@ the long ride); the method places every other session, and `vibesynergy_plan_ses
 moves one.
 `equipment` (#256: what the athlete cannot use, `{"off": [item], "away": [{"item", "from",
 "to"}], "weights": {"dumbbells": [kg], "plate": kg}}`, dates `yyyy-mm-dd`; the items are those of the workout method's `[swim_drills]
-equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`) and `[ride_power] equipment` (`power_meter`: without it rides go by heart rate and no FTP test is planned); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
+equipment` (such as `fins`) and `[strength_kit] equipment` (such as `barbell`), and the `kit` of the mobility and core exercises (`band`, `foam_roller`) and `[ride_power] equipment` (`power_meter`: without it rides go by heart rate and no FTP test is planned) and `[run_flat] equipment` (`hills`: without it a hill session becomes repeats on the flat); a list you pass replaces that list, the other stays; `weights` are the dumbbells or
 kettlebells the athlete has and the smallest plate: a strength weight is rounded down to what they can make; of `weights` too, what you leave out stays, and an
 empty list or null clears it). When only `equipment` changes, the season is not rebuilt: the planned sessions of the
 coming 14 days are written again as one revision (its undo puts the choice back too), later ones
@@ -2318,7 +2331,7 @@ the knowledge base once by migration 0058); the lint warns `workout_value` and
 #### `vibesynergy_weather`
 `days` (1–14, default 9). Daily forecast from Open-Meteo (no key; independent of
 intervals.icu) at the start of the last outdoor session, rounded to about 1 km:
-`temp_min_c`, `temp_max_c`, `wind_ms`, `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
+`temp_min_c`, `temp_max_c`, `wind_ms`, `wind_from_deg` (0 = from the north), `gust_ms`, `rain_mm`, `snow_mm`, `summary` and `flags`
 (`rain` ≥ 2 mm, `snow`, `gusts` ≥ 12 m/s, `cold` minimum ≤ 2 °C). Cached for an hour, not
 stored; empty without an outdoor session. Scope `read`. The coach uses it to suggest outdoor
 or Zwift. The weather of a done outdoor session is on the training calendar (Garmin's, else

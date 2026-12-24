@@ -16,6 +16,7 @@ thresholds change.
 from __future__ import annotations
 
 import hashlib
+import math
 from bisect import bisect_right
 from typing import Any
 
@@ -50,9 +51,11 @@ def _from_uppers(uppers: list[float]) -> list[float]:
 
 
 def _hr_floors(fam: str, lthr: float | None, max_hr: float | None) -> list[float]:
-    """Heart-rate zone floors: zone 1 from 0, then the start of zones 2-4 and of Z5 (5a-5c)."""
+    """Heart-rate zone floors: zone 1 from 0, then the start of zones 2-4 and of Z5 (5a-5c).
+    A zone that max HR leaves empty is never reached, so time at or above max HR counts in the
+    last zone that is not empty."""
     zones = thresholds.hr_zones("bike" if fam == "ride" else "run", lthr, max_hr)
-    lows = [z["low"] for z in zones[1:5] if z["low"] is not None]
+    lows = [math.inf if z.get("empty") else z["low"] for z in zones[1:5] if z["low"] is not None]
     return [0.0, *(float(v) for v in lows)] if len(lows) == 4 else []
 
 
@@ -115,15 +118,9 @@ _COLUMN = {"hr": "hr", "power": "power", "pace": "speed"}
 
 
 def _source_stamp(parquet, stream_key: str) -> str | None:
-    """Which version of the stream file there is (modified time and size), or None when it is
-    not there (or there is no store). A new file at the same path gives a new stamp."""
-    if parquet is None:
-        return None
-    try:
-        info = parquet.stream_path(stream_key).stat()
-    except OSError:
-        return None
-    return f"{info.st_mtime_ns}:{info.st_size}"
+    """Which version of the stream file there is, or None when it is not there (or there is no
+    store)."""
+    return None if parquet is None else parquet.stream_stamp(stream_key)
 
 
 def _count(parquet, stream_key: str, kind: str, floors: list[float]):

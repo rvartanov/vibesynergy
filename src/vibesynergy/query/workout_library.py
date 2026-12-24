@@ -670,6 +670,24 @@ def render(
                 data = {**data, "exercises": kept}
         if found.sport in athlete_limits.CUE_SPORTS:  # a limit with no reading: its words (#736)
             changed = [*changed, *athlete_limits.cue_items(limits)]
+    # A hill session without a hill keeps its steps and targets, with the words for the flat.
+    flat = method.settings.get(workout_method.RUN_FLAT)
+    if flat and not (
+        found.id in flat["templates"]
+        and equipment.missing(flat["equipment"], method.equipment, on or user_today())
+    ):
+        flat = None
+    if flat:
+        steps_said = {
+            key: {**(data.get("steps") or {}).get(key, {}), "cue": flat[key]}
+            for key in ("work", "recovery")
+        }
+        data = {
+            **data,
+            "name": flat["name"],
+            "cue": flat["cue"],
+            "steps": {**(data.get("steps") or {}), **steps_said},
+        }
     v = Values(found.id, data, lang, method.settings)
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
@@ -751,6 +769,8 @@ def render(
         if gone and equipment.by_heart_rate(steps, power):
             line = equipment.fitted_line(word(power["note"], lang), lang)
             intro = f"{intro}\n{line}".strip()
+    if flat:
+        intro = f"{intro}\n{equipment.fitted_line(word(flat['note'], lang), lang)}".strip()
     # The gear its steps name, as the first line of its notes (#112).
     intro = gear_line.add(intro, steps, found.sport, lang)
     if changed:

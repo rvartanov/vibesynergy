@@ -1,0 +1,1 @@
+- A Garmin sync is shorter again: what rarely changes, such as your gear, devices, zones, records and Garmin's scores and race predictions, is asked for once an hour. Activities, sleep, HRV, readiness, weight and your calendar still come with every sync (part of #125).

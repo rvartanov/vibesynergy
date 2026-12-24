@@ -1,6 +1,6 @@
 """Start page tiles in Chrome (#247): the athlete's order, reorder with the keyboard only,
 hide and show a tile, reset, open and close a tile (one open at a time, a closed one keeps one
-live line, nothing remembered between visits, #168), workout context
+live line, #168; the open tile kept for every visit, #960), workout context
 on diary notes in The day in numbers, a filled-in check-in moving to the bottom, and no axe
 violations (WCAG 2.x A/AA) in English and Dutch, with the arrange panel open. And the Today
 card's edge: always the current colour, also once the day is done; neutral without one
@@ -239,12 +239,12 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             page.reload(wait_until="domcontentloaded")
             _ahead_ready(page)
             assert "Vooruit" in page.locator("[data-block='ahead']").inner_text()
-            # Not remembered between visits (#168): a new visit opens with today's advice.
-            visit = context.new_page()
+            # Kept for every visit and device (#960): Ahead was the last tile opened by hand.
+            visit = browser.new_context().new_page()
             visit.set_viewport_size({"width": 390, "height": 844})
             visit.goto(base + "/#/dashboard", wait_until="domcontentloaded")
             _ahead_ready(visit)
-            _wait(lambda: _open_tiles(visit) == ["advice"], "advice open on a new visit")
+            _wait(lambda: _open_tiles(visit) == ["ahead"], "the last opened tile on a new visit")
             visit.close()
             page.click("[data-arrange-toggle]")
             violations = axe_at_top(page)

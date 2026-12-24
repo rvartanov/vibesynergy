@@ -1,4 +1,5 @@
-"""Start points and the route of a planned session (#315): store, replace, remove and undo.
+"""Places (to start from or to pass) and the route of a planned session (#315): store, replace,
+remove and undo.
 
 Places are personal: they live only in ``route_start`` and ``route``. The SQL tool cannot read
 these tables, and nothing publishes them. What can no longer come back is deleted (``_tidy``).
@@ -8,6 +9,7 @@ these tables, and nothing publishes them. What can no longer come back is delete
 from __future__ import annotations
 
 import math
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -20,6 +22,7 @@ from vibesynergy.store.schema import plan_session, route, route_start, session_r
 
 SUBJECT = 1
 NAME_LIMIT = 60
+_POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"')
 _KEEP_START = timedelta(days=30)  # a deleted start point, for undo
 _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 
@@ -27,7 +30,7 @@ _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 def _name(value: str) -> str:
     name = " ".join(str(value or "").split())
     if not name:
-        raise ValueError("give the start point a name")
+        raise ValueError("give the place a name")
     if len(name) > NAME_LIMIT:
         raise ValueError(f"the name is at most {NAME_LIMIT} characters")
     return name
@@ -40,7 +43,7 @@ def _place(latitude: float, longitude: float) -> tuple[float, float]:
         and abs(latitude) <= 90
         and abs(longitude) <= 180
     ):
-        raise ValueError("the start point is not a place on the map")
+        raise ValueError("this is not a place on the map")
     return round(latitude, 6), round(longitude, 6)
 
 
@@ -66,12 +69,12 @@ def _start(conn: Any, start_id: str) -> dict[str, Any]:
     for row in _live_starts(conn):
         if row["id"] == start_id:
             return row
-    raise ValueError(f"no start point {start_id!r}")
+    raise ValueError(f"no place {start_id!r}")
 
 
 def _free_name(conn: Any, name: str, but: str | None = None) -> None:
     if any(r["name"].casefold() == name.casefold() and r["id"] != but for r in _live_starts(conn)):
-        raise ValueError("there is a start point with this name already")
+        raise ValueError("there is a place with this name already")
 
 
 def _make_default(conn: Any, start_id: str) -> None:
@@ -161,7 +164,7 @@ def restore_start(engine: Engine, start_id: str) -> dict[str, Any]:
         row = conn.execute(select(route_start).where(route_start.c.id == start_id)).mappings()
         found = row.first()
         if found is None:
-            raise ValueError(f"no start point {start_id!r}")
+            raise ValueError(f"no place {start_id!r}")
         if found["removed_at"] is None:
             return _start_view(found)
         _free_name(conn, found["name"])
@@ -253,6 +256,11 @@ def gpx(engine: Engine, session_id: str) -> str:
     if row is None:
         raise ValueError("this session has no route")
     return row["gpx"]
+
+
+def line(engine: Engine, session_id: str) -> list[tuple[float, float]]:
+    """The points of the session's route as (longitude, latitude); places, as in ``gpx``."""
+    return [(float(lon), float(lat)) for lon, lat in _POINT.findall(gpx(engine, session_id))]
 
 
 def save(

@@ -1,0 +1,1 @@
+- Health → Lab results → **From a file** also takes a scan or photo of a lab report. You cover your name and other details, and only when you tap **Let AI read this** your AI service gets the picture; it is not kept. You compare every value before you save (#219).

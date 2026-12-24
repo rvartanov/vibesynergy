@@ -154,6 +154,11 @@ STRENGTH_KIT = "strength_kit"
 # single value the range starts; ``note``: the workout's words for it. From the article as a
 # whole, else the seed's.
 RIDE_POWER = "ride_power"
+# The [run_flat] table (#256): hill sessions for an athlete without a hill. ``equipment``: the
+# items to tick off; ``templates``: the ones that need them; ``name``, ``cue``, ``work`` and
+# ``recovery``: their words on the flat (steps, targets and rest stay); ``note``: the workout's
+# words for the change. From the article as a whole, else the seed's.
+RUN_FLAT = "run_flat"
 # The [profiles.<sport>] tables (#443): per sport which fields a workout step can have (how it
 # ends, which kind of target, cadence, exercise, reps, weight). The workout library reads
 # them to check a workout's steps and to grey a field that does not fit; the values and
@@ -185,6 +190,7 @@ SETTING_TABLES = (
     SWIM_DRILLS,
     STRENGTH_KIT,
     RIDE_POWER,
+    RUN_FLAT,
     PROFILES,
 )
 
@@ -967,24 +973,42 @@ RIDE_POWER_FIELDS = {
 }
 
 
-def _ride_power_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
-    """The [ride_power] table (#256), whole: the article's when it is right, else the seed's."""
+RUN_FLAT_FIELDS = {
+    "equipment": lambda v: _swim_kit(v) and bool(v),
+    "templates": lambda v: _swim_kit(v) and bool(v),
+    "name": _text,
+    "cue": _text,
+    "work": _text,
+    "recovery": _text,
+    "note": _text,
+}
+
+
+def _whole_table(
+    table: str, fields: dict[str, Any], mine: Any, seed: Any, problems: list[str]
+) -> dict[str, Any] | None:
+    """A table (#256) read whole: the article's when it is right, else the seed's."""
     for source in (mine, seed):
         if source is None:
             continue
         if (
             isinstance(source, dict)
-            and set(source) == set(RIDE_POWER_FIELDS)
-            and all(check(source[key]) for key, check in RIDE_POWER_FIELDS.items())
+            and set(source) == set(fields)
+            and all(check(source[key]) for key, check in fields.items())
         ):
             return dict(source)
-        problems.append(f"{RIDE_POWER} has the wrong form")
+        problems.append(f"{table} has the wrong form")
     return None
 
 
 def ride_kit(method: Method) -> list[str]:
     """What a ride can need (#256)."""
     return list((method.settings.get(RIDE_POWER) or {}).get("equipment") or [])
+
+
+def run_kit(method: Method) -> list[str]:
+    """What a run can need (#256)."""
+    return list((method.settings.get(RUN_FLAT) or {}).get("equipment") or [])
 
 
 def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
@@ -1092,10 +1116,11 @@ def merge_all(
         found = _strength_kit_settings(data.get(STRENGTH_KIT), seed[STRENGTH_KIT], problems)
         if found is not None:
             settings[STRENGTH_KIT] = found
-    if RIDE_POWER in seed:
-        found = _ride_power_settings(data.get(RIDE_POWER), seed[RIDE_POWER], problems)
-        if found is not None:
-            settings[RIDE_POWER] = found
+    for table, fields in ((RIDE_POWER, RIDE_POWER_FIELDS), (RUN_FLAT, RUN_FLAT_FIELDS)):
+        if table in seed:
+            found = _whole_table(table, fields, data.get(table), seed[table], problems)
+            if found is not None:
+                settings[table] = found
     if PROFILES in seed:
         found = _profiles_settings(data.get(PROFILES), seed[PROFILES], problems)
         if found is not None:

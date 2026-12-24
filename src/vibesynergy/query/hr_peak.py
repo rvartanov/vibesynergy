@@ -10,7 +10,8 @@ This module reads the per-second heart-rate stream instead:
    (``CONTEXT_S`` seconds each side) is a spike and is dropped. A real maximum is reached by a
    climb, so its neighbours rise with it; a spike has calm neighbours.
 3. The peak is the highest mean over any ``SUSTAIN_S`` seconds of what is left, so a value
-   counts only when it was held for that long.
+   counts only when it was held for that long. In a stream with few samples one reading never
+   stands for the whole window: it takes at least two, some seconds apart.
 
 The rule and its sources are in docs/SOURCES.md ("Maximum heart rate from your streams").
 """
@@ -38,6 +39,8 @@ def robust_peak(times: Sequence[float], hr: Sequence[float | None]) -> float | N
     if not samples:
         return None
     samples.sort()
+    first = samples[0][0]  # from the start of the stream: epoch seconds are too large to compare
+    samples = [(t - first, h) for t, h in samples]
     kept = _without_spikes(samples)
     return _best_window(kept)
 
@@ -63,7 +66,9 @@ def _best_window(samples: list[tuple[float, float]]) -> float | None:
     best = None
     lo = 0
     total = 0.0
-    step = _typical_step(samples)
+    # A sample covers the time to the next one, but never more than half of what a window
+    # needs: with one reading a minute, a single reading must not pass as a held value.
+    step = min(_typical_step(samples), SUSTAIN_S * MIN_COVERAGE / 2)
     for i, (t, h) in enumerate(samples):
         total += h
         while samples[lo][0] < t - SUSTAIN_S + 1e-9 and lo < i:

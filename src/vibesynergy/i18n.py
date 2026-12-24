@@ -1,7 +1,8 @@
 """Texts the server writes for people (the Dashboard's verdict and advice, what needs
 attention, trends, injury flags, alerts) in English or Dutch.
 
-The same catalogue as the portal (portal/static/i18n/nl.json): the English text is the key,
+The same catalogue as the portal (portal/static/i18n/nl.json and the files in nl/ beside it,
+read as one by ``dutch_catalogue``): the English text is the key,
 values go in as {name} placeholders. English is the fallback. The portal passes its
 language (``lang``); alerts follow the language chosen in the portal's preferences. The MCP
 tools stay in English (they are read by a model, which answers in the user's language).
@@ -17,14 +18,24 @@ from pathlib import Path
 from typing import Any
 
 CATALOGUE = Path(__file__).parent / "portal" / "static" / "i18n" / "nl.json"
+ADDITIONS = CATALOGUE.with_suffix("")  # one file per change, see its README.md
 LANGUAGES = ("en", "nl")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def dutch_catalogue() -> dict[str, str]:
+    """Every Dutch text: nl.json and the files in nl/, which open pull requests add side by
+    side without a conflict."""
+    texts = json.loads(CATALOGUE.read_text(encoding="utf-8"))
+    for path in sorted(ADDITIONS.glob("*.json")):
+        texts.update(json.loads(path.read_text(encoding="utf-8")))
+    return texts
 
 
 @cache
 def _dutch() -> dict[str, str]:
     try:
-        return json.loads(CATALOGUE.read_text())
+        return dutch_catalogue()
     except (OSError, ValueError):
         return {}
 

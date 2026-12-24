@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import ast
 import inspect
-import json
 import re
 import textwrap
 from functools import cache
@@ -29,6 +28,7 @@ import pytest
 import typer
 
 from vibesynergy.cli.main import app
+from vibesynergy.i18n import dutch_catalogue
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTAL = ROOT / "src" / "vibesynergy" / "portal" / "static"
@@ -238,7 +238,7 @@ def _menu() -> tuple[dict[str, set[str]], set[str]]:
     top["Search"] = set()  # pages: anything they show may follow
     top["Waiting for you"] = set()
 
-    keys = json.loads((PORTAL / "i18n" / "nl.json").read_text())
+    keys = dutch_catalogue()
     shown = set()
     for key in keys:
         key = re.sub(r"\s*\(\{\w+\}\)$|[…:]$", "", key).strip()

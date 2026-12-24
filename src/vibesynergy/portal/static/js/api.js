@@ -87,10 +87,12 @@ export async function get(path, params, options = {}) {
 
 // Writes carry the X-VibeSynergy header; the server refuses writes without it, which stops
 // other web pages from triggering actions here.
-export async function post(path, body = {}) {
+// `keepalive`: the save goes on when the page is left right after it.
+export async function post(path, body = {}, { keepalive = false } = {}) {
   const reply = await call("POST", url(path), () =>
     fetch(url(path), {
       method: "POST",
+      keepalive,
       headers: { "content-type": "application/json", "x-vibesynergy": "portal" },
       body: JSON.stringify(body),
     }),
@@ -98,6 +100,18 @@ export async function post(path, body = {}) {
   // A saved preference answers with all preferences: the cache below is current again.
   if (path === "prefs" && reply?.data) primePrefs(reply);
   return reply;
+}
+
+// One page of a report as a picture (#219), for the AI to read; the server keeps nothing.
+export async function postPage(path, blob, signal) {
+  return call("POST", url(path), () =>
+    fetch(url(path), {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", "x-vibesynergy": "portal" },
+      body: blob,
+      signal,
+    }),
+  );
 }
 
 // Replaces a stored value; same header as post.

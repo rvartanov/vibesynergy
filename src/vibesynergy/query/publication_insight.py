@@ -72,6 +72,11 @@ def private_words(line: str, engine: Any = None) -> set[str]:
     return _listed(line, engine) | public_health.found(line)
 
 
+def name_words(name: str, engine: Any = None) -> set[str]:
+    """``private_words`` for the name of a planned session, where a body part is ordinary."""
+    return _listed(public_health.name_words(name), engine) | public_health.found_in_name(name)
+
+
 def private(line: str, engine: Any = None) -> bool:
     """Whether a public line has a private word in it (INS-2)."""
     return bool(private_words(line, engine))
@@ -136,6 +141,20 @@ def _resolves_to(engine, ref: Any, group: str) -> bool | None:
         return views.resolve_activity(engine, ref) == group
     except ValueError:
         return None
+
+
+def marked_for(engine: Any, details: str | None, refs: list | None) -> list[str]:
+    """The workouts whose public line an entry of the earlier convention is: ``details``
+    starts with ``public_insight`` and ``refs`` name them."""
+    out = []
+    for ref in refs or [] if isinstance(details, str) and MARKER.match(details) else []:
+        if isinstance(ref, str) and ":" in ref:
+            try:
+                # The full engine, as publication reads it: an AI's view can hide the workout.
+                out.append(views.resolve_activity(ai_view.full_engine(engine), ref))
+            except (LookupError, ValueError):
+                continue
+    return out
 
 
 def _from_entry(engine, row, group: str) -> tuple[bool, str | None]:

@@ -1,9 +1,11 @@
 """Suggest a route for a planned run or ride (#315).
 
 The planned length (or the planned time at the athlete's usual speed) is the length asked of
-the router. ``brouter.suggest_routes`` gives one candidate per direction; the order here is a
-measure of what was asked, not advice: the right length, no traffic signal in the hard blocks,
-the wanted surface, water and little climb when asked for, little repeated way, few signals.
+the router. ``brouter.suggest_routes`` gives one candidate per direction and
+``brouter.suggest_past`` a few that pass a chosen place; the order here is a
+measure of what was asked, not advice: the right length, no traffic signal or busy road to
+cross in the hard blocks, the wanted surface, water and little or much climb when asked for,
+little repeated way, few stops.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from vibesynergy.query.sport_family import classify
 from vibesynergy.store.schema import activity_unified, plan_session
 
 SURFACES = ("any", "paved", "unpaved")
+HILLS = ("any", "flat", "hilly")
 _PROFILES = {
     "run": dict.fromkeys(SURFACES, "hiking-mountain"),
     "ride": {"any": "trekking", "paved": "fastbike", "unpaved": "gravel"},
@@ -155,25 +158,37 @@ def suggest(
     today: date,
     author: str,
     start_id: str | None = None,
+    via_id: str | None = None,
+    via: tuple[float, float] | None = None,
     distance_m: float | None = None,
     out_and_back: bool = False,
     surface: str = "any",
-    flat: bool = False,
+    hills: str = "any",
     near_water: bool = False,
 ) -> dict[str, Any]:
-    """Make a route for the session and store it as its route; ``routes.undo`` takes it back."""
+    """Make a route for the session and store it as its route; ``routes.undo`` takes it back.
+
+    ``via_id`` is a saved place to pass, ``via`` a spot for this once (latitude, longitude). An
+    AI reads ``params``: they name a saved place and never say where the spot is."""
     if surface not in SURFACES:
         raise ValueError(f"surface is one of {', '.join(SURFACES)}")
+    if hills not in HILLS:
+        raise ValueError(f"hills is one of {', '.join(HILLS)}")
     session = _session(engine, session_id)
     family = outdoor_family(session["sport"])
     if family is None:
         raise ValueError("a route is for a run or ride outdoors")
     places = {s["id"]: s for s in routes.starts(engine)}
     if not places:
-        raise ValueError("there is no start point yet")
+        raise ValueError("there is no place to start from yet")
     start = places.get(start_id) if start_id else next(iter(places.values()))
     if start is None:
-        raise ValueError(f"no start point {start_id!r}")
+        raise ValueError(f"no place {start_id!r}")
+    past = places.get(via_id) if via_id else None
+    if via_id and past is None:
+        raise ValueError(f"no place {via_id!r}")
+    if past:
+        via = (past["latitude"], past["longitude"])
     speed = usual_speed(engine, family, today)
     target = distance_m or session["distance_m"]
     if not target and session["duration_s"] and speed:
@@ -183,30 +198,32 @@ def suggest(
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, speed)
     profile = _PROFILES[family][surface]
+    here = (start["latitude"], start["longitude"])
+    asked: dict[str, Any] = {
+        "profile": profile,
+        "out_and_back": out_and_back,
+        "hills": hills,
+        "near_water": near_water,
+    }
     try:
-        found = brouter.suggest_routes(
-            settings,
-            start["latitude"],
-            start["longitude"],
-            target,
-            profile=profile,
-            out_and_back=out_and_back,
-            flat=flat,
-            near_water=near_water,
-        )
+        if via:
+            found = brouter.suggest_past(settings, here, via, target, **asked)
+        else:
+            found = brouter.suggest_routes(settings, *here, target, **asked)
     except brouter.RoutingError as exc:
         raise ValueError(str(exc)) from None
 
     def order(r: brouter.LoopRoute) -> tuple[float, ...]:
+        climb = round(r.ascent_m / max(r.distance_m, 1) * 200)  # steps of 5 m per km
         wanted = 0.0 if surface == "any" else -surface_split(r.surface_m)[surface]
         return (
             not r.within_tolerance,
-            stops_in(r.signals_at_m, blocks),
+            stops_in(r.signals_at_m, blocks) + stops_in(r.crossings_at_m, blocks),
             round(wanted, 1),
             -round(r.water_share or 0, 1),
-            round(r.ascent_m / max(r.distance_m, 1) * 200) if flat else 0,  # steps of 5 m per km
+            climb if hills == "flat" else -climb if hills == "hilly" else 0,
             round(r.repeated_share, 1),
-            len(r.signals_at_m),
+            len(r.signals_at_m) + len(r.crossings_at_m),
         )
 
     best = min(found, key=order)
@@ -219,12 +236,16 @@ def suggest(
             "target_m": round(target),
             "surface": surface,
             "profile": profile,
-            "flat": flat,
+            "hills": hills,
             "near_water": near_water,
+            "via": past["name"] if past else None,
+            "via_on_map": bool(via) and past is None,
             "water_share": None if best.water_share is None else round(best.water_share, 2),
             "hard_blocks_m": [list(b) for b in blocks],
             "blocks_estimated": bool(blocks) and by_time(steps),
             "stops_in_blocks": stops_in(best.signals_at_m, blocks) if blocks else None,
+            "crossings_at_m": list(best.crossings_at_m),
+            "crossings_in_blocks": stops_in(best.crossings_at_m, blocks) if blocks else None,
             "within_tolerance": best.within_tolerance,
         },
         author=author,

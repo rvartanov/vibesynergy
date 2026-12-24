@@ -183,9 +183,10 @@ def touched(text: str) -> bool:
 
 
 def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
-    """A built week with every strength, mobility and core session, ride and technique swim written
-    again for the day it ended up on: the builder moves and eases sessions after it wrote them,
-    and an item can be away on the one day and not on the other."""
+    """A built week with every strength, mobility and core session, ride, hill session and
+    technique swim written again for the day it ended up on: the builder moves and eases
+    sessions after it wrote them, and an item can be away on the one day and not on the
+    other."""
     from vibesynergy.query import workout_library
 
     if method is None or not method.equipment.get("away"):
@@ -196,7 +197,8 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
         if s.get("fixed") or found is None:
             out.append(s)
             continue
-        if found.sport in (*FITTED, "ride") or found.id == "swim_technique":
+        hills = (method.settings.get("run_flat") or {}).get("templates") or []
+        if found.sport in (*FITTED, "ride") or found.id in ("swim_technique", *hills):
             day = date.fromisoformat(s["date"])
             made = {"id": found.id, "params": s.get("params") or {}}
             stand_in = workout_library.without_power(made["id"], made["params"], method, day)
@@ -210,6 +212,8 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
                     "role": "easy",
                     "instead_of": made,
                 }
+            if found.id in hills:  # its name says uphill or flat
+                s = {**s, "name": done["name"]}
             # The reason a session is optional stays on top of its text (#785).
             head = f"{s['optional']}\n\n" if s.get("optional") else ""
             s = {**s, "description": f"{head}{done['text']}"}

@@ -17,6 +17,7 @@ files' footers and refreshed for new or changed files only).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -73,8 +74,31 @@ class ParquetStore:
         _write(path, table)
         return path
 
-    def read_stream(self, fit_id: str) -> pa.Table:
-        return pq.read_table(self.stream_path(fit_id))
+    def read_stream(self, fit_id: str, columns: list[str] | None = None) -> pa.Table:
+        """The stream, or only the given columns of it (those it has)."""
+        return pq.read_table(self.stream_path(fit_id), columns=columns)
+
+    def stream_stamp(self, fit_id: str) -> str | None:
+        """Which version of the stream file there is (modified time and size), or None when it
+        is not there. A new file at the same path gives a new stamp."""
+        try:
+            info = self.stream_path(fit_id).stat()
+        except OSError:
+            return None
+        return f"{info.st_mtime_ns}:{info.st_size}"
+
+    def stream_max(self, fit_id: str, column: str) -> float | None:
+        """The highest value of one column of a stream, from the file's footer (the samples
+        are not read); 0 when it holds no values, infinite when the footer does not say, None
+        when there is no such column."""
+        meta = pq.read_metadata(self.stream_path(fit_id))
+        if column not in meta.schema.names:
+            return None
+        index = meta.schema.names.index(column)
+        stats = [meta.row_group(g).column(index).statistics for g in range(meta.num_row_groups)]
+        if any(s is None for s in stats):
+            return math.inf
+        return max((float(s.max) for s in stats if s.has_min_max), default=0.0)
 
     def wellness_files(self, start: datetime, end: datetime) -> list[Path]:
         """The wellness files with samples in [start, end)."""

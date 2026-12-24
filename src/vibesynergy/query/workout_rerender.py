@@ -273,7 +273,7 @@ def changes(
             continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
-        if swapped is not None or name == _template_name(older, made, lang, params):
+        if swapped is not None or name in _template_names([*older, current], made, lang, params):
             name = fresh["name"]
         if _normalised(written) == _normalised(text) and name == row["name"]:
             if retime is not None and not only_limits and not only_equipment:
@@ -380,14 +380,18 @@ def _retime_entry(
     }
 
 
-def _template_name(
+def _template_names(
     methods: list[Method], made: dict[str, Any], lang: str, params: dict[str, Any]
-) -> str | None:
-    """The name the method version that built the session gave it."""
-    for method in methods:
-        if method.version == made.get("method_version"):
+) -> set[str]:
+    """The names the method version that built the session can have given it: a hill session
+    has another one without a hill (#256). The last of ``methods`` is the one of now, which
+    also holds the training methods' own templates."""
+    names = set()
+    for method in [m for m in methods if m.version == made.get("method_version")] + methods[-1:]:
+        for off in ([], workout_method.run_kit(method)):
+            choice = replace(method, equipment={"off": off})
             try:
-                return workout_library.render(made["id"], lang, method, **params)["name"]
-            except ValueError:
-                return None
-    return None
+                names.add(workout_library.render(made["id"], lang, choice, **params)["name"])
+            except ValueError:  # that version does not know the template
+                break
+    return names

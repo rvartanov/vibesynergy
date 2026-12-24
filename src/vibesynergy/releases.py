@@ -10,7 +10,7 @@
 - A pull request that noticeably changes use adds its items at the end of ``ITEMS``: short,
   plain language (the communication rule), each for one audience: ``you`` (the person using
   the portal) or ``ai`` (AI coaches and AI apps, for MCP and harness changes). The English
-  text is the key; the Dutch goes in ``portal/static/i18n/nl.json``. Small fixes add no
+  text is the key; the Dutch goes in a file in ``portal/static/i18n/nl/``. Small fixes add no
   items; their release gets a number only.
 - The portal shows the version in the footer, the items for ``you`` once in a "What changed
   in version …" card after a release, and all of them under Waiting for you → Notices.
@@ -40,7 +40,7 @@ AUDIENCES = ("you", "ai")
 class Item:
     id: str  # stable and unique: the issue or pull request number and a word, "140-version"
     audience: str  # one of AUDIENCES
-    text: str  # English; the Dutch is in portal/static/i18n/nl.json
+    text: str  # English; the Dutch is in portal/static/i18n/nl/
 
 
 @dataclass(frozen=True)
@@ -1834,6 +1834,20 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "Let your AI coach write the name and public text of an activity, with Undo; a "
         "published one you see first.",
+    ),
+    Item(
+        "125-economy-ability",
+        "you",
+        "Garmin's running economy and the three scores of its cycling ability are now "
+        "measurements you can follow over time, from the day Garmin set them.",
+    ),
+    Item(
+        "125-ai-economy-ability",
+        "ai",
+        "New Garmin metric ids in vibesynergy_catalog, vibesynergy_series and "
+        "vibesynergy_day: fitness.running_economy (ml/kg/km, lower is better) and "
+        "fitness.cycling_ability.aerobic_endurance, .aerobic_capacity and .anaerobic_capacity "
+        "(score).",
     ),
     Item(
         "125-readiness-parts",

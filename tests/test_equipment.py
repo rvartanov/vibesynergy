@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
+from pathlib import Path
 
 import pytest
 
@@ -533,3 +534,30 @@ def test_a_zone_ride_gets_no_target_from_the_running_lthr() -> None:
     share = {"target": {"type": "pct_lthr", "low": 70, "high": 80}}
     assert garmin_endurance._target(zone, "ride", {"run_lthr": 160.0}) == {}
     assert garmin_endurance._target(share, "ride", {"run_lthr": 160.0})["range"] == (112.0, 128.0)
+
+
+def test_a_hill_session_goes_on_the_flat_without_a_hill() -> None:
+    from vibesynergy.query import safety_floor
+
+    found = workout_method.load(None)
+    templates = dict(found.templates)
+    for article in ("method-lydiard", "method-norwegian"):
+        path = Path(__file__).parents[1] / "docs/plan-methods" / f"{article}.md"
+        data, _ = workout_method.parse(path.read_text())
+        templates |= (data or {})["templates"]
+    base = replace(found, lang="en", templates=templates)
+    away = {"away": [{"item": "hills", "from": DAY.isoformat(), "to": DAY.isoformat()}]}
+    for tid in ("run_hills", "lydiard_hills", "nor_hills"):
+        up = workout_library.render(tid, "en", base, on=DAY)
+        flat = workout_library.render(tid, "en", replace(base, equipment=away), on=DAY)
+        assert flat["name"].startswith("Flat intervals")
+        assert safety_floor.title_band(flat["name"]) == "hard"
+        assert (
+            "Uphill" not in flat["text"]
+            and "Hill" not in flat["text"]
+            and equipment.touched(flat["text"])
+        )
+        assert (flat["seconds"], flat["params"]) == (up["seconds"], up["params"])
+        week = [{"date": DAY.isoformat(), "template": tid, **up, "description": up["text"]}]
+        [there] = equipment.refit(week, replace(base, equipment=away))
+        assert (there["name"], there["description"]) == (flat["name"], flat["text"])

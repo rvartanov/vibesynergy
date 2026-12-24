@@ -3,7 +3,8 @@
 // range (those rows come first). A row opens the history: a chart with the latest reference
 // range as a band, and every result with Edit and Delete. One form adds and edits, with an
 // explicit Save; what is typed is kept for this tab and offered back after a reload.
-// "From a file" (lab_import.js) reads a CSV or PDF on the device and shows it to check first.
+// "From a file" (lab_import.js) reads a CSV or PDF on the device, or lets the AI read a scan or
+// photo when asked (lab_scan.js), and shows the results to check first.
 // Health data: the page is the owner's only, never part of a share link.
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
@@ -330,6 +331,7 @@ export async function render(view, { stale }) {
   const fromFile = labImport(view.querySelector("[data-lab-import-host]"), {
     state,
     onClose: () => importButton.focus(),
+    onManual: () => addButton.click(),
     onSaved: async (results) => {
       const added = results.filter((r) => !r.already_stored);
       if (!(await refresh())) return;

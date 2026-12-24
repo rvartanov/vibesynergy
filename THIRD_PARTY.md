@@ -80,7 +80,7 @@ source maps are not shipped.
 |---|---|---|---|---|
 | echarts | 6.1.0 | Apache-2.0 (LICENSE + NOTICE kept) | `dist/echarts.esm.min.mjs` | https://github.com/apache/echarts |
 | maplibre-gl | 6.11.2 | BSD-3-Clause | `dist/maplibre-gl.mjs`, `-shared.mjs`, `-worker.mjs`, `maplibre-gl.css` | https://github.com/maplibre/maplibre-gl-js |
-| pdfjs-dist | 6.5.438 | Apache-2.0 | `legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` | https://github.com/mozilla/pdf.js |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | `legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs`, `wasm/{jbig2,openjpeg}_nowasm_fallback.js` (PDFium and OpenJPEG, BSD; licences kept) | https://github.com/mozilla/pdf.js |
 | Lucide icons (38) | via design system `95c6dd561e96` | ISC (LICENSE kept) | `vendor/lucide/*.svg`; the same shapes inline in `js/ds_icons.js` | https://lucide.dev |
 
 the author's design system ([rvartanov/design-system](https://github.com/rvartanov/design-system),

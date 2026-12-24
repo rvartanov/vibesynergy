@@ -13,11 +13,20 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from sqlalchemy import insert
 
+from vibesynergy.coach_runner import context
 from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal import share
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import brouter, publication_plugins, route_frequent, route_suggest, routes
+from vibesynergy.query import (
+    activity_weather,
+    brouter,
+    publication_plugins,
+    route_frequent,
+    route_suggest,
+    route_wind,
+    routes,
+)
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity_unified, plan_session
 
@@ -91,7 +100,11 @@ def asked(monkeypatch):
         state["calls"].append((latitude, longitude, target_m, kwargs))
         return state["found"]
 
+    def fake_past(settings, start, place, target_m, **kwargs):
+        return fake(settings, *start, target_m, place=place, **kwargs)
+
     monkeypatch.setattr(brouter, "suggest_routes", fake)
+    monkeypatch.setattr(brouter, "suggest_past", fake_past)
     monkeypatch.setattr(route_suggest, "usual_speed", lambda *a: 3.0)
     return state
 
@@ -136,15 +149,61 @@ def test_length_from_time_and_the_wanted_surface(rt, asked) -> None:
 def test_flat_and_along_the_water(rt, asked) -> None:
     routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
     asked["found"] = [_found(0, ascent_m=150), _found(90, ascent_m=20)]
-    assert _suggest(rt, flat=True)["params"]["direction"] == 90
+    assert _suggest(rt, hills="flat")["params"]["direction"] == 90
     asked["found"] = [_found(0, water_share=0.1), _found(90, water_share=0.4, ascent_m=150)]
-    made = _suggest(rt, flat=True, near_water=True)
+    made = _suggest(rt, hills="flat", near_water=True)
     assert made["params"]["direction"] == 90 and made["params"]["water_share"] == 0.4
-    assert asked["calls"][-1][3]["flat"] and asked["calls"][-1][3]["near_water"]
+    assert asked["calls"][-1][3]["hills"] == "flat" and asked["calls"][-1][3]["near_water"]
+
+
+def test_hilly_and_busy_crossings(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    asked["found"] = [_found(0, ascent_m=20), _found(90, ascent_m=150)]
+    assert _suggest(rt, hills="hilly")["params"]["direction"] == 90
+    asked["found"] = [_found(0, crossings_at_m=(2500, 5000)), _found(90, signals_at_m=(100,))]
+    assert _suggest(rt)["params"]["direction"] == 90
+    asked["found"] = asked["found"][:1]
+    params = _suggest(rt)["params"]
+    assert params["crossings_in_blocks"] == 1 and params["stops_in_blocks"] == 0
+    with pytest.raises(ValueError, match="hills is one of"):
+        _suggest(rt, hills="steep")
+
+
+# East 10 km, then back.
+OUT_AND_BACK = "".join(
+    f'<trkpt lon="{lon}" lat="0.0"></trkpt>' for lon in (0.0, 0.045, 0.09, 0.045, 0.0)
+)
+
+
+def _forecast(monkeypatch, *, latitude: float = 0.1, wind: float = 8.0, wind_from: int = 90):
+    value = {
+        "location": {"kind": "chosen", "latitude": latitude, "longitude": 0.0},
+        "days": [{"date": DAY.isoformat(), "wind_ms": wind, "wind_from_deg": wind_from}],
+    }
+    monkeypatch.setattr(activity_weather, "forecast", lambda rt: value)
+
+
+def test_the_wind_on_the_route(rt, asked, monkeypatch) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    asked["found"] = [_found(0, gpx=OUT_AND_BACK, distance_m=20_000)]
+    _forecast(monkeypatch)
+    assert route_wind.on_route(rt, "run") is None  # no route yet
+    _suggest(rt)
+    told = {"wind_ms": 8.0, "blocks": "against", "out": "against", "back": "behind"}
+    assert route_wind.on_route(rt, "run") == told
+    client = TestClient(create_portal_app(rt), base_url="http://127.0.0.1")
+    reply = client.get("/api/plan/session/run/route/wind").json()
+    assert reply["data"]["wind"] == told
+    _forecast(monkeypatch, wind_from=0)
+    assert route_wind.on_route(rt, "run")["blocks"] == "mixed"
+    _forecast(monkeypatch, wind=3.0)
+    assert route_wind.on_route(rt, "run") is None
+    _forecast(monkeypatch, latitude=2.0)  # a forecast for somewhere else
+    assert route_wind.on_route(rt, "run") is None
 
 
 def test_what_cannot_have_a_route(rt, asked) -> None:
-    with pytest.raises(ValueError, match="no start point yet"):
+    with pytest.raises(ValueError, match="no place to start from yet"):
         _suggest(rt)
     routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
     for session_id in ("swim", "indoor"):
@@ -260,3 +319,31 @@ def test_a_place_with_many_starts_is_offered(rt, monkeypatch) -> None:
 
     routes.add_start(rt.engine, name="Home", latitude=1.501, longitude=2.5)
     assert route_frequent.suggested_start(rt, DAY) is None
+
+
+def test_a_coach_run_leaves_the_cached_forecast_whole(rt, monkeypatch) -> None:
+    value = {"location": {"kind": "none"}, "days": [{"date": str(i)} for i in range(14)]}
+    monkeypatch.setattr(activity_weather, "forecast", lambda rt: value)
+    assert len(context._weather(rt, DAY, {})["days"]) < 14
+    assert len(value["days"]) == 14
+
+
+def test_a_route_past_a_place(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    park = routes.add_start(rt.engine, name="Park", latitude=1.52, longitude=2.51)["id"]
+    made = _suggest(rt, via_id=park)
+    assert asked["calls"][-1][3]["place"] == (1.52, 2.51)
+    assert made["start"] == "Home"
+    assert made["params"]["via"] == "Park" and made["params"]["via_on_map"] is False
+    with pytest.raises(ValueError, match="no place"):
+        _suggest(rt, via_id="start_x")
+
+    # A spot tapped on the map goes to the router and is kept nowhere but in the GPX.
+    with TestClient(create_portal_app(rt), base_url="http://127.0.0.1") as client:
+        spot = {"latitude": 1.5123, "longitude": 2.5321}
+        reply = client.post("/api/plan/session/run/route", json={"via": spot}, headers=WRITE)
+    assert reply.status_code == 200
+    assert asked["calls"][-1][3]["place"] == (1.5123, 2.5321)
+    assert "1.5123" not in reply.text and "2.5321" not in reply.text
+    now = routes.current(rt.engine, "run")
+    assert now["params"]["via"] is None and now["params"]["via_on_map"] is True

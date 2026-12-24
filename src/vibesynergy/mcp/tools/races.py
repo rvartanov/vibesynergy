@@ -275,7 +275,8 @@ def register(kit: ToolKit) -> None:
         rounded down to; items are those of the workout method's [swim_drills] equipment, such
         as fins, [strength_kit] equipment, such as barbell, and the kit of the mobility and
         core exercises, band and foam_roller, and [ride_power] equipment, power_meter
-        (without it rides go by heart rate and no FTP test is planned); a list you pass
+        (without it rides go by heart rate and no FTP test is planned), and [run_flat]
+        equipment, hills (without it hill sessions go on the flat); a list you pass
         replaces that list. A drill
         that needs one of them takes the method's cue without it and an exercise the method's
         substitute, on the dates it applies; when only the equipment changes, the season
@@ -711,6 +712,14 @@ def register(kit: ToolKit) -> None:
         one day each get their own. A sport or minutes other than the event's change its
         workout first (that date only). Approval as for vibesynergy_race_update. A reason is
         required."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.query import public_health
+
+        try:
+            public_health.check_event_workout_name(engine, name, race_id)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         return _write(
             "vibesynergy_event_workout",
             {

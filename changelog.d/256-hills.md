@@ -1,0 +1,1 @@
+- What you can use now also lists a hill to run on: untick it and a hill session becomes the same repeats on the flat (part of #256).

@@ -5,6 +5,8 @@ Deployment (service, Funnel path, logins, webhooks): see deploy/README.md.
 How each source collects, what it stores and what is mapped into the canonical tables.
 Everything a source returns is kept in the raw archive, mapped or not. Adding a mapper later
 and running `vibesynergy normalise <source>` fills the canonical tables from history.
+The daily values and unified activities that the portal and the AI coach read follow at the
+next sync that changes something, or at once with `vibesynergy derive`.
 
 ## Typed in by hand (`manual`)
 
@@ -126,6 +128,8 @@ version.
 | `running_tolerance` | `training.running_tolerance`, `training.running_impact_load` per week, dated to its first day |
 | `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km) and `.power` (W) per day, running series. Garmin's threshold speed, here and in the profile's `lactateThresholdSpeed`, is m/s divided by ten (12.0 km/h = 0.33333; its own values move in steps of 0.1 km/h): pace = 100 / speed (`sources/garmin/lactate_speed.py`) |
 | `cycling_ftp` | `fitness.cycling_ftp` (W) on the day Garmin set it (history dataset) |
+| `running_economy` | `fitness.running_economy` (ml/kg/km, lower is better) on the day Garmin set it (history dataset). The reply names no unit, so a number outside 100 to 400 is left out |
+| `cycling_ability` | `fitness.cycling_ability.aerobic_endurance/aerobic_capacity/anaerobic_capacity` (score) on the day Garmin set them (history dataset) |
 | `max_metrics`, `fitness_age` | `fitness.vo2max.run/ride`, `fitness.fitness_age` |
 | `hydration` | `nutrition.hydration` |
 | `naps` | `sleep.nap_duration` (s, all naps of the day) and `sleep.nap_count`; Garmin files a nap under the day it ended, and a nap is not part of `sleep.duration` |
@@ -141,7 +145,7 @@ version.
 | `heart_rate` | wellness Parquet `hr.sample` (every 2 min, from the API; complements the FIT files, which arrive days later) |
 | `stress` | wellness Parquet `stress.sample` (every 3 min; "not measured" values dropped) and `bodybattery.sample` |
 
-Archived but not mapped: `running_economy`, `cycling_ability` and `stamina` (the stamina curve for running and cycling; each answers only "latest as of today", so they are fetched at most once a day and stored as a history of changes, to be mapped once the archive shows the reply shape), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `sync_timestamp` (shows whether data changes while no device has synced; every sync still fetches everything), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
+Archived but not mapped: `stamina` (the stamina curve for running and cycling; it answers only "latest as of today", so it is fetched at most once a day and stored as a history of changes), `courses` and `gear_details` (archive only: stored as a history of changes, no mapper), `sync_timestamp` (shows whether data changes while no device has synced; every sync still fetches everything), `health_snapshots` and `ecg` (only when switched on with `extra_datasets`; archive only, so no metric, portal page or AI coach tool shows what is in them), SpO2 and respiration intraday, weigh-in sources, devices, gear,
 badges, personal records, goals and `device_solar` (no daily measurement), and datasets
 whose values already come from a mapped one: `rhr` and `body_battery` (the daily summary),
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`
@@ -151,7 +155,14 @@ days). Their history stays in the archive for a later mapper. A plain sync fetch
 range datasets at most once an hour. `challenges` also stores available and non-completed badge challenges.
 Solar and challenges use the same `errors` field as an activity detail bundle.
 
-A plain sync asks for today and yesterday of every daily dataset. The six days before that
+A plain sync leaves what moves slowly until it is an hour old: the profile, zones and
+thresholds, devices, gear, personal records, badges, challenges, goals, the workout library,
+the scores and predictions, `fitness_age`, `weigh_ins`, `body_battery`, and the dailies `rhr`,
+`steps`, `floors` and `intensity_minutes` (the activity type catalogue: a day). Activities,
+sleep, HRV, readiness, stress, weight, blood pressure and the training calendar come with
+every sync.
+
+A plain sync asks for today and yesterday of the other daily datasets. The six days before that
 follow once an hour, and at once when yesterday's reply is new or changed (a watch that
 synced again after days), so a late correction to an older day arrives at most an hour later.
 The first sync after a restart, a sync after an error, a sync of a named dataset and a backfill
@@ -423,7 +434,8 @@ every sync, fetch or import that changed data (or on demand with `vibesynergy de
   Defaults: `body.*` and `bp.*` Withings, then Garmin; `sleep.*` Garmin, then Withings;
   Garmin's own models (`training.*`, `recovery.readiness.*`, `recovery.recovery_time`,
   `fitness.acclimation.*`, `fitness.endurance_score`, `fitness.hill_score*`,
-  `fitness.lactate_threshold.*`, `fitness.cycling_ftp`) Garmin only; everything else Garmin,
+  `fitness.lactate_threshold.*`, `fitness.cycling_ftp`, `fitness.running_economy`,
+  `fitness.cycling_ability.*`) Garmin only; everything else Garmin,
   then Withings, Strava, files. Settings → System → Best source per
   measurement shows, per metric, the sources that deliver it, the order in use and the source
   the value comes from now, and saves an order for one metric at once (`best-source.json` in
@@ -855,17 +867,20 @@ The max-heart-rate suggestion on Training → Zones & thresholds (and the maximu
 the drift signal the coach reads) is not the activity summary's maximum: an optical or strap
 sensor now and then reports a few samples far above anything the heart did, and the summary
 keeps that one sample. VibeSynergy reads the per-second heart-rate stream of one sport's own
-activities of the last 12 months, highest summary maximum first, and takes:
+activities of the last 12 months, the stream with the highest reading first, and takes:
 
 1. samples between 30 and 230 bpm only;
 2. minus every sample more than 12 bpm above the median of the samples within 15 seconds on
    either side (a real maximum is reached by a climb, so its neighbours rise with it; a spike
    has calm neighbours);
 3. the best mean over any 10 seconds of what is left, with samples over at least 70% of the
-   window.
+   window. One reading never fills a window by itself, so a stream with a reading only every ten
+   seconds or more gives no held maximum.
 
-An activity without a stream falls back to its summary maximum, but only when another
-session of the same sport that year is within 10 bpm of it; a lone high value is not trusted.
+An activity without a stream, or with too few readings in it, falls back to its summary
+maximum, but only when another session of the same sport that year is within 10 bpm of it (by
+its stream, when it has one); a lone high value is not trusted. A peak below 100 bpm is not
+offered as a maximum.
 The rule lives in `src/vibesynergy/query/hr_peak.py`; the knowledge base holds no value for it
 (these are checks on data, not coaching values). Cadence and speed are not used as extra
 checks. The values are defaults chosen from the following; a peak is never a replacement for

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -694,6 +694,34 @@ def test_trend_ranges_wait_an_hour_on_a_plain_sync(garmin) -> None:
     assert "get_weekly_steps" in fake.calls
 
 
+def test_what_moves_slowly_waits_an_hour_and_the_day_itself_does_not(garmin) -> None:
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import dataset_state
+
+    rt, fake = garmin
+    rt.sync.sync("garmin")
+    fake.calls.clear()
+    rt.sync.sync("garmin")
+    slow = {"get_gear", "get_devices", "get_goals", "get_user_profile", "get_race_predictions"}
+    slow |= {"get_steps_data", "get_personal_record", "get_power_zones", "get_workouts"}
+    assert not slow & set(fake.calls)
+    # The day's health, new activities, weight and the plan come with every sync.
+    now = {"get_sleep_data", "get_hrv_data", "get_training_status", "get_user_summary"}
+    now |= {"get_activities_by_date", "get_body_composition", "get_training_plans"}
+    assert now <= set(fake.calls)
+
+    fake.calls.clear()
+    rt.sync.sync("garmin", ["gear"])  # asked for by name: at once
+    assert "get_gear" in fake.calls
+    hour_ago = datetime.now(UTC) - timedelta(minutes=61)
+    with rt.engine.begin() as conn:
+        conn.execute(update(dataset_state).values(last_success_at=hour_ago))
+    fake.calls.clear()
+    rt.sync.sync("garmin")
+    assert slow <= set(fake.calls)
+
+
 def test_a_plain_sync_asks_for_the_older_days_once_an_hour(garmin, monkeypatch) -> None:
     from datetime import timedelta
 
@@ -706,18 +734,18 @@ def test_a_plain_sync_asks_for_the_older_days_once_an_hour(garmin, monkeypatch) 
     replies = dict.fromkeys(days, 50)
     asked: list[str] = []
 
-    def rhr(day):
+    def events(day):
         asked.append(day)
         if replies.get(day) is None:
             raise RuntimeError("no answer")
-        return {"restingHeartRate": replies[day]}
+        return [{"event": replies[day]}]
 
-    fake.get_rhr_day = rhr
+    fake.get_all_day_events = events
 
     def sync(datasets=None) -> list[str]:
         asked.clear()
         results = rt.sync.sync("garmin", datasets)
-        assert {r.dataset for r in results} >= {"rhr"}
+        assert {r.dataset for r in results} >= {"all_day_events"}
         return list(asked)
 
     sync()  # the first sync sets where the next one starts
@@ -729,7 +757,7 @@ def test_a_plain_sync_asks_for_the_older_days_once_an_hour(garmin, monkeypatch) 
     replies[days[-2]] = 51  # yesterday changed: the older days may have too
     assert sync() == [*days[-2:], *days[:-2]]
     assert sync() == days[-2:]
-    assert sync(["rhr"]) == days  # asked for by name: every day
+    assert sync(["all_day_events"]) == days  # asked for by name: every day
     replies[days[-2]], replies[days[0]] = 52, None  # an older day fails: all days next time
     assert sync() == [*days[-2:], days[0]]
     replies[days[0]] = 50
@@ -737,7 +765,7 @@ def test_a_plain_sync_asks_for_the_older_days_once_an_hour(garmin, monkeypatch) 
     later = utc_now() + timedelta(minutes=60)
     monkeypatch.setattr(engine, "utc_now", lambda: later)
     assert sync() == days
-    state = rt.sync.state("garmin", "rhr")
+    state = rt.sync.state("garmin", "all_day_events")
     assert state["synced_until"] == today and state["last_error"] is None
 
 
@@ -871,7 +899,7 @@ _FITNESS_SNAPSHOTS = {
 }
 
 
-def test_fitness_model_snapshots_are_archived_daily_without_mapping(garmin) -> None:
+def test_fitness_model_snapshots_are_archived_daily(garmin) -> None:
     from garminconnect import Garmin
 
     from vibesynergy.sources.garmin.datasets import BY_NAME
@@ -882,7 +910,7 @@ def test_fitness_model_snapshots_are_archived_daily_without_mapping(garmin) -> N
         spec = BY_NAME[dataset].spec
         assert spec.default_enabled and spec.keep_history and spec.min_age_minutes == 24 * 60
     assert BY_NAME["naps"].spec.min_age_minutes == 60  # a plain sync: once an hour
-    assert not set(_FITNESS_SNAPSHOTS) & set(rt.registry.get("garmin").mappers())
+    assert set(_FITNESS_SNAPSHOTS) - set(rt.registry.get("garmin").mappers()) == {"stamina"}
     results = rt.sync.sync("garmin", list(_FITNESS_SNAPSHOTS), Window(DAY, DAY))
     assert {r.dataset: r.error for r in results if r.error} == {}
     stored = {

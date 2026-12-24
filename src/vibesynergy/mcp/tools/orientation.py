@@ -262,8 +262,9 @@ def register(kit: ToolKit) -> None:
         Settings (location.kind "chosen"), else where they last trained outside, for outdoor or
         indoor choices. Independent of intervals.icu.
 
-        Per day: temperature, wind and gusts (m/s), rain/snow (mm) and flags (rain, snow,
-        gusts, cold). The flags are plain thresholds; decide outdoor or Zwift yourself.
+        Per day: temperature, wind and gusts (m/s), where the wind comes from (degrees),
+        rain/snow (mm) and flags (rain, snow, gusts, cold). The flags are plain
+        thresholds; decide outdoor or Zwift yourself.
         """
         from vibesynergy.query import activity_weather
 
@@ -868,11 +869,16 @@ def register(kit: ToolKit) -> None:
         proposal_id, link) with held_because. Ask him first; never assume a yes."""
         from vibesynergy.query import (
             own_workouts,
+            public_health,
             workout_library,
             workout_method,
             workout_rerender,
         )
 
+        try:  # the name given here, not the one of the athlete's own workout
+            public_health.check_session_name(engine, name, session_id)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         template = None
         if template_id:
             if description.strip():

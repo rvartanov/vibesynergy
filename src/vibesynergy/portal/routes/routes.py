@@ -1,19 +1,17 @@
-"""Portal API routes: start points and the route of a planned session (#315). They hold places,
+"""Portal API routes: saved places and the route of a planned session (#315). They hold places,
 for the owner only: no share link lists these routes (``portal/share.py``)."""
 
 from __future__ import annotations
 
-import re
 from typing import Any, Literal
 
 from fastapi import Response
 from pydantic import BaseModel
 
 from vibesynergy.portal.api import PortalKit
-from vibesynergy.query import route_frequent, route_suggest, routes
+from vibesynergy.query import route_frequent, route_suggest, route_wind, routes
 
 AUTHOR = "portal"
-_POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"')
 
 
 class StartRequest(BaseModel):
@@ -29,18 +27,20 @@ class StartChange(BaseModel):
     default: bool = False
 
 
+class Spot(BaseModel):
+    latitude: float
+    longitude: float
+
+
 class SuggestRequest(BaseModel):
     start_id: str | None = None
+    via_id: str | None = None
+    via: Spot | None = None  # a spot tapped on the map, for this route only
     distance_m: float | None = None
     out_and_back: bool = False
     surface: Literal["any", "paved", "unpaved"] = "any"
-    flat: bool = False
+    hills: Literal["any", "flat", "hilly"] = "any"
     near_water: bool = False
-
-
-def _line(gpx: str) -> list[tuple[float, float]]:
-    """The points of BRouter's GPX as (longitude, latitude), for the map."""
-    return [(float(lon), float(lat)) for lon, lat in _POINT.findall(gpx)]
 
 
 def register(kit: PortalKit) -> None:
@@ -64,7 +64,7 @@ def register(kit: PortalKit) -> None:
                 and {
                     **found,
                     "surface": route_suggest.surface_split(found["surface_m"]),
-                    "line": _line(routes.gpx(engine, session_id)),
+                    "line": routes.line(engine, session_id),
                 },
             }
         )
@@ -106,11 +106,16 @@ def register(kit: PortalKit) -> None:
     def session_route(session_id: str) -> dict[str, Any]:
         return _state(session_id)
 
+    @router.get("/plan/session/{session_id}/route/wind")
+    def session_route_wind(session_id: str) -> dict[str, Any]:
+        return envelope({"wind": route_wind.on_route(rt, session_id)})
+
     @router.post("/plan/session/{session_id}/route")
     def session_route_suggest(session_id: str, request: SuggestRequest) -> dict[str, Any]:
-        route_suggest.suggest(
-            settings, engine, session_id, today=today(), author=AUTHOR, **request.model_dump()
-        )
+        asked = request.model_dump(exclude={"via"})
+        if request.via:
+            asked["via"] = (request.via.latitude, request.via.longitude)
+        route_suggest.suggest(settings, engine, session_id, today=today(), author=AUTHOR, **asked)
         return _state(session_id)
 
     @router.post("/plan/session/{session_id}/route/delete")
