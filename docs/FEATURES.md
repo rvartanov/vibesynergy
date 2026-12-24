@@ -1008,6 +1008,14 @@ Details: [SOURCES.md](SOURCES.md).
   Your done Garmin sessions (weight and reps per set, with the session's RPE) are the next
   starting point. Each loaded exercise line carries `weight=` and `src=` (where it came from;
   not shown on the watch); the plan checks name a line without them, with the suggested value.
+  No session comes without its weights (#963): in the sessions of the coming four weeks
+  VibeSynergy fills in each missing weight when the session is stored, and works it out again
+  after every done session (a line under plan changes says so). Without usable history the
+  exercise says how heavy it should feel. A weight that you or your AI coach wrote stays. A
+  workout followed on the watch counts too: Garmin gives its weights without the reps, which
+  then come from the session planned that day. A weight goes at most one step or 10 % above the
+  last one, and not up at all in a recovery, taper or race week or while a limit of yours asks
+  care with that exercise.
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.

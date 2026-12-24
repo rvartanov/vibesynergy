@@ -169,7 +169,8 @@ _FROM_LEVEL = {"plan_chat": "heavy", "chat_summary": "light"}
 # configuration, shown under each task as a hint and used for the suggestion in the model
 # dropdown; never applied by itself. Starting values: #382 step 3c's level per task and the
 # per-task thinking defaults (#291); the comparison of #552 (docs/MODEL_COMPARISON.md) set the
-# kind for the chat, morning, evening, weekly and insight tasks.
+# kind for the morning, evening, weekly and insight tasks. It played no longer conversation, so
+# the chat keeps a balanced model.
 RECOMMENDED: dict[str, tuple[str, str]] = {
     "morning": ("light", "medium"),
     "evening": ("light", "medium"),
@@ -184,7 +185,7 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "checkin": ("light", "low"),
     "insight": ("medium", "low"),
     "replan": ("heavy", "high"),
-    "chat": ("light", "medium"),
+    "chat": ("medium", "medium"),
     "plan_chat": ("heavy", "high"),
     "chat_summary": ("light", "low"),
     "advice_gate": ("light", "off"),

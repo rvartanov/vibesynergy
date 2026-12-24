@@ -1,0 +1,309 @@
+"""No strength session in the plan without its weights (#963).
+
+A session of the coming ``plan_weeks`` weeks (the knowledge-base article
+``strength-load-method``) gets ``weight=`` and ``src=`` on every loaded exercise line that has
+no weight, by the article's decision order (``strength_load``). Without usable history the line
+says how heavy it should feel. A weight the athlete or an AI coach wrote is never touched.
+
+``plan_model.session_row`` fills each session as it is written; ``refresh`` does the sessions
+that come within those weeks later, and works the filled weights out again after a done session.
+The session remembers its filled lines (``workout.filled``: ``was`` and ``now``), so ``unfilled``
+gives the text as it was written: a filled weight never makes a session look changed by hand.
+"""
+
+from __future__ import annotations
+
+import logging
+import shlex
+import threading
+import weakref
+from collections.abc import Callable
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import Engine
+
+from vibesynergy.query import garmin_strength, strength_load
+from vibesynergy.store.schema import (
+    activity,
+    activity_effort,
+    plan,
+    plan_session,
+    strength_baseline,
+)
+
+log = logging.getLogger(__name__)
+
+KEY = "filled"  # ``workout.filled``: the lines VibeSynergy filled in
+AUTHOR = "VibeSynergy"
+REASON = "Strength weights filled in from your last sessions: {sessions}"
+
+Filled = list[dict[str, str]]
+
+
+def restore(text: str, filled: Filled | None) -> str:
+    """``text`` with the lines VibeSynergy filled in as they were written. A filled line that
+    was edited since keeps the edit and loses only the filled weight. Each filled line stands
+    for one line of the ``[garmin]`` block: a second one with the same weight is the writer's."""
+    if not filled:
+        return text
+    lines = text.split("\n")
+    start = next(
+        (i for i, x in enumerate(lines) if x.strip().lower() == garmin_strength.MARKER), len(lines)
+    )
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip()), len(lines))
+    left = list(filled)
+    edited = []
+    for i in range(start + 1, end):
+        item = next((x for x in left if x["now"] == lines[i].strip()), None)
+        if item is None:
+            edited.append(i)
+            continue
+        lines[i] = item["was"]
+        left.remove(item)
+    for i in edited:
+        for item in left:
+            if (found := _emptied(lines[i], item)) is not None:
+                lines[i] = found
+                left.remove(item)
+                break
+    return "\n".join(lines)
+
+
+def _parts(line: str) -> tuple[str, list[str], str]:
+    """An exercise line's code, its options and its label."""
+    head, *rest = shlex.split(line) or [""]
+    label = next((p for p in rest if "=" not in p), "")
+    return head, [p for p in rest if "=" in p], label
+
+
+def _line(head: str, options: list[str], label: str) -> str:
+    text = label.replace("\\", "\\\\").replace('"', '\\"')
+    return " ".join([head, *options, *([f'"{text}"'] if text else [])])
+
+
+def _load(options: list[str]) -> set[str]:
+    return {p.lower() for p in options if p.lower().startswith(("weight=", "src="))}
+
+
+def _emptied(line: str, item: dict[str, str]) -> str | None:
+    """The line without its weight when that is still the one VibeSynergy filled in for
+    ``item``; None when it is another exercise, another weight or no valid line."""
+    head, options, label = _parts(item["now"])
+    if line.split(maxsplit=1)[0] != head:
+        return None
+    try:
+        words = shlex.split(line)[1:]
+    except ValueError:  # an unclosed quote: the block check names it
+        return None
+    if sum("=" not in p for p in words) > 1:  # a label without quotes: likewise
+        return None
+    _, given, shown = _parts(line)
+    if _load(given) != _load(options):
+        return None
+    cue = label[len(_parts(item["was"])[2]) :]  # what was put behind the label
+    kept = [p for p in given if p.lower() not in _load(options)]
+    return _line(head, kept, shown.removesuffix(cue) if cue else shown)
+
+
+def unfilled(row: dict[str, Any]) -> str:
+    """A stored session's text without the filled weights: what its template or author wrote."""
+    from vibesynergy.query import plan_model
+
+    return restore(plan_model.session_text(row), (row.get("workout") or {}).get(KEY))
+
+
+def stored(engine: Engine, session_id: str | None) -> Filled:
+    """The filled lines of a stored session."""
+    if not session_id:
+        return []
+    with engine.connect() as conn:
+        workout = conn.execute(
+            select(plan_session.c.workout).where(plan_session.c.id == session_id)
+        ).scalar()
+    return (workout or {}).get(KEY) or []
+
+
+def written(workout: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A stored ``workout`` as it was written, so a new weight is no change of the session."""
+    if not workout or KEY not in workout:
+        return workout
+    block_text = restore(workout.get("garmin_block") or "", workout[KEY])
+    return {**{k: v for k, v in workout.items() if k != KEY}, "garmin_block": block_text}
+
+
+def _with(line: str, tokens: str, cue: str | None) -> str:
+    """The exercise line with its tokens before the label, and the cue after the label."""
+    head, options, label = _parts(line)
+    kept = [p for p in options if not p.lower().startswith("src=")]
+    return _line(head, [*kept, tokens], ": ".join(p for p in (label, cue) if p))
+
+
+def block(checker: strength_load.Checker, text: str, day: date, lang: str) -> tuple[str, Filled]:
+    """A ``[garmin]`` block with a weight on every loaded line that had none."""
+    parsed = garmin_strength.parse_block(text)
+    lines = [
+        line
+        for line in garmin_strength.block_lines(text) or []
+        if line.split()[0].lower() != "sport"  # not a step
+    ]
+    if parsed is None:
+        return text, []
+    method, library, known = checker.ready(day)
+    filled: Filled = []
+    for line, step in zip(lines, parsed.steps, strict=True):
+        if step.weight is not None or step.bodyweight or not step.reps:
+            continue
+        if not strength_load.is_loaded(library, step, method, known):
+            continue
+        exercise = strength_load.resolve(library, f"{step.category}/{step.name}")
+        found = checker.decide(exercise, step.reps, day)
+        cue = method.cue(lang) if found["weight_kg"] is None else None
+        filled.append({"was": line, "now": _with(line, found["tokens"], cue)})
+        garmin_strength.parse_block(f"{garmin_strength.MARKER}\n{filled[-1]['now']}")
+    now = {item["was"]: item["now"] for item in filled}
+    return "\n".join(now.get(line.strip(), line) for line in text.split("\n")), filled
+
+
+def _language(template: dict[str, Any] | None) -> str:
+    from vibesynergy.core import localisation
+    from vibesynergy.query import plan_changes
+
+    data_dir = localisation.active_data_dir()
+    lang = (template or {}).get("lang")
+    return lang or (plan_changes.plan_language(data_dir) if data_dir else "nl")
+
+
+def _window(checker: strength_load.Checker, today: date) -> tuple[date, date]:
+    method, _, _ = checker.ready(today)
+    return today, today + timedelta(weeks=method.get("scope", "plan_weeks"))
+
+
+def on_write(engine: Engine, day: date, workout: dict[str, Any]) -> None:
+    """Fill the weights of a session about to be stored, in place. A failure leaves the
+    session as written: the plan check then names what is missing."""
+    from vibesynergy.core.timeutil import user_today
+
+    if not workout.get("garmin_block"):
+        return
+    try:
+        checker = strength_load.Checker(engine)
+        first, last = _window(checker, user_today())
+        if first <= day <= last:
+            _apply(checker, day, workout)
+    except Exception:
+        log.warning("filling the strength weights of %s failed", day, exc_info=True)
+
+
+def _apply(checker: strength_load.Checker, day: date, workout: dict[str, Any]) -> None:
+    lang = _language(workout.get("template"))
+    base = restore(workout["garmin_block"], workout.pop(KEY, None))
+    workout["garmin_block"], filled = block(checker, base, day, lang)
+    if filled:
+        workout[KEY] = filled
+
+
+def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) -> list[str] | None:
+    """Work out the filled weights of the coming sessions again, and fill the ones that came
+    within the window. Returns the ids of the sessions that changed, or None while a revision
+    runs. They keep their own plan version: a weight says nothing about whether the athlete
+    agreed to or edited a session."""
+    from vibesynergy.query import plan_model
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_model.revision_in_progress(engine):
+        return None
+    if plan_id is None:
+        return []
+    checker = strength_load.Checker(engine)
+    first, last = _window(checker, today)
+    changed: list[tuple[str, str, dict[str, Any]]] = []
+    with engine.begin() as conn:
+        rows = conn.execute(
+            select(plan_session)
+            .where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == "planned",
+                plan_session.c.date.between(first, last),
+            )
+            .order_by(plan_session.c.date, plan_session.c.id)
+        ).mappings()
+        for row in rows.all():
+            before = row["workout"] or {}
+            if not before.get("garmin_block"):
+                continue
+            after = dict(before)
+            try:
+                _apply(checker, row["date"], after)
+            except Exception:  # one broken block must not keep the others without weights
+                log.warning("filling the weights of %s failed", row["id"], exc_info=True)
+                continue
+            if after != before:
+                changed.append((row["id"], row["name"], after))
+        if not changed:
+            return []
+        names = ", ".join(dict.fromkeys(name for _, name, _ in changed))
+        reason = (say or str.format)(REASON, sessions=names)
+        ids = [ident for ident, _, _ in changed]
+        version = plan_model._bump(
+            conn, plan_id, author=AUTHOR, reason=reason, summary={"weights": ids}
+        )
+        plan_model._feed_change(
+            conn,
+            author=AUTHOR,
+            reason=reason,
+            day=today,
+            version=version,
+            change={"action": "weights", "sessions": ids},
+        )
+        for ident, _, workout in changed:
+            conn.execute(
+                update(plan_session).where(plan_session.c.id == ident).values(workout=workout)
+            )
+    return ids
+
+
+_seen: weakref.WeakKeyDictionary[Engine, tuple[Any, ...]] = weakref.WeakKeyDictionary()
+_lock = threading.Lock()
+
+
+def after_derive(rt: Any) -> list[str]:
+    """``_after_derive``, and a failure never stops what else follows new data."""
+    try:
+        return _after_derive(rt)
+    except Exception:
+        log.warning("filling the strength weights after new data failed", exc_info=True)
+        return []
+
+
+def _after_derive(rt: Any) -> list[str]:
+    """After new data: ``refresh`` when the day, a strength session, how it felt, a starting
+    weight or the plan changed since the last look, and let the copies follow."""
+    from vibesynergy import i18n
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import plan_model
+
+    today = today_in(rt.settings.timezone)
+    with rt.engine.connect() as conn:
+        state = (
+            today,
+            conn.execute(
+                select(func.max(activity.c.updated_at)).where(
+                    activity.c.source == "garmin", activity.c.sport == "strength_training"
+                )
+            ).scalar(),
+            conn.execute(select(func.max(strength_baseline.c.id))).scalar(),
+            conn.execute(select(func.max(activity_effort.c.updated_at))).scalar(),
+            conn.execute(select(func.max(plan.c.current_version))).scalar(),
+        )
+    with _lock:
+        if _seen.get(rt.engine) == state:
+            return []
+        changed = refresh(rt.engine, today, i18n.for_settings(rt.settings))
+        if changed is None:  # a revision started meanwhile: the next look does it
+            return []
+        _seen[rt.engine] = state
+    if changed and rt.jobs is not None:
+        plan_model.mirror_soon(rt.jobs)
+    return changed
