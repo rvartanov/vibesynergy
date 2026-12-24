@@ -1,5 +1,7 @@
-"""Places (to start from or to pass) and the route of a planned session (#315): store, replace,
-remove and undo.
+"""Places (to start from or to pass) and routes (#315): store, replace, remove and undo.
+
+A route belongs to a planned session or, since #1000, to an ``own_route`` of the athlete. Both are
+called ``session_id`` here; ``holder`` tells what the id stands for.
 
 Places are personal: they live only in ``route_start`` and ``route``. The SQL tool cannot read
 these tables, and nothing publishes them. What can no longer come back is deleted (``_tidy``).
@@ -18,12 +20,21 @@ from sqlalchemy import Engine, delete, insert, or_, select, update
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query.brouter import LoopRoute
-from vibesynergy.store.schema import plan_session, route, route_start, session_route
+from vibesynergy.store.schema import (
+    own_route,
+    plan_session,
+    route,
+    route_start,
+    session_route,
+)
 
 SUBJECT = 1
+OWN = "own_"  # how the id of an own route starts
 NAME_LIMIT = 60
 _POINT = re.compile(r'<trkpt lon="(-?[\d.]+)" lat="(-?[\d.]+)"')
 _KEEP_START = timedelta(days=30)  # a deleted start point, for undo
+_KEEP_EMPTY = timedelta(days=7)  # an own route that never got its route
+OWN_SPORTS = ("Run", "Ride")
 _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 
 
@@ -79,6 +90,72 @@ def _free_name(conn: Any, name: str, but: str | None = None) -> None:
 
 def _make_default(conn: Any, start_id: str) -> None:
     conn.execute(update(route_start).values(is_default=route_start.c.id == start_id))
+
+
+def _holder(conn: Any, session_id: str) -> dict[str, Any] | None:
+    if session_id.startswith(OWN):
+        t = own_route
+        found = conn.execute(select(t).where(t.c.id == session_id, t.c.removed_at.is_(None)))
+        row = found.mappings().first()
+        plan = dict.fromkeys(("date", "distance_m", "duration_s", "workout"))
+        return {**plan, **row, "own": True} if row else None
+    found = conn.execute(select(plan_session).where(plan_session.c.id == session_id))
+    row = found.mappings().first()
+    return {**row, "own": False} if row else None
+
+
+def holder(engine: Engine, session_id: str) -> dict[str, Any] | None:
+    """The planned session or own route with this id, in the columns of a session; ``own`` says
+    which. None: it is not (any more) in the plan or among the athlete's routes."""
+    with engine.connect() as conn:
+        return _holder(conn, session_id)
+
+
+def add_own(engine: Engine, *, name: str, sport: str) -> str:
+    """A route without a session; it gets its line like a session does. Returns its id."""
+    if sport not in OWN_SPORTS:
+        raise ValueError(f"sport is one of {', '.join(OWN_SPORTS)}")
+    row = {"id": new_id("own"), "subject_id": SUBJECT, "name": _name(name), "sport": sport}
+    with engine.begin() as conn:
+        conn.execute(insert(own_route).values(**row, created_at=utc_now()))
+    return row["id"]
+
+
+def change_own(engine: Engine, own_id: str, **values: Any) -> None:
+    """``name``, or ``removed`` True (delete) or False (restore)."""
+    if "name" in values:
+        values["name"] = _name(values["name"])
+    if "removed" in values:
+        values["removed_at"] = utc_now() if values.pop("removed") else None
+    with engine.begin() as conn:
+        done = conn.execute(update(own_route).where(own_route.c.id == own_id).values(**values))
+        if not done.rowcount:
+            raise ValueError("this route is not there any more")
+
+
+def every(engine: Engine) -> list[dict[str, Any]]:
+    """All routes, the athlete's own and those of planned sessions, the newest first; no places."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(route, session_route.c.session_id.label("held_by"))
+            .join(session_route, session_route.c.route_id == route.c.id)
+            .order_by(route.c.created_at.desc())
+        ).mappings()
+        found = [(dict(row), _holder(conn, row["held_by"])) for row in rows.all()]
+    return [
+        {
+            "id": of["id"],
+            "own": of["own"],
+            "name": of["name"],
+            "sport": of["sport"],
+            "date": of["date"].isoformat() if of["date"] else None,
+            "distance_m": row["distance_m"],
+            "ascent_m": row["ascent_m"],
+            "start": row["start_name"],
+        }
+        for row, of in found
+        if of
+    ]
 
 
 def starts(engine: Engine) -> list[dict[str, Any]]:
@@ -184,7 +261,18 @@ def _tidy(conn: Any) -> None:
     now = utc_now()
     conn.execute(delete(route_start).where(route_start.c.removed_at < now - _KEEP_START))
     t = session_route
-    planned = t.c.session_id.in_(select(plan_session.c.id))
+    own = own_route
+    conn.execute(delete(own).where(own.c.removed_at < now - _KEEP_START))
+    made = select(t.c.session_id).where(t.c.session_id == own.c.id)
+    conn.execute(delete(own).where(own.c.created_at < now - _KEEP_EMPTY, ~made.exists()))
+    gone_own = (
+        t.c.session_id.startswith(OWN, autoescape=True),
+        ~t.c.session_id.in_(select(own.c.id)),
+    )
+    conn.execute(delete(t).where(*gone_own))
+    planned = or_(
+        t.c.session_id.in_(select(plan_session.c.id)), t.c.session_id.in_(select(own.c.id))
+    )
     conn.execute(update(t).where(planned).values(orphan_since=None))
     conn.execute(update(t).where(~planned, t.c.orphan_since.is_(None)).values(orphan_since=now))
     conn.execute(delete(t).where(t.c.orphan_since < now - _KEEP_ORPHAN))
@@ -263,6 +351,17 @@ def line(engine: Engine, session_id: str) -> list[tuple[float, float]]:
     return [(float(lon), float(lat)) for lon, lat in _POINT.findall(gpx(engine, session_id))]
 
 
+def _add(conn: Any, session_id: str, values: dict[str, Any]) -> dict[str, Any]:
+    if _holder(conn, session_id) is None:
+        raise ValueError(f"no planned session {session_id!r}")
+    made = {"subject_id": SUBJECT, "session_id": session_id, "created_at": utc_now()}
+    row = {**values, **made, "id": new_id("route")}
+    conn.execute(insert(route).values(**row))
+    state = _state(conn, session_id)
+    _set(conn, session_id, row["id"], state[0] if state else None)
+    return summary(row)
+
+
 def save(
     engine: Engine,
     session_id: str,
@@ -275,33 +374,42 @@ def save(
     """Make ``found`` the route of a planned session; ``undo`` takes it back."""
     with engine.begin() as conn:
         start = _start(conn, start_id)
-        known = select(plan_session.c.id).where(plan_session.c.id == session_id)
-        if conn.execute(known).first() is None:
-            raise ValueError(f"no planned session {session_id!r}")
-        row = {
-            "id": new_id("route"),
-            "subject_id": SUBJECT,
-            "session_id": session_id,
-            "start_name": start["name"],
-            "engine": "brouter",
-            "gpx": found.gpx,
-            "distance_m": found.distance_m,
-            "ascent_m": found.ascent_m,
-            "surface_m": found.surface_m,
-            "signals_at_m": list(found.signals_at_m),
-            "repeated_share": found.repeated_share,
-            "params": {
-                **params,
-                "direction": found.direction,
-                "out_and_back": found.out_and_back,
+        return _add(
+            conn,
+            session_id,
+            {
+                "start_name": start["name"],
+                "engine": "brouter",
+                "gpx": found.gpx,
+                "distance_m": found.distance_m,
+                "ascent_m": found.ascent_m,
+                "surface_m": found.surface_m,
+                "signals_at_m": list(found.signals_at_m),
+                "repeated_share": found.repeated_share,
+                "params": {
+                    **params,
+                    "direction": found.direction,
+                    "out_and_back": found.out_and_back,
+                },
+                "author": author,
             },
-            "author": author,
-            "created_at": utc_now(),
-        }
-        conn.execute(insert(route).values(**row))
-        state = _state(conn, session_id)
-        _set(conn, session_id, row["id"], state[0] if state else None)
-        return summary(row)
+        )
+
+
+def copy(
+    engine: Engine, session_id: str, source_id: str, *, params: dict[str, Any], author: str
+) -> dict[str, Any]:
+    """Make the route of ``source_id`` also the route of ``session_id``, with ``params`` of its
+    own on top; ``undo`` takes it back. Each keeps its own copy."""
+    with engine.begin() as conn:
+        found = _live(conn, source_id)
+        if found is None:
+            raise ValueError("this route is not there any more")
+        return _add(
+            conn,
+            session_id,
+            {**found, "params": {**found["params"], **params}, "author": author},
+        )
 
 
 def remove(engine: Engine, session_id: str) -> None:
