@@ -771,8 +771,9 @@ def test_a_swim_for_another_pool_is_recognised_without_its_stamp() -> None:
 
     method = workout_method.load(None)
     for pool in (20, 30, 33, 33.33, 50):
-        for name in ("swim_endurance", "swim_css", "swim_long"):
+        for name in ("swim_endurance", "swim_technique"):
             fitted = replace(method, equipment={"pool_m": pool})
-            done = workout_library.render(name, "en", fitted, on=DAY)
+            week = {"week": DAY.isocalendar()[1]} if name == "swim_technique" else {}
+            done = workout_library.render(name, "en", fitted, on=DAY, **week)
             found = workout_rerender.recognise(done["name"], DAY, done["text"], [method])
             assert found and found["id"] == name, (pool, name)

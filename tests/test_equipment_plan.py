@@ -1059,3 +1059,42 @@ def test_the_name_of_a_swim_follows_the_pool_too(rt) -> None:
     )
     assert equipment_plan.save(rt, [], [], TODAY, pool_m=50)["changed"] == 1
     assert _rows(rt)[3]["name"] == _session(3, "swim_css")["name"] != new["name"]
+
+
+def _change(rt, **parts) -> dict:
+    return plan_revision.apply(
+        rt.engine,
+        reason="made up",
+        author="mcp",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=_day(13),
+        **parts,
+    )
+
+
+def test_an_undo_does_not_bring_back_a_target_removed_for_another_reason(rt) -> None:
+    _swims(rt, 9, 10)
+    _change(
+        rt,
+        weeks=[{"monday": _day(9), "hours": {"run": 3.0, "swim": 1.5}}],
+        targets=[{"monday": _day(9), "sport": "swim", "time_s": 5400}],
+    )
+    first = equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    _change(rt, targets=[{"monday": _day(9), "sport": "swim", "remove": True}])
+    assert _week(rt, 9)[1] is None
+    equipment_plan.save(rt, [], _pool(9, 10), TODAY)
+    plan_revision.revert(rt.engine, first["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "planned" and _week(rt, 9)[1] is None
+
+
+def test_the_undo_of_only_a_mark_moves_no_hours(rt) -> None:
+    _swim_week(rt)
+    _swims(rt, 9, 10)
+    equipment_plan.save(rt, [], _pool(9, 9), TODAY)
+    rows = equipment_plan._rows(rt.engine, "made-up", _day(9), _day(9), status=None)
+    ident = next(i for i, r in rows.items() if r["sport"] == "Swim")
+    taken = _change(rt, sessions=[{"id": ident, "date": _day(9), "remove": True}])
+    before = _week(rt, 9)
+    plan_revision.revert(rt.engine, taken["revision"], author="portal", today=TODAY)
+    assert _status(rt, 9) == "skipped" and _week(rt, 9) == before

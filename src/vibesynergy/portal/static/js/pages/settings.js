@@ -25,6 +25,7 @@ import { mountAbout } from "../about_version.js";
 import { bindBugReport } from "../bugreport.js";
 import { mountAccount } from "../account_settings.js";
 import { bestSourceSettings } from "../best_source_settings.js";
+import { bindGarminKey } from "../garmin_key.js";
 import { bindIcuConnect } from "../icu_connect.js";
 import { bindRunsynergyConnect } from "../runsynergy_connect.js";
 import { weatherLocationSettings } from "../weather_location.js";
@@ -688,6 +689,7 @@ function bind(view, ctx) {
       }
     });
   });
+  bindGarminKey(view, { stale });
   bindIcuConnect(view);
   bindRunsynergyConnect(view);
   view.querySelectorAll("[data-source-connect]").forEach((box) => {
