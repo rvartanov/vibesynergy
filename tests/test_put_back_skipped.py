@@ -426,3 +426,38 @@ def test_an_old_skip_does_not_make_a_revisions_removal_the_athletes(runtime) -> 
     plan_revision.revert(rt.engine, done["revision"], author="portal", today=_today(rt))
     assert _row(rt, session)["status"] == plan_model.SKIPPED
     assert plan_model.skipped_sessions(rt.engine, row["date"], row["date"], _today(rt)) == []
+
+
+def test_a_skip_between_a_revision_and_its_fine_tuning_stays_the_athletes(runtime) -> None:
+    rt = runtime
+    session = _plan(rt)
+    row = _row(rt, session)
+    until = _today(rt) + timedelta(days=14)
+
+    def run(minutes: int) -> list[dict]:
+        said = {k: row[k] for k in ("date", "name", "sport")}
+        return [{"id": session, **said, "description": f"- {minutes}m Z1 HR"}]
+
+    done = plan_revision.apply(
+        rt.engine,
+        reason="made-up",
+        author="coach",
+        cause={"kind": "disruption"},
+        today=_today(rt),
+        horizon_end=until,
+        weeks=[{"monday": row["date"], "note": "made up"}],
+    )
+    plan_model.skip_session(rt.engine, session_id=session, reason="busy", author="portal")
+    plan_revision.amend(
+        rt.engine,
+        done["revision"],
+        reason="made-up",
+        author="coach",
+        today=_today(rt),
+        horizon_end=until,
+        sessions=run(30),
+    )
+    assert _row(rt, session)["status"] == "planned"
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=_today(rt))
+    shown = plan_model.skipped_sessions(rt.engine, row["date"], row["date"], _today(rt))
+    assert [s["session_id"] for s in shown] == [session]

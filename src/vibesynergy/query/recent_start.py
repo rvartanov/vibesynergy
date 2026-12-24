@@ -394,8 +394,12 @@ def start_point(
                 "used": begins,
                 "text": (
                     f"Je gekozen minimum van {_hours_text(low)} u ligt boven wat je de laatste "
-                    f"weken trainde: het schema begint op {_hours_text(begins)} u en bouwt "
+                    f"weken trainde: het schema begint op {_hours_text(first)} u en bouwt "
                     "vandaar op."
+                    if kept_hours is None
+                    else f"Je gekozen minimum van {_hours_text(low)} u ligt boven de laatste "
+                    f"opbouwweek die blijft staan ({_hours_text(kept_hours)} u): het schema "
+                    "bouwt vandaar op."
                 ),
             }
         )
