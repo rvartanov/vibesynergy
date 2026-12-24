@@ -221,6 +221,36 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
     return out
 
 
+def lacks_pool(method: Any) -> bool:
+    """Whether the athlete has no pool at all, not only for a period (#256)."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return False
+    pool = workout_method.pool_kit(method)
+    return bool(pool) and set(pool) <= set((method.equipment or {}).get("off") or [])
+
+
+def without_pool(
+    sessions: list[dict[str, Any]], method: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(a built week, the swims left out of it): those on a day without a pool. Fixed moments
+    stay as they are."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return sessions, []
+    pool = workout_method.pool_kit(method)
+    out = [
+        s
+        for s in sessions
+        if s["sport"] == "swim"
+        and not s.get("fixed")
+        and missing(pool, method.equipment, date.fromisoformat(s["date"]))
+    ]
+    return [s for s in sessions if s not in out], out
+
+
 def fitted_line(what: str, lang: str) -> str:
     """The line by which a workout says it was fitted (``touched``)."""
     from vibesynergy.i18n import Translator

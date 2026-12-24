@@ -1248,7 +1248,9 @@ Details: [SOURCES.md](SOURCES.md).
   zo"). Options show only when they apply (an add-on's options while it is on, the long
   ride and swim days for a plan with those sports). Save stays at the bottom of the screen.
 - **What you can use** (#256): a group of the plan form lists the gear the
-  method's swim drills can need (pull buoy, kickboard, fins, snorkel, paddles). Everything
+  method's swims can need: a pool, and for the drills a pull buoy, kickboard, fins, snorkel
+  and paddles. Without a pool the swims on those days are left out of the plan, and come back
+  when the pool does; open water, fixed moments and your own sessions stay. Everything
   is ticked until you untick it; a drill that needs an unticked item takes the method's cue
   without it, and the gear line lists only what the session uses. A second group lists what
   the strength exercises can need (barbell, dumbbells, cable machine, pull-up bar): without

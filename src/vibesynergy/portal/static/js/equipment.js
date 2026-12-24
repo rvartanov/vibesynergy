@@ -9,6 +9,7 @@ import { N, t } from "./i18n.js";
 
 const KEY = "gear-available";
 const NAMES = {
+  pool: N("Swimming pool"),
   pull_buoy: N("Pull buoy"), kickboard: N("Kickboard"), fins: N("Fins"), snorkel: N("Snorkel"), paddles: N("Paddles"),
   barbell: N("Barbell with a rack"), dumbbells: N("Dumbbells or kettlebells"), cable_machine: N("Cable machine"), pull_up_bar: N("Pull-up bar"),
   band: N("Resistance band"), foam_roller: N("Foam roller"),
@@ -33,12 +34,14 @@ function awayHtml(away) {
 }
 
 /** What the plan did after Save, in one or two sentences. */
-export function savedText({ changed, by_hand: byHand, waits, error }) {
+export function savedText({ changed, dropped, back, by_hand: byHand, waits, error }) {
   if (error) return t("Saved, but your plan could not follow. Try again later.");
   if (waits) return t("Saved. Your sessions follow when the plan change that is running is done.");
   return [
     t("Saved."),
     changed === 1 ? t("1 session in the coming 14 days adapted.") : changed ? t("{n} sessions in the coming 14 days adapted.", { n: changed }) : "",
+    dropped === 1 ? t("1 swim left out.") : dropped ? t("{n} swims left out.", { n: dropped }) : "",
+    back === 1 ? t("1 swim is back in your plan.") : back ? t("{n} swims are back in your plan.", { n: back }) : "",
     byHand === 1 ? t("1 customised session still uses something you do not have; ask your AI coach to change it.") : byHand ? t("{n} customised sessions still use something you do not have; ask your AI coach to change them.", { n: byHand }) : "",
   ].filter(Boolean).join(" ");
 }
@@ -169,7 +172,7 @@ export function bindAvailable(view, data) {
       markClean(KEY);
       card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;
-      if (done.changed && done.revision) status.append(undoButton(done.revision));
+      if (done.revision) status.append(undoButton(done.revision));
     } catch (error) {
       status.textContent = t("Not saved: {error}", { error: error.message });
     }

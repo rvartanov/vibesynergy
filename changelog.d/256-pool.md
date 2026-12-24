@@ -1,0 +1,1 @@
+- What you can use now also lists a swimming pool: untick it, or mark it away for a while, and the swims on those days are left out of your plan; they come back when the pool does (part of #256).
