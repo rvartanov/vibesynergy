@@ -3,6 +3,7 @@
 import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
 import { esc, longDate, number, sourceName, timeOfDay, userDateTime } from "./format.js";
+import { garminBackupHtml } from "./garmin_backup.js";
 import { N, t } from "./i18n.js";
 import { icuConnectHtml } from "./icu_connect.js";
 import { runsynergyConnectHtml } from "./runsynergy_connect.js";
@@ -54,6 +55,7 @@ export function connectionCard(src, { shared, settings }) {
     <div class="page-head"><h2>${esc(sourceName(id))}</h2><div>${esc(accountLine(src))}</div></div>
     ${budgetHtml(src.budget_wait)}
     ${shared ? "" : id === "garmin" ? garminConnect(src) : ""}
+    ${!shared && id === "garmin" ? garminBackupHtml(src.backup) : ""}
     ${shared ? "" : id === "strava" ? stravaConnect(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuConnectHtml(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuNotesHtml(src) : ""}

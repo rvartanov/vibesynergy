@@ -113,6 +113,17 @@ def test_the_same_turn_another_version_or_an_old_question_publishes_nothing(runt
     assert not garmin.writes
 
 
+def test_a_broken_answer_offers_nothing(runtime, garmin):
+    offer = offered(runtime)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(chat_message)
+            .where(chat_message.c.role == "assistant")
+            .values(status=chat_q.STOPPED)
+        )
+    assert not publish(runtime, offer)[0]["ok"] and not garmin.writes
+
+
 def test_the_question_names_every_place_the_text_goes_to(runtime, garmin, monkeypatch):
     monkeypatch.setattr(publication, "targets", lambda _rt: ["strava", "garmin"])
     offer = offered(runtime)
@@ -162,6 +173,23 @@ def test_only_the_athlete_reads_an_answer_about_lab_results(runtime, monkeypatch
     assert "41" not in told and chat.LAB_LEFT_OUT in told
     folded = json.dumps(model.requests[1]["messages"], ensure_ascii=False)
     assert "41" not in folded and chat.LAB_LEFT_OUT in folded
+
+
+def test_a_turn_that_read_lab_results_keeps_no_test_elsewhere(runtime):
+    enable(runtime)
+    note = {"text": "Ferritine 41, laag"}
+    model = FakeModel(
+        run_it("lab_results", {}, 1),
+        run_it("add_note", note, 2),
+        run_it("add_note", {"text": "Rustig aan deze week"}, 3),
+        tool_use(chat.FUNCTION_START, {"function": "texts"}, 4),
+        said("Klaar."),
+    )
+    _, answer = send(runtime, model, "Hoe is mijn ferritine?")
+    assert [t["ok"] for t in answer["tools"]] == [True, False, True, False]
+    # Without a lab read his own words go in the diary as before.
+    _, answer = send(runtime, FakeModel(run_it("add_note", note), said("Klaar.")), "Noteer dat")
+    assert answer["tools"][0]["ok"]
 
 
 def test_the_run_log_keeps_no_lab_result():

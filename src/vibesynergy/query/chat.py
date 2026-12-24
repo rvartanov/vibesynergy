@@ -731,6 +731,23 @@ def finish(engine: Engine, message_id: int, **values: Any) -> None:
         conn.execute(update(chat_message).where(chat_message.c.id == message_id).values(**values))
 
 
+def equipment_saved(engine: Engine, message_id: int, index: int, period: dict[str, str]) -> None:
+    """The athlete saved the form "What you can use" under an answer (#256): the period he
+    saved, which can be another than the AI coach filled in. Nothing for any other item."""
+    with engine.begin() as conn:
+        tools = conn.execute(
+            select(chat_message.c.tools).where(chat_message.c.id == message_id)
+        ).scalar()
+        items = [dict(t) for t in tools or []]
+        result = items[index].get("result") if index < len(items) else None
+        if not isinstance(result, dict) or result.get("kind") != "equipment":
+            return
+        items[index]["result"] = {**result, "saved": period}
+        conn.execute(
+            update(chat_message).where(chat_message.c.id == message_id).values(tools=items)
+        )
+
+
 def page(
     engine: Engine, session_id: int, *, before: int | None = None, limit: int = PAGE_SIZE
 ) -> dict[str, Any]:

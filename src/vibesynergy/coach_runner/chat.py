@@ -98,7 +98,13 @@ from vibesynergy.core.user_datetime import (
     format_user_short_day,
 )
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_changes, chat_results, media_access
+from vibesynergy.query import (
+    chat_changes,
+    chat_results,
+    equipment_plan,
+    media_access,
+    publication_insight,
+)
 from vibesynergy.store.schema import coach_run
 
 log = logging.getLogger(__name__)
@@ -472,6 +478,37 @@ INSIGHT_DEFINITION: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+# "No pool next week" (#256): the small form "What you can use" under the answer, with what the
+# athlete said filled in. It writes nothing: he saves it there, and his plan follows.
+EQUIPMENT_TOOL = "chat_equipment_form"
+EQUIPMENT_DEFINITION: dict[str, Any] = {
+    "name": EQUIPMENT_TOOL,
+    "description": (
+        "When the athlete says he cannot use something for a while or for good, can use it "
+        "again, or names the length of his pool: show the small form 'What you can use' under "
+        "your answer with that filled in. He saves it himself; it writes nothing, so do not "
+        "use vibesynergy_plan_settings_set for it. items: pool, pull_buoy, kickboard, fins, "
+        "snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
+        "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
+        "is until he ticks it again. A period takes the place of an overlapping stored one of "
+        "the same item, so give the whole period, also when it becomes longer or shorter "
+        "('replaces' in the answer says which). Use one call per period. available=true: he can "
+        "use the items again. pool_m: the length of his pool in metres. "
+        "The answer names the days whose swim goes or comes back. If "
+        "he then wants something else in its place, change the plan as usual."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "string"}},
+            "from": {"type": "string"},
+            "to": {"type": "string"},
+            "available": {"type": "boolean"},
+            "pool_m": {"type": "number"},
+        },
+        "additionalProperties": False,
+    },
+}
 # MCP writes of the "texts" function that the chat does through ``TEXTS_TOOL`` instead: they
 # stay in the function's tools for the athlete's own AI agent.
 TEXTS_REPLACED = frozenset({"vibesynergy_activity_set_texts", "vibesynergy_activity_restore_text"})
@@ -688,7 +725,7 @@ def propose_texts(
                 "Not saved yet: saving sends it to Strava and Garmin. The athlete saves it "
                 "with 'Use this text' under your answer."
                 if held
-                else "Saved, with undo under your answer. Publishing is the athlete's own step."
+                else "Saved, with undo under your answer. Publishing needs his own yes."
             ),
         }
     ), False
@@ -732,6 +769,32 @@ def correct_insight(rt, args: dict[str, Any], item: dict[str, Any]) -> tuple[str
                 if queued is not None
                 else "His correction is stored. The rewrite follows when the insight task "
                 "can run (it is off, busy, or today's rewrites are used up)."
+            ),
+        }
+    ), False
+
+
+def equipment_form(rt, args: dict[str, Any], item: dict[str, Any], today: date) -> tuple[str, bool]:
+    """``chat_equipment_form``: ``item`` gets the form with the change filled in (#256)."""
+    try:
+        change = equipment_plan.asked(rt.engine, args, today)
+    except ValueError as exc:
+        return str(exc), True
+    if equipment_plan.holds(rt.settings.data_dir, change):
+        return json.dumps({"shown": False, "note": "This is stored already: tell him so."}), False
+    item["result"] = {"kind": "equipment", "change": change}
+    swims = equipment_plan.swims_with(rt.engine, rt.settings.data_dir, change, today)
+    return json.dumps(
+        {
+            "shown": True,
+            "swims_left_out": swims["left_out"],
+            "swims_back": swims["back"],
+            "replaces": equipment_plan.stored_replaced(rt.settings.data_dir, change),
+            "note": (
+                "The form is under your answer and nothing is stored until he saves it. Say in "
+                "one or two sentences what saving does: the swims of those days go or come "
+                "back, the rest of the week stays, and other sessions of the coming "
+                f"{equipment_plan.DAYS} days are adapted to do without."
             ),
         }
     ), False
@@ -820,6 +883,24 @@ def chat_guard(name: str, arguments: dict[str, Any]) -> str | None:
         return (
             "Deleting a note cannot be undone, so the athlete does it himself: point him to "
             "the note in his diary (#/diary). Changing its text, tags or date works here."
+        )
+    return None
+
+
+def lab_refusal(rt, name: str, arguments: Any) -> str | None:
+    """What a turn that read the lab results may not do with them: keep a test and its value
+    where others read without the right to see lab results (memory, diary, plan, log), or go
+    on to write public text with them in view."""
+    if not isinstance(arguments, dict):
+        return None
+    if name == FUNCTION_START and arguments.get("function") == "texts":
+        return "Lab results are in view in this answer: start this function in his next message."
+    writes = name in WRITE_TOOLS or name in (WORKOUT_TOOL, TEXTS_TOOL, INSIGHT_TOOL)
+    given = json.dumps(arguments, ensure_ascii=False, default=str)
+    if writes and publication_insight.names_lab_test(given, rt.engine):
+        return (
+            "Not saved: other apps read this without the right to see lab results. Write it "
+            "without the name and the value of a test; those stay with the lab results."
         )
     return None
 
@@ -1321,6 +1402,12 @@ def conversation(
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
             if t.get("publish"):
                 text += f"\n{chat_publish.note(t['publish'])}"
+            if t.get("tool") == EQUIPMENT_TOOL and shown.get("change"):
+                change = {**shown["change"], **(shown.get("saved") or {})}
+                held = equipment_plan.holds(rt.settings.data_dir, change)
+                state = "opgeslagen" if held else "niet opgeslagen"
+                given = json.dumps(change, ensure_ascii=False)
+                text += f"\n[Formulier Wat je kunt gebruiken ({state}): {given}]"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
@@ -1626,6 +1713,7 @@ def turn(
     # Whether this turn did any of the function's work: a turn of ordinary chat after the
     # result was shown ends the function (its larger context and tools go).
     live["worked"] = False
+    live["labs"] = False  # whether this turn read the lab results (``lab_refusal``)
     # The texts of the turn so far (a response that only repeats one is going round).
     live.update(said=set(), last_read=0, continued=0)
 
@@ -1725,6 +1813,8 @@ def turn(
         def guard(name: str, arguments: dict[str, Any]) -> str | None:
             if (problem := chat_guard(name, arguments)) is not None:
                 return problem
+            if live["labs"] and (problem := lab_refusal(rt, name, arguments)) is not None:
+                return problem
             if name == chat_publish.PUBLISH:
                 return chat_publish.refusal(rt, session["id"], user, arguments)
             return inner(name, arguments) if inner is not None else None
@@ -1755,7 +1845,7 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -1863,6 +1953,8 @@ def turn(
             return correct_insight(rt, args, item)
         if name == chat_tools.FIND_TOOL:
             return chat_tools.find(args.get("names"), live["every"])
+        if name == EQUIPMENT_TOOL:
+            return equipment_form(rt, args, item, day)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -2146,9 +2238,11 @@ def turn(
                     TEXTS_TOOL,
                     INSIGHT_TOOL,
                     chat_tools.FIND_TOOL,
+                    EQUIPMENT_TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
-                    text, is_error = local(name, given, item)
+                    refused = lab_refusal(rt, name, given) if live["labs"] else None
+                    text, is_error = (refused, True) if refused else local(name, given, item)
                     item["ok"] = not is_error
                 else:
                     try:
@@ -2171,6 +2265,7 @@ def turn(
                     ):
                         item["publish"] = found
                         text += f"\n{chat_publish.ask(found)}"
+                    live["labs"] = live["labs"] or (name == LAB_RESULTS and not is_error)
                     if not is_error and name == MEDIA_SHOW:
                         blocks, said = show_picture(
                             rt, given, on["pick"]["provider"], on["pick"]["model"]

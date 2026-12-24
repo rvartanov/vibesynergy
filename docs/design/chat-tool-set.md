@@ -58,7 +58,10 @@ A photo is shown to the model as a picture, a video as one frame, without the ca
 What came from Strava is left out, as for every AI. While a chat function writes public text, the
 lab results are not available. Only the athlete
 reads a chat answer that used them, on the page: a later turn, the rolling summary, the run log
-and `vibesynergy_chat_history` leave its text out, and the coach looks a value up again.
+and `vibesynergy_chat_history` leave its text out, and the coach looks a value up again. The
+chat's preloaded context only says that a result is outside its range, without name or value. In
+a turn that read them, a write that names a lab test is refused, as other apps read memory,
+diary and plan without `lab.read`.
 
 Deleting a diary note cannot be undone, so the chat points to the note instead. Everything else
 it writes is a line in the answer, with its undo or the page where it is seen.

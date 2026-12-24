@@ -114,6 +114,11 @@ Details: [SOURCES.md](SOURCES.md).
   economy, cycling ability), zones and thresholds, the training calendar, gear. The
   stamina curve is archived daily, as are your Garmin courses and gear details. Health Snapshot sessions and ECG recordings are left alone unless you switch them on (`extra_datasets`); then they are archived only. History from the API or from a Garmin
   account export.
+- **Garmin backup**: save your own key for Garmin's official Personal API under Settings →
+  Sources → Garmin → Backup with your own Garmin key (#907). When the normal connection has
+  brought nothing in for a day, your workouts, sleep, HRV, heart rate, day summary, VO2max and
+  weight come in through the key; it stops by itself when the connection works again. Training
+  readiness and training status are missing meanwhile, and the Garmin card says so. It only reads.
 - **Missing activities to Garmin**: with the switch on (Settings → Publishing and sync, off by
   default), every new activity from your other services (intervals.icu, imported files) that
   Garmin does not have goes to Garmin Connect once, so its training load, recovery and
@@ -1279,6 +1284,8 @@ Details: [SOURCES.md](SOURCES.md).
   with a text of its own and a session you set or moved yourself stay as they are, and the row
   says how many still use something you do not have. An AI coach's change
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
+  In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
+  that filled in under its answer, and saving it does the same as the row.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"
@@ -1888,7 +1895,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
+  The coach publishes only on your yes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

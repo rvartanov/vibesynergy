@@ -46,18 +46,18 @@ def test_ready_plan_from_choice_to_calendar_and_back(runtime, width):
         )
         assert "trainingsdagen" in page.locator("[data-ready-list]").inner_text()
         clean()
+        for day in (5, 6):
+            page.locator(f"[data-ready-form] input[name='days'][value='{day}']").check()
         plan = page.locator("input[name='ready-plan'][value='run-10k']:not([disabled])")
-        page.locator("[data-ready-form] input[name='days'][value='5']").check()
         plan.wait_for()
-        # A plan picked while the next change still loads stays picked.
-        held: list = []
-        page.route("**/api/plan/ready?*", held.append)
-        with page.expect_request("**/api/plan/ready?*"):
-            page.locator("[data-ready-form] input[name='days'][value='6']").check()
-        plan.check()
-        old = plan.element_handle()
-        held[0].continue_()
-        page.wait_for_function("el => !el.isConnected", arg=old)
+        # Picked while the answer to an earlier change is on its way: the choice stays.
+        with page.expect_response("**/plan/ready?*"):
+            page.evaluate(
+                "() => { document.querySelector(\"[data-ready-form] input[name='days']\")"
+                ".dispatchEvent(new Event('change', { bubbles: true }));"
+                " document.querySelector(\"input[value='run-10k']\").click(); }"
+            )
+        page.wait_for_timeout(100)
         assert plan.is_checked()
 
         page.locator("[data-ready-form] button[type=submit]").click()

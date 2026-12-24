@@ -32,6 +32,14 @@ MAX_CHARS = 300
 MARKER = re.compile(r"^\s*public_insight\b")
 # Brackets and comment tokens could look like the block's own markers.
 _FORBIDDEN = re.compile(r"[\[\]]|/\*|\*/|<\*|\*>")
+# The names of the listed lab tests (#219), Dutch and English.
+_LAB_TESTS = (
+    r"ferritin\w*|ijzer(tekort|gehalte|waarde|status)\w*|iron (level|deficiency|status)\w*|"
+    r"ha?emoglobin\w*|ha?ematocri\w*|hb|leu[kc]ocyt\w*|vitamin\w*|folate|foliumzuur|"
+    r"gluco\w*|hba1c|cholesterol\w*|hdl|ldl|triglyceri\w*|[ck]reatin\w*|egfr|sodium|natrium|"
+    r"potassium|kalium|magnesium|alat|alt|crp|tsh|testostero\w*"
+)
+LAB_TEST = re.compile(rf"\b({_LAB_TESTS})\b", re.IGNORECASE)
 # Words that mean private health, diary or injury content in a public line (INS-2).
 PRIVATE = re.compile(
     r"\b(hrv|readiness|slaap|sleep|rusthartslag|resting heart|rustpols|gewicht|weight|"
@@ -39,10 +47,7 @@ PRIVATE = re.compile(
     r"dagboek|diary|check-?in|"
     # Lab results (#219): the listed tests and the words around them, Dutch and English.
     r"lab|labs|lab\w*(uitslag|waarde|result|onderzoek|test)\w*|laborator\w*|bloed\w*|blood\w*|"
-    r"ferritin\w*|ijzer(tekort|gehalte|waarde|status)\w*|iron (level|deficiency|status)\w*|"
-    r"ha?emoglobin\w*|ha?ematocri\w*|\bhb\b|leu[kc]ocyt\w*|vitamin\w*|folate|foliumzuur|"
-    r"gluco\w*|hba1c|cholesterol\w*|hdl|ldl|triglyceri\w*|[ck]reatin\w*|egfr|sodium|natrium|"
-    r"potassium|kalium|magnesium|alat|alt|crp|tsh|testostero\w*)\b",
+    rf"{_LAB_TESTS})\b",
     re.IGNORECASE,
 )
 # A public line is about the session; it never carries a link.
@@ -65,6 +70,14 @@ def _listed(line: str, engine: Any = None) -> set[str]:
         if lab_results.named_in(engine, line):
             hits.add("lab test")
     return hits
+
+
+def names_lab_test(text: str, engine: Any) -> bool:
+    """Whether a text names a lab test, a listed one or one of the athlete's own (#219)."""
+    from vibesynergy.query import lab_results
+
+    seen = public_health.flat(text)
+    return bool(LAB_TEST.search(seen)) or lab_results.named_in(engine, seen)
 
 
 def private_words(line: str, engine: Any = None) -> set[str]:

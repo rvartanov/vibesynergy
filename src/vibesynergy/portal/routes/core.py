@@ -838,7 +838,13 @@ def register(kit: PortalKit) -> None:
             if request.seen_off is not None and request.seen_away is not None:
                 seen = {"off": request.seen_off, "away": request.seen_away}
             chosen = (request.off, request.away)
-            return envelope(equipment_plan.save(rt, *chosen, today(), seen, request.pool_m))
+            done = equipment_plan.save(rt, *chosen, today(), seen, request.pool_m)
+            if (form := request.chat) and form.first and form.last:
+                from vibesynergy.query import chat
+
+                period = {"from": form.first.isoformat(), "to": form.last.isoformat()}
+                chat.equipment_saved(engine, form.message, form.index, period)
+            return envelope(done)
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 

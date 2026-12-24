@@ -178,9 +178,9 @@ def test_the_coach_gets_a_signal_only_outside_range(runtime) -> None:
     def part(build):
         return build()
 
-    assert context._lab_signal(runtime, TODAY, part) == {}
+    assert context._lab_signal(runtime, TODAY, part, {}) == {}
     _add(runtime.engine, ref_low=50)
-    assert context._lab_signal(runtime, TODAY, part)["lab_outside_range"][0]["outside"] == "low"
+    assert context._lab_signal(runtime, TODAY, part, {})["lab_outside_range"][0]["outside"] == "low"
 
 
 def test_a_public_line_never_names_a_listed_test() -> None:
@@ -234,5 +234,10 @@ def test_a_chat_function_that_writes_public_text_gets_no_lab_signal(runtime) -> 
         assert "lab_outside_range" not in block and "41.5" not in json.dumps(block, default=str)
         text = context.packs(runtime, ("safety",), TODAY, function_id=fn.id)["text"]
         assert "41.5" not in text and "erritin" not in text
-    daily = context._safety(runtime, TODAY, {"task": "function", "function_id": "daily"})
-    assert daily["lab_outside_range"][0]["value"] == 41.5
+    # Another function, and the chat itself, only hear that there is one to look up.
+    for cache in ({"task": "function", "function_id": "daily"}, {"task": "chat"}):
+        found = context._safety(runtime, TODAY, cache)["lab_outside_range"]
+        assert "vibesynergy_lab_results" in found
+        assert "41.5" not in found and "erritin" not in found
+    morning = context._safety(runtime, TODAY, {"task": "morning"})
+    assert morning["lab_outside_range"][0]["value"] == 41.5

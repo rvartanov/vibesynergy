@@ -168,7 +168,13 @@ def refusal(rt: Any, session_id: int, user: dict[str, Any], args: Any) -> str | 
             .mappings()
             .first()
         )
-    if row is None or row["role"] != "assistant" or not isinstance(args, dict):
+    # Only a finished answer: the page shows no text to publish under a broken one.
+    if (
+        row is None
+        or row["role"] != "assistant"
+        or row["status"] != "done"
+        or not isinstance(args, dict)
+    ):
         return HOW
     if row["updated_at"] < utc_now() - timedelta(hours=HOURS):
         return HOW

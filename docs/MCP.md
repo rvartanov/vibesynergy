@@ -2358,7 +2358,10 @@ Its "texts" function (a name and public text for an activity) writes them with i
 tool `chat_texts_propose`; your own AI agent uses `vibesynergy_activity_set_texts`. The chat
 also has `vibesynergy_activity_set_purpose` and `vibesynergy_activity_set_effort`, and its own
 tool `chat_insight_correct`: the athlete's correction of an activity's public insight, after
-which the insight run writes the line again (the chat writes no public line itself). The athlete edits an own workout in Training → Workouts, which
+which the insight run writes the line again (the chat writes no public line itself). Its own
+tool `chat_equipment_form` shows the small form "What you can use" (#256) under an answer, with
+what the athlete said filled in; it writes nothing, he saves it. Your own AI agent uses
+`vibesynergy_plan_settings_set` with `equipment`. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which
