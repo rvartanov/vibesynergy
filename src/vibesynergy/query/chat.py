@@ -223,7 +223,8 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
     LookupError for no such session. Plan changes made in it keep their log and undo (they
     do not refer to the session); a concept still open on one of its messages is discarded.
     The photos and files that stand nowhere else go too: their rows here, their bytes by the
-    caller (``chat_files.drop``), who gets their ids. The audit log keeps one line without any text."""
+    caller (``chat_files.drop``), who gets their ids. The audit log keeps one line without any
+    text."""
     found = get_session(engine, session_id)
     if found is None:
         raise LookupError(session_id)
