@@ -377,7 +377,7 @@ def register(kit: ToolKit) -> None:
             language=plan_changes.plan_language(rt.settings.data_dir),
         )
         if watch is not None and out.get("revision"):
-            watch.finish(out["revision"])  # a week's note that no longer fits (#788)
+            watch.finish(out["revision"], large=True)  # a week's note that no longer fits (#788)
             watch.merge_into(out)
         proposals: list[dict[str, Any]] = []
         for name, arguments in out.pop("held_calls"):
@@ -474,7 +474,7 @@ def register(kit: ToolKit) -> None:
                     except plan_model.PlanMoved:
                         why = ["moved"]
                     if watch is not None and out.get("revision"):
-                        watch.finish(out["revision"])
+                        watch.finish(out["revision"], large=True)
                         watch.merge_into(out)
         if why:
             return envelope(

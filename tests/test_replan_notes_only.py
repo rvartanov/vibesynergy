@@ -48,7 +48,7 @@ def test_a_note_rewrite_is_a_small_run_that_writes_the_note(rt) -> None:  # noqa
     week = plan_model.view(rt.engine, monday, monday + timedelta(days=6))["weeks"][0]
     assert week["note"] == NOTE
     first = model.requests[0]["messages"][0]["content"]
-    assert "hours_by_sport" in first and "alleen coach-writing-style" in first
+    assert "hours_detail" in first and "alleen coach-writing-style" in first
     cache = runner.get_run(rt, "replan", "replan-notes")["harness"]["cache"]
     assert result.run_id and cache["family"] == task_tools.REPLAN_NOTES
 
@@ -61,7 +61,7 @@ def test_after_a_rebuild_the_ai_coach_keeps_the_full_run(rt) -> None:  # noqa: F
     assert _shown(model) >= {"vibesynergy_workout_library", "vibesynergy_kb_search"}
     first = model.requests[0]["messages"][0]["content"]
     # How the totals add up is said here too; the method is still read.
-    assert "hours_by_sport" in first and "alleen coach-writing-style" not in first
+    assert "hours_detail" in first and "alleen coach-writing-style" not in first
 
 
 def test_the_small_run_starts_with_a_fraction_of_the_tool_text(rt) -> None:  # noqa: F811
@@ -74,6 +74,30 @@ def test_the_small_run_starts_with_a_fraction_of_the_tool_text(rt) -> None:  # n
         runner.run(rt, "replan", f"size-{n}", _today(rt), payload=payload, client=model)
         sizes.append(len(json.dumps(model.requests[0]["tools"])))
     assert sizes[0] * 4 < sizes[1], sizes
+
+
+@pytest.mark.parametrize(
+    ("weeks", "large", "rebuilt"),
+    [(1, False, False), (2, False, False), (3, False, True), (1, True, True)],
+)
+def test_a_change_of_many_weeks_or_a_concept_keeps_the_full_run(
+    rt,  # noqa: F811
+    monkeypatch,
+    weeks,
+    large,
+    rebuilt,
+) -> None:
+    from vibesynergy.query import plan_revision
+
+    first = _next_monday(_today(rt))
+    stale = [(first + timedelta(days=7 * n)).isoformat() for n in range(weeks)]
+    monkeypatch.setattr(plan_revision, "stale_between", lambda before, after: stale)
+    watch = replan.watch_notes(rt)
+    assert watch is not None
+    watch.finish(large=large)
+    found = replan.state(rt)["pending"]["changes"]
+    assert found["week_notes"]["weeks"] == stale and ("rebuilt" in found["week_notes"]) is rebuilt
+    assert replan.notes_only({"cause": replan.cause_of(rt, found, {})}) is not rebuilt
 
 
 @pytest.mark.parametrize(
