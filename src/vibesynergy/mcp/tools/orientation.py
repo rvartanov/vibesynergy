@@ -290,7 +290,11 @@ def register(kit: ToolKit) -> None:
         vibesynergy_plan_target_set; intervals.icu gets a copy within minutes, while
         the athlete has that copy switched on. empty_days: each day without a planned
         session with what was taken off it, when, by whom and why, and whether it is a chosen
-        rest day (#964). Answer "why is there no training" from it, never with a guess."""
+        rest day (#964). Answer "why is there no training" from it, never with a guess.
+        planned_through: the plan's real last day. weights (sessions with weights): the
+        exercises VibeSynergy filled_in from earlier sessions, those written by the athlete or
+        an AI coach, and who last_written the session, when and why. A written weight is a
+        choice, not an error of the calculation: ask before you change it."""
         from vibesynergy.query import empty_days, plan_model
 
         first = _date(start) if start else today()

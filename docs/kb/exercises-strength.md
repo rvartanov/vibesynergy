@@ -405,6 +405,41 @@ harder.en = "Feet raised, or 3 s on the way down."
 careful.nl = "Pols-, elleboog- of schouderklachten: handen op een verhoging of op je vuisten, en kleiner bereik."
 careful.en = "Wrist, elbow or shoulder complaints: hands on a raised surface or on your fists, and a smaller range."
 
+[chest_press]
+category = "strength"
+name.nl = "Borstpers"
+name.en = "Chest press"
+aliases = ["borstpers op de machine", "borstpers machine", "machine chest press", "chest press machine", "seated chest press"]
+loaded = true
+area.nl = "borst, triceps, voorkant schouder"
+area.en = "chest, triceps, front of the shoulder"
+equipment.nl = "borstpersmachine"
+equipment.en = "chest press machine"
+summary.nl = "Duwkracht met steun in je rug; de machine houdt de beweging stabiel."
+summary.en = "Pushing strength with your back supported; the machine keeps the movement stable."
+steps.nl = [
+  "Stel de stoel zo in dat de handvatten op de hoogte van het midden van je borst zitten.",
+  "Rug tegen de leuning, voeten plat op de grond, schouders laag.",
+  "Duw de handvatten rustig naar voren tot je armen bijna gestrekt zijn.",
+  "Kom in 2 tot 3 s terug, zonder dat de gewichten neerkomen.",
+]
+steps.en = [
+  "Set the seat so that the handles are level with the middle of your chest.",
+  "Back against the pad, feet flat on the floor, shoulders low.",
+  "Push the handles forward smoothly until your arms are almost straight.",
+  "Return in 2 to 3 s, without letting the weights touch down.",
+]
+cue.nl = "Schouders laag en naar achteren, ellebogen iets onder schouderhoogte."
+cue.en = "Shoulders low and back, elbows a little below shoulder height."
+mistakes.nl = ["Schouders die naar voren komen.", "Ellebogen recht opzij.", "Te ver terug tot de schouder trekt."]
+mistakes.en = ["Shoulders rolling forward.", "Elbows flared straight out.", "Going back so far that the shoulder pulls."]
+lighter.nl = "Minder gewicht of een kleiner bereik, of een push-up met de handen tegen de muur."
+lighter.en = "Less weight or a smaller range, or a push-up with your hands against a wall."
+harder.nl = "Eén arm tegelijk, of 3 s terugkomen."
+harder.en = "One arm at a time, or 3 s on the way back."
+careful.nl = "Schouderklachten: smalle of neutrale greep, kleiner bereik en minder gewicht; stop als het pijn doet."
+careful.en = "Shoulder complaints: a narrow or neutral grip, a smaller range and less weight; stop when it hurts."
+
 [calf_raise]
 category = "strength"
 name.nl = "Kuitheffing staand"

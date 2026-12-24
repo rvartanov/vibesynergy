@@ -2180,6 +2180,7 @@ def view(
     all, marked ``superseded``."""
     plan_id = plan_id or current_plan_id(engine) or ""
     details = hours_details(engine, data_dir, plan_id) if data_dir is not None else {}
+    last = last_planned_day(engine, plan_id, start)
     with engine.connect() as conn:
         row = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         sessions = [
@@ -2215,8 +2216,27 @@ def view(
                 )
             ).mappings()
         ]
+        versions = {
+            r.n: r
+            for r in conn.execute(
+                select(
+                    plan_version.c.n,
+                    plan_version.c.author,
+                    plan_version.c.reason,
+                    plan_version.c.created_at,
+                ).where(
+                    plan_version.c.plan_id == plan_id,
+                    plan_version.c.n.in_({s["version"] for s in sessions}),
+                )
+            )
+        }
+    from vibesynergy.query import strength_fill
+
+    weights = {s["id"]: strength_fill.weights(s, versions.get(s["version"])) for s in sessions}
     return {
         "plan_id": plan_id,
+        # The last day with a planned session, also after the window (#991).
+        "planned_through": last.isoformat() if last else None,
         # The weeks the window touches, with their note and targets (COACH-5).
         "weeks": [
             {
@@ -2249,6 +2269,7 @@ def view(
                 "status": s["status"],
                 **({"superseded": True} if s["id"] in superseded else {}),
                 "description": session_text(s),
+                **({"weights": weights[s["id"]]} if weights[s["id"]] else {}),
             }
             for s in sessions
         ],

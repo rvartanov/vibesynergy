@@ -347,3 +347,19 @@ def test_only_the_filled_line_of_the_block_loses_its_weight() -> None:
     for odd in (f"{now[:-11]}Leg press heavy", now[:-1]):
         block = f"[garmin]\n{odd}\n"
         assert strength_fill.restore(block, filled) == block
+
+
+def test_the_plan_says_where_a_weight_comes_from(runtime, today) -> None:
+    _plan(runtime, today)
+    done, day = today - timedelta(days=7), today + timedelta(days=2)
+    _write(runtime, done, PRESS)
+    _guided(runtime, "1", done, ("SQUAT", "LEG_PRESS", 90.0))
+    own = 'SQUAT/GOBLET_SQUAT sets=2 reps=8 weight=14kg src=baseline "Goblet squat"'
+    _write(runtime, day, PRESS, own)
+    view = plan_model.view(runtime.engine, today, day)
+    (session,) = view["sessions"]
+    weights = session["weights"]
+    assert weights["filled_in"] == ["SQUAT/LEG_PRESS"]
+    assert weights["written"] == ["SQUAT/GOBLET_SQUAT"]
+    assert (weights["last_written"]["by"], weights["last_written"]["why"]) == ("Claude", "r")
+    assert view["planned_through"] == day.isoformat()

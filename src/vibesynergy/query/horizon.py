@@ -28,8 +28,9 @@ Two more checks:
   (#445): the session has no ``[garmin]`` block or no steps, so it cannot reach the watch
   (an earlier copy may still be there); ``error`` says what is missing.
 - fill: the coach keeps the plan filled up to the last day of the window. Single rest
-  days are normal, so the plan is ``behind`` when the last planned workout is two or more
-  days before the window's end. Without a plan (nothing planned in the last four weeks or
+  days are normal, so the plan is ``behind`` when its last day, a workout or a race, is two or
+  more days before the window's end. Sessions after the window mean that the plan goes on
+  (#991). Without a plan (nothing planned in the last four weeks or
   ahead) nothing is behind: ``has_plan`` is false and the pages say "no plan" instead.
 """
 
@@ -332,16 +333,24 @@ def _outdated(
     return sorted(out, key=lambda e: e["date"])
 
 
+def _day(value: Any) -> date:
+    return value if isinstance(value, date) else date.fromisoformat(str(value))
+
+
 def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
-    """Is the plan filled up to the window's last day (one rest day at the end is fine)?"""
+    """Does the plan go on past the window's end (one rest day at the end is fine)?
+    ``planned_through`` is the plan's real last day. A race in the window counts as a planned
+    day, and with sessions after the window an empty end of it is rest (#991)."""
     if engine is None:
         return {"planned_through": None, "behind": False}
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import plan_model, races
 
     own = plan_model.leading_plan(engine)
-    last = plan_model.last_planned_day(engine, own, today, end) if own else None
+    last = plan_model.last_planned_day(engine, own, today) if own else None
     if isinstance(last, str):
         last = date.fromisoformat(last)
+    if last is not None and last < end:
+        last = max([last, *(_day(r["date"]) for r in races.rows(engine, today, last, end))])
     behind = last is None or (end - last).days >= 2
     return {"planned_through": last.isoformat() if last else None, "behind": behind}
 

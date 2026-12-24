@@ -114,6 +114,33 @@ def unfilled(row: dict[str, Any]) -> str:
     return restore(plan_model.session_text(row), (row.get("workout") or {}).get(KEY))
 
 
+def weights(row: dict[str, Any], version: Any) -> dict[str, Any] | None:
+    """Where the weights of a stored session come from, for an AI coach (#992): the exercises
+    VibeSynergy filled in, the ones written by hand, and who last wrote the session
+    (``version``: its plan version) and why. None without a weight."""
+    workout = row.get("workout") or {}
+    codes = {"filled_in": [], "written": []}
+    filled = [item["now"] for item in workout.get(KEY) or []]
+    for line in garmin_strength.block_lines(workout.get("garmin_block")) or []:
+        if line in filled:
+            codes["filled_in"].append(line.split()[0])
+            filled.remove(line)
+        elif " weight=" in line:
+            codes["written"].append(line.split()[0])
+    if not any(codes.values()):
+        return None
+    if version is None:
+        return codes
+    return {
+        **codes,
+        "last_written": {
+            "by": version.author,
+            "at": version.created_at.isoformat(),
+            "why": version.reason,
+        },
+    }
+
+
 def stored(engine: Engine, session_id: str | None) -> Filled:
     """The filled lines of a stored session."""
     if not session_id:

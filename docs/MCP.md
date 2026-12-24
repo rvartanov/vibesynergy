@@ -1681,6 +1681,11 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `chosen_rest_day` and `taken_out[]` (what the last change took off that day: `name`, `sport`,
   `moved_to`, `at`, `by`, `why`: the reason as the athlete or an AI coach wrote it, also for a
   session skipped or moved by hand), and a `note` on how to read it.
+- `planned_through` (#991) is the last day of the plan with a session, also after the window.
+  A session whose exercises have a weight carries `weights` (#992): `filled_in` (exercises
+  VibeSynergy filled in from earlier sessions), `written` (by the athlete or an AI coach) and
+  `last_written` (`by`, `at`, `why` of the session's last change). A written weight is a
+  choice, not an error of the calculation.
 - Returns: `plan_id`, `source` (always `vibesynergy`), `version` (the plan's current
   version, null without a plan), `sessions` in the window (`session_id`, `date`, `name`,
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
