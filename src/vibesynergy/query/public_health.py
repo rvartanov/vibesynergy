@@ -35,6 +35,20 @@ def _words(*parts: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w)(?:{'|'.join(parts)})(?!\w)", re.IGNORECASE)
 
 
+# Body parts whose girth is measured (#955).
+_SIZED = (
+    r"(?:taille|middel|buik|heup(?:en)?|borst(?:kas)?|(?:boven)?be(?:en|nen)|dij(?:en)?|(?:boven)?arm(?:en)?|kuit(?:en)?|"
+    r"waist|belly|hips?|chest|thighs?|calf|calves|(?:upper\s+)?arms?|legs?)"
+)
+_CHANGED = (
+    r"(?:kleiner|smaller|dunner|dikker|slanker|gekrompen|slimmer|thinner|thicker|bigger|"
+    r"shrunk|shrank|shrinking|shrinks)"
+)
+_BETWEEN = (
+    r"(?:is|zijn|was|waren|wordt|worden|werd(?:en)?|are|were|has|have|got|get(?:s|ting)?|nu|now|weer|iets|wat|"
+    r"veel|much|a|bit|slightly|\d+(?:[.,]\d+)?|cm|inch(?:es)?)"
+)
+
 _HEALTH = _words(
     # Pain and complaints. Pijnacker and Pijnenburg are places, a pijnboom is a tree, and
     # "pijngrens" and "pain cave" say how hard it was.
@@ -78,6 +92,19 @@ _HEALTH = _words(
     r"rusthartslag\w*|rustpols\w*|(?:hartslag|pols)\s+in\s+rust|resting\s+(?:hr|pulse)",
     r"bloeddruk\w*|hartritmestoornis\w*|\w*fibrill\w*|arr?h?ythm\w*|aritmie\w*|spo2|zuurstofsaturatie",
     r"lichaamsgewicht|(?:kilo|kg)\s+afgevallen|lost\s+weight|vetpercentage|body\s+fat|bmi",
+    # Girths and skinfolds (#955). A lap round a town ("in de omtrek") is not one.
+    r"(?:taille|buik|heup|borst|bovenbeen|dijbeen|bovenarm|arm|kuit|middel)[\s-]?(?:omtrek\w*|omvang)|"
+    r"(?:je|jouw|mijn)\s+omtrek|(?:your|my)\s+girths?|girths|waistlines?|"
+    rf"omtrek\s+(?:van\s+)?(?:(?:je|jouw|de|het)\s+)?{_SIZED}|"
+    r"huidplooi\w*|vetplooi\w*|plooidikte\w*|skin[\s-]?folds?|"
+    rf"(?:abdominal|{_SIZED})\s+(?:circumferences?|girths?|measurements?)|"
+    rf"(?:{_SIZED}|omtrek)(?:\s*[:=(]\s*|\s+)(?:(?:is|was|nu|now|down|up|at|of|van)\s+){{0,2}}"
+    r"[+\u2212-]?\s?\d+(?:[.,]\d+)?\s*(?:cm|inch(?:es)?)|"
+    rf"\d\s*(?:cm|inch(?:es)?)\s+off\s+(?:your|my)\s+{_SIZED}|"
+    rf"(?:je|jouw|your)\s+{_SIZED}\s+(?:neemt\s+(?:af|toe)|is\s+\S+\s+cm\s+\w+)|"
+    r"waist-to-(?:hip|height)|(?:triceps|biceps|buik)[\s-]?plooi\w*|"
+    rf"{_SIZED}\s+(?:{_BETWEEN}\s+){{0,4}}{_CHANGED}|{_CHANGED}\s+(?:taille|waist|middel)|"
+    rf"(?:lost|down|minus)\s+\S+\s+(?:cm|inch(?:es)?)\s+(?:off|from|around)\s+(?:(?:your|the|my)\s+)?{_SIZED}",
 )
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
@@ -194,7 +221,7 @@ _NAME_STRENGTH = _words(
 )
 
 
-def _flat(text: str) -> str:
+def flat(text: str) -> str:
     """The text as a reader sees it: no invisible characters, one form of each letter."""
     seen = unicodedata.normalize("NFKC", str(text or ""))
     seen = "".join(ch for ch in seen if unicodedata.category(ch) != "Cf")
@@ -203,7 +230,7 @@ def _flat(text: str) -> str:
 
 def plain(text: str) -> str:
     """``text`` without the names of exercises: what is left to check."""
-    return _EXERCISE.sub(" ", _flat(text))
+    return _EXERCISE.sub(" ", flat(text))
 
 
 def found(text: str) -> set[str]:
@@ -220,7 +247,7 @@ def found_in_name(name: str) -> set[str]:
     """The health details in the name of a planned session: as ``found``, but a body part
     counts only when the name is about how it is (see ``_NAME_ABOUT``)."""
     # Any dash, bar or full stop between two parts of the name separates like " - ".
-    seen = re.sub(r"\s*[\u2013\u2014|]\s*|\s+/\s+|(?<=\w\w)\.\s+", " - ", _flat(name))
+    seen = re.sub(r"\s*[\u2013\u2014|]\s*|\s+/\s+|(?<=\w\w)\.\s+", " - ", flat(name))
     if _NAME_STROKE.search(seen):
         seen = re.sub(r"(?<=[,:-]\s)(?:back|rug)(?=\s*(?:$|,))", " ", seen, flags=re.IGNORECASE)
     left = plain(name_words(name))
@@ -238,7 +265,7 @@ def found_in_name(name: str) -> set[str]:
 
 def name_words(name: str) -> str:
     """The name without the training words that only look like a health detail."""
-    return _NAME_FINE.sub(" ", _flat(name))
+    return _NAME_FINE.sub(" ", flat(name))
 
 
 def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
@@ -266,7 +293,7 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
 def _parts(*names: str | None) -> set[str]:
     """The body parts that the names mention."""
     pattern = _words(_NAME_PART)
-    return {m.group(0).casefold() for n in names if n for m in pattern.finditer(_flat(n))}
+    return {m.group(0).casefold() for n in names if n for m in pattern.finditer(flat(n))}
 
 
 def check_plan_name(engine: Any, name: str | None, *known: str | None) -> None:

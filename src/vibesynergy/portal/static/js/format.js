@@ -199,6 +199,15 @@ export function height(cm) {
   return loc.height === "in" ? `${number(cm / CM_PER_INCH)} in` : `${number(cm)} cm`;
 }
 
+// A girth: "84,5 cm" or "33.3 in", with the centimetres in one unit for a typed or drawn one.
+export function cmPerGirthUnit() {
+  return SI_PER_UNIT[loc.height];
+}
+export function girth(cm) {
+  if (!isNum(cm)) return "–";
+  return `${number(cm / cmPerGirthUnit(), 1)} ${loc.height}`;
+}
+
 const UNIT_LABEL = {
   per_h: "/h",
   degC: "°C",
@@ -238,6 +247,7 @@ export function valueParts(value, unit) {
   if (unit === "kg") {
     return loc.weight === "lb" ? { text: number(value / KG_PER_LB, 1), unit: "lb" } : { text: number(value, 1), unit: "kg" };
   }
+  if (unit === "cm") return { text: number(value / cmPerGirthUnit(), 1), unit: loc.height };
   if (unit === "degC" || unit === "delta_degC") {
     const converted = loc.temperature === "f" ? value * 9 / 5 + (unit === "degC" ? 32 : 0) : value;
     return { text: number(converted, Number.isInteger(converted) ? 0 : 1), unit: loc.temperature === "f" ? "°F" : "°C" };

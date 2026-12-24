@@ -718,8 +718,9 @@ favicon of the connector's site instead, is up to the app.
   correction (at once), run key `text-<group>-<version>`, at most
   `[coach_runner] insight_rewrites_per_day` (default 3, 0 = off) per workout per day. The
   run's context block `insight_rewrite` holds the current insight, the texts changed after
-  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` that quotes the private text or a correction is
-  refused. The new line reaches every published section on Strava and Garmin within
+  it, whether a note or effort was added after it (`added_after_it`) and the corrections; a `public_insight` or
+  `workout_name` that quotes the private text, a correction or that day's notes, check-in,
+  complaints or limits is refused, from every AI (#937). The new line reaches every published section on Strava and Garmin within
   about five minutes, whether or not new workouts are public.
 - Training: `vibesynergy_training_load`, `vibesynergy_volume`, `vibesynergy_fitness`,
   `vibesynergy_intensity_distribution`
@@ -1422,20 +1423,24 @@ The route of a planned run or ride, without places: no coordinates and no GPX. T
 sees the map and downloads the GPX in the portal.
 - Params: `session_id`.
 - Returns: `route` or null (`distance_m`, `ascent_m`, `surface_m`, `signals_at_m` = metres from
-  the start to each traffic signal, `repeated_share`, `start` = the name of the start point,
+  the start to each traffic signal, `repeated_share`, `start` = the name of the place it starts,
   `params` with `hard_blocks_m`, `stops_in_blocks`, `crossings_at_m` and `crossings_in_blocks` =
   busy roads crossed without lights, and `blocks_estimated` = true when steps go
-  by time, so the places are an estimate), `can_suggest` (a router is configured
+  by time, so the places are an estimate; `via` = the name of the saved place it passes,
+  `via_on_map` = true when the athlete tapped a spot), `can_suggest` (a router is configured
   and the session is a run or ride outdoors), `wind` (the day's forecast on this route: `wind_ms`,
-  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts` (id, name, default).
+  and `against`, `behind` or `mixed` for `blocks`, `out` and `back`; null when light or unknown) and `starts`
+  (the saved places: id, name, default start).
 
 #### `vibesynergy_session_route_suggest` *(scope `plan.write`)*
 Makes a route for a planned session and sets it at once; the session does not change.
-- Params: `session_id`, `start_id`, `distance_km` (default: the planned length, else the
+- Params: `session_id`, `start_id`, `via_id` (a saved place to pass, an id from `starts`),
+  `distance_km` (default: the planned length, else the
   planned time at the athlete's usual speed), `out_and_back`, `surface` (`any` | `paved` |
   `unpaved`), `hills` (`any` | `flat` | `hilly`) and `near_water` (preferences; `params.water_share` in the answer is the part
   along water), `undo` (true takes back the last change; `route` null: there was none before).
-- Returns: the route as in `vibesynergy_session_route`. It compares four directions and can
+- Returns: the route as in `vibesynergy_session_route`. It compares four directions, or a
+  few ways past the place of `via_id` (an error when it is too far for the length), and can
   take up to a minute.
 
 #### Lab results *(scopes `lab.read`, `lab.write`)*
@@ -1676,7 +1681,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
   per `sport` with `time_s`, `distance_m`, `load`, and `hours_detail`). `hours_detail`
-  keeps the week's hours apart, in minutes: `target_min` (the hours target),
+  keeps the week's hours apart, in minutes: `target_min` (the hours target; null for a week
+  without configured hours),
   `feasible_min` and `feasible_max` (what the week's counting sessions can hold within the
   knowledge base's limits per session; `feasible_max` null when a session has no maximum),
   `counted_min` (sessions that count toward the target), `non_counting_min` (core,
@@ -2368,7 +2374,9 @@ Open-Meteo at its start and hour).
 - Params: period (default `last_90d`), `metrics` (default weight, fat %, muscle mass),
   `smoothing` (`none` | `ewma` default, shows trend weight next to raw).
 - Returns: measurements (with time of day and device), smoothed trend, rate of change,
-  min/max, measurement frequency.
+  min/max, measurement frequency. `sizes`, when measured: the latest girths (cm) per place and
+  the sum of the skinfolds (mm), each with the change since the time before. Their series are the
+  metrics `body.girth.*` and `body.skinfold.*`.
 
 #### `vibesynergy_blood_pressure`
 - Params: period.

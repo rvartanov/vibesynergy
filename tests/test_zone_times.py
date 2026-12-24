@@ -50,6 +50,17 @@ def test_heart_rate_zones_are_the_watchs_of_that_day_and_below_zone_1_counts_now
     assert friel[0] == 0.0 and round(friel[1]) == 136  # Z2 starts above 85 % of LTHR 160
 
 
+def test_time_at_or_above_a_low_maximum_counts_in_the_last_zone_that_is_not_empty() -> None:
+    # LTHR 170 with a maximum of 160: zone 4 ends at 160 and zone 5 is empty.
+    floors = zone_times._hr_floors("run", 170.0, 160.0)
+    times = [float(i) for i in range(5)]
+    values = [150.0, 155.0, 160.0, 163.0, 163.0]
+    assert zone_times.seconds_by_zone(times, values, floors) == {2: 1.0, 3: 1.0, 4: 2.0}
+    # Zones 4 and 5 are both empty with a maximum of 150: it all counts in zone 2.
+    lower = zone_times._hr_floors("run", 170.0, 150.0)
+    assert zone_times.seconds_by_zone([0.0, 1.0], [150.0, 150.0], lower) == {2: 1.0}
+
+
 def test_power_only_for_rides_and_pace_only_for_runs() -> None:
     power = zone_times.bounds("power", "ride", INPUTS)
     assert [round(f) for f in power] == [0, 138, 188, 225, 262, 300, 375]

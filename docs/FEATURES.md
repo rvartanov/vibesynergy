@@ -227,9 +227,15 @@ Details: [SOURCES.md](SOURCES.md).
 - **Refresh and Compact** (#618): two small icon buttons (each with an accessible name and a
   tooltip) on the left under the header. Refresh draws the page again. Compact, shown only on a
   screen with collapsible parts, switches between Compact (one part open at a time, the default)
-  and All open; it is remembered per screen on each device (`localStorage`). The More menu
+  and All open; it is remembered per screen, the same on every device. The More menu
   shows its sections collapsed, one open at a time; it opens on the section of the page you
   are on.
+- **Each screen remembers what you opened** (#960): the sections you open or close by hand stay
+  that way the next time you open that screen, in every browser and on every device (kept on the
+  server in `portal-open-parts.json`, next to the preferences). The day, activity or article
+  shown does not matter: the screen is the same. A link to one section still opens that one.
+  The days in the week view, menus and small forms keep their own default, so today is the day
+  that is open. A shared view starts from the defaults and changes nothing.
 - **Coming back keeps your place** (#340): back from another app, the page keeps the
   sections you had open and where you scrolled, through the automatic refresh of a data
   page and also when the phone threw the page away and loads it anew (kept per tab in
@@ -253,14 +259,19 @@ Details: [SOURCES.md](SOURCES.md).
   sport are paired by length when the lengths tell them clearly apart; otherwise both stay
   "uncertain" until you say what an activity was (its purpose on the activity page, or in
   the chat with your AI coach).
+- **Length and distance of a planned session**: its own fields come first. Without them the
+  title is read: "90 min" or "13.5 km" is the total, and "1 hour 30 min" is one length of 90
+  minutes. "6 x 3 min" or "4 x 1 km" names only the main set (18 minutes, 4 km): the total
+  stays unknown, because warm-up, recovery and cool-down are not in the title, so the main
+  set is never shown or counted as the whole session.
 - **Today** (`#/dashboard`, Vandaag; #247): six tiles in the athlete's order: Advice and
-  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Resolved, its tile is gone. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
+  plan, Check-in, Recovery, Form, Ahead and Complaints (only with open complaints; #463). Each open complaint or illness is a tile of its own right after the check-in (#911): the latest score, the trend, what it means for training and a one-tap "today? better / same / worse" that goes into the same log as Health → Complaints (a complaint without a score yet asks for the score). Below it, **Change pain score** changes today's score and keeps the rest of the day's entry, and **Resolved** closes the complaint, with Undo (#959). Resolved, its tile is gone the next time the page is drawn. A check-in filled in for today moves to the bottom, with the complaints, once each has an entry for today; until then both stay up. Under the check-in is one say-it box (#463): write what happened, or tap "I'm ill" (a choice saves at once, as on Health → Complaints) or "Something hurts". The AI coach reads the words into a draft card, a note with tags, a complaint, an illness or a calendar item (a training, an activity, a race or event, a calendar note), that you check and save with one tap (`today_say.js`, `POST /diary/draft`, nothing is stored until Save). Fields it filled carry a small mark with the name "Filled in by your AI coach"; a pain score is never filled in and a complaint needs the score you choose; tags on a saved note have Undo. The plain fields are there at once: when the AI coach is slow, fails or is not set up, your words stay and you fill the fields yourself. The box is the same component as the Complaints message field (`say_box.js`). Every tile
   is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
   figures; one tap opens its details and closes the tile that was open, so one is open at a
-  time. The page opens with today's advice open; a check-in still to fill in stays an open card
+  time. The first time, the page opens with today's advice open; a check-in still to fill in stays an open card
   until it is done, then becomes a tile whose line gives the answers. A link with
-  `?section=<tile>` (also the former `calendar`, `week` and `upcoming`, which open Ahead) opens that tile. Which tile is open
-  is kept while you use the page (a refresh, coming back to the app), not for the next visit.
+  `?section=<tile>` (also the former `calendar`, `week` and `upcoming`, which open Ahead) opens that tile. Once you open
+  or close a tile yourself, the page opens that way on every visit and device (#960).
   Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
   risk", the zone named by the server from the knowledge base, never colour alone); how the
   week goes and the next day with something planned; in a shared view that may not write, each complaint with its last pain. Opened: Recovery
@@ -269,7 +280,7 @@ Details: [SOURCES.md](SOURCES.md).
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); Ahead
   (the former This week and Coming up, #463) shows the week with a bar per sport, the day strip, a new best of the last 12 months and the way to
   this week in the calendar, and the days after this week. **The day in numbers** for today is a closed row at the bottom of Health → Recovery & sleep: the key numbers with 14-day sparklines,
-  the timeline and other measurements (notes are in the Diary, weight and blood pressure under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
+  the timeline and other measurements (notes are in the Diary, weight, blood pressure, girths and skinfolds under Health → Body). "Get started" shows only while a setup step is open and you have not put it away. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,
   the diary and the calendar have their own pages. Another day shows its plan and what was
@@ -327,7 +338,7 @@ Details: [SOURCES.md](SOURCES.md).
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
 - **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
-  button; below it are **Measurement** (weight or blood pressure), **Morning check-in** and the
+  button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** and the
   four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
   sentence into a "Check and save" card through the same AI parser as Today's say-it box
   (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,
@@ -650,9 +661,10 @@ Details: [SOURCES.md](SOURCES.md).
   blocks thicker, one line about traffic lights and busy crossings, one about the wind when
   the forecast gives 5 m/s or more, length, climb and surface, and **Download GPX**.
   **Another route**: loop or out and back, surface, flat or hilly, along the water, start
-  point, or your own words to your AI coach. A new route applies at once, with Undo. **Start
-  points** (Training → Zones & thresholds) are places you pick on the map and name; they
-  stay in your database, and an AI sees only the names. When five or more runs and rides of
+  point, past one of your places or a spot you tap on the map for this route only, or your
+  own words to your AI coach. A new route applies at once, with Undo. **Places** (Training →
+  Zones & thresholds) are where a route starts or passes: you pick them on the map and name
+  them; they stay in your database, and an AI sees only the names. When five or more runs and rides of
   the last 90 days start at a place that is not in the list, the card offers it.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
   calendar's, with one line under the title on where the item comes from (your plan, you,
@@ -752,6 +764,10 @@ Details: [SOURCES.md](SOURCES.md).
   steps is refused with what to add, and a session that lost them anyway keeps its earlier
   workout on the watch instead of disappearing from it (#445); an AI app with `plan.write` retries one session with `vibesynergy_garmin_retry` (one workout on Garmin however often it is retried; the whole plan only with an explicit scope, #444); Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
+  VibeSynergy's own words on the watch (the rest and lap instructions of a strength workout)
+  are in the language from Settings → System, Dutch when none is chosen; changing the
+  language does not send a delivered workout again, it applies from the next time the workout
+  is sent;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
   the workout method's `[garmin_swim]` table, without it the step has only its text), never a
@@ -1133,7 +1149,7 @@ Details: [SOURCES.md](SOURCES.md).
   session's notes (it stays in the plan; skip it when tired) and says so in the revision. Fixed
   moments, key, long and test sessions do not move; a run without such a day stays and is
   named. The plan check `rest.streak` reads the longest run in a built or a stored plan; a session
-  marked optional does not count.
+  marked optional does not count, a race day does.
 - **Swims have intensity and endurance** (#738): the builder's own swim week is technique,
   a steady swim just below CSS (base), a CSS-pace set (build and peak) and a long swim; before
   an open-water race (middle and full triathlon, 3800 m and 5 km swims) the long swim is one
@@ -1278,7 +1294,8 @@ Details: [SOURCES.md](SOURCES.md).
   when the target and the feasible range differ, a reason (`minima_above_target`,
   `maxima_below_target`). The builder records them on each week, `vibesynergy_plan_model` and
   the plan revision diffs show them, and the plan audit checks that a week whose counted
-  minutes miss its target says why (`week.hours_fields`). A fixed session is linked to its
+  minutes miss its target says why (`week.hours_fields`). A session outside its limits does not
+  stretch the range, and a stored week without configured hours has no target. A fixed session is linked to its
   moment by a stable key, not by name.
 - **The week's "target vs. feasible" line** (#679): when a week's hours target is not what
   its sessions can hold, the calendar's week view shows one quiet line under the week header
@@ -1313,7 +1330,8 @@ Details: [SOURCES.md](SOURCES.md).
   intensity band from the race profile of the knowledge base, with a reason in its text when a
   band differs (`race_sim.matches_race`, a warning; the builder makes no simulation), the long
   bricks of a full-distance triathlon as valid ride and run pairs (BRICK-2: `brick.grows`
-  counts only pairs that meet the ride, run, window and last-day rules and names what blocks a
+  counts only pairs that meet the ride, run, window and last-day rules, with the run straight
+  after the ride, and names what blocks a
   missing one; the builder plans such pairs itself: the long ride of the last weeks becomes a
   brick ride with race-pace blocks and no cool-down, the brick run follows it the same day,
   and the fuelling cue (FUEL-2) is in the ride's text; when the long ride cannot grow to the
@@ -1387,6 +1405,8 @@ Details: [SOURCES.md](SOURCES.md).
   (`[races.<P>] race_load_share` of it, together at most `race_load_max_share` of the week's
   hours) comes off the hours of its week, so the other sessions get the rest. A group session
   on a race day is not counted twice. The plan audit checks it as `week.race_load`.
+  A stored week does not keep its hours before the race, so there the sessions and the race are
+  held to the athlete's maximum hours per week, and `not_checked` says so.
 - **B and C races steer the rhythm** (#730, #783): the week after a B or C race that takes
   longer than the season method's `[races.<P>] recovery_week_over_minutes` is a recovery
   week in the 3:1 rhythm (the rhythm counts again from it), and its long session keeps at
@@ -1630,7 +1650,15 @@ Details: [SOURCES.md](SOURCES.md).
   never drawn as zero. The AI coach also reads the 7-night averages of HRV (against your
   own range) and sleep duration.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
-  pressure are closed rows with their latest value.
+  pressure are closed rows with their latest value. **Girths and skinfolds** (#955) is a row
+  too: you type in what you measured yourself (waist, thigh, hip, chest, upper arm, calf, and
+  eight skinfolds), only the places you did, with one Save and Undo. Each girth shows its latest
+  value, the change since the time before and a chart; skinfolds show as their sum in mm,
+  compared only with a time you measured the same places, and never as a body fat percentage.
+  "All measurements" lists every time with Edit and Delete. There is no judgement, target or
+  reminder. The AI coach can read them like your weight; an AI may not name them in public text.
+  Body, Today, Day and Recovery & sleep behind a share link leave them out; a link to Metrics,
+  Correlations or the SQL page shows every metric, these too.
 - **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
   AI coach. You tell the coach in your own words what hurts or that you are ill (a message field
   that opens the chat); the coach turns it into entries: body part and side, illness or injury,
@@ -1831,7 +1859,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in a short, factual or upbeat tone and with your own wishes. It is saved at once, with
   **Undo** and the earlier versions on the activity page. For a published activity whose texts
   are kept the same on Strava and Garmin, you see it first and save it with **Use this text**.
-  The coach never publishes, and your private text is never quoted. A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
+  The coach never publishes, and an AI insight that copies words from your private text, notes, check-in or complaints is refused, also from an AI app (#937). A name or public text from the AI coach or an AI app never adds a health detail (#922); what you type yourself is up to you. The same goes for the name an AI gives a planned session or an own workout, because your watch can use it as the title of the activity (#937).
 - **Feedback on an activity** (#382). Beside the insight on your activity page, open the chat to discuss how it felt, anything that hurt and what to do next. Your AI coach can record a complaint and adjust upcoming sessions with Undo. Without a working AI coach the button is greyed, with the reason and a link to Settings → AI coach.
 - **Review the week in the chat** (#382). **Discuss the week with your AI coach** on the week in
   Plan → Calendar opens the chat for last week (this week from Wednesday on, last week on Monday

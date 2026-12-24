@@ -54,6 +54,8 @@ OWNER_ONLY = {
     ("GET", "/strength/baselines"),
     ("POST", "/strength/baselines"),
     ("POST", "/strength/baselines/confirm"),
+    # Girths and skinfolds (#955): the row on Body is not drawn in a shared view.
+    ("POST", "/manual/sizes"),
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.
@@ -82,6 +84,9 @@ OWNER_ONLY = {
     ("GET", "/schedule/progress"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
+    # Which sections are open on each screen (#960): a shared view starts from the defaults.
+    ("GET", "/open-parts"),
+    ("POST", "/open-parts"),
     ("POST", "/activity-effort"),  # the owner's own RPE
     ("POST", "/diary/sleep-incomplete"),  # marking a night is the owner's (#53)
     (

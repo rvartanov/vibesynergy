@@ -162,6 +162,14 @@ def tab_until(page, expression: str, arg=None, steps: int = 60) -> bool:
     return False
 
 
+def forget_open_parts(runtime) -> None:
+    """Every screen opens with its defaults again (#960): for a test that walks the same page
+    more than once and expects each walk to start fresh."""
+    from vibesynergy.portal import open_parts
+
+    (runtime.settings.data_dir / open_parts.FILE).unlink(missing_ok=True)
+
+
 def layout_settled(page, width: int | None = None) -> None:
     """Wait until the page has laid out after a resize or a redraw: the window has the width
     (when given), the fonts are in, and two frames have passed. A measurement (axe's target

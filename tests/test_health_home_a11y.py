@@ -13,7 +13,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, forget_open_parts, portal_server, require_browser, run_axe
 
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.derive import unify
@@ -106,6 +106,7 @@ def test_the_health_home_by_keyboard(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         for width in (1280, 390):
+            forget_open_parts(runtime)
             context = browser.new_context(viewport={"width": width, "height": 900})
             context.add_init_script(axe_script())
             page = context.new_page()
@@ -169,7 +170,7 @@ def test_the_health_home_by_keyboard(runtime):
             # Body: the weight chart is open, composition and blood pressure are closed rows.
             page.goto(f"{base}/#/body")
             page.get_by_role("heading", level=1, name="Lichaam").wait_for()
-            assert page.locator("[data-body-row]").count() == 2
+            assert page.locator("[data-body-row]").count() == 3
             assert not page.locator("[data-body-row][open]").count()
             _clean(page, width)
 

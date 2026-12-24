@@ -100,7 +100,11 @@ def asked(monkeypatch):
         state["calls"].append((latitude, longitude, target_m, kwargs))
         return state["found"]
 
+    def fake_past(settings, start, place, target_m, **kwargs):
+        return fake(settings, *start, target_m, place=place, **kwargs)
+
     monkeypatch.setattr(brouter, "suggest_routes", fake)
+    monkeypatch.setattr(brouter, "suggest_past", fake_past)
     monkeypatch.setattr(route_suggest, "usual_speed", lambda *a: 3.0)
     return state
 
@@ -199,7 +203,7 @@ def test_the_wind_on_the_route(rt, asked, monkeypatch) -> None:
 
 
 def test_what_cannot_have_a_route(rt, asked) -> None:
-    with pytest.raises(ValueError, match="no start point yet"):
+    with pytest.raises(ValueError, match="no place to start from yet"):
         _suggest(rt)
     routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
     for session_id in ("swim", "indoor"):
@@ -322,3 +326,24 @@ def test_a_coach_run_leaves_the_cached_forecast_whole(rt, monkeypatch) -> None:
     monkeypatch.setattr(activity_weather, "forecast", lambda rt: value)
     assert len(context._weather(rt, DAY, {})["days"]) < 14
     assert len(value["days"]) == 14
+
+
+def test_a_route_past_a_place(rt, asked) -> None:
+    routes.add_start(rt.engine, name="Home", latitude=1.5, longitude=2.5)
+    park = routes.add_start(rt.engine, name="Park", latitude=1.52, longitude=2.51)["id"]
+    made = _suggest(rt, via_id=park)
+    assert asked["calls"][-1][3]["place"] == (1.52, 2.51)
+    assert made["start"] == "Home"
+    assert made["params"]["via"] == "Park" and made["params"]["via_on_map"] is False
+    with pytest.raises(ValueError, match="no place"):
+        _suggest(rt, via_id="start_x")
+
+    # A spot tapped on the map goes to the router and is kept nowhere but in the GPX.
+    with TestClient(create_portal_app(rt), base_url="http://127.0.0.1") as client:
+        spot = {"latitude": 1.5123, "longitude": 2.5321}
+        reply = client.post("/api/plan/session/run/route", json={"via": spot}, headers=WRITE)
+    assert reply.status_code == 200
+    assert asked["calls"][-1][3]["place"] == (1.5123, 2.5321)
+    assert "1.5123" not in reply.text and "2.5321" not in reply.text
+    now = routes.current(rt.engine, "run")
+    assert now["params"]["via"] is None and now["params"]["via_on_map"] is True

@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 from test_plan_audit import FAST, _digest, _found
+from typer.testing import CliRunner
 
+from vibesynergy.cli.main import app
 from vibesynergy.query import plan_audit
 from vibesynergy.query.plan_invariants import Failure
 
@@ -130,3 +133,42 @@ def test_option_labels_do_not_overwrite_the_concrete_settings():
     described = case.described()
     assert described["weeks"] == 12 and described["hours"] == [4.0, 8.0]
     assert described["options"] == {"weeks": "year", "hours": "low"}
+
+
+def test_the_size_of_a_case_counts_each_option_that_is_not_a_default():
+    one = replace(SMALL, levels=(("weeks", "year"),))
+    three = replace(SMALL, levels=(("weeks", "year"), ("hours", "low"), ("rest", "two")))
+    assert three.size == one.size + 2
+    report = _report(
+        _outcome(three, _fail(three, "week.hours", "error", seen="many options")),
+        _outcome(one, _fail(one, "week.hours", "error", seen="one option")),
+    )
+    example = report["methods"][METHOD]["invariants"]["week.hours"]["examples"]["error"]
+    assert example["seen"] == "one option"
+
+
+def test_an_earlier_report_without_results_per_case_is_refused_before_the_audit(
+    tmp_path, monkeypatch
+):
+    good = json.loads(
+        plan_audit.report_json([_outcome(SMALL, _fail(SMALL, "week.hours", "error"))])
+    )
+    assert plan_audit.comparable(good)
+    old = {"methods": {METHOD: {"cases": 1, "invariants": {"week.hours": {"cases": 1}}}}}
+    for wrong in (old, {}, [], {"methods": []}):
+        assert not plan_audit.comparable(wrong)
+
+    config = tmp_path / "config.toml"
+    config.write_text('[user]\ntimezone = "Europe/Amsterdam"\n')
+    settings = SimpleNamespace(db_path=config)  # any file that exists
+    monkeypatch.setattr("vibesynergy.core.config.load_settings", lambda _config: settings)
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("the audit ran")
+
+    monkeypatch.setattr(plan_audit, "installed_articles", never)
+    report = tmp_path / "before.json"
+    report.write_text(json.dumps(old))
+    result = CliRunner().invoke(app, ["plan", "audit", "--against", str(report)])
+    assert result.exit_code == 2, result.output
+    assert "older version" in " ".join(result.output.replace("│", " ").split())

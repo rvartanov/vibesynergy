@@ -1,0 +1,12 @@
+{
+ "Past": "Langs",
+ "Anywhere": "Maakt niet uit",
+ "Choose on the map": "Kies op de kaart",
+ "past {name}": "langs {name}",
+ "past the place you tapped": "langs de plek die je aantikte",
+ "Looking for a route past this place…": "Route zoeken langs deze plek…",
+ "the router found no route past this place": "er is geen route langs deze plek gevonden",
+ "the place is too far away for this length": "de plek ligt te ver weg voor deze lengte",
+ "The map does not load. Try again.": "De kaart laadt niet. Probeer het opnieuw.",
+ "{name} (start)": "{name} (startpunt)"
+}

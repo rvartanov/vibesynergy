@@ -491,9 +491,14 @@ def plan_audit_cmd(
 
         try:
             earlier = json.loads(against.read_text(encoding="utf-8"))
-            earlier["methods"]
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError) as exc:
             raise typer.BadParameter(f"{against} is not a plan audit --json report") from exc
+        if not plan_audit.comparable(earlier):
+            raise typer.BadParameter(
+                f"{against} has no results per case to compare with: it is not a plan audit "
+                "--json report, or an older version made it. Make it again with this version "
+                "(vibesynergy plan audit --json)."
+            )
     articles = plan_audit.installed_articles(settings.db_path)
     with plan_audit.scratch(articles) as rt:
         defs = plan_methods.definitions(rt.engine)
