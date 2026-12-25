@@ -104,3 +104,16 @@ def test_a_new_activity_only_costs_its_own_stream(runtime, monkeypatch) -> None:
     again = curves()
     assert {b["distance_m"]: b["seconds"] for b in again[0]["curve"]}[400] == 80
     assert read == ["run-a"] and again[1] == first[1]
+
+
+def test_a_stream_without_distance_or_power_has_no_bests(runtime) -> None:
+    times = [T0 + timedelta(seconds=n) for n in range(60)]
+    runtime.parquet.write_stream(Stream("bare", {"t": times, "speed": [2.5] * 60}))
+    assert runtime.parquet.read_stream("bare", ["t", "hr"]).column_names == ["t"]
+    _put(runtime, "files", [Activity("bare", T0, DAY, "running", fit_id="bare")], "bare")
+    unify.rebuild(runtime.engine)
+    window = Window(DAY, DAY)
+    pace = training.pace_curve(runtime.engine, runtime.parquet, window)
+    assert pace == {"activities_with_distance": 0, "curve": []}
+    power = training.power_curve(runtime.engine, runtime.parquet, window)
+    assert power == {"activities_with_power": 0, "curve": []}
