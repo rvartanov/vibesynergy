@@ -14,7 +14,7 @@ export const GARMIN_CAUSES = {
   mirror_refused: N("intervals.icu did not accept it, so it cannot pass it on."),
   copy_off: N("The copy to intervals.icu is off, so nothing passes it on."),
   garmin_refused: N("Garmin did not accept it."),
-  sent: N("It was sent; it shows here after the next Garmin sync."),
+  sent: N("It was sent, but it is not in Garmin's calendar."),
   not_sent: N("It has not been sent yet."),
   no_steps: N("Not on your watch: this session has no steps."),
 };

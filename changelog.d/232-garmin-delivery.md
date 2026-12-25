@@ -1,0 +1,1 @@
+- A planned workout that did not reach your Garmin now shows at the top of every page until it is solved, with a link to why and Try again. Before, it only stood in a closed line of the week view.

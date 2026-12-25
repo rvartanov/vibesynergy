@@ -782,3 +782,39 @@ def test_resolved_alerts_stay_for_seven_days(mail_rt, monkeypatch) -> None:
     alerts.check(mail_rt, send=_quiet_send(sent))  # the next check drops it from the state too
     assert store.get(alerts.STATE)[alerts.RESOLVED] == []
     assert alerts.open_alerts(mail_rt.settings) == []
+
+
+def _on_garmin(monkeypatch, *days, connected=True):
+    from vibesynergy.query import garmin_strength, horizon
+
+    monkeypatch.setattr(garmin_strength, "garmin_connected", lambda rt: connected)
+    wrong = [{"title": "Core 20'", "date": d, "cause": "garmin_refused"} for d in days]
+    found = {"through": "2026-11-20", "missing": wrong, "outdated": []}
+    monkeypatch.setattr(horizon, "status", lambda *a, **k: found)
+
+
+def test_a_workout_that_is_not_on_garmin_is_one_alert_until_it_is(mail_rt, monkeypatch) -> None:
+    sent = []
+    day = date(2026, 11, 9)
+    monkeypatch.setattr(
+        alerts, "collect", lambda rt, today, since=None: alerts._garmin_delivery(rt, today)
+    )
+    record = lambda subject, body, channel: sent.append(subject)  # noqa: E731
+    _on_garmin(monkeypatch, "2026-11-10", "2026-11-11")
+    assert alerts.check(mail_rt, send=record)["new"] == ["garmin_delivery"]
+    (shown,) = alerts.for_portal(mail_rt.settings, lang="nl")["open"]
+    assert shown["level"] == "warn" and shown["text"].startswith("2 trainingen staan niet goed")
+    _on_garmin(monkeypatch, "2026-11-11")  # the same problem, smaller
+    assert alerts.check(mail_rt, send=record)["new"] == []
+    (shown,) = alerts.for_portal(mail_rt.settings, lang="nl")["open"]
+    assert shown["text"].startswith("Niet goed op je Garmin: Core 20' (")
+    _on_garmin(monkeypatch)
+    assert alerts.check(mail_rt, send=record)["resolved"] == ["garmin_delivery"]
+    assert alerts.for_portal(mail_rt.settings)["open"] == [] and sent == []  # portal only
+    _on_garmin(monkeypatch, "2026-11-11", connected=False)
+    assert alerts._garmin_delivery(mail_rt, day) == []
+
+
+def test_a_failed_check_keeps_the_garmin_alert_open() -> None:
+    assert alerts._held("garmin_delivery", frozenset({"garmin_delivery"}))
+    assert not alerts._held("garmin_delivery", frozenset({"attention"}))

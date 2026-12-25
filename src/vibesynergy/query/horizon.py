@@ -55,12 +55,14 @@ PUSH_DAYS = 6
 DELIVERY_GRACE = timedelta(hours=1)
 # A session changed (or delivered) this recently is on its way: pending, not missing (#232).
 PENDING = timedelta(minutes=15)
+# A workout that was sent is listed by the next reads of Garmin's calendar (at least hourly).
+LISTED_WITHIN = timedelta(hours=2)
 # Why a session is not on Garmin, for the pages (``cause_text``).
 CAUSES = {
     "mirror_refused": "intervals.icu did not accept it, so it cannot pass it on.",
     "copy_off": "The copy to intervals.icu is off, so nothing passes it on.",
     "garmin_refused": "Garmin did not accept it.",
-    "sent": "It was sent; it shows here after the next Garmin sync.",
+    "sent": "It was sent, but it is not in Garmin's calendar.",
     "not_sent": "It has not been sent yet.",
     "no_steps": "Not on your watch: this session has no steps.",
 }
@@ -114,6 +116,8 @@ def status(
         if not own and day > today + timedelta(days=PUSH_DAYS - 1):
             continue
         checked += 1
+        if item.get("status") in ("done", "changed"):
+            continue  # a session that is done needs no workout on the watch any more
         copies = item.get("garmin_copies") or []
         entry = {"date": day.isoformat(), "title": item.get("title")}
         gap = gaps.get(str(item.get("session_id") or ""))
@@ -187,6 +191,7 @@ def _causes(
                     )
                 ).all()
             )
+    read_at = _calendar_read_at(engine)
     missing: list[dict[str, Any]] = []
     pending: list[dict[str, Any]] = []
     for item, entry, own in absent:
@@ -201,7 +206,7 @@ def _causes(
             and row.state == "delivered"
             and not row.last_error
             and row.updated_at is not None
-            and now - row.updated_at < PENDING
+            and _still_coming(row.updated_at, now, read_at)
         )
         if (since is not None and now - since < PENDING) or fresh_delivery:
             pending.append(found)
@@ -216,6 +221,34 @@ def _causes(
         else:
             missing.append({**found, "cause": "not_sent", "error": None})
     return missing, pending
+
+
+def _calendar_read_at(engine: Any) -> datetime | None:
+    if engine is None:
+        return None
+    from vibesynergy.query import garmin_strength
+
+    return garmin_strength._calendar_synced_at(engine)
+
+
+def _still_coming(sent: datetime, now: datetime, read_at: datetime | None) -> bool:
+    """Garmin's calendar had no fair chance to list a workout that was sent then."""
+    if now - sent < LISTED_WITHIN:
+        return True
+    return read_at is None or _naive(read_at) < _naive(sent)
+
+
+def delivery_problems(found: dict[str, Any]) -> list[dict[str, Any]]:
+    """What went wrong on the way to Garmin and stays wrong until something is done. Not in
+    it: a copy the athlete switched off, and a session that came into the window today and
+    is still to be sent."""
+    missing = [
+        m
+        for m in found["missing"]
+        if m["cause"] != "copy_off"
+        and not (m["cause"] == "not_sent" and m["date"] >= found["through"])
+    ]
+    return sorted([*missing, *found["outdated"]], key=lambda e: e["date"])
 
 
 def _off_watch(engine: Any, today: date, days: int) -> dict[str, str]:

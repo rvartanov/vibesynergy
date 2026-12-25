@@ -2,14 +2,6 @@
     "files": {
         "./src/vibesynergy/alerts.py": [
             {
-                "code": "reportAssignmentType",
-                "range": {
-                    "startColumn": 42,
-                    "endColumn": 1,
-                    "lineCount": 23
-                }
-            },
-            {
                 "code": "reportArgumentType",
                 "range": {
                     "startColumn": 16,

@@ -63,7 +63,7 @@ _NOTE_EXCERPT = 300
 
 
 CHANNELS = ("portal", "email", "push")
-ALL = list(CHANNELS)
+ALL: list[str] = list(CHANNELS)
 # kind -> (what it is, the channels it goes to until chosen otherwise)
 KINDS: dict[str, tuple[str, list[str]]] = {
     "injury": ("Injury warning flags (pain that changes how you move, …)", ALL),
@@ -81,6 +81,8 @@ KINDS: dict[str, tuple[str, list[str]]] = {
     "token": ("A coach token is about to expire", ["portal", "email"]),
     # Another app keeps overwriting the plan in intervals.icu, Garmin or the calendar (#110).
     "plan_conflict": ("Another app keeps overwriting your plan", ALL),
+    # A planned workout that did not reach Garmin: at the top until it is solved.
+    "garmin_delivery": ("A workout that did not reach your Garmin", ["portal"]),
     # A RunSynergy group training to adopt as a workout, with its day (#113).
     "group_training": ("A group training from RunSynergy to adopt", ["portal", "push"]),
     # A revision of the season plan, applied at once (#229): what changed and why, with undo.
@@ -232,6 +234,8 @@ def _held(key: str, hold: frozenset[str]) -> bool:
         return True
     if key == FULL_AI_AWAY:
         return "full_ai" in hold
+    if key == "garmin_delivery":
+        return "garmin_delivery" in hold
     return "attention" in hold and not key.startswith(("verdict:", "history:", "token:"))
 
 
@@ -444,6 +448,11 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
     out += _daily(rt, contact.coach_since(rt, since))
     out += _expiring_tokens(rt)
     out += _plan_conflicts(rt)
+    try:
+        out += _garmin_delivery(rt, today)
+    except Exception:  # an alert check never breaks the others; an open one stays open
+        log.warning("checking the workouts on Garmin failed", exc_info=True)
+        hold.add("garmin_delivery")
     out += _plan_revisions(rt, since)
     out += _kb_changes(rt, since)
     out += _group_trainings(rt, today)
@@ -522,6 +531,39 @@ def _plan_conflicts(rt: Any) -> list[Alert]:
             kind="plan_conflict",
         )
         for item in found
+    ]
+
+
+def _garmin_delivery(rt: Any, today: date) -> list[Alert]:
+    """One open alert while planned workouts do not reach Garmin; it ends when they did."""
+    from vibesynergy.query import garmin_strength, horizon
+
+    if not garmin_strength.garmin_connected(rt):
+        return []
+    found = horizon.status(rt.engine, today, *dashboard._horizon_args(rt))
+    wrong = horizon.delivery_problems(found)
+    if not wrong:
+        return []
+    tr = i18n.for_settings(rt.settings)
+    first = {"title": wrong[0]["title"], "day": dashboard._shown_day(wrong[0]["date"])}
+    if len(wrong) == 1:
+        text = tr("Not right on your Garmin: {title} ({day}). See why and try again.", **first)
+    else:
+        text = tr(
+            "{n} workouts are not right on your Garmin, first {title} ({day}). "
+            "See why and try again.",
+            n=len(wrong),
+            **first,
+        )
+    return [
+        Alert(
+            "garmin_delivery",
+            "warn",
+            text,
+            "#/schedule?view=week",
+            kind="garmin_delivery",
+            msg=text.message() if isinstance(text, i18n.Text) else None,
+        )
     ]
 
 
@@ -931,6 +973,8 @@ def resolved_text(previous: dict[str, Any], tr: Any, *, by: str = "self") -> str
             "VibeSynergy copies your plan to {mirror} again. The other app stopped changing it.",
             mirror=mirror,
         )
+    if kind == "garmin_delivery":
+        return tr("Your planned workouts are on your Garmin again.")
     if kind == "login" and ":" in text:
         return tr("{source} is signed in again.", source=_head(previous))
     if kind == "silent" and ":" in text:
