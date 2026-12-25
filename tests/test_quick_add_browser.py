@@ -177,3 +177,35 @@ def test_check_in_and_back_to_the_menu(session) -> None:
     dialog.get_by_text("Saved.").wait_for()
     dialog.get_by_role("button", name="Back to the menu").click()
     dialog.locator("textarea").wait_for()
+
+
+def test_a_checkin_answer_shows_at_once_and_a_failed_save_says_so(session) -> None:
+    page, _errors, _today = session
+    held: list = []
+    page.route("**/api/diary/checkin*", lambda route: held.append(route))
+    page.goto(page.url.split("#")[0] + "#/dashboard")
+    card = page.locator("[data-dash-checkin]")
+    sleep, mood = (
+        card.locator(f".ql-dot[data-field={f}][data-value='4']") for f in ("sleep_quality", "mood")
+    )
+    pressed = "(el) => el.getAttribute('aria-pressed')"
+    # The server has not answered yet: both answers show, and the first reply keeps the second.
+    sleep.click()
+    assert sleep.evaluate(pressed) == "true"
+    mood.click()
+    assert mood.evaluate(pressed) == "true"
+    page.wait_for_timeout(100)
+    held[0].continue_()
+    page.wait_for_timeout(300)
+    assert mood.evaluate(pressed) == "true"
+    held[1].continue_()
+    card.get_by_text("Saved.").wait_for()
+    assert [sleep.evaluate(pressed), mood.evaluate(pressed)] == ["true", "true"]
+    # A save that fails goes back to the answer before it, with the reason.
+    other = card.locator(".ql-dot[data-field=mood][data-value='2']")
+    other.click()
+    page.wait_for_timeout(100)
+    held[2].fulfill(status=500, json={"error": "The diary is busy"})
+    card.get_by_text("The diary is busy").wait_for()
+    assert [mood.evaluate(pressed), other.evaluate(pressed)] == ["true", "false"]
+    _clean(page)
