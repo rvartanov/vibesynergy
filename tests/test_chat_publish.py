@@ -167,18 +167,19 @@ def test_only_the_athlete_reads_an_answer_about_lab_results(runtime, monkeypatch
     enable(runtime)
     monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_HISTORY", 2)
     monkeypatch.setattr(chat, "SUMMARY_SLACK", 0)
-    model = FakeModel(run_it("lab_results", {}), said("Je waarde is 41."))
+    # A value no clock or date in the prompt can hold.
+    model = FakeModel(run_it("lab_results", {}), said("Je waarde is 41,73."))
     send(runtime, model, "Hoe is mijn ferritine?")
     texts = [m["text"] for m in chat_q.history(runtime.engine)["messages"]]
     assert texts[-1] == chat_q.LAB_HIDDEN
-    assert chat_q.page(runtime.engine, 1)["messages"][-1]["text"] == "Je waarde is 41."
+    assert chat_q.page(runtime.engine, 1)["messages"][-1]["text"] == "Je waarde is 41,73."
     # Nor does the next turn or the summary read it: the coach looks a value up again.
     model = FakeModel(said("Graag gedaan."), said("Samengevat."))
     send(runtime, model, "Dank je")
     told = json.dumps(model.requests[0]["messages"], ensure_ascii=False)
-    assert "41" not in told and chat.LAB_LEFT_OUT in told
+    assert "41,73" not in told and chat.LAB_LEFT_OUT in told
     folded = json.dumps(model.requests[1]["messages"], ensure_ascii=False)
-    assert "41" not in folded and chat.LAB_LEFT_OUT in folded
+    assert "41,73" not in folded and chat.LAB_LEFT_OUT in folded
 
 
 def test_a_turn_that_read_lab_results_keeps_no_test_elsewhere(runtime):
