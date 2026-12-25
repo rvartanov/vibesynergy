@@ -1206,6 +1206,12 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .plain-services li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .gear-service-add { display: grid; gap: var(--space-1); }
 .gear-service-add[hidden] { display: none; }
+.chat-msg:has(.chat-chart-slot) { width: 100%; max-width: 100%; }
+.chat-chart-slot { min-height: 18rem; margin-top: var(--space-2); }
+.chat-chart { min-width: 0; display: grid; gap: var(--space-2); }
+.chat-chart-plot { width: 100%; min-height: 13rem; -webkit-tap-highlight-color: transparent; }
+.chat-chart .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chat-chart .btn[aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
 .chat-equipment-slot form { display: grid; gap: var(--space-2); }
 [data-replaced]:empty { display: none; }
 .equipment-period { display: grid; gap: var(--space-1); }

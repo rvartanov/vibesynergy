@@ -1867,6 +1867,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   every conversation; tap one to put it in the conversation, download it or remove it for good.
   Ask for a list or a table to keep, and the AI coach puts a text file or a CSV for your
   spreadsheet under its answer; it stands in the same tab.
+  Ask how something develops, or let it choose, and it shows an **interactive chart** under its
+  answer (#1046), of up to three metrics: tap a day for its value, choose 4 weeks, 3 months or
+  1 year, open the values as a table or go on to Metrics. The AI coach only chooses what to
+  show; the app draws the values it has stored.
   An answer about lab results in a file stays between you and the page, as with your stored
   ones. A model that cannot look at pictures shows the photo choices in grey, with the reason. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a

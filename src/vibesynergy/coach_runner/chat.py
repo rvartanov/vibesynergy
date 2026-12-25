@@ -68,6 +68,7 @@ from vibesynergy.coach_runner import (
     caching,
     catalog,
     chat_attachments,
+    chat_chart,
     chat_publish,
     chat_tools,
     context,
@@ -933,7 +934,7 @@ def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str |
         return "Lab results are in view in this answer: start this function in his next message."
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
     # A file with lab results in it is marked as such, and read with that right only.
-    if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL):
+    if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL, chat_chart.TOOL):
         return None
     names = publication_insight.names_lab_test if certain else publication_insight.about_labs
     if names(" ; ".join(_words_in(arguments)), rt.engine):
@@ -1797,7 +1798,7 @@ def turn(
 
     def is_write(name: str) -> bool:
         # The concept tools count by what they change in the concept (``concept_state``).
-        if name == chat_tools.FIND_TOOL:
+        if name in (chat_tools.FIND_TOOL, chat_chart.TOOL):
             return False
         return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
 
@@ -1951,7 +1952,7 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION, chat_chart.DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -2079,6 +2080,11 @@ def turn(
             return equipment_form(rt, args, item, day)
         if name == FILE_TOOL:
             return make_file(args, item)
+        if name == chat_chart.TOOL:
+            try:
+                return chat_chart.show(rt.engine, args, item, day), False
+            except ValueError as exc:
+                return str(exc), True
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -2366,6 +2372,7 @@ def turn(
                     chat_tools.FIND_TOOL,
                     EQUIPMENT_TOOL,
                     FILE_TOOL,
+                    chat_chart.TOOL,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     refused = kept_out(name, given)
