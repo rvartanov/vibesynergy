@@ -22,3 +22,20 @@ test("only what the activity has is named, and nothing gives no row", () => {
   assert.equal(effortsHtml({ fastest_splits: [], power_curve: [{ seconds: 5, watts: 0 }] }, "cycling"), "");
   assert.equal(effortsHtml(null, "strength_training"), "");
 });
+
+test("next to each value stands the best before, and a new best is marked and named", () => {
+  const before = { days: 90, fastest_splits: [{ distance_m: 400, seconds: 115 }], power_curve: [{ seconds: 30, watts: 312.1 }, { seconds: 300, watts: 260 }] };
+  const html = effortsHtml({ fastest_splits: splits, power_curve: curve }, "running", before);
+  assert.match(html, /<summary>Best efforts <[^>]*>New best: 400 m · Pace · Power/);
+  assert.equal(html.match(/effort-best/g).length, 1, "312.4 against 312.1 W shows as the same number");
+  assert.match(html, /<\/span>1:52<\/td><td class="num">4:40[^<]*<\/td><td class="num">1:55/);
+  assert.match(html, /Mile<\/th>.*<td class="num">—<\/td>/);
+  assert.match(html, /246 W<\/td><td class="num">260 W/);
+  assert.match(html, /in the 90 days before/);
+});
+
+test("without anything to compare there is no column and no new best", () => {
+  const html = effortsHtml({ fastest_splits: splits, power_curve: curve }, "running", { days: 90, fastest_splits: [], power_curve: [] });
+  assert.equal(html, effortsHtml({ fastest_splits: splits, power_curve: curve }, "running"));
+  assert.ok(!html.includes("effort-best"));
+});

@@ -3,11 +3,14 @@
 Computed from the stored stream of the activity (no Garmin call): best average power per
 duration, and the fastest time over each distance (stretches faster than running, such as a
 bike or car mid-activity, are left out, as in the period curves of ``training``).
+``best_before`` gives what to compare them with: the best of the same sport in the days before.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -59,6 +62,35 @@ def fastest_splits(table, distances: tuple[float, ...] = training.BEST_DISTANCES
     return out
 
 
+# How far back an activity is compared with your own earlier ones.
+BEFORE_DAYS = 90
+# The sports with a comparison; power of a run and of a ride are never compared.
+_COMPARED = ("run", "ride")
+
+
+@lru_cache(maxsize=1024)
+def _of_stream(
+    parquet: ParquetStore, key: str, stamp: str, running: bool
+) -> tuple[tuple[dict, ...], tuple[dict, ...]]:
+    """(power curve, fastest splits) of one stream file. Kept per version of the file
+    (``stamp``): a comparison reads every stream of the days before."""
+    try:
+        table = parquet.read_stream(key)
+        return tuple(power_curve(table)), tuple(fastest_splits(table) if running else ())
+    except (ArithmeticError, IndexError, KeyError, OSError, TypeError, ValueError):
+        # An odd stream (times out of order, a broken file) costs the efforts, never the
+        # activity's other details.
+        log.warning("efforts of stream %s could not be computed", key, exc_info=True)
+        return (), ()
+
+
+def _efforts(parquet: ParquetStore, key: str | None, sport: str | None):
+    stamp = parquet.stream_stamp(key) if key else None
+    if not key or stamp is None:
+        return (), ()
+    return _of_stream(parquet, key, stamp, sport_family.classify(sport) == "run")
+
+
 def for_activity(engine: Engine, parquet: ParquetStore, activity_id: str) -> dict[str, Any]:
     """``{"power_curve": [...], "fastest_splits": [...]}`` of one activity; both empty
     when it has no stream. Fastest splits are for running activities only."""
@@ -69,17 +101,49 @@ def for_activity(engine: Engine, parquet: ParquetStore, activity_id: str) -> dic
                 activity_unified.c.group_id == group
             )
         ).first()
-    out: dict[str, Any] = {"activity": group, "power_curve": [], "fastest_splits": []}
-    if row is None or not row.stream_key or not parquet.stream_path(row.stream_key).exists():
-        return out
-    try:
-        table = parquet.read_stream(row.stream_key)
-        curve = power_curve(table)
-        splits = fastest_splits(table) if sport_family.classify(row.sport) == "run" else []
-    except (ArithmeticError, IndexError, KeyError, OSError, TypeError, ValueError):
-        # An odd stream (times out of order, a broken file) costs the efforts, never the
-        # activity's other details.
-        log.warning("efforts of %s could not be computed", group, exc_info=True)
-        return out
-    out["power_curve"], out["fastest_splits"] = curve, splits
+    curve, splits = _efforts(parquet, row.stream_key, row.sport) if row else ((), ())
+    return {
+        "activity": group,
+        "power_curve": [dict(p) for p in curve],
+        "fastest_splits": [dict(p) for p in splits],
+    }
+
+
+def best_before(engine: Engine, parquet: ParquetStore, activity_id: str) -> dict[str, Any]:
+    """The best of the same sport in the ``BEFORE_DAYS`` days before one activity, in the
+    form of ``for_activity``: ``{"days", "power_curve", "fastest_splits"}``. A duration or
+    distance no earlier activity covers is left out; other sports than ``_COMPARED`` have
+    none."""
+    group = resolve_activity(engine, activity_id)
+    t = activity_unified
+    out: dict[str, Any] = {"days": BEFORE_DAYS, "power_curve": [], "fastest_splits": []}
+    with engine.connect() as conn:
+        this = conn.execute(
+            select(t.c.start_utc, t.c.local_date, t.c.sport).where(t.c.group_id == group)
+        ).first()
+        family = sport_family.classify(this.sport) if this else None
+        if this is None or family not in _COMPARED:
+            return out
+        earlier = conn.execute(
+            select(t.c.stream_key, t.c.sport).where(
+                t.c.group_id != group,
+                t.c.start_utc < this.start_utc,
+                t.c.local_date >= this.local_date - timedelta(days=BEFORE_DAYS),
+                t.c.stream_key.is_not(None),
+            )
+        ).all()
+    watts: dict[int, dict] = {}
+    times: dict[float, dict] = {}
+    for row in earlier:
+        if sport_family.classify(row.sport) != family:
+            continue
+        curve, splits = _efforts(parquet, row.stream_key, row.sport)
+        for p in curve:
+            if p["watts"] > watts.get(p["seconds"], {}).get("watts", 0):
+                watts[p["seconds"]] = p
+        for p in splits:
+            if p["seconds"] < times.get(p["distance_m"], {}).get("seconds", float("inf")):
+                times[p["distance_m"]] = p
+    out["power_curve"] = [dict(watts[k]) for k in sorted(watts)]
+    out["fastest_splits"] = [dict(times[k]) for k in sorted(times)]
     return out

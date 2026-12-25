@@ -823,6 +823,7 @@ table.activities td { vertical-align: middle; }
 .complaint-item { padding: var(--space-3) 0; border-bottom: 1px solid var(--line, currentColor); }
 .complaint-item:last-child { border-bottom: 0; }
 .complaint-main { display: flex; gap: var(--space-2); align-items: flex-start; }
+.effort-best { display: inline-flex; vertical-align: text-bottom; margin-inline-end: var(--space-1); color: var(--action); }
 .complaint-icon { flex: none; display: inline-flex; margin-top: 2px; color: var(--muted); }
 .complaint-what { min-width: 0; flex: 1; }
 .complaint-what p { margin: 0; }

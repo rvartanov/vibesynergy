@@ -23,11 +23,12 @@ def _put(rt, records, key):
         write_records(conn, records, source="files", raw_item_id=stored.id)
 
 
-def _run(rt, key, sport, **channels):
+def _run(rt, key, sport, *, days_ago=0, **channels):
     n = len(next(iter(channels.values())))
-    times = [T0 + timedelta(seconds=i + 1) for i in range(n)]
+    start = T0 - timedelta(days=days_ago)
+    times = [start + timedelta(seconds=i + 1) for i in range(n)]
     rt.parquet.write_stream(Stream(key, {"t": times, **channels}))
-    _put(rt, [Activity(key, T0, DAY, sport, elapsed_s=float(n), fit_id=key)], key)
+    _put(rt, [Activity(key, start, start.date(), sport, elapsed_s=float(n), fit_id=key)], key)
     unify.rebuild(rt.engine)
 
 
@@ -81,3 +82,43 @@ def test_an_odd_stream_costs_only_the_efforts(runtime) -> None:
     unify.rebuild(runtime.engine)
     out = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:odd-1")
     assert out["power_curve"] == [] and out["fastest_splits"] == []
+
+
+def _even(seconds, pace):
+    return [1000 / pace * (i + 1) for i in range(seconds)]
+
+
+def test_best_before_is_the_same_sport_in_the_90_days_before(runtime) -> None:
+    rt = runtime
+    _run(rt, "now", "running", dist=_even(1300, 250), power=[250.0] * 1300)
+    _run(rt, "slow", "running", days_ago=10, dist=_even(1300, 300), power=[200.0] * 1300)
+    _run(rt, "edge", "trail_running", days_ago=90, dist=_even(700, 280), power=[220.0] * 700)
+    _run(rt, "old", "running", days_ago=91, dist=_even(1300, 200), power=[400.0] * 1300)
+    _run(rt, "later", "running", days_ago=-1, dist=_even(1300, 200), power=[400.0] * 1300)
+    _run(rt, "ride", "cycling", days_ago=5, power=[500.0] * 1300)
+    got = activity_efforts.best_before(rt.engine, rt.parquet, "files:now")
+    assert got["days"] == 90
+    times = {s["distance_m"]: s["seconds"] for s in got["fastest_splits"]}
+    assert times[1000] == pytest.approx(280, abs=1)
+    assert 5000 not in times  # nobody ran it before
+    watts = {p["seconds"]: p["watts"] for p in got["power_curve"]}
+    assert watts[600] == pytest.approx(220)  # not the ride, the old or the later run
+    assert watts[1200] == pytest.approx(200)  # the edge run was too short for it
+
+
+def test_a_first_activity_and_another_sport_have_nothing_before(runtime) -> None:
+    _run(runtime, "first", "cycling", power=[200.0] * 60)
+    _run(runtime, "walk", "walking", days_ago=-1, power=[100.0] * 60)
+    for key in ("first", "walk"):
+        got = activity_efforts.best_before(runtime.engine, runtime.parquet, f"files:{key}")
+        assert got["power_curve"] == [] and got["fastest_splits"] == []
+
+
+def test_a_new_file_of_a_stream_is_read_again(runtime) -> None:
+    _run(runtime, "again", "cycling", power=[200.0] * 60)
+    first = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:again")
+    first["power_curve"][0]["watts"] = 1  # the caller's copy, not the kept one
+    times = [T0 + timedelta(seconds=i + 1) for i in range(90)]
+    runtime.parquet.write_stream(Stream("again", {"t": times, "power": [300.0] * 90}))
+    second = activity_efforts.for_activity(runtime.engine, runtime.parquet, "files:again")
+    assert second["power_curve"][0]["watts"] == pytest.approx(300)

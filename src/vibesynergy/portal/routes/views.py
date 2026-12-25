@@ -244,6 +244,14 @@ def register(kit: PortalKit) -> None:
 
         return envelope(activity_efforts.for_activity(engine, rt.parquet, id))
 
+    @router.get("/activity-efforts-before")
+    def activity_efforts_before_route(id: str) -> dict[str, Any]:
+        """What to compare those stretches with: the best of the same sport in the 90 days
+        before. Not behind a share link: it tells about other activities."""
+        from vibesynergy.query import activity_efforts
+
+        return envelope(activity_efforts.best_before(engine, rt.parquet, id))
+
     @router.get("/schedule/weather")
     def schedule_weather(date: str, lang: str = "en") -> dict[str, Any]:
         """The weather of each outdoor session on one day: Garmin's, else Open-Meteo
