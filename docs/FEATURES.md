@@ -1848,6 +1848,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   choose one for a task (the screen suggests one that fits the task's recommendation), the
   page says "Choose a model" and that task skips with one plain line; an install that
   already ran keeps the model it ran on.
+- **Coach screen** (#1045): a button in the header shows only what matters: today's advice in
+  one sentence, recovery, fitness and sleep, today's session and the next one, and under it the
+  main chat. Up to four buttons above the message field fit the moment: the check-in while it is
+  open, how it went after a workout, tomorrow in the evening. Tap a fact or a session to ask your AI coach about it; without an AI coach it opens
+  its page. On a phone the top folds to one line while you talk. The button on the screen brings
+  the full app back, and this device remembers which of the two opens first.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;
   the page stays underneath. The AI coach knows the page you write from, today's advice

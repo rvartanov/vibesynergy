@@ -1,0 +1,115 @@
+"""The coach screen (#1045): the status, three facts and the next sessions on top, the main chat
+below, and a few buttons that fit the moment. On and off with a button, remembered on the
+device; on a phone the chat gets the room. A portal with made-up data and a scripted model."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from test_chat import DAY, NOW, FakeModel, enable, said
+from test_chat_chart import fill
+from test_chat_functions import freeze
+
+from vibesynergy.coach_runner import chat
+from vibesynergy.portal import api, prefs
+from vibesynergy.portal.app import create_portal_app
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "scheme"),
+    [(375, 812, "light"), (320, 640, "dark"), (1280, 800, "light")],
+)
+def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    fill(runtime, 200)
+    fill(runtime, 200, "hr.resting", "bpm")
+    enable(runtime)
+    chat.send(runtime, "Hoi", client=FakeModel(said("Goedemorgen.")), background=False)
+    phone = width < 600
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": height},
+            is_mobile=phone,
+            has_touch=phone,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        page.clock.set_fixed_time(NOW)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        shots = os.environ.get("COACH_SHOT")
+        try:
+            page.goto(f"{base}/#/planning")
+            button = page.locator("header .focus-open[aria-label=Coachscherm]")
+            button.wait_for(timeout=15000)
+            header = page.locator("header.top").evaluate(
+                "el => [...el.querySelectorAll('button.inbox-link, a.inbox-link, .more')]"
+                ".filter(x => x.offsetParent).map(x => Math.round(x.getBoundingClientRect().top))"
+            )
+            assert max(header) - min(header) < 20, header  # the header's buttons stay on one line
+            if shots:
+                page.screenshot(path=f"{shots}/head{width}.png")
+            button.click()
+            page.locator(".focus-fact").first.wait_for(timeout=15000)
+            page.locator(".chat-msg").last.wait_for(timeout=10000)
+            assert page.locator(".focus-fact").count() == 3
+            assert page.locator(".focus-row").count() == 2
+            shown = page.locator(".focus-buttons .btn")
+            assert 1 <= shown.count() <= 4
+            assert shown.first.inner_text() == "Check-in"
+            assert not page.locator("nav.homes").is_visible()
+            fits = "() => document.documentElement.scrollWidth <= innerWidth"
+            assert page.evaluate(fits)
+            field = page.locator("#chat-pane-input").bounding_box()
+            assert field["y"] + field["height"] <= height
+            if shots:
+                page.screenshot(path=f"{shots}/focus{width}.png")
+            assert run_axe(page) == []
+            # Typing: the top folds on a phone, and the arrow brings it back.
+            page.locator("#chat-pane-input").focus()
+            more = page.locator("[data-focus-more]")
+            if phone:
+                more.wait_for(state="hidden", timeout=5000)
+                log = page.locator("[data-chat-log]").bounding_box()
+                assert log["height"] > height * 0.4
+                if shots:
+                    page.screenshot(path=f"{shots}/small{width}.png")
+                assert run_axe(page) == []
+                page.locator(".focus-fold").click()
+            assert more.is_visible()
+            # The check-in opens over the screen and closes back to it.
+            shown.first.click()
+            page.locator(".focus-page dialog[open] .ql-dot").first.wait_for(timeout=10000)
+            page.locator("[data-checkin-close]").click()
+            # A question goes out as a message; its button makes room for the next.
+            sent: list[str] = []
+            page.on(
+                "request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None
+            )
+            week = page.locator("[data-suggest=week]")
+            week.click()
+            week.wait_for(state="detached", timeout=10000)
+            assert any("Hoe ziet mijn week eruit?" in body for body in sent)
+            # The bare address opens it again; the button on the screen brings the app back.
+            page.goto(f"{base}/version")
+            page.goto(base)
+            page.locator(".focus-close").click(timeout=15000)
+            page.wait_for_function("() => location.hash === '#/dashboard'")
+            page.locator("header .focus-open").wait_for(timeout=10000)
+            page.goto(f"{base}/version")
+            page.goto(base)
+            page.locator("header .focus-open").wait_for(timeout=15000)
+            assert page.locator(".focus-page").count() == 0
+            assert errors == []
+        finally:
+            browser.close()

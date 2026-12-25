@@ -7,7 +7,7 @@
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
-import { recoverySummaryText } from "../recovery_summary.js";
+import { RECOVERY_ROWS, recoveryMeaning, recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
 import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName } from "../format.js";
@@ -44,11 +44,6 @@ const CHIP = {
   rest: ["", N("Rest")],
 };
 const TRAINING = new Set(["workout", "plan_workout"]);
-const RECOVERY_ROWS = [
-  ["hrv.night_avg", N("HRV"), "ms"],
-  ["sleep.duration", N("Sleep"), "s"],
-  ["hr.resting", N("Resting heart rate"), "bpm"],
-];
 
 const COACHING_TIMEOUT_MS = 15000;
 
@@ -895,30 +890,6 @@ function recoverySummary(recovery, verdict) {
   const off = shown.filter(([metric, block]) => recoveryMeaning(metric, block).tone === "warning").length;
   const level = verdict && !failed(verdict) ? verdict.level : "amber";
   return recoverySummaryText(off, shown.length, level);
-}
-
-function recoveryMeaning(metric, block) {
-  const rounded = (value) => Math.round(value * 10) / 10;
-  const value = rounded(block.value);
-  const known = isNum(block.baseline_std);
-  const low = known ? rounded(block.baseline_mean - block.baseline_std) : null;
-  const high = known ? rounded(block.baseline_mean + block.baseline_std) : null;
-  const below = known && value < low;
-  const above = known && value > high;
-  if (metric === "sleep.duration") {
-    const time = hoursMinutes(block.value);
-    if (below) return { tone: "warning", text: t("short ({time})", { time }) };
-    if (above) return { tone: "", text: t("long ({time})", { time }) };
-    return { tone: "", text: t("normal") };
-  }
-  if (metric === "hr.resting") {
-    if (above) return { tone: "warning", text: t("higher than usual") };
-    if (below) return { tone: "", text: t("lower than usual") };
-    return { tone: "", text: t("normal") };
-  }
-  if (below) return { tone: "warning", text: t("below your usual") };
-  if (above) return { tone: "", text: t("above your usual") };
-  return { tone: "", text: t("normal") };
 }
 
 // This week closed without a plan: the time done so far.
