@@ -49,7 +49,16 @@ def test_the_chart_in_the_chat(runtime, monkeypatch, width, scheme):
             page.goto(f"{base}/#/planning")
             page.locator("header .chat-open").click()
             chart = page.locator(f"{CHAT} .chat-chart")
+            small = chart.locator(".chat-chart-small")
+            small.wait_for(timeout=10000)
+            assert small.locator("b").all_inner_texts() == ["50 ms", "50 bpm"]
+            assert small.bounding_box()["height"] < 160  # small first: the chat keeps the room
+            assert run_axe(page) == []
+            if shots := os.environ.get("CHART_SHOT"):
+                page.screenshot(path=f"{shots}/{width}s.png")
+            small.tap()
             chart.locator(LINE).first.wait_for(state="attached", timeout=10000)
+            assert small.get_attribute("aria-expanded") == "true"
             assert chart.locator("[data-lines] p").count() == 2
             assert "gemiddeld" in chart.inner_text()
             month = chart.get_by_role("button", name="4 weken")

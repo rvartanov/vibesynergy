@@ -38,6 +38,30 @@ function address(metrics, { start, end }) {
   return `#/metrics?${params}`;
 }
 
+/** The points of a small line of 100 by 32, or "" with fewer than two values. */
+export function sparkPath(points) {
+  if (points.length < 2) return "";
+  const values = points.map(([, v]) => v);
+  const times = points.map(([d]) => time(d));
+  const low = Math.min(...values);
+  const range = Math.max(...values) - low || 1;
+  const wide = times[times.length - 1] - times[0] || 1;
+  return `M${points.map(([, v], i) => `${(((times[i] - times[0]) / wide) * 100).toFixed(1)} ${(30 - ((v - low) / range) * 28).toFixed(1)}`).join("L")}`;
+}
+
+// Small first: the chat is for talking. One row per metric with its last value; a tap opens
+// the chart itself.
+function rowsHtml(metrics, input, catalogue) {
+  return metrics
+    .map((id) => {
+      const points = input.raw[id];
+      const last = points[points.length - 1];
+      return `<span class="chat-chart-row"><span><span class="sub">${esc(metricLabel(id, catalogue))}</span><b>${esc(last ? value(last[1], metricUnit(id, catalogue[id]?.unit)) : "–")}</b></span>
+        <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path d="${sparkPath(points)}"/></svg></span>`;
+    })
+    .join("");
+}
+
 function build(slot) {
   const asked = JSON.parse(slot.dataset.chatChart);
   const metrics = asked.metrics.map((m) => m.id);
@@ -45,14 +69,16 @@ function build(slot) {
   const choices = periodChoices(asked);
   const names = metrics.map((id) => metricLabel(id, catalogue)).join(", ");
   slot.innerHTML = `<div class="chat-chart" role="group" aria-label="${esc(t("Chart: {metrics}", { metrics: names }))}">
+    <button class="chat-chart-small" type="button" data-small aria-expanded="false" hidden><span data-rows></span><span class="visually-hidden">${esc(t("Larger chart"))}</span><span aria-hidden="true" class="chat-chart-sign"></span></button>
+    <p class="sub" data-state role="status"></p>
+    <div class="chat-chart-full" data-full hidden>
     <div class="chat-chart-plot" data-plot role="img"></div>
     <div data-lines></div>
-    <p class="sub" data-state role="status"></p>
     <div class="actions" role="group" aria-label="${esc(t("Period"))}">${choices
       .map((c, i) => `<button class="btn" type="button" data-choice="${i}" aria-pressed="${c.on}">${esc(c.label)}</button>`)
       .join("")}</div>
     <details><summary>${esc(t("Data table"))}</summary><div data-table></div></details>
-    <p class="sub"><a data-more>${esc(t("Open in Metrics"))}</a></p></div>`;
+    <p class="sub"><a data-more>${esc(t("Open in Metrics"))}</a></p></div></div>`;
   const q = (name) => slot.querySelector(`[data-${name}]`);
   let turn = 0;
   let data = null;
@@ -60,8 +86,12 @@ function build(slot) {
 
   const draw = () => {
     if (!data) return;
+    const input = prepare(metrics, data, 0);
+    q("rows").innerHTML = rowsHtml(metrics, input, catalogue);
+    q("small").hidden = false;
     disposeChart(q("plot"));
-    panelChart(q("plot"), metrics, prepare(metrics, data, 0), catalogue, data.series.granularity, data.series.agg, [time(span.start), time(span.end)], { keep: true });
+    if (q("full").hidden) return;
+    panelChart(q("plot"), metrics, input, catalogue, data.series.granularity, data.series.agg, [time(span.start), time(span.end)], { keep: true });
   };
   const load = async (choice) => {
     const mine = ++turn;
@@ -80,9 +110,16 @@ function build(slot) {
       q("state").textContent = "";
       draw();
     } catch {
-      if (mine === turn && slot.isConnected) q("state").textContent = t("This chart could not load. Choose a period to try again.");
+      if (mine !== turn || !slot.isConnected) return;
+      q("state").textContent = t("This chart could not load. Choose a period to try again.");
+      q("full").hidden = false; // the period buttons
     }
   };
+  q("small").addEventListener("click", () => {
+    q("full").hidden = !q("full").hidden;
+    q("small").setAttribute("aria-expanded", String(!q("full").hidden));
+    draw();
+  });
   slot.addEventListener("click", (event) => {
     const button = event.target.closest("[data-choice]");
     if (button) load(choices[button.dataset.choice]);

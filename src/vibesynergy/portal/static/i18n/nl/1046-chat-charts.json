@@ -3,6 +3,7 @@
  "{metric}: no values in this period": "{metric}: geen waarden in deze periode",
  "{metric}: average {mean}, lowest {min}, highest {max}": "{metric}: gemiddeld {mean}, laagste {min}, hoogste {max}",
  "Chart: {metrics}": "Grafiek: {metrics}",
+ "Larger chart": "Grotere grafiek",
  "Open in Metrics": "Openen in Meetwaarden",
  "This chart could not load. Choose a period to try again.": "Deze grafiek kon niet laden. Kies een periode om het opnieuw te proberen."
 }
