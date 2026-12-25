@@ -151,3 +151,48 @@ def test_month_pick_in_the_month_view_opens_that_month(runtime) -> None:
         _wait_hash(page, "view=month", "date=2026-11-01")
         assert not errors, errors
         browser.close()
+
+
+# Safari gives a tapped button no focus: it goes to the nearest element around it that takes
+# focus, here <main tabindex="-1">.
+SAFARI_FOCUS = """
+document.addEventListener("mousedown", (event) => {
+  const button = event.target.closest?.("button");
+  if (!button) return;
+  event.preventDefault();
+  const around = button.parentElement.closest("[tabindex], a[href]");
+  if (around) around.focus({ preventScroll: true });
+  else document.activeElement?.blur();
+});
+"""
+
+
+def test_a_tap_counts_when_the_browser_does_not_focus_buttons(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 390)
+        page.add_init_script(SAFARI_FOCUS)
+        _serve(page)
+        _start(page, base, "week")
+        page.locator(PICKER).click()
+        page.locator(f'{POPUP} .date-pick-week[data-week="2026-12-14"]').click(
+            position={"x": 4, "y": 10}
+        )
+        _wait_hash(page, "view=week", "date=2026-12-14")
+        assert page.locator(POPUP).count() == 0
+        # The arrows keep the popup open; a day opens that day.
+        _start(page, base, "day")
+        page.locator(PICKER).click()
+        page.locator(f"{POPUP} [data-step='1']").click()
+        page.locator(f'{POPUP} [data-day="2027-01-20"]').click()
+        _wait_hash(page, "view=day", "date=2027-01-20")
+        # Tabbing out still closes it.
+        page.locator(PICKER).click()
+        page.locator(POPUP).wait_for()
+        page.locator("#view .sched-nav [data-sched-today]").focus()
+        page.locator(POPUP).wait_for(state="detached")
+        assert not errors, errors
+        browser.close()

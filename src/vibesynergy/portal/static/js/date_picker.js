@@ -152,8 +152,11 @@ export function bindDatePicker(trigger, { mode = "month", value, today = value, 
     }
   });
   // Tabbing out of the popup closes it; the focus goes where the Tab key sent it.
+  // Safari gives a tapped button no focus but an element around it (<main>): that is a tap
+  // inside the popup, and closing here would lose it.
   holder.addEventListener("focusout", (event) => {
-    if (pop && event.relatedTarget && !holder.contains(event.relatedTarget)) close();
+    const to = event.relatedTarget;
+    if (pop && to && !holder.contains(to) && !to.contains(holder)) close();
   });
   holder.addEventListener("change", (event) => {
     if (!pop) return;
