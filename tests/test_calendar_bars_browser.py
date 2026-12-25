@@ -220,10 +220,14 @@ def test_the_month_overview_folds_the_days_and_shows_this_weeks_bars(runtime, wi
         assert other.locator("> summary .sched-list-sum").inner_text().strip()
         # The controls stay in view while the days scroll.
         page.mouse.wheel(0, 2500)
-        page.wait_for_timeout(200)
-        sticky = page.locator("#view [data-sched-sticky]").bounding_box()
-        header = page.locator("header.top, .top").first.bounding_box()
-        assert sticky and header and abs(sticky["y"] - header["height"]) <= 2, (sticky, header)
+        page.wait_for_function(
+            """() => {
+              const box = (query) => document.querySelector(query).getBoundingClientRect();
+              const gap = box('#view [data-sched-sticky]').top - box('.top').height;
+              return window.scrollY > 1000 && Math.abs(gap) <= 2;
+            }""",
+            timeout=5000,
+        )
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/month-overview-scrolled-{width}.png")
         page.mouse.wheel(0, -5000)

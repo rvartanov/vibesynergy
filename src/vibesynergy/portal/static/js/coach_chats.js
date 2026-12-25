@@ -124,6 +124,48 @@ function emptyPane(pane) {
   pane.innerHTML = `<p class="sub chats-choose">${esc(t("Choose a conversation."))}</p>`;
 }
 
+// The menu of one conversation: archive or bring back at once, delete after one question.
+function bindMenu(view, pane, session, id, stale) {
+  const aside = Boolean(session.set_aside_at);
+  const status = pane.querySelector("[data-chats-status]");
+  const confirm = pane.querySelector("[data-chats-confirm]");
+  pane.querySelector("[data-chats-toggle]").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await post(`chat/sessions/${session.id}/${aside ? "restore" : "aside"}`);
+      if (aside) fillChat(view, pane, id, stale);
+      else {
+        note = { kind: "archived", id: session.id };
+        location.hash = "#/coach/chats";
+      }
+    } catch (error) {
+      button.disabled = false;
+      status.textContent = failure(error);
+    }
+  });
+  pane.querySelector("[data-chats-delete]").addEventListener("click", () => {
+    confirm.hidden = false;
+    confirm.querySelector("[data-chats-delete-no]").focus();
+  });
+  pane.querySelector("[data-chats-delete-no]").addEventListener("click", () => {
+    confirm.hidden = true;
+    pane.querySelector("[data-chats-delete]").focus();
+  });
+  pane.querySelector("[data-chats-delete-yes]").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await remove(`chat/sessions/${session.id}`);
+      note = { kind: "deleted" };
+      location.hash = "#/coach/chats";
+    } catch (error) {
+      button.disabled = false;
+      status.textContent = failure(error);
+    }
+  });
+}
+
 // One chat in the pane: the extra session `id`, or the main chat ("main").
 async function fillChat(view, pane, id, stale, at = null) {
   const isMain = id === "main";
@@ -161,14 +203,15 @@ async function fillChat(view, pane, id, stale, at = null) {
     ${aside ? `<p class="notice">${esc(t("This conversation is archived. Bring it back to go on with it."))}</p>` : ""}
     <p class="sub" role="status" aria-live="polite" data-chats-status></p>
     <section class="chat-embed" aria-label="${esc(t("Conversation with the AI coach"))}" data-chats-window></section>`;
+  // Before the messages load: the menu shows at once, so it works at once.
+  if (!isMain) bindMenu(view, pane, session, id, stale);
   const host = pane.querySelector("[data-chats-window]");
   const { mountChat } = await import("./chat.js");
-  if (stale() || !pane.isConnected) return;
+  if (stale() || !host.isConnected) return; // left, or drawn again after "Bring back"
   closeOpen();
   open = mountChat(host, isMain ? null : session.id);
   await open.load({ at });
   if (aside) host.querySelector("[data-chat-form]").hidden = true;
-  const status = pane.querySelector("[data-chats-status]");
   // The title follows the first message when none was given.
   host.addEventListener("chat-sent", async () => {
     if (isMain || session.title) return;
@@ -178,43 +221,6 @@ async function fillChat(view, pane, id, stale, at = null) {
       heading();
     } catch {
       // the title shows at the next visit
-    }
-  });
-  if (isMain) return;
-  const confirm = pane.querySelector("[data-chats-confirm]");
-  pane.querySelector("[data-chats-toggle]").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      await post(`chat/sessions/${session.id}/${aside ? "restore" : "aside"}`);
-      if (aside) fillChat(view, pane, id, stale);
-      else {
-        note = { kind: "archived", id: session.id };
-        location.hash = "#/coach/chats";
-      }
-    } catch (error) {
-      button.disabled = false;
-      status.textContent = failure(error);
-    }
-  });
-  pane.querySelector("[data-chats-delete]").addEventListener("click", () => {
-    confirm.hidden = false;
-    confirm.querySelector("[data-chats-delete-no]").focus();
-  });
-  pane.querySelector("[data-chats-delete-no]").addEventListener("click", () => {
-    confirm.hidden = true;
-    pane.querySelector("[data-chats-delete]").focus();
-  });
-  pane.querySelector("[data-chats-delete-yes]").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      await remove(`chat/sessions/${session.id}`);
-      note = { kind: "deleted" };
-      location.hash = "#/coach/chats";
-    } catch (error) {
-      button.disabled = false;
-      status.textContent = failure(error);
     }
   });
 }
