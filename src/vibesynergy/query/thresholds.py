@@ -94,11 +94,18 @@ POWER_METRICS = frozenset({"ftp", "threshold_power"})
 
 GARMIN_SPORT = {"bike": "cycling", "run": "running", "swim": "swimming"}
 ICU_TYPE = {"bike": "Ride", "run": "Run", "swim": "Swim"}
+# Garmin's names and the ones Strava and other sources use for the same sports.
 ACTIVITY_SPORTS = {
-    "bike": ("cycling", "indoor_cycling", "virtual_ride", "road_biking", "gravel_cycling"),
-    "run": ("running", "trail_running", "treadmill_running", "virtual_run", "track_running"),
-    "swim": ("lap_swimming", "open_water_swimming", "swimming"),
-}
+    "bike": (
+        "cycling", "indoor_cycling", "virtual_ride", "road_biking", "gravel_cycling",
+        "Ride", "VirtualRide", "GravelRide",
+    ),
+    "run": (
+        "running", "trail_running", "treadmill_running", "virtual_run", "track_running",
+        "Run", "TrailRun", "VirtualRun",
+    ),
+    "swim": ("lap_swimming", "open_water_swimming", "swimming", "Swim"),
+}  # fmt: skip
 
 IcuSettings = Callable[[], list[dict[str, Any]]]
 
@@ -832,6 +839,19 @@ def _hr_sessions(engine: Engine, sports: tuple[str, ...], today: date) -> int:
             )
             or 0
         )
+
+
+def highest_seen_hr(engine: Engine, today: date) -> float | None:
+    """The highest heart rate the workouts of the last 12 months show in any sport (from their
+    summaries), with enough sessions to say so. Stands in for a max HR nobody gave yet."""
+    ignored = ignored_suggestions(_ledger(engine))
+    found = [
+        peak["value"]
+        for sport in SPORTS
+        if _hr_sessions(engine, ACTIVITY_SPORTS[sport], today) >= MIN_SESSIONS
+        and (peak := _highest_hr(engine, sport, today, None, ignored))
+    ]
+    return max(found, default=None)
 
 
 def derived_max_hr(

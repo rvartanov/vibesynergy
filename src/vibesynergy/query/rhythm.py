@@ -271,7 +271,7 @@ def _signals(
     return {
         "recovery": {metric: daily[(day, metric)] for metric in RECOVERY if (day, metric) in daily},
         "recovery_landed": any(
-            (day, metric) in daily for metric in ("sleep.score", "hrv.night_avg")
+            (day, metric) in daily for metric in ("sleep.score", "sleep.duration", "hrv.night_avg")
         ),
         "hrv_baseline": series.baseline(reader, "hrv.night_avg", day, window_days=41),
         "week": {

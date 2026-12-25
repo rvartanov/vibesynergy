@@ -284,7 +284,7 @@ function factsHtml(a) {
     [t("Normalized power"), isNum(a.norm_power) ? `${Math.round(a.norm_power)} W` : null],
     [t("Climb"), isNum(a.ascent_m) && a.ascent_m > 0 ? elevation(a.ascent_m) : null],
     [t("Calories"), isNum(a.calories) ? `${number(a.calories)} kcal` : null],
-    [t("Training load"), isNum(a.training_load) ? number(a.training_load) : null],
+    [t("Training load (Garmin)"), isNum(a.training_load) ? number(a.training_load) : null],
   ].filter(([k, v]) => k && v);
   return `<div class="facts">${facts.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`).join("")}</div>`;
 }

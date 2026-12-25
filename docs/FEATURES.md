@@ -521,6 +521,10 @@ Details: [SOURCES.md](SOURCES.md).
   month, 3 or 6 months, year to date, 12 months, all time, a calendar year or your own
   dates. One choice sets every chart on the page; each page remembers its last choice in
   this browser and keeps it in the address. A page leaves out a choice it cannot show.
+- **Works without one brand's figures**: load, fitness, form, race predictions, records and
+  the calendar's load are computed by VibeSynergy from time, distance, heart rate and power. A
+  watch brand's own scores (readiness, body battery, its load) are shown as extras. Until you
+  set zones, the load uses the highest heart rate your workouts show.
 - **Zones & thresholds**: FTP, LTHR, max heart rate, threshold pace and CSS per sport, their
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the

@@ -65,7 +65,7 @@ SORTS = {
     "date": "start_utc",
     "distance": "distance_m",
     "duration": "moving_s",
-    "load": "training_load",
+    "load": None,  # VibeSynergy's own, worked out per activity
     "np": "norm_power",
     "avg_hr": "avg_hr",
     "ascent": "ascent_m",
@@ -337,15 +337,32 @@ def activities(
         where.append(func.json_extract(t.c.sources, "$").like(f'%"{source}:%'))
     if sort not in SORTS:
         raise ValueError(f"sort must be one of {', '.join(SORTS)}")
-    column = t.c[SORTS[sort]]
-    rows = _rows(
-        engine,
-        select(*[t.c[f] for f in ACTIVITY_FIELDS])
-        .where(and_(*where))
-        .order_by(desc(column).nulls_last(), desc(t.c.start_utc))
-        .limit(limit)
-        .offset(offset),
-    )
+    from vibesynergy.query import training
+
+    with engine.connect() as conn:
+        ids = [
+            r[0]
+            for r in conn.execute(
+                select(t.c.group_id).where(and_(*where)).order_by(desc(t.c.start_utc))
+            )
+        ]
+    loads = training.own_loads(engine, window, ids)
+    chosen = select(*[t.c[f] for f in ACTIVITY_FIELDS])
+    column = SORTS[sort]
+    if column is None:
+        page = sorted(ids, key=lambda i: -loads.get(i, -1.0))[offset : offset + limit]
+        rows = _rows(engine, chosen.where(t.c.group_id.in_(page)))
+        rows.sort(key=lambda row: page.index(row["group_id"]))
+    else:
+        rows = _rows(
+            engine,
+            chosen.where(and_(*where))
+            .order_by(desc(t.c[column]).nulls_last(), desc(t.c.start_utc))
+            .limit(limit)
+            .offset(offset),
+        )
+    for row in rows:
+        row["load"] = loads.get(row["group_id"])
     with engine.connect() as conn:
         for row in rows:
             weight_kg = None
@@ -419,6 +436,7 @@ def activities(
             "distance_m": minus(totals[2], 5),
             "ascent_m": minus(totals[3], 6),
             "training_load": minus(totals[4], 7),
+            "load": sum(v for k, v in loads.items() if k not in holders) if loads else None,
         },
         "next_offset": offset + limit if offset + limit < rows_total else None,
     }

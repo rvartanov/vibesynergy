@@ -1,0 +1,2 @@
+- The training load in the Calendar, your records, the complaints chart and the activity list is VibeSynergy's own, as in Form, so it also shows without a Garmin watch. An activity's page names Garmin's figure as Garmin's.
+- Load and fitness work before you set any zones: until then they use the highest heart rate your workouts show.
