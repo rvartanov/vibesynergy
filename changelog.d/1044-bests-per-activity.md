@@ -1,0 +1,1 @@
+- The start page opens faster after a sync: the best efforts of an activity are worked out once, not again for a whole year of activities.

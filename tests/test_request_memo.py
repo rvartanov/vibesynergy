@@ -143,15 +143,18 @@ def test_a_page_does_not_repeat_the_notes_and_zone_reads(web, path) -> None:
 
 def test_warm_up_asks_the_first_pages_and_never_fails() -> None:
     asked: list[str] = []
+    queries: dict[str, bytes] = {}
 
     async def app(scope, receive, send) -> None:
         asked.append(scope["path"])
+        queries[scope["path"]] = scope["query_string"]
         if scope["path"] == "/api/day":
             raise RuntimeError("synthetic failure")
 
     warm_up(app)
     first_pages = ["/api/dashboard", "/api/today", "/api/day", "/api/planning"]
-    assert asked == [*first_pages, "/api/daily-coaching"]
+    assert asked == [*first_pages, "/api/daily-coaching", "/api/bests"]
+    assert queries["/api/bests"] == b"sport=all&period=last_365d"  # what the start page asks
 
 
 def test_warm_up_runs_behind_the_login_gate(web, monkeypatch) -> None:

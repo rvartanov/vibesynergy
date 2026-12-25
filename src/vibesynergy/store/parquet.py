@@ -76,7 +76,11 @@ class ParquetStore:
 
     def read_stream(self, fit_id: str, columns: list[str] | None = None) -> pa.Table:
         """The stream, or only the given columns of it (those it has)."""
-        return pq.read_table(self.stream_path(fit_id), columns=columns)
+        path = self.stream_path(fit_id)
+        if columns is not None:  # a missing column is an error to pyarrow
+            has = set(pq.read_schema(path).names)
+            columns = [name for name in columns if name in has]
+        return pq.read_table(path, columns=columns)
 
     def stream_stamp(self, fit_id: str) -> str | None:
         """Which version of the stream file there is (modified time and size), or None when it
