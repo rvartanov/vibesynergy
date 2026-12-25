@@ -233,6 +233,10 @@ function messageNode(message, files) {
       const slot = el("div", "chat-equipment-slot");
       slot.dataset.chatEquipment = JSON.stringify({ change: { ...item.result.change, ...item.result.saved }, message: message.id, index });
       node.append(slot);
+    } else if (item.result?.kind === "chart") {
+      const slot = el("div", "chat-chart-slot");
+      slot.dataset.chatChart = JSON.stringify(item.result);
+      node.append(slot);
     } else if (item.result?.concept_id) {
       const slot = el("div", "chat-card-slot");
       slot.dataset.chatCard = String(item.result.concept_id);
@@ -410,6 +414,10 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // showed that concept (an older one says where it is); a question's form only on the last
   // message.
   async function hydrate() {
+    // The chart code is only fetched for a chat that has a chart.
+    if (log.querySelector("[data-chat-chart]:not([data-seen])")) {
+      import("./chat_chart.js").then(({ hydrateCharts }) => hydrateCharts(log)).catch((error) => console.error("Chart failed to load", error));
+    }
     await Promise.all([hydrateTexts(log, { onDone: say }), hydratePublish(log)]);
     await hydrateEquipment(log, { onDone: say });
     const slots = [...log.querySelectorAll("[data-chat-card]")];

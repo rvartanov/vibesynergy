@@ -168,6 +168,7 @@ OWNER_ONLY = {
     # The chat with the AI coach and what it applies or undoes are the owner's (#382); the
     # plan page's request block that opens it is not drawn in a shared view.
     ("GET", "/chat"),
+    ("GET", "/series"),  # a chart in the chat (#1046); a shared Metrics page has it in PAGES
     ("POST", "/chat"),
     ("POST", "/plan/revisions"),
     ("POST", "/plan_chat_changes"),

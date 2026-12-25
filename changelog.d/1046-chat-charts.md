@@ -1,0 +1,1 @@
+- The AI coach can show an interactive chart in the chat: tap a day for its value, choose another period, or open it in Metrics. The app draws your stored values.

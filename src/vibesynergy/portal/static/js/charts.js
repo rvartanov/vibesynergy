@@ -31,12 +31,21 @@ const fitted = typeof ResizeObserver === "undefined" ? null : new ResizeObserver
   }
 });
 
-export function mount(el, option) {
+// `keep`: a chart outside the page (in the chat, which stays open over every page) is not
+// disposed with the page; who draws it disposes it.
+export function mount(el, option, { keep = false } = {}) {
   const chart = echarts.init(el, null, { renderer: "svg" });
   chart.setOption({ animation: false, textStyle: { fontFamily: token("font") }, ...option });
-  live.add(chart);
+  if (!keep) live.add(chart);
   fitted?.observe(el);
   return chart;
+}
+
+// Take away one chart drawn with `keep`.
+export function disposeChart(el) {
+  if (!el) return;
+  fitted?.unobserve(el);
+  echarts.getInstanceByDom(el)?.dispose();
 }
 
 const cleanups = [];
