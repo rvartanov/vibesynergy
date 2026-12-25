@@ -162,10 +162,12 @@ WARM_UP_PATHS = (
     "/api/day",
     "/api/planning",
     "/api/daily-coaching",
+    "/api/bests?sport=all&period=last_365d",
 )
 
 
 async def _get(app: ASGIApp, path: str) -> None:
+    path, _, query = path.partition("?")
     scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -174,7 +176,7 @@ async def _get(app: ASGIApp, path: str) -> None:
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
-        "query_string": b"",
+        "query_string": query.encode(),
         "headers": [(b"host", b"localhost")],
         "server": ("localhost", 80),
         "client": ("127.0.0.1", 0),

@@ -66,3 +66,41 @@ def test_pace_curve_skips_a_ride_home(runtime) -> None:
     assert best[1000] == pytest.approx(240, abs=1)  # the car's kilometre doesn't count
     assert best[400] == pytest.approx(96, abs=1)
     assert 5000 not in best  # never ran 5 km without the car
+
+
+def _run_with_power(rt, key: str, speed: float, watts: float) -> None:
+    times = [T0 + timedelta(seconds=n) for n in range(601)]
+    rt.parquet.write_stream(
+        Stream(key, {"t": times, "dist": [n * speed for n in range(601)], "power": [watts] * 601})
+    )
+
+
+def test_a_new_activity_only_costs_its_own_stream(runtime, monkeypatch) -> None:
+    window = Window(DAY, DAY)
+    for key, sport in (("run-a", "running"), ("ride-a", "cycling")):
+        _run_with_power(runtime, key, 4.0, 200.0)
+        _put(runtime, "files", [Activity(key, T0, DAY, sport, elapsed_s=600.0, fit_id=key)], key)
+    unify.rebuild(runtime.engine)
+
+    def curves():
+        pace = training.pace_curve(runtime.engine, runtime.parquet, window)
+        power = training.power_curve(runtime.engine, runtime.parquet, window, sport="ride")
+        return pace, power
+
+    first = curves()
+    assert {b["distance_m"]: b["seconds"] for b in first[0]["curve"]}[400] == 100
+    assert first[1]["curve"][0]["watts"] == 200
+    read: list[str] = []
+    original = type(runtime.parquet).read_stream
+
+    def counted(self, key, columns=None):
+        read.append(key)
+        return original(self, key, columns)
+
+    monkeypatch.setattr(type(runtime.parquet), "read_stream", counted)
+    assert curves() == first and read == []
+    # A stream written again counts again, and only that one.
+    _run_with_power(runtime, "run-a", 5.0, 200.0)
+    again = curves()
+    assert {b["distance_m"]: b["seconds"] for b in again[0]["curve"]}[400] == 80
+    assert read == ["run-a"] and again[1] == first[1]

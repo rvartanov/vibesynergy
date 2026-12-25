@@ -343,3 +343,21 @@ def test_the_importer_recolours_drawings_and_keeps_the_licence_note(tmp_path) ->
     assert tool.main([*args, "--replace"]) == 0
     assert (made / "LICENSE").read_text() == "CC0 note"
     assert 'fill="#fff"' in (made / "plank-1.svg").read_text()
+
+
+def test_a_set_is_checked_again_only_when_a_file_changed(tmp_path, monkeypatch) -> None:
+    shutil.copytree(FIXTURES / "test-line", tmp_path / "test-line")
+    checked: list[str] = []
+    original = exercise_pictures.read_set
+
+    def counted(directory, known=None):
+        checked.append(directory.name)
+        return original(directory, known)
+
+    monkeypatch.setattr(exercise_pictures, "read_set", counted)
+    first = exercise_pictures.installed(tmp_path)
+    assert exercise_pictures.installed(tmp_path) == first and len(checked) == 1
+    entry, shown = next(iter(first[0].exercises.items()))
+    (tmp_path / "test-line" / shown[0]["file"]).unlink()
+    assert entry not in exercise_pictures.installed(tmp_path)[0].exercises
+    assert len(checked) == 2

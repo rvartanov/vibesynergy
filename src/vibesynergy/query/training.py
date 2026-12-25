@@ -397,10 +397,7 @@ def _stream_load(
             return known
         table = parquet.read_stream(row["stream_key"], ["t", "hr"])
         if "hr" in table.column_names:
-            # Whole microseconds, as ``datetime.timestamp()`` divides them, without making a
-            # datetime for every second of the workout.
-            micros = table.column("t").cast(pa.timestamp("us", tz="UTC")).cast(pa.int64())
-            stream = ([v / 1_000_000 for v in micros.to_pylist()], table.column("hr").to_pylist())
+            stream = (_seconds(table), table.column("hr").to_pylist())
             found = _computed_load("hr_stream", fam, seconds, row, inputs, stream)
         else:
             found = _computed_load("hr", fam, seconds, row, inputs)
@@ -911,6 +908,60 @@ def fitness(engine: Engine, window: Window) -> dict[str, Any]:
 _POWER_FAMILIES = {"cycl": "ride", "ride": "ride", "bike": "ride", "run": "run"}
 
 
+# The best efforts of one stream, by stream file (a rewritten one counts again), column and
+# targets, oldest first. A new activity then costs only its own stream: without this every
+# sync made the start page read a year of streams again (#931).
+_STREAM_BESTS: dict[tuple[str, int, int, str, tuple], tuple[float | None, ...] | None] = {}
+_STREAM_BESTS_KEPT = 20_000
+_STREAM_BESTS_LOCK = threading.Lock()
+
+
+def _stream_bests(
+    parquet: ParquetStore, stream_key: str, column: str, targets: tuple
+) -> tuple[float | None, ...] | None:
+    """The best of one stream for each of ``targets``: average watts per duration
+    (``power``) or seconds per distance (``dist``). None without a stream or without the
+    column. The lock is held for one stream at a time, so pages that need the same efforts
+    share the work."""
+    path = parquet.stream_path(stream_key)
+    try:
+        file = path.stat()
+    except FileNotFoundError:
+        return None
+    key = (str(path), file.st_mtime_ns, file.st_size, column, tuple(targets))
+    with _STREAM_BESTS_LOCK:
+        if key in _STREAM_BESTS:
+            return _STREAM_BESTS[key]
+        table = parquet.read_stream(stream_key, ["t", column])
+        found = _bests_of(table, column, targets) if column in table.column_names else None
+        while len(_STREAM_BESTS) >= _STREAM_BESTS_KEPT:
+            del _STREAM_BESTS[next(iter(_STREAM_BESTS))]
+        _STREAM_BESTS[key] = found
+        return found
+
+
+def _bests_of(table, column: str, targets: tuple) -> tuple[float | None, ...] | None:
+    if column == "power":
+        power = _per_second(table)
+        return tuple(_best_rolling_mean(power, seconds) for seconds in targets)
+    dist = table.column("dist").to_pylist()
+    pairs = [(s, d) for s, d in zip(_seconds(table), dist, strict=True) if d is not None]
+    if len(pairs) < 2:
+        return None
+    pieces = _running_pieces(pairs)
+    return tuple(
+        min((f for piece in pieces if (f := _fastest(piece, target)) is not None), default=None)
+        for target in targets
+    )
+
+
+def _seconds(table) -> list[float]:
+    """A stream's times as ``datetime.timestamp()`` gives them (whole microseconds), without
+    making a datetime for every second of the workout."""
+    micros = table.column("t").cast(pa.timestamp("us", tz="UTC")).cast(pa.int64())
+    return [v / 1_000_000 for v in micros.to_pylist()]
+
+
 def power_curve(
     engine: Engine,
     parquet: ParquetStore,
@@ -938,16 +989,11 @@ def power_curve(
     best: dict[int, dict[str, Any]] = {}
     used = 0
     for group_id, day, name, sport_name, key in candidates:
-        path = parquet.stream_path(key)
-        if not path.exists():
-            continue
-        table = parquet.read_stream(key)
-        if "power" not in table.column_names:
+        found = _stream_bests(parquet, key, "power", durations)
+        if found is None:
             continue
         used += 1
-        power = _per_second(table)
-        for seconds in durations:
-            avg = _best_rolling_mean(power, seconds)
+        for seconds, avg in zip(durations, found, strict=True):
             if avg is not None and avg > best.get(seconds, {}).get("watts", -1):
                 best[seconds] = {
                     "watts": round(avg, 1),
@@ -964,7 +1010,7 @@ def power_curve(
 
 def _per_second(table) -> list[float]:
     """Power resampled to 1 Hz (gaps count as 0 W, as recording pauses do)."""
-    times = [v.timestamp() for v in table.column("t").to_pylist()]
+    times = _seconds(table)
     watts = table.column("power").to_pylist()
     if not times:
         return []
@@ -1088,21 +1134,11 @@ def pace_curve(
     best: dict[float, dict[str, Any]] = {}
     used = 0
     for group_id, day, name, kind, key in candidates:
-        if not parquet.stream_path(key).exists():
-            continue
-        table = parquet.read_stream(key)
-        if "dist" not in table.column_names:
-            continue
-        times = [v.timestamp() for v in table.column("t").to_pylist()]
-        dist = table.column("dist").to_pylist()
-        pairs = [(s, d) for s, d in zip(times, dist, strict=True) if d is not None]
-        if len(pairs) < 2:
+        found = _stream_bests(parquet, key, "dist", distances)
+        if found is None:
             continue
         used += 1
-        pieces = _running_pieces(pairs)
-        for target in distances:
-            found = [f for piece in pieces if (f := _fastest(piece, target)) is not None]
-            fastest = min(found) if found else None
+        for target, fastest in zip(distances, found, strict=True):
             if fastest is not None and fastest < best.get(target, {}).get("seconds", float("inf")):
                 best[target] = {
                     "seconds": round(fastest, 1),

@@ -38,6 +38,7 @@ references.
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -175,6 +176,24 @@ def check_set(directory: Path, known: set[str]) -> list[str]:
     return read_set(directory, known)[1]
 
 
+_checked_sets: dict[Path, tuple[tuple, PictureSet | None]] = {}
+
+
+def _checked(directory: Path) -> PictureSet | None:
+    """``read_set``, done again only when a file of the set was added, removed or changed:
+    the pages ask for the sets on every request."""
+    with os.scandir(directory) as entries:
+        files = [(e.name, e.is_symlink(), e.stat(follow_symlinks=False)) for e in entries]
+    if any(link for _name, link, _info in files):  # what a link points at can change unseen
+        return read_set(directory)[0]
+    stamp = tuple(sorted((n, i.st_mtime_ns, i.st_ctime_ns, i.st_size) for n, _link, i in files))
+    known = _checked_sets.get(directory)
+    if known is None or known[0] != stamp:
+        known = (stamp, read_set(directory)[0])
+        _checked_sets[directory] = known
+    return known[1]
+
+
 def installed(root: Path | None = None) -> list[PictureSet]:
     """The sets installed under ``root`` (default ``ROOT``), by id; a set whose manifest does
     not hold is left out (``check_set`` says why)."""
@@ -184,7 +203,7 @@ def installed(root: Path | None = None) -> list[PictureSet]:
     sets = []
     for directory in sorted(base.iterdir()):
         if directory.is_dir() and (directory / MANIFEST).is_file():
-            found, _problems = read_set(directory)
+            found = _checked(directory)
             if found is not None:
                 sets.append(found)
     return sets
