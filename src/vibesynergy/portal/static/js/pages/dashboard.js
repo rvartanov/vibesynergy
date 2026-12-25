@@ -25,7 +25,7 @@ import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDay
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
 import { allRated, bindInjuryTiles, injuryTilesHtml, redrawInjuryTiles, sayOnTile } from "../injury_tiles.js";
-import { arrangedBlocks } from "../start_layout.js";
+import { arrangedBlocks, columnSplit } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { titleOf, trendHtml } from "../complaint_parts.js";
 import { groupWaitingHtml } from "../group_training.js";
@@ -254,6 +254,7 @@ export async function render(view, { args, query, meta, stale }) {
       <button class="btn" type="button" data-arrange-toggle aria-controls="dash-arrange" aria-expanded="${arrangeOpen}">${t("Arrange the start page")}</button>
       <section class="card dash-arrange" id="dash-arrange" aria-labelledby="dash-arrange-title"${arrangeOpen ? "" : " hidden"}></section>
     </div>` : ""}`;
+  balanceColumns(view);
 
   bindAdviceRefresh(view, { stale, done: () => (stale() ? null : render(view, { args, query, meta, stale })) });
   bindSleepCheck(view, date, { args, query, meta, stale });
@@ -384,6 +385,7 @@ export async function render(view, { args, query, meta, stale }) {
   if (records) work.push(mountWeekRecords(records, { today, stale, linkActivities: can("activities") }));
   await Promise.all(work);
   if (stale()) return;
+  balanceColumns(view);
   if (pendingFocus) {
     view.querySelector(pendingFocus)?.focus();
     pendingFocus = null;
@@ -436,12 +438,32 @@ let pendingFocus = null;
 
 // Blocks in order: wide ones span the page; the others flow two columns wide on a large
 // screen (top to bottom, then the next column), so the reading order is the chosen order.
+// The two columns are elements of their own (#1032), not CSS `columns`: Safari lays a long
+// block in CSS columns out so slowly that every press on the page waits for it.
+function flowHtml(pieces) {
+  const split = Math.ceil(pieces.length / 2);
+  return `<div class="dash-flow"><div class="dash-col">${pieces.slice(0, split).join("")}</div><div class="dash-col">${pieces.slice(split).join("")}</div></div>`;
+}
+
+// Share the blocks of each flow over its two columns by their height, in the same order. Done
+// when the page is drawn and filled, not when a tile opens: that tile stays where it is.
+function balanceColumns(root) {
+  for (const flow of root.querySelectorAll(".dash-flow")) {
+    const [first, second] = flow.children;
+    if (flow.contains(document.activeElement)) continue; // moving a block would lose the focus
+    const items = [...first.children, ...second.children];
+    const split = columnSplit(items.map((el) => el.offsetHeight));
+    if (split > first.children.length) first.append(...items.slice(first.children.length, split));
+    else if (split < first.children.length) second.prepend(...items.slice(split, first.children.length));
+  }
+}
+
 function layoutHtml(blocks, html) {
   let out = "";
-  let flow = "";
+  let flow = [];
   const close = () => {
-    if (flow) out += `<div class="dash-flow">${flow}</div>`;
-    flow = "";
+    if (flow.length) out += flowHtml(flow);
+    flow = [];
   };
   for (const block of blocks) {
     // Left out for lack of data: not drawn, named in the line below the tiles.
@@ -451,7 +473,7 @@ function layoutHtml(blocks, html) {
       close();
       out += piece;
     } else {
-      flow += piece;
+      flow.push(piece);
     }
   }
   close();
@@ -485,12 +507,14 @@ function relayout(container, blocks) {
       if (!flow) {
         flow = document.createElement("div");
         flow.className = "dash-flow";
+        flow.innerHTML = `<div class="dash-col"></div><div class="dash-col"></div>`;
         fragment.append(flow);
       }
-      flow.append(el);
+      flow.firstElementChild.append(el);
     }
   }
   container.replaceChildren(fragment);
+  balanceColumns(container);
   if (!container.children.length) container.innerHTML = `<p class="empty">${t("Every block is hidden. Choose Arrange the start page to show them again.")}</p>`;
 }
 

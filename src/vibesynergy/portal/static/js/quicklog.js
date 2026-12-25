@@ -86,6 +86,19 @@ function saySlot(el, diary, today, refresh) {
   slot.replaceWith(el._say);
 }
 
+// A redraw takes the say-it box off the page for a moment, and with it the focus of someone
+// who is typing there: call before the redraw, and the result after it.
+function keepSayFocus(el) {
+  const active = document.activeElement;
+  if (!el._say?.contains(active)) return () => {};
+  const { selectionStart: start, selectionEnd: end } = active;
+  return () => {
+    if (!active.isConnected || document.activeElement === active) return;
+    active.focus({ preventScroll: true });
+    if (typeof start === "number") active.setSelectionRange(start, end);
+  };
+}
+
 function bindFlashUndo(el, undo, refresh) {
   el.querySelector("[data-flash-undo]")?.addEventListener("click", async () => {
     try {
@@ -118,7 +131,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
     // An answer given while this loaded is newer than what came back: its own reply draws.
     if (press === el._press) {
       if (dashboard && !keep) delete el.dataset.editing;
+      const refocus = keepSayFocus(el);
       draw(el, reply.data, today, stale, message, variant, undoNow);
+      refocus();
     }
     if (said) el._onInjuries?.(reply.data.injuries);
   };

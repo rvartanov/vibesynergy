@@ -155,6 +155,22 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             assert page.locator("[data-block='advice'] [data-tile-line]").is_visible()
             assert "dashboard_expanded" not in prefs.load(rt.settings.data_dir)
 
+            # Two real columns (#1032). CSS `columns` stay away: Safari hangs on them.
+            columns = page.evaluate(
+                """() => ({
+                  multicol: [...document.querySelectorAll("*")].filter((el) => {
+                    const style = getComputedStyle(el);
+                    return style.columnCount !== "auto" || style.columnWidth !== "auto";
+                  }).length,
+                  lefts: [...document.querySelectorAll(".dash-col")]
+                    .map((el) => el.getBoundingClientRect().left),
+                  filled: [...document.querySelectorAll(".dash-col")]
+                    .every((el) => el.children.length > 0),
+                })"""
+            )
+            assert columns["multicol"] == 0
+            assert columns["filled"] and columns["lefts"][0] < columns["lefts"][1]
+
             # Open the arrange panel with the keyboard.
             _tab_to(page, lambda html: "data-arrange-toggle" in html)
             page.keyboard.press("Enter")

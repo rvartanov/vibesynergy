@@ -25,6 +25,21 @@ export const BLOCKS = [
 // bottom instead. A block the athlete pinned (prefs.dashboard_pinned) stays, empty or not.
 export const HIDE_WHEN_EMPTY = ["form", "day"];
 
+/** How many of the blocks with these heights go in the first of two columns, so that the
+ * taller column is as short as it can be; the order stays. */
+export function columnSplit(heights) {
+  const total = heights.reduce((sum, height) => sum + height, 0);
+  let best = Math.min(1, heights.length);
+  let bestHeight = Infinity;
+  let first = 0;
+  for (let split = 1; split <= heights.length; split += 1) {
+    first += heights[split - 1];
+    const tallest = Math.max(first, total - first);
+    if (tallest < bestHeight) [best, bestHeight] = [split, tallest];
+  }
+  return best;
+}
+
 export const DEFAULT_ORDER = BLOCKS.map((block) => block.id);
 const KNOWN = new Set(DEFAULT_ORDER);
 // The two tiles "Ahead" replaced (#463): a saved order or hidden list that names them is read

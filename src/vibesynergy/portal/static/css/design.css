@@ -313,13 +313,14 @@ a.week-day:hover { background: var(--wash); }
    in two columns on a large screen (down the first column, then the second), no holes. */
 .dash-blocks { display: grid; gap: var(--space-4); }
 .dash-flow { display: grid; gap: var(--space-4); min-width: 0; }
+.dash-col { display: contents; }
 .dash-block { min-width: 0; }
 .dash-block > .card, .dash-block-group > .card { margin-top: 0; }
 .dash-block-group { display: grid; gap: var(--space-4); }
 @media (min-width: 900px) {
-  .dash-flow { display: block; columns: 2; column-gap: var(--space-4); }
-  .dash-flow > .dash-block { break-inside: avoid; margin-bottom: var(--space-4); }
-  .dash-flow > .dash-block:last-child { margin-bottom: 0; }
+  /* Two elements, no CSS columns: Safari hangs on those with a long block in them (#1032). */
+  .dash-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .dash-col { display: grid; gap: var(--space-4); min-width: 0; }
 }
 @media (max-width: 600px) {
   .dash-blocks, .dash-flow, .dash-block-group { gap: var(--space-3); }
