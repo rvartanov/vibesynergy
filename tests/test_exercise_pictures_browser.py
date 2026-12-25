@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration
 
 FIXTURES = Path(__file__).parent / "fixtures" / "exercise_sets"
 LOADED = """(row) => [...row.querySelectorAll('img.exercise-picture')].map((img) => ({
-  done: img.complete && img.naturalWidth > 0, alt: img.alt, lazy: img.loading,
+  done: img.complete && img.naturalWidth > 0, alt: img.alt,
   src: new URL(img.src).origin === location.origin,
   w: img.parentElement.getBoundingClientRect().width,
   h: img.parentElement.getBoundingClientRect().height,
@@ -63,11 +63,14 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         marks.locator("[data-mark=pictures]").wait_for(state="attached", timeout=10000)
         assert marks.locator("[data-mark=explain]").count() == 1
         assert "Afbeeldingen" in marks.inner_text()
+        # Dozens of rows can be closed on a page: their pictures are not fetched yet.
+        assert page.locator("img.exercise-picture").count() > 0
+        assert page.locator("img.exercise-picture[src]").count() == 0
         _tap(row.locator(":scope > summary"))
         figure = row.locator("figure.exercise-pictures")
         figure.wait_for(timeout=10000)
         figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
-        # Pictures load lazily: wait for this row's, now that it is open and in view.
+        # Pictures load when the row opens: wait for this row's.
         row.evaluate(
             "(row) => Promise.all([...row.querySelectorAll('img.exercise-picture')]"
             ".map((i) => i.complete && i.naturalWidth > 0 ? null"
@@ -80,7 +83,7 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
             "Diep gezakt, knieën boven de tenen",
         ]
         for picture in shown:
-            assert picture["done"] and picture["src"] and picture["lazy"] == "lazy"
+            assert picture["done"] and picture["src"]
             assert abs(picture["w"] - picture["h"]) < 1 and picture["w"] > 80, picture
             assert picture["paper"] == "rgb(255, 255, 255)", picture  # light paper, also dark
         caption = figure.locator("figcaption").inner_text()
@@ -194,7 +197,7 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         figure = row.locator("figure.exercise-pictures")
         figure.wait_for(timeout=10000)
         figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
-        # Pictures load lazily: wait for this row's, now that it is open and in view.
+        # Pictures load when the row opens: wait for this row's.
         row.evaluate(
             "(row) => Promise.all([...row.querySelectorAll('img.exercise-picture')]"
             ".map((i) => i.complete && i.naturalWidth > 0 ? null"

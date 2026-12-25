@@ -71,12 +71,14 @@ const items = (lines, tag) => `<${tag}>${(lines || []).map((line) => `<li>${esc(
 
 // An entry's pictures (#300 part 2), from the active picture set or, for an exercise it
 // lacks, another installed set, with one credit line: who made them and their set's licence
-// (each picture names its own; `set` is the active set, for older replies). Lazy-loaded in a
-// fixed square, so the text does not jump when a picture arrives; served by this server
-// only (api/exercises/pictures/...).
+// (each picture names its own; `set` is the active set, for older replies). In a fixed square,
+// so the text does not jump when a picture arrives; served by this server only
+// (api/exercises/pictures/...). The address waits in `data-src` until the row opens
+// (`showPictures`): a page has dozens of closed rows, and `loading="lazy"` held up the
+// drawing of an opening row in Safari.
 export function picturesHtml(pictures, set) {
   if (!pictures?.length) return "";
-  const frames = pictures.map((p) => `<span class="exercise-picture-frame"><img class="exercise-picture" src="api/${esc(p.src)}" alt="${esc(p.alt)}" width="160" height="160" loading="lazy" decoding="async"></span>`).join("");
+  const frames = pictures.map((p) => `<span class="exercise-picture-frame"><img class="exercise-picture" data-src="api/${esc(p.src)}" alt="${esc(p.alt)}" width="160" height="160"></span>`).join("");
   const credits = [...new Set(pictures.map((p) => p.credit).filter(Boolean))].join("; ");
   const label = t(pictures.length > 1 ? "Pictures: {credit}" : "Picture: {credit}", { credit: credits });
   const name = pictures[0].licence || set?.licence;
@@ -101,6 +103,13 @@ export function explanationHtml(entry, set = null) {
     items(entry.mistakes, "ul"),
     `<dl class="exercise-facts">${fact(t("Easier"), entry.lighter)}${fact(t("Harder"), entry.harder)}${fact(t("Take care"), entry.careful)}${fact(t("Works"), entry.area)}${fact(t("Equipment"), entry.equipment)}</dl>`,
   ].join("");
+}
+
+function showPictures(row) {
+  for (const img of row.querySelectorAll("img.exercise-picture[data-src]")) {
+    img.src = img.dataset.src;
+    img.removeAttribute("data-src");
+  }
 }
 
 async function fill(row) {
@@ -130,6 +139,7 @@ async function fill(row) {
     }, { once: true });
   }
   body.dataset.filled = "1";
+  if (row.open) showPictures(row);
 }
 
 const bound = new WeakSet();
@@ -153,10 +163,12 @@ export function bindExerciseInfo(root = document) {
       fillExercises(root);
     });
   };
-  // A row whose explanation could not be read tries again when it is opened.
+  // A row that opens gets its pictures; one whose explanation could not be read tries again.
   root.addEventListener("toggle", (event) => {
     const row = event.target;
-    if (row instanceof HTMLDetailsElement && row.open && row.classList.contains("exercise-info")) fill(row);
+    if (!(row instanceof HTMLDetailsElement) || !row.open || !row.classList.contains("exercise-info")) return;
+    showPictures(row);
+    fill(row);
   }, true);
   new MutationObserver((changes) => {
     if (changes.some((c) => [...c.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.(".exercise-info") || n.querySelector?.(".exercise-info"))))) later();

@@ -48,7 +48,7 @@ test("the explanation puts the cue first and escapes everything", () => {
   assert.doesNotMatch(html, /<b>$|<script/);
 });
 
-test("pictures show lazily in a fixed box, with alt text and one credit line with the licence", () => {
+test("pictures wait for the row to open, in a fixed box, with alt text and one credit line with the licence", () => {
   const set = { id: "example", licence: "CC BY-SA 4.0", licence_url: "https://example.test/licence" };
   const pictures = [
     { src: "exercises/pictures/example/plank-1.svg", alt: "Start <position>", credit: "Drawing: A" },
@@ -57,7 +57,8 @@ test("pictures show lazily in a fixed box, with alt text and one credit line wit
   const html = explanationHtml({ ...ENTRY, pictures }, set);
   assert.ok(html.startsWith('<p class="exercise-cue">'), "the cue stays first");
   assert.equal((html.match(/<img /g) || []).length, 2);
-  assert.match(html, /src="api\/exercises\/pictures\/example\/plank-1\.svg" alt="Start &lt;position&gt;" width="160" height="160" loading="lazy"/);
+  assert.match(html, / data-src="api\/exercises\/pictures\/example\/plank-1\.svg" alt="Start &lt;position&gt;" width="160" height="160">/);
+  assert.doesNotMatch(html, / src=|loading=/, "nothing is fetched for a closed row");
   assert.match(html, /data-count="2"/);
   assert.match(html, /<figcaption class="sub">Pictures: Drawing: A · <a href="https:\/\/example\.test\/licence" target="_blank" rel="noopener noreferrer">CC BY-SA 4\.0<\/a><\/figcaption>/);
   assert.ok(html.indexOf("exercise-pictures") < html.indexOf("<ol>"), "pictures come before the steps");

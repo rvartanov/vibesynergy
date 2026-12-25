@@ -1,0 +1,1 @@
+- An exercise card opens at once in Safari: its pictures load when you open it, not before.
