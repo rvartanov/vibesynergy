@@ -150,6 +150,9 @@ def test_each_open_complaint_is_rated_next_to_the_check_in(rt, phone) -> None:
     phone.locator('[data-dash-checkin] [data-field="mood"][data-value="3"]').click()
     phone.locator('[data-field="mood"][data-value="3"][aria-pressed="true"]').wait_for()
     phone.focus("[data-say-box] textarea")
+    # The check-in redraws when its answer is saved; the text box keeps the focus.
+    phone.locator("[data-dash-checkin] .ok-text").wait_for()
+    assert phone.evaluate("() => document.activeElement.tagName") == "TEXTAREA"
     phone.evaluate("() => window.letGo()")
     phone.locator(
         f'[data-injury-tile="{knee}"] [data-today="same"][aria-pressed="true"]'

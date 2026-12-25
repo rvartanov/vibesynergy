@@ -7,6 +7,7 @@ import {
   arrangedBlocks,
   blockOrder,
   checkinLast,
+  columnSplit,
   moveBlock,
   moveVisible,
   leftOut,
@@ -109,4 +110,12 @@ test("complaints to rate stand right after the check-in and move with it (#911)"
   // Hidden stays hidden, and without a check-in on the page they keep their own place.
   assert.equal(arrangedBlocks({ dashboard_hidden: ["complaints"] }, DEFAULT_ORDER, [], { rateComplaints: true })[2].hidden, true);
   assert.equal(ids(arrangedBlocks({}, ["advice", "form", "complaints"], [], { rateComplaints: true })).at(-1), "complaints");
+});
+
+test("the two columns share the blocks by height, in the same order", () => {
+  assert.equal(columnSplit([100, 100, 100, 100]), 2);
+  assert.equal(columnSplit([100, 100, 100, 900]), 3); // a long last block stands alone
+  assert.equal(columnSplit([900, 100, 100]), 1);
+  assert.equal(columnSplit([100]), 1);
+  assert.equal(columnSplit([]), 0);
 });
