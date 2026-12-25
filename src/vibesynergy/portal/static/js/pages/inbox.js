@@ -212,8 +212,8 @@ export async function render(view, { stale, baseline }) {
   const decisions = newestFirst(data.decisions || []);
   const resolved = alerts?.data?.resolved || [];
   // A plan conflict has its own line with the confirmation (#110): not twice.
-  // A plan conflict and a group training have their own line here: not twice.
-  const notices = newestFirst([...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training"].includes(a.alertKind))]);
+  // A group training and a workout that is not on Garmin have their own line too.
+  const notices = newestFirst([...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training", "garmin_delivery"].includes(a.alertKind))]);
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Waiting for you"))}</h1>
       <p class="sub">${esc(t("Proposals only you can take or leave, then notices about what went wrong or needs attention. Each one opens where you handle it."))}</p></div></div>
     <section class="card" aria-labelledby="inbox-decisions"><h2 id="inbox-decisions">${esc(t("Your decision ({n})", { n: decisions.length }))}</h2>

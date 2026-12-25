@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
-from vibesynergy.query import horizon
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import garmin_strength, horizon
+from vibesynergy.store.schema import garmin_strength_delivery
 
 TODAY = date(2026, 11, 5)
 
@@ -126,3 +128,67 @@ def test_an_optional_session_is_not_missing() -> None:
     assert horizon.optional("Vrijdag optie: rust, pilates of zwemmen")
     assert horizon.optional("Korte rit Z1-Z2 30' (optioneel)")
     assert not horizon.optional("Duurloop Z2 30'")
+
+
+def _sent(runtime, monkeypatch, *, ago, read_after=timedelta(hours=1), error=None, **item):
+    """A session that was sent ``ago``; Garmin's calendar was read ``read_after`` later."""
+    now = utc_now()
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            garmin_strength_delivery.insert().values(
+                session_id="made-up:core",
+                event_date=TODAY,
+                state="delivered",
+                scheduled_id=1234567,
+                last_error=error,
+                updated_at=now - ago,
+            )
+        )
+    monkeypatch.setattr(
+        garmin_strength, "_calendar_synced_at", lambda engine: now - ago + read_after
+    )
+    _fake(monkeypatch, [{**_item(TODAY, "Core 20'", "core", []), "session_id": "made-up:core"}])
+    monkeypatch.setattr(horizon, "_off_watch", lambda *a: {})
+    monkeypatch.setattr(horizon, "_outdated", lambda *a: [])
+    return horizon.status(runtime.engine, TODAY, 6)
+
+
+def test_a_sent_workout_is_on_its_way_before_it_is_a_problem(runtime, monkeypatch) -> None:
+    found = _sent(runtime, monkeypatch, ago=timedelta(minutes=90))
+    assert [p["title"] for p in found["pending"]] == ["Core 20'"] and not found["missing"]
+    assert horizon.delivery_problems(found) == []
+
+
+def test_a_sent_workout_that_garmin_does_not_list_is_a_problem(runtime, monkeypatch) -> None:
+    found = _sent(runtime, monkeypatch, ago=timedelta(hours=3))
+    assert [m["cause"] for m in found["missing"]] == ["sent"] and not found["pending"]
+    assert len(horizon.delivery_problems(found)) == 1
+
+
+def test_without_a_calendar_read_since_nothing_is_known(runtime, monkeypatch) -> None:
+    ago = timedelta(hours=9)
+    found = _sent(runtime, monkeypatch, ago=ago, read_after=-timedelta(hours=1))
+    assert found["pending"] and not found["missing"]
+
+
+def test_a_done_session_needs_no_workout_on_garmin(monkeypatch) -> None:
+    _fake(monkeypatch, [{**_item(TODAY, "Core 20'", "core", []), "status": "done"}])
+    assert horizon.status(None, TODAY, 6)["missing"] == []
+
+
+def test_what_is_no_delivery_problem() -> None:
+    def one(cause, day):
+        return {"title": "Core", "date": day, "cause": cause}
+
+    found = {
+        "through": "2026-11-12",
+        "missing": [
+            one("copy_off", "2026-11-08"),
+            one("not_sent", "2026-11-12"),  # came into the window today
+            one("not_sent", "2026-11-09"),
+            one("garmin_refused", "2026-11-12"),
+        ],
+        "outdated": [{"title": "Run", "date": "2026-11-07"}],
+    }
+    days = [p["date"] for p in horizon.delivery_problems(found)]
+    assert days == ["2026-11-07", "2026-11-09", "2026-11-12"]

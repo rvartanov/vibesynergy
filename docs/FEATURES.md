@@ -2482,6 +2482,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   covers several pages). On iOS and iPadOS 18.4 or later the browser opens that page itself;
   elsewhere the portal's service worker does. The address is the portal's own address
   (Settings → System), so install the home-screen app from that one.
+- **A workout that did not reach your Garmin** (#232, portal by default): one line at the top of
+  every page, first in the row and without a close button, until the coming days are right on
+  your Garmin. It opens the week view, with the reason per workout and **Try again**. A workout
+  sent in the last two hours is on its way and no problem yet.
 - **Another app overwriting your plan** (#110, portal, mail and push by default): when
   another app or device keeps changing VibeSynergy's copy of your plan in intervals.icu
   (sessions, races and events), Garmin (a delivered workout that keeps being removed) or your

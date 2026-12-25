@@ -500,6 +500,8 @@ async function render() {
 // the last day. Each can be dismissed (remembered on this device).
 const DISMISSED = "vibesynergy-dismissed-alerts";
 const DISMISS_MS = 24 * 3600 * 1000;
+// These stay until the problem is solved: no close button, and opening one does not hide it.
+const STAYS = new Set(["garmin_delivery"]);
 
 function dismissedKeys() {
   try {
@@ -569,11 +571,12 @@ async function alertBanner() {
     ...data.open.filter((a) => a.level !== "info"),
     ...data.recent.filter((e) => Date.parse(e.at) > dayAgo),
   ].filter(
-    (a) => !gone.has(dismissKey(a)) && !String(a.key).startsWith("daily:") && a.kind !== "daily_coach",
+    (a) => (STAYS.has(a.kind) || !gone.has(dismissKey(a))) && !String(a.key).startsWith("daily:") && a.kind !== "daily_coach",
   );
   const jobItems = items.filter((a) => a.kind === "job");
   // A changed daily advice is news worth a notice too, whatever its level (#90).
-  const warnNotices = items.filter((a) => a.kind !== "job" && (a.level === "warn" || a.kind === "advice"));
+  const warnNotices = items.filter((a) => a.kind !== "job" && (a.level === "warn" || a.kind === "advice"))
+    .sort((a, b) => STAYS.has(b.kind) - STAYS.has(a.kind));
   const bannerItems = items.filter((a) => a.kind !== "job" && a.level === "stop");
   let chips = header.querySelector(".header-sync-chips");
   if (!jobItems.length) chips?.remove();
@@ -616,7 +619,7 @@ async function alertBanner() {
           ${a.kind === "advice" && a.link
             ? `<span>${esc(a.text)}</span> · <a href="${esc(a.link)}">${esc(t("View"))}</a>`
             : a.link ? `<a href="${esc(a.link)}">${esc(a.text)}</a>` : `<span>${esc(a.text)}</span>`}
-          <button type="button" class="btn small" data-dismiss="${esc(dismissKey(a))}" aria-label="${esc(t("Dismiss"))}">×</button>
+          ${STAYS.has(a.kind) ? "" : `<button type="button" class="btn small" data-dismiss="${esc(dismissKey(a))}" aria-label="${esc(t("Dismiss"))}">×</button>`}
         </span>`,
       )
       .join("");
