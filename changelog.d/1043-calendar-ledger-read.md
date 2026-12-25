@@ -1,0 +1,1 @@
+- The start page and the planning open faster when the plan is copied to your calendar: they no longer read the whole list of copies each time.

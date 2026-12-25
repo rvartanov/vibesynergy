@@ -808,3 +808,37 @@ def test_the_switch_replaces_garmin_copies_from_today_and_keeps_the_rest(runtime
     assert "garmin:workout:2" not in keys  # replaced by the plan's own copy, no double
     assert {"garmin:workout:1", "garmin:workout:3", None} <= keys  # past, edited, personal
     assert all(call[1] != past["url"] and call[1] != edited["url"] for call in calendar.calls)
+
+
+def test_a_long_ledger_does_not_hide_a_copy_and_absent_rows_are_only_counted(runtime):
+    rows = [
+        {
+            "origin_id": f"vs:session:{n:04d}",
+            "calendar_url": BASE,
+            "ledger_id": f"ledger-{n}",
+            "intent_id": f"intent-{n}",
+            "idempotency_key": f"key-{n}",
+            "account_id": "account",
+            "uid": f"uid-{n}",
+            "href": f"href-{n}",
+            "sequence": 0,
+            "event_date": DAY,
+            "state": "absent" if n < 50 else "verified",
+            "revision": 1,
+            "updated_at": utc_now(),
+        }
+        for n in range(300)
+    ]
+    with runtime.engine.begin() as conn:
+        conn.execute(insert(calendar_mirror.calendar_mirror), rows)
+    shown = calendar_mirror.summary(runtime.engine)
+    assert shown["counts"] == {"absent": 50, "verified": 250}
+    assert len(shown["revisions"]) == 200
+    assert shown["revisions"][0]["origin_id"] == "vs:session:0050"
+    # The list is cut off; a session's own copy is still found, whatever its place in it.
+    found = calendar_mirror.ledger_index(
+        runtime.engine, ["vs:session:0299", "vs:session:0001", "vs:session:9999"]
+    )
+    assert list(found) == ["vs:session:0299"]
+    assert found["vs:session:0299"]["event_date"] == DAY.isoformat()
+    assert calendar_mirror.ledger_index(runtime.engine, []) == {}

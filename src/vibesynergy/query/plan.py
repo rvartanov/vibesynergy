@@ -422,7 +422,7 @@ def plan(
         ):
             item["coached"] = True
             item["extra"] = {**(item.get("extra") or {}), "intensity": "easy"}
-    ledger = calendar_mirror.ledger_index(engine)
+    ledger = calendar_mirror.ledger_index(engine, filter(None, map(_mirror_key, items)))
     _attach_mirror_ledger(items, ledger)
     by_day: dict[tuple[date, str | None], list] = {}
     # A training you give (kind coaching) counts only for a plan workout that is itself a
@@ -875,11 +875,15 @@ def _schedule_sync(engine) -> dict[str, Any]:
     }
 
 
+def _mirror_key(item: dict) -> str | None:
+    extra = item.get("extra") or {}
+    return extra.get("native_calendar_key") or extra.get("mirror_key")
+
+
 def _attach_mirror_ledger(items: list[dict], ledger: dict[str, dict]) -> None:
     """Show the owned-mirror revision. This is not write permission."""
     for item in items:
-        extra = item.get("extra") or {}
-        key = extra.get("native_calendar_key") or extra.get("mirror_key")
+        key = _mirror_key(item)
         row = ledger.get(key) if key else None
         if not row:
             continue
