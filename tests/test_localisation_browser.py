@@ -8,6 +8,7 @@ section passes axe, and nothing scrolls sideways on a phone."""
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
@@ -24,6 +25,14 @@ SECTION = "#view [data-localisation]"
 
 def _stored(runtime):
     return prefs.load(runtime.settings.data_dir).get("localisation")
+
+
+def _wait_stored(page, runtime, expected: dict) -> None:
+    """The page shows a choice at once and saves it after that: wait for the save itself."""
+    deadline = time.monotonic() + 15
+    while _stored(runtime) != expected and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+    assert _stored(runtime) == expected
 
 
 def _wait(page, expression: str, arg=None) -> None:
@@ -69,8 +78,7 @@ def test_region_fills_parts_custom_part_and_sunday_calendar(runtime) -> None:
             page,
             "() => /Temperature/.test(document.querySelector('[data-custom-summary]').textContent)",
         )
-        page.wait_for_timeout(300)
-        assert _stored(runtime) == {"region": "us", "custom": {"temperature": "c"}}
+        _wait_stored(page, runtime, {"region": "us", "custom": {"temperature": "c"}})
         assert localisation.for_settings(runtime.settings).temperature == "c"
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
@@ -94,7 +102,6 @@ def test_region_fills_parts_custom_part_and_sunday_calendar(runtime) -> None:
             page,
             "() => /Saved/.test(document.querySelector('[data-localisation-status]').textContent)",
         )
-        page.wait_for_timeout(300)
-        assert _stored(runtime) == {"region": "nl", "custom": {}}
+        _wait_stored(page, runtime, {"region": "nl", "custom": {}})
         assert not errors, json.dumps(errors)
         browser.close()
