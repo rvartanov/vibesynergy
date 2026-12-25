@@ -1,0 +1,1 @@
+- The sleep check also looks at nights that Withings or an imported file measured, not only at Garmin nights.

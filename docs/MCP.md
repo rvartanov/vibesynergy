@@ -748,7 +748,9 @@ favicon of the connector's site instead, is up to the app.
   level for 90 min after the end: suspect), the stages (over 3 h of sleep without REM, an
   implausible share of one stage, or one stage for 4 h without a change: bad), HRV over
   under 70% of the window (incomplete for HRV), a night updated later and a readiness from
-  the partial night (#88), and a good check-in against under 5 h measured (#53). It is
+  the partial night (#88), and a good check-in against under 5 h measured (#53). A date
+  without a Garmin night uses the longest night of another source, checked on the window, the
+  stages (REM only when that source measures it) and the check-in. It is
   stored as a derived result (`sleep_check` table, with `checked_at`) and checked again when
   Garmin delivers a new version of the night. The user decides last:
   `vibesynergy_sleep_check_set` (`diary.write`) with `choice` `incomplete`, `ok` ("it's
