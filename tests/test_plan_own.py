@@ -16,7 +16,7 @@ from vibesynergy.model import Activity, PlannedItem
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import horizon, plan, plan_model, planning, schedule, training_plan
-from vibesynergy.store.schema import icu_event, plan_link
+from vibesynergy.store.schema import garmin_strength_delivery, icu_event, plan_link
 
 MONDAY = date(2026, 11, 2)
 TUESDAY = date(2026, 11, 3)
@@ -317,3 +317,59 @@ def test_a_plan_change_dates_from_the_session_not_from_the_intervals_copy(runtim
     # By plan session (#232), not by the intervals.icu copy.
     session = "race27:2026-11-17:run-test"
     assert plan_model.changed_at(runtime.engine, [session, "race27:nope"]) == {session: at}
+
+
+def test_a_core_session_garmin_calls_strength_training_is_found_by_its_number(runtime) -> None:
+    _seed(runtime)
+    core = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=WEDNESDAY,
+        name="Core 20'",
+        sport="WeightTraining",
+        description='Main set\n- 20m free\n\n[garmin]\nsport core\ntimed sets=2 time=30s "Plank"',
+        slot="core",
+        reason="plan",
+        author="person-a",
+    )["session_id"]
+    stored = runtime.raw.put(
+        source="garmin",
+        dataset="scheduled_workouts",
+        item_key="2026-11-core",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            [
+                PlannedItem(
+                    "workout:501", WEDNESDAY, "workout", "Core 20'", sport="strength_training"
+                )
+            ],
+            source="garmin",
+            raw_item_id=stored.id,
+        )
+    later = utc_now() + timedelta(hours=3)
+
+    def missing() -> list[str]:
+        guard = horizon.status(runtime.engine, MONDAY, 3, now=later)
+        return [m["title"] for m in guard["missing"]]
+
+    # Another sport and no delivery of ours: somebody else's workout.
+    assert "Core 20'" in missing()
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            garmin_strength_delivery.insert().values(
+                session_id=core,
+                event_date=WEDNESDAY,
+                scheduled_id=501,
+                workout_id=77,
+                state="delivered",
+                updated_at=utc_now(),
+            )
+        )
+    assert "Core 20'" not in missing()
+    out = plan.plan(runtime.engine, Window(MONDAY, WEDNESDAY), MONDAY)
+    row = next(i for i in _sessions(out) if i["session_id"] == core)
+    assert [c["source_id"] for c in row["garmin_copies"]] == ["workout:501"]
