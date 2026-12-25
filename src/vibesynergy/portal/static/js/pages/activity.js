@@ -1,7 +1,7 @@
 // One activity: summary, route map (MapLibre), stream charts as aligned panels sharing the
 // elapsed-time axis (hovering a chart moves a marker along the route), laps, time in zones
 // and the copy from each source.
-import { effortsHtml } from "../activity_efforts.js";
+import { mountEfforts } from "../activity_efforts.js";
 import { activityChatRequest, activityTalkButtonHtml } from "../activity_chat.js";
 import { summarySpan } from "../accordion.js";
 import { annotationPreview } from "../annotation_preview.js";
@@ -200,11 +200,8 @@ export async function render(view, { args, meta, stale }) {
     if (el && !stale() && r.data?.line) el.textContent = `${t("Weather")}: ${r.data.line}`;
   }, () => {});
   // The best stretches read the whole stream, so they follow after the page shows.
-  if (streams) get("activity-efforts", { id }).then((r) => {
-    const el = view.querySelector("[data-activity-efforts]");
-    const html = el && !stale() ? effortsHtml(r.data, a.sport) : "";
-    if (html) { el.innerHTML = html; el.hidden = false; }
-  }, () => {});
+  const effortsHost = view.querySelector("[data-activity-efforts]");
+  if (streams && effortsHost) mountEfforts(effortsHost, { id, sport: a.sport, compare: !meta.data.share, stale });
   if (!meta.data.share) annotationPreview(view.querySelector("[data-annotation-preview]"), id, stale,
     sources.filter((source) => !source.removed_at).map((source) => source.id.split(":")[0])
       .filter((source) => ["strava", "garmin"].includes(source)));

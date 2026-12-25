@@ -385,7 +385,9 @@ Details: [SOURCES.md](SOURCES.md).
   period and order, and Reset filters next to it shows every activity again. The Training and Coach tab rows wrap on a phone instead of clipping their last labels.
 - **Activity page**: summary, route map, aligned stream charts (a marker follows the route),
   laps, a closed row **Best efforts** (a run's fastest time per distance from 400 m to a half
-  marathon, and the best average power from 5 seconds to 60 minutes; no row without that data),
+  marathon, and the best average power from 5 seconds to 60 minutes; no row without that data;
+  next to each value your best of the same sport in the 90 days before, with an icon at a new
+  best, which the closed row names too; a share link leaves the comparison out),
   time in zones, the copy from each source, the training load and how it was counted,
   RPE and Feel, gear, purpose, notes, your name and texts with their history, the Publish
   tick, the published description, the workout's photos.

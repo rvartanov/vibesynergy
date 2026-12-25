@@ -77,6 +77,9 @@ def test_the_best_efforts_follow_the_activities_page(public) -> None:
     assert client.get(f"/vibesynergy/share/{activities}{path}").status_code == 400
     assert client.get(f"/vibesynergy/share/{training}{path}").status_code == 403
     assert client.get(f"/vibesynergy{path}").status_code == 404  # no share link
+    # The comparison tells about other activities, which a link need not show.
+    before = "/api/activity-efforts-before?id=strava:1234567"
+    assert client.get(f"/vibesynergy/share/{activities}{before}").status_code == 403
 
 
 def test_data_history_and_sources_shares_gate_their_apis(public) -> None:
