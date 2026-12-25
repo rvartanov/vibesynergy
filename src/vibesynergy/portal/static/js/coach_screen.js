@@ -42,7 +42,7 @@ export function facts(d) {
   const change = isNum(load.ctl) && isNum(load.ctl_7d_ago) ? load.ctl - load.ctl_7d_ago : null;
   const fitness = change === null ? "–" : Math.abs(change) < STEADY ? t("Steady") : change > 0 ? t("Rising") : t("Falling");
   return [
-    { id: "recovery", label: t("Recovery"), value: !signs.length ? "–" : off ? t("Take care") : t("Good"), ask: t("How is my recovery?"), href: "#/recovery" },
+    { id: "recovery", label: t("Recovery"), value: !signs.length ? "–" : off ? t("Pay attention") : t("Good"), ask: t("How is my recovery?"), href: "#/recovery" },
     { id: "fitness", label: t("Fitness"), value: fitness, ask: t("How is my fitness developing?"), href: "#/zones/form" },
     { id: "sleep", label: t("Sleep"), value: hoursMinutes(recovery["sleep.duration"]?.value), ask: t("How did I sleep?"), href: "#/recovery?chart=sleep" },
   ];

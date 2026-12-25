@@ -13,7 +13,7 @@ test("the overview works with nothing measured and with a load alone", () => {
   assert.equal(facts({ load: { ctl: 44, ctl_7d_ago: 41 } })[1].value, "Rising");
   assert.equal(facts({ load: { ctl: 41.5, ctl_7d_ago: 41 } })[1].value, "Steady");
   assert.equal(facts({ load: { error: "unavailable" }, recovery: { error: "unavailable" } })[1].value, "–");
-  assert.equal(facts({ recovery: { "hr.resting": { value: 60, baseline_mean: 50, baseline_std: 2 } } })[0].value, "Take care");
+  assert.equal(facts({ recovery: { "hr.resting": { value: 60, baseline_mean: 50, baseline_std: 2 } } })[0].value, "Pay attention");
 });
 
 test("the status is the first sentence of the advice", () => {
