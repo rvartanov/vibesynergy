@@ -22,7 +22,13 @@ from vibesynergy.mcp.server import build_server
 from vibesynergy.query import analysis, journal, safety_floor, views
 from vibesynergy.query import series as qs
 from vibesynergy.query import sleep_quality as sq
-from vibesynergy.store.schema import daily_metric, daily_unified, raw_item, sleep_check
+from vibesynergy.store.schema import (
+    daily_metric,
+    daily_unified,
+    raw_item,
+    sleep_check,
+    sleep_session,
+)
 
 DAY = date(2026, 11, 17)
 TZ = "Europe/Amsterdam"
@@ -589,3 +595,80 @@ def test_the_parts_reach_the_page_the_brief_and_the_coach(runtime):
     assert context._readiness_parts(broken) == {"readiness_parts": broken}
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     assert api.get("/api/recovery").json()["data"]["readiness_parts"] == broken
+
+
+# --- nights of another source ----------------------------------------------------------------
+
+
+def _other_night(
+    rt, day, start="23:00", hours=8.0, asleep=7.5, source="withings", key="", **stages
+):
+    at = datetime.fromisoformat(f"{day - timedelta(days=1)}T{start}").replace(tzinfo=UTC)
+    rt.raw.put(
+        source=source,
+        dataset="sleep_summary",
+        item_key=f"{day}{key}",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with rt.engine.connect() as conn:
+        raw_id = conn.scalar(select(raw_item.c.id).where(raw_item.c.source == source).limit(1))
+    share = {"deep_s": 0.2, "light_s": 0.55, "rem_s": 0.25, **stages}
+    with rt.engine.begin() as conn:
+        conn.execute(
+            sleep_session.insert().values(
+                source=source,
+                source_id=f"{day}{key}",
+                subject_id=1,
+                local_date=day,
+                start_utc=at,
+                end_utc=at + timedelta(hours=hours),
+                duration_s=asleep * 3600,
+                **{k: v * asleep * 3600 for k, v in share.items()},
+                awake_s=(hours - asleep) * 3600,
+                extra={},
+                raw_item_id=raw_id,
+                updated_at=utc_now(),
+            )
+        )
+
+
+def _usual_nights(rt, **kwargs):
+    for n in range(1, 15):
+        _other_night(rt, DAY - timedelta(days=n), **kwargs)
+
+
+def test_a_night_of_another_source_is_checked_too(runtime):
+    _usual_nights(runtime)
+    _other_night(runtime, DAY)
+    found = sq.night(runtime.engine, runtime.raw, DAY, TZ)
+    assert found["state"] == "ok" and found["not_counted"] == []
+
+
+def test_a_broken_night_of_another_source_does_not_count(runtime):
+    _usual_nights(runtime)
+    _other_night(runtime, DAY, rem_s=0.0, light_s=0.8)
+    found = sq.night(runtime.engine, runtime.raw, DAY, TZ)
+    assert found["state"] == "bad" and "sleep" in found["not_counted"]
+    assert sq.not_counted_days(runtime.engine, "sleep.duration", Window(DAY, DAY)) == {DAY}
+
+
+def test_a_source_that_never_measures_rem_is_not_blamed_for_it(runtime):
+    _usual_nights(runtime, rem_s=0.0, light_s=0.8)
+    _other_night(runtime, DAY, rem_s=0.0, light_s=0.8)
+    assert sq.night(runtime.engine, runtime.raw, DAY, TZ)["state"] == "ok"
+
+
+def test_the_longest_night_counts_not_a_nap_and_its_window_is_compared(runtime):
+    _usual_nights(runtime)
+    _other_night(runtime, DAY, start="04:30", hours=7.6, asleep=7.0)
+    _other_night(runtime, DAY, start="20:00", hours=1.0, asleep=0.9, key="-nap")
+    found = sq.night(runtime.engine, runtime.raw, DAY, TZ)
+    assert [reason["rule"] for reason in found["reasons"]] == ["window_off"]
+    assert found["sleep_s"] == 7.0 * 3600
+
+
+def test_garmins_own_night_goes_first(runtime):
+    _seed_17_11(runtime)
+    _other_night(runtime, DAY)
+    assert sq.night(runtime.engine, runtime.raw, DAY, TZ)["state"] == "bad"

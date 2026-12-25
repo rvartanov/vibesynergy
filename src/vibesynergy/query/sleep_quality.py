@@ -1,6 +1,9 @@
 """The sleep check (#100): is last night's measurement plausible?
 
-Garmin's sleep tracking is not always right, and it is the only source that measures sleep.
+Sleep tracking is not always right. Garmin's nights are checked in full. A night only another
+source measured (Withings, an imported file) is checked by the rules its stored night allows:
+the usual window, the stages and the check-in. Heart rate and HRV through the night, and what
+was updated later, are Garmin's own payloads and are left out there.
 On 17-11-2026 the AI coach, not VibeSynergy, saw that the HRV covered only half the night and
 that there was no REM. This module checks every night automatically, read-only on the raw
 history VibeSynergy keeps (the night's sleep payload and the all-day heart rate), and marks it:
@@ -60,7 +63,7 @@ from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import format_user_time
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import measurement
-from vibesynergy.store.schema import checkin, raw_item, sleep_check, sleep_session
+from vibesynergy.store.schema import checkin, raw_item, sleep_check, sleep_session, sleep_stage
 
 log = logging.getLogger(__name__)
 
@@ -120,6 +123,7 @@ THRESHOLDS: dict[str, float] = {
     "checkin_sleep_s": 5 * 3600,  # … with less sleep measured than this
 }
 _LEVELS = {0.0: "deep", 1.0: "light", 2.0: "rem", 3.0: "awake"}
+_STAGE_LEVEL = {stage: level for level, stage in _LEVELS.items()}
 
 # The sentence per rule (the English text is the i18n key; values in {}).
 TEXTS = {
@@ -484,15 +488,17 @@ def _longest_level(levels: Any) -> tuple[float, str] | None:
 
 
 def _sessions(engine: Engine, window: Window) -> list[tuple[date, datetime, datetime]]:
-    """Garmin nights (local date, start, end) from ``usual_days`` before ``window`` to its
-    end."""
+    """Nights (local date, start, end) from ``usual_days`` before ``window`` to its end:
+    Garmin's, and on a date without one the longest another source has."""
     days = int(THRESHOLDS["usual_days"])
     with engine.connect() as conn:
         rows = conn.execute(
             select(
-                sleep_session.c.local_date, sleep_session.c.start_utc, sleep_session.c.end_utc
+                sleep_session.c.local_date,
+                sleep_session.c.start_utc,
+                sleep_session.c.end_utc,
+                sleep_session.c.source,
             ).where(
-                sleep_session.c.source == SOURCE,
                 sleep_session.c.local_date.between(
                     window.start - timedelta(days=days), window.end - timedelta(days=1)
                 ),
@@ -500,7 +506,13 @@ def _sessions(engine: Engine, window: Window) -> list[tuple[date, datetime, date
                 sleep_session.c.end_utc.is_not(None),
             )
         ).all()
-    return [(r[0], r[1], r[2]) for r in rows]
+    found = [(r[0], r[1], r[2]) for r in rows if r[3] == SOURCE]
+    garmin = {r[0] for r in found}
+    other: dict[date, tuple[date, datetime, datetime]] = {}
+    for day, start, end, _source in rows:
+        if day not in garmin and (day not in other or end - start > other[day][2] - other[day][1]):
+            other[day] = (day, start, end)
+    return found + list(other.values())
 
 
 def _usual(sessions, day: date, zone: ZoneInfo) -> dict[str, Any] | None:
@@ -521,7 +533,7 @@ def _usual(sessions, day: date, zone: ZoneInfo) -> dict[str, Any] | None:
 
 
 def usual_window(engine: Engine, day: date, timezone: str) -> dict[str, Any] | None:
-    """The median bedtime and wake time (minutes from noon, local) of the Garmin nights in
+    """The median bedtime and wake time (minutes from noon, local) of the nights in
     the ``usual_days`` before ``day``."""
     return _usual(_sessions(engine, Window(day, day)), day, ZoneInfo(timezone))
 
@@ -641,6 +653,65 @@ def _load(raw, item_id: str | None) -> Any:
         return None
 
 
+def _other_nights(engine: Engine, window: Window, garmin: set[date]) -> dict[date, dict[str, Any]]:
+    """Per date not in ``garmin`` the longest night another source has, in the shape ``assess``
+    reads. A source that never recorded REM in the usual days cannot measure it: a night
+    without REM says nothing there."""
+    c, g = sleep_session.c, sleep_stage.c
+    first = window.start - timedelta(days=int(THRESHOLDS["usual_days"]))
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(c.source, c.local_date, c.start_utc, c.end_utc, c.duration_s,
+                   c.deep_s, c.light_s, c.rem_s, c.awake_s)
+            .where(c.source != SOURCE, c.local_date.between(first, window.end),
+                   c.start_utc.is_not(None), c.end_utc.is_not(None))
+            .order_by(c.source, c.source_id)
+        ).all()  # fmt: skip
+        rem = {r.source for r in rows if r.rem_s}
+        longest: dict[date, Any] = {}
+        for row in rows:
+            best = longest.get(row.local_date)
+            if row.local_date < window.start or row.local_date in garmin:
+                continue
+            if best is None or row.end_utc - row.start_utc > best.end_utc - best.start_utc:
+                longest[row.local_date] = row
+        if not longest:
+            return {}
+        stages = conn.execute(
+            select(g.source, g.start_utc, g.end_utc, g.stage)
+            .where(g.source.in_({row.source for row in longest.values()}),
+                   g.start_utc >= min(row.start_utc for row in longest.values()))
+            .order_by(g.start_utc)
+        ).all()  # fmt: skip
+    out: dict[date, dict[str, Any]] = {}
+    for day, row in longest.items():
+        out[day] = {
+            "source": row.source,
+            "dailySleepDTO": {
+                "sleepStartTimestampGMT": row.start_utc.timestamp() * 1000,
+                "sleepEndTimestampGMT": row.end_utc.timestamp() * 1000,
+                "sleepTimeSeconds": row.duration_s,
+                "deepSleepSeconds": row.deep_s,
+                "lightSleepSeconds": row.light_s,
+                "remSleepSeconds": row.rem_s,
+                "awakeSleepSeconds": row.awake_s,
+                "deviceRemCapable": row.source in rem,
+            },
+            "sleepLevels": [
+                {
+                    "startGMT": s.start_utc.isoformat(),
+                    "endGMT": s.end_utc.isoformat(),
+                    "activityLevel": _STAGE_LEVEL.get(s.stage),
+                }
+                for s in stages
+                if s.source == row.source
+                and s.start_utc >= row.start_utc
+                and s.end_utc <= row.end_utc
+            ],
+        }
+    return out
+
+
 def _compute(engine: Engine, raw, day: date, timezone: str, current: dict, quality, usual):
     key, before = day.isoformat(), (day - timedelta(days=1)).isoformat()
     payload = _load(raw, current.get(("sleep", key)))
@@ -695,18 +766,29 @@ def nights(
         current = _current_raw(engine, wanted)
         versions = _versions(engine, recent)
         sessions = _sessions(engine, recent)
+        garmin = {d for d in recent.days() if ("sleep", d.isoformat()) in current}
+        others = _other_nights(engine, recent, garmin)
         zone = ZoneInfo(timezone)
         for d in recent.days():
-            if ("sleep", d.isoformat()) not in current:
+            other = others.get(d)
+            if other is None and d not in garmin:
                 continue
             quality = (choices.get(d) or {}).get("sleep_quality")
             usual = _usual(sessions, d, zone)
-            inputs = _inputs(d, versions[d.isoformat()], current, quality, usual, timezone)
+            if other is None:
+                inputs = _inputs(d, versions[d.isoformat()], current, quality, usual, timezone)
+            else:  # Garmin's heart rate says nothing about a night the watch was off
+                night_key = json.dumps(other, sort_keys=True)
+                inputs = _inputs(d, [night_key], {}, quality, usual, timezone)
             row = stored.get(d)
             if row is not None and row.inputs == inputs:
                 continue
             try:
-                result = _compute(engine, raw, d, timezone, current, quality, usual)
+                result = (
+                    _compute(engine, raw, d, timezone, current, quality, usual)
+                    if other is None
+                    else assess(other, None, timezone=timezone, usual=usual, sleep_quality=quality)
+                )
             except Exception:
                 log.exception("sleep check of %s failed", d)
                 continue
@@ -745,7 +827,7 @@ def nights(
 
 
 def from_checkin(day_checkin: dict | None, sleep_s: float | None) -> dict[str, Any] | None:
-    """The mark when no night could be checked (no Garmin night in the raw history): the
+    """The mark when no night could be checked (no source has a night with a start and an end): the
     check-in rule (#53) on the day's sleep from the best source, and the athlete's choice."""
     t = THRESHOLDS
     quality = (day_checkin or {}).get("sleep_quality")

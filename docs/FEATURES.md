@@ -299,7 +299,8 @@ Details: [SOURCES.md](SOURCES.md).
   wake time, plausible sleep stages, HRV over the night, a night updated later, the check-in
   against the measurement): a night that may be off, incomplete or badly recorded is shown
   with the reason, and you answer "Yes, incomplete" or "No, it's right" (undo possible; also
-  over MCP). Sleep, HRV, readiness or resting heart rate of a badly recorded or incomplete
+  over MCP). A night from another source than Garmin is checked on its usual times, stages
+  and the check-in. Sleep, HRV, readiness or resting heart rate of a badly recorded or incomplete
   night do not count for the advice. A check is counted again when the exact usual bedtime
   or wake time, the time zone or the method version changes, not only when they move by a
   quarter of an hour.
