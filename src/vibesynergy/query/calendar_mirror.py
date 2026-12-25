@@ -37,11 +37,12 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.secrets import SecretStore
@@ -1117,32 +1118,50 @@ def summary(engine) -> dict[str, Any]:
     return built
 
 
+_SHOWN = ("origin_id", "state", "revision", "event_date", "last_action", "last_error")
+MAX_REVISIONS = 200
+
+
 def _summary(engine) -> dict[str, Any]:
+    """Counted and cut off by the database: the ledger also keeps every copy that is gone, and
+    the pages read this on each request (#931)."""
+    m = calendar_mirror.c
     with engine.connect() as conn:
-        rows = [dict(row) for row in conn.execute(select(calendar_mirror)).mappings()]
-    counts: dict[str, int] = {}
-    revisions = []
-    for row in sorted(rows, key=lambda item: (item["origin_id"], item["calendar_url"])):
-        counts[row["state"]] = counts.get(row["state"], 0) + 1
-        if row["state"] == "absent":
-            continue
-        revisions.append(
-            {
-                "origin_id": row["origin_id"],
-                "state": row["state"],
-                "revision": row["revision"],
-                "event_date": row["event_date"].isoformat() if row["event_date"] else None,
-                "last_action": row["last_action"],
-                "last_error": row["last_error"],
-            }
-        )
-    return {"counts": counts, "revisions": revisions[:200]}
+        counts = {
+            state: n
+            for state, n in conn.execute(
+                select(m.state, func.count()).group_by(m.state).order_by(m.state)
+            )
+        }
+        rows = conn.execute(
+            select(*(m[name] for name in _SHOWN))
+            .where(m.state != "absent")
+            .order_by(m.origin_id, m.calendar_url)
+            .limit(MAX_REVISIONS)
+        ).all()
+    return {"counts": counts, "revisions": [_shown_row(row) for row in rows]}
 
 
-def ledger_index(engine) -> dict[str, dict[str, Any]]:
-    """One visible row per Garmin key, preferring a verified mirror."""
+def _shown_row(row) -> dict[str, Any]:
+    found = dict(row._mapping)
+    found["event_date"] = row.event_date.isoformat() if row.event_date else None
+    return found
+
+
+def ledger_index(engine, keys: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """One visible row for each of ``keys`` that has one, preferring a verified mirror."""
+    wanted = sorted(set(keys))
+    if not wanted:
+        return {}
+    m = calendar_mirror.c
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(*(m[name] for name in _SHOWN))
+            .where(m.origin_id.in_(wanted), m.state != "absent")
+            .order_by(m.origin_id, m.calendar_url)
+        ).all()
     best: dict[str, dict[str, Any]] = {}
-    for row in summary(engine)["revisions"]:
+    for row in map(_shown_row, rows):
         current = best.get(row["origin_id"])
         if current is None or (row["state"] == "verified" and current["state"] != "verified"):
             best[row["origin_id"]] = row
