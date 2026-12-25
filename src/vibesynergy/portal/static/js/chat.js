@@ -508,6 +508,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
           drawMessages(fresh);
           if (stick) toBottom();
           say(fresh.at(-1).role === "user" ? "" : t("The AI coach answered."));
+          root.dispatchEvent(new CustomEvent("chat-answered"));
         }
         drawSeen(data.seen);
       } catch {
@@ -612,6 +613,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
         if (stick) toBottom();
       }
       setBusy(false);
+      root.dispatchEvent(new CustomEvent("chat-answered"));
       say(message?.status === "done" ? t("The AI coach answered.") : noteText(message?.note));
     });
     source.addEventListener("error", () => {
@@ -821,12 +823,13 @@ let followed = null; // a link closed the chat: its page's heading gets the focu
 
 // The window fits the part of the screen above the phone's keyboard: the visible part's
 // height and where it starts (the page may scroll under an open keyboard).
-function fit() {
+export function fitTo(node) {
   const viewport = window.visualViewport;
-  if (!dialog || !viewport?.height) return;
-  dialog.style.setProperty("--chat-height", `${Math.round(viewport.height)}px`);
-  dialog.style.setProperty("--chat-top", `${Math.round(viewport.offsetTop)}px`);
+  if (!node || !viewport?.height) return;
+  node.style.setProperty("--chat-height", `${Math.round(viewport.height)}px`);
+  node.style.setProperty("--chat-top", `${Math.round(viewport.offsetTop)}px`);
 }
+const fit = () => fitTo(dialog);
 
 function build() {
   const node = document.createElement("dialog");

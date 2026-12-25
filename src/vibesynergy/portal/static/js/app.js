@@ -4,6 +4,7 @@ import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_po
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
+import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
 import { mountPushOpen, openPending } from "./push_open.js";
 import { dataFreshness } from "./data_freshness.js";
 import { mountPageRefresh } from "./page_refresh.js";
@@ -22,6 +23,7 @@ scrollOnOpen(document, "details[name]");
 
 const PAGE_LOADERS = {
   dashboard: () => import("./pages/dashboard.js"),
+  focus: () => import("./pages/focus.js"),
   activities: () => import("./pages/activities.js"),
   activity: () => import("./pages/activity.js"),
   metrics: () => import("./pages/metrics.js"),
@@ -373,6 +375,11 @@ async function render() {
   } catch {
     // the page itself reports load errors
   }
+  // The coach screen (#1045), when this device has it on: only for the bare address.
+  if (!sharedPages && !location.hash && coachScreenOn()) {
+    history.replaceState(null, "", "#/focus");
+    return render();
+  }
   if (sharedPages && !location.hash) {
     const first = [...sharedPages][0];
     // A link whose first page moved (Knowledge, the old Training pages) opens where it is now.
@@ -390,6 +397,8 @@ async function render() {
     document.title = "VibeSynergy";
     return;
   }
+  if (id !== renderId) return; // a newer navigation decides what the page looks like
+  document.body.classList.toggle("is-focus", name === "focus");
   const searchLink = header.querySelector("a.search-link");
   if (searchLink && name === "search") searchLink.setAttribute("aria-current", "page");
   else if (searchLink) searchLink.removeAttribute("aria-current");
@@ -483,7 +492,7 @@ async function render() {
   }
   if (!again) document.getElementById("route-status").textContent = view.querySelector("h1")?.textContent || document.title;
   // After a release: "What changed in version …" once, above the first page (#140).
-  if (rendered && !newsAsked && !sharedPages) {
+  if (rendered && !newsAsked && !sharedPages && name !== "focus") {
     newsAsked = true;
     showNews(view);
   }
@@ -874,6 +883,10 @@ function chatWasOpen() {
   }
 }
 chatButton?.addEventListener("click", openChat);
+header.querySelector(".focus-open")?.addEventListener("click", () => {
+  keepCoachScreen(true);
+  location.hash = "#/focus";
+});
 
 // "/" opens Search from anywhere, unless you are typing in a field.
 document.addEventListener("keydown", (event) => {
@@ -899,6 +912,7 @@ function labelHeader() {
   label("a.search-link", t("Search (/)"));
   label(".quick-add", t("Quick add"));
   label(".chat-open", t("Chat with the AI coach"));
+  label(".focus-open", t("Coach screen"));
   const bug = document.querySelector(".foot .bug-report");
   if (bug) {
     bug.textContent = t("Report a bug");
@@ -927,7 +941,7 @@ loadPrefs().then(async (prefs) => {
   render();
   checkVersion();
   // The chat was open when the browser put the page away: it opens again (#382).
-  if (chatButton?.isConnected && chatWasOpen()) openChat();
+  if (chatButton?.isConnected && chatWasOpen() && route().name !== "focus") openChat();
 });
 // The language changed in Settings: everything again.
 window.addEventListener("vibesynergy-language", async (event) => {

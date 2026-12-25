@@ -1,0 +1,1 @@
+- **Coach screen**: a button in the header switches to one simple screen with how you are, what to do today and next, a few buttons that fit the moment, and the chat with your AI coach (#1045).

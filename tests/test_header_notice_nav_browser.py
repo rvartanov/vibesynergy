@@ -65,7 +65,7 @@ def _overlaps(a: dict, b: dict) -> bool:
     )
 
 
-@pytest.mark.parametrize("width", [1280, 1024])
+@pytest.mark.parametrize("width", [1280, 1024, 900, 640])
 def test_long_notice_sits_below_the_bar(tmp_path, monkeypatch, width) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
