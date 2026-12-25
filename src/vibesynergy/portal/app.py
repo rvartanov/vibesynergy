@@ -55,6 +55,7 @@ from vibesynergy.portal.coach_runner_api import (
 from vibesynergy.portal.hosts import allowed_hosts, redirect_target
 from vibesynergy.portal.runsynergy_api import build_runsynergy_router
 from vibesynergy.portal.settings_api import build_settings_router
+from vibesynergy.portal.slow_requests import SlowRequests
 from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
 from vibesynergy.portal.tiles import TileError
@@ -423,12 +424,12 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
 
     app.mount("/static", PortalFiles(directory=STATIC), name="static")
     inner: ASGIApp = RequestMemo(app)
+    behind_login = inner
+    inner = SlowRequests(inner)
     if not share_mode:
         from vibesynergy.portal.auth_gate import AuthGate
 
-        # The warm-up calls the app behind the login gate, in process only: bound here by
-        # value, because ``inner`` is the gate itself one line further.
-        behind_login = inner
+        # The warm-up calls the app behind the login gate, in process only.
         rt.portal_warm_up = lambda: warm_up(behind_login)
         inner = AuthGate(inner, rt)
     guarded = PortalGuard(

@@ -83,7 +83,12 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
             ).scalar()
         max_from = "heart-rate zones"
         if max_hr is None:
-            max_hr, max_from = _max_hr_without_zones(engine)
+            from vibesynergy.query import request_memo
+
+            # Reads the workouts of a year, and one page asks for it several times.
+            max_hr, max_from = request_memo.once(
+                ("training.max_hr", id(engine)), lambda: _max_hr_without_zones(engine)
+            )
     rest_hr, rest_from = athlete.get("resting_hr"), "config"
     if rest_hr is None:
         # The database sorts and hands over one row. Reading every day here (years of them,
