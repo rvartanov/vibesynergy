@@ -33,7 +33,12 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.query import coaching, multisport, plan_match, plan_title, sport_family
 from vibesynergy.query.safety_floor import title_band
 from vibesynergy.query.views import sync_status
-from vibesynergy.store.schema import activity_unified, planned_item, training_plan
+from vibesynergy.store.schema import (
+    activity_unified,
+    garmin_strength_delivery,
+    planned_item,
+    training_plan,
+)
 
 INTERVALS = "intervals_icu"
 VIBESYNERGY = "vibesynergy"
@@ -408,7 +413,7 @@ def plan(
         [r for r in own_races if window.start <= r["date"] <= window.end],
         races.event_rows(engine, window.start, window.end),
     )
-    items, _other_workouts = _merge_plan(items, layer, _model_item)
+    items, _other_workouts = _merge_plan(items, layer, _model_item, _sent_to_garmin(engine))
     # A training you give (coaching rules) is no hard session for you, whatever its title
     # says ("Ext. interval kort"): you run along easy.
     for item in items:
@@ -664,8 +669,22 @@ def _copy_link(item: dict[str, Any], method: str) -> dict[str, Any]:
     }
 
 
+def _sent_to_garmin(engine: Engine) -> dict[str, str]:
+    """Garmin's calendar id (``workout:<scheduled id>``) of each workout VibeSynergy sent
+    itself, with the session it is for."""
+    d = garmin_strength_delivery
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(d.c.scheduled_id, d.c.session_id).where(d.c.scheduled_id.is_not(None))
+        )
+        return {f"workout:{scheduled}": session for scheduled, session in rows}
+
+
 def _merge_plan(
-    items: list[dict], layer: dict[str, Any], as_item: Callable[[dict[str, Any]], dict[str, Any]]
+    items: list[dict],
+    layer: dict[str, Any],
+    as_item: Callable[[dict[str, Any]], dict[str, Any]],
+    sent: dict[str, str] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """The layer's workouts become the plan; Garmin copies fold into them.
 
@@ -685,6 +704,7 @@ def _merge_plan(
     for workout in workouts:
         by_name[(workout["date"], _name_key(workout["title"]))].append(workout)
         by_day[workout["date"]].append(workout)
+    by_id = {workout["session_id"]: workout for workout in workouts}
     tags = _plan_tags(rows)
     kept: list[dict] = []
     outside: list[dict] = []
@@ -700,6 +720,11 @@ def _merge_plan(
             if not own or not family(w["sport"]) or family(w["sport"]) == own
         ]
         target, method = (named[0], "name") if named else (None, "")
+        # The number Garmin gave when VibeSynergy sent it settles it: Garmin calls a core
+        # session strength training, so name and sport alone miss it.
+        mine = by_id.get((sent or {}).get(str(item["source_id"]), ""))
+        if mine is not None and mine["date"] == day:
+            target, method = mine, "name"
         if target is None and " + " in (item.get("title") or ""):
             # VibeSynergy's brick: "🚴🏃 Lange rit + Brickloop" belongs to its ride.
             for part in (item.get("title") or "").split(" + "):
