@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlsplit
@@ -406,7 +407,10 @@ def test_corrupt_budget_checkpoint_is_ignored(strava, content, caplog):
     rt, fake, _ = strava
     store = rt.registry.get("strava").ctx.secrets
     store.set("request_budget", {})  # creates the directory
-    (store._dir / "request_budget.json").write_text(content)
+    plain = store._dir / "request_budget.json"
+    plain.write_text(content)
+    later = (store._dir / "request_budget.enc").stat().st_mtime_ns + 1_000_000_000
+    os.utime(plain, ns=(later, later))  # both can be written within one clock tick
     client = StravaClient(store, http=fake, clock=lambda: 1000.0)
     assert client.get("/athlete/clubs") is not None
     assert "unreadable Strava request budget" in caplog.text
