@@ -71,7 +71,9 @@ def trimp(minutes: float, avg_hr: float, rest_hr: float, max_hr: float, sex: str
 
 def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[str, Any]:
     """Max and resting heart rate for TRIMP: the config, else the highest max HR in the zone
-    history and the median resting HR on record."""
+    history, else the confirmed one of Zones & thresholds, else the highest the workouts of the
+    last 12 months show; and the median resting HR on record. So the load needs no zones of a
+    watch brand."""
     athlete = athlete or {}
     max_hr, max_from = athlete.get("max_hr"), "config"
     if max_hr is None:
@@ -80,6 +82,8 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
                 select(func.max(zone_set.c.max_value)).where(zone_set.c.kind == "hr")
             ).scalar()
         max_from = "heart-rate zones"
+        if max_hr is None:
+            max_hr, max_from = _max_hr_without_zones(engine)
     rest_hr, rest_from = athlete.get("resting_hr"), "config"
     if rest_hr is None:
         # The database sorts and hands over one row. Reading every day here (years of them,
@@ -104,6 +108,20 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
         "max_from": max_from,
         "rest_from": rest_from,
     }
+
+
+def _max_hr_without_zones(engine: Engine) -> tuple[float | None, str]:
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.query import thresholds
+
+    confirmed = [
+        float(found["max_hr"]["value"])
+        for found in thresholds.current_values(engine).values()
+        if found.get("max_hr")
+    ]
+    if confirmed:
+        return max(confirmed), "zones & thresholds"
+    return thresholds.highest_seen_hr(engine, utc_now().date()), "workouts"
 
 
 def daily_trimp(
@@ -496,7 +514,8 @@ def _loads_with_kind(
 
 def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float]:
     """VibeSynergy's load per activity id: the stored one (from the stream), else computed
-    from the heart-rate average for now (the next fitness computation stores the stream's)."""
+    from the heart-rate average for now (the next fitness computation stores the stream's).
+    An activity there is nothing to count with is left out: unknown is never a zero."""
     from vibesynergy.store.schema import activity_load
 
     if not ids:
@@ -514,7 +533,7 @@ def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float
     if missing:
         athlete, parquet = ai_view.load_from(engine)
         for item in activity_loads(engine, window, athlete, parquet=parquet):
-            if item["id"] in missing:
+            if item["id"] in missing and item["method"]:
                 found[item["id"]] = item["load"]
     return found
 

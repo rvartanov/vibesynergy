@@ -968,7 +968,9 @@ Differences from the specification below:
   (sTSS, from the first confirmed CSS on; before it heart rate), else the heart-rate stream
   (TRIMP scaled so an hour at LTHR is 100; the average without a stream), else run pace; with
   the thresholds valid on the activity's date (Zones & thresholds, then Garmin's history; the
-  oldest known before that; LTHR 90 % of max heart rate until one is known). A session stored
+  oldest known before that; LTHR 90 % of max heart rate until one is known). Without a watch
+  brand's zones the max heart rate is the confirmed one, else the highest the workouts of the
+  last 12 months show, so load and fitness need no brand's own figures. A session stored
   twice (Garmin and Strava not merged) counts once. Fitness and fatigue are 42/7-day EWMAs with
   weights `1 - e^(-1/n)`, form = same-day CTL - ATL, and `current.form_zone` is the zone on
   form % of fitness (`transition` > +20, `fresh` +5..+20, `grey` -10..+5, `optimal` -30..-10,
@@ -1343,7 +1345,9 @@ Search and list.
   `tag`, `sort` (`date` default desc, `distance`, `duration`, `tss`, `np`, `avg_hr`…),
   `fields` (choose columns), `limit` (default 20), `cursor`, `format`.
 - Returns: rows with ID, date, sport, title, duration, distance, elevation, avg/NP power,
-  avg HR, pace/speed, TSS, training effect, sources; totals for the full match set
+  avg HR, pace/speed, TSS, training effect, sources; `load` is VibeSynergy's own load (also
+  what `sort="load"` and the metric `activity.load` use), `training_load` Garmin's figure when
+  it gave one; totals for the full match set
   (not just the page).
 
 #### `vibesynergy_activity`

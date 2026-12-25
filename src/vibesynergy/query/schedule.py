@@ -32,6 +32,12 @@ WELLNESS = {
 }
 
 
+def _sum_of(loads: dict[str, float], ids: list[str]) -> float | None:
+    """The load of a holder's parts together; None when none of them has one."""
+    known = [loads[i] for i in ids if i in loads]
+    return sum(known) if known else None
+
+
 def _utc_iso(value: Any) -> str | None:
     """A start in UTC as ISO text with its offset, so a browser reads it as UTC."""
     if isinstance(value, datetime):
@@ -121,7 +127,6 @@ def calendar(
                 activity_unified.c.moving_s,
                 activity_unified.c.elapsed_s,
                 activity_unified.c.distance_m,
-                activity_unified.c.training_load,
                 activity_unified.c.avg_hr,
                 activity_unified.c.start_utc,
                 activity_unified.c.sources,
@@ -139,11 +144,15 @@ def calendar(
         entry = days.get(day.isoformat())
         if entry is not None:
             entry.setdefault("wellness", {})[WELLNESS[metric]] = value
+    from vibesynergy.query import training
+
+    # VibeSynergy's own load, as everywhere: a watch brand's figure is not needed for it.
+    loads = training.own_loads(engine, Window(start, end), [r.group_id for r in rows])
     stats = {
         r.group_id: {
             "moving_s": r.moving_s or r.elapsed_s,
             "distance_m": r.distance_m,
-            "load": r.training_load,
+            "load": loads.get(r.group_id),
             "avg_hr": r.avg_hr,
             "start_utc": _utc_iso(r.start_utc),
         }
@@ -226,7 +235,7 @@ def calendar(
                     "name": r.name,
                     "sport": r.sport,
                     "moving_s": r.elapsed_s or r.moving_s,
-                    "load": r.training_load,
+                    "load": _sum_of(loads, holders[r.group_id]),
                     "parts": holders[r.group_id],
                 }
             )
@@ -238,8 +247,8 @@ def calendar(
             monday.isoformat(), {"time_s": 0.0, "load": None, "count": 0, "sports": {}}
         )
         week["time_s"] += seconds
-        if r.training_load is not None:  # unknown stays unknown: never a zero
-            week["load"] = (week["load"] or 0.0) + r.training_load
+        if r.group_id in loads:  # unknown stays unknown: never a zero
+            week["load"] = (week["load"] or 0.0) + loads[r.group_id]
         week["count"] += 1
         fam = plan_q.family(r.sport) or "other"
         sport = week["sports"].setdefault(fam, {"time_s": 0.0, "distance_m": 0.0})
@@ -255,7 +264,7 @@ def calendar(
                 "sport": r.sport,
                 "moving_s": seconds,
                 "distance_m": r.distance_m,
-                "load": r.training_load,
+                "load": loads.get(r.group_id),
                 "avg_hr": r.avg_hr,
                 # Its start (#466): the Day view puts it on the time line.
                 "start_utc": _utc_iso(r.start_utc),
@@ -277,7 +286,7 @@ def calendar(
                     "name": brick["title"],
                     "sport": "brick" if brick["sports"] == ["ride", "run"] else "multisport",
                     "moving_s": sum(stats.get(d, {}).get("moving_s") or 0 for d in done_ids),
-                    "load": None,
+                    "load": _sum_of(loads, done_ids),
                     "parts": done_ids,
                     "from_plan": True,
                     "date": key,

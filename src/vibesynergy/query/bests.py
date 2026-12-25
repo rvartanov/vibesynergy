@@ -4,7 +4,8 @@ Run: fastest time per distance (the pace curve) and the longest run. Bike: best 
 duration (the power curve) and the longest ride. Swim: the longest swim and the fastest
 session pace over at least 1000 m (session averages, not single laps: SWIMDQ-1). Other
 sports: the longest session. All together: the longest session, the most hours in one
-week and the biggest training load in one day. Coaching sessions you give are left out.
+week and the biggest training load (VibeSynergy's own) in one day. Coaching sessions you
+give are left out.
 """
 
 from __future__ import annotations
@@ -47,7 +48,6 @@ def _rows(engine: Engine, window: Window) -> list:
                     t.c.moving_s,
                     t.c.elapsed_s,
                     t.c.distance_m,
-                    t.c.training_load,
                 ).where(
                     t.c.local_date.between(window.start, window.end),
                     t.c.kind.is_distinct_from("coaching"),
@@ -107,11 +107,13 @@ def overview(
     if sport in ("all", "other"):
         out["other"] = _longest(groups["other"]) or {}
     if sport == "all":
-        out["together"] = _together(rows)
+        out["together"] = _together(
+            rows, training.own_loads(engine, window, [r.group_id for r in rows])
+        )
     return out
 
 
-def _together(rows: list) -> dict[str, Any]:
+def _together(rows: list, loads: dict[str, float]) -> dict[str, Any]:
     if not rows:
         return {}
     week: dict[Any, float] = defaultdict(float)
@@ -119,7 +121,7 @@ def _together(rows: list) -> dict[str, Any]:
     for r in rows:
         monday = r.local_date - timedelta(days=r.local_date.weekday())
         week[monday] += r.moving_s or r.elapsed_s or 0
-        day_load[r.local_date] += r.training_load or 0
+        day_load[r.local_date] += loads.get(r.group_id, 0)
     top_week = max(week.items(), key=lambda kv: kv[1])
     top_day = max(day_load.items(), key=lambda kv: kv[1])
     out: dict[str, Any] = {

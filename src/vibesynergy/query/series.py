@@ -66,6 +66,8 @@ def daily_values(
             if metric not in ACTIVITY_METRICS:
                 continue
             agg, column = ACTIVITY_METRICS[metric]
+            if agg == "own_load":
+                continue  # below: worked out per activity
             value = func.count() if agg == "count" else func.sum(activity_column(column))
             query = (
                 select(activity_unified.c.local_date, value)
@@ -97,11 +99,30 @@ def daily_values(
                 )
             for day, v in conn.execute(query):
                 out[metric][day] = float(v)
+    if "activity.load" in out:
+        out["activity.load"] = _own_load_per_day(engine, window, sport)
     tags = [t for t in (exclude_tags or []) if t]
     if tags:
         skip = journal.tagged_days(engine, window, tags)
         if skip:
             out = {m: {d: v for d, v in vals.items() if d not in skip} for m, vals in out.items()}
+    return out
+
+
+def _own_load_per_day(engine: Engine, window: Window, sport: str | None) -> dict[date, float]:
+    from vibesynergy.query import training  # imports this module
+
+    t = activity_unified
+    query = select(t.c.group_id, t.c.local_date).where(
+        t.c.local_date.between(window.start, window.end)
+    )
+    if sport:
+        query = query.where(t.c.sport.ilike(f"%{sport}%"))
+    with engine.connect() as conn:
+        days = {r.group_id: r.local_date for r in conn.execute(query)}
+    out: dict[date, float] = {}
+    for group_id, load in training.own_loads(engine, window, list(days)).items():
+        out[days[group_id]] = out.get(days[group_id], 0.0) + load
     return out
 
 

@@ -455,7 +455,9 @@ def _capture(
             "kind": kind,
             "date": day,
             "recovery": recovery,
-            "recovery_landed": any(m in recovery for m in ("sleep.score", "hrv.night_avg")),
+            "recovery_landed": any(
+                m in recovery for m in ("sleep.score", "sleep.duration", "hrv.night_avg")
+            ),
             "hrv_baseline": series.baseline(reader, "hrv.night_avg", day, window_days=41),
             "week": {
                 "last_7d_moving_s": recent_s,

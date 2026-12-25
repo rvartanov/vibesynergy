@@ -357,11 +357,11 @@ KNOWN: dict[str, Metric] = {
         _m("activity.ascent", "Training climbing", "m", "sum", None, "From unified activities."),
         _m(
             "activity.load",
-            "Training load (Garmin)",
+            "Training load",
             "load",
             "sum",
             None,
-            "Sum of Garmin's per-activity training load.",
+            "Sum of VibeSynergy's own load per activity (an hour at threshold is 100).",
         ),
         _m(
             "checkin.sleep_quality",
@@ -420,7 +420,7 @@ ACTIVITY_METRICS = {
     "activity.duration": ("sum", "moving_s"),
     "activity.distance": ("sum", "distance_m"),
     "activity.ascent": ("sum", "ascent_m"),
-    "activity.load": ("sum", "training_load"),
+    "activity.load": ("own_load", None),  # training.own_loads, not a watch brand's figure
 }
 
 # Metrics read from the diary (vibesynergy.query.journal): table and column.
