@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import bests, schedule, series, thresholds, training, views
+from vibesynergy.query import bests, request_memo, schedule, series, thresholds, training, views
 from vibesynergy.store.schema import activity_unified
 
 TODAY = date.today()
@@ -64,6 +64,15 @@ def test_a_max_heart_rate_you_gave_goes_before_what_the_workouts_show(engine) ->
     profile = training.hr_profile(engine)
     assert (profile["max_hr"], profile["max_from"]) == (190.0, "zones & thresholds")
     assert training.hr_profile(engine, {"max_hr": 188})["max_hr"] == 188
+
+
+def test_one_page_reads_the_highest_heart_rate_once(engine, monkeypatch) -> None:
+    asked: list[object] = []
+    real = thresholds.highest_seen_hr
+    monkeypatch.setattr(thresholds, "highest_seen_hr", lambda *a: asked.append(1) or real(*a))
+    with request_memo.scope():
+        assert training.hr_profile(engine)["max_hr"] == training.hr_profile(engine)["max_hr"]
+    assert len(asked) == 1
 
 
 def test_too_few_workouts_give_no_max_heart_rate_and_no_made_up_load(runtime) -> None:

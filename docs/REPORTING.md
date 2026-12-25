@@ -50,6 +50,8 @@ Helps a lot, when you have it:
 - **A screenshot** (drop it in the form). Check it for personal data first.
 - **The log**, the last 50 lines: `docker compose logs --tail 50 vibesynergy` (container) or
   `journalctl --user -u vibesynergy -n 50` (Linux service).
+  For a slow page, look for `slow request`: it gives the page's route, how long it took and
+  which functions ran meanwhile (names and times only).
 - **Once or always?** And did it work before an update?
 
 ## A feature request
