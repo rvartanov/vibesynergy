@@ -41,6 +41,14 @@ function qlScaleHtml(field, checkin, label, low, high) {
   const end = (n, text) => `<span class="ql-scale-end">${dot(n)}<span class="ql-end-label" aria-hidden="true">${esc(text)}</span></span>`;
   return `<span class="ql-scale" role="group" aria-label="${esc(label)}, 1 = ${esc(low)}, 5 = ${esc(high)}">${end(1, low)}${dot(2)}${dot(3)}${dot(4)}${end(5, high)}</span>`;
 }
+
+function markDot(el, field, chosen) {
+  for (const dot of el.querySelectorAll(`.ql-dot[data-field="${field}"]`)) {
+    dot.classList.toggle("on", dot === chosen);
+    dot.setAttribute("aria-pressed", String(dot === chosen));
+  }
+}
+
 const PART_NAMES = (part) => t(part.replaceAll("_", " "));
 
 export async function mountQuickLog(el, meta, stale, options = {}) {
@@ -104,12 +112,15 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   const answered = questions.every(([field]) => checkin[field] != null);
   // keep: an answer changed while editing the check-in; stay open for the next one (#39).
   const refresh = async (message, keep = false, undoNow = null, said = false) => {
+    const press = el._press;
     const reply = await get("diary", { period: "last_7d" });
-    if (!stale()) {
+    if (stale()) return;
+    // An answer given while this loaded is newer than what came back: its own reply draws.
+    if (press === el._press) {
       if (dashboard && !keep) delete el.dataset.editing;
       draw(el, reply.data, today, stale, message, variant, undoNow);
-      if (said) el._onInjuries?.(reply.data.injuries);
     }
+    if (said) el._onInjuries?.(reply.data.injuries);
   };
   if (dashboard && answered && el.dataset.editing !== "1") {
     el.innerHTML = `${flashHtml(flash, undo)}<p class="checkin-done">${esc(t("Checked in"))} <span aria-hidden="true">✓</span> · <button type="button" class="btn" data-edit-checkin>${t("Edit check-in")}</button> ${talkButtonHtml("checkin")}</p>
@@ -132,6 +143,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
         ${qlScaleHtml(field, checkin, label, low, high)}</div>`;
       },
     ).join("")}</div>
+    ${dashboard || only ? '<div class="sub" data-status role="status"></div>' : ""}
     ${only && answered ? `<p class="ql-talk">${talkButtonHtml("checkin")}</p>` : ""}
     ${!dashboard && !only && open.length ? `<div class="ql-complaints">${open
       .map((i) => {
@@ -179,10 +191,17 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   });
   el.querySelectorAll(".ql-dot").forEach((button) =>
     button.addEventListener("click", async () => {
+      // The answer shows at once; the server's reply only confirms it.
+      const { field } = button.dataset;
+      const before = el.querySelector(`.ql-dot[data-field="${field}"].on`);
+      const press = (el._press = (el._press || 0) + 1);
+      markDot(el, field, button);
       try {
-        await post("diary/checkin", { [button.dataset.field]: Number(button.dataset.value) });
-        refresh(t("Saved."), el.dataset.editing === "1");
+        await post("diary/checkin", { [field]: Number(button.dataset.value) });
+        // A later press is on its way: its own reply draws, so this one does not undo it.
+        if (press === el._press) refresh(t("Saved."), el.dataset.editing === "1");
       } catch (error) {
+        if (press === el._press) markDot(el, field, before);
         fail(el, error);
       }
     }),
