@@ -1,6 +1,7 @@
 """Offline publication contract; every provider response is synthetic."""
 
 import math
+import os
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -247,7 +248,11 @@ def test_strava_scope_check_and_writer_share_token_store(runtime, encrypted):
     # A legacy plaintext document is rewritten encrypted on its first read.
     assert (runtime.settings.secrets_dir / "strava" / "tokens.enc").exists()
     assert not (runtime.settings.secrets_dir / "strava" / "tokens.json").exists()
+    folder = runtime.settings.secrets_dir / "strava"
     store.set("tokens", {**tokens, "scope": "read"})
+    if not encrypted:  # both documents can be written within one clock tick
+        later = (folder / "tokens.enc").stat().st_mtime_ns + 1_000_000_000
+        os.utime(folder / "tokens.json", ns=(later, later))
     with pytest.raises(publication.Conflict, match="activity write access"):
         publication.provider(runtime, "strava")
 
