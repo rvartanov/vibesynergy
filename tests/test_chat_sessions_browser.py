@@ -166,6 +166,32 @@ def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> Non
         browser.close()
 
 
+def test_the_menu_works_while_the_messages_load(rt) -> None:
+    """The menu shows before the messages are there; a tap on it then counts."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "nl"})
+    made = chat_q.new_session(rt.engine, "Zwemtechniek")
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome, base)
+        held = []
+        # The chat window's own module does not arrive: nothing after it can run.
+        page.route("**/js/chat.js*", lambda route: held.append(route))
+        page.goto(f"{base}/#/coach/chats/{made['id']}")
+        page.locator(".chats-menu > summary").click(timeout=20000)
+        page.locator("[data-chats-toggle]").click()
+        page.locator("[data-chats-undo]").wait_for(timeout=10000)
+        assert held, "the module was asked for and is still on its way"
+        assert chat_q.sessions(rt.engine) == []
+        for route in held:
+            route.continue_()
+        assert not errors, errors
+        browser.close()
+
+
 def test_two_panes_on_a_wide_screen(rt) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
