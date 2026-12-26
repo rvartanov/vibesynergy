@@ -89,7 +89,7 @@ def test_a_quiet_week_has_no_findings_and_lists_what_ran(runtime):
     assert (found["week"], found["from"], found["to"]) == ("2026-W45", "2026-11-02", "2026-11-08")
     assert found["findings"] == []
     assert found["tasks"] == [
-        {"task": "morning", "runs": 7, "failed": 0, "contract": 0, "budget": 0, "cost_usd": 0.7}
+        {"task": "morning", "runs": 7, "failed": 0, "contract": 0, "budget": 0}
     ]
 
 
@@ -145,15 +145,6 @@ def test_a_missed_report_counts_unless_it_was_caught_up(runtime):
     found = rules(runtime)["task_missed"]
     assert (found["task"], found["n"]) == ("morning", 1)
     assert found["evidence"] == "2026-11-02"
-
-
-def test_a_run_that_got_much_dearer_is_reported(runtime):
-    for n in range(1, 15):
-        run(runtime, MONDAY - timedelta(days=n), cost=0.1)
-    for day in week():
-        run(runtime, day, cost=0.3)
-    found = rules(runtime)["cost_up"]
-    assert (found["cost"], found["before"]) == (0.3, 0.1)
 
 
 def test_a_report_that_is_off_or_was_tried_is_not_missed(runtime):

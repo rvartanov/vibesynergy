@@ -22,6 +22,5 @@
   "This model for every task": "Dit model voor alle taken",
   "You first see what changes. Models you chose for one task are replaced too.": "Je ziet eerst wat er verandert. Ook modellen die je voor één taak koos, worden vervangen.",
   "This changes 1 task:": "Dit verandert 1 taak:",
-  "Choose a model for each group. Until then, a task without a model does not run.": "Kies een model per groep. Tot die tijd draait een taak zonder model niet.",
-  "Choose a main model per group and, for heavier work, a helper model. Each task can be switched on or off, and can have a model of its own. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.": "Kies per groep een hoofdmodel en, voor zwaarder werk, een hulpmodel. Elke taak kan aan of uit en kan een eigen model krijgen. Elke taak kent jou, je blessures en wat je AI-coach onthoudt. De tijden zijn in {zone}. Nu testen maakt meteen één echt rapport en mailt het; het kost evenveel als een gewone keer."
+  "Choose a model for each group. Until then, a task without a model does not run.": "Kies een model per groep. Tot die tijd draait een taak zonder model niet."
 }

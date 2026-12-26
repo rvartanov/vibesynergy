@@ -210,8 +210,7 @@ def test_the_daily_maximum_is_a_setting_with_its_cost(rt, clock):
             runner_settings.save(rt, {"advice": bad})
     base_run(rt, today_in(rt.settings.timezone), started=utc_now())
     advice = runner_q.overview(rt)["advice"]
-    assert advice["max_runs"] == 6 and advice["cost_per_run_usd"] == 0.5
-    assert advice["max_cost_per_day_usd"] == 3.0 and advice["max_cost_per_month_usd"] == 90.0
+    assert advice["max_runs"] == 6
     client = TestClient(create_portal_app(rt), base_url=f"https://{TAILNET}:8447")
     saved = client.post(
         "/api/coach-runner/settings", json={"advice": {"max_runs": 2}}, headers=WRITE
@@ -229,7 +228,7 @@ def test_the_limit_is_a_tick_box_with_a_number(rt):
     state = triggers.update_limit(rt, cfg)
     assert state["limited"] is False and state["max_runs"] == 6
     advice = runner_q.overview(rt)["advice"]
-    assert advice["limited"] is False and advice["max_cost_per_day_usd"] is None
+    assert advice["limited"] is False
     runner_settings.save(rt, {"advice": {"limited": True}})
     assert triggers.max_runs(runner_settings.load(rt)) == 6
 

@@ -657,13 +657,10 @@ migration). Default ticked with 2 (the AI cost proposal; before it 10); a number
 the tick box stays and counts (ticked). Settings saved before `advice_version` 2 that still had
 the old defaults (10 updates, 5 minutes) move to the new ones (2, 30) once; a value chosen
 otherwise stays. Ticked: at most n automatic runs per local day (0-1000; 0 switches them off).
-Unticked: no daily limit, only the monthly budget stops runs, and the page says so instead of
-showing the cost of a maximum. `triggers.max_runs(cfg)` is `None` without a limit and
+Unticked: no daily limit, only the monthly budget stops runs. `triggers.max_runs(cfg)` is `None` without a limit and
 `triggers.update_limit` describes it for the page and for `vibesynergy_coach_state`
 (`update_limit`: `limited`, `max_runs`, `runs_today`). Runs with trigger `event` and #89's
-new-signal re-runs (`signal`) count; the scheduled runs and "Update advice" do not. The page
-shows the average cost per advice run over 30 days and what the maximum costs a day and a
-month. When the limit is reached and new data is waiting, the fixed rules give the advice
+new-signal re-runs (`signal`) count; the scheduled runs and "Update advice" do not. When the limit is reached and new data is waiting, the fixed rules give the advice
 with the reason `limit`. With 0 the AI advice stays, marked "New data came in since this
 advice was written".
 
@@ -748,8 +745,8 @@ provider is an adapter and tests run on a scripted fake with no network.
   (`model.ResponsesClient` on the ChatGPT backend: `store: false`, `stream: true`,
   `instructions`, plain function tools, the account and app headers, no `max_output_tokens`;
   a field the provider names as unsupported is left out once), Anthropic's (only with an installer's own registration) to the Messages API as a
-  bearer token. Runs on a linked account cost $0 here (`harness.billing` "plan"; the run log
-  says "included in your plan"), do not count toward the monthly cap, and skip keep-warm.
+  bearer token. Runs on a linked account cost $0 here (`harness.billing` "plan"),
+  do not count toward the monthly cap, and skip keep-warm.
   **OpenRouter** (flow `key`, openrouter.ai/docs OAuth PKCE): `start` keeps
   a pending attempt (`signin_login`: state, verifier, the portal session) and sends the
   browser to `https://openrouter.ai/auth` with `callback_url` (the portal's own https address
@@ -1103,13 +1100,9 @@ One AI coach that follows the athlete all day; the design and what is built is i
 - **What the portal shows** (`query/full_ai_page.py`, `portal/static/js/full_ai.js`, tests
   `tests/test_full_ai_page.py` and `tests/test_full_ai_browser.py`): the card on top of
   Settings → AI coach (`full_ai` in `GET /api/coach-runner`: the state, who the AI coach is,
-  why it cannot be switched on, and the estimate); an icon in the main chat (`full_ai` in
+  and why it cannot be switched on); an icon in the main chat (`full_ai` in
   `GET /api/chat`: `off`, `active` or `away`); and on the Coach page the changes of the last
   four weeks with Undo (`GET /api/coach/full-ai/changes`, never in a share link).
-- **Estimate:** the cost of this install's own runs in the last 30 days, scaled to a month
-  when there are fewer days of runs, plus one average chat answer for each message the AI
-  coach may start. Without runs it says that the cost is not known. A connected app has no
-  API cost. The monthly limit stays the maximum.
 - **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
   `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
 - **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
@@ -1195,7 +1188,7 @@ thread, recent reports and recent words after it). That reads like one ongoing c
 at a fraction of the cost of one growing transcript, which every call would read again in
 full.
 
-**TTL** (Settings → AI coach → Cache and cost): "automatic" (default) chooses per prefix from
+**TTL** (Settings → AI coach → Advanced): "automatic" (default) chooses per prefix from
 the start-to-start gaps of the last 14 days of runs on the same model: a 1-hour write costs
 2x the input, a 5-minute write 1.25x, a read 0.05x to 0.1x (`pricing.py`); the 1-hour cache
 wins when enough runs follow within the hour but not within five minutes. With fewer than
@@ -1247,7 +1240,7 @@ A cache never crosses models, so tasks on another model do not share the prefix.
 OpenAI-format usage reports `prompt_tokens_details.cached_tokens`; the runner books those as
 cache reads, so the hit rate shows for those providers too as far as they report it.
 
-**Report.** Settings → AI coach → Cache and cost, and `vibesynergy_model_runs` with
+**Report.** Settings → AI coach → Advanced (without amounts, #1068), and `vibesynergy_model_runs` with
 `model_id="ai_coach"` (default the last 30 days): per task and provider the runs, input,
 cache write and read tokens, cost and hit rate (the share of the prompt read from the
 cache), the keep-warm calls with their cost and estimated saving, and the prefix rebuilds.

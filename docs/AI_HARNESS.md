@@ -101,7 +101,7 @@ the check-in, a note, pain or an injury, a workout, the plan for that day or the
 reply) makes a new version: compared by value against the inputs the newest run started
 from, after a wait of 30 minutes without changes (a note or pain at once), after the advice
 check (a light model answers whether the change matters; without one chosen every change
-counts), within a daily maximum (the tick box "Limit updates to n per day", default on with 2, #169; unticked there is no daily limit and only the monthly budget stops runs; its cost shows in Settings → AI coach; at the maximum the rules give the
+counts), within a daily maximum (the tick box "Limit updates to n per day", default on with 2, #169; unticked there is no daily limit; at the maximum the rules give the
 advice with the reason `limit`). The injury check and check-in reaction run from these
 triggers. Every version stays; only a change of colour, safety level or a session decision
 is mailed. Details: [COACH_RUNNER.md](COACH_RUNNER.md#continuous-advice-90).
@@ -363,8 +363,7 @@ layers (#60, #61, #62):
    in the last whole week. Code, no model and no cost, so it is not a task with a switch.
    - **What it reports:** scheduled reports that are on, did not come and were
      not caught up; runs that
-     failed, broke their output contract or were stopped by the monthly limit; a task whose run
-     costs at least twice what it did in the four weeks before; proposals waiting for more than
+     failed, broke their output contract or were stopped by the monthly limit; proposals waiting for more than
      three days; rules an entry names that did not exist or were out of use then; predictions much
      further off (RMSE of four weeks against the eight before).
      Chat turns, the advice check and keeping the cache warm are left out: their runs differ too

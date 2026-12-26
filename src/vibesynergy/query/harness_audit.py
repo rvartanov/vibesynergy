@@ -10,7 +10,6 @@ each thing that needs attention as a finding in the shape of the other layers
   Only a task that is on, and a day without any run of it: a run that failed is its own line.
 * ``task_failed``: runs that ended in an error. ``contract_broken``: runs whose report was
   outside the output contract. ``budget_stopped``: runs the monthly limit stopped.
-* ``cost_up``: a run of a task costs at least twice what it did in the four weeks before.
 * ``proposal_waiting``: proposals that wait for the athlete's answer for more than three days.
 * ``rule_not_in_use``: entries lean on knowledge rules that do not exist or were already out of
   use when the entry was written.
@@ -59,11 +58,6 @@ INFO = "info"
 READY_AT = time(6)  # on Monday: Sunday's late runs and their catch-up have ended by then
 WAITING_DAYS = 3
 MOSTLY = 1 / 3  # from this share of its runs on, a task's failures are a warning
-# Cost: compared per run with the weeks before. Below these it is noise, not news.
-COST_WEEKS = 4
-COST_RATIO = 2.0
-COST_RUNS_BEFORE = 3
-COST_EXTRA_USD = 0.25  # what the week cost more in total
 # Predictions: the root mean square error of the last weeks against the weeks before.
 DRIFT_WEEKS = 4
 DRIFT_WEEKS_BEFORE = 8
@@ -77,7 +71,6 @@ FIXES = {
     "contract_broken": "Make the prompt or the contract of the task clearer; add the case to "
     "the outcome tests.",
     "budget_stopped": "Raise the monthly limit or choose a smaller model for a light task.",
-    "cost_up": "Look at the turns and the cache in the run log, and at the chosen model.",
     "proposal_waiting": "Approve or reject it under Waiting for you.",
     "rule_not_in_use": "Name a rule that is in use, or propose the missing rule.",
     "prediction_drift": "Look at the inputs of these predictions; use a wider interval until "
@@ -116,45 +109,26 @@ def _last_week(rt, now: datetime) -> tuple[date, date]:
     return start, start + timedelta(days=6)
 
 
-def _priced(row: Any) -> bool:
-    """Whether a run has a price to compare: it ended well, called a model, was paid per use
-    and its cost is known."""
-    harness = row.harness or {}
-    return (
-        row.status == "done"
-        and row.turns > 0
-        and harness.get("billing") != "plan"
-        and not harness.get("cost_unknown")
-    )
-
-
 def _tasks(
     conn: Connection, start: date, end: date
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    before_start = start - timedelta(weeks=COST_WEEKS)
     now: dict[str, list[Any]] = defaultdict(list)
-    before: dict[str, list[float]] = defaultdict(list)
     for row in conn.execute(
         select(
             coach_run.c.job,
             coach_run.c.for_date,
             coach_run.c.status,
             coach_run.c.error,
-            coach_run.c.cost_usd,
-            coach_run.c.turns,
             coach_run.c.harness,
         )
         .where(
-            coach_run.c.for_date.between(before_start, end),
+            coach_run.c.for_date.between(start, end),
             coach_run.c.status != "skipped",
             coach_run.c.job.in_(audited()),
         )
         .order_by(coach_run.c.for_date, coach_run.c.id)
     ):
-        if row.for_date >= start:
-            now[row.job].append(row)
-        elif _priced(row):
-            before[row.job].append(float(row.cost_usd))
+        now[row.job].append(row)
     tasks, findings = [], []
     for job, rows in sorted(now.items()):
         contract = [r for r in rows if (r.harness or {}).get("contract")]
@@ -167,7 +141,6 @@ def _tasks(
                 "failed": len(failed),
                 "contract": len(contract),
                 "budget": len(budget),
-                "cost_usd": round(sum(float(r.cost_usd) for r in rows), 4),
             }
         )
         for rule, hit in (
@@ -190,22 +163,7 @@ def _tasks(
                     total=len(rows),
                 )
             )
-        findings += _cost(job, [float(r.cost_usd) for r in rows if _priced(r)], before[job])
     return tasks, findings
-
-
-def _cost(job: str, now: list[float], before: list[float]) -> list[dict[str, Any]]:
-    if not now or len(before) < COST_RUNS_BEFORE:
-        return []
-    each, was = sum(now) / len(now), sum(before) / len(before)
-    if was <= 0 or each < COST_RATIO * was or (each - was) * len(now) < COST_EXTRA_USD:
-        return []
-    evidence = f"${each:.4f} a run against ${was:.4f} in the {COST_WEEKS} weeks before"
-    return [
-        _finding(
-            INFO, job, "cost_up", evidence, task=job, cost=round(each, 4), before=round(was, 4)
-        )
-    ]
 
 
 def _missed(rt, start: date, end: date) -> list[dict[str, Any]]:

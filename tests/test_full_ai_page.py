@@ -64,23 +64,8 @@ def test_the_card_names_the_app_that_has_it_or_would_get_it(runtime):
     agent(runtime)
     found = view(runtime)
     assert found["coach"]["app"] and found["coach"]["name"] and found["refusal"] is None
-    assert found["estimate"] is None  # no API cost here
     set_token(runtime, revoked_at=utc_now())
     assert view(runtime)["refusal"] == full_ai.NO_CONNECTION
-
-
-def test_the_estimate_comes_from_its_own_runs(runtime):
-    enable(runtime)
-    assert view(runtime)["estimate"]["monthly_usd"] is None
-    # Ten days of runs: 10 dollars, of which four answers in the chat of half a dollar.
-    run(runtime, "morning", 8.0, 9.999)
-    for _ in range(4):
-        run(runtime, "chat", 0.5, 1)
-    run(runtime, "morning", 99.0, 40)  # too long ago
-    found = full_ai_page.estimate(runtime, 2)
-    assert found["runs"] == 5 and found["days"] == 10
-    assert round(found["monthly_usd"]) == 60  # 30 for the runs, 30 for two answers a day
-    assert round(full_ai_page.estimate(runtime, 0)["monthly_usd"]) == 30
 
 
 def test_the_list_has_its_own_changes_only_and_says_when_one_is_undone(rt, plan):

@@ -333,7 +333,6 @@ def test_make_my_plan_from_the_form_builds_checks_and_shows_a_concept(rt):
     assert card["status"] == "open" and card["first_plan"] is True
     assert card["sports"] == {"Run": 1} and card["changes"]["added"] == 1
     assert card["weeks"][0]["phase"] == "base" and card["findings"] is not None
-    assert card["cost_usd"] == answer["cost_usd"]
     # The turn ran with the function's ceilings, and its run row says which function.
     with rt.engine.connect() as conn:
         (row,) = conn.execute(select(coach_run).where(coach_run.c.job == "chat"))

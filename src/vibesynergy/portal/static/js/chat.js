@@ -128,12 +128,6 @@ function markOpen(open) {
   }
 }
 
-function dollars(value) {
-  if (value === null || value === undefined) return "";
-  if (value > 0 && value < 0.01) return "< $0.01";
-  return `$${Number(value).toFixed(2)}`;
-}
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -189,12 +183,6 @@ function focusHeading({ same }) {
 
 function nearBottom(log) {
   return log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
-}
-
-// The cost line of an answer: what it cost.
-export function costLine(message) {
-  if (message.role === "user" || message.status === "running") return "";
-  return dollars(message.cost_usd) || "";
 }
 
 function messageNode(message, files) {
@@ -285,8 +273,7 @@ function messageNode(message, files) {
     doingLine.hidden = false;
     doingLine.textContent = t("Thinking…");
   }
-  const meta = [message.at ? userDateTime(message.at) : "", costLine(message)].filter(Boolean);
-  if (meta.length) node.append(el("p", "sub chat-meta", meta.join(" · ")));
+  if (message.at) node.append(el("p", "sub chat-meta", userDateTime(message.at)));
   return node;
 }
 

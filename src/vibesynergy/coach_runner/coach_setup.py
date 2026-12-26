@@ -15,7 +15,6 @@ from vibesynergy import ai_view
 from vibesynergy.coach_runner import one_call, report
 from vibesynergy.coach_runner.model import SHORT_OUTPUT, ModelClient
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import coach_runner as runner_q
 from vibesynergy.query import coach_setup as setup_q
 
 TASK = "coach_setup"
@@ -24,8 +23,8 @@ MAX_TEXT = 1000
 
 @ai_view.only
 def propose(rt, text: Any, client: ModelClient | None = None) -> dict[str, Any]:
-    """``{"state": ok|off|budget|failed, "changes": [...], "cost_change_usd", "cost_known"}``."""
-    empty: dict[str, Any] = {"changes": [], "cost_change_usd": 0.0, "cost_known": True}
+    """``{"state": ok|off|budget|failed, "changes": [...]}``."""
+    empty: dict[str, Any] = {"changes": []}
     words = chat_q.clean_text(text)[:MAX_TEXT]
     if not words:
         return {"state": one_call.FAILED, **empty}
@@ -35,7 +34,7 @@ def propose(rt, text: Any, client: ModelClient | None = None) -> dict[str, Any]:
         TASK,
         setup_q.instruction(rt, lang),
         words,
-        lambda answer: setup_q.clean(answer, rt, runner_q.cache_report(rt)),
+        lambda answer: setup_q.clean(answer, rt),
         max_tokens=SHORT_OUTPUT,
         client=client,
     )

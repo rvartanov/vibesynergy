@@ -1,7 +1,7 @@
 // Coach → Settings → Coach via API: run the AI coach inside VibeSynergy on your own API
 // credits. Off by default. The API key is write-only: the page sends it once and only ever
 // sees api_key_set. The switch, the monthly limit and the schedule save as you change them;
-// "Test now" makes one real report right away (it costs like any run).
+// "Test now" makes one real report right away.
 // A model per task (#421): every task has its own provider, model and thinking level, chosen
 // from the provider's fetched list, with a recommendation (kind of model, thinking level) as a
 // quiet hint. A task's choices save at once; a suggestion shown is saved only when confirmed.
@@ -494,7 +494,7 @@ function chatTaskHtml(task, data) {
   const on = spec.on !== false;
   const state = switchable ? `${esc(on ? t("On") : t("Off"))} · ` : "";
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub">${state}<span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
+    <summary><strong>${esc(t(TASK_NAMES[task] || task))}</strong> <span class="sub">${state}<span data-task-line>${esc(modelLine(data, task))}</span></span></summary>
     ${purposeHtml(task)}
     ${switchable ? `<label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>` : ""}
     <p class="sub">${esc(t(CHAT_TASK_HINTS[task] || ""))}</p>
@@ -517,7 +517,7 @@ function taskCardHtml(entry, data) {
   if (entry.runs === "code") {
     const on = spec.on !== false;
     return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))} · ${esc(t("no AI, no cost"))}</span></summary>
+    <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))} · ${esc(t("no AI"))}</span></summary>
     ${purposeHtml(task)}
     <label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <p class="sub">${esc(t(CODE_TASK_TEXT[task] || ""))}</p>
@@ -532,7 +532,7 @@ function taskCardHtml(entry, data) {
     : "";
   const when = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event")].join(" · ");
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
-    <summary><strong>${name}</strong> <span class="sub">${esc(when)} · <span data-task-line>${esc(modelLine(data, task))}</span>${costLine(data, task)}</span></summary>
+    <summary><strong>${name}</strong> <span class="sub">${esc(when)} · <span data-task-line>${esc(modelLine(data, task))}</span></span></summary>
     ${purposeHtml(task)}
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     ${task === "morning" ? adviceUpdatesHtml(data) : ""}
@@ -575,7 +575,7 @@ function groupHtml(data, group, ids, cards) {
       ${pickerHtml(data, { task: role.tasks[0], id: `coach-group-${group}-${role.role}`, role: role.key, choice: roleChoice(data, role) })}
     </div>`).join("");
   return `<details class="settings-field coach-task" name="coach-groups" data-group-card="${esc(group)}">
-    <summary><strong>${esc(t(GROUP_NAMES[group] || group))}</strong> <span class="sub"><span data-group-line>${esc(groupLine(data, roles))}</span>${costLine(data, ids)}</span></summary>
+    <summary><strong>${esc(t(GROUP_NAMES[group] || group))}</strong> <span class="sub"><span data-group-line>${esc(groupLine(data, roles))}</span></span></summary>
     <div class="coach-group-roles">${picks}</div>
     <div class="settings-save" data-autosave-skip>
       <button class="btn" type="button" data-group-advice>${esc(t("Back to the recommendation"))}</button>
@@ -623,37 +623,15 @@ function purposeHtml(task) {
   return PURPOSE[task] ? `<p data-task-purpose>${esc(t(PURPOSE[task]))}</p>` : "";
 }
 
-// What a task cost in the cost report's period (30 days), all its models together.
-// `task`: one task, or the tasks of a group.
-function costLine(data, task) {
-  const ids = [task].flat();
-  const rows = ((data.cache_report || {}).jobs || []).filter((r) => ids.includes(r.job));
-  if (!rows.length) return "";
-  const cost = rows.reduce((sum, r) => sum + (r.cost_usd || 0), 0);
-  const runs = rows.reduce((sum, r) => sum + (r.runs || 0), 0);
-  const days = number((data.cache_report || {}).days ?? 30);
-  return ` · <span data-task-cost>${esc(t("{cost} in {days} days ({runs} runs)", { cost: dollars(cost), days, runs: number(runs) }))}</span>`;
-}
-
 // Days a scheduled report did not run (the task register's missed-run check).
 function skippedHtml(data, task) {
   const days = (data.missing || {})[task] || [];
   return days.length ? `<p class="safety-line">${esc(t("Skipped: {days}", { days: days.map((d) => longDate(d)).join(", ") }))}</p>` : "";
 }
 
-function dollars(value) {
-  return `$${number(value, 2)}`;
-}
-
+// How much ran this month. No amounts: a subscription has none per run (#1068).
 function usageLine(data) {
-  const used = data.usage;
-  const tokens = used.input_tokens + used.output_tokens + used.cache_write_tokens + used.cache_read_tokens;
-  return t("{cost} of {cap} used this month · {runs} runs · {tokens} tokens", {
-    cost: dollars(used.cost_usd),
-    cap: dollars(data.monthly_cap_usd),
-    runs: number(used.runs),
-    tokens: number(tokens),
-  });
+  return t("{runs} runs this month", { runs: number(data.usage.runs) });
 }
 
 // Only when something was off: context the coach had to do without, or a report
@@ -679,8 +657,7 @@ function lastRunHtml(job, run, enabled) {
   const again = WITH_REPORT.includes(job)
     ? ` <span class="settings-save" data-autosave-skip>${run.entry_id ? `<button class="btn" type="button" data-runner-resend="${job}">${esc(t("Send again"))}</button>` : ""}<button class="btn" type="button" data-runner-test="${job}"${enabled ? "" : " disabled"}>${esc(t("Make again"))}</button></span>`
     : "";
-  const cost = run.harness && run.harness.billing === "plan" ? t("included in your plan") : dollars(run.cost_usd);
-  return `${status} · ${when} · ${esc(cost)}${report}${harnessNote(run.harness)}${mail}${again}`;
+  return `${status} · ${when}${report}${harnessNote(run.harness)}${mail}${again}`;
 }
 
 function scheduleRowHtml(job, spec, canTest) {
@@ -722,15 +699,6 @@ function dayPicks(job, spec) {
 function adviceUpdatesHtml(data) {
   const advice = data.advice || {};
   const limited = advice.limited !== false;
-  const cost = !limited
-    ? t("No daily limit: your monthly budget is the limit.")
-    : advice.cost_per_run_usd == null
-    ? t("The cost shows here after the first advice.")
-    : t("About {each} per update: at most {day} a day, {month} a month.", {
-      each: dollars(advice.cost_per_run_usd),
-      day: dollars(advice.max_cost_per_day_usd),
-      month: dollars(advice.max_cost_per_month_usd),
-    });
   // The tick box saves at once; the number has its own Save button (typed fields never
   // save while you type). Neither is part of the card's autosave (#169).
   return `<div class="settings-field coach-update-limit" data-autosave-skip>
@@ -740,7 +708,7 @@ function adviceUpdatesHtml(data) {
       <span>${esc(t("per day"))}</span>
       <button class="btn" type="button" data-advice-limit-save${limited ? "" : " disabled"}>${esc(t("Save"))}</button>
     </div>
-    <p class="sub" id="coach-runner-advice-hint">${esc(t("Over the limit the fixed rules give the advice; 0 switches updates off. Unticked: only your monthly budget limits them."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+    <p class="sub" id="coach-runner-advice-hint">${esc(t("Over the limit the fixed rules give the advice; 0 switches updates off. Unticked: no daily limit."))} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
   </div>
   <div class="settings-field">
     <label for="coach-runner-advice-wait">${esc(t("Wait for more new data, in minutes"))}</label>
@@ -772,25 +740,23 @@ function percent(value) {
   return value == null ? "–" : `${number(value * 100, 0)}%`;
 }
 
-// The cost and cache report of the last days (#260), per task and provider.
+// The cache report of the last days (#260), per task and provider.
 function cacheReportHtml(data) {
   const report = data.cache_report || {};
   const rows = report.jobs || [];
-  const head = [N("Task"), N("Model"), N("Provider"), N("Thinking level"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
+  const head = [N("Task"), N("Model"), N("Provider"), N("Thinking level"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("From the cache")];
   const table = rows.length
     ? `<div class="table-wrap"><table>
-      <caption class="visually-hidden">${esc(t("Cost and cache per task"))}</caption>
+      <caption class="visually-hidden">${esc(t("Cache per task"))}</caption>
       <thead><tr>${head.map((h) => `<th scope="col">${esc(t(h))}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(r.model || "–")}</td><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(r.reasoning ? t(LEVEL_NAMES[r.reasoning] || r.reasoning) : "–")}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(r.model || "–")}</td><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(r.reasoning ? t(LEVEL_NAMES[r.reasoning] || r.reasoning) : "–")}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
     </table></div>`
     : `<p class="sub">${esc(t("No runs yet in this period."))}</p>`;
   const total = report.total || {};
   const warm = report.keep_warm || {};
-  const decision = warm.last_decision;
   const lines = [];
-  if (total.runs) lines.push(t("All tasks: {cost}, {share} of the prompt read from the cache.", { cost: dollars(total.cost_usd), share: percent(total.hit_rate) }));
-  if (warm.calls) lines.push(t("Kept warm {n} times for {cost}; {used} were followed by a run, about {saved} saved.", { n: number(warm.calls), cost: dollars(warm.cost_usd), used: number(warm.followed_by_a_run), saved: dollars(warm.saved_usd) }));
-  if (decision && decision.cost_usd != null) lines.push(t("Last keep-warm: {cost} against {write} to write the cache again.", { cost: `$${number(decision.cost_usd, 4)}`, write: `$${number(decision.write_cost_usd, 4)}` }));
+  if (total.runs) lines.push(t("All tasks: {share} of the prompt read from the cache.", { share: percent(total.hit_rate) }));
+  if (warm.calls) lines.push(t("Kept warm {n} times; {used} were followed by a run.", { n: number(warm.calls), used: number(warm.followed_by_a_run) }));
   const rebuilds = (report.prefix_rebuilds || []).slice(-3).map((r) => t("Written again {when}: {what} changed.", { when: userDateTime(r.at), what: (r.changed || []).join(", ") }));
   const more = rebuilds.length
     ? `<details class="settings-more"><summary>${esc(t("When the shared start was written again"))}</summary><ul>${rebuilds.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>`
@@ -848,10 +814,10 @@ function scheduleFrom(el) {
 }
 
 // Settings → AI coach → Tasks: every task in one place, with what it is for, its switch,
-// when it runs, its model and what it cost.
+// when it runs and its model.
 function tasksCardHtml(data) {
   return `${data.enabled ? "" : `<div class="notice advice" role="note" data-runner-off><p>${esc(t("Coach via API is off: no task runs until you switch it on."))} <a href="#/coach/settings?open=limits">${esc(t("Open Limits and provider"))}</a></p></div>`}
-    <p class="sub">${esc(t("Choose a main model per group and, for heavier work, a helper model. Each task can be switched on or off, and can have a model of its own. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
+    <p class="sub">${esc(t("Choose a main model per group and, for heavier work, a helper model. Each task can be switched on or off, and can have a model of its own. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it.", { zone: data.timezone }))}</p>
     <p class="sub">${esc(t("Kinds of model: light is fast and economical, for short tasks; medium is a good balance; heavy is the most thorough, for plans and analyses."))}</p>
     ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each group. Until then, a task without a model does not run."))}</p></div>` : ""}
     <p class="sub">${esc(usageLine(data))} <a href="#/coach/settings?open=advanced">${esc(t("Change what each report does"))}</a></p>
@@ -863,7 +829,6 @@ function tasksCardHtml(data) {
 // contact window. Money and contact are the athlete's own: typed values save with the Save
 // button, the switch at once, and no AI sentence ever sets them.
 function limitsHtml(data) {
-  const share = Math.min(1, data.usage.share || 0);
   return `
     <label class="check"><input type="checkbox" role="switch" name="enabled" aria-describedby="coach-runner-switch-hint"${data.enabled ? " checked" : ""}${data.api_key_set ? "" : " disabled"}> ${esc(t("Coach via API"))}</label>
     <p class="sub" id="coach-runner-switch-hint">${esc(!data.api_key_set ? t("Add an API key or sign in first.") : data.enabled ? t("On: your AI coach runs here on your API key.") : t("Off until you switch it on."))}</p>
@@ -871,25 +836,23 @@ function limitsHtml(data) {
     <h3 class="settings-subhead">${esc(t("AI providers"))}</h3>
     <p class="sub">${esc(t("Keys and sign-ins are kept encrypted and never shown again. Where a provider allows it, you can sign in with your account instead of a key."))}</p>
     <div class="settings-grid">${(data.providers || []).map((p) => providerHtml(p, data)).join("")}</div>
-    <h3 class="settings-subhead">${esc(t("Limit and contact"))}</h3>
+    <h3 class="settings-subhead">${esc(t("Contact and limit"))}</h3>
     <div class="settings-grid" data-limits-fields>
+      ${contactHtml(data)}
+    </div>
+    <details class="settings-more" data-api-limit data-refresh-key="coach-api-limit"><summary>${esc(t("Monthly limit for API keys"))}</summary>
       <div class="settings-field">
         <label for="coach-runner-cap">${esc(t("Monthly limit in dollars"))}</label>
         <input class="btn" id="coach-runner-cap" name="monthly_cap_usd" type="number" min="1" max="1000" step="1" inputmode="numeric" aria-describedby="coach-runner-cap-hint" value="${esc(String(data.monthly_cap_usd))}">
-        <p class="sub" id="coach-runner-cap-hint">${esc(t("You get a mail at 80%. At 100% your AI coach pauses until next month."))}</p>
+        <p class="sub" id="coach-runner-cap-hint">${esc(t("Only for use on an API key; a signed-in account does not count. You get a mail at 80%. At 100% your AI coach pauses until next month."))}</p>
       </div>
-      ${contactHtml(data)}
-    </div>
+    </details>
     <div class="settings-save" data-autosave-skip><button class="btn primary" type="button" data-limits-save>${esc(t("Save"))}</button></div>
     <div class="settings-field" data-autosave-skip>
       <label for="coach-runner-name">${esc(t("Your name"))}</label>
       <input class="btn" id="coach-runner-name" name="athlete_name" maxlength="40" autocomplete="given-name" aria-describedby="coach-runner-name-hint" value="${esc(data.athlete_name && data.athlete_name !== "de atleet" ? data.athlete_name : "")}">
       <p class="sub" id="coach-runner-name-hint">${esc(t("How your AI coach addresses you in reports."))}</p>
     </div>
-    <h3 class="settings-subhead">${esc(t("This month"))}</h3>
-    <p>${esc(usageLine(data))}</p>
-    ${Object.values(data.signin || {}).some((x) => x.linked && x.plan) ? `<p class="sub">${esc(t("Runs on a signed-in account are included in your plan with the provider and count as $0 here; the monthly limit covers runs on an API key."))}</p>` : ""}
-    <progress max="1" value="${esc(String(share))}" aria-label="${esc(t("Share of the monthly limit used"))}"></progress>
     <p class="sub" role="status" aria-live="polite" tabindex="-1" data-runner-status></p>`;
 }
 
@@ -898,8 +861,8 @@ function limitsHtml(data) {
 function advancedHtml(data) {
   return `
     ${auditHtml(data.audit, taskName)}
-    <h3 class="settings-subhead">${esc(t("Cache and cost"))}</h3>
-    <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache it costs a fraction; written again it costs more than once. A smaller model for a light task makes it cheaper."))}</p>
+    <h3 class="settings-subhead">${esc(t("Prompt cache"))}</h3>
+    <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache a run is faster and uses less of your plan or your key."))}</p>
     ${cachingHtml(data)}
     <h4>${esc(t("Last {days} days", { days: number((data.cache_report || {}).days ?? 30) }))}</h4>
     ${cacheReportHtml(data)}
@@ -909,22 +872,21 @@ function advancedHtml(data) {
 /** A task's name as the Tasks list shows it. */
 export const taskName = (id) => t(TASK_NAMES[id] || id);
 
-/** The tasks that are on, of those with a switch, and what they cost this month, for a closed row. */
+/** The tasks that are on, of those with a switch, for a closed row. */
 export function tasksSummary(data) {
   const live = (data.registry || []).filter((entry) => entry.status === "live");
   const on = live.filter((entry) => {
     const sched = (data.schedule || {})[entry.id];
     return sched ? sched.on : ((data.tasks || {})[entry.id] || {}).on !== false;
   });
-  const line = t("{n} of {total} on · {cost} this month", { n: number(on.length), total: number(live.length), cost: dollars((data.usage || {}).cost_usd || 0) });
+  const line = t("{n} of {total} on", { n: number(on.length), total: number(live.length) });
   return (data.unchosen || []).length ? `${line} · ${t("choose a model")}` : line;
 }
 
-/** The provider of the chat's model and what is used of the limit, for a closed row. */
+/** The provider of the chat's model, for a closed row. */
 export function limitsSummary(data) {
   const pick = ((data.tasks || {}).chat || {}).provider;
-  const used = t("{cost} of {cap} used", { cost: dollars((data.usage || {}).cost_usd || 0), cap: dollars(data.monthly_cap_usd) });
-  return data.api_key_set || data.enabled ? `${t(PROVIDER_NAMES[pick] || pick || "No provider")} · ${used}` : t("Not set up · {used}", { used });
+  return data.api_key_set || data.enabled ? t(PROVIDER_NAMES[pick] || pick || "No provider") : t("Not set up");
 }
 
 const PARTS = { tasks: tasksCardHtml, limits: limitsHtml, advanced: advancedHtml };
@@ -932,7 +894,7 @@ const PARTS = { tasks: tasksCardHtml, limits: limitsHtml, advanced: advancedHtml
 const cleanups = new WeakMap();
 
 // ``part``: "tasks" (every task's card), "limits" (provider, keys, monthly limit, contact
-// window) or "advanced" (cache and cost). ``given`` is what the page already fetched, so
+// window) or "advanced" (cache). ``given`` is what the page already fetched, so
 // three parts of one page ask the server once.
 export async function coachRunnerSettings(el, stale, part = "tasks", given = null) {
   const [{ data }, missing] = given
