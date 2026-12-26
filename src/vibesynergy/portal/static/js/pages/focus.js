@@ -19,7 +19,7 @@ const icon = (path) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hid
 function askHtml(item, className, ai) {
   const inner = `<span class="sub">${esc(item.label)}</span> <b>${esc(item.value)}</b>`;
   const attrs = `class="focus-ask ${className}" data-focus-item="${item.id}"`;
-  return ai ? `<button type="button" ${attrs} data-ask="${esc(item.ask)}" title="${esc(item.ask)}">${inner}</button>` : `<a href="${item.href}" ${attrs}>${inner}</a>`;
+  return ai ? `<button type="button" ${attrs} data-ask="${esc(item.ask)}"${item.show ? ` data-show="${esc(item.show)}"` : ""} title="${esc(item.ask)}">${inner}</button>` : `<a href="${item.href}" ${attrs}>${inner}</a>`;
 }
 
 export async function render(view, { meta, stale }) {
@@ -142,7 +142,7 @@ export async function render(view, { meta, stale }) {
     const ask = event.target.closest("[data-ask]");
     if (ask) {
       chat.talk();
-      chat.sendMessage(ask.dataset.ask, null, { alone: true });
+      chat.sendMessage(ask.dataset.ask, null, { alone: true, show: ask.dataset.show || null });
     }
   });
   buttons.addEventListener("click", async (event) => {
@@ -150,7 +150,7 @@ export async function render(view, { meta, stale }) {
     const item = offered.find((x) => x.id === button?.dataset.suggest);
     if (!item) return;
     if (item.ask) {
-      if (!(await chat.sendMessage(item.ask, null, { alone: true }))) return;
+      if (!(await chat.sendMessage(item.ask, null, { alone: true, show: item.show || null }))) return;
       keepAsked(today, item.id);
       offered = offered.filter((x) => x !== item);
       drawButtons();

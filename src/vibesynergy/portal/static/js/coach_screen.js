@@ -42,9 +42,9 @@ export function facts(d) {
   const change = isNum(load.ctl) && isNum(load.ctl_7d_ago) ? load.ctl - load.ctl_7d_ago : null;
   const fitness = change === null ? "–" : Math.abs(change) < STEADY ? t("Steady") : change > 0 ? t("Rising") : t("Falling");
   return [
-    { id: "recovery", label: t("Recovery"), value: !signs.length ? "–" : off ? t("Pay attention") : t("Good"), ask: t("How is my recovery?"), href: "#/recovery" },
+    { id: "recovery", label: t("Recovery"), value: !signs.length ? "–" : off ? t("Pay attention") : t("Good"), ask: t("How is my recovery?"), show: "recovery", href: "#/recovery" },
     { id: "fitness", label: t("Fitness"), value: fitness, ask: t("How is my fitness developing?"), href: "#/zones/form" },
-    { id: "sleep", label: t("Sleep"), value: hoursMinutes(recovery["sleep.duration"]?.value), ask: t("How did I sleep?"), href: "#/recovery?chart=sleep" },
+    { id: "sleep", label: t("Sleep"), value: hoursMinutes(recovery["sleep.duration"]?.value), ask: t("How did I sleep?"), show: "sleep", href: "#/recovery?chart=sleep" },
   ];
 }
 
@@ -56,7 +56,7 @@ export function ahead(days, today) {
   const dayName = next && (next.date === addDays(today, 1) ? t("Tomorrow") : shortDay(next.date));
   return [
     { id: "today", label: t("Today"), value: now.length ? (done ? t("{name}: done", { name: names(now) }) : names(now)) : t("Nothing planned"), ask: t("What should I do today?"), href: "#/dashboard" },
-    { id: "next", label: dayName || t("After that"), value: next ? names(next.items) : t("Nothing planned"), ask: t("What does my week look like?"), href: "#/schedule?view=week" },
+    { id: "next", label: dayName || t("After that"), value: next ? names(next.items) : t("Nothing planned"), ask: t("What does my week look like?"), show: "week", href: "#/schedule?view=week" },
   ];
 }
 
@@ -84,9 +84,9 @@ export function suggestions({ d = {}, days = [], checkin = false, today, hour = 
     review && { id: "review", label: t("Look back"), ask: t("How did my past week go?") },
     soon && { id: "race", label: t("My race"), ask: t("How do I prepare for {name}?", { name: race.title }) },
     complaint && { id: `complaint-${complaint.id}`, label: t("My complaint"), ask: t("What can I do now about this complaint: {name}?", { name: complaint.title }) },
-    { id: "week", label: t("My week"), ask: t("What does my week look like?") },
+    { id: "week", label: t("My week"), ask: t("What does my week look like?"), show: "week" },
     { id: "fitness", label: t("My fitness"), ask: t("How is my fitness developing?") },
-    { id: "sleep", label: t("My sleep"), ask: t("How did I sleep?") },
+    { id: "sleep", label: t("My sleep"), ask: t("How did I sleep?"), show: "sleep" },
   ];
   return list.filter((x) => x && !asked.includes(x.id));
 }

@@ -7,13 +7,13 @@ from __future__ import annotations
 import os
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
 from test_chat import DAY, NOW, FakeModel, enable, said
 from test_chat_chart import fill
 from test_chat_functions import freeze
 
 from vibesynergy.coach_runner import chat
-from vibesynergy.portal import api, prefs
+from vibesynergy.portal import api, chat_api, prefs
 from vibesynergy.portal.app import create_portal_app
 
 pytestmark = pytest.mark.integration
@@ -37,6 +37,7 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
 
     freeze(monkeypatch)
     monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
+    monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     fill(runtime, 200)
     fill(runtime, 200, "hr.resting", "bpm")
@@ -122,6 +123,19 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             week.click()
             week.wait_for(state="detached", timeout=10000)
             assert any("Hoe ziet mijn week eruit?" in body for body in sent)
+            # The app shows the week itself, without a model (#1053), and so the recovery chart.
+            last = page.locator(".focus-page .chat-msg").last
+            last.locator(".week-view .wv-day").first.wait_for(timeout=10000)
+            if phone:
+                page.locator(".focus-fold").click()
+            page.locator("[data-focus-item=recovery]").click()
+            page.locator(".focus-page .chat-msg").last.locator(".chat-chart-small").wait_for()
+            assert page.locator("[data-chat-about]:visible").count() == 1
+            layout_settled(page, width)
+            assert page.evaluate(fits)
+            assert run_axe(page) == []
+            if shots:
+                page.screenshot(path=f"{shots}/known{width}.png")
             # The bare address opens it again; the button on the screen brings the app back.
             page.goto(f"{base}/version")
             page.goto(base)
