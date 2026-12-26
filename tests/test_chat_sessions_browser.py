@@ -236,16 +236,18 @@ def test_the_chat_rows_in_the_settings(rt) -> None:
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome, base)
         page.goto(f"{base}/#/coach/tasks")
-        page.locator("[data-task-card=plan_chat]").wait_for(timeout=20000)
+        chat = page.locator("[data-group-card=chat]")
+        chat.locator("> summary").click(timeout=20000)
         assert not page.locator("[data-level]").count()
         assert not page.locator("[name^=task-level-]").count()
-        names = page.locator("[data-task-card] > summary strong").all_inner_texts()
-        at = names.index("Chat")
-        assert names[at : at + 3] == ["Chat", "Chat: hulpmodel", "Samenvatting van de chat"]
+        names = chat.locator("[data-task-card] > summary strong").all_inner_texts()
+        assert names == [
+            "Chat", "Antwoord op je reactie", "Samenvatting van de chat", "Chat: hulpmodel"
+        ]  # fmt: skip
         assert page.evaluate(SIDEWAYS) <= 0
 
-        plan = page.locator("[data-task-card=plan_chat]")
-        plan.locator("summary").click()
+        # The group's helper model is the one the chat calls in.
+        plan = chat.locator('[data-model-slot="chat.helper"]')
         field = plan.locator("input[data-pick=model]")  # no fetched list: a text field
         field.fill("claude-test-heavy-9")
         field.blur()
@@ -255,7 +257,7 @@ def test_the_chat_rows_in_the_settings(rt) -> None:
         )
         chosen = runner_settings.choice(runner_settings.load(rt), "plan_chat")
         assert chosen["model"] == "claude-test-heavy-9"
-        assert "claude-test-heavy-9" in plan.locator("[data-task-line]").inner_text()
+        assert "claude-test-heavy-9" in chat.locator("[data-group-line]").inner_text()
         assert "Aanbevolen: een zwaar model" in plan.locator("[data-pick=advice]").inner_text()
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []

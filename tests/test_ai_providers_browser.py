@@ -78,6 +78,16 @@ def _chosen(runtime, task: str) -> tuple[str, str, str]:
     return found["provider"], found["model"], found["reasoning"]
 
 
+APPLIED = "() => /Opgeslagen voor/.test(document.querySelector('[data-runner-status]').textContent)"
+
+
+def _open_group(page, group: str):
+    card = page.locator(f"[data-group-card={group}]")
+    if card.get_attribute("open") is None:
+        card.locator(":scope > summary").click()
+    return card
+
+
 def test_task_rows_at_phone_width(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
@@ -100,20 +110,21 @@ def test_task_rows_at_phone_width(runtime):
             assert names == NAMES
             page.goto(base + "/#/coach/tasks")
             page.locator("[data-unchosen]").wait_for()
-            page.locator("[data-task-card=injury]").wait_for()
+            page.locator("[data-group-card=daily]").wait_for()
             assert not page.locator("[data-level]").count()
             assert not page.locator("datalist").count()
 
             # Nothing chosen: the recommended model is preselected and marked, not saved.
-            injury = page.locator("[data-task-card=injury]")
-            assert "Kies een model" in injury.locator(":scope > summary").inner_text()
-            injury.locator(":scope > summary").click()
+            # The helper model of the daily advice is the injury check's.
+            assert "Kies een model" in page.locator("[data-group-card=chat] > summary").inner_text()
+            daily = _open_group(page, "daily")
+            injury = daily.locator('[data-model-slot="daily.helper"]')
             model = injury.locator("select[data-pick=model]")
             assert model.input_value() == "claude-made-up-sonnet-2"
             texts = model.locator("option").all_inner_texts()
             assert texts == ["Opus 2", "Sonnet 2 (aanbevolen)", "Haiku 2"]
             advice = injury.locator("[data-pick=advice]")
-            assert "Aanbevolen: een middelzwaar model, denkniveau middel." in advice.inner_text()
+            assert "Aanbevolen: een middelzwaar model." in advice.inner_text()
             assert "lichter" not in advice.inner_text()
             assert injury.locator("label", has_text="Denkniveau").is_visible()
             assert _chosen(runtime, "injury")[1] == ""
@@ -130,7 +141,7 @@ def test_task_rows_at_phone_width(runtime):
             injury.locator("[data-pick=use]").click()
             page.wait_for_function(SAVED)
             assert _chosen(runtime, "injury")[:2] == ("anthropic", "claude-made-up-sonnet-2")
-            assert "Sonnet 2" in injury.locator("[data-task-line]").inner_text()
+            assert "Sonnet 2" in daily.locator("[data-group-line]").inner_text()
             page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
             model.select_option("claude-made-up-haiku-2")
             page.wait_for_function(SAVED)
@@ -163,6 +174,8 @@ def test_task_rows_at_phone_width(runtime):
             # A saved model that left the list stays chosen, with its note.
             evening = page.locator("[data-task-card=evening]")
             evening.locator(":scope > summary").click()
+            if not evening.locator("[data-own-model]").is_checked():
+                evening.locator("[data-own-model]").check()
             gone = evening.locator("select[data-pick=model] option:checked")
             assert gone.inner_text() == "claude-made-up-old-1 (niet meer in de lijst)"
             assert "blijft werken" in evening.locator("[data-pick=note]").inner_text()
@@ -181,31 +194,96 @@ def test_task_rows_at_phone_width(runtime):
             assert evening.locator("select[data-pick=model]").count() == 1
             assert page.evaluate(NO_OVERFLOW)
 
-            # Every task to its recommendation: a preview first, saved only on Apply.
-            replan = page.locator("[data-task-card=replan]")
-            replan.locator(":scope > summary").click()
-            replan.locator("[data-pick=all-recommended]").click()
-            preview = replan.locator("[data-pick=preview]")
+            # Everything back to the recommendation: a preview first, saved only on Apply.
+            every = _open_group(page, "all")
+            assert daily.get_attribute("open") is None  # one group open at a time
+            every.locator("[data-group-advice]").click()
+            preview = every.locator("[data-preview]")
             preview.locator("[data-preview-apply]").wait_for()
             assert "Opus 2" in preview.inner_text()
             assert _chosen(runtime, "replan")[1] == ""
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)
             preview.locator("[data-preview-apply]").click()
-            page.wait_for_function(
-                "() => /Opgeslagen voor/.test("
-                "document.querySelector('[data-runner-status]').textContent)"
-            )
+            page.wait_for_function(APPLIED)
             assert _chosen(runtime, "replan") == ("anthropic", "claude-made-up-opus-2", "high")
-            assert _chosen(runtime, "checkin")[:2] == ("anthropic", "claude-made-up-haiku-2")
-            assert _chosen(runtime, "plan_chat")[1] == "claude-made-up-opus-2"
-            assert _chosen(runtime, "chat_summary")[1] == "claude-made-up-haiku-2"
-            # The daily advice takes a light model, the chat a balanced one
-            # (docs/MODEL_COMPARISON.md).
-            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
-            assert _chosen(runtime, "chat")[1] == "claude-made-up-sonnet-2"
-            assert _chosen(runtime, "insight")[1] == "claude-made-up-sonnet-2"
+            for task in ("chat", "reply", "chat_summary", "morning", "evening", "checkin"):
+                assert _chosen(runtime, task)[1] == "claude-made-up-haiku-2", task
+            for task in ("injury", "weekly", "monthly", "race", "test", "insight", "kb"):
+                assert _chosen(runtime, task)[1] == "claude-made-up-sonnet-2", task
+            for task in ("plan_chat", "replan", "block"):
+                assert _chosen(runtime, task)[1] == "claude-made-up-opus-2", task
+            chat = page.locator("[data-group-card=chat]")
+            assert "Haiku 2 + Opus 2" in chat.locator("[data-group-line]").inner_text()
+
+            # One task gets a model of its own; the group's next model leaves it alone.
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            daily = _open_group(page, "daily")
+            evening = page.locator("[data-task-card=evening]")
+            if evening.get_attribute("open") is None:
+                evening.locator(":scope > summary").click()
+            assert not evening.locator("[data-own-model]").is_checked()
+            evening.locator("[data-own-model]").check()
+            evening.locator("select[data-pick=model]").select_option("claude-made-up-opus-2")
+            page.wait_for_function(SAVED)
+            assert "1 taak met een eigen model" in daily.locator("[data-group-line]").inner_text()
+            assert "eigen model · Opus 2" in evening.locator("[data-task-line]").inner_text()
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            main = daily.locator('[data-model-slot="daily.main"]')
+            main.locator("select[data-pick=model]").focus()
+            main.locator("select[data-pick=model]").select_option("claude-made-up-sonnet-2")
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
+            assert _chosen(runtime, "evening")[1] == "claude-made-up-opus-2"
+            assert daily.get_attribute("open") is not None
+            assert page.evaluate("document.activeElement.id") == "coach-group-daily-main-model"
+            assert page.evaluate(NO_OVERFLOW)
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            # Its switch off: the task follows the group again.
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            evening.locator("[data-own-model]").uncheck()
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "evening")[1] == "claude-made-up-sonnet-2"
+            assert "eigen model" not in daily.locator("[data-group-line]").inner_text()
+
+            # One group back to the recommendation, and one model for everything.
+            daily.locator("[data-group-advice]").click()
+            daily.locator("[data-preview-apply]").click()
+            page.wait_for_function(APPLIED)
+            assert _chosen(runtime, "evening")[1] == "claude-made-up-haiku-2"
+            assert _chosen(runtime, "injury")[1] == "claude-made-up-sonnet-2"
+            every = _open_group(page, "all")
+            every.locator("select[data-pick=model]").select_option("claude-made-up-opus-2")
+            every.locator("select[data-pick=reasoning]").select_option("medium")
+            assert _chosen(runtime, "evening")[1] == "claude-made-up-haiku-2"  # not saved yet
+            every.locator("[data-all-one]").click()
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            every.locator("[data-preview-apply]").click()
+            page.wait_for_function(APPLIED)
+            for task in runner_settings.RECOMMENDED:
+                assert _chosen(runtime, task) == ("anthropic", "claude-made-up-opus-2", "medium")
             assert not page.locator("[data-unchosen]").count()
+
+            # A name typed while another choice is still being saved stays, and so does the focus.
+            chat = _open_group(page, "chat")
+            helper = chat.locator('[data-model-slot="chat.helper"]')
+            helper.locator("[data-pick=provider]").select_option("google")
+            typed = helper.locator("input[data-pick=model]")
+            typed.wait_for()
+            waiting = []
+            page.route("**/api/coach-runner/settings*", lambda route: waiting.append(route))
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            main = chat.locator('[data-model-slot="chat.main"]')
+            main.locator("select[data-pick=model]").select_option("claude-made-up-sonnet-2")
+            typed.press_sequentially("gemini-half")
+            assert waiting
+            waiting[0].continue_()
+            page.wait_for_function(SAVED)
+            assert typed.input_value() == "gemini-half"
+            assert page.evaluate("document.activeElement.id") == "coach-group-chat-helper-model"
+            page.unroute("**/api/coach-runner/settings*")
+            assert _chosen(runtime, "chat")[1] == "claude-made-up-sonnet-2"
             assert KEY not in page.content()
             assert page.evaluate(NO_OVERFLOW)
             assert not errors

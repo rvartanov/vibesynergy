@@ -2058,9 +2058,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the answer with Undo and a link to the plan. A complaint leads to coaching around it, not
   to a blocked day. There is no result card: the answer is the result. The morning advice
   itself is still written by the morning run; what you agreed goes into the coach memory.
-- **Settings → AI coach → Tasks, one place per task**: every task of the AI coach is one card,
-  in groups (Daily advice, Plan, Reviews and reports, Chat, Other). Its summary line says
-  whether it is on, when it runs, its model and thinking level, and what it cost in the last
+- **Settings → AI coach → Tasks, one place per task**: every task of the AI coach is one card
+  in its group (below). Its summary line says whether it is on, when it runs, whether it has a
+  model of its own, and what it cost in the last
   30 days with its number of runs. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
@@ -2097,22 +2097,20 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   and Coach prompts pages and of the former Coaching settings open the page on their row. API: `POST /coach/setup`
   (the proposal; one model call counted as a coach run), `POST /coach/setup/apply` (the lines
   you accepted, or their undo).
-- **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
-  provider (only the ones you set up can be chosen; the others say "not connected"), its
-  model and its thinking level, side by side, saved as you change them. Besides the scheduled
-  and event tasks the chat has three rows: **Chat** (can be a fast model), **Chat:
-  helper model** (a strong one: it makes or reshapes your plan, and your AI coach calls it in for
-  hard weighing; it finishes the same answer, also from another provider) and
-  **Chat summary** (keeps a long conversation short; the chat's model does it when this one
-  cannot). Under each row one quiet line says what is recommended for that task (a light,
-  medium or heavy model and a thinking level; one line above the tasks says what the kinds
-  mean) and, once and without blocking, when your choice is clearly below it. **Use for all
-  tasks** copies a row's choice to every task and **Recommended model for every task** sets
-  each task to the recommended kind from that provider's list; both show what would change
-  and apply only when you say so. A task with nothing chosen shows the suggestion, marked
-  "(recommended)", and **Use this model**; nothing is saved until you choose. The update
-  changes nothing that runs: a task that ran on a model level keeps exactly that model and
-  thinking level as its own. A plan concept is open in one conversation at a time.
+- **Models per group, or per task** (Settings → AI coach → Tasks, #421, #1058): the tasks are
+  in five groups, each one row with its models: **Chat**, **Daily advice**, **Training plan**,
+  **Reviews and races** and **Background**. A group has a main model and, where it helps, a
+  helper model for heavier work; in the chat the main model also calls the helper in for hard
+  weighing, and it finishes the same answer, also from another provider. You choose the
+  provider (only the ones you set up; the others say "not connected"), the model and the
+  thinking level that model takes, saved as you change them; "As advised per task" gives each
+  task its own level. Any task can have a model of its own; the group's row counts them, and
+  one tap makes the group the same again. **Back to the recommendation** resets one group, and
+  **All tasks at once** resets everything or puts one model on every task; you first see what
+  changes. A quiet line says what is recommended and, once and without blocking, when your
+  choice is clearly below it. With nothing chosen the suggestion is shown, marked
+  "(recommended)", with **Use this model**; nothing is saved until you choose. The update
+  changes nothing that runs. A plan concept is open in one conversation at a time.
 - **Who handles a task** (Settings → AI coach → Tasks, #643): every task an AI agent can do
   has a choice on its card: **AI coach in VibeSynergy** (the default), **Your own AI agent** or
   **Both**. It saves as you change it, with Undo. With your own agent the AI coach's run of
@@ -2203,7 +2201,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **A reply gets its own answer** (#606): when you reply to a report on the Coach page, your
   AI coach writes one short answer under your reply, in the same thread, and the page shows it
   when it is there. It is one call without tools on the model you choose for the task
-  "Answer to your reply" (Settings → AI coach → Tasks → Daily advice; a light model is
+  "Answer to your reply" (Settings → AI coach → Tasks → Chat; a light model is
   recommended; without a model, or with the task off, a reply is read by the next update of
   the advice only). The answer never changes your plan: your reply also makes a new version of
   the advice, which carries out an "akkoord" or a change, and the advice check never holds that

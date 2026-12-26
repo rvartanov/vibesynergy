@@ -140,8 +140,9 @@ comparison did not answer the questions of the others (#921).
 
 | Task | Suggestion | Why |
 |---|---|---|
-| Chat | Sonnet, or Opus when quality weighs most | The three chat situations were one or two messages about one fact or one agreed change, and there Haiku did as well. In a longer conversation, with follow-up questions and advice to weigh, it falls short in use. That was not measured, and neither was Sonnet against Opus there |
-| Morning and evening advice, week review, check-in | Haiku | As good as Opus and Sonnet here, at a small fraction of the cost. The evening advice and the check-in were not played: they are taken along as the same kind of work |
+| Chat | Haiku, with Opus as its helper model | The three chat situations were one or two messages about one fact or one agreed change, and there Haiku did as well. In a longer conversation, with follow-up questions and advice to weigh, it falls short in use. That was not measured. The helper model covers it: the chat calls it in when a question needs more thought, and it finishes the same answer. Without a strong helper, Sonnet is the better choice |
+| Morning and evening advice, check-in | Haiku | As good as Opus and Sonnet here, at a small fraction of the cost. The evening advice and the check-in were not played: they are taken along as the same kind of work |
+| Week review | Haiku did as well here; Sonnet is recommended | The tasks are chosen per group since #1058, and the other reviews in its group need a balanced model. Give it a model of its own to keep it on Haiku |
 | Public line about a workout | Sonnet, or Haiku when cost weighs more | Both kept health out; Sonnet kept closest to the rule on numbers. One short text per workout, about 0.04 dollars |
 | Injury check | Sonnet | It let the athlete start again every time in the second round; Haiku not always |
 | Building a plan | Opus, or Sonnet when cost weighs more | Opus won every comparison; Sonnet comes close for about a fifth less |

@@ -45,6 +45,12 @@ def overview(rt) -> dict[str, Any]:
         "monthly_cap_usd": cap,
         "models": cfg.models,
         "tasks": cfg.tasks,
+        # The groups the tasks are chosen in, in order, and the model chosen per group and role.
+        "groups": [
+            {"id": group, "roles": {role: list(tasks) for role, tasks in roles.items()}}
+            for group, roles in runner_settings.GROUPS.items()
+        ],
+        "group_models": cfg.group_models,
         "providers": list(runner_settings.PROVIDERS),
         "keys": cfg.keys,
         # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
