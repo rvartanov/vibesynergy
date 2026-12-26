@@ -325,20 +325,20 @@ function appliedHtml(applied) {
 
 // Proposals ---------------------------------------------------------------------------------
 
-function proposalsCard(proposals) {
+function proposalsCard(proposals, uid = "zones") {
   if (!proposals.length) return "";
-  return `<section class="card zones-proposals" aria-labelledby="zones-proposals-title">
-    <h2 id="zones-proposals-title">${esc(t("Suggested new values"))}</h2>
+  return `<section class="card zones-proposals" aria-labelledby="${uid}-proposals-title">
+    <h2 id="${uid}-proposals-title">${esc(t("Suggested new values"))}</h2>
     <ul class="zones-proposal-list">${proposals.map((p) => `<li>
       <p><strong>${withSportIcon(p.sport, esc(sportLabel(p.sport)))} · ${esc(t(METRIC_NAMES[p.metric] || p.metric))}: ${esc(valueText(p.metric, p.value))}</strong>
         <span class="sub">${esc(methodLine(p))}</span>${powerSourceText(p)}${sourceLink(p)}</p>
-      ${p.summary ? `<details name="zones-why"><summary>${esc(t("Why"))} ${summarySpan(shortText(p.summary))}</summary><p>${esc(p.summary)}</p></details>` : ""}
+      ${p.summary ? `<details name="${uid}-why"><summary>${esc(t("Why"))} ${summarySpan(shortText(p.summary))}</summary><p>${esc(p.summary)}</p></details>` : ""}
       <div class="zones-actions">
         <button class="btn primary" type="button" data-accept="${esc(String(p.id))}" data-sport="${esc(p.sport)}">${esc(t("Take over"))}</button>
         <button class="btn" type="button" data-dismiss="${esc(String(p.id))}">${esc(t("Ignore"))}</button>
       </div></li>`).join("")}</ul>
     <fieldset class="zones-push"><legend>${esc(t("When you take one over, also set it in"))}</legend>
-      ${pushBoxes("proposal")}</fieldset>
+      ${pushBoxes(uid === "zones" ? "proposal" : `${uid}-proposal`)}</fieldset>
     ${proposals.length > 1 ? `<button class="btn" type="button" data-accept-all>${esc(t("Take over all"))}</button>` : ""}
   </section>`;
 }
@@ -633,10 +633,6 @@ function bind(view, data, stale, slots) {
     status.className = "notice error";
     status.textContent = t("Not saved: {error}", { error: error.message });
   };
-  const pushChoice = (scope) => ({
-    garmin: Boolean(scope.querySelector("[name=push-garmin]")?.checked),
-    intervals: Boolean(scope.querySelector("[name=push-intervals]")?.checked),
-  });
 
   for (const card of view.querySelectorAll("[data-sport-card]")) {
     const sport = card.dataset.sportCard;
@@ -774,6 +770,15 @@ function bind(view, data, stale, slots) {
     });
   }
 
+  bindProposals(view, data, { redraw, fail });
+}
+
+const pushChoice = (scope) => ({
+  garmin: Boolean(scope.querySelector("[name=push-garmin]")?.checked),
+  intervals: Boolean(scope.querySelector("[name=push-intervals]")?.checked),
+});
+
+function bindProposals(view, data, { redraw, fail }) {
   const proposals = view.querySelector(".zones-proposals");
   if (!proposals) return;
   for (const button of proposals.querySelectorAll("[data-accept]")) {
@@ -822,4 +827,45 @@ function bind(view, data, stale, slots) {
       fail(error);
     }
   });
+}
+
+// In the chat (#1049): the proposals with these ids as on this page; one that was decided says
+// what became of it, with Undo for the value in use. Nothing else of the page is drawn.
+export async function mountProposals(host, { ids, uid }) {
+  const draw = (reply, focus = false) => {
+    const { data } = reply;
+    const results = data.push_results || [];
+    const open = (data.proposals || []).filter((p) => ids.includes(p.id));
+    const decided = [...(data.sports || []).flatMap((s) => s.metrics.map((m) => [s.sport, m])), ...(data.general || []).map((m) => ["general", m])]
+      .flatMap(([sport, m]) => (m.history || []).filter((h) => ids.includes(h.id) && h.status !== "proposed").map((h) => ({ ...h, sport, metric: m.metric })));
+    host.innerHTML = `${proposalsCard(open, uid)}${decided.map((h) => {
+      const name = `${h.sport === "general" ? "" : `${sportLabel(h.sport)} · `}${t(METRIC_NAMES[h.metric] || h.metric)}: ${valueText(h.metric, h.value)}`;
+      const used = h.status === "current";
+      const undo = used ? ` <button class="btn small" type="button" data-proposal-undo="${esc(String(h.id))}">${esc(t("Undo"))}</button>` : "";
+      return `<p class="notice ${used ? "success" : "info"} zones-applied" tabindex="-1">${esc(name)} · ${esc(used ? t("in use") : t("not taken over"))}${undo}</p>`;
+    }).join("")}<p class="notice info" data-proposal-status role="status" aria-live="polite"${results.length ? "" : " hidden"}>${resultsText(results)}</p>`;
+    const status = host.querySelector("[data-proposal-status]");
+    const fail = (error) => {
+      status.hidden = false;
+      status.className = "notice error";
+      status.textContent = t("Not saved: {error}", { error: error.message });
+    };
+    const redraw = (next) => draw(next, true);
+    // "Take over all" is about these ones, not about others that are open on the page.
+    bindProposals(host, { ...data, proposals: open }, { redraw, fail });
+    for (const button of host.querySelectorAll("[data-proposal-undo]")) {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          redraw(await post(`thresholds/${button.dataset.proposalUndo}/undo`));
+        } catch (error) {
+          button.disabled = false;
+          fail(error);
+        }
+      });
+    }
+    // The button that was tapped is gone.
+    if (focus) (host.querySelector("[data-proposal-undo]") || host.querySelector(".zones-applied"))?.focus();
+  };
+  draw(await get("thresholds"));
 }

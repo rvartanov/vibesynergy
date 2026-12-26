@@ -384,6 +384,11 @@ def _proposals(engine: Engine, ledger: list[dict[str, Any]]) -> dict[int, dict[s
     return pending
 
 
+def open_proposals(engine: Engine) -> list[int]:
+    """The ids of the proposals that wait for the athlete, the newest first."""
+    return sorted((r["id"] for r in _ledger(engine) if r["status"] == "proposed"), reverse=True)
+
+
 # Platforms --------------------------------------------------------------------------------
 
 

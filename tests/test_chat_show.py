@@ -11,6 +11,7 @@ from test_chat import DAY, FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import rt  # noqa: F401
 
 from vibesynergy.coach_runner import chat, chat_show
+from vibesynergy.query import thresholds
 
 ROOT = Path(chat_show.__file__).parents[3]
 
@@ -61,6 +62,26 @@ def test_a_part_is_shown_for_fixed_days(rt, args, shown):  # noqa: F811
 def test_what_does_not_exist_is_an_error_for_the_coach(rt, args):  # noqa: F811
     item = _ask(rt, args)
     assert not item["ok"] and "result" not in item
+
+
+def test_a_proposed_threshold_stands_under_the_answer(rt):  # noqa: F811
+    with pytest.raises(ValueError, match="no threshold proposal"):
+        chat_show.show(rt.engine, None, {"part": "threshold"}, {}, DAY)
+    given = {"sport": "run", "metric": "lthr", "value": 166, "unit": "bpm", "summary": "Na je test"}
+    enable(rt)
+    fake = FakeModel(
+        tool_use("vibesynergy_coach_threshold_propose", {**given, "idempotency_key": "made-up"}),
+        said("Kijk maar."),
+    )
+    chat.send(rt, "Ik heb getest", client=fake, background=False)
+    [item] = [i for i in last_answer(rt)["tools"] if i.get("result")]
+    ids = thresholds.open_proposals(rt.engine)
+    assert len(ids) == 1 and item["waiting"] and item["write"]
+    assert item["result"] == {"kind": "part", "part": "threshold", "ids": ids}
+    # Asked for later, it is the same one; once decided there is nothing to show.
+    assert _ask(rt, {"part": "threshold"})["result"]["ids"] == ids
+    thresholds.accept(rt.engine, ids[0])
+    assert thresholds.open_proposals(rt.engine) == []
 
 
 def test_every_tab_of_the_menu_can_be_opened():
