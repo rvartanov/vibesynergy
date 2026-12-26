@@ -988,7 +988,8 @@ prompt and the tools before it. A question in an active function therefore chang
 and when a function starts or ends within the turn the earlier thinking is left out
 (`guards.drop_thinking`); without that the provider refuses the next call. The run row keeps the task (`harness.task`, with
 `harness.raised` when the AI coach moved within the turn, `harness.raise_next` when from the
-next turn, and `harness.segments` with each model's tokens and cost when a turn ran on two);
+next turn, and `harness.segments` with each model's tokens and cost when a turn ran on two; `harness.speed` holds
+the seconds until the first model call, `ready_s`, and until the first words, `first_words_s`);
 the cost report groups by task and model and splits such a turn over both. The rolling
 summary runs on **Chat summary**, or on the chat's own model when that cannot run (none
 chosen, no key), with a warning in the log. Nothing a model reads names a model or a

@@ -8,11 +8,13 @@ date is fixed; no test reads today's date.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import anyio
 import pytest
@@ -1032,3 +1034,19 @@ def test_recover_closes_open_chat_runs_without_a_live_turn(rt):
     chat.recover(rt.engine, session["id"])
     status = {r.id: r.status for r in _run_rows(rt)}
     assert status == {lost["id"]: "failed", live["id"]: "running"}
+
+
+def test_a_turn_keeps_how_soon_its_first_words_came(rt, monkeypatch) -> None:
+    """The run log says how long the preparation took and when the first words came (#1053);
+    a second call of the turn does not change that."""
+    now = itertools.count(0, 2)
+    monkeypatch.setattr(chat, "time", SimpleNamespace(monotonic=lambda: float(next(now))))
+    enable(rt)
+    first = tool_use("vibesynergy_today", {}, text="Even kijken.")
+    chat.send(rt, "Hoe gaat het?", client=StreamingModel(first, said("Goed.")), background=False)
+    with rt.engine.connect() as conn:
+        speed = conn.execute(
+            select(coach_run.c.harness).order_by(coach_run.c.id.desc())
+        ).scalar_one()["speed"]
+    assert set(speed) == {"ready_s", "first_words_s"}
+    assert 0 < speed["ready_s"] < speed["first_words_s"]
