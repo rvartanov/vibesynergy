@@ -233,6 +233,7 @@ function messageNode(message, files) {
     } else if (item.result?.kind === "part") {
       const slot = el("div", "chat-part-slot");
       slot.dataset.chatPart = JSON.stringify(item.result);
+      slot.dataset.place = `${message.id}-${index}`; // the same after every opening of the chat
       node.append(slot);
     } else if (item.result?.kind === "exercises") {
       const slot = el("div", "chat-exercises-slot");

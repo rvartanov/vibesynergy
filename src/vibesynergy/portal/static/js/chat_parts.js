@@ -89,8 +89,26 @@ const addForm = (only, title) => async (host, { asked, today, uid }) => {
   await (await import("./quick_add.js")).mountQuickAdd(host, { only, today, key: uid });
 };
 
+// A page of the menu as it is, without its head: the part has its name.
+const wholePage = (page) => ({
+  draw: async (host, { meta, uid, place }) => {
+    host.innerHTML = `<h3 class="chat-part-title">${esc(pageOf(page).label)}</h3>`;
+    return (await import("./page_part.js")).mountPage(host, { page, meta, uid, place });
+  },
+  link: () => [pageOf(page).href, pageOf(page).label],
+});
+const WHOLE = ["zones", "gear", "lab", "form", "bests", "progress", "events"];
+
 const SINGLE = {
+  ...Object.fromEntries(WHOLE.map((page) => [page, wholePage(page)])),
   activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
+  setup: {
+    draw: async (host) => {
+      const [{ setupGuideHtml }, { data }] = await Promise.all([import("./setup_guide.js"), get("setup")]);
+      host.innerHTML = setupGuideHtml(data, { asked: true });
+    },
+    link: () => ["dashboard", t("Today")],
+  },
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
   checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },
   measurement: { draw: addForm("measurement", N("Measurement")), link: () => ["body", pageOf("body").label] },
@@ -105,7 +123,7 @@ async function drawSingle(slot, asked) {
   const host = document.createElement("div");
   slot.replaceChildren(host);
   const { draw, link } = SINGLE[asked.part];
-  const part = await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}` });
+  const part = await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}`, place: slot.dataset.place });
   if (part?.clear) keepLive(host, part);
   slot.insertAdjacentHTML("beforeend", linkHtml(...link(asked)));
 }

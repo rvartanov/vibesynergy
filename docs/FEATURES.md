@@ -82,8 +82,10 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   `vibesynergy sync demo`: three months of synthetic runs and rides with streams and a route,
   sleep, HRV, resting heart rate, steps and weight. The sessions are named in Dutch with the
   Netherlands region and in English with the other regions.
-- **Get started**: a card on the start page with the three setup steps (a source, your zones,
-  your AI coach), what is done and a link each; it can be put away.
+- **Get started**: a card on the start page with the first steps (a source, your zones,
+  your AI coach, your goal), what is done and a link each; it can be put away. It stands on the
+  coach screen too, where zones and goal are done in the conversation; "show the first steps"
+  brings it up in the chat (#1049).
 - **Backups**: `vibesynergy db backup` (online, safe while running). A copy is written under a
   temporary name, checked (integrity and migration revision) and flushed to disk, then renamed;
   only complete copies count and only older complete ones are rotated out.
@@ -1917,7 +1919,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   week, a month, a day with its workouts, activities, one activity (its numbers, how it went, the
   route with charts, laps and zones), a night, the check-in of today, the forms of the
   + button for a measurement or an activity, exercises with their drawings, and a
-  proposed threshold with **Take over**, **Ignore** and Undo. Say a value ("I weigh
+  proposed threshold with **Take over**, **Ignore** and Undo, and the pages Zones & thresholds, Gear, Lab results,
+  Form, Performance, Progress and Races as they are. Say a value ("I weigh
   75.2", "blood pressure 120 over 80", "I walked for 40 minutes yesterday") and the AI coach saves
   it, with Undo under the answer; for the rest
   a button to the right page (#1049). A plain request for a known part ("show my week", "show my

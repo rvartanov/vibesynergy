@@ -4,7 +4,7 @@
 // the athlete leaves ticked are stored. What is being checked is kept for this
 // tab until Save or Cancel, so leaving the app loses nothing; the file and its name are not.
 import { post } from "./api.js";
-import { dropUnsaved, fillForm, keepUnsaved, markDirty, snapshotOf, storedUnsaved } from "./dirty_forms.js";
+import { dropUnsaved, fillForm, inPlace, keepUnsaved, markDirty, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { esc, exactNumber, shortDay } from "./format.js";
 import { t } from "./i18n.js";
 import { decodeText, markStored, readCopied, readCsv, readPages } from "./lab_file.js";
@@ -12,7 +12,6 @@ import { isPdf, pdfWords } from "./lab_pdf.js";
 import { amount, CUSTOM, fieldsHtml, fillFields, rangeText, readFields, syncFields, testName } from "./lab_result.js";
 import { dropPages, labScan, pageHtml, pageLabel, photoPage, scanPages } from "./lab_scan.js";
 
-const KEEP = "lab-import";
 const MAX_BYTES = 20 * 1024 * 1024; // far above any lab report; a wrong file must not hang the page
 
 /** ``state`` is the page's own (results, tests, today); ``onSaved`` gets the stored results. */
@@ -20,14 +19,15 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   // {items, shared, partial}: ``shared`` when one date holds for all results in the file,
   // ``partial`` when it holds a table that was not read, ``byAi`` when the AI copied them.
   let work = null;
+  const kept = inPlace(host, "lab-import");
   // The pictures of a scan or photo, in memory only: gone after a reload.
   let pictures = [];
   let shots = [];
   let reading = null; // ends the reading on Cancel
 
   const keep = () => {
-    keepUnsaved(KEEP, work);
-    markDirty(KEEP);
+    keepUnsaved(kept, work);
+    markDirty(kept);
   };
   const forget = () => {
     dropPages([...pictures, ...shots]);
@@ -42,7 +42,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
     }, 1000);
   window.addEventListener("hashchange", left);
   const close = () => {
-    dropUnsaved(KEEP);
+    dropUnsaved(kept);
     work = null;
     reading?.abort();
     forget();
@@ -224,7 +224,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
       field?.focus();
     };
     error.hidden = true;
-    const date = host.querySelector("#lab-import-date");
+    const date = host.querySelector('[id$="lab-import-date"]');
     if (date && (!date.value || date.value > state.today)) return fail(t("Choose a date that is not in the future."), date);
     const typing = host.querySelector("[data-import-row] form");
     if (typing) return fail(t("Finish the result you are changing first."), typing.querySelector("input:not([type=hidden]), select"));
@@ -308,7 +308,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
     if (el.type === "file") {
       const file = el.files[0];
       if (file) read(file);
-    } else if (el.id === "lab-import-date") {
+    } else if (el.id.endsWith("lab-import-date")) {
       for (const item of work.items) item.date = el.value || null;
       keep();
       drawRows();
@@ -323,10 +323,10 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
     open: () => open(),
     // Back after a reload: the check goes on where it was.
     restore: () => {
-      const kept = storedUnsaved(KEEP);
-      if (!kept?.items?.length) return;
-      work = kept;
-      markDirty(KEEP);
+      const stored = storedUnsaved(kept);
+      if (!stored?.items?.length) return;
+      work = stored;
+      markDirty(kept);
       review();
     },
   };

@@ -32,11 +32,11 @@ const fitted = typeof ResizeObserver === "undefined" ? null : new ResizeObserver
 });
 
 // `keep`: a chart outside the page (in the chat, which stays open over every page) is not
-// disposed with the page; who draws it disposes it.
+// disposed with the page; who draws it disposes it. So is one inside [data-keep-charts].
 export function mount(el, option, { keep = false } = {}) {
   const chart = echarts.init(el, null, { renderer: "svg" });
   chart.setOption({ animation: false, textStyle: { fontFamily: token("font") }, ...option });
-  if (!keep) live.add(chart);
+  if (!keep && !el.closest("[data-keep-charts]")) live.add(chart);
   fitted?.observe(el);
   return chart;
 }

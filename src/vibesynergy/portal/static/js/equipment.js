@@ -3,7 +3,7 @@
 // item is away. Nothing saves by itself: Save stores it all, and the planned sessions of the
 // coming days follow, with one Undo for both.
 import { get, post } from "./api.js";
-import { markClean, markDirty } from "./dirty_forms.js";
+import { dropUnsaved, inPlace, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -90,12 +90,13 @@ export function availableHtml(data) {
 }
 
 export function bindAvailable(view, data) {
+  const key = inPlace(view, KEY);
   const card = view.querySelector("[data-available]");
   if (!card) return;
   const form = card.querySelector("[data-available-form]");
   const find = (name) => form.querySelector(`[data-${name}]`);
   const status = find("available-status");
-  const add = form.querySelector("#away-add");
+  const add = form.querySelector('[id$="away-add"]');
   const opener = find("away-open");
   let away = [...data.away];
   let seen = { off: data.off, away: data.away }; // what this form last read
@@ -123,6 +124,19 @@ export function bindAvailable(view, data) {
     return fits ? Math.round(metres * 100) / 100 : null;
   };
   const drawAway = () => { find("away-list").innerHTML = awayHtml(away); };
+  // What is not saved yet stays in this tab, with what it was read from: Save then changes
+  // only what you changed.
+  const keep = () => {
+    markDirty(key);
+    keepUnsaved(key, {
+      off: [...form.querySelectorAll('[name="available"]:not(:checked)')].map((box) => box.value),
+      away, seen, pool,
+      length: length?.value, typed: find("pool-typed")?.value,
+      period: add.hidden ? null : ["item", "from", "to"].map((name) => find(`away-${name}`).value),
+    });
+  };
+  form.addEventListener("input", keep);
+  form.addEventListener("change", keep);
   const show = (open) => { add.hidden = !open; opener.setAttribute("aria-expanded", String(open)); };
 
   opener.addEventListener("click", () => {
@@ -138,9 +152,9 @@ export function bindAvailable(view, data) {
     away = [...away, period].sort((a, b) => a.from.localeCompare(b.from));
     find("away-from").value = "";
     find("away-to").value = "";
-    markDirty(KEY);
     drawAway();
     show(false);
+    keep();
     return true;
   };
   find("away-add").addEventListener("click", () => {
@@ -151,7 +165,7 @@ export function bindAvailable(view, data) {
     const button = event.target.closest("[data-away-remove]");
     if (!button) return;
     away = away.filter((_, i) => i !== Number(button.dataset.awayRemove));
-    markDirty(KEY);
+    keep();
     drawAway();
     opener.focus();
   });
@@ -170,7 +184,7 @@ export function bindAvailable(view, data) {
         const body = card.querySelector("[data-available-body]");
         body.innerHTML = formHtml(fresh);
         card.querySelector("[data-available-summary]").textContent = availableSummary(fresh.off, fresh.away);
-        markClean(KEY);
+        dropUnsaved(key);
         bindAvailable(view, fresh);
         const line = body.querySelector("[data-available-status]");
         line.textContent = t("Undone.");
@@ -211,7 +225,7 @@ export function bindAvailable(view, data) {
       drawPool();
       drawAway();
       boxes.forEach((box) => { box.checked = !done.off.includes(box.value); });
-      markClean(KEY);
+      dropUnsaved(key);
       card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;
       if (done.revision) status.append(undoButton(done.revision));
@@ -219,5 +233,26 @@ export function bindAvailable(view, data) {
       status.textContent = t("Not saved: {error}", { error: error.message });
     }
     hold(false);
+  });
+
+  const kept = storedUnsaved(key);
+  if (!kept) return;
+  offerRestore(card.parentElement, key, {
+    before: card,
+    onRestore: () => {
+      card.open = true;
+      ({ away, seen, pool } = kept);
+      for (const box of form.querySelectorAll('[name="available"]')) box.checked = !kept.off.includes(box.value);
+      drawAway();
+      if (length) {
+        length.value = kept.length;
+        find("pool-typed").value = kept.typed;
+        find("pool-other").hidden = Boolean(kept.length);
+      }
+      show(Boolean(kept.period));
+      ["item", "from", "to"].forEach((name, i) => { if (kept.period) find(`away-${name}`).value = kept.period[i]; });
+      markDirty(key);
+      form.querySelector("input, select").focus();
+    },
   });
 }

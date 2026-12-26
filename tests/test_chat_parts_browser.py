@@ -16,6 +16,9 @@ from test_sleep_check import _other_night
 from test_week_view_browser import PLAN_ITEM, PROGRESS
 
 from vibesynergy.coach_runner import chat, chat_show
+from vibesynergy.derive import unify
+from vibesynergy.model import Activity
+from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal import api, prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import thresholds
@@ -428,5 +431,178 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             assert page.locator(f"{CHAT} [data-accept]").count() == 0
             assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
             assert errors == []
+        finally:
+            browser.close()
+
+
+def fitness_days(rt) -> None:
+    """Made-up runs with a heart rate on 20 days, so there is a form curve."""
+    from datetime import UTC, datetime, timedelta
+
+    records = []
+    for age in range(1, 40, 2):
+        day = TODAY - timedelta(days=age)
+        start = datetime(day.year, day.month, day.day, 7, tzinfo=UTC)
+        records.append(
+            Activity(f"synthetic-{age}", start, day, "running", moving_s=3000,
+                     distance_m=8000, avg_hr=145, max_hr=180, name=f"Synthetic {age}")
+        )  # fmt: skip
+    raw = rt.raw.put(
+        source="garmin",
+        dataset="synthetic",
+        item_key="runs",
+        payload=b"x",
+        content_type="text/plain",
+    )
+    with rt.engine.begin() as conn:
+        write_records(conn, records, source="garmin", raw_item_id=raw.id)
+    unify.rebuild(rt.engine)
+
+
+WHOLE = ("gear", "lab", "form", "bests", "progress", "events", "zones", "setup")
+
+
+@pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
+def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme):
+    """Pages under an answer, with one of them behind the chat: nothing shares an id, the
+    title and the address stay, a change is saved, and what is typed comes back (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: TODAY)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+    fitness_days(runtime)
+    script = [tool_use(chat_show.TOOL, {"part": p}, n) for n, p in enumerate((*WHOLE, "lab"), 1)]
+    chat.send(runtime, "Laat zien", client=FakeModel(*script, said("Kijk maar.")), background=False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": 812},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        page.clock.set_fixed_time(NOW)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        shots = os.environ.get("PART_SHOT")
+        try:
+            page.goto(f"{base}/#/gear")
+            page.locator("#view [data-gear-own-open]").wait_for()
+            title, address = page.title(), page.url
+            page.locator("header .chat-open").click()
+            slots = page.locator(f"{CHAT} .chat-part-slot")
+            for n in range(len(WHOLE) + 1):
+                slots.nth(n).locator(".chat-part-link").wait_for(timeout=15000)
+            gear, lab, form = slots.nth(0), slots.nth(1), slots.nth(2)
+            form.locator(".form-chart svg").wait_for()
+            layout_settled(page, width)
+            ids = page.evaluate(
+                "[...document.querySelectorAll('[id]')].filter((e) => !e.closest('svg'))"
+                ".map((e) => e.getAttribute('id'))"
+            )
+            assert sorted(i for i in set(ids) if ids.count(i) > 1) == []
+            assert (page.title(), page.url) == (title, address)
+            assert run_axe(page) == []
+            assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
+            if shots:
+                for n, name in enumerate(WHOLE):
+                    slots.nth(n).screenshot(path=f"{shots}/whole{width}-{name}.png")
+
+            # A period is chosen in the part itself.
+            with page.expect_response("**/api/training?*") as asked:
+                form.locator("[name=period-preset]").select_option("last_6m")
+            assert "6m" in asked.value.url
+            form.locator(".form-chart svg").wait_for()
+            assert page.url == address
+
+            # Gear of your own is added; the page behind the chat keeps its charts and place.
+            gear.locator("[data-gear-own-open]").tap()
+            gear.locator("[name=own_name]").fill("Paddles")
+            gear.locator("[data-gear-own] [type=submit]").tap()
+            gear.locator(".gear-item").wait_for()
+            # What you can use: a tick off and a period away, not saved yet.
+            can = gear.locator("[data-available]")
+            can.locator("> summary").tap()
+            can.locator("[name=available][value=fins]").uncheck()
+            can.locator("[data-away-open]").tap()
+            can.locator("[data-away-item]").select_option("band")
+            can.locator("[data-away-from]").fill("2030-03-10")
+            can.locator("[data-away-to]").fill("2030-03-12")
+            can.locator("[data-away-add]").tap()
+            gear.locator("[name=note]").fill("Rode banden")
+            # The same part in another answer, and the page behind it, keep their own.
+            other = slots.nth(len(WHOLE))
+            other.locator("[data-lab-add]").tap()
+            other.locator("form [name=value]").fill("4,2")
+            # A lab result is typed; the chat closes and opens again.
+            lab.locator("[data-lab-add]").tap()
+            lab.locator("form [name=value]").fill("8,5")
+            # And a threshold: its sport is folded, the field behind its own button.
+            zones = slots.nth(WHOLE.index("zones"))
+            run = zones.locator("[data-sport-card=run]")
+            run.locator("summary").first.tap()
+            run.locator("[data-edit=lthr]").tap()
+            run.locator("[name=value]").fill("171")
+            page.evaluate("window.oldPart = document.querySelector('.chat-part-slot')")
+            page.keyboard.press("Escape")
+            page.locator(CHAT).wait_for(state="hidden")
+            page.locator("header .chat-open").click()
+            page.wait_for_function("() => !window.oldPart.isConnected")
+            kept = [(gear, "note", "Rode banden"), (lab, "value", "8,5"), (other, "value", "4,2")]
+            kept.append((zones, "value", "171"))
+            offer = gear.locator("[data-unsaved-restore^=gear-available] [data-unsaved-yes]")
+            offer.tap()
+            assert not can.locator("[name=available][value=fins]").is_checked()
+            assert can.locator("[data-away-list] [data-away-remove]").count() == 1
+            can.locator("[type=submit]").tap()
+            can.locator("[data-available-status]").get_by_text("Opgeslagen").wait_for()
+            for slot, field, typed in kept:
+                slot.locator("[data-unsaved-yes]").tap()
+                assert slot.locator(f"form [name={field}]").first.input_value() == typed
+            gear.locator("[data-gear-form] [type=submit]").tap()
+            gear.get_by_text("Opgeslagen.").wait_for()
+            # Cancel in one answer leaves what was typed in the other.
+            lab.locator("[data-lab-cancel]").tap()
+            drafts = page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
+            assert "4,2" in drafts
+            assert "8,5" not in drafts
+            assert errors == []
+        finally:
+            browser.close()
+
+
+def test_a_sheet_opens_above_the_chat_on_a_wide_screen(runtime, monkeypatch):
+    """On a wide screen a sheet is a side panel; over the chat it would lie behind it (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+    script = [tool_use(chat_show.TOOL, {"part": "events"}, 1), said("Kijk maar.")]
+    chat.send(runtime, "Laat zien", client=FakeModel(*script), background=False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        try:
+            page.goto(f"{base}/#/planning/events")
+            page.locator("#view .page-head").wait_for()
+            page.locator("header .chat-open").click()
+            page.locator(f"{CHAT} .page-part").get_by_role("button", name="Wedstrijd").click()
+            sheet = page.locator("dialog.item-sheet[open]")
+            sheet.locator("[name=name]").click(timeout=10000)
+            page.keyboard.type("Testloop")
+            assert sheet.locator("[name=name]").input_value() == "Testloop"
+            sheet.locator("[data-item-close]").click()
+            sheet.locator("[data-item-leave-yes]").click()
+            # On the page itself it is the side panel, as before.
+            page.keyboard.press("Escape")
+            page.locator(CHAT).wait_for(state="hidden")
+            page.locator("#view").get_by_role("button", name="Wedstrijd").click()
+            page.locator("dialog.item-panel[open]").wait_for()
         finally:
             browser.close()

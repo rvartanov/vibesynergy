@@ -173,9 +173,9 @@ async function renderEvents(view, ctx) {
   mountRevisionSlot(view);
   const host = view.querySelector("[data-races-tab]");
   const sheet = await import("../calendar_item.js");
-  const reload = () => {
+  const reload = ctx.reload || (() => {
     location.hash = `#/planning/events?changed=${Date.now()}`;
-  };
+  });
   const [reply, drafts] = await Promise.all([
     get("races", { past: true }),
     share ? [] : import("../plan_preview.js").then((m) => m.loadDrafts()).catch(() => []),

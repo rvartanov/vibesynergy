@@ -16,6 +16,8 @@ from sqlalchemy import Engine
 from vibesynergy.query import exercise_library, exercise_pictures, thresholds, views
 
 TOOL = "chat_show"
+# Pages shown as they are, by their tab id.
+WHOLE = ("zones", "gear", "lab", "form", "bests", "progress", "events")
 PARTS = (
     "week",
     "month",
@@ -27,6 +29,8 @@ PARTS = (
     "measurement",
     "add_activity",
     "threshold",
+    *WHOLE,
+    "setup",
     "exercises",
     "page",
 )
@@ -39,8 +43,8 @@ PAGES = tuple(_MENU.split())
 DEFINITION: dict[str, Any] = {
     "name": TOOL,
     "description": (
-        "Show a part under your answer: activities (date to end), activity (id), exercises, "
-        "forms: measurement, add_activity; page (button). date: or today."
+        "Show a part under your answer. activities: date to end; activity: id; "
+        "page: button; setup: first steps"
     ),
     "input_schema": {
         "type": "object",
@@ -86,6 +90,8 @@ def show(
         if not isinstance(args.get("id"), str):
             raise ValueError("give the id of the activity")
         result["id"] = views.resolve_activity(engine, args["id"])
+    elif part in (*WHOLE, "setup"):
+        pass
     elif part in ("checkin", "measurement", "add_activity"):  # to fill in now
         result["date"] = str(today)
     elif part == "threshold":  # these ones: an old answer keeps showing what became of them

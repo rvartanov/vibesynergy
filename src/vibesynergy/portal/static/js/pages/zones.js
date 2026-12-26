@@ -16,6 +16,7 @@
 //
 // The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
 // Progress (pages/planning.js).
+import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -49,6 +50,7 @@ import {
 
 export { valueText };
 
+const KEEP = "zones"; // a value that is typed and not saved yet, in this tab
 const SPORT_NAMES = { bike: N("Cycling"), run: N("Running"), swim: N("Swimming") };
 const METHODS = [
   ["manual", N("Entered yourself")],
@@ -68,9 +70,9 @@ function headHtml(title, hint) {
   return `<div class="page-head"><div><h1>${esc(t(title))}</h1>${hint ? `<p class="sub">${esc(hint)}</p>` : ""}</div></div>`;
 }
 
-export async function render(view, { args = [], query, meta, stale }) {
-  if (args[0] === "bests") return renderBests(view, { query, meta, stale });
-  if (args[0] === "form") return renderForm(view, { query, meta, stale });
+export async function render(view, { args = [], query, meta, stale, go }) {
+  if (args[0] === "bests") return renderBests(view, { query, meta, stale, go });
+  if (args[0] === "form") return renderForm(view, { query, meta, stale, go });
   if (args[0] === "plan") return progressMoved();
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
@@ -97,6 +99,11 @@ export async function render(view, { args = [], query, meta, stale }) {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
   });
 }
+
+// `go`: where a choice that is part of the address leads; in the chat not to the address (#1049).
+const toAddress = (hash) => {
+  location.hash = hash;
+};
 
 // Training → Form ---------------------------------------------------------------------------
 
@@ -183,7 +190,7 @@ function formFiltersHtml(choices, period) {
   </form>`;
 }
 
-async function renderForm(view, { query, meta, stale }) {
+async function renderForm(view, { query, meta, stale, go = toAddress }) {
   document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
   const today = meta?.data?.today || isoToday();
   const address = formPeriodQuery(query, today);
@@ -193,14 +200,14 @@ async function renderForm(view, { query, meta, stale }) {
     ${formFiltersHtml(choices, period)}
     <div data-form-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   period.bind(view, (next) => {
-    location.hash = formHash(choices, period, next);
+    go(formHash(choices, period, next));
   });
   const filters = view.querySelector(".form-filters");
   filters.addEventListener("change", (event) => {
     const el = event.target;
     if (!el.name || el.name.startsWith("period-")) return;
     const next = { ...choices, [el.name]: el.type === "checkbox" ? el.checked : el.value };
-    location.hash = formHash(next, period);
+    go(formHash(next, period));
   });
   // The projection is VibeSynergy's own load over every sport; another choice shows that
   // load's own curve without a projection. Every part follows the one period.
@@ -239,7 +246,7 @@ function progressMoved() {
 
 const BESTS_PERIOD = { period: "last_3m" };
 
-async function renderBests(view, { query, meta, stale }) {
+async function renderBests(view, { query, meta, stale, go }) {
   document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
   const today = meta?.data?.today || isoToday();
   // One period for best efforts, the fitness markers and the power curve (#296).
@@ -263,7 +270,7 @@ async function renderBests(view, { query, meta, stale }) {
         </div>
         <div class="curve" data-curve-host></div>
       </details></section>`;
-  period.bind(view);
+  period.bind(view, go && ((next) => go(`?${period.write(new URLSearchParams(), next)}`)));
   mountBests(view.querySelector("[data-bests]"), {
     periodParams,
     sport: prefs.best_sport,
@@ -277,7 +284,7 @@ async function renderBests(view, { query, meta, stale }) {
     if (!stale() && markers.isConnected) markers.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   });
   const curve = view.querySelector("[data-curve]");
-  const sport = view.querySelector("#curve-sport");
+  const sport = view.querySelector('[id$="curve-sport"]');
   const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, periodParams, stale });
   curve.addEventListener("toggle", () => {
     if (curve.open && !curve.dataset.loaded) {
@@ -464,7 +471,7 @@ function editForm(sport) {
   const options = sport.metrics.map((m) => `<option value="${esc(m.metric)}">${esc(t(METRIC_NAMES[m.metric] || m.metric))}</option>`).join("");
   const today = isoToday();
   const id = `edit-${sport.sport}`;
-  return `<form class="zones-edit" data-edit-form="${esc(sport.sport)}" hidden aria-labelledby="${id}-title">
+  return `<form class="zones-edit" data-keep data-dirty-key="zones-${esc(sport.sport)}" data-edit-form="${esc(sport.sport)}" hidden aria-labelledby="${id}-title">
     <h3 id="${id}-title">${esc(t("Change a value"))}</h3>
     <div class="zones-edit-fields">
       <div class="settings-field"><label for="${id}-metric">${esc(t("Value"))}</label><select class="btn" id="${id}-metric" name="metric">${options}</select></div>
@@ -624,6 +631,7 @@ function bind(view, data, stale, slots) {
   const redraw = (reply, applied = null) => {
     if (stale() || !view.isConnected) return;
     draw(view, reply.data, reply.data.push_results || [], stale, slots, applied);
+    view.dispatchEvent(new CustomEvent("part-changed", { bubbles: true })); // the coach screen reads again
   };
   const planRow = (reply, sport, metric) =>
     reply.data.sports.find((x) => x.sport === sport)?.metrics.find((m) => m.metric === metric)?.plan || null;
@@ -650,6 +658,7 @@ function bind(view, data, stale, slots) {
       if (blocked) garmin.checked = false;
     };
     metricSelect.addEventListener("change", sync);
+    metricSelect.addEventListener("input", sync); // also when what was typed comes back
     for (const button of card.querySelectorAll("[data-edit]")) {
       button.addEventListener("click", () => {
         metricSelect.value = button.dataset.edit;
@@ -660,6 +669,8 @@ function bind(view, data, stale, slots) {
     }
     form.querySelector("[data-edit-cancel]").addEventListener("click", () => {
       form.hidden = true;
+      form.reset();
+      dropForm(inPlace(view, KEEP), formKey(form));
       card.querySelector(`[data-edit="${metricSelect.value}"]`)?.focus();
     });
     form.addEventListener("submit", async (event) => {
@@ -677,13 +688,15 @@ function bind(view, data, stale, slots) {
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;
       try {
-        redraw(await post("thresholds/set", {
+        const reply = await post("thresholds/set", {
           sport, metric, value,
           method: form.querySelector("[name=method]").value,
           date_set: form.querySelector("[name=date_set]").value || null,
           power_source: ["ftp", "threshold_power"].includes(metric) ? (form.querySelector("[name=power_source]").value.trim() || null) : null,
           push: pushChoice(form),
-        }));
+        });
+        dropForm(inPlace(view, KEEP), formKey(form));
+        redraw(reply);
       } catch (problem) {
         submit.disabled = false;
         error.hidden = false;
@@ -771,6 +784,12 @@ function bind(view, data, stale, slots) {
   }
 
   bindProposals(view, data, { redraw, fail });
+  keepForms(view, inPlace(view, KEEP), {
+    reveal: (form) => {
+      form.hidden = false;
+      for (let row = form.closest("details"); row; row = row.parentElement.closest("details")) row.open = true;
+    },
+  });
 }
 
 const pushChoice = (scope) => ({
