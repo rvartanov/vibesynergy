@@ -17,7 +17,7 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
-import { fallbackText } from "./model_fallback.js";
+import { fallbackHtml } from "./model_fallback.js";
 import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
@@ -275,7 +275,10 @@ function messageNode(message, files) {
   }
   // The provider failed and the fallback model answered (#1062).
   for (const item of message.tools || []) {
-    if (item.fallback) node.append(el("p", "sub chat-note chat-fallback", fallbackText(item.fallback)));
+    if (!item.fallback) continue;
+    const said = el("div", "sub chat-note");
+    said.innerHTML = fallbackHtml(item.fallback, "chat-fallback");
+    node.append(said);
   }
   if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {

@@ -21,7 +21,7 @@ import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select, update
@@ -1199,10 +1199,18 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         counts = pricing.tokens(found)
         if (over := fallback.fell(model)) and "segments" not in harness:
             # The provider failed (#1062): each model's share counts under its own name.
-            before = {f"{key}_tokens": value for key, value in totals.items()}
+            before_turns = turns
+            if lost := cast(FallbackClient, model).take_lost():
+                before_turns += 1
+                for key in pricing.COUNTERS:
+                    totals[key] += lost["counts"][key]
+                cost += lost["cost"]
+            before = pricing.columns(totals)
             first = {**over["from"], "reasoning": reasoning}
             harness["segments"] = [
-                fallback.segment(first, {**before, "turns": turns, "cost_usd": round(cost, 6)}),
+                fallback.segment(
+                    first, {**before, "turns": before_turns, "cost_usd": round(cost, 6)}
+                ),
                 fallback.segment(over["to"], {}),
             ]
             fallback.note(harness, model)

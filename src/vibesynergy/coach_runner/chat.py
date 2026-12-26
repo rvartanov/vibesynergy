@@ -1848,6 +1848,15 @@ def turn(
     def fell_back(over: dict[str, Any]) -> None:
         """The provider failed (#1062): the rest of the turn runs on the fallback model, and
         the answer says so."""
+        nonlocal cost
+        if lost := on["client"].take_lost():  # what the failed call spent, under its own model
+            part = segments[-1]
+            part["turns"] += 1
+            for key in pricing.COUNTERS:
+                totals[key] += lost["counts"][key]
+                part[f"{key}_tokens"] += lost["counts"][key]
+            cost += lost["cost"]
+            part["cost_usd"] = round(part["cost_usd"] + lost["cost"], 6)
         to = over["to"]
         use(
             {

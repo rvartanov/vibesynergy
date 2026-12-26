@@ -1016,11 +1016,13 @@ The request is rewritten for the other model: its name, thinking options and out
 pictures for a model that does not read them, and the tool loop so far in plain words, since
 signed thinking and tool calls belong to the model that made them. Tools that ran are not run
 again. Without a level of its own the fallback takes the task's, fitted to what it can do. The
-cost of the failed call counts, and the cost report splits the run over both models.
+cost of the failed call counts under its own model, and the cost report splits the run over
+both. A call that only reads a picture does not fall back to a model known not to see them.
 
-It is always said, with which model failed, why (busy or over its limit, refused, no answer,
-something else) and which one took over: under the chat answer, among the notices for two days
-(one line per pair of models, with how often), and in the run log (`harness.fallback`).
+It is always said, with why (busy or over its limit, refused, no answer, something else):
+under the chat answer and among the notices for two days (one line per pair of models, with how
+often), where a tap shows which model failed and which took over, and in the run log
+(`harness.fallback`; the provider's own words are not kept there).
 
 ## Model list and thinking level (#295, #291)
 

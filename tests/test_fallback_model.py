@@ -13,7 +13,7 @@ from test_chat import FakeModel, StreamingModel, enable, events_of, said, tool_u
 from test_coach_runner import DAY, morning_write
 
 from vibesynergy import ai_view
-from vibesynergy.coach_runner import chat, fallback, one_call, runner
+from vibesynergy.coach_runner import catalog, chat, fallback, one_call, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelError
 from vibesynergy.core.timeutil import user_today
@@ -135,8 +135,20 @@ def test_what_the_failed_call_cost_counts(rt, models) -> None:
     models["anthropic"] = FakeModel(down(usage={"input_tokens": 1000, "output_tokens": 100}))
     models["openai"] = FakeModel(said())
     ask(rt)
-    first = (1000 * 4 + 100 * 20) / 1e6
-    assert last_run(rt)["cost_usd"] == pytest.approx(first + (1000 * 2 + 200 * 10) / 1e6)
+    costs = ((1000 * 4 + 100 * 20) / 1e6, (1000 * 2 + 200 * 10) / 1e6)
+    both = last_run(rt)
+    assert both["cost_usd"] == pytest.approx(sum(costs))
+    assert (both["input_tokens"], both["output_tokens"]) == (2000, 300)
+    # Each under its own model, in a chat turn and in a single call.
+    models["anthropic"] = FakeModel(down(usage={"input_tokens": 1000, "output_tokens": 100}))
+    models["openai"] = FakeModel(said("goed"))
+    one_call.ask(ai_view.runtime(rt), "diary", "Say it.", "Wat?", str, max_tokens=500)
+    for run in (both, last_run(rt)):
+        assert run["cost_usd"] == pytest.approx(sum(costs))
+        parts = run["harness"]["segments"]
+        assert [p["model"] for p in parts] == [MAIN["model"], "gpt-6.2-sol"]
+        assert [p["output_tokens"] for p in parts] == [100, 200]
+        assert [p["cost_usd"] for p in parts] == pytest.approx(costs)
 
 
 def test_when_the_fallback_fails_too_both_are_said(rt, models) -> None:
@@ -209,6 +221,26 @@ def test_a_scheduled_run_finishes_on_the_fallback(rt, models) -> None:
     assert (first["model"], first["turns"]) == (MAIN["model"], 1)
     assert (second["model"], second["turns"]) == ("gpt-6.2-sol", 2)
     assert run["cost_usd"] == pytest.approx(first["cost_usd"] + second["cost_usd"])
+
+
+def test_a_call_that_reads_a_picture(rt, models, monkeypatch) -> None:
+    picture = {"type": "image", "source": {"type": "base64", "data": "cGljdHVyZQ=="}}
+    content = [picture, {"type": "text", "text": "Lees dit."}]
+    view = ai_view.runtime(rt)
+
+    def read(sees):
+        monkeypatch.setattr(catalog, "reads_images", lambda *a: sees)
+        models["anthropic"] = FakeModel(down("bad request: cGljdHVyZQ=="))
+        models["openai"] = FakeModel(said("gelezen"))
+        return one_call.ask(view, "diary", "Read it.", content, str, max_tokens=500)
+
+    # Unknown is tried, with the picture; what the provider said is not kept.
+    assert read(None) == ("ok", "gelezen")
+    assert picture in models["openai"].requests[0]["messages"][0]["content"]
+    assert "cGljdHVyZQ" not in json.dumps(last_run(rt)["harness"])
+    # A model that is known not to see it would only make something up.
+    assert read(False)[0] != "ok"
+    assert models["openai"].requests == []
 
 
 def test_the_setting_is_checked_and_can_go(rt) -> None:

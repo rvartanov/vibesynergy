@@ -10,5 +10,7 @@
   "When the provider of a task gives an error, this model takes over for that answer or report. You see it with the answer and among your notices.": "Geeft de aanbieder van een taak een fout, dan neemt dit model het over voor dat antwoord of verslag. Je ziet het bij het antwoord en bij je meldingen.",
   "Choose a model of another provider. It then gets the same data as the model it replaces.": "Kies een model van een andere aanbieder. Dat krijgt dan dezelfde gegevens als het model dat het vervangt.",
   "No fallback model": "Geen terugvalmodel",
-  "There is no fallback model now.": "Er is nu geen terugvalmodel."
+  "There is no fallback model now.": "Er is nu geen terugvalmodel.",
+  "Your AI coach's provider gave an error ({why}); the fallback model took over.": "De aanbieder van je AI-coach gaf een fout ({why}); het terugvalmodel nam het over.",
+  "Choose the models": "Modellen kiezen"
 }

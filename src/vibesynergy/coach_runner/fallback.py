@@ -63,6 +63,15 @@ def _told(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _pictures(request: dict[str, Any]) -> bool:
+    return any(
+        isinstance(block, dict) and block.get("type") == "image"
+        for message in request["messages"]
+        if isinstance(message.get("content"), list)
+        for block in message["content"]
+    )
+
+
 class FallbackClient:
     """The client of a task's provider with the fallback behind it. ``failed``: why the first
     could not even be made (signed out, no key)."""
@@ -80,7 +89,9 @@ class FallbackClient:
         self._provider, self._first, self._failed = provider, first, failed
         self._make = make
         self._second: ModelClient | None = None
-        self._owed = 0.0  # what the failed call cost, counted with the next one
+        self._error = ""  # what the provider said: for the error only, never stored
+        self.lost: dict[str, Any] | None = None  # {"counts", "cost"} of the call that failed
+        self._owed = False  # ``lost`` is not counted yet
         self._mine: list[dict[str, Any]] = []  # what the fallback wrote itself
         self.fell: dict[str, Any] | None = None
 
@@ -89,15 +100,25 @@ class FallbackClient:
         return getattr(self._second or self._first, "billing", None)
 
     def call_cost(self, counts: dict[str, int], model: str | None) -> float:
-        """The dollars of the last call: of the model that answered, and of the call that
-        failed before it."""
+        """The dollars of the last call. The call that failed before it counts too, once: its
+        dollars in the answer, its tokens added to ``counts``."""
         from vibesynergy.coach_runner import runner
 
-        owed, self._owed = self._owed, 0.0
-        if self.fell:
-            to = self.fell["to"]
-            return owed + runner.run_cost(to["provider"], self._second, counts, to["model"])
-        return owed + runner.run_cost(self._provider, self._first, counts, model)
+        if not self.fell:
+            return runner.run_cost(self._provider, self._first, counts, model)
+        to = self.fell["to"]
+        spent = runner.run_cost(to["provider"], self._second, counts, to["model"])
+        if lost := self.take_lost():
+            for key in pricing.COUNTERS:
+                counts[key] += lost["counts"][key]
+            spent += lost["cost"]
+        return spent
+
+    def take_lost(self) -> dict[str, Any] | None:
+        """What the failed call spent, for a caller that counts it under its own model; None
+        when it spent nothing or was counted before."""
+        owed, self._owed = self._owed, False
+        return self.lost if owed else None
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._run(request, lambda client, asked: client.create(asked))
@@ -144,7 +165,7 @@ class FallbackClient:
             # In our own words when it names a limit: that is not the chosen model's limit.
             said = "it refused the request" if accepted_limit(exc) else str(exc)
             raise ModelError(
-                f"{(self.fell or {})['detail']}; the fallback model: {said}",
+                f"{self._error}; the fallback model: {said}",
                 retry=exc.retry,
                 usage=exc.usage or ({"input_tokens": 0} if self._owed else None),
                 context=exc.context,
@@ -161,11 +182,13 @@ class FallbackClient:
         if error.context or (limit and asked and limit < asked):
             return False
         to = self._cfg.fallback
+        blind = catalog.reads_images(self._rt, to["provider"], to["model"]) is False
+        if blind and "tools" not in request and _pictures(request):
+            return False  # reading the picture is all this call is for
         if (to["provider"], to["model"]) == (self._provider, request.get("model")):
             return False
-        spent = 0.0
+        counts, spent = pricing.tokens(error.usage), 0.0
         if error.usage:
-            counts = pricing.tokens(error.usage)
             spent = runner.run_cost(self._provider, self._first, counts, request.get("model"))
         if runner.usage(self._rt)["cost_usd"] + spent >= self._cfg.monthly_cap_usd:
             return False
@@ -173,7 +196,9 @@ class FallbackClient:
             self._second = self._make(to["provider"])
         except runner.RunnerError:
             return False
-        self._owed += spent
+        self._error = str(error)[:300]
+        if error.usage:
+            self.lost, self._owed = {"counts": counts, "cost": spent}, True
         spec = catalog.reasoning(self._rt, to["provider"], to["model"])
         self._spec = spec
         # Without a level of its own it takes the task's, fitted to what it can do.
@@ -182,7 +207,6 @@ class FallbackClient:
             "from": {"provider": self._provider, "model": request.get("model")},
             "to": {"provider": to["provider"], "model": to["model"], "reasoning": level},
             "why": why(error),
-            "detail": str(error)[:300],
         }
         return True
 
@@ -194,7 +218,7 @@ class FallbackClient:
         out = {k: v for k, v in request.items() if k not in OPTIONS}
         out["model"] = to["model"]
         out["messages"] = messages = self._history(request["messages"])
-        if not catalog.reads_images(self._rt, to["provider"], to["model"]):
+        if catalog.reads_images(self._rt, to["provider"], to["model"]) is False:
             chat_attachments.without_pictures(messages)
         if "tools" in request or any(k in request for k in OPTIONS):
             # A single short call asks for no thinking, and then the fallback gets none either.
@@ -274,9 +298,16 @@ def segment(chosen: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
 
 
 def single(harness: dict[str, Any], client: Any, values: dict[str, Any]) -> dict[str, Any]:
-    """``note`` for a run of one call: its cost counts under the model that answered."""
+    """``note`` for a run of one call: each model's share of ``values`` under its own name."""
     found = fell(client)
     if found:
         note(harness, client)
-        harness["segments"] = [segment(found["to"], values)]
+        first = {"turns": 0, "cost_usd": 0.0, **pricing.columns(dict.fromkeys(pricing.COUNTERS, 0))}
+        if client.lost:
+            cost = round(client.lost["cost"], 6)
+            first = {"turns": 1, "cost_usd": cost, **pricing.columns(client.lost["counts"])}
+        rest = {key: round(values.get(key, 0) - first[key], 6) for key in first if key != "turns"}
+        harness["segments"] = [segment(found["to"], {**rest, "turns": 1})]
+        if client.lost:
+            harness["segments"].insert(0, segment(found["from"], first))
     return harness
