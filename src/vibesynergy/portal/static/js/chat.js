@@ -16,7 +16,7 @@
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
-import { changesNode } from "./chat_changes.js";
+import { changesNode, isTyped } from "./chat_changes.js";
 import { fallbackHtml } from "./model_fallback.js";
 import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateEquipment } from "./equipment_card.js";
@@ -770,7 +770,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
 
   // Undo one or more plan changes (newest first, so the state before the answer comes back).
   async function undoIds(ids) {
-    for (const id of ids) await post(`plan_chat_changes/${id}/undo`);
+    for (const id of ids) await (isTyped(id) ? post("manual/undo", { id }) : post(`plan_chat_changes/${id}/undo`));
     root.dispatchEvent(new CustomEvent("chat-answered")); // the overview beside it reads again
   }
 

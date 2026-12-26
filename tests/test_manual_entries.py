@@ -8,9 +8,12 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from test_chat import FakeModel, enable, said, send, tool_use
 
+from vibesynergy.coach_runner import chat_tools
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import chat as chat_q
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity_unified, daily_unified
 
@@ -110,3 +113,63 @@ def test_activity_without_a_time_today_is_not_in_the_future(portal, monkeypatch)
     # a time the athlete typed that lies ahead is still refused
     ahead = _post(client, "activity", {"sport": "run", "minutes": 20, "time": "09:30"})
     assert ahead.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("args", "fields"),
+    [
+        ({"kind": "weight", "weight_kg": 75.2}, {"weight_kg": 75.2}),
+        (
+            {"kind": "blood_pressure", "systolic": 122, "diastolic": 78},
+            {"blood_pressure": "122/78"},
+        ),
+        (
+            {"kind": "sizes", "sizes": {"waist": 81.5, "triceps": 9}},
+            {"body.girth.waist": 81.5, "body.skinfold.triceps": 9.0},
+        ),
+        (
+            {"kind": "activity", "sport": "walk", "minutes": 40, "distance_km": 3},
+            {"minutes": 40, "distance_m": 3000.0},
+        ),
+    ],
+)
+def test_the_ai_coach_saves_what_he_says_and_the_chat_undoes_it(portal, args, fields):
+    rt, client, _ = portal
+    enable(rt)
+    call = {"name": "vibesynergy_manual_add", "arguments": args}
+    model = FakeModel(tool_use(chat_tools.CALL_TOOL, call), said("Opgeslagen."))
+    send(rt, model, "Sla op")
+
+    def shown():
+        found = chat_q.page(rt.engine, chat_q.main_session(rt.engine)["id"])
+        return found["messages"][-1]["changes"]["entries"][0]
+
+    entry = shown()
+    assert {f["field"]: f["to"] for f in entry["fields"]} == fields
+    (ident,) = entry["undo"]["changes"]
+    assert ident.startswith("manual-") and not entry["undone"]
+    assert _post(client, "undo", {"id": ident}).status_code == 200
+    assert shown()["undone"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"kind": "mood"},
+        {"kind": "weight"},
+        {"kind": "weight", "weight_kg": 7520},
+        {"kind": "weight", "weight_kg": 75, "date": "2999-01-01"},
+        {"kind": "sizes", "sizes": {"nose": 5}},
+        {"kind": "sizes"},
+        {"kind": "activity", "sport": "chess", "minutes": 40},
+    ],
+)
+def test_what_cannot_be_right_is_not_saved(portal, args):
+    rt, _, _ = portal
+    enable(rt)
+    call = {"name": "vibesynergy_manual_add", "arguments": args}
+    model = FakeModel(tool_use(chat_tools.CALL_TOOL, call), said("Dat lukt niet."))
+    _, answer = send(rt, model, "Sla op")
+    assert not answer["tools"][-1]["ok"]
+    with rt.engine.connect() as conn:
+        assert not conn.execute(select(daily_unified)).all()

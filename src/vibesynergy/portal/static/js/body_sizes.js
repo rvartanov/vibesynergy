@@ -8,31 +8,11 @@ import { mount, series, token, tooltipBase } from "./charts.js";
 import { dropForm, keepForms, markClean } from "./dirty_forms.js";
 import { cmPerGirthUnit, esc, exactNumber, fromInput, girth, inputText, inputUnit, isNum, number, parseDecimal, shortDate, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
+import { amount, FOLD, isFold, NAMES, placeName, text } from "./size_names.js";
 
 const KEEP = "body-sizes";
 const FORM = "body-sizes-form";
 const SUM = "sum";
-const FOLD = "body.skinfold.";
-const NAMES = {
-  "body.girth.waist": N("Waist"),
-  "body.girth.thigh": N("Thigh"),
-  "body.girth.hip": N("Hip"),
-  "body.girth.chest": N("Chest"),
-  "body.girth.upper_arm": N("Upper arm"),
-  "body.girth.calf": N("Calf"),
-  "body.skinfold.triceps": N("Triceps"),
-  "body.skinfold.subscapular": N("Below the shoulder blade"),
-  "body.skinfold.abdominal": N("Abdomen"),
-  "body.skinfold.front_thigh": N("Front of the thigh"),
-  "body.skinfold.biceps": N("Biceps"),
-  "body.skinfold.iliac_crest": N("Above the hip bone"),
-  "body.skinfold.supraspinale": N("Front of the hip bone"),
-  "body.skinfold.medial_calf": N("Inside of the calf"),
-};
-const isFold = (metric) => metric.startsWith(FOLD);
-const text = (value, unit) => (unit === "mm" ? `${number(value, 1)} mm` : girth(value));
-const amount = (metric, value) => text(value, isFold(metric) ? "mm" : "cm");
-const placeName = (metric) => (isFold(metric) ? t("Skinfold {place}", { place: t(NAMES[metric]).toLowerCase() }) : t(NAMES[metric]));
 const fieldId = (prefix, metric) => `${prefix}-${metric.split(".").slice(1).join("-")}`;
 
 /** What was measured in one entry: "Waist 84.0 cm · Skinfolds: triceps 9.0 mm; abdomen 12.0 mm". */

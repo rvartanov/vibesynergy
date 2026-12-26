@@ -263,6 +263,7 @@ WRITE_TOOLS = frozenset(
         # A route beside a planned session (#315); the session does not change.
         "vibesynergy_session_route_suggest",
         # His day, notes and nights, as he tells them.
+        "vibesynergy_manual_add",
         "vibesynergy_checkin",
         "vibesynergy_edit_note",
         "vibesynergy_sleep_check_set",
@@ -341,6 +342,7 @@ NOT_IN_CHAT: dict[str, str] = {
 }
 
 SUMMARY_JOB = "chat-summary"  # its prompt: the KB article coach-prompt-chat-summary
+MANUAL_ADD = "vibesynergy_manual_add"  # its answer's id undoes it, in the chat itself
 # Where a write of the chat is seen, and undone where its tool has an undo (the plan tools
 # have their own, inline: query.chat_approval).
 WRITE_LINKS = {
@@ -354,6 +356,7 @@ WRITE_LINKS = {
     "vibesynergy_log_injury": "#/injuries",
     "vibesynergy_session_route_suggest": "#/schedule",
     "vibesynergy_checkin": "#/diary",
+    MANUAL_ADD: "#/body",
     "vibesynergy_edit_note": "#/diary",
     "vibesynergy_sleep_check_set": "#/sleep",
     "vibesynergy_limit_add": "#/injuries",
@@ -1573,11 +1576,15 @@ def tool_item(
     what = chat_changes.describe(engine, name, args, data, old) if writes else None
     if writes:
         item["write"] = True
+        if name == MANUAL_ADD and data.get("kind") == "activity":
+            link = "#/activities"
         link = link or WRITE_LINKS.get(name) or (what or {}).pop("link", None)
     if data.get("status") == "applied" and data.get("change_id"):
         item["undo"] = {"plan_chat_change": int(data["change_id"])}
         if data.get("coaching_findings"):
             item["findings"] = len(data["coaching_findings"])
+    elif name == MANUAL_ADD and data.get("id"):
+        item["undo"] = {"manual": str(data["id"])}
     elif data.get("status") in ("waiting", "pending", "proposed") or (
         data.get("written") is False and link
     ):

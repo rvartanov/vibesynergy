@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fieldLines, subject, summaryText } from "../src/vibesynergy/portal/static/js/chat_changes.js";
+import { fieldLines, isTyped, subject, summaryText } from "../src/vibesynergy/portal/static/js/chat_changes.js";
 
 const entry = {
   kind: "activity",
@@ -36,4 +36,14 @@ test("limits, settings, the season plan, a check-in and a comment read as themse
   assert.equal(subject({ kind: "checkin", date: "2030-03-04" }), "Check-in, 04-03-2030");
   assert.equal(subject({ kind: "night" }), "Sleep measurement");
   assert.equal(subject({ kind: "comment" }), "A comment");
+});
+
+test("a measurement and an activity from his own words show their values", () => {
+  const measured = { kind: "measurement", date: "2030-03-04", fields: [
+    { field: "weight_kg", to: 75.2 }, { field: "blood_pressure", to: "122/78" }, { field: "pulse", to: 52 }, { field: "body.girth.waist", to: 81.5 },
+  ] };
+  assert.equal(subject(measured), "Measurement, 04-03-2030");
+  assert.deepEqual(fieldLines(measured).map((l) => l.replace(",", ".")), ["Weight: 75.2 kg", "Blood pressure: 122/78 mmHg", "Pulse: 52 bpm", "Waist: 81.5 cm"]);
+  assert.deepEqual(fieldLines({ fields: [{ field: "minutes", to: 40 }] }), ["Duration: 40 min"]);
+  assert.ok(isTyped("manual-1") && !isTyped(12));
 });

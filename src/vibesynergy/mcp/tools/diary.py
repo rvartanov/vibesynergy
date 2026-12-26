@@ -14,8 +14,10 @@ from vibesynergy.mcp.server import (
     _date,
 )
 from vibesynergy.query import (
+    body_sizes,
     journal,
     limits,
+    manual_entries,
     sleep_quality,
     views,
 )
@@ -152,6 +154,60 @@ def register(kit: ToolKit) -> None:
             ),
             span=Window(when, when),
         )
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_manual_add(
+        kind: str,
+        date: str | None = None,
+        time: str | None = None,
+        weight_kg: float | None = None,
+        systolic: float | None = None,
+        diastolic: float | None = None,
+        pulse: float | None = None,
+        sizes: dict[str, float] | None = None,
+        sport: str | None = None,
+        minutes: float | None = None,
+        distance_km: float | None = None,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        """Save one thing the user measured or did, from his own words; never a value you
+        worked out or read elsewhere. One call per entry; without a date it is today. kind:
+        "weight" (weight_kg), "blood_pressure" (systolic, diastolic, pulse if he gave it),
+        "sizes" (sizes: girths in cm: waist, thigh, hip, chest, upper_arm, calf; skinfolds in
+        mm: triceps, subscapular, abdominal, front_thigh, biceps, iliac_crest, supraspinale,
+        medial_calf) or "activity" (sport, minutes, and distance_km or name if he gave them;
+        only what no watch recorded: look at the day's activities first). sport: run,
+        treadmill, trail, ride, virtual_ride, mtb, gravel, swim, open_water, strength, walk,
+        hike, yoga, rowing, nordic_ski or other. time: HH:MM. He can undo it in the app."""
+        when = _date(date) if date else today()
+        if when > today():
+            raise ValueError("the date is in the future")
+        if when.year < 1900:  # a slip in the year, not a measurement
+            raise ValueError("the date is too long ago")
+        day = when.isoformat()
+        if kind == "weight":
+            saved = manual_entries.add_weight(rt, day=day, clock=time, kg=weight_kg)
+        elif kind == "blood_pressure":
+            saved = manual_entries.add_blood_pressure(
+                rt, day=day, clock=time, systolic=systolic, diastolic=diastolic, pulse=pulse
+            )
+        elif kind == "sizes":
+            places = {metric.rsplit(".", 1)[1]: metric for metric in body_sizes.SITES}
+            values = {places.get(place, place): value for place, value in (sizes or {}).items()}
+            saved = body_sizes.save(rt, day=day, clock=time, values=values)
+        elif kind == "activity":
+            saved = manual_entries.add_activity(
+                rt,
+                day=day,
+                clock=time,
+                sport=sport or "",
+                name=name or "",
+                minutes=minutes,
+                distance_km=distance_km,
+            )
+        else:
+            raise ValueError('kind must be "weight", "blood_pressure", "sizes" or "activity"')
+        return diary_changed(saved, span=Window(when, when))
 
     @tool(WRITE, "diary.write")
     def vibesynergy_sleep_check_set(choice: str, date: str | None = None) -> dict[str, Any]:

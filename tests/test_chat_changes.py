@@ -162,3 +162,11 @@ def test_nothing_changed_gives_no_entries_and_a_waiting_change_stays_apart():
     assert grouped["total"] == 0
     assert grouped["waiting"][0]["what"]["name"] == "Spring 10k"
     assert grouped["waiting"][0]["link"] == "#/inbox"
+
+
+def test_typed_values_are_undone_with_the_plan_changes_of_the_answer():
+    tools = [
+        {"tool": "t", "ok": True, "write": True, "undo": undo}
+        for undo in ({"plan_chat_change": 5}, {"manual": "manual-a"}, {"plan_chat_change": 6})
+    ]
+    assert chat_changes.group(tools)["undo_all"] == [6, 5, "manual-a"]

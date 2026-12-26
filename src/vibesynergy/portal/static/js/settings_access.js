@@ -139,6 +139,7 @@ const ACTIVITY_VERBS = {
   vibesynergy_add_note: N("logged a note"),
   vibesynergy_edit_note: N("changed a note"),
   vibesynergy_checkin: N("logged a check-in"),
+  vibesynergy_manual_add: N("saved a measurement or an activity"),
   vibesynergy_sleep_check_set: N("marked a night's sleep"),
   vibesynergy_strength_baseline_set: N("saved a strength baseline"),
   vibesynergy_strength_loads: N("looked up strength loads"),

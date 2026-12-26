@@ -205,6 +205,20 @@ def add_activity(
     return {"id": entry_id, "kind": "activity", "date": local_day.isoformat(), "sport": sport}
 
 
+def gone(engine: Engine, ids: Iterable[str]) -> set[str]:
+    """Which of these entries are not there any more (undone, or deleted on their page)."""
+    wanted = set(ids)
+    if not wanted:
+        return set()
+    with engine.connect() as conn:
+        for table in (body_measurement, activity):
+            found = select(table.c.source_id).where(
+                table.c.source == SOURCE, table.c.source_id.in_(wanted)
+            )
+            wanted -= set(conn.execute(found).scalars())
+    return wanted
+
+
 def remove(rt: Any, entry_id: str) -> bool:
     """Take a manual entry away again (the undo of quick add). The day's value goes back to
     the day's last remaining manual reading, or to another source."""

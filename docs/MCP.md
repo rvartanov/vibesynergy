@@ -2517,6 +2517,17 @@ the next load starts from it (#448).
   the record; the newest counts. Only his own numbers. Role policy: open (the athlete's own
   numbers).
 
+#### `vibesynergy_manual_add` *(scope `diary.write`)*
+Save one thing the athlete measured or did, from his own words, like the forms of the portal's
+**+** button.
+- Params: `kind`: `weight` (`weight_kg`), `blood_pressure` (`systolic`, `diastolic`, `pulse`
+  optional), `sizes` (`sizes`: place to number, girths in cm and skinfolds in mm) or `activity`
+  (`sport`, `minutes`, `distance_km` and `name` optional; only what no device recorded);
+  `date` (default today, never in the future) and `time` (HH:MM).
+- Returns: the entry with its `id`. In the portal's chat the answer shows what was saved, with
+  Undo. Role policy: open; in full AI mode only while a message of the athlete waits for its
+  answer.
+
 #### `vibesynergy_exercises`
 - Parameters: `exercise` (optional): an id (`romanian_deadlift`), a name or other name in
   Dutch or English, or a Garmin code (`SQUAT/GOBLET_SQUAT`).
@@ -2672,7 +2683,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 168 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 169 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
