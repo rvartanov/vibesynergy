@@ -178,6 +178,16 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             month.locator("> summary").click()
             month.get_by_text("Training geven").first.wait_for(state="detached", timeout=10000)
             page.unroute("**/api/upcoming*")
+            # A read that failed says so; opened again, the same month is back.
+            page.route("**/api/calendar*", lambda route: route.abort())
+            page.route("**/api/schedule*", lambda route: route.abort())
+            page.evaluate(answered)
+            month.get_by_text("Dit deel kon niet laden").wait_for(timeout=10000)
+            page.unroute("**/api/calendar*")
+            page.unroute("**/api/schedule*")
+            month.locator("> summary").click()
+            month.locator("> summary").click()
+            month.locator(".chat-part-link").wait_for(timeout=10000)
             assert run_axe(page) == []
             if phone:
                 parts.locator("> summary").click()

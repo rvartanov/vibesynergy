@@ -8,7 +8,7 @@ import { GROUPS } from "./nav.js";
 
 const LIMIT = 50;
 let parts = 0;
-const drawn = new WeakMap(); // slot -> {turn, html, from, date}: its last drawing
+const drawn = new WeakMap(); // slot -> {turn, html, from, date, host}: its last drawing
 
 /** The page a button opens: its name and address in the menu. */
 export function pageOf(id) {
@@ -65,8 +65,8 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   }
   if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
   const html = host.innerHTML.replaceAll(uid, "");
-  if (keep && html === last.html) return;
-  drawn.set(slot, { turn, html, from, date });
+  if (keep && html === last.html && last.host.isConnected) return; // not when an error took its place
+  drawn.set(slot, { turn, html, from, date, host });
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.
