@@ -8,6 +8,7 @@
 import { get, post } from "./api.js";
 import { readSizeFields, sizeFieldsHtml, sizesText } from "./body_sizes.js";
 import { distanceUnit, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay, weight, weightUnit } from "./format.js";
+import { dropUnsaved, fillForm, keepUnsaved, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { N, t } from "./i18n.js";
 import { mountSay } from "./today_say.js";
 
@@ -33,17 +34,22 @@ function choice(action, title, hint) {
 const AI_SETTINGS = "#/coach/settings";
 
 /** Draw quick add in `body`. `ctx`: `today`, `ai` (an AI coach is set up), `close()` (the
- * dialog), `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. */
+ * dialog), `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. With `only`
+ * ("measurement" or "activity") just that form, as under an answer in the chat: no menu, the
+ * focus stays where it is, and what is typed comes back when the form is drawn again. `key`
+ * keeps its ids apart. */
 export async function mountQuickAdd(body, ctx) {
   const { dayChip, timeChip } = await import("./calendar_item.js");
-  const day = startDay(location.hash, ctx.today);
+  const { only = null, key = "quick" } = ctx;
+  let restoring = false; // half put back is not what was typed
+  const day = only ? ctx.today : startDay(location.hash, ctx.today);
   const show = (html, bind) => {
     body.innerHTML = html;
     bind?.(body);
     body.querySelector("[data-quick-back]")?.addEventListener("click", menu);
-    body.querySelector("textarea, input, select, button.quick-choice")?.focus();
+    if (!only) body.querySelector("textarea, input, select, button.quick-choice")?.focus();
   };
-  const back = `<p class="quick-back"><button class="btn" type="button" data-quick-back>${esc(t("Back to the menu"))}</button></p>`;
+  const back = only ? "" : `<p class="quick-back"><button class="btn" type="button" data-quick-back>${esc(t("Back to the menu"))}</button></p>`;
 
   // The diary's choices (body parts, sides) feed the card's complaint fields; without them the
   // line is left out and the plain ways below it are all there is.
@@ -179,6 +185,7 @@ export async function mountQuickAdd(body, ctx) {
           submit.disabled = true;
           try {
             const reply = await sent.send();
+            if (only) dropUnsaved(`chat-${only}`);
             said.innerHTML = `${esc(sayOf(reply.data))} <button class="btn small" type="button" data-quick-undo="${esc(reply.data.id)}">${esc(t("Undo"))}</button>`;
             window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
           } catch (problem) {
@@ -188,6 +195,11 @@ export async function mountQuickAdd(body, ctx) {
             submit.disabled = false;
           }
         });
+        if (only) {
+          const keep = () => restoring || keepUnsaved(`chat-${only}`, snapshotOf(formEl));
+          formEl.addEventListener("input", keep);
+          formEl.addEventListener("change", keep);
+        }
         said.addEventListener("click", async (event) => {
           const undo = event.target.closest("[data-quick-undo]");
           if (!undo) return;
@@ -205,7 +217,7 @@ export async function mountQuickAdd(body, ctx) {
   }
 
   const when = () => `<div class="quick-row"><span class="item-k">${esc(t("Date"))}</span>${dayChip("date", day, t("Date"))}</div>
-    <label class="quick-row" for="quick-time"><span class="item-k">${esc(t("Time (optional)"))}</span>${timeChip("time", "", t("Time (optional)")).replace("<input ", '<input id="quick-time" ')}</label>`;
+    <label class="quick-row" for="${key}-time"><span class="item-k">${esc(t("Time (optional)"))}</span>${timeChip("time", "", t("Time (optional)")).replace("<input ", `<input id="${key}-time" `)}</label>`;
   const dayAndTime = (formEl) => {
     const date = formEl.elements.date.value;
     if (!date) throw new Error(t("Choose a date."));
@@ -219,12 +231,16 @@ export async function mountQuickAdd(body, ctx) {
     const unit = weightUnit();
     let sizes = null;
     // The fields for the places need the places measured before; read when they are asked for.
-    const showSizes = async (slot) => {
-      if (sizes) return;
+    // Asked for again while they load: the same load, so nothing typed is drawn over.
+    let loading = null;
+    const showSizes = (slot) => (loading ??= readSizes(slot).finally(() => {
+      if (!sizes) loading = null; // failed: the next choice tries again
+    }));
+    const readSizes = async (slot) => {
       slot.innerHTML = `<p class="sub" role="status">${esc(t("Loading…"))}</p>`;
       try {
         const reply = await get("body", { period: "last_7d" });
-        slot.innerHTML = sizeFieldsHtml(reply.data.sizes, "quick");
+        slot.innerHTML = sizeFieldsHtml(reply.data.sizes, key);
         sizes = reply.data.sizes;
       } catch (problem) {
         slot.innerHTML = `<p class="notice error" role="alert">${esc(t(problem.message || "This part could not load right now."))}</p>`;
@@ -236,11 +252,11 @@ export async function mountQuickAdd(body, ctx) {
         <label><input type="radio" name="quick_kind" value="weight" checked><span>${esc(t("Weight"))}</span></label>
         <label><input type="radio" name="quick_kind" value="pressure"><span>${esc(t("Blood pressure"))}</span></label>
         <label><input type="radio" name="quick_kind" value="sizes"><span>${esc(t("Girth"))}</span></label></fieldset>
-        <div data-quick-kind="weight"><label class="quick-row" for="quick-kg"><span class="item-k">${esc(t("Weight"))} (${esc(unit)})</span><input class="item-chip" id="quick-kg" name="kg" inputmode="decimal" autocomplete="off" maxlength="7"></label></div>
+        <div data-quick-kind="weight"><label class="quick-row" for="${key}-kg"><span class="item-k">${esc(t("Weight"))} (${esc(unit)})</span><input class="item-chip" id="${key}-kg" name="kg" inputmode="decimal" autocomplete="off" maxlength="7"></label></div>
         <div data-quick-kind="pressure" hidden>
-          <label class="quick-row" for="quick-sys"><span class="item-k">${esc(t("Upper pressure (systolic)"))}</span><input class="item-chip" id="quick-sys" name="systolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
-          <label class="quick-row" for="quick-dia"><span class="item-k">${esc(t("Lower pressure (diastolic)"))}</span><input class="item-chip" id="quick-dia" name="diastolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
-          <label class="quick-row" for="quick-pulse"><span class="item-k">${esc(t("Pulse (optional)"))}</span><input class="item-chip" id="quick-pulse" name="pulse" inputmode="numeric" autocomplete="off" maxlength="3"></label></div>
+          <label class="quick-row" for="${key}-sys"><span class="item-k">${esc(t("Upper pressure (systolic)"))}</span><input class="item-chip" id="${key}-sys" name="systolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
+          <label class="quick-row" for="${key}-dia"><span class="item-k">${esc(t("Lower pressure (diastolic)"))}</span><input class="item-chip" id="${key}-dia" name="diastolic" inputmode="numeric" autocomplete="off" maxlength="3"></label>
+          <label class="quick-row" for="${key}-pulse"><span class="item-k">${esc(t("Pulse (optional)"))}</span><input class="item-chip" id="${key}-pulse" name="pulse" inputmode="numeric" autocomplete="off" maxlength="3"></label></div>
         <div data-quick-kind="sizes" hidden></div>
         ${when()}`,
       (formEl) => {
@@ -274,6 +290,13 @@ export async function mountQuickAdd(body, ctx) {
         if (radio.value === "sizes") showSizes(body.querySelector('[data-quick-kind="sizes"]'));
       });
     }
+    return async (typed) => {
+      const chosen = body.querySelector('[name="quick_kind"]:checked');
+      chosen.dispatchEvent(new Event("change"));
+      if (chosen.value !== "sizes") return;
+      await showSizes(body.querySelector('[data-quick-kind="sizes"]'));
+      fillForm(body.querySelector("form"), typed);
+    };
   }
 
   async function activity() {
@@ -282,11 +305,11 @@ export async function mountQuickAdd(body, ctx) {
     const unit = distanceUnit();
     form(
       N("Activity"),
-      `<label class="quick-row" for="quick-name"><span class="item-k">${esc(t("Title"))}</span><input class="item-chip" id="quick-name" name="name" maxlength="200" autocomplete="off"></label>
-       <label class="quick-row" for="quick-sport"><span class="item-k">${esc(t("Sport"))}</span><select class="item-select" id="quick-sport" name="sport">${sports.map((s) => `<option value="${esc(s)}">${esc(sportName(s))}</option>`).join("")}</select></label>
+      `<label class="quick-row" for="${key}-name"><span class="item-k">${esc(t("Title"))}</span><input class="item-chip" id="${key}-name" name="name" maxlength="200" autocomplete="off"></label>
+       <label class="quick-row" for="${key}-sport"><span class="item-k">${esc(t("Sport"))}</span><select class="item-select" id="${key}-sport" name="sport">${sports.map((s) => `<option value="${esc(s)}">${esc(sportName(s))}</option>`).join("")}</select></label>
        ${when()}
-       <label class="quick-row" for="quick-min"><span class="item-k">${esc(t("Minutes"))}</span><input class="item-chip" id="quick-min" name="minutes" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
-       <label class="quick-row" for="quick-dist"><span class="item-k">${esc(t("Distance (optional)"))} (${esc(unit)})</span><input class="item-chip" id="quick-dist" name="distance" inputmode="decimal" autocomplete="off" maxlength="7"></label>`,
+       <label class="quick-row" for="${key}-min"><span class="item-k">${esc(t("Minutes"))}</span><input class="item-chip" id="${key}-min" name="minutes" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+       <label class="quick-row" for="${key}-dist"><span class="item-k">${esc(t("Distance (optional)"))} (${esc(unit)})</span><input class="item-chip" id="${key}-dist" name="distance" inputmode="decimal" autocomplete="off" maxlength="7"></label>`,
       (formEl) => {
         const { date, time } = dayAndTime(formEl);
         const minutes = parseDecimal(formEl.elements.minutes.value);
@@ -310,5 +333,12 @@ export async function mountQuickAdd(body, ctx) {
     );
   }
 
-  menu();
+  if (!only) return menu();
+  const typed = storedUnsaved(`chat-${only}`);
+  const again = await (only === "activity" ? activity() : measurement());
+  if (!typed) return;
+  restoring = true;
+  fillForm(body.querySelector("form"), typed);
+  await again?.(typed);
+  restoring = false;
 }

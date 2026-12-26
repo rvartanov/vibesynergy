@@ -1908,7 +1908,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   are at hand with every message, so an ordinary question is answered without looking up.
   It shows any part of the app under an answer, looking and working as on its own page: your
   week, a month, a day with its workouts, activities, one activity (its numbers, how it went, the
-  route with charts, laps and zones), a night, the check-in of today, exercises with their
+  route with charts, laps and zones), a night, the check-in of today, the forms of the + button for a measurement or an activity, exercises with their
   drawings; for the rest
   a button to the right page (#1049). A plain request for a known part ("show my week", "show my
   sleep") and the matching buttons on the coach screen are answered by the app itself: at once and

@@ -245,3 +245,80 @@ def test_an_activity_a_night_and_the_check_in(runtime, monkeypatch, width, schem
             assert errors == []
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
+def test_a_measurement_and_an_activity_are_added_in_the_chat(runtime, monkeypatch, width, scheme):
+    """The forms of the + button: what is typed survives closing the chat, Save says what was
+    saved with Undo, and two forms do not share an id (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: TODAY)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+    parts = ("measurement", "add_activity", "measurement")
+    script = [tool_use(chat_show.TOOL, {"part": p}, n) for n, p in enumerate(parts, 1)]
+    chat.send(
+        runtime, "Invoeren", client=FakeModel(*script, said("Vul maar in.")), background=False
+    )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": 812},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        page.clock.set_fixed_time(NOW)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        shots = os.environ.get("PART_SHOT")
+        try:
+            page.goto(f"{base}/#/planning")
+            page.locator("header .chat-open").click()
+            slots = page.locator(f"{CHAT} .chat-part-slot")
+            slots.nth(2).locator(".chat-part-link").wait_for(timeout=10000)
+            measure, activity = slots.nth(0), slots.nth(1)
+            ids = page.evaluate("[...document.querySelectorAll('[id]')].map((el) => el.id)")
+            assert len(ids) == len(set(ids))
+            assert page.evaluate("!document.activeElement.closest('.chat-part-slot')")
+            layout_settled(page, width)
+            assert run_axe(page) == []
+            if shots:
+                for n in range(2):
+                    slots.nth(n).screenshot(path=f"{shots}/add{width}-{n}.png")
+
+            # A girth is typed, the chat closes and opens again: it is still there.
+            measure.locator("[name=quick_kind][value=sizes]").check(force=True)
+            girth = measure.locator("[data-quick-kind=sizes] input").first
+            girth.fill("81,5")
+            page.evaluate("window.oldForm = document.querySelector('.chat-part-slot form')")
+            page.keyboard.press("Escape")
+            page.locator(CHAT).wait_for(state="hidden")
+            page.locator("header .chat-open").click()
+            page.wait_for_function("() => !window.oldForm.isConnected")
+            page.wait_for_function(
+                "() => document.querySelector('[data-quick-kind=sizes] input')?.value === '81,5'"
+            )
+            with page.expect_response("**/api/manual/sizes*") as sent:
+                measure.locator("[type=submit]").tap()
+            assert sent.value.ok
+            measure.locator("[data-quick-undo]").tap()
+            measure.get_by_text("Weer weggehaald.").wait_for()
+
+            assert activity.locator("[name=date]").input_value() == str(TODAY)
+            # The store checks with the real clock that an activity is not in the future.
+            activity.locator("[name=date]").fill("2026-03-04")
+            activity.locator("[name=minutes]").fill("40")
+            with page.expect_response("**/api/manual/activity*") as sent:
+                activity.locator("[type=submit]").tap()
+            assert sent.value.ok
+            assert sent.value.request.post_data_json["date"] == "2026-03-04"
+            activity.locator("[data-quick-undo]").wait_for()
+            assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
+            assert errors == []
+        finally:
+            browser.close()

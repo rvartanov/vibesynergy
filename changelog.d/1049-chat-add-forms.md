@@ -1,0 +1,1 @@
+- In the chat you can add your weight, blood pressure or girths and an activity, with the same forms as the + button; "enter my weight" and "add an activity" work without an AI call (#1049).

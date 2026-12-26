@@ -1,8 +1,8 @@
 """Known parts the app shows by itself (#1053): the week, the month, a day, the last activities,
-the last activity, last night, the check-in, and the charts of sleep and recovery. A button names
-one, or a message that asks for nothing else ("show my week"); no model runs, so it is free and
-there at once. The pair of messages is kept in the conversation, so the AI coach knows what the
-athlete looked at."""
+the last activity, last night, the check-in, the forms to add something, and the charts of sleep
+and recovery. A button names one, or a message that asks for nothing else ("show my week"); no
+model runs, so it is free and there at once. The pair of messages is kept in the conversation, so
+the AI coach knows what the athlete looked at."""
 
 from __future__ import annotations
 
@@ -51,6 +51,18 @@ KNOWN: dict[str, tuple[str, str]] = {
         "This is your check-in of today.",
         "check-?in( van vandaag)?|(today's )?check-?in",
     ),
+    "measurement": (
+        "Fill in your measurement here.",
+        "(?:ik wil )?(?:mijn |een )?(?:gewicht|bloeddruk|meting|maten|huidplooien) "
+        "(?:invoeren|toevoegen|invullen|doorgeven)"
+        "|voer (?:mijn|een) (?:gewicht|bloeddruk|meting|maten) in|voeg een meting toe"
+        "|(?:add|log|enter) (?:my |a )?(?:weight|blood pressure|measurement|girths)",
+    ),
+    "add_activity": (
+        "Fill in here what you did.",
+        "(?:ik wil )?(?:een |mijn )?activiteit (?:invoeren|toevoegen|invullen)"
+        "|voeg een activiteit toe|voer een activiteit in|(?:add|log|enter) an activity",
+    ),
     "sleep": (
         "This is your sleep of the last 4 weeks.",
         "slaap|slaapgrafiek|sleep",
@@ -62,6 +74,7 @@ KNOWN: dict[str, tuple[str, str]] = {
 }
 # Alone, "my last workout" answers "which one do you mean?": these are known with a verb only.
 WITH_VERB = {"last_activity", "last_night", "checkin"}
+ADD = ("measurement", "add_activity")  # their words are a whole request by themselves
 CHARTS = {"sleep": ["sleep.duration"], "recovery": ["hrv.night_avg", "hr.resting"]}
 # A request to show something and nothing more. "Morgen" or "deze week" alone can be the answer
 # to a question of the AI coach, so a verb or "my" has to be there.
@@ -75,6 +88,9 @@ _ASK = re.compile(
 def asked(text: Any) -> str | None:
     """The known part a message asks for, when it asks for that and nothing else."""
     words = re.sub(r"\s+", " ", str(text or "")).strip(" .!?")
+    for known in ADD:
+        if re.fullmatch(KNOWN[known][1], words, re.IGNORECASE):
+            return known
     found = _ASK.fullmatch(words)
     if not found:
         return None
@@ -110,8 +126,8 @@ def _args(engine: Engine, known: str, today: date) -> tuple[str, dict[str, Any]]
         if not nights:
             raise ValueError("no night to show")
         return chat_show.TOOL, {"part": "night", "date": str(today)}
-    if known == "checkin":
-        return chat_show.TOOL, {"part": "checkin"}
+    if known in ("checkin", *ADD):
+        return chat_show.TOOL, {"part": known}
     part = {"month": "month", "today": "day", "tomorrow": "day"}.get(known, "week")
     days = {"next_week": 7, "last_week": -7, "tomorrow": 1}.get(known, 0)
     return chat_show.TOOL, {"part": part, "date": str(today + timedelta(days=days))}
