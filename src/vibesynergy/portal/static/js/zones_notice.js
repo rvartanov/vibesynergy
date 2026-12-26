@@ -13,6 +13,7 @@ export const METRIC_NAMES = {
   resting_hr_baseline: N("Resting heart rate"),
   hrv_baseline: N("HRV baseline"),
   hr_zones: N("Heart rate zones"),
+  vo2max: N("VO2max"),
 };
 export const PLATFORMS = { garmin: "Garmin", intervals: "intervals.icu" };
 export const PUSH_ERRORS = {
@@ -34,6 +35,7 @@ export function valueText(metric, value) {
   if (metric === "threshold_pace") return pace(1000 / value).replace("/", " /");
   if (metric === "css") return `${clockText(value)} ${t("/100 m")}`;
   if (["ftp", "threshold_power"].includes(metric)) return `${number(value)} W`;
+  if (metric === "vo2max") return number(value, 1);
   if (metric === "hrv_baseline") return `${number(value)} ms`;
   return `${number(value)} bpm`;
 }

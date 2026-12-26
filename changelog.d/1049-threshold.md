@@ -1,0 +1,1 @@
+- A threshold your AI coach proposes in the chat stands under its answer with Take over, Ignore and Undo, as on Zones & thresholds; before, only a link to that page (#1049).

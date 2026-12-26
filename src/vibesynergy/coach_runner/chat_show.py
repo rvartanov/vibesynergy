@@ -13,7 +13,7 @@ from typing import Any
 
 from sqlalchemy import Engine
 
-from vibesynergy.query import exercise_library, exercise_pictures, views
+from vibesynergy.query import exercise_library, exercise_pictures, thresholds, views
 
 TOOL = "chat_show"
 PARTS = (
@@ -26,6 +26,7 @@ PARTS = (
     "checkin",
     "measurement",
     "add_activity",
+    "threshold",
     "exercises",
     "page",
 )
@@ -38,10 +39,8 @@ PAGES = tuple(_MENU.split())
 DEFINITION: dict[str, Any] = {
     "name": TOOL,
     "description": (
-        "Show under your answer: week, month, day, "
-        "activities (date to end), activity (id), night, checkin, exercises, "
-        "forms: measurement, add_activity; "
-        "page (button). date: or today."
+        "Show a part under your answer: activities (date to end), activity (id), exercises, "
+        "forms: measurement, add_activity; page (button). date: or today."
     ),
     "input_schema": {
         "type": "object",
@@ -89,6 +88,10 @@ def show(
         result["id"] = views.resolve_activity(engine, args["id"])
     elif part in ("checkin", "measurement", "add_activity"):  # to fill in now
         result["date"] = str(today)
+    elif part == "threshold":  # these ones: an old answer keeps showing what became of them
+        result["ids"] = thresholds.open_proposals(engine)
+        if not result["ids"]:
+            raise ValueError("no threshold proposal is open; show the page zones")
     else:
         day = _day(args.get("date"), today)
         result["date"] = str(day)

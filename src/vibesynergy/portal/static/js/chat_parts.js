@@ -1,6 +1,6 @@
 // Parts of the app under an answer of the AI coach (#1049), drawn by the pages' own components
 // with the stored data of now: the week, the month, a day with its workouts, activities, one
-// activity, a night, the check-in, a form to add something, or a button to a page. A tap on an item opens the same sheet as in the calendar.
+// activity, a night, the check-in, a form to add something, proposed thresholds, or a button to a page. A tap on an item opens the same sheet as in the calendar.
 import { get } from "./api.js";
 import { esc, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -94,6 +94,7 @@ const SINGLE = {
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
   checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },
   measurement: { draw: addForm("measurement", N("Measurement")), link: () => ["body", pageOf("body").label] },
+  threshold: { draw: async (host, { asked, uid }) => (await import("./pages/zones.js")).mountProposals(host, { ids: asked.ids, uid }), link: () => ["zones", pageOf("zones").label] },
   add_activity: { draw: addForm("activity", N("Activity")), link: () => ["activities", t("Activities")] },
 };
 

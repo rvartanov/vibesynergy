@@ -343,6 +343,7 @@ NOT_IN_CHAT: dict[str, str] = {
 
 SUMMARY_JOB = "chat-summary"  # its prompt: the KB article coach-prompt-chat-summary
 MANUAL_ADD = "vibesynergy_manual_add"  # its answer's id undoes it, in the chat itself
+THRESHOLD_PROPOSE = "vibesynergy_coach_threshold_propose"
 # Where a write of the chat is seen, and undone where its tool has an undo (the plan tools
 # have their own, inline: query.chat_approval).
 WRITE_LINKS = {
@@ -1583,6 +1584,11 @@ def tool_item(
         item["undo"] = {"plan_chat_change": int(data["change_id"])}
         if data.get("coaching_findings"):
             item["findings"] = len(data["coaching_findings"])
+    elif name == THRESHOLD_PROPOSE and (data.get("meta") or {}).get("athlete_threshold_id"):
+        # The proposal with its buttons, as on Zones & thresholds.
+        item["waiting"] = True
+        ids = [int(data["meta"]["athlete_threshold_id"])]
+        item["result"] = {"kind": "part", "part": "threshold", "ids": ids}
     elif name == MANUAL_ADD and data.get("id"):
         item["undo"] = {"manual": str(data["id"])}
     elif data.get("status") in ("waiting", "pending", "proposed") or (

@@ -1909,7 +1909,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   It shows any part of the app under an answer, looking and working as on its own page: your
   week, a month, a day with its workouts, activities, one activity (its numbers, how it went, the
   route with charts, laps and zones), a night, the check-in of today, the forms of the
-  + button for a measurement or an activity, exercises with their drawings. Say a value ("I weigh
+  + button for a measurement or an activity, exercises with their drawings, and a
+  proposed threshold with **Take over**, **Ignore** and Undo. Say a value ("I weigh
   75.2", "blood pressure 120 over 80", "I walked for 40 minutes yesterday") and the AI coach saves
   it, with Undo under the answer; for the rest
   a button to the right page (#1049). A plain request for a known part ("show my week", "show my

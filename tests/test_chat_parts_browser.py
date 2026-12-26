@@ -18,6 +18,7 @@ from test_week_view_browser import PLAN_ITEM, PROGRESS
 from vibesynergy.coach_runner import chat, chat_show
 from vibesynergy.portal import api, prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import thresholds
 
 pytestmark = pytest.mark.integration
 CHAT = "dialog.chat-dialog[open]"
@@ -318,6 +319,112 @@ def test_a_measurement_and_an_activity_are_added_in_the_chat(runtime, monkeypatc
             assert sent.value.ok
             assert sent.value.request.post_data_json["date"] == "2026-03-04"
             activity.locator("[data-quick-undo]").wait_for()
+            assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
+            assert errors == []
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
+def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width, scheme):
+    """Take over, Undo and Ignore as on Zones & thresholds; another open proposal stays out of
+    it, and Garmin only when ticked (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: TODAY)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+
+    def propose(sport, metric, value, unit):
+        return {
+            "sport": sport,
+            "metric": metric,
+            "value": value,
+            "unit": unit,
+            "summary": "Uit je test van gisteren.",
+            "idempotency_key": f"made-up-{metric}",
+        }
+
+    name = "vibesynergy_coach_threshold_propose"
+    script = [
+        tool_use(name, propose("run", "lthr", 166, "bpm"), 1),
+        tool_use(name, propose("bike", "ftp", 250, "W"), 2),
+        tool_use(chat_show.TOOL, {"part": "threshold"}, 3),
+        tool_use(name, propose("run", "vo2max", 52, ""), 4),
+    ]
+    chat.send(runtime, "Getest", client=FakeModel(*script, said("Kijk maar.")), background=False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": 812},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        page.clock.set_fixed_time(NOW)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        shots = os.environ.get("PART_SHOT")
+        try:
+            page.goto(f"{base}/#/planning")
+            page.locator("header .chat-open").click()
+            slots = page.locator(f"{CHAT} .chat-part-slot")
+            slots.nth(3).locator(".chat-part-link").wait_for(timeout=10000)
+            run, bike, both = slots.nth(0), slots.nth(1), slots.nth(2)
+            assert both.locator("[data-accept]").count() == 2
+            bike.locator("[name=push-garmin]").check()
+            assert run.locator("[data-accept]").count() == 1  # its own one only
+            assert "166" in run.inner_text() and "250" not in run.inner_text()
+            ids = page.evaluate("[...document.querySelectorAll('[id]')].map((el) => el.id)")
+            assert len(ids) == len(set(ids))
+            layout_settled(page, width)
+            assert run_axe(page) == []
+            if shots:
+                run.screenshot(path=f"{shots}/threshold{width}-open.png")
+
+            with page.expect_response("**/api/thresholds/*/accept*") as sent:
+                run.locator("[data-accept]").tap()
+            assert sent.value.ok
+            assert sent.value.request.post_data_json["push"] == {
+                "garmin": False,
+                "intervals": False,
+            }
+            run.locator("[data-proposal-undo]").wait_for()
+            assert "in gebruik" in run.inner_text()
+            # The same proposal in another answer follows; what did not change keeps its ticks.
+            both.locator("[data-proposal-undo]").wait_for()
+            assert both.locator("[data-accept]").count() == 1
+            assert bike.locator("[name=push-garmin]").is_checked()
+            assert page.evaluate("document.activeElement.matches('[data-proposal-undo]')")
+            layout_settled(page, width)
+            assert run_axe(page) == []
+            if shots:
+                run.screenshot(path=f"{shots}/threshold{width}-used.png")
+            run.locator("[data-proposal-undo]").tap()
+            run.get_by_text("niet overgenomen").wait_for()
+            bike.locator("[data-dismiss]").tap()
+            bike.get_by_text("niet overgenomen").wait_for()
+            both.get_by_text("niet overgenomen").nth(1).wait_for()
+            assert both.locator("button").count() == 0
+            assert bike.locator(".chat-part-link a").get_attribute("href") == "#/zones"
+
+            # A metric without a row of its own on the page says what became of it too.
+            other = slots.nth(3)
+            assert "VO2max: 52" in other.inner_text() and "bpm" not in other.inner_text()
+            other.locator("[data-accept]").tap()
+            other.locator("[data-proposal-undo]").wait_for()
+            thresholds.set_value(
+                runtime.engine, sport="run", metric="vo2max", value=53, today=TODAY
+            )
+
+            # Opened again, an old answer says what became of it.
+            page.reload()  # the open chat comes back by itself
+            bike.get_by_text("niet overgenomen").wait_for()
+            other.get_by_text("vervangen door een nieuwere waarde").wait_for()
+            assert page.locator(f"{CHAT} [data-accept]").count() == 0
             assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
             assert errors == []
         finally:
