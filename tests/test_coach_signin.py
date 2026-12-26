@@ -591,6 +591,14 @@ def test_a_paid_responses_call_never_counts_as_free() -> None:
     with pytest.raises(ModelError) as broke:  # the stream ends without an answer
         client.create(request)
     assert broke.value.retry and broke.value.cost_unknown and broke.value.usage
+    # Failed at the provider halfway: what it reports counts, and without that a high estimate.
+    error = {"code": "server_error"}
+    for usage, unknown in (({"input_tokens": 70, "output_tokens": 9}, False), (None, True)):
+        event = _event("response.failed", response={"error": error, "usage": usage})
+        with pytest.raises(ModelError, match="server_error") as failed:
+            OpenAIClient(API, "sk-made-up", http=_Http(text=event)).create(request)
+        assert failed.value.usage and failed.value.cost_unknown is unknown
+        assert unknown or failed.value.usage["output_tokens"] == 9
     refused = _Http(status=401)
     with pytest.raises(ModelError, match="the API key was refused"):
         OpenAIClient(API, "sk-made-up", http=refused).create(request)

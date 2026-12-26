@@ -1160,12 +1160,15 @@ class ResponsesClient:
                 raise self._error(status, found)
             try:
                 answer = self._read(response, on_text, stop)
-            except (ModelError, self._requests.RequestException) as exc:
-                broke = not isinstance(exc, ModelError) or str(exc) == BROKE_OFF
-                if self.billing != PLAN and broke and not getattr(exc, "usage", None):
+            except ModelError as exc:
+                # The answer had started, so it may be billed: count it high when the
+                # provider does not say what it used.
+                if self.billing != PLAN and not _reported(exc.usage):
+                    exc.usage, exc.cost_unknown = estimate(body, None), True
+                raise
+            except self._requests.RequestException as exc:
+                if self.billing != PLAN:
                     raise self._lost(BROKE_OFF, body) from exc
-                if isinstance(exc, ModelError):
-                    raise
                 raise ModelError(BROKE_OFF, retry=True) from exc
             finally:
                 self._close(response)
@@ -1220,7 +1223,9 @@ class ResponsesClient:
                 error = (
                     found.get("error") if kind == "response.failed" else event.get("error", event)
                 )
-                raise self._error(0, {"error": error if isinstance(error, dict) else {}})
+                failed = self._error(0, {"error": error if isinstance(error, dict) else {}})
+                failed.usage = _usage_of(found)
+                raise failed
         raise ModelError(BROKE_OFF, retry=True)
 
 
