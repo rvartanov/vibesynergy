@@ -36,8 +36,9 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibesynergy import i18n
 from vibesynergy.coach_runner import chat as chat_runner
-from vibesynergy.coach_runner import full_ai, handler, runner, trigger_inbox
+from vibesynergy.coach_runner import chat_known, full_ai, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import agent_events, chat_files
@@ -58,6 +59,8 @@ class NewMessage(BaseModel):
     session_id: int | None = None
     # The photos and files in the message field that go with it (#1014), by id.
     files: list[str] = Field(default=[], max_length=chat_files.MAX_WAITING)
+    # A button for a part the app shows by itself (#1053): its id in ``chat_known``.
+    show: str | None = None
 
 
 class FunctionStart(BaseModel):
@@ -257,7 +260,17 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         }
 
     @router.post("/chat/messages")
-    def chat_send(body: NewMessage) -> Any:
+    def chat_send(body: NewMessage, lang: str | None = None) -> Any:
+        try:
+            shown = _shown(body, lang)
+        except chat_q.Busy as exc:
+            return _error(str(exc), 409, "busy")
+        except chat_q.ChatError as exc:
+            status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
+            return _error(str(exc), status, exc.code, exc.values)
+        if shown is not None:
+            message, reply = chat_q.views(engine, list(shown))
+            return {"data": {"message": message, "answer": reply}}
         # The plan form stays with the API coach (it builds a concept in a session of its own);
         # every other function's form goes to the agent like a message (#382, #643).
         own_plan = isinstance(body.form, dict) and body.form.get("function") == "plan"
@@ -285,6 +298,22 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             _record_due(user)  # "Both": the agent may answer too; the first answer wins
         message, reply = chat_q.views(engine, [user, answer])
         return {"data": {"message": message, "answer": reply}}
+
+    def _shown(body: NewMessage, lang: str | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """A known part that is asked for by a button or in plain words, shown without a model
+        (#1053). None: the message goes to the AI coach, as it does with a file or a form, and
+        in a function, where the words can be an answer."""
+        if body.form is not None or body.files:
+            return None
+        known = body.show or chat_known.asked(body.text)
+        if known is None:
+            return None
+        session_row = chat_runner.session_for(engine, body.session_id)
+        if chat_q.active_function(session_row) is not None:
+            return None
+        day = utc_now().astimezone(runner.zone(rt)).date()
+        tr = i18n.translator(lang) if lang else i18n.for_settings(rt.settings)
+        return chat_known.show(rt, session_row, known, body.text, body.page, day, tr)
 
     def _agent_send(body: NewMessage) -> Any:
         """The message of a conversation the athlete's own AI agent answers (#643): stored

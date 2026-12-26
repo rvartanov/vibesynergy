@@ -9,15 +9,15 @@ import pytest
 from test_chat import FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import rt  # noqa: F401
 
-from vibesynergy.coach_runner import chat, chat_exercises
+from vibesynergy.coach_runner import chat, chat_show
 
 
 def _ask(rt, args: dict) -> tuple[FakeModel, dict]:  # noqa: F811
     enable(rt)
-    fake = FakeModel(tool_use(chat_exercises.TOOL, args), said("Rustig aan."))
+    fake = FakeModel(tool_use(chat_show.TOOL, {"part": "exercises", **args}), said("Rustig aan."))
     chat.send(rt, "Leg de oefeningen uit", client=fake, background=False)
     answer = last_answer(rt)
-    return fake, next(i for i in answer["tools"] if i["tool"] == chat_exercises.TOOL)
+    return fake, next(i for i in answer["tools"] if i["tool"] == chat_show.TOOL)
 
 
 def test_names_and_ids_become_exercises_of_the_library(rt):  # noqa: F811
@@ -36,7 +36,7 @@ def test_names_and_ids_become_exercises_of_the_library(rt):  # noqa: F811
         {"exercises": []},
         {"exercises": "plank"},
         {"exercises": ["Made-up exercise"]},
-        {"exercises": ["plank"] * (chat_exercises.MAX_EXERCISES + 1)},
+        {"exercises": ["plank"] * (chat_show.MAX_EXERCISES + 1)},
     ],
 )
 def test_nothing_to_show_is_an_error_for_the_coach(rt, args):  # noqa: F811

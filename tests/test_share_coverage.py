@@ -57,6 +57,9 @@ OWNER_ONLY = {
     ("POST", "/strength/baselines/confirm"),
     # Girths and skinfolds (#955): the row on Body is not drawn in a shared view.
     ("POST", "/manual/sizes"),
+    # A part of the app under an answer in the chat (#1049): the chat is the owner's alone.
+    ("GET", "/activities"),
+    ("GET", "/activity-route"),
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.

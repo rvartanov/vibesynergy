@@ -268,9 +268,10 @@ function pastLineHtml(days, perDay, ctx) {
 /**
  * The whole week view. `compact`: the tile on Today (the days before today in one line);
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
- * columns, every day open).
+ * columns, every day open). `uid`: its own group of folds, for a week shown next to another
+ * (the chat over the calendar).
  */
-export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null, hoursNotice = null }) {
+export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null, hoursNotice = null, uid = "" }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -286,12 +287,12 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
   const rows = [
-    past.length ? pastLineHtml(past, perDay, { ...ctx, group: "wv-day" }) : "",
+    past.length ? pastLineHtml(past, perDay, { ...ctx, group: `${uid}wv-day` }) : "",
     ...days.filter((d) => !past.includes(d)).map((d) => dayHtml(d, perDay.get(d.date), {
       ...ctx,
       // One open at a time, today first; in Overview and on a wide screen each day is its
       // own group, so every day can be open.
-      group: allOpen ? `wv-day-${d.date}` : "wv-day",
+      group: allOpen ? `${uid}wv-day-${d.date}` : `${uid}wv-day`,
       // The grid opens the day in the address (today by default), else today.
       open: allOpen ? !(list && d.date < today) || wide : d.date === (anchor >= start && anchor <= addDays(start, 6) ? anchor : thisWeek ? today : anchor),
     })),
