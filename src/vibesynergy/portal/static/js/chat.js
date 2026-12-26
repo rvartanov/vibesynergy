@@ -27,6 +27,7 @@ import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
 import { N, t } from "./i18n.js";
 import { isStructured, richTextHtml } from "./rich_text.js";
+import { bindSpeech, readButton } from "./speech_chat.js";
 
 const DRAFT_KEY = "vibesynergy-chat-draft";
 const OPEN_KEY = "vibesynergy-chat-open"; // app.js reopens the chat after a reload
@@ -40,6 +41,7 @@ const NEWS_IDLE_MS = 30000;
 
 // What the AI coach is doing, per tool, in plain words (first match wins).
 const DOING = [
+  [/^chat_plan_model$/, N("Looking further into this")],
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
   [/^chat_equipment_form$/, N("Looking at your plan")],
@@ -151,6 +153,7 @@ function frameHtml(ids, { head }) {
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <div data-chat-plus></div>
+        <div data-chat-mic hidden></div>
         ${head ? "" : `<span class="chat-mode" data-chat-mode></span>`}
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
         <button class="btn" type="button" data-chat-stop hidden></button>
@@ -274,6 +277,8 @@ function messageNode(message, files) {
     doingLine.hidden = false;
     doingLine.textContent = t("Thinking…");
   }
+  const read = readButton(message);
+  if (read) node.append(read);
   if (message.at) node.append(el("p", "sub chat-meta", userDateTime(message.at)));
   return node;
 }
@@ -326,6 +331,16 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     photos: () => (state?.photos === false ? t("Your AI model cannot look at photos. You can choose another one in the settings of the AI coach.") : ""),
   });
   const files = { store, open: showFile };
+  const texts = new Map(); // message id -> its text, for reading aloud
+  const speech = bindSpeech({
+    root,
+    input,
+    host: q("[data-chat-mic]"),
+    log,
+    say,
+    keep: (text) => keepDraft(session, text),
+    messageText: (id) => texts.get(id),
+  });
   const list = fileList(q("[data-chat-files]"), files);
   const tabs = chatTabs(q("[data-chat-tabs]"), {
     ids,
@@ -409,6 +424,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   }
 
   function drawMessages(messages, { prepend = false } = {}) {
+    for (const message of messages) texts.set(String(message.id), message.text || "");
     const nodes = messages.map((message) => messageNode(message, files));
     if (prepend) {
       const before = log.scrollHeight;
@@ -628,6 +644,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       const node = answerNode(id);
       if (message && node) {
         const stick = nearBottom(log);
+        texts.set(String(message.id), message.text || "");
         node.replaceWith(messageNode(message, files));
         hydrate().then(() => { if (stick) toBottom(); });
         if (stick) toBottom();
@@ -635,6 +652,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       setBusy(false);
       root.dispatchEvent(new CustomEvent("chat-answered"));
       say(message?.status === "done" ? t("The AI coach answered.") : noteText(message?.note));
+      speech.answered(message);
     });
     source.addEventListener("error", () => {
       // The browser tries again by itself; a closed stream means the turn is over: read it.
@@ -651,7 +669,9 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       say(t("Write a message first."));
       return;
     }
+    speech.sending();
     if (await sendMessage(text)) {
+      speech.sent();
       input.value = "";
       keepDraft(session, "");
     }
@@ -693,6 +713,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       toBottom();
       if (data.answer.status === "done") {
         // The app showed it by itself (#1053): there is no turn to follow.
+        speech.answered(data.answer);
         root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
         return true;
       }
@@ -833,7 +854,9 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     sendMessage,
     showConcept,
     formShown: () => !q("[data-chat-form]").hidden,
+    leave: speech.leave,
     destroy: () => {
+      speech.destroy();
       clearTimeout(newsTimer);
       closeStream();
     },
@@ -879,6 +902,7 @@ function build() {
   }
   node.addEventListener("close", () => {
     markOpen(false);
+    main.leave();
     window.visualViewport?.removeEventListener("resize", fit);
     window.visualViewport?.removeEventListener("scroll", fit);
     if (followed) focusHeading(followed);

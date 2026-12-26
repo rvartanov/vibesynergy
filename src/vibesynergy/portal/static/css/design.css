@@ -923,8 +923,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 /* Full AI mode (#844): the quiet icon in the chat, and its card in Settings → AI coach. */
 .full-ai-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; vertical-align: middle; color: var(--secondary); }
 .full-ai-mark.is-away { color: var(--warning); }
-.full-ai > .check, .full-ai-level .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
-.full-ai > .check input, .full-ai-level .check input { flex: none; width: auto; margin: 0; }
+.full-ai > .check, .full-ai-level .check, [data-body="speech"] > .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
+.full-ai > .check input, .full-ai-level .check input, [data-body="speech"] > .check input { flex: none; width: auto; margin: 0; }
 .full-ai > .check { font-weight: 600; }
 .full-ai-level > .sub { margin: 0 0 var(--space-2); }
 .full-ai-yours { margin: var(--space-1) 0 var(--space-3); padding-left: var(--space-4); }
@@ -956,6 +956,11 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-form[hidden], .chat-state[hidden] { display: none; }
 .chat-input { box-sizing: border-box; width: 100%; min-height: var(--control); max-height: 40vh; resize: vertical; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+/* Speech in steps (#1047): the microphone next to the plus, filled while it listens. */
+.chat-actions [hidden] { display: none; }
+.chat-mic { min-width: var(--control); min-height: var(--control); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.chat-mic[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.chat-read { margin: var(--space-2) 0 0; }
 .chat-status { margin: 0 auto 0 0; flex: 1 1 10rem; min-width: 0; }
 .chat-state .notice { margin: 0; }
 /* The coach screen (#1045): a small overview and the chat, nothing else. The page fills the
@@ -1001,14 +1006,14 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .focus-all[hidden] { display: none; }
 .focus-part .chat-part-title { display: none; } /* its row says it */
 .focus-part [data-focus-slot] { padding-bottom: var(--space-3); }
-.focus-top:has(.focus-all[open]) { max-height: 65%; overflow-y: auto; }
+.focus-top:has(.focus-all[open], .setup-guide details[open]) { max-height: 65%; overflow-y: auto; }
 .focus-chat { flex: 1 1 auto; min-height: 0; }
 .focus-chat .chat-input:not([style]) { height: var(--control); }
 .focus-chat .chat-status { flex-basis: 0; }
 @media (min-width: 900px) {
   .focus-page { flex-direction: row; }
   .focus-all > summary { display: none; }
-  .focus-top, .focus-top:has(.focus-all[open]) { width: clamp(21rem, 38%, 40rem); max-height: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
+  .focus-top, .focus-top:has(.focus-all[open], .setup-guide details[open]) { width: clamp(21rem, 38%, 40rem); max-height: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
   .focus-head { align-items: flex-start; }
   .focus-fold { display: none !important; }
   .focus-top.is-small [data-focus-more] { display: block; }
