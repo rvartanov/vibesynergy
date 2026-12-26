@@ -28,7 +28,10 @@ It changes what you see, never what the AI coach may change (#844).
 - While you type on a phone, the message field stays above the keyboard; the suggestions and
   the tabs step aside until you are done.
 - On a phone the top folds to one line while you talk; the arrow brings it back. From 900
-  pixels the overview stands at the left and the chat takes the rest.
+  pixels the overview stands at the left and the chat takes the rest. There the
+  overview has room for the app's own week (open), the activities of the last 7 days and the
+  month, one at a time, drawn by the pages' own components (`chat_parts.js`). On a phone they
+  are behind one closed row.
 
 ## Where it lives
 

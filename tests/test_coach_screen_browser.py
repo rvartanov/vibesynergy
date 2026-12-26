@@ -5,16 +5,21 @@ device; on a phone the chat gets the room. A portal with made-up data and a scri
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
 from test_chat import DAY, NOW, FakeModel, enable, said
 from test_chat_chart import fill
 from test_chat_functions import freeze
+from test_event_outcome import _activity as stored_activity
+from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat
-from vibesynergy.portal import api, chat_api, prefs
+from vibesynergy.portal import api, chat_api, prefs, start_api
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import race_events
+from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
 
@@ -37,6 +42,7 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
 
     freeze(monkeypatch)
     monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
+    monkeypatch.setattr(start_api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     fill(runtime, 200)
@@ -84,6 +90,144 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             if shots:
                 page.screenshot(path=f"{shots}/focus{width}.png")
             assert run_axe(page) == []
+            # The app's own week: beside the chat on a wide screen, folded on a phone.
+            parts = page.locator("[data-focus-all]")
+            if phone:
+                assert not page.locator("[data-focus-part]").first.is_visible()
+                parts.locator("> summary").click()
+                page.locator("[data-focus-part=week] > summary").click()
+            parts.locator(".week-view .wv-day").first.wait_for(timeout=10000)
+            assert page.evaluate(fits)
+            if shots:
+                page.wait_for_timeout(500)
+                page.screenshot(path=f"{shots}/week{width}.png")
+            assert run_axe(page) == []
+            # Read again after an answer: the same week keeps its open day; a changed one shows.
+            monday = parts.locator(".wv-day").first
+            monday.evaluate("el => { el.dataset.mine = '1'; }")
+            answered = (
+                "document.querySelector('[data-focus-chat]')"
+                ".dispatchEvent(new Event('chat-answered'))"
+            )
+            with page.expect_response("**/api/schedule?*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            assert parts.locator("[data-mine]").count() == 1
+            later = DAY + timedelta(days=6)
+            race = add_race(runtime.engine, "Testloop", later, "B", sport="run")
+            page.evaluate(answered)
+            parts.get_by_text("Testloop").first.wait_for(state="attached", timeout=10000)
+            # Deleted in the week's own sheet: the notice with Undo stays through the refresh,
+            # and the overview knows of the change and of its Undo.
+            tip = page.locator("[data-focus-item=next]", has_text="Testloop")
+            tip.wait_for(state="attached", timeout=10000)
+            parts.locator(f"[data-item-open='{race}']").first.evaluate("el => el.click()")
+            sheet = page.locator("dialog.item-sheet[open]")
+            sheet.locator("[data-item-delete]").click()
+            tip.wait_for(state="detached", timeout=10000)
+            page.wait_for_timeout(500)
+            parts.locator("[data-item-notice] [data-item-undo]").click()
+            parts.locator("[data-item-notice]").get_by_text("is terug").wait_for()
+            tip.wait_for(state="attached", timeout=10000)
+            with runtime.engine.begin() as conn:
+                conn.execute(calendar_item.delete().where(calendar_item.c.name == "Testloop"))
+            page.evaluate(answered)
+            parts.get_by_text("Testloop").first.wait_for(state="detached", timeout=10000)
+            tip.wait_for(state="detached", timeout=10000)
+            page.route("**/api/chat/messages*", lambda route: route.abort())
+            with page.expect_request(lambda r: r.method == "POST" and "chat/messages" in r.url):
+                parts.locator("[data-week-talk]").first.click()
+            assert page.locator("dialog.chat-dialog[open]").count() == 0
+            page.unroute("**/api/chat/messages*")
+            if phone and not parts.is_visible():
+                page.locator(".focus-fold").click()
+            for name in ("activities", "month"):  # one open at a time
+                page.locator(f"[data-focus-part={name}] > summary").click()
+                page.locator(f"[data-focus-part={name}] .chat-part-link").wait_for(timeout=10000)
+                assert page.evaluate(fits)
+                if shots:
+                    page.screenshot(path=f"{shots}/{name}{width}.png")
+            assert page.locator("[data-focus-part][open]").count() == 1
+            # Deleted in the week: the month, read before, reads again. The overview's numbers
+            # stay the same here, as for an earlier day of the week, so they do not tell.
+            month = page.locator("[data-focus-part=month]")
+            week_part = page.locator("[data-focus-part=week]")
+            given = race_events.add(
+                runtime.engine,
+                {
+                    "kind": "coaching_session",
+                    "name": "Training geven",
+                    "date": DAY + timedelta(days=1),
+                    "start_time": "19:00",
+                },
+                reason="test",
+                author="test",
+            )["race"]["id"]
+            # A day chosen in the month stays chosen when something came in meanwhile.
+            other = (DAY - timedelta(days=1)).isoformat()
+            month.locator(f".sched-cell[data-day='{other}']").click()
+            page.evaluate(answered)
+            month.get_by_text("Training geven").first.wait_for(state="attached", timeout=10000)
+            chosen = month.locator(".sched-cell[aria-pressed=true]")
+            assert chosen.get_attribute("data-day") == other
+            assert chosen.evaluate("el => el === document.activeElement")
+            # What changed on the chosen day alone shows too: the grid has no start time.
+            month.locator(f".sched-cell[data-day='{DAY + timedelta(days=1)}']").click()
+            month.get_by_text("19:00 Training geven").first.wait_for(state="attached")
+
+            def later(route):
+                found = route.fetch()
+                route.fulfill(response=found, body=found.text().replace("19:00", "20:00"))
+
+            page.route("**/api/schedule?*", later)
+            page.evaluate(answered)
+            month.get_by_text("20:00 Training geven").first.wait_for(
+                state="attached", timeout=10000
+            )
+            page.unroute("**/api/schedule?*")
+            same = page.evaluate("fetch('/api/upcoming').then((r) => r.text())")
+            page.route(
+                "**/api/upcoming*",
+                lambda route: route.fulfill(content_type="application/json", body=same),
+            )
+            week_part.locator("> summary").click()
+            item = week_part.locator(f"[data-item-open^='{given}']").first
+            item.wait_for(state="attached", timeout=10000)
+            item.evaluate("el => el.click()")
+            page.locator("dialog.item-sheet[open] [data-item-delete]").click()
+            week_part.locator("[data-item-notice] [data-item-undo]").wait_for(timeout=10000)
+            month.locator("> summary").click()
+            month.get_by_text("Training geven").first.wait_for(state="detached", timeout=10000)
+            page.unroute("**/api/upcoming*")
+            # A read that failed says so; opened again, the same month is back.
+            page.route("**/api/calendar*", lambda route: route.abort())
+            page.route("**/api/schedule*", lambda route: route.abort())
+            page.evaluate(answered)
+            month.get_by_text("Dit deel kon niet laden").wait_for(timeout=10000)
+            page.unroute("**/api/calendar*")
+            page.unroute("**/api/schedule*")
+            month.locator("> summary").click()
+            month.locator("> summary").click()
+            month.locator(".chat-part-link").wait_for(timeout=10000)
+            assert run_axe(page) == []
+            # Back in the app after a while: what came in for an earlier day shows by itself.
+            with page.expect_response("**/api/upcoming*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            recent = page.locator("[data-focus-part=activities]")
+            with page.expect_response("**/api/activities?*"):
+                recent.locator("> summary").click()
+            page.wait_for_timeout(500)
+            assert not recent.get_by_text("Evening run").count()
+            stored_activity(runtime, DAY - timedelta(days=1))
+            page.route("**/api/chat/news*", lambda route: route.abort())  # no news from the chat
+            page.clock.set_fixed_time(NOW + timedelta(minutes=2))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            recent.get_by_text("Evening run").first.wait_for(state="attached", timeout=10000)
+            page.unroute("**/api/chat/news*")
+            page.clock.set_fixed_time(NOW)
+            if phone:
+                parts.locator("> summary").click()
             # Typing: the top folds on a phone, and the arrow brings it back.
             page.locator("#chat-pane-input").focus()
             more = page.locator("[data-focus-more]")
@@ -120,8 +264,17 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 "request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None
             )
             week = page.locator("[data-suggest=week]")
-            week.click()
+            # The overview is read again while the message is on its way: the used button goes.
+            waiting = []
+            page.route("**/api/chat/messages*", lambda route: waiting.append(route))
+            with page.expect_request("**/api/chat/messages*"):
+                week.click()
+            with page.expect_response("**/api/upcoming*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            waiting[0].continue_()
             week.wait_for(state="detached", timeout=10000)
+            page.unroute("**/api/chat/messages*")
             assert any("Hoe ziet mijn week eruit?" in body for body in sent)
             # The app shows the week itself, without a model (#1053), and so the recovery chart.
             last = page.locator(".focus-page .chat-msg").last

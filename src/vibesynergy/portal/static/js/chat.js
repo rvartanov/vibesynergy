@@ -776,6 +776,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // Undo one or more plan changes (newest first, so the state before the answer comes back).
   async function undoIds(ids) {
     for (const id of ids) await post(`plan_chat_changes/${id}/undo`);
+    root.dispatchEvent(new CustomEvent("chat-answered")); // the overview beside it reads again
   }
 
   async function undoChange(button) {
