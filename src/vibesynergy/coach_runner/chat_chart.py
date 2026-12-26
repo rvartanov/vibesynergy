@@ -21,8 +21,7 @@ DEFINITION: dict[str, Any] = {
     "description": (
         "Show a chart of his values under your answer, when he asks how "
         "something develops. metrics: 1 to 3 ids (hrv.night_avg, body.weight; all: "
-        "vibesynergy_catalog). period: last_28d, last_90d, 2026-09; or start and "
-        "end. Say what the summary means, list no numbers."
+        "vibesynergy_catalog). period: last_28d, last_90d, 2026-09; or start and end."
     ),
     "input_schema": {
         "type": "object",

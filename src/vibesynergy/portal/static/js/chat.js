@@ -238,6 +238,10 @@ function messageNode(message, files) {
       const slot = el("div", "chat-chart-slot");
       slot.dataset.chatChart = JSON.stringify(item.result);
       node.append(slot);
+    } else if (item.result?.kind === "exercises") {
+      const slot = el("div", "chat-exercises-slot");
+      slot.dataset.chatExercises = JSON.stringify(item.result);
+      node.append(slot);
     } else if (item.result?.concept_id) {
       const slot = el("div", "chat-card-slot");
       slot.dataset.chatCard = String(item.result.concept_id);
@@ -417,6 +421,9 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     // The chart code is only fetched for a chat that has a chart.
     if (log.querySelector("[data-chat-chart]:not([data-seen])")) {
       import("./chat_chart.js").then(({ hydrateCharts }) => hydrateCharts(log)).catch((error) => console.error("Chart failed to load", error));
+    }
+    if (log.querySelector("[data-chat-exercises]:not([data-seen])")) {
+      import("./chat_exercises.js").then(({ hydrateExercises }) => hydrateExercises(log)).catch((error) => console.error("Exercises failed to load", error));
     }
     await Promise.all([hydrateTexts(log, { onDone: say }), hydratePublish(log)]);
     await hydrateEquipment(log, { onDone: say });

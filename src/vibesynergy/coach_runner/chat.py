@@ -69,6 +69,7 @@ from vibesynergy.coach_runner import (
     catalog,
     chat_attachments,
     chat_chart,
+    chat_exercises,
     chat_publish,
     chat_tools,
     context,
@@ -468,10 +469,9 @@ INSIGHT_DEFINITION: dict[str, Any] = {
     "description": (
         "Have the public AI-coach insight of one activity written again, when the athlete "
         "says it is not right or tells what the session really was. correction: what is "
-        "wrong and what it was, in his words (private, never published). The insight run "
-        "rewrites the line within minutes with this in mind and the published text "
-        "follows by itself; you do not write the public line. Only for an activity that "
-        "already has an insight; without one, his note or effort is read when it is written."
+        "wrong and what it was, in his words (private, never published). The line is "
+        "rewritten within minutes and the published text follows; you do not write it. Only "
+        "for an activity that has an insight; without one, his note or effort is read then."
     ),
     "input_schema": {
         "type": "object",
@@ -495,12 +495,9 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
         "use vibesynergy_plan_settings_set for it. items: pool, pull_buoy, kickboard, fins, "
         "snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
         "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
-        "is until he ticks it again. A period takes the place of an overlapping stored one of "
-        "the same item, so give the whole period, also when it becomes longer or shorter "
-        "('replaces' in the answer says which). Use one call per period. available=true: he can "
-        "use the items again. pool_m: the length of his pool in metres. "
-        "The answer names the days whose swim goes or comes back. If "
-        "he then wants something else in its place, change the plan as usual."
+        "is until he ticks it again. A period replaces an overlapping stored one of the same "
+        "item, so give the whole period, also when it changes. Use one call per period. "
+        "available=true: he can use the items again. pool_m: the length of his pool in metres."
     ),
     "input_schema": {
         "type": "object",
@@ -516,6 +513,7 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
 }
 # A file the athlete can keep (#1014): under the answer and in the Files tab.
 FILE_TOOL = "chat_file_make"
+SHOW_TOOLS = (chat_chart.TOOL, chat_exercises.TOOL)  # only show something under the answer
 FILE_DEFINITION: dict[str, Any] = {
     "name": FILE_TOOL,
     "description": (
@@ -934,7 +932,7 @@ def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str |
         return "Lab results are in view in this answer: start this function in his next message."
     # Whatever only reads may name a test; all else, also a function's own tool, keeps text.
     # A file with lab results in it is marked as such, and read with that right only.
-    if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL, chat_chart.TOOL):
+    if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL, *SHOW_TOOLS):
         return None
     names = publication_insight.names_lab_test if certain else publication_insight.about_labs
     if names(" ; ".join(_words_in(arguments)), rt.engine):
@@ -1798,7 +1796,7 @@ def turn(
 
     def is_write(name: str) -> bool:
         # The concept tools count by what they change in the concept (``concept_state``).
-        if name in (chat_tools.FIND_TOOL, chat_chart.TOOL):
+        if name in (chat_tools.FIND_TOOL, *SHOW_TOOLS):
             return False
         return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
 
@@ -1952,7 +1950,8 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION, chat_chart.DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION]
+            + [chat_chart.DEFINITION, chat_exercises.DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -2080,8 +2079,11 @@ def turn(
             return equipment_form(rt, args, item, day)
         if name == FILE_TOOL:
             return make_file(args, item)
-        if name == chat_chart.TOOL:
+        if name in SHOW_TOOLS:
             try:
+                if name == chat_exercises.TOOL:
+                    data_dir = rt.settings.data_dir
+                    return chat_exercises.show(rt.engine, data_dir, args, item), False
                 return chat_chart.show(rt.engine, args, item, day), False
             except ValueError as exc:
                 return str(exc), True
@@ -2372,7 +2374,7 @@ def turn(
                     chat_tools.FIND_TOOL,
                     EQUIPMENT_TOOL,
                     FILE_TOOL,
-                    chat_chart.TOOL,
+                    *SHOW_TOOLS,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     refused = kept_out(name, given)

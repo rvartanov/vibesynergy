@@ -1878,6 +1878,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the full chart: tap a day for its value, choose 4 weeks, 3 months or
   1 year, open the values as a table or go on to Metrics. The AI coach only chooses what to
   show; the app draws the values it has stored.
+  When it explains exercises, their **drawings** stand under the answer, one row per exercise;
+  tap a row for how to do it. An exercise without a drawing shows its name.
   An answer about lab results in a file stays between you and the page, as with your stored
   ones. A model that cannot look at pictures shows the photo choices in grey, with the reason. What it
   changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
