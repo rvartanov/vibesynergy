@@ -41,9 +41,13 @@ async function drawWeek(host, { date, today, share, uid, meta, kept, changed }) 
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
 }
 
-/** What the athlete opened in the old drawing opens in the new one, and the focus stays. Gives
+/** The day chosen in the old drawing is chosen in the new one, what was open opens, and the
+ * focus stays. Gives
  * the element to focus once `host` is on the page. */
 function carry(old, host, plain) {
+  const day = old.host.querySelector('.sched-cell[aria-pressed="true"]')?.dataset.day;
+  const cell = day && host.querySelector(`.sched-cell[data-day="${CSS.escape(day)}"]`);
+  if (cell?.getAttribute("aria-pressed") === "false") cell.click(); // the chosen one opens a form
   reopen(host, openKeys(old.host));
   for (const button of old.host.querySelectorAll('[data-parts-for][aria-expanded="true"]')) {
     const again = host.querySelector(`[data-parts-for="${CSS.escape(button.dataset.partsFor)}"]`);

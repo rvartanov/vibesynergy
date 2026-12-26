@@ -163,8 +163,14 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 reason="test",
                 author="test",
             )["race"]["id"]
+            # A day chosen in the month stays chosen when something came in meanwhile.
+            other = (DAY - timedelta(days=1)).isoformat()
+            month.locator(f".sched-cell[data-day='{other}']").click()
             page.evaluate(answered)
             month.get_by_text("Training geven").first.wait_for(state="attached", timeout=10000)
+            chosen = month.locator(".sched-cell[aria-pressed=true]")
+            assert chosen.get_attribute("data-day") == other
+            assert chosen.evaluate("el => el === document.activeElement")
             same = page.evaluate("fetch('/api/upcoming').then((r) => r.text())")
             page.route(
                 "**/api/upcoming*",
