@@ -878,7 +878,8 @@ export async function mountProposals(host, { ids, uid }) {
     // The button that was tapped is gone.
     if (focus) (host.querySelector("[data-proposal-undo]") || host.querySelector(".zones-applied"))?.focus();
   };
-  draw(await get("thresholds"));
   for (const other of mounted.keys()) if (!other.isConnected) mounted.delete(other);
   mounted.set(host, draw);
+  const reply = await get("thresholds");
+  if (last === null) draw(reply); // else a decision made meanwhile is newer than this answer
 }
