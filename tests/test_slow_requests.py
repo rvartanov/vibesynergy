@@ -27,7 +27,6 @@ def client(monkeypatch):
 
     @app.post("/thing/{name}")
     def change(name: str) -> dict:
-        time.sleep(0.5)
         return {}
 
     return TestClient(slow_requests.SlowRequests(app))
@@ -42,11 +41,14 @@ def test_a_slow_read_names_its_route_and_the_functions_not_the_values(client, ca
     assert "secret" not in line and "private" not in line
 
 
-def test_a_quick_read_and_a_write_log_nothing(client, caplog) -> None:
+def test_a_quick_read_and_a_write_log_nothing(client, caplog, monkeypatch) -> None:
+    # Limits no busy machine can cross: a read far below it, a write always over it.
     with caplog.at_level(logging.WARNING, logger=slow_requests.__name__):
+        monkeypatch.setattr(slow_requests, "SLOW_S", 600)
         client.get("/thing/a")
-        client.post("/thing/a")
         client.get("/nowhere")
+        monkeypatch.setattr(slow_requests, "SLOW_S", 0)
+        client.post("/thing/a")
     assert not [r for r in caplog.records if r.name == slow_requests.__name__]
 
 
