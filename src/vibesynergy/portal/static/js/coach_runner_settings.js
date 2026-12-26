@@ -335,7 +335,11 @@ const KIND_RANK = { light: 0, medium: 1, heavy: 2 };
 function adviceText(data, task, provider, model, chosen, group = false) {
   const rec = recommended(data, task);
   if (!rec) return "";
-  const line = [group ? t("Recommended: {kind}.", { kind: t(KIND_PHRASE[rec.kind] || rec.kind) }) : t("Recommended: {kind}, thinking level {level}.", { kind: t(KIND_PHRASE[rec.kind] || rec.kind), level: t(LEVEL_NAMES[rec.reasoning] || rec.reasoning).toLowerCase() })];
+  // By name, from the chosen provider's list, with the level that model really takes.
+  const best = suggestedModel(data, provider, task);
+  const what = best ? listedModel(data, provider, best)?.name || best : t(KIND_PHRASE[rec.kind] || rec.kind);
+  const level = best ? resolveLevel(reasoningSpec(data.catalog, data.reasoning_hints, provider, best), rec.reasoning, data.reasoning_levels || Object.keys(LEVEL_NAMES)) : rec.reasoning;
+  const line = [level ? t("Recommended: {kind}, thinking level {level}.", { kind: what, level: t(LEVEL_NAMES[level] || level).toLowerCase() }) : t("Recommended: {kind}.", { kind: what })];
   if (model) {
     const kind = listedModel(data, provider, model)?.kind;
     if (kind && KIND_RANK[kind] < KIND_RANK[rec.kind]) line.push(t("This model is lighter than recommended for this task."));

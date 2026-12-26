@@ -124,7 +124,7 @@ def test_task_rows_at_phone_width(runtime):
             texts = model.locator("option").all_inner_texts()
             assert texts == ["Opus 2", "Sonnet 2 (aanbevolen)", "Haiku 2"]
             advice = injury.locator("[data-pick=advice]")
-            assert "Aanbevolen: een middelzwaar model." in advice.inner_text()
+            assert "Aanbevolen: Sonnet 2, denkniveau" in advice.inner_text()
             assert "lichter" not in advice.inner_text()
             assert injury.locator("label", has_text="Denkniveau").is_visible()
             assert _chosen(runtime, "injury")[1] == ""
@@ -148,11 +148,12 @@ def test_task_rows_at_phone_width(runtime):
             assert _chosen(runtime, "injury")[1] == "claude-made-up-haiku-2"
             assert "lichter dan aanbevolen" in advice.inner_text()
 
-            # Another provider refills the dropdown at once; without a model of the
-            # recommended kind it asks for one, and nothing is saved.
+            # Another provider refills the dropdown at once, with its own recommendation, and
+            # nothing is saved.
             provider.select_option("openai")
             texts = injury.locator("select[data-pick=model] option").all_inner_texts()
-            assert texts == ["Kies een model", "gpt-made-up-5", "gpt-made-up-5-mini"]
+            assert texts == ["gpt-made-up-5 (aanbevolen)", "gpt-made-up-5-mini"]
+            assert "Aanbevolen: gpt-made-up-5" in advice.inner_text()
             assert _chosen(runtime, "injury")[1] == "claude-made-up-haiku-2"
             # Back to a provider with a suggestion: preselected, still not saved until
             # it is confirmed.

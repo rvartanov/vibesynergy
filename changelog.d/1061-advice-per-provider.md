@@ -1,0 +1,2 @@
+- **A recommended model for every AI provider**: the recommendation now comes from the list of the provider you choose, by name and with a thinking level that model really takes. With a provider that offers models of many makers, well-known makers go first (#1061).
+- With an OpenAI key the newest models can now use the coach's tools (#1061).

@@ -50,6 +50,7 @@ from vibesynergy.coach_runner.model import (
     AnthropicClient,
     ModelClient,
     ModelError,
+    OpenAIClient,
     OpenAICompatClient,
     ResponsesClient,
     request_options,
@@ -724,9 +725,10 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
         )
     if not key:
         raise RunnerError(f"no {provider} API key", retry=False)
-    return OpenAICompatClient(
-        runner_settings.PROVIDER_URLS[provider], key, provider=provider, cache_key=caching.CACHE_KEY
-    )
+    url = runner_settings.PROVIDER_URLS[provider]
+    if provider == "openai":
+        return OpenAIClient(url, key, cache_key=caching.CACHE_KEY)
+    return OpenAICompatClient(url, key, provider=provider, cache_key=caching.CACHE_KEY)
 
 
 def signed_in_client(rt, provider: str) -> ModelClient | None:

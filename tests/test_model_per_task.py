@@ -290,7 +290,10 @@ def test_the_kind_of_a_model_from_its_family_or_price() -> None:
     assert [found[f"vendor/m{i}"] for i in (1, 2, 3, 4, 5, 6)] == [
         "light", "light", "medium", "medium", "heavy", "heavy"
     ]  # fmt: skip
-    assert catalog.suggest([{"id": "gpt-9"}, {"id": "gpt-8"}], "heavy") is None
+    # No kind to tell: the provider's newest; on a local server a name says too little.
+    plain = [{"id": "gpt-9"}, {"id": "gpt-8"}]
+    assert catalog.suggest(plain, "heavy") == "gpt-9"
+    assert catalog.suggest(plain, "heavy", nearest=False) is None
     newest_first = [{"id": "claude-haiku-9"}, {"id": "claude-opus-9"}, {"id": "claude-opus-8"}]
     assert catalog.suggest(newest_first, "heavy") == "claude-opus-9"
 
@@ -380,8 +383,51 @@ def test_the_suggestion_is_never_an_extreme_tier_or_a_free_variant() -> None:
         {"id": "vendor/opus-normal", "price": {"input": 5.0}},
     ]
     assert catalog.suggest(priced, "heavy") == "vendor/opus-normal"
+    # A list with many makers: the newest of a known one, however new an unknown one is.
+    many = [{"id": "vendor/fast-9"}, {"id": "vendor/mini-8"}, {"id": "anthropic/claude-haiku-7"}]
+    assert catalog.suggest(many, "light") == "anthropic/claude-haiku-7"
+    assert catalog.suggest(many[:2], "light") == "vendor/fast-9"
     # Only extreme ones: no suggestion, no guess.
     assert catalog.suggest([{"id": "gpt-9-pro"}], "heavy") is None
+
+
+@pytest.mark.parametrize(
+    ("provider", "models", "light", "medium", "heavy"),
+    [
+        (
+            "openai",
+            ["gpt-6.3-astra", "gpt-6.2-cyber", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+            ("gpt-6-luna", "off"),
+            ("gpt-6.2-sol", "low"),
+            ("gpt-6.3-astra", "high"),
+        ),
+        (
+            "google",
+            ["gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+            ("gemini-3.5-flash-lite", "low"),
+            ("gemini-4-hydrogen", "low"),
+            ("gemini-4-carbon", "high"),
+        ),
+        (
+            "xai",
+            ["grok-4.20-multi-agent-0309", "grok-4.7", "grok-4.3"],
+            ("grok-4.7", "low"),
+            ("grok-4.7", "low"),
+            ("grok-4.7", "high"),
+        ),
+    ],
+)
+def test_every_provider_has_a_recommendation_with_a_level_the_model_takes(
+    provider, models, light, medium, heavy
+) -> None:
+    found = [{"id": model} for model in models]
+    for kind, level, (model, sent) in (
+        ("light", "off", light),
+        ("medium", "low", medium),
+        ("heavy", "high", heavy),
+    ):
+        assert catalog.suggest(found, kind) == model
+        assert catalog.resolve(catalog.hinted(provider, model), level) == sent
 
 
 # --- a run skipped for want of a model ---------------------------------------------------------

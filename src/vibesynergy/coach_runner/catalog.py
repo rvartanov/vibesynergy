@@ -31,8 +31,6 @@ from typing import Any
 
 from vibesynergy.core.timeutil import utc_now
 
-from . import pricing
-
 log = logging.getLogger(__name__)
 
 CACHE_DOC = "model_lists"
@@ -57,21 +55,29 @@ MAX_PAGES = 10  # Google pages its list; a list longer than this many pages is c
 REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("anthropic", r"^claude-haiku-4-5", "budget", ("off", *BUDGETS)),
     ("anthropic", r"^claude", "effort", EFFORT_LEVELS),
+    # OpenAI (developers.openai.com, the model pages, read 26-12-2026): Luna and Terra can
+    # switch thinking off, the later Sol and Astra refuse that.
+    ("openai", r"^gpt-(5\.6|6(\.\d+)?-(luna|terra))", "effort", ("off", *EFFORT_LEVELS)),
+    ("openai", r"^gpt-6", "effort", EFFORT_LEVELS),
     ("openai", r"^(o\d|gpt-[5-9])(?!.*-chat)", "effort", ("low", "medium", "high")),
     # Google (ai.google.dev, thinking and OpenAI compatibility, read 07-12-2026): only
     # Gemini 2.5 Flash can switch thinking off ("none"); Gemini 3 and 4 always think. The
     # list says whether a model thinks at all (``thinking``); these say at which levels.
     ("google", r"^gemini-2\.5-flash", "effort", ("off", "low", "medium", "high")),
-    ("google", r"^gemini-4-(neon|hydrogen)", "effort", ("low", "medium", "high", "xhigh")),
+    ("google", r"^gemini-(4-(neon|hydrogen)|helium)", "effort", ("low", "medium", "high", "xhigh")),
     ("google", r"^gemini-3-pro", "effort", ("low", "high")),
     ("google", r"^gemini-", "effort", ("low", "medium", "high")),
+    # xAI (docs.x.ai, reasoning, read 26-12-2026): only Grok 4.3 can switch it off.
+    ("xai", r"^grok-4\.[67]", "effort", ("low", "medium", "high", "xhigh")),
+    ("xai", r"^grok-4\.5", "effort", ("low", "medium", "high")),
+    ("xai", r"^grok-4\.3", "effort", ("off", "low", "medium")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
 )
 # The kind of a model (#421): light (fast and economical), medium (balanced) or heavy (most
 # thorough), for the recommendation per task. Told from the provider's own family or tier in
-# the model's id (Claude Haiku, Sonnet, Opus; Gemini Flash-Lite, Flash, Pro; mini and nano;
-# the fast variants), else, in a list with prices (OpenRouter), from the price as a last
-# resort. Where it cannot be told, no kind and no guess.
+# the model's id (Claude Haiku, Sonnet, Opus; GPT Luna, Terra and Sol, Astra; Gemini
+# Flash-Lite, Hydrogen and Neon, Carbon; mini and nano; the fast variants), else, in a list
+# with prices (OpenRouter), from the price as a last resort. Where it cannot be told, no kind.
 KINDS = ("light", "medium", "heavy")
 
 
@@ -81,19 +87,29 @@ def _part(words: str) -> re.Pattern[str]:
 
 
 KIND_NAMES = (
-    ("light", _part("haiku|mini|nano|lite|small|fast|tiny")),
-    ("heavy", _part("opus|pro|ultra|large|max")),
-    ("medium", _part("sonnet|flash|medium")),
+    ("light", _part("haiku|mini|nano|lite|small|fast|tiny|luna")),
+    ("heavy", _part("opus|pro|ultra|large|max|astra|carbon|argon")),
+    ("medium", _part("sonnet|flash|medium|sol|terra|hydrogen|neon|helium")),
 )
 # Tiers above a provider's normal heavy model (a "max" or "ultra" variant, deep research, a
-# "-pro" reasoning tier on a family that is not itself called Pro) and free variants (rate
-# limited, ``:free`` on OpenRouter): they keep their kind but are never the suggestion. A
-# model priced at more than ``DEAR_FACTOR`` times the cheapest of its kind in the same list
-# is left out of the suggestion too.
-EXTREME = _part("max|ultra|deep-research")
+# "-pro" reasoning tier on a family that is not itself called Pro), models for another purpose
+# or closed to new users (cyber, multi-agent, Argon) and free variants (rate limited, ``:free``
+# on OpenRouter): they keep their kind but are never the suggestion. A model priced in the list
+# at more than ``DEAR_FACTOR`` times the cheapest of its kind is left out of it too.
+EXTREME = _part("max|ultra|deep-research|cyber|multi-agent|argon")
 _PRO = _part("pro")
 PRO_FAMILIES = re.compile(r"(^|/)gemini-", re.IGNORECASE)  # where Pro is the normal heavy one
 DEAR_FACTOR = 2.0
+# In a list with models of many makers (ids as ``maker/model``: OpenRouter, some local servers)
+# the known makers go first, so the newest model of an unknown one is not the suggestion.
+KNOWN_MAKERS = frozenset({"anthropic", "openai", "google", "x-ai"})
+# The kinds to take when a list has none of the kind asked for, the nearest first. None: a
+# model whose kind cannot be told, such as a provider's plain main model.
+NEAREST: dict[str, tuple[str | None, ...]] = {
+    "light": ("light", "medium", None, "heavy"),
+    "medium": ("medium", None, "heavy", "light"),
+    "heavy": ("heavy", None, "medium", "light"),
+}
 # Models in an OpenAI-format list that cannot hold a conversation (embeddings, speech,
 # images): left out of the picker.
 NOT_CHAT = re.compile(
@@ -431,10 +447,21 @@ def _account_list(provider: str, rows: Any) -> list[dict[str, Any]]:
                 "id": model,
                 "name": str(row.get("display_name") or ""),
                 "created": _iso_from_unix(row.get("created")),
-                "reasoning": hinted(provider, model),
+                "reasoning": _account_levels(row) or hinted(provider, model),
             }
         )
     return out
+
+
+def _account_levels(row: dict[str, Any]) -> dict[str, Any] | None:
+    """The thinking levels a signed-in account's list names for a model, or None."""
+    rows = row.get("supported_reasoning_levels")
+    named = {
+        str(x.get("effort") if isinstance(x, dict) else x)
+        for x in (rows if isinstance(rows, list) else [])
+    }
+    values = [v for v in LEVELS if ("none" if v == "off" else v) in named]
+    return {"kind": "effort", "values": values} if values else None
 
 
 def fetch_signed_in_models(
@@ -604,7 +631,7 @@ def view(rt, provider: str) -> dict[str, Any]:
     return {
         "source": "provider" if fetched else "none",
         "models": models,
-        "suggested": {kind: suggest(models, kind) for kind in KINDS},
+        "suggested": {k: suggest(models, k, nearest=provider != "local") for k in KINDS},
         "fetched_at": entry.get("fetched_at"),
         "error": entry.get("error"),
         "error_at": entry.get("error_at"),
@@ -700,34 +727,44 @@ def extreme(model: str) -> bool:
     return bool(_PRO.search(model)) and not PRO_FAMILIES.search(model)
 
 
-def _input_price(m: dict[str, Any]) -> float | None:
-    price = m.get("price") if isinstance(m.get("price"), dict) else None
-    price = price or pricing.BY_MODEL.get(str(m.get("id") or ""))
-    cost = (price or {}).get("input")
+def _listed_price(m: dict[str, Any]) -> float | None:
+    price = m.get("price")
+    cost = price.get("input") if isinstance(price, dict) else None
     if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
         return float(cost)
     return None
 
 
-def suggest(models: list[dict[str, Any]], kind: str) -> str | None:
-    """The model the page suggests for a task that recommends ``kind``: the newest of that
-    kind in the fetched list (newest first), leaving out extreme tiers and free variants
-    (``extreme``) and a model priced far above the cheapest of its kind (``DEAR_FACTOR``).
-    None when no such model can be told: no guess. Only a suggestion: nothing runs on it
-    until the athlete chooses it."""
-    sorts = kinds(models)
-    found = [
-        m
-        for m in models
-        if m.get("id") and sorts.get(str(m["id"])) == kind and not extreme(str(m["id"]))
-    ]
-    known = [p for p in (_input_price(m) for m in found) if p is not None]
+def _known_maker(model: str) -> bool:
+    maker, slash, _name = model.partition("/")
+    return bool(slash) and maker.lower() in KNOWN_MAKERS
+
+
+def _pick(found: list[dict[str, Any]]) -> str | None:
+    """The newest of ``found`` (newest first): of a known maker where the list has several
+    makers, and not one priced far above the cheapest (``DEAR_FACTOR``)."""
+    found = [m for m in found if _known_maker(str(m["id"]))] or found
+    known = [p for p in (_listed_price(m) for m in found) if p is not None]
     ceiling = min(known) * DEAR_FACTOR if len(known) > 1 else None
     for m in found:
-        price = _input_price(m)
-        if ceiling is not None and price is not None and price > ceiling:
-            continue
-        return str(m["id"])
+        price = _listed_price(m)
+        if ceiling is None or price is None or price <= ceiling:
+            return str(m["id"])
+    return None
+
+
+def suggest(models: list[dict[str, Any]], kind: str, *, nearest: bool = True) -> str | None:
+    """The model the page suggests for a task that recommends ``kind``: the newest of that
+    kind in the fetched list (newest first), leaving out ``extreme`` ones. A list without that
+    kind gives the nearest it has (``NEAREST``), and one whose models tell no kind at all (xAI)
+    its newest model, so every provider has a recommendation; ``nearest=False`` (a local server,
+    where a name says little) gives None then. Only a suggestion: nothing runs on it until the
+    athlete chooses it."""
+    sorts = kinds(models)
+    usable = [m for m in models if m.get("id") and not extreme(str(m["id"]))]
+    for wanted in NEAREST[kind] if nearest else (kind,):
+        if model := _pick([m for m in usable if sorts.get(str(m["id"])) == wanted]):
+            return model
     return None
 
 
