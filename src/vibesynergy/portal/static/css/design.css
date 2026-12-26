@@ -1258,7 +1258,15 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .plain-services li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .gear-service-add { display: grid; gap: var(--space-1); }
 .gear-service-add[hidden] { display: none; }
-.chat-msg:has(.chat-chart-slot) { width: 100%; max-width: 100%; }
+.chat-msg:has(.chat-chart-slot, .chat-exercises-slot) { width: 100%; max-width: 100%; }
+.chat-exercises-slot { min-height: 4rem; margin-top: var(--space-2); }
+.chat-exercise { border-bottom: 1px solid var(--line); }
+.chat-exercise > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 64px; cursor: pointer; }
+.chat-exercise > summary b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.chat-exercise-drawings { flex: none; display: flex; gap: var(--space-1); }
+.chat-exercise-drawings img { display: block; width: 56px; height: 56px; object-fit: contain; background: var(--picture-paper); border-radius: var(--radius); }
+.chat-exercise[open] .chat-exercise-drawings { display: none; } /* they stand larger in the explanation */
+.chat-exercise-body { padding-bottom: var(--space-3); }
 .chat-chart-slot { min-height: 4rem; margin-top: var(--space-2); }
 .chat-chart-small { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control); padding: var(--space-2) var(--space-3); font: inherit; color: var(--ink); text-align: left; background: var(--subtle); border: 0; border-radius: var(--radius); cursor: pointer; }
 .chat-chart-small[hidden], .chat-chart-full[hidden] { display: none; }
