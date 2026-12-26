@@ -68,6 +68,20 @@ BY_MODEL.update(
         "gemini-2.5-flash-lite": _google(0.10, 0.40, 0.01),
     }
 )
+# OpenAI (developers.openai.com, model pages) and xAI (docs.x.ai), standard tier, read
+# 26-12-2026. Above 272k (OpenAI) and 200k (xAI) prompt tokens a call costs more than this.
+BY_MODEL.update(
+    {
+        "gpt-6.3-astra": {"input": 8.0, "output": 40.0, "cache_write": 10.0, "cache_read": 0.4},
+        "gpt-6.2-sol": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.1},
+        "gpt-6.1-terra": {"input": 1.0, "output": 5.0, "cache_write": 1.25, "cache_read": 0.05},
+        "gpt-6-luna": {"input": 0.1, "output": 0.5, "cache_write": 0.125, "cache_read": 0.01},
+        "gemini-helium": _google(1.50, 7.50, 0.15),
+        "grok-4.7": {"input": 2.0, "output": 6.0, "cache_write": 2.0, "cache_read": 0.5},
+        "grok-4.6": {"input": 2.0, "output": 6.0, "cache_write": 2.0, "cache_read": 0.5},
+        "grok-4.5": {"input": 2.0, "output": 6.0, "cache_write": 2.0, "cache_read": 0.3},
+    }
+)
 COUNTERS = ("input", "output", "cache_write", "cache_read")
 
 
