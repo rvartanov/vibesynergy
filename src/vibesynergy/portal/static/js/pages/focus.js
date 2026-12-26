@@ -173,5 +173,6 @@ export async function render(view, { meta, stale }) {
   host.addEventListener("chat-sent", () => fold(true));
   host.addEventListener("chat-answered", () => refresh());
   wide.observe(host);
+  wide.observe(buttons); // back after typing: fit them again
   await Promise.all([refresh(), chat.load()]);
 }

@@ -18,6 +18,14 @@ from vibesynergy.portal.app import create_portal_app
 
 pytestmark = pytest.mark.integration
 
+# A phone's keyboard makes the visible part smaller and may move it; the page's own size stays.
+KEYBOARD = """([height, top]) => {
+  const part = window.visualViewport;
+  Object.defineProperty(part, 'height', {value: height, configurable: true});
+  Object.defineProperty(part, 'offsetTop', {value: top, configurable: true});
+  part.dispatchEvent(new Event('resize'));
+}"""
+
 
 @pytest.mark.parametrize(
     ("width", "height", "scheme"),
@@ -85,6 +93,20 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 if shots:
                     page.screenshot(path=f"{shots}/small{width}.png")
                 assert run_axe(page) == []
+                # The keyboard is open: the message field and Send stay above it.
+                for part, top in [(height * 0.45, 0), (height * 0.45, 120)]:
+                    page.evaluate(KEYBOARD, [part, top])
+                    for name in ("#chat-pane-input", "[data-chat-send]"):
+                        box = page.locator(f".focus-page {name}").bounding_box()
+                        assert box["y"] >= top, name
+                        assert box["y"] + box["height"] <= top + part, name
+                    assert page.locator("[data-chat-log]").bounding_box()["height"] > 60
+                    assert not page.locator(".focus-buttons").is_visible()
+                if shots:
+                    page.screenshot(path=f"{shots}/keyboard{width}.png")
+                page.evaluate(KEYBOARD, [height, 0])
+                page.locator("#chat-pane-input").blur()
+                shown.first.wait_for(timeout=5000)
                 page.locator(".focus-fold").click()
             assert more.is_visible()
             # The check-in opens over the screen and closes back to it.

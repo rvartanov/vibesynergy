@@ -156,6 +156,7 @@ function frameHtml(ids, { head }) {
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <div data-chat-plus></div>
+        ${head ? "" : `<span class="chat-mode" data-chat-mode></span>`}
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
@@ -372,13 +373,12 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   function drawState(data) {
     const box = q("[data-chat-state]");
     const form = q("[data-chat-form]");
-    // Full AI mode (#844): a quiet icon in the head, or above the form without a head.
+    // Full AI mode (#844): a quiet icon in the head, or next to + without a head.
     const mark = data.full_ai && data.full_ai !== "off" ? fullAiMark(data.full_ai) : null;
-    if (head) q("[data-chat-mode]").replaceChildren(...(mark ? [mark] : []));
+    q("[data-chat-mode]").replaceChildren(...(mark ? [mark] : []));
     if (!data.state) {
       // The athlete's own AI agent answers here (#643): a quiet note, the form stays open.
       const line = el("p", "sub", data.agent ? t("Your own AI agent answers here.") : "");
-      if (mark && !head) line.prepend(mark, " ");
       box.replaceChildren(...(line.childNodes.length ? [line] : []));
       box.hidden = !line.childNodes.length;
       form.hidden = false;

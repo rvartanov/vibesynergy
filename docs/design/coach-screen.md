@@ -25,6 +25,8 @@ It changes what you see, never what the AI coach may change (#844).
 ## Behind a tap
 
 - A fact or a session asks the AI coach about it. Without an AI coach it opens its page.
+- While you type on a phone, the message field stays above the keyboard; the suggestions and
+  the tabs step aside until you are done.
 - On a phone the top folds to one line while you talk; the arrow brings it back. From 900
   pixels the overview stands at the left and the chat takes the rest.
 
