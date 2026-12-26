@@ -18,13 +18,13 @@ export function pageOf(id) {
 
 const linkHtml = (href, label) => `<p class="chat-part-link"><a class="btn small" href="#/${esc(href)}">${esc(t("Open {name}", { name: label }))} <span aria-hidden="true">›</span></a></p>`;
 
-async function drawWeek(host, { date, today, share, uid }) {
+async function drawWeek(host, { date, today, share, uid, meta }) {
   const [{ bindWeekView, loadWeek }, { bindAskSteps, bindWatchRetry }] = await Promise.all([import("./week_view.js"), import("./garmin_watch.js")]);
   const week = await loadWeek(date);
   // Its own host: a filter redraws the whole of it, the title, link and notice stay.
   const inner = document.createElement("div");
   host.append(inner);
-  bindWeekView(inner, week, { today, anchor: date, canEdit: !share, uid }, {
+  bindWeekView(inner, week, { today, anchor: date, canEdit: !share, uid, talk: meta.data }, {
     onDraw: () => {
       bindAskSteps(inner);
       bindWatchRetry(inner);

@@ -8,12 +8,13 @@ from urllib.parse import urlparse
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
+from test_chat import DAY as TODAY
 from test_chat import NOW, FakeModel, enable, said, tool_use
 from test_chat_functions import freeze
 from test_week_view_browser import PLAN_ITEM, PROGRESS
 
 from vibesynergy.coach_runner import chat, chat_show
-from vibesynergy.portal import prefs
+from vibesynergy.portal import api, prefs
 from vibesynergy.portal.app import create_portal_app
 
 pytestmark = pytest.mark.integration
@@ -56,6 +57,7 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
     from playwright.sync_api import sync_playwright
 
     freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: TODAY)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     enable(runtime)
     asks = [{"part": "week"}, {"part": "month"}, {"part": "day"}, {"part": "activities"}]
@@ -110,6 +112,8 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
                 for n in range(5):
                     slots.nth(n).screenshot(path=f"{shots}/part{width}-{n}.png")
 
+            # With an AI coach, the week offers to talk it over, as in the calendar.
+            assert slots.nth(0).locator("[data-week-talk]").count() == 1
             # A filter redraws the week only: its title and link stay.
             sport = slots.nth(0).locator(".wv-sport[data-wv-filter]").first
             sport.evaluate("el => el.click()")  # its row is inside the closed week bar
