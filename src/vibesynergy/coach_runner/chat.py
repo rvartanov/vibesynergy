@@ -57,6 +57,7 @@ import contextlib
 import json
 import logging
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -1687,6 +1688,7 @@ def turn(
     """One turn of the AI coach in the chat, start to end. Returns the stored answer. Every
     way out closes the turn's ``coach_run`` row with what it spent; the session is free for
     the next message before the rolling summary is rewritten."""
+    began = time.monotonic()
     cfg = runner_settings.load(rt)
     # The task whose model this turn runs on (#421); the AI coach may move to the plan model.
     # A function's own task holds only for a function the athlete started himself.
@@ -1712,6 +1714,12 @@ def turn(
     calls_made: list[dict[str, Any]] = []  # each tool call with its answer, compact (#422)
     status, note, error = chat_q.DONE, None, None
     harness: dict[str, Any] = {"task": pick["task"]}
+
+    def clocked(what: str) -> None:
+        """How long after the start of the turn something happened first (#1053): ``ready_s``
+        the first call to the model, ``first_words_s`` the first words the athlete sees."""
+        harness.setdefault("speed", {}).setdefault(what, round(time.monotonic() - began, 2))
+
     # What the calls run on now; ``to_plan_model`` changes it for the rest of the turn.
     on: dict[str, Any] = {"pick": pick, "client": None, "options": {}}
     # What each model spent, when a turn moved within it: the row's cost is split over them
@@ -1754,6 +1762,7 @@ def turn(
             return
         if not current and parts and not live.get("glue"):
             lane.publish("delta", {"text": "\n\n"})
+        clocked("first_words_s")
         current.append(delta)
         lane.publish("delta", {"text": delta})
 
@@ -1847,6 +1856,7 @@ def turn(
         """One model call; a refusal that names the model's output limit is learnt and the
         call made again with it (``guards.create``)."""
         before = fallback.fell(on["client"])
+        clocked("ready_s")
         try:
             return guards.create(
                 lambda r: model_stream(on["client"], r, on_text, lane.stop.is_set),
