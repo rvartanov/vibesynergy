@@ -46,7 +46,8 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
     monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(start_api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
-    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    # Not a beginner: the first steps are put away.
+    prefs.save(runtime.settings.data_dir, {"language": "nl", "setup_guide_dismissed": True})
     fill(runtime, 200)
     fill(runtime, 200, "hr.resting", "bpm")
     enable(runtime)
