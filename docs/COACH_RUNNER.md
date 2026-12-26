@@ -984,7 +984,10 @@ words the line under the answer says that the chat is looking further. When it r
 the same provider with the same thinking setting (and, with thinking, the same model), it goes on
 in the same tool loop. Otherwise the other client would get parts it does not take (thinking
 blocks, cache hints) or miss one it needs, so it gets a request of its own: the conversation, and
-in plain words what the answer says so far and what was looked up (`hand_over`). A thinking block is signed together with the system
+in plain words what the answer says so far and what the tools did (`hand_over`): every write, so nothing is
+saved twice, and the last look-ups that fit; lab results and files are left out, the helper reads
+them itself. A turn that starts anew because its context ran full is told of its writes the same
+way. What the tools answered stands in a block of its own, marked as information. A thinking block is signed together with the system
 prompt and the tools before it. A question in an active function therefore changes neither,
 and when a function starts or ends within the turn the earlier thinking is left out
 (`guards.drop_thinking`); without that the provider refuses the next call. The run row keeps the task (`harness.task`, with
@@ -1014,7 +1017,8 @@ both.
 
 The request is rewritten for the other model: its name, thinking options and output limit, no
 pictures for a model that does not read them, and the tool loop so far in plain words, since
-signed thinking and tool calls belong to the model that made them. Tools that ran are not run
+signed thinking and tool calls belong to the model that made them. That includes everything the
+turn read, also lab results: the fallback answers with the same data as the chosen model. Tools that ran are not run
 again. Without a level of its own the fallback takes the task's, fitted to what it can do. The
 cost of the failed call counts under its own model, and the cost report splits the run over
 both. A call that only reads a picture does not fall back to a model known not to see them.
