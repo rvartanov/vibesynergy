@@ -936,13 +936,11 @@ async function missingRuns() {
 
 function draw(el, stale, data, part = "tasks") {
   cleanups.get(el)?.();
-  // A save draws the page again: the cards you were in stay open, on the same control.
+  // A save draws the page again: the cards you were in stay open.
   const open = [...el.querySelectorAll("details[data-task-card][open], details[data-group-card][open]")]
     .map((d) => (d.dataset.taskCard ? `[data-task-card="${d.dataset.taskCard}"]` : `[data-group-card="${d.dataset.groupCard}"]`));
-  const focused = el.contains(document.activeElement) ? document.activeElement.id : "";
   el.innerHTML = PARTS[part](data);
   for (const card of open) el.querySelector(`details${card}`)?.setAttribute("open", "");
-  if (focused) document.getElementById(focused)?.focus();
   const status = el.querySelector("[data-runner-status]");
   // The page learns the new data: its closed rows say it in one line, its other parts redraw.
   const announce = (next) => el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data: { ...next, missing: data.missing }, part } }));
@@ -993,7 +991,7 @@ function draw(el, stale, data, part = "tasks") {
   });
   cleanups.set(el, () => autosave.unbind());
   bindModelPicker(el, data, say);
-  bindTasks(el, data, say, redraw);
+  bindTasks(el, data, say);
   if (part === "limits") {
     bindSignin(el, data, say, redraw);
     bindLimits(el, data, say, redraw);
@@ -1119,7 +1117,7 @@ function bindLimits(el, data, say, redraw) {
 // A task's model choice (#421): provider, model and thinking level save at once when the
 // athlete changes them; a suggestion only shown is saved with "Use this model". "All
 // tasks at once" and a group's buttons show what would change first, then apply.
-function bindTasks(el, data, say, redraw) {
+function bindTasks(el, data, say) {
   const pick = (slot, part) => slot.querySelector(`[data-pick="${part}"]`);
   const specOf = (slot) => {
     const field = pick(slot, "reasoning-field");
@@ -1155,12 +1153,48 @@ function bindTasks(el, data, say, redraw) {
       if (same) same.hidden = !mine.some((role) => ownTasks(data, role).length);
     }
   };
-  const savePlan = async (plan, text) => {
+  // A picker shows what was saved for it, in place. One you are working in is left alone.
+  const show = (key, spec) => {
+    const slot = el.querySelector(`[data-model-slot="${key}"]`);
+    if (!slot) return;
+    const now = specOf(slot);
+    const same = now.provider === spec.provider && now.model === spec.model;
+    if (!same && slot.contains(document.activeElement)) return;
+    if (!same) {
+      pick(slot, "provider").value = spec.provider;
+      slot.dispatchEvent(new CustomEvent("model-set", { detail: spec.model }));
+    }
+    if (!pick(slot, "reasoning").contains(document.activeElement)) {
+      pick(slot, "reasoning").value = spec.reasoning || "";
+      slot.dispatchEvent(new CustomEvent("model-set", { detail: spec.model }));
+    }
+    delete slot.dataset.unsaved;
+    pick(slot, "confirm").hidden = true;
+  };
+  // Saves a plan ({tasks, group_models}) and updates only what it changed: another field you
+  // meanwhile type in keeps its text. `reset`: every task in it follows its group again.
+  const savePlan = async (plan, text, { reset = false } = {}) => {
     try {
-      redraw(await saveTasks(plan.tasks, plan.group_models));
-      el.querySelector("[data-runner-status]").textContent = text;
+      const next = await saveTasks(plan.tasks, plan.group_models);
+      Object.assign(data, { tasks: next.tasks, group_models: next.group_models, unchosen: next.unchosen });
+      if (!el.isConnected) return false;
+      for (const [task, spec] of Object.entries(plan.tasks)) {
+        show(task, spec);
+        const own = reset && el.querySelector(`[data-own-slot="${task}"]`);
+        if (!own) continue;
+        own.querySelector("[data-own-model]").checked = false;
+        own.querySelector("[data-own-box]").hidden = true;
+        own.querySelector("[data-own-follow]").hidden = false;
+      }
+      for (const [key, spec] of Object.entries(plan.group_models)) show(key, spec);
+      lines();
+      if (!(next.unchosen || []).length) el.querySelector("[data-unchosen]")?.remove();
+      el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
+      say(text);
+      return true;
     } catch (error) {
       say(t(error.message));
+      return false;
     }
   };
   for (const slot of el.querySelectorAll("[data-own-slot]")) {
@@ -1374,9 +1408,11 @@ function bindTasks(el, data, say, redraw) {
       from.focus();
     });
     box.querySelector("[data-preview-apply]")?.addEventListener("click", async () => {
-      await savePlan(plan, changes.length === 1 ? t("Saved.") : t("Saved for {n} tasks.", { n: number(changes.length) }));
-      const status = el.querySelector("[data-runner-status]");
-      if (!box.isConnected) status?.focus(); // drawn again: the button is gone
+      const saved = changes.length === 1 ? t("Saved.") : t("Saved for {n} tasks.", { n: number(changes.length) });
+      if (!(await savePlan(plan, saved, { reset: true }))) return;
+      box.hidden = true;
+      box.innerHTML = "";
+      (from.hidden ? card.querySelector("summary") : from).focus();
     });
     box.querySelector("button")?.focus();
   }

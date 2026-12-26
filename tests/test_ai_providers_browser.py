@@ -235,7 +235,7 @@ def test_task_rows_at_phone_width(runtime):
             page.wait_for_function(SAVED)
             assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
             assert _chosen(runtime, "evening")[1] == "claude-made-up-opus-2"
-            assert daily.get_attribute("open") is not None  # drawn again, still open
+            assert daily.get_attribute("open") is not None
             assert page.evaluate("document.activeElement.id") == "coach-group-daily-main-model"
             assert page.evaluate(NO_OVERFLOW)
             violations = run_axe(page)
@@ -264,6 +264,26 @@ def test_task_rows_at_phone_width(runtime):
             for task in runner_settings.RECOMMENDED:
                 assert _chosen(runtime, task) == ("anthropic", "claude-made-up-opus-2", "medium")
             assert not page.locator("[data-unchosen]").count()
+
+            # A name typed while another choice is still being saved stays, and so does the focus.
+            chat = _open_group(page, "chat")
+            helper = chat.locator('[data-model-slot="chat.helper"]')
+            helper.locator("[data-pick=provider]").select_option("google")
+            typed = helper.locator("input[data-pick=model]")
+            typed.wait_for()
+            waiting = []
+            page.route("**/api/coach-runner/settings*", lambda route: waiting.append(route))
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            main = chat.locator('[data-model-slot="chat.main"]')
+            main.locator("select[data-pick=model]").select_option("claude-made-up-sonnet-2")
+            typed.press_sequentially("gemini-half")
+            assert waiting
+            waiting[0].continue_()
+            page.wait_for_function(SAVED)
+            assert typed.input_value() == "gemini-half"
+            assert page.evaluate("document.activeElement.id") == "coach-group-chat-helper-model"
+            page.unroute("**/api/coach-runner/settings*")
+            assert _chosen(runtime, "chat")[1] == "claude-made-up-sonnet-2"
             assert KEY not in page.content()
             assert page.evaluate(NO_OVERFLOW)
             assert not errors
