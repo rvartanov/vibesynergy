@@ -5,6 +5,7 @@ import { get } from "./api.js";
 import { esc, longDate } from "./format.js";
 import { t } from "./i18n.js";
 import { GROUPS } from "./nav.js";
+import { openKeys, reopen } from "./view_memory.js";
 
 const LIMIT = 50;
 let parts = 0;
@@ -29,12 +30,32 @@ async function drawWeek(host, { date, today, share, uid, meta, kept, changed }) 
     onDraw: () => {
       bindAskSteps(inner);
       bindWatchRetry(inner);
-      kept.html = inner.innerHTML; // the week as it stands now, after a filter or a choice in it
+      // The week as it stands now, after a filter or a choice in it; what is open does not count.
+      const bare = inner.cloneNode(true);
+      bare.querySelector("[data-week-text]")?.removeAttribute("open");
+      kept.html = bare.innerHTML;
     },
     onChange: changed,
     kept,
   });
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
+}
+
+/** What the athlete opened in the old drawing opens in the new one, and the focus stays. Gives
+ * the element to focus once `host` is on the page. */
+function carry(old, host, plain) {
+  reopen(host, openKeys(old.host));
+  for (const button of old.host.querySelectorAll('[data-parts-for][aria-expanded="true"]')) {
+    const again = host.querySelector(`[data-parts-for="${CSS.escape(button.dataset.partsFor)}"]`);
+    if (again?.getAttribute("aria-expanded") === "false") again.click();
+  }
+  const held = document.activeElement;
+  if (!old.host.contains(held)) return null;
+  const like = (root, id) => [...root.querySelectorAll(held.localName)].map((el) => [plain(el.cloneNode(false).outerHTML, id), el]);
+  const before = like(old.host, old.uid);
+  const [tag] = before.find(([, el]) => el === held);
+  const nth = before.filter(([one]) => one === tag).findIndex(([, el]) => el === held);
+  return like(host, host.dataset.uid).filter(([one]) => one === tag)[nth]?.[1];
 }
 
 /** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change made in it, and
@@ -88,7 +109,11 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
       openItemSheet({ ...what, opener: button, done: () => base.reload(date) });
     });
   }
+  // Read again: what stands open stays open, unless it moved to another day.
+  host.dataset.uid = uid;
+  const held = last.host?.isConnected && last.from === from && last.date === date ? carry(last, host, plain) : null;
   slot.replaceChildren(host);
+  held?.focus({ preventScroll: true });
 }
 
 export async function hydrateParts(log) {

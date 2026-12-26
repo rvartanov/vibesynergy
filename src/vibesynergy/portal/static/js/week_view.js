@@ -343,8 +343,8 @@ export function progressLinkHtml() {
 }
 
 /** Draw the week into `host` and redraw it when a sport row filters it. */
-/** `kept`: what the athlete has standing in the week (the filter, the open text, the notice of
- * the hours line with its Undo); a host that draws the week again passes the same on. */
+/** `kept`: what the athlete has standing in the week (the filter, the notice of the hours
+ * line with its Undo); a host that draws the week again passes the same on. */
 export function bindWeekView(host, week, options, { onDraw = () => {}, onChange = () => {}, kept = {} } = {}) {
   let filter = kept.filter ?? (options.filter || "");
   const hoursDetail = () => (week.planning?.plan?.weeks || []).find((w) => w.start === week.start)?.hours_detail;
@@ -352,9 +352,8 @@ export function bindWeekView(host, week, options, { onDraw = () => {}, onChange 
   let hoursNotice = hoursDetail()?.reason ? null : kept.hoursNotice || null;
   if (options.talk) bindWeekTalk(host);
   const draw = () => {
-    const text = host.querySelector("[data-week-text]");
-    const moreOpen = Boolean(text ? text.open : kept.moreOpen);
-    Object.assign(kept, { filter, moreOpen, hoursNotice });
+    const moreOpen = Boolean(host.querySelector("[data-week-text]")?.open);
+    Object.assign(kept, { filter, hoursNotice });
     host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen, hoursNotice });
     onDraw(host);
   };

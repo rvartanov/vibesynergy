@@ -242,7 +242,18 @@ def test_the_notice_with_undo_and_the_filter_stay_when_the_coach_screen_reads_ag
             week.locator(f"{LINE} [data-hours-choice='target']").click()
         done = week.locator(f"{LINE}[data-state='done']")
         done.wait_for()
-        week.locator("[data-week-text] > summary").click()
+        # Opened by hand and nothing clicked in it after that: it stays open too, like a day.
+        text = week.locator("[data-week-text]")
+        text.locator("> summary").click()
+        day = week.locator(".wv-day:not(.is-today) > details").last
+        day.locator("> summary").click()
+        state["more"] = True
+        with page.expect_response("**/api/planning*"):
+            page.evaluate(answered)
+        week.get_by_text("Testloop").first.wait_for(state="attached")
+        assert text.get_attribute("open") is not None and day.get_attribute("open") is not None
+        assert day.locator("> summary").evaluate("el => el === document.activeElement")
+        state["more"] = False
         week.locator("[data-wv-filter]:not([data-wv-filter=''])").first.click()
         name = week.locator(".wv-filter").inner_text()
         for changed in (False, True):  # the same week, then one that changed meanwhile
@@ -252,7 +263,7 @@ def test_the_notice_with_undo_and_the_filter_stay_when_the_coach_screen_reads_ag
                 page.evaluate(answered)
             page.wait_for_timeout(500)
             assert done.count() == 1
-            assert week.locator("[data-week-text]").get_attribute("open") is not None
+            assert text.get_attribute("open") is not None
             assert week.locator(".wv-filter").inner_text() == name
         assert week.get_by_text("Testloop").count()
         week.locator("[data-hours-undo='7']").click()
