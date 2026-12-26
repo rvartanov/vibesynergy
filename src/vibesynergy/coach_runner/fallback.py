@@ -202,6 +202,8 @@ class FallbackClient:
         out.pop("max_tokens", None)
         room = guards.context_left(self._rt, to["provider"], to["model"], 0, messages)
         limit = guards.response_limit(self._rt, to["provider"], to["model"], context_left=room)
+        if limit is None and "tools" not in request:
+            limit = request.get("max_tokens")  # a short call says itself how long it may be
         if limit:
             out["max_tokens"] = min(limit, request.get("max_tokens") or limit)
         guards.fit_thinking(out)
