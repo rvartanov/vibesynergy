@@ -214,7 +214,7 @@ export async function render(view, { meta, stale }) {
     if (item.ask) {
       if (!(await chat.sendMessage(item.ask, null, { alone: true, show: item.show || null }))) return;
       keepAsked(today, item.id);
-      offered = offered.filter((x) => x !== item);
+      offered = offered.filter((x) => x.id !== item.id); // a refresh meanwhile made new ones
       drawButtons();
       return;
     }

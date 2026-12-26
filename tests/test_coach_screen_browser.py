@@ -185,8 +185,17 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 "request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None
             )
             week = page.locator("[data-suggest=week]")
-            week.click()
+            # The overview is read again while the message is on its way: the used button goes.
+            waiting = []
+            page.route("**/api/chat/messages*", lambda route: waiting.append(route))
+            with page.expect_request("**/api/chat/messages*"):
+                week.click()
+            with page.expect_response("**/api/upcoming*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            waiting[0].continue_()
             week.wait_for(state="detached", timeout=10000)
+            page.unroute("**/api/chat/messages*")
             assert any("Hoe ziet mijn week eruit?" in body for body in sent)
             # The app shows the week itself, without a model (#1053), and so the recovery chart.
             last = page.locator(".focus-page .chat-msg").last
