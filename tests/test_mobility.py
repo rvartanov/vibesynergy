@@ -412,9 +412,9 @@ def test_a_planned_mobility_session_reaches_garmin_as_a_mobility_workout(runtime
             yield from flat(item.get("workoutSteps") or [])
 
     every = list(flat(steps))
-    # The foam roller has no Garmin exercise: a timed step with its text.
+    # Garmin has no foam roll for the calf: the closest exercise gives the watch a name (#1066).
     roller = [s for s in every if "Foamroller" in (s.get("description") or "")]
-    assert roller and all("category" not in s for s in roller)
+    assert roller and all(s["exerciseName"] == "STRETCH_CALF" for s in roller)
     assert roller[0]["endCondition"]["conditionTypeKey"] == "time"
     stretches = [s for s in every if s.get("category") == "WARM_UP"]
     assert {s["exerciseName"] for s in stretches} >= {"ANKLE_CIRCLES", "STRETCH_CALF"}

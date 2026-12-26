@@ -17,9 +17,11 @@ class, as a workout of that Garmin sport.
 A mobility session (#126) starts with ``sport mobility``: Garmin's own mobility workout type,
 with the same exercise lines (Garmin's stretches are in its ``WARM_UP`` category) and
 ``timed`` lines for a step Garmin has no exercise for (``timed sets=2 time=60s side=both
-"Foamroller kuiten"``: a timed step with the text). It flows from step to step, without the
-lap-button pause between stations a strength workout has. A core and stability session
-(#250) starts with ``sport core``: Garmin's strength type with the same flowing steps.
+"Foamroller kuiten"``: a timed step with the text; ``name_timed`` gives it the closest Garmin
+exercise from the exercise library, or the watch would call it "Go", #1066).
+It flows from step to step, without the lap-button pause between stations a strength
+workout has. A core and stability session (#250) starts with
+``sport core``: Garmin's strength type with the same flowing steps.
 The block ends at the first blank line. Key=value keeps the lines clear of intervals.icu's
 own step syntax (``- 10m``, ``4x``), so its parser leaves them as text.
 
@@ -359,6 +361,29 @@ def parse_block(description: str | None) -> Block | None:
     return Block(steps, sport)
 
 
+def _nameless(block: Block) -> list[Step]:
+    return [s for s in block.steps if s.kind == TIMED and not s.category]
+
+
+def name_timed(engine, block: Block) -> list[Step]:
+    """Give each ``timed`` step the Garmin exercise the exercise library names for it, and
+    return the steps that stay without one. Garmin takes a step without an exercise, but the
+    watch then calls it "Go" and the athlete cannot see what to do (#1066)."""
+    from vibesynergy.query import exercise_library
+    from vibesynergy.query.workouts import _load_catalog
+
+    if not _nameless(block):
+        return []
+    library = exercise_library.load(engine)
+    known, _ = _load_catalog()
+    for step in _nameless(block):
+        code = exercise_library.watch_code(library, step.label)
+        category, _sep, name = (code or "").partition("/")
+        if (category, name) in known:
+            step.category, step.name = category, name
+    return _nameless(block)
+
+
 # The kit in Garmin's exercise name, and the words that name it in a step text (NL and EN).
 _KIT_WORDS = {
     "barbell": ("barbell", "stang"),
@@ -489,7 +514,7 @@ def _exercise_steps(step: Step, *, last_rest: bool = True, lang: str = "nl") -> 
     for side in sides:
         text = f"{step.label}, {side}" if side and step.label else step.label or side
         entry = _step("interval", text, seconds=step.seconds, reps=step.reps)
-        if step.category:  # a timed step (mobility) has no Garmin exercise
+        if step.category:  # a timed step the library has no Garmin exercise for has none
             entry["category"] = step.category
             entry["exerciseName"] = step.name
         if step.weight:
@@ -744,6 +769,7 @@ def desired(
             continue
         if block is None:
             continue
+        name_timed(engine, block)
         # The mark of Garmin's own type: a core session (#250) is a strength workout there.
         kind = SPORTS[block.sport][1] if block.sport in SPORTS else block.sport
         name = marked((row.name or "").strip() or "Kracht", mark, kind)

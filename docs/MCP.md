@@ -2339,7 +2339,9 @@ description (syntax in `query/garmin_strength.py` and the KB article
 Garmin's library or a malformed line. VibeSynergy then delivers the session to Garmin itself (below).
 A mobility session (#126) starts its block with `sport mobility` (Garmin's mobility workout
 type); `timed sets=2 time=60s side=both "Foamroller kuit"` is a timed step with its text for
-what Garmin has no exercise for, and a mobility workout has no lap-button pause between
+what Garmin has no exercise for. It reaches the watch under the closest Garmin exercise its
+library entry names (`garmin` or `garmin_near`); without one the watch shows "Go", and the plan
+check `watch_name` says so (#1066). A mobility workout has no lap-button pause between
 stations. A core and stability session (#250) starts with `sport core`: Garmin's strength
 workout type with the same flowing steps (exercises and `timed` lines, no lap-button pause).
 

@@ -22,6 +22,8 @@ heeft een Nederlandse (`nl`) en een Engelse (`en`) tekst:
 - `name`: de naam; `aliases`: andere namen in beide talen (een workout mag ze gebruiken);
 - `garmin`: de Garmin-oefencodes (`CATEGORIE/NAAM`) die deze oefening zijn; een code hoort
   bij één oefening;
+- `garmin_near` (optioneel): de Garmin-oefening die er het dichtst bij ligt, als Garmin de
+  oefening zelf niet heeft; het horloge toont dan die naam in plaats van "Ga";
 - `area`: spieren of gebied; `equipment`: materiaal;
 - `summary`: één regel waarvoor de oefening is;
 - `steps`: hoe je haar doet, 3 tot 5 korte stappen;
