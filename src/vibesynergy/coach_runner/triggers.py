@@ -100,7 +100,6 @@ TRIGGER = "event"
 MCP_TRIGGER = "mcp"
 MCP_NEW_DATA = "new_data"
 STATE_DOC = "advice_triggers"
-COST_DAYS = 30
 
 
 def _digest(value: Any) -> str:
@@ -435,24 +434,6 @@ def max_wait(cfg) -> timedelta:
 def limit_reached(rt, cfg, now: datetime | None = None) -> bool:
     most = max_runs(cfg)
     return most is not None and runs_today(rt, now) >= most
-
-
-def cost_per_run(rt, now: datetime | None = None) -> float | None:
-    """The average cost of a daily-advice run over the last ``COST_DAYS`` days, for the
-    settings page ("about $0.70 per update"). ``None`` before the first run."""
-    from vibesynergy.query import daily_advice
-    from vibesynergy.store.schema import coach_run
-
-    now = now or utc_now()
-    with rt.engine.connect() as conn:
-        found = conn.scalar(
-            select(func.avg(coach_run.c.cost_usd)).where(
-                coach_run.c.job.in_(daily_advice.ADVICE_JOBS),
-                coach_run.c.turns > 0,
-                coach_run.c.started_at >= now - timedelta(days=COST_DAYS),
-            )
-        )
-    return round(float(found), 4) if found is not None else None
 
 
 def _held(rt, cfg, target: date, today: date, local: datetime) -> bool:

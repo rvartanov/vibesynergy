@@ -35,17 +35,6 @@ const SHOWN = 5; // changes on the Coach page before "Show older changes"
 
 const coachName = (spec) => (spec.coach?.app ? spec.coach.name || t("an AI app") : t("The AI coach in VibeSynergy"));
 
-function costText(spec, cap) {
-  if (spec.coach?.app) return t("No extra cost in VibeSynergy: your AI app uses your own subscription.");
-  const found = spec.estimate;
-  if (!found || found.monthly_usd === null) return t("What this costs a month is not known yet: your AI coach has not run in the last 30 days.");
-  const text = t("About ${amount} a month: your runs of the last {days} days, plus one conversation for every message it may start.", { amount: number(found.monthly_usd, 0), days: number(found.days) });
-  const over = cap && found.monthly_usd > cap
-    ? t("That is more than your monthly limit of ${cap}; at the limit your AI coach stops.", { cap: number(cap, 0) })
-    : t("Your monthly limit stays the maximum.");
-  return `${text} ${over}`;
-}
-
 function cardHtml(data) {
   const spec = data.full_ai;
   const blocked = !spec.on && spec.refusal;
@@ -73,8 +62,6 @@ function cardHtml(data) {
       <div class="settings-field"><label for="full-ai-messages">${esc(t("Messages it may start a day"))}</label>
         <select class="btn" id="full-ai-messages" name="full_ai_messages" aria-describedby="full-ai-messages-more">${Array.from({ length: MAX_MESSAGES + 1 }, (_, n) => `<option value="${n}"${n === spec.messages_per_day ? " selected" : ""}>${n}</option>`).join("")}</select>
         <p class="sub" id="full-ai-messages-more">${esc(t("Only inside your contact window. A message about a change to your plan does not count."))}</p></div>
-      <h3 class="settings-subhead">${esc(t("Cost"))}</h3>
-      <p class="sub" data-full-ai-cost>${esc(costText(spec, data.monthly_cap_usd))}</p>
     </details>
     <p class="sub" role="status" aria-live="polite" data-full-ai-status></p>`;
 }

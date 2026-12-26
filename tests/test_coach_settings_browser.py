@@ -183,6 +183,7 @@ def test_a_failed_call_falls_back_to_the_controls(settings_page):
 def test_limits_and_provider_save_with_the_save_button(settings_page):
     page = settings_page
     head(page, "limits").click()
+    page.locator("[data-api-limit] > summary").click()
     cap = page.locator("#coach-runner-cap")
     cap.fill("41")
     cap.press("Tab")
@@ -191,7 +192,14 @@ def test_limits_and_provider_save_with_the_save_button(settings_page):
     page.locator("[data-limits-save]").click()
     page.locator("[data-runner-status]", has_text="Saved.").first.wait_for()
     assert runner_settings.load(page.rt).monthly_cap_usd == 41
-    assert "$41" in head(page, "limits").inner_text()
+
+
+def test_no_part_of_the_settings_shows_an_amount(settings_page):
+    """A subscription has no price per run (#1068)."""
+    page = settings_page
+    for part in ("tasks", "limits", "advanced"):
+        head(page, part).click()
+        assert "$" not in page.locator("#view").inner_text(), part
 
 
 def test_the_reply_task_is_a_card_of_its_own(settings_page):
@@ -297,7 +305,7 @@ def test_advanced_shows_the_weekly_check_in_plain_sentences(settings_page):
     head(page, "advanced").click()
     check = page.locator("[data-harness-audit]")
     check.wait_for()
-    assert check.locator("li").count() == 3
+    assert check.locator("li").count() == 2  # the older cost finding is not shown (#1068)
     assert "Morning advice: did not finish 2 of 7 times." in check.inner_text()
     assert "ZZZ" not in check.inner_text()
     layout_settled(page)

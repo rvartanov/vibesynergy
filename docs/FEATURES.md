@@ -1844,7 +1844,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
-  thinking level, a monthly cost cap with warnings. No model is chosen for you: until you
+  thinking level, a monthly limit with warnings for use on an API key. No model is chosen for you: until you
   choose one for a task (the screen suggests one that fits the task's recommendation), the
   page says "Choose a model" and that task skips with one plain line; an install that
   already ran keeps the model it ran on.
@@ -1899,8 +1899,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   (a day in the past, beyond the plan) it explains; what the safety rules or your targets
   say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat
-  again. What you type stays on the device until you send it. Each answer shows its
-  cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
+  again. What you type stays on the device until you send it. An answer on
+  an API key counts toward the monthly limit; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
   a plan runs on **Chat: helper model** from its first turn, and your AI coach calls that model
@@ -2029,7 +2029,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   answer carries a preview card that leads with one line, "Ready to apply" or "2 choices
   for you" (or "Needs your look: …" when it could not settle something), then the weeks,
   sessions per sport, what changes against your present plan (or that this becomes your
-  first plan) and what the build cost; the technical points sit in a collapsed "Details".
+  first plan); the technical points sit in a collapsed "Details".
   A plan revision or replan never hands you a list of check points either.
   **Doorvoeren** applies exactly the version the card shows, as one plan revision with its
   entry and Undo (the Undo shows in the chat), and stores the choices you made in the form
@@ -2059,9 +2059,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   to a blocked day. There is no result card: the answer is the result. The morning advice
   itself is still written by the morning run; what you agreed goes into the coach memory.
 - **Settings → AI coach → Tasks, one place per task**: every task of the AI coach is one card
-  in its group (below). Its summary line says whether it is on, when it runs, whether it has a
-  model of its own, and what it cost in the last
-  30 days with its number of runs. Open, it says first what the task is for, then its switch,
+  in its group (below). Its summary line says whether it is on, when it runs, and whether it has a
+  model of its own. Open, it says first what the task is for, then its switch,
   its model, when it runs (time and days, or the event that starts it; the morning advice
   also holds the limit and the wait for updates during the day), Test now, the last run and
   the days it was skipped. Settings →
@@ -2075,19 +2074,18 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   switch it on), **only the coming days**, or **ask me first**. Goals and races, your days,
   hours and other plan settings, sessions you set yourself and weeks you agreed to,
   thresholds, ending a complaint or limit, and publishing always stay yours. The card also
-  shows when a connected app was last active, how many messages a day it may start and what
-  a month would cost, from your own runs; your monthly limit stays the maximum. While the
+  shows when a connected app was last active and how many messages a day it may start. While the
   mode is on, the chat shows a quiet icon (a warning icon when the AI coach is away). The
   Coach page lists what it changed by itself in the last four weeks: what, why and when,
   each with Undo. A change that may not go by itself waits as a proposal. Without an AI
   coach the switch is greyed with its reason.
 - **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then four closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
-  explanation detail, advice language), **Tasks** (how many are on and this month's cost),
+  explanation detail, advice language), **Tasks** (how many are on),
   **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
   (the cache and the coach prompts). Say in a sentence how you want your AI coach ("short
   and friendly, in English, no month report") and it shows what would change, line by line
-  (old to new, with the change in monthly cost for tasks switched on or off); one tap
+  (old to new); one tap
   applies it. Each changed line carries the mark "Filled in by your AI coach" and its own
   Undo, and the change is logged. The provider, keys, monthly limit, contact window and the
   injury check are never set from a sentence: they stay manual (the limit and the contact
@@ -2148,17 +2146,17 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   ("Denkniveau": off, low, medium, high, extra high, maximum) shows only the levels the
   chosen model takes (from the provider's list where it says so) and is hidden for a model
   without one; a stored level the model does not take shows and runs as the nearest one it
-  does. The cost report shows the model and thinking level per task. Costs come from the
-  provider's prices (Google's price list; OpenRouter's reported cost per answer, else its
-  list price).
-- **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
+  does. The cache report shows the model and thinking level per task. The app shows
+  no amounts (#1068): on a signed-in account a run has no price of its own. The monthly limit
+  is a safety stop for use on an API key, folded in under Limits and provider.
+- **Cache** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
   next run is expected and that costs less than writing it again (Anthropic). OpenAI,
   Google, xAI, OpenRouter (through the model's own provider) and a local server cache the
   same stable start on their own. A report per task and
-  reasoning level shows the runs, input, cache written and read, the cost, the share from the cache and what keeping
-  it warm cost and saved; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
+  reasoning level shows the runs, input, cache written and read, the share from the cache and how
+  often it was kept warm; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
 - **Contact window** (Settings → AI coach, default 07:00–23:00): when any AI coach may reach
   you. Outside it your AI coach still makes its advice and you see it in the portal, but
   its notice, push and mail wait until the window opens (for a day's advice only the
@@ -2174,7 +2172,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   default), so several syncs give one update. With a model chosen for the Advice check (a
   light one is recommended), that model first reads the advice and the new data and answers
   whether it changes the advice; only then the advice runs again (a note, pain, your check-in
-  and a reply always do). Updates stay within a daily maximum you set with the tick box "Limit updates to n per day" (default on, 2; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
+  and a reply always do). Updates stay within a daily maximum you set with the tick box "Limit updates to n per day" (default on, 2; unticked there is no daily limit); at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).

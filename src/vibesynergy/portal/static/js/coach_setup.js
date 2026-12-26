@@ -4,7 +4,7 @@
 // (the cache and the coach prompts).
 //
 // The sentence goes to the AI coach as one model call (counted as a coach run) and comes back
-// as a diff: old to new per line, with the change in cost for tasks. One tap applies it; each
+// as a diff: old to new per line. One tap applies it; each
 // changed line then carries the mark "Filled in by your AI coach" and its own Undo, and every
 // change is logged on the server. The provider, keys, monthly limit, contact window and safety
 // are never part of it: they stay manual, with their own Save. Without an AI coach (none set
@@ -96,7 +96,7 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
     summary("coach", [profileName(), label(DETAIL, state.policy.detail), label(LANGUAGE, state.policy.language)].join(" · "));
     summary("tasks", tasksSummary(state.runner));
     summary("limits", limitsSummary(state.runner));
-    summary("advanced", t("Coach prompts, cache and cost"));
+    summary("advanced", t("Coach prompts and cache"));
   };
   updateSummaries();
 
@@ -202,18 +202,8 @@ function setupBox(el, stale, state, { marked, drawCoach, updateSummaries }) {
     if (key.startsWith("task:")) return value ? t("On") : t("Off");
     return label(CHOICES[key] || [], value);
   };
-  const costLine = (proposal) => {
-    if (!proposal.changes.some((c) => c.key.startsWith("task:"))) return "";
-    const amount = Math.abs(proposal.cost_change_usd);
-    if (!proposal.cost_known && !amount) return t("What this costs is not known yet: a task you switch on has not run.");
-    const text = proposal.cost_change_usd < 0
-      ? t("About ${amount} less per month, from the last 30 days.", { amount: number(amount, 2) })
-      : amount ? t("About ${amount} more per month, from the last 30 days.", { amount: number(amount, 2) }) : t("No change in cost.");
-    return proposal.cost_known ? text : `${text} ${t("A task you switch on has not run yet, so its cost is not counted.")}`;
-  };
   const proposalHtml = (proposal) => `<h3 id="setup-diff-title" tabindex="-1">${esc(t("Suggested changes"))}</h3>
     <ul class="setup-lines">${proposal.changes.map((c) => `<li><strong>${esc(lineName(c.key))}</strong>: ${esc(valueName(c.key, c.from))} → ${esc(valueName(c.key, c.to))}</li>`).join("")}</ul>
-    ${costLine(proposal) ? `<p class="sub">${esc(costLine(proposal))}</p>` : ""}
     <p class="actions"><button class="btn primary" type="button" data-setup-apply>${esc(t("Apply"))}</button>
       <button class="btn" type="button" data-setup-cancel>${esc(t("Not now"))}</button></p>`;
   // After applying: each line with its mark and its own Undo.

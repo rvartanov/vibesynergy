@@ -24,7 +24,7 @@ UNGROUPED = {
     "change_entry.js": 1,  # one comment form per change card
     "chat_chart.js": 1,  # the values of one chart as a table
     "chat_function.js": 1,  # the saved concepts of a form, alone under it
-    "coach_runner_settings.js": 2,  # "Always added" rules, "shared start rewritten" list
+    "coach_runner_settings.js": 3,  # "Always added" rules, "shared start rewritten", the key limit
     "coach_settings.js": 1,  # provenance inside one open note
     "daily_review.js": 1,  # one coach note per card
     "form_block.js": 1,

@@ -10,8 +10,6 @@ settings:
 - money, keys and safety are never part of a proposal: the provider, its key, the monthly
   limit, the contact window and the injury check are the athlete's own and are not offered to
   the model, and are refused here even if one is asked for;
-- the diff carries the change in monthly cost for the tasks that switch, estimated from what
-  the task cost in the last 30 days (unknown for a task that has not run yet);
 - applying changes only the lines it is given, one by one, so each line has its own undo (the
   same call with the old value).
 
@@ -116,17 +114,8 @@ def _task_ids(value: Any) -> list[str]:
     return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
 
-def _monthly_cost(report: dict[str, Any], task_id: str) -> float | None:
-    """What the task cost per 30 days, from the cost report; None when it has not run."""
-    rows = [r for r in report.get("jobs") or [] if r.get("job") == task_id]
-    if not rows:
-        return None
-    days = report.get("days") or 30
-    return sum(float(r.get("cost_usd") or 0) for r in rows) * 30 / days
-
-
-def clean(answer: str, rt, report: dict[str, Any] | None = None) -> dict[str, Any] | None:
-    """The proposal from the model's answer: ``{"changes": [{"key", "from", "to"}], ...}`` with
+def clean(answer: str, rt) -> dict[str, Any] | None:
+    """The proposal from the model's answer: ``{"changes": [{"key", "from", "to"}]}`` with
     only values that exist and differ from now; None when the answer holds no JSON object."""
     raw = _object(answer)
     if raw is None:
@@ -149,22 +138,7 @@ def clean(answer: str, rt, report: dict[str, Any] | None = None) -> dict[str, An
     for wanted, ids in ((True, raw.get("tasks_on")), (False, raw.get("tasks_off"))):
         for task_id in _task_ids(ids):
             propose(TASK_PREFIX + task_id, wanted)
-    # What the monthly cost does when these tasks switch: unknown for a task that never ran.
-    delta = 0.0
-    known_cost = True
-    for change in changes:
-        if not change["key"].startswith(TASK_PREFIX):
-            continue
-        cost = _monthly_cost(report or {}, change["key"][len(TASK_PREFIX) :])
-        if cost is None:
-            known_cost = known_cost and not change["to"]
-            continue
-        delta += cost if change["to"] else -cost
-    return {
-        "changes": changes,
-        "cost_change_usd": round(delta, 2),
-        "cost_known": known_cost,
-    }
+    return {"changes": changes}
 
 
 def _audit(rt, action: str, keys: list[str]) -> None:

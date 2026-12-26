@@ -1,7 +1,7 @@
 """Coach → Conversations and the chat's task rows at phone width (#382 step 3c, #421).
 
 A separate conversation is started with a title, opens in the same chat window inside the
-page, answers with its cost in the cost line, and is archived and brought back; the overlay
+page, answers, and is archived and brought back; the overlay
 stays the main session. Settings → AI coach shows no model levels: the chat has its rows
 "Chat", the helper model and "Chat summary", each with provider, model and thinking level.
 No sideways scrolling at 390 px, axe clean.

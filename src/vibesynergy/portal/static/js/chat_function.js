@@ -400,12 +400,6 @@ export async function loadForm(id, session = null) {
 
 // --- the result: a concept's preview card ---------------------------------------------------
 
-function dollars(value) {
-  if (value === null || value === undefined) return "";
-  if (value > 0 && value < 0.01) return "< $0.01";
-  return `$${Number(value).toFixed(2)}`;
-}
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -568,7 +562,6 @@ export function cardNode(card, { onDone = () => {}, session = null } = {}) {
   } else {
     node.append(el("p", "sub", t("Discarded: this concept changed nothing.")));
   }
-  if (card.cost_usd) node.append(el("p", "sub", t("Building this plan cost {cost}.", { cost: dollars(card.cost_usd) })));
   node.append(status);
   return node;
 }

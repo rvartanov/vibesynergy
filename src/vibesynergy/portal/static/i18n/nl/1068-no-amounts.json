@@ -1,0 +1,16 @@
+{
+  "{runs} runs this month": "{runs} keer gewerkt deze maand",
+  "Over the limit the fixed rules give the advice; 0 switches updates off. Unticked: no daily limit.": "Boven het maximum geven de vaste regels het advies; 0 zet bijwerken uit. Uitgevinkt: geen dagelijks maximum.",
+  "no AI": "zonder AI",
+  "Cache per task": "Cache per taak",
+  "All tasks: {share} of the prompt read from the cache.": "Alle taken: {share} van de prompt uit de cache gelezen.",
+  "Kept warm {n} times; {used} were followed by a run.": "{n} keer warm gehouden; {used} keer volgde er een taak.",
+  "Choose a main model per group and, for heavier work, a helper model. Each task can be switched on or off, and can have a model of its own. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it.": "Kies per groep een hoofdmodel en, voor zwaarder werk, een hulpmodel. Elke taak kan aan of uit en kan een eigen model krijgen. Elke taak kent jou, je blessures en wat je AI-coach onthoudt. Tijden zijn in {zone}. Nu testen maakt meteen één echt verslag en mailt het.",
+  "Contact and limit": "Contact en limiet",
+  "Monthly limit for API keys": "Maandlimiet voor API-sleutels",
+  "Only for use on an API key; a signed-in account does not count. You get a mail at 80%. At 100% your AI coach pauses until next month.": "Alleen voor gebruik met een API-sleutel; een aangemeld account telt niet mee. Bij 80% krijg je een mail. Bij 100% pauzeert je AI-coach tot de volgende maand.",
+  "Prompt cache": "Promptcache",
+  "Every run starts with the same text about you and the tools. Read from the cache a run is faster and uses less of your plan or your key.": "Elke taak begint met dezelfde tekst over jou en de hulpmiddelen. Uit de cache gelezen gaat dat sneller en gebruikt het minder van je abonnement of je sleutel.",
+  "{n} of {total} on": "{n} van {total} aan",
+  "Coach prompts and cache": "Coachprompts en cache"
+}

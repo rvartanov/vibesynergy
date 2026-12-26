@@ -6,7 +6,7 @@ the preview card of a concept, and the athlete's two answers to it.
   sessions per sport, what changes against the present plan, the verdict (``ready``, the
   choices for him, or what needs his look; #465) with the findings behind it in plain
   words, what moved into the past and is left out, what changed in the plan since the
-  concept was opened, and what the build cost so far. After it was applied: its revision
+  concept was opened. After it was applied: its revision
   and whether that was undone.
 - ``apply``: **Doorvoeren**. The athlete applies the concept himself, through the portal's
   own authenticated route (never through the model): one plan revision with its entry,
@@ -139,43 +139,6 @@ def _sports(sessions: list[dict[str, Any]]) -> dict[str, int]:
     return out
 
 
-def build_cost(engine: Engine, concept: dict[str, Any]) -> float | None:
-    """What the AI coach's answers that worked on this concept cost, from the athlete's
-    request on (the build may span several turns)."""
-    ref = str(concept.get("request_ref") or "")
-    number = ref.partition(":")[2]
-    if not number.isdigit():
-        return None
-    with engine.connect() as conn:
-        start = conn.execute(
-            select(chat_message.c.session_id, chat_message.c.seq).where(
-                chat_message.c.id == int(number)
-            )
-        ).first()
-        if start is None:
-            return None
-        rows = conn.execute(
-            select(chat_message.c.tools, chat_message.c.cost_usd).where(
-                chat_message.c.session_id == start.session_id,
-                chat_message.c.seq > start.seq,
-                chat_message.c.role == chat_q.ASSISTANT,
-            )
-        ).all()
-    total = 0.0
-    for row in rows:
-        items = row.tools or []
-        if any(
-            isinstance(i, dict)
-            and (
-                i.get("concept") == concept["id"]
-                or (i.get("result") or {}).get("concept_id") == concept["id"]
-            )
-            for i in items
-        ):
-            total += float(row.cost_usd or 0.0)
-    return round(total, 4)
-
-
 def coverage(engine: Engine, concept_id: int, *, today: date, horizon_end: date) -> dict:
     """Is the concept whole (#382 step 3c): every week of its range, from start to goal, has
     its week (phase) in the plan as it would be once applied. A week that has already ended
@@ -215,7 +178,6 @@ def concept_card(
         "end": concept["end"],
         "version": version(concept),
         "kept": is_kept(engine, concept["id"]),
-        "cost_usd": build_cost(engine, concept),
     }
     if concept["status"] == plan_concepts.SUBMITTED:
         result = concept.get("result") or {}

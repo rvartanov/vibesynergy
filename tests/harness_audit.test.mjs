@@ -26,13 +26,8 @@ test("each finding is a sentence without internal names", () => {
     { rule: "something_new" },
   ]), name);
   assert.match(html, /Morning advice: did not finish 2 of 7 times\./);
-  assert.match(html, /costs \$0[.,]30 a time now/);
+  assert.doesNotMatch(html, /\$/); // no amounts, also from an older check (#1068)
   assert.match(html, /href="#\/inbox"/);
   assert.doesNotMatch(html, /ZZZ|ABC-1|something_new/);
-  assert.equal(html.match(/<li/g).length, 4);
-});
-
-test("a light task's cost is never shown as nothing", () => {
-  const html = auditHtml(audit([{ rule: "cost_up", task: "reply", cost: 0.006, before: 0.003 }]), name);
-  assert.match(html, /\$0[.,]0060 a time now, against \$0[.,]0030/);
+  assert.equal(html.match(/<li/g).length, 3);
 });

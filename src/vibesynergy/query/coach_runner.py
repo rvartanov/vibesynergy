@@ -137,24 +137,15 @@ def cache_report(rt, days: int = REPORT_DAYS) -> dict[str, Any]:
 
 
 def _advice(rt, cfg) -> dict[str, Any]:
-    """The advice during the day (#90): the daily maximum, how many ran today and what an
-    update costs on average, so the page can show the cost of the maximum."""
+    """The advice during the day (#90): the daily maximum and how many ran today."""
     from vibesynergy.coach_runner import triggers
 
     most = triggers.max_runs(cfg)
-    each = triggers.cost_per_run(rt)
     return {
         "limited": most is not None,
         "max_runs": triggers.update_limit(rt, cfg)["max_runs"],
         "max_runs_limit": triggers.MAX_RUNS_LIMIT,
         "runs_today": triggers.runs_today(rt),
-        "cost_per_run_usd": each,
-        "max_cost_per_day_usd": round(each * most, 2)
-        if each is not None and most is not None
-        else None,
-        "max_cost_per_month_usd": round(each * most * 30, 2)
-        if each is not None and most is not None
-        else None,
         "debounce_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
         "collapse_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
     }

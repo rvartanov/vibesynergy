@@ -47,15 +47,6 @@ def test_clean_keeps_known_values_that_differ_and_nothing_about_money(rt):
     assert "task:injury" not in keys and "monthly_cap_usd" not in keys
 
 
-def test_task_lines_carry_the_cost_change_from_the_last_days(rt):
-    report = {"days": 30, "jobs": [{"job": "block", "cost_usd": 3.0}]}
-    got = setup_q.clean(json.dumps({"tasks_off": ["block"], "tasks_on": ["monthly"]}), rt, report)
-    assert got is not None
-    assert {c["key"] for c in got["changes"]} == {"task:block", "task:monthly"}
-    assert got["cost_change_usd"] == -3.0
-    assert got["cost_known"] is False  # the month report never ran: its cost is unknown
-
-
 def test_apply_changes_only_the_given_lines_and_each_undoes(rt):
     out = setup_q.apply(
         rt, [{"key": "detail", "to": "detailed"}, {"key": "task:block", "to": False}]

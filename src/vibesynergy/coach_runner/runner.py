@@ -1301,7 +1301,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
                 "write": counts["cache_write"],
             }
         if getattr(model, "billing", None) == PLAN:
-            harness["billing"] = PLAN  # the run log says "included in your plan"
+            harness["billing"] = PLAN  # paid by the plan: no price per run
         turns += 1
         stop = response.get("stop_reason")
         saved(stop)
