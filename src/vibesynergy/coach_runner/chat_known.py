@@ -10,41 +10,35 @@ from datetime import date, timedelta
 from typing import Any
 
 from vibesynergy.coach_runner import chat_chart, chat_show
-from vibesynergy.portal import prefs
+from vibesynergy.i18n import Translator
 from vibesynergy.query import chat as chat_q
 
-# Per known part: the line above it (Dutch, English) and how the athlete names it in a message.
-KNOWN: dict[str, tuple[str, str, str]] = {
-    "week": ("Dit is je week.", "This is your week.", "(deze )?week|weekoverzicht|(this )?week"),
-    "next_week": ("Dit is je volgende week.", "This is your next week.", "volgende week|next week"),
-    "last_week": ("Dit was je vorige week.", "This was your last week.", "vorige week|last week"),
+# Per known part: the line above it (i18n) and how the athlete names it in a message.
+KNOWN: dict[str, tuple[str, str]] = {
+    "week": ("This is your week.", "(deze )?week|weekoverzicht|(this )?week"),
+    "next_week": ("This is your next week.", "volgende week|next week"),
+    "last_week": ("This was your last week.", "vorige week|last week"),
     "month": (
-        "Dit is je maand.",
         "This is your month.",
         "(deze )?maand|maandkalender|kalender|maandoverzicht|(this )?month|calendar",
     ),
     "today": (
-        "Dit staat er vandaag.",
         "This is today.",
         "dag|training van vandaag|workout van vandaag|day|today's workout",
     ),
     "tomorrow": (
-        "Dit staat er morgen.",
         "This is tomorrow.",
         "training van morgen|workout van morgen|tomorrow's workout",
     ),
     "activities": (
-        "Dit deed je de afgelopen 7 dagen.",
         "This is what you did in the last 7 days.",
         "(laatste )?activiteiten|(laatste )?trainingen|(last |latest )?activities",
     ),
     "sleep": (
-        "Dit is je slaap van de afgelopen 4 weken.",
         "This is your sleep of the last 4 weeks.",
         "slaap|slaapgrafiek|sleep",
     ),
     "recovery": (
-        "Dit is je herstel van de afgelopen 4 weken.",
         "This is your recovery of the last 4 weeks.",
         "herstel|herstelgrafiek|recovery",
     ),
@@ -66,7 +60,7 @@ def asked(text: Any) -> str | None:
     if not found:
         return None
     what = found["what"].lower().replace("\u2019", "'")
-    return next((k for k, (_, _, names) in KNOWN.items() if re.fullmatch(names, what)), None)
+    return next((k for k, (_, names) in KNOWN.items() if re.fullmatch(names, what)), None)
 
 
 def _args(known: str, today: date) -> tuple[str, dict[str, Any]]:
@@ -84,7 +78,7 @@ def _args(known: str, today: date) -> tuple[str, dict[str, Any]]:
 
 
 def show(
-    rt, session: dict[str, Any], known: str, text: Any, page: Any, today: date
+    rt, session: dict[str, Any], known: str, text: Any, page: Any, today: date, tr: Translator
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Store the athlete's message and the answer with the part, both done. None when there is
     nothing to draw (no nights measured, say): then the message goes to the AI coach."""
@@ -100,8 +94,8 @@ def show(
             chat_show.show(rt.engine, rt.settings.data_dir, args, item, today)
     except ValueError:
         return None
-    dutch, english, _ = KNOWN[known]
-    line = dutch if prefs.load(rt.settings.data_dir).get("language") == "nl" else english
     user, answer = chat_q.start_turn(rt.engine, session["id"], text, page)
-    chat_q.finish(rt.engine, answer["id"], text=line, tools=[item], status=chat_q.DONE)
+    chat_q.finish(
+        rt.engine, answer["id"], text=str(tr(KNOWN[known][0])), tools=[item], status=chat_q.DONE
+    )
     return user, chat_q.get_message(rt.engine, answer["id"]) or answer

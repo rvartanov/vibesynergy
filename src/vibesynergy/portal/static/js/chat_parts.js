@@ -21,10 +21,13 @@ const linkHtml = (href, label) => `<p class="chat-part-link"><a class="btn small
 async function drawWeek(host, { date, today, share, uid }) {
   const [{ bindWeekView, loadWeek }, { bindAskSteps, bindWatchRetry }] = await Promise.all([import("./week_view.js"), import("./garmin_watch.js")]);
   const week = await loadWeek(date);
-  bindWeekView(host, week, { today, anchor: date, canEdit: !share, uid }, {
+  // Its own host: a filter redraws the whole of it, the title, link and notice stay.
+  const inner = document.createElement("div");
+  host.append(inner);
+  bindWeekView(inner, week, { today, anchor: date, canEdit: !share, uid }, {
     onDraw: () => {
-      bindAskSteps(host);
-      bindWatchRetry(host);
+      bindAskSteps(inner);
+      bindWatchRetry(inner);
     },
   });
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);

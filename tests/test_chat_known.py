@@ -76,6 +76,15 @@ def test_the_app_answers_without_a_model(client, runtime, body):
     assert [m["id"] for m in kept[-2:]] == [data["message"]["id"], answer["id"]]
 
 
+def test_the_line_is_in_the_language_of_the_page(client, runtime):
+    """The page follows the browser when no language is chosen; it says which one it shows."""
+    prefs.save(runtime.settings.data_dir, {"language": "auto"})
+    body = {"text": "Mijn week"}
+    for lang, line in (("nl", "Dit is je week."), ("en", "This is your week.")):
+        reply = client.post(f"/api/chat/messages?lang={lang}", json=body, headers=HEADERS)
+        assert reply.json()["data"]["answer"]["text"] == line
+
+
 def test_an_unknown_part_is_refused_and_keeps_nothing(client):
     assert _send(client, text="Toon iets", show="made-up").status_code == 400
     assert client.get("/api/chat/messages").json()["data"]["messages"] == []

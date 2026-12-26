@@ -36,6 +36,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibesynergy import i18n
 from vibesynergy.coach_runner import chat as chat_runner
 from vibesynergy.coach_runner import chat_known, full_ai, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
@@ -259,9 +260,9 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         }
 
     @router.post("/chat/messages")
-    def chat_send(body: NewMessage) -> Any:
+    def chat_send(body: NewMessage, lang: str | None = None) -> Any:
         try:
-            shown = _shown(body)
+            shown = _shown(body, lang)
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
@@ -298,7 +299,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         message, reply = chat_q.views(engine, [user, answer])
         return {"data": {"message": message, "answer": reply}}
 
-    def _shown(body: NewMessage) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    def _shown(body: NewMessage, lang: str | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """A known part that is asked for by a button or in plain words, shown without a model
         (#1053). None: the message goes to the AI coach, as it does with a file or a form, and
         in a function, where the words can be an answer."""
@@ -311,7 +312,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         if chat_q.active_function(session_row) is not None:
             return None
         day = utc_now().astimezone(runner.zone(rt)).date()
-        return chat_known.show(rt, session_row, known, body.text, body.page, day)
+        tr = i18n.translator(lang) if lang else i18n.for_settings(rt.settings)
+        return chat_known.show(rt, session_row, known, body.text, body.page, day, tr)
 
     def _agent_send(body: NewMessage) -> Any:
         """The message of a conversation the athlete's own AI agent answers (#643): stored

@@ -10,7 +10,7 @@ import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
 from test_chat import NOW, FakeModel, enable, said, tool_use
 from test_chat_functions import freeze
-from test_week_view_browser import PLAN_ITEM
+from test_week_view_browser import PLAN_ITEM, PROGRESS
 
 from vibesynergy.coach_runner import chat, chat_show
 from vibesynergy.portal import prefs
@@ -83,6 +83,8 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
             route.fulfill(content_type="application/json", body=json.dumps(body))
 
         page.route("**/api/schedule?*", days)
+        done = {"data": PROGRESS, "meta": {}}
+        page.route("**/api/schedule/progress*", lambda route: route.fulfill(json=done))
         item = {"data": {**PLAN_ITEM, "date": DAY, "today": DAY}, "meta": {}}
         page.route("**/api/calendar-items/**", lambda route: route.fulfill(json=item))
         page.route("**/api/plan/session/skip*", lambda route: route.fulfill(json={"data": {}}))
@@ -107,6 +109,14 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
             if shots:
                 for n in range(5):
                     slots.nth(n).screenshot(path=f"{shots}/part{width}-{n}.png")
+
+            # A filter redraws the week only: its title and link stay.
+            sport = slots.nth(0).locator(".wv-sport[data-wv-filter]").first
+            sport.evaluate("el => el.click()")  # its row is inside the closed week bar
+            slots.nth(0).locator(".wv-filter").wait_for()
+            assert slots.nth(0).locator(".chat-part-title").count() == 1
+            assert slots.nth(0).locator(".chat-part-link").count() == 1
+            slots.nth(0).locator(".wv-filter button").tap()
 
             # Another day of the month shows below the grid; the address stays as it was.
             slots.nth(1).locator(".sched-cell[data-day='2030-03-06']").tap()
