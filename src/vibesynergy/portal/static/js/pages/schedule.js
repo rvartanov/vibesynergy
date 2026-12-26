@@ -158,7 +158,7 @@ function cellHtml(day, { today, month, selected, races, events }) {
 // The week below the month grid: its title, load and activity count, and plan against done as
 // the same bars as the week view (plan_bars.js, compact), filled in when the week's progress
 // has arrived. Without a plan there are no bars, so the time done stays as a figure.
-function weekSummaryHtml(start, data) {
+function weekSummaryHtml(start, data, uid = "sched") {
   const s = data.week_summary?.[start];
   const week = data.weeks.find((w) => w.start === start);
   const facts = [
@@ -167,8 +167,8 @@ function weekSummaryHtml(start, data) {
     [t("Load"), isNum(s?.load) ? number(s.load) : "—", ""],
     [t("Activities"), number(s?.count || 0), ""],
   ];
-  return `<section class="card sched-summary" aria-labelledby="sched-week-title">
-    <h2 id="sched-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
+  return `<section class="card sched-summary" aria-labelledby="${uid}-week-title">
+    <h2 id="${uid}-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
     <dl class="sched-facts">${facts.map(([k, v, mark]) => `<div ${mark}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}</section>`;
 }
@@ -303,10 +303,10 @@ function dayBodyHtml(day, { data, canEdit = false }) {
     ${canEdit ? `<p class="actions"><button class="btn small" type="button" data-item-new="${day.date}" aria-label="${esc(t("Add to {date}", { date: longDate(day.date) }))}">${esc(t("+ Add"))}</button></p>` : ""}`;
 }
 
-function dayPanelHtml(day, { data, weather, canEdit = false }) {
+function dayPanelHtml(day, { data, weather, canEdit = false, uid = "sched" }) {
   if (!day) return "";
-  return `<section class="card sched-panel" aria-labelledby="sched-day-title" aria-live="polite">
-    <div class="sched-panel-head"><h2 id="sched-day-title">${esc(longDate(day.date))}</h2>
+  return `<section class="card sched-panel" aria-labelledby="${uid}-day-title" aria-live="polite">
+    <div class="sched-panel-head"><h2 id="${uid}-day-title">${esc(longDate(day.date))}</h2>
       <a href="#/dashboard/${day.date}">${esc(t("Open the day"))}</a></div>
     ${day.date >= data.today ? weatherHtml((weather?.days || []).find((w) => w.date === day.date), weather?.location) : ""}
     ${dayBodyHtml(day, { data, canEdit })}
@@ -343,8 +343,9 @@ function gridHtml(data, { month, today, selected, title }) {
 }
 
 // The days of `root`'s grid: tap or arrow to a day, and the week's totals and the day's panel
-// show below it. The day goes into the address (`href(day)`) so a reload keeps it.
-function bindDays(root, { data, weather, meta, selected, href }) {
+// show below it. The day goes into the address (`href(day)`) so a reload keeps it; the month in
+// the chat has no address (`href` null) and draws itself again through `reload`.
+function bindDays(root, { data, weather, meta, selected, href = null, reload = reloadCalendar, uid = "sched" }) {
   const buttons = [...root.querySelectorAll(".sched-cell")];
   const show = (date, { focus = false } = {}) => {
     selected = date;
@@ -358,10 +359,10 @@ function bindDays(root, { data, weather, meta, selected, href }) {
     const start = monday(date);
     if (host.dataset.start !== start) {
       host.dataset.start = start;
-      host.innerHTML = weekSummaryHtml(start, data);
+      host.innerHTML = weekSummaryHtml(start, data, uid);
     }
-    root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
-    history.replaceState(null, "", href(date));
+    root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share, uid });
+    if (href) history.replaceState(null, "", href(date));
     fillActivityWeather(root, date);
   };
   if (!buttons.some((b) => b.dataset.day === selected)) selected = buttons[0]?.dataset.day;
@@ -371,12 +372,13 @@ function bindDays(root, { data, weather, meta, selected, href }) {
     const button = event.target.closest(".sched-cell");
     if (!button) return;
     // A tap on the chosen day again opens a new item on it (#424 phase b).
-    if (button.dataset.day === selected && !meta?.data?.share) openSheet({ date: selected, opener: button });
+    if (button.dataset.day === selected && !meta?.data?.share) openItemSheet({ date: selected, opener: button, done: () => reload(selected) });
     else show(button.dataset.day);
   });
   bindSessionEdits(root.querySelector("[data-sched-day]"), {
     skipped: () => {
-      location.hash = `${href(selected)}&changed=${Date.now()}`;
+      if (href) location.hash = `${href(selected)}&changed=${Date.now()}`;
+      else reload(selected);
     },
   });
   grid.addEventListener("keydown", (event) => {
@@ -642,4 +644,27 @@ function bindWeekToday(view, { today, href, anchor }) {
       head.focus({ preventScroll: true });
     } else row.querySelector("summary")?.focus({ preventScroll: true });
   });
+}
+
+/** The month's grid with its week and day below it, in `host` (the chat, #1049). */
+export async function mountMonth(host, { date, today, meta, reload, uid }) {
+  const { start, end } = rangeFor("month", date);
+  const [data, weather] = await Promise.all([
+    get("schedule", { start, end }).then((r) => r.data),
+    get("weather").then((r) => r.data, () => null),
+  ]);
+  const title = monthYear(date, "long");
+  host.innerHTML = `<h3 class="chat-part-title">${esc(title)}</h3>${gridHtml(data, { month: date.slice(0, 7), today, selected: date, title })}`;
+  bindDays(host, { data, weather, meta, selected: date, reload, uid });
+}
+
+/** One day as the month's Overview shows it: its workouts fold open, in `host` (the chat). */
+export async function mountDay(host, { date, today, meta, reload, uid }) {
+  const [data, weather] = await Promise.all([
+    get("schedule", { start: date, end: date }).then((r) => r.data),
+    date >= today ? get("weather").then((r) => r.data, () => null) : null,
+  ]);
+  host.innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share, uid });
+  bindSessionEdits(host, { skipped: () => reload(date) });
+  fillActivityWeather(host, date);
 }

@@ -70,8 +70,8 @@ from vibesynergy.coach_runner import (
     catalog,
     chat_attachments,
     chat_chart,
-    chat_exercises,
     chat_publish,
+    chat_show,
     chat_tools,
     context,
     functions,
@@ -471,8 +471,8 @@ INSIGHT_DEFINITION: dict[str, Any] = {
         "Have the public AI-coach insight of one activity written again, when the athlete "
         "says it is not right or tells what the session really was. correction: what is "
         "wrong and what it was, in his words (private, never published). The line is "
-        "rewritten within minutes and the published text follows; you do not write it. Only "
-        "for an activity that has an insight; without one, his note or effort is read then."
+        "rewritten within minutes and the published text follows. Only for an activity that "
+        "has an insight."
     ),
     "input_schema": {
         "type": "object",
@@ -492,13 +492,12 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
     "description": (
         "When the athlete says he cannot use something for a while or for good, can use it "
         "again, or names the length of his pool: show the small form 'What you can use' under "
-        "your answer with that filled in. He saves it himself; it writes nothing, so do not "
-        "use vibesynergy_plan_settings_set for it. items: pool, pull_buoy, kickboard, fins, "
-        "snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
+        "your answer with that filled in; he saves it himself. items: pool, pull_buoy, "
+        "kickboard, fins, snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
         "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
-        "is until he ticks it again. A period replaces an overlapping stored one of the same "
-        "item, so give the whole period, also when it changes. Use one call per period. "
-        "available=true: he can use the items again. pool_m: the length of his pool in metres."
+        "is until he ticks it again. Give the whole period, also when it changes; one call "
+        "per period. available=true: he can use the items again. pool_m: the length of his "
+        "pool in metres."
     ),
     "input_schema": {
         "type": "object",
@@ -514,7 +513,7 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
 }
 # A file the athlete can keep (#1014): under the answer and in the Files tab.
 FILE_TOOL = "chat_file_make"
-SHOW_TOOLS = (chat_chart.TOOL, chat_exercises.TOOL)  # only show something under the answer
+SHOW_TOOLS = (chat_chart.TOOL, chat_show.TOOL)  # only show something under the answer
 FILE_DEFINITION: dict[str, Any] = {
     "name": FILE_TOOL,
     "description": (
@@ -841,9 +840,8 @@ def plan_definitions(task: str) -> list[dict[str, Any]]:
             "name": PLAN_TOOL,
             "description": (
                 "Call in the helper model, which finishes this answer: for hard weighing, deep "
-                "analysis, or making a plan. First say in a few words that you "
-                "look further. It is slower and costs more: answer yourself what the "
-                "context or one look-up tells. reason: in a few words."
+                "analysis, or making a plan. First say that you look further. It costs more: "
+                "answer yourself what the context or one look-up tells. reason: in a few words."
             ),
             "input_schema": {
                 "type": "object",
@@ -1971,7 +1969,7 @@ def turn(
             definitions
             + local_definitions(fn)
             + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION]
-            + [chat_chart.DEFINITION, chat_exercises.DEFINITION]
+            + [chat_chart.DEFINITION, chat_show.DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
         try:
@@ -2091,9 +2089,9 @@ def turn(
             return make_file(args, item)
         if name in SHOW_TOOLS:
             try:
-                if name == chat_exercises.TOOL:
+                if name == chat_show.TOOL:
                     data_dir = rt.settings.data_dir
-                    return chat_exercises.show(rt.engine, data_dir, args, item), False
+                    return chat_show.show(rt.engine, data_dir, args, item, day), False
                 return chat_chart.show(rt.engine, args, item, day), False
             except ValueError as exc:
                 return str(exc), True

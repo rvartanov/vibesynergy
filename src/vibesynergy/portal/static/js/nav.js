@@ -104,7 +104,7 @@ export const KNOWLEDGE = {
 export const KB_TABS = KNOWLEDGE.tabs.map((x) => x.href.slice(3));
 
 const MORE_GROUPS = [INSIGHT, KNOWLEDGE];
-const GROUPS = [...HOMES, ...MORE_GROUPS];
+export const GROUPS = [...HOMES, ...MORE_GROUPS];
 
 // One small line icon per home for the phone's bottom bar (hidden from screen readers; the
 // name is always shown next to it).
