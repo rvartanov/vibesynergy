@@ -25,6 +25,7 @@
 // A workout of the plan opens this sheet too (#424 phase d2, plan_item.js): its calendar
 // part and its workout part, changed through the plan. Every item that is not new shows one
 // line under its title on where it comes from (the plan, you, RunSynergy or the AI coach).
+import { sidePanelFits } from "./side_panel.js";
 import { get, meta as loadMeta, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
@@ -528,7 +529,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   if (document.querySelector("dialog.item-sheet[open]")) return;
   // On a wide screen the sheet is a side panel that leaves the calendar usable (board 7); on
   // a phone a full-screen modal sheet.
-  const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
+  const panel = sidePanelFits();
   const dialog = document.createElement("dialog");
   dialog.className = panel ? "item-sheet item-panel" : "item-sheet";
   dialog.setAttribute("aria-labelledby", "item-sheet-title");

@@ -524,6 +524,15 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             gear.locator("[name=own_name]").fill("Paddles")
             gear.locator("[data-gear-own] [type=submit]").tap()
             gear.locator(".gear-item").wait_for()
+            # What you can use: a tick off and a period away, not saved yet.
+            can = gear.locator("[data-available]")
+            can.locator("> summary").tap()
+            can.locator("[name=available][value=fins]").uncheck()
+            can.locator("[data-away-open]").tap()
+            can.locator("[data-away-item]").select_option("band")
+            can.locator("[data-away-from]").fill("2030-03-10")
+            can.locator("[data-away-to]").fill("2030-03-12")
+            can.locator("[data-away-add]").tap()
             gear.locator("[name=note]").fill("Rode banden")
             # The same part in another answer, and the page behind it, keep their own.
             other = slots.nth(len(WHOLE))
@@ -538,6 +547,12 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             page.locator("header .chat-open").click()
             page.wait_for_function("() => !window.oldPart.isConnected")
             kept = [(gear, "note", "Rode banden"), (lab, "value", "8,5"), (other, "value", "4,2")]
+            offer = gear.locator("[data-unsaved-restore^=gear-available] [data-unsaved-yes]")
+            offer.tap()
+            assert not can.locator("[name=available][value=fins]").is_checked()
+            assert can.locator("[data-away-list] [data-away-remove]").count() == 1
+            can.locator("[type=submit]").tap()
+            can.locator("[data-available-status]").get_by_text("Opgeslagen").wait_for()
             for slot, field, typed in kept:
                 slot.locator("[data-unsaved-yes]").tap()
                 assert slot.locator(f"form [name={field}]").first.input_value() == typed
@@ -549,5 +564,38 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             assert "4,2" in drafts
             assert "8,5" not in drafts
             assert errors == []
+        finally:
+            browser.close()
+
+
+def test_a_sheet_opens_above_the_chat_on_a_wide_screen(runtime, monkeypatch):
+    """On a wide screen a sheet is a side panel; over the chat it would lie behind it (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+    script = [tool_use(chat_show.TOOL, {"part": "events"}, 1), said("Kijk maar.")]
+    chat.send(runtime, "Laat zien", client=FakeModel(*script), background=False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        try:
+            page.goto(f"{base}/#/planning/events")
+            page.locator("#view .page-head").wait_for()
+            page.locator("header .chat-open").click()
+            page.locator(f"{CHAT} .page-part").get_by_role("button", name="Wedstrijd").click()
+            sheet = page.locator("dialog.item-sheet[open]")
+            sheet.locator("[name=name]").click(timeout=10000)
+            page.keyboard.type("Testloop")
+            assert sheet.locator("[name=name]").input_value() == "Testloop"
+            sheet.locator("[data-item-close]").click()
+            sheet.locator("[data-item-leave-yes]").click()
+            # On the page itself it is the side panel, as before.
+            page.keyboard.press("Escape")
+            page.locator(CHAT).wait_for(state="hidden")
+            page.locator("#view").get_by_role("button", name="Wedstrijd").click()
+            page.locator("dialog.item-panel[open]").wait_for()
         finally:
             browser.close()
