@@ -997,6 +997,31 @@ summary runs on **Chat summary**, or on the chat's own model when that cannot ru
 chosen, no key), with a warning in the log. Nothing a model reads names a model or a
 provider.
 
+## The fallback model (#1062)
+
+One general setting (Settings → AI coach → Tasks → **Fallback model**; `fallback`: provider,
+model, thinking level; off until chosen). When the provider of a task gives an error, or it is
+signed out, the call is made again on this model, and the rest of that run or chat turn stays
+there. The next one starts on the task's own model again. It holds for the chat, every run and
+the single calls (`runner._client` wraps the client in `coach_runner/fallback.py`); keeping a
+cache warm never falls back.
+
+No fallback where the provider is not at fault: the conversation does not fit the context
+window, the request asked for more output than the model gives (it is made again with the limit
+named), the model declines, the athlete stops the answer, or the monthly budget is used up. A
+fallback equal to the task's model is not tried. When the fallback fails too, the error names
+both.
+
+The request is rewritten for the other model: its name, thinking options and output limit, no
+pictures for a model that does not read them, and the tool loop so far in plain words, since
+signed thinking and tool calls belong to the model that made them. Tools that ran are not run
+again. Without a level of its own the fallback takes the task's, fitted to what it can do. The
+cost of the failed call counts, and the cost report splits the run over both models.
+
+It is always said, with which model failed, why (busy or over its limit, refused, no answer,
+something else) and which one took over: under the chat answer, among the notices for two days
+(one line per pair of models, with how often), and in the run log (`harness.fallback`).
+
 ## Model list and thinking level (#295, #291)
 
 **Model list.** Settings → AI coach → Tasks picks each task's

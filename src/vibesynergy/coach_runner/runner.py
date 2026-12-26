@@ -1206,6 +1206,9 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
                 fallback.segment(over["to"], {}),
             ]
             fallback.note(harness, model)
+            # The run log names the model that answered, and the prefix is warm there.
+            harness["cache"].update(provider=over["to"]["provider"], model=over["to"]["model"])
+            _save(rt, row["id"], model=over["to"]["model"])
         spent = run_cost(provider, model, counts, model_name)
         for key in pricing.COUNTERS:
             totals[key] += counts[key]

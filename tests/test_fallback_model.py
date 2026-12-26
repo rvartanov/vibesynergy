@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_chat import FakeModel, StreamingModel, enable, events_of, said, tool_use
+from test_coach_runner import DAY, morning_write
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat, fallback, one_call, runner
@@ -189,6 +190,25 @@ def test_a_single_call_and_the_notice(rt, models) -> None:
     notices = inbox.inbox(rt, user_today(rt.settings.timezone))["notices"]
     [line] = [n for n in notices if n["kind"] == "model_fallback"]
     assert line["count"] == 2 and line["to"]["model"] == "gpt-6.2-sol"
+
+
+def test_a_scheduled_run_finishes_on_the_fallback(rt, models) -> None:
+    runner_settings.save(rt, {"tasks": {"morning": MAIN}})
+    look = tool_use("vibesynergy_thresholds", {}, n=1)
+    models["anthropic"] = FakeModel(look, down("API error 500 (server_error)"))
+    write = tool_use("vibesynergy_coach_write", morning_write(), n=2)
+    models["openai"] = FakeModel(write, said("Klaar."))
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY)
+    assert (result.status, result.turns) == ("done", 3)
+    run = runner.get_run(rt, "morning", DAY.isoformat())
+    assert run["model"] == "gpt-6.2-sol"
+    harness = run["harness"]
+    assert harness["fallback"]["why"] == "error"
+    assert harness["cache"]["provider"] == "openai"
+    first, second = harness["segments"]
+    assert (first["model"], first["turns"]) == (MAIN["model"], 1)
+    assert (second["model"], second["turns"]) == ("gpt-6.2-sol", 2)
+    assert run["cost_usd"] == pytest.approx(first["cost_usd"] + second["cost_usd"])
 
 
 def test_the_setting_is_checked_and_can_go(rt) -> None:
