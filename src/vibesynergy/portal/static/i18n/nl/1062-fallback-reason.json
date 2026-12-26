@@ -1,0 +1,8 @@
+{
+  "the usage limit is reached": "de gebruikslimiet is bereikt",
+  "The limit starts again on {moment}.": "De limiet begint opnieuw op {moment}.",
+  "The provider can limit each linked app apart from your plan. Look at the usage page of your account there.": "De aanbieder kan elke gekoppelde app apart beperken, los van je abonnement. Kijk daar op de gebruikspagina van je account.",
+  "It was asked twice.": "Het is twee keer geprobeerd.",
+  "The fallback model is paid per use.": "Het terugvalmodel betaal je per gebruik.",
+  "The provider's code: {code}": "Code van de aanbieder: {code}"
+}

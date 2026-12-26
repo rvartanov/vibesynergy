@@ -15,7 +15,7 @@ from test_coach_runner import DAY, morning_write
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import catalog, chat, fallback, one_call, runner
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.model import ModelError
+from vibesynergy.coach_runner.model import LIMIT_CODES, ModelError, ResponsesClient, refusal
 from vibesynergy.core.timeutil import user_today
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
@@ -27,7 +27,7 @@ OTHER = {"provider": "openai", "model": "gpt-6.2-sol", "reasoning": ""}
 BUSY = "rate limited by the API (429)"
 
 
-def down(text: str = BUSY, **more) -> ModelError:
+def down(text: str = "API error 500", **more) -> ModelError:
     return ModelError(text, retry=True, **more)
 
 
@@ -36,6 +36,7 @@ def rt(runtime, monkeypatch):
     enable(runtime, tasks={"chat": MAIN, "plan_chat": MAIN})
     runner_settings.set_api_key(runtime, "sk-made-up-other", provider="openai")
     runner_settings.save(runtime, {"fallback": OTHER})
+    monkeypatch.setattr(fallback, "WAIT_S", 0)
     return runtime
 
 
@@ -69,7 +70,8 @@ def last_run(rt) -> dict:
 
 
 def test_the_chat_goes_on_and_says_so(rt, models) -> None:
-    models["anthropic"], models["openai"] = FakeModel(down()), FakeModel(said("Rustig aan."))
+    models["anthropic"] = FakeModel(down(BUSY), down(BUSY))
+    models["openai"] = FakeModel(said("Rustig aan."))
     answer = ask(rt)
     assert (answer["status"], answer["text"]) == ("done", "Rustig aan.")
     [item] = [t for t in answer["tools"] if t.get("fallback")]
@@ -77,7 +79,7 @@ def test_the_chat_goes_on_and_says_so(rt, models) -> None:
     assert over["from"] == {"provider": "anthropic", "model": MAIN["model"]}
     # Without a level of its own it takes the task's.
     assert over["to"] == {"provider": "openai", "model": "gpt-6.2-sol", "reasoning": "high"}
-    assert over["why"] == "busy"
+    assert over["why"] == "busy" and over["retried"] and over["paid"]
     sent = models["openai"].requests[0]
     assert sent["model"] == "gpt-6.2-sol" and sent["reasoning_effort"] == "high"
     assert not {"thinking", "output_config", "cache_control"} & set(sent)
@@ -152,7 +154,10 @@ def test_what_the_failed_call_cost_counts(rt, models) -> None:
 
 
 def test_when_the_fallback_fails_too_both_are_said(rt, models) -> None:
-    models["anthropic"], models["openai"] = FakeModel(down()), FakeModel(down("API error 503"))
+    models["anthropic"], models["openai"] = (
+        FakeModel(down(BUSY), down(BUSY)),
+        FakeModel(down("API error 503")),
+    )
     assert ask(rt)["status"] == "failed"
     error = last_run(rt)["error"]
     assert BUSY in error and "the fallback model: API error 503" in error
@@ -268,3 +273,54 @@ def test_why_in_plain_kinds() -> None:
         ("API error 500", "error"),
     ):
         assert fallback.why(text) == kind
+
+
+def refused(code: str, status: int = 429, **more) -> ModelError:
+    body = {"error": {"code": code, "message": "secret words", **more}}
+    return ResponsesClient._error(status, body, {"retry-after": "0"})
+
+
+def test_a_provider_that_is_busy_for_a_moment_is_asked_once_more(rt, models) -> None:
+    models["anthropic"] = FakeModel(refused("rate_limit_exceeded"), said("Rustig aan."))
+    answer = ask(rt)
+    assert answer["text"] == "Rustig aan."
+    assert not [t for t in answer["tools"] if t.get("fallback")]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        refused("subscription_sharing_usage_limit_exceeded"),
+        # In the middle of a stream there is no status.
+        refused("subscription_sharing_usage_limit_exceeded", 0),
+        refused("", type="usage_limit_reached", resets_in_seconds=3600),
+    ],
+)
+def test_a_used_up_limit_goes_to_the_fallback_at_once_with_its_code(rt, models, error) -> None:
+    models["anthropic"], models["openai"] = FakeModel(error), FakeModel(said("Rustig aan."))
+    [item] = [t for t in ask(rt)["tools"] if t.get("fallback")]
+    over = item["fallback"]
+    assert over["why"] == "limit" and over["code"] in LIMIT_CODES and "retried" not in over
+    assert ("resets_at" in over) == (over["code"] == "usage_limit_reached")
+    assert "secret words" not in json.dumps(last_run(rt)["harness"])
+    [notice] = [n for n in inbox._fallbacks(rt.engine)]
+    assert notice["code"] == over["code"] and notice["paid"]
+
+
+def test_a_long_wait_or_half_an_answer_is_not_tried_again(rt, models) -> None:
+    long = ModelError(BUSY, retry=True, refused={"status": 429, "wait_s": 60.0})
+    billed = ModelError(BUSY, retry=True, usage={"input_tokens": 10})
+    for error in (long, billed):
+        models["anthropic"], models["openai"] = FakeModel(error), FakeModel(said("Goed."))
+        assert ask(rt)["text"] == "Goed."
+
+
+def test_what_a_provider_says_is_kept_without_its_words() -> None:
+    assert refusal(429, "<html>", None) == {"status": 429}
+    assert refusal(0, {"error": {"code": "a b <script>"}}) == {}
+    assert refusal(429, {"error": {"resets_at": 1}}, {"retry-after": "soon"}) == {"status": 429}
+    assert refusal(429, {"error": {"type": "rate_limit_error"}}, {"retry-after": "7"}) == {
+        "status": 429,
+        "code": "rate_limit_error",
+        "wait_s": 7.0,
+    }

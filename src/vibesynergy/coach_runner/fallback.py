@@ -3,7 +3,8 @@ that take over when the provider of a task gives an error.
 
 ``runner._client`` wraps the client of a task's provider in ``FallbackClient``, so the chat, the
 runs and the single calls all fall back the same way. The first error of the chosen provider
-moves the call, and the rest of that run or turn, to the fallback; the next one starts on the
+moves the call, and the rest of that run or turn, to the fallback (a provider that is only busy
+for a moment is asked once more first); the next one starts on the
 chosen model again. Not an error of the provider, so no fallback: a request that does not fit
 the context window, a refusal that names the output limit (the call is made again with it), the
 model declining, a stop by the athlete, and the monthly budget.
@@ -17,12 +18,17 @@ says what happened; ``note`` puts it in the run's harness, where the page reads 
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
 from vibesynergy.coach_runner import catalog, guards, pricing
 from vibesynergy.coach_runner.model import (
+    LIMIT_CODES,
+    PLAN,
+    PLAN_LIMIT,
     REASONING_DETAILS,
     ModelClient,
     ModelError,
@@ -30,6 +36,8 @@ from vibesynergy.coach_runner.model import (
     request_options,
 )
 from vibesynergy.coach_runner.model import stream as model_stream
+
+log = logging.getLogger(__name__)
 
 # What of a request belongs to the model it was written for.
 OPTIONS = ("thinking", "output_config", "reasoning_effort", "reasoning", "cache_control")
@@ -42,8 +50,28 @@ WHY = (
 )
 
 
+WAIT_S = 2.0  # before the second try of a provider that is busy and names no time
+MAX_WAIT_S = 10.0  # a longer wait goes to the fallback at once
+
+
+def _refused(error: Any) -> dict[str, Any]:
+    return getattr(error, "refused", None) or {}
+
+
+def _pause(seconds: float, stop: Callable[[], bool] | None) -> bool:
+    """Wait; False when the athlete stops the answer meanwhile."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        if stop is not None and stop():
+            return False
+        time.sleep(min(left, 0.2))
+    return True
+
+
 def why(error: Any) -> str:
-    """The kind of error, for the page: busy, access, unreachable or error."""
+    """The kind of error, for the page: limit, busy, access, unreachable or error."""
+    if str(error) == PLAN_LIMIT or _refused(error).get("code") in LIMIT_CODES:
+        return "limit"
     return next((kind for kind, words in WHY if words.search(str(error))), "error")
 
 
@@ -94,6 +122,7 @@ class FallbackClient:
         self._owed = False  # ``lost`` is not counted yet
         self._mine: list[dict[str, Any]] = []  # what the fallback wrote itself
         self.fell: dict[str, Any] | None = None
+        self._retried = False
 
     @property
     def billing(self) -> str | None:
@@ -141,14 +170,35 @@ class FallbackClient:
                 on_text("\n\n")  # after the half answer of the model that failed
             return model_stream(client, asked, tell, stop)
 
-        return self._run(request, call, stop)
+        return self._run(request, call, stop, lambda: said)
 
-    def _run(self, request, call, stop: Callable[[], bool] | None = None) -> dict[str, Any]:
+    def _ask_first(self, request, call, stop, spoke: Callable[[], bool]) -> dict[str, Any]:
+        """The chosen model; busy for a moment is asked once more, unless that call may have
+        been billed or had already said something."""
+        if self._first is None:
+            raise self._failed or ModelError("no client", retry=False)
+        try:
+            return call(self._first, request)
+        except ModelError as exc:
+            wait = _refused(exc).get("wait_s") or WAIT_S
+            billed = exc.usage or exc.cost_unknown
+            again = exc.retry and why(exc) == "busy" and wait <= MAX_WAIT_S
+            if billed or spoke() or not again or not _pause(wait, stop):
+                raise
+        self._retried = True
+        return call(self._first, request)
+
+    def _run(
+        self,
+        request,
+        call,
+        stop: Callable[[], bool] | None = None,
+        spoke: Callable[[], bool] = lambda: False,
+    ) -> dict[str, Any]:
         if self.fell is None:
+            self._retried = False
             try:
-                if self._first is None:
-                    raise self._failed or ModelError("no client", retry=False)
-                return call(self._first, request)
+                return self._ask_first(request, call, stop, spoke)
             except ModelError as exc:
                 if (stop is not None and stop()) or not self._takes_over(request, exc):
                     raise
@@ -207,7 +257,21 @@ class FallbackClient:
             "from": {"provider": self._provider, "model": request.get("model")},
             "to": {"provider": to["provider"], "model": to["model"], "reasoning": level},
             "why": why(error),
+            # What the page shows behind a tap: the provider's code, when a limit starts again,
+            # whether it was asked twice, and whether the fallback is paid per use.
+            **{k: v for k, v in _refused(error).items() if k in ("status", "code", "resets_at")},
         }
+        if self._retried:
+            self.fell["retried"] = True
+        if to["provider"] != "local" and getattr(self._second, "billing", None) != PLAN:
+            self.fell["paid"] = True
+        log.warning(
+            "coach runner: %s failed (%s, status %s, code %s); the fallback model takes over",
+            self._provider,
+            self.fell["why"],
+            self.fell.get("status"),
+            self.fell.get("code"),
+        )
         return True
 
     def _translated(self, request: dict[str, Any]) -> dict[str, Any]:

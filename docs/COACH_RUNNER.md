@@ -998,7 +998,8 @@ provider.
 
 One general setting (Settings → AI coach → Tasks → **Fallback model**; `fallback`: provider,
 model, thinking level; off until chosen). When the provider of a task gives an error, or it is
-signed out, the call is made again on this model, and the rest of that run or chat turn stays
+signed out, the call is made again on this model (a provider that is only busy is first asked
+once more after its `Retry-After`, or 2 seconds; not when that is over 10 seconds), and the rest of that run or chat turn stays
 there. The next one starts on the task's own model again. It holds for the chat, every run and
 the single calls (`runner._client` wraps the client in `coach_runner/fallback.py`); keeping a
 cache warm never falls back.
@@ -1016,10 +1017,14 @@ again. Without a level of its own the fallback takes the task's, fitted to what 
 cost of the failed call counts under its own model, and the cost report splits the run over
 both. A call that only reads a picture does not fall back to a model known not to see them.
 
-It is always said, with why (busy or over its limit, refused, no answer, something else):
+It is always said, with why (usage limit reached, busy or over its limit, refused, no answer,
+something else):
 under the chat answer and among the notices for two days (one line per pair of models, with how
 often), where a tap shows which model failed and which took over, and in the run log
-(`harness.fallback`; the provider's own words are not kept there).
+(`harness.fallback`). The tap and the run log also give the provider's error `code`, `resets_at`
+when it names a moment, `retried`, and `paid` (the fallback is not part of a signed-in plan); the
+provider's own words are not kept. A signed-in plan can have a limit per linked app that is
+reached while the plan itself has room.
 
 ## Model list and thinking level (#295, #291)
 

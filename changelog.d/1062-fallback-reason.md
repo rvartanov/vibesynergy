@@ -1,0 +1,1 @@
+- When the fallback model takes over, a tap shows why more exactly: a used-up limit or only busy, the provider's code, when the limit starts again if the provider says so, and whether the fallback is paid per use. A provider that is busy for a moment is asked once more first (#1062).

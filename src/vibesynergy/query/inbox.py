@@ -255,6 +255,7 @@ def _fallbacks(engine: Engine) -> list[dict[str, Any]]:
                 "from": over["from"],
                 "to": over["to"],
                 "why": over.get("why"),
+                **{k: over[k] for k in ("code", "resets_at", "retried", "paid") if k in over},
                 "count": 0,
                 "at": at.isoformat(),
                 "link": "#/coach/tasks",
