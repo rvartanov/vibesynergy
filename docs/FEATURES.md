@@ -1903,6 +1903,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   a plan runs on **Chat: helper model** from its first turn, and your AI coach calls that model
   in itself when a question needs hard weighing. Today, your recovery, this week and the next
   are at hand with every message, so an ordinary question is answered without looking up.
+  It shows any part of the app under an answer, looking and working as on its own page: your
+  week, a month, a day with its workouts, activities, exercises with their drawings; for the rest
+  a button to the right page (#1049). A plain request for a known part ("show my week", "show my
+  sleep") and the matching buttons on the coach screen are answered by the app itself: at once and
+  without an AI call (#1053).
 - **Conversations** (Coach → Conversations, #382, #464): the chats with your AI coach, laid
   out like a usual chat app. On a computer (from 900 px) the list is on the left and the open
   chat on the right; on a phone the list comes first and a chat opens full screen with a back

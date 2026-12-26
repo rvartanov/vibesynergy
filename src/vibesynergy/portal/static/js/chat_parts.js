@@ -1,0 +1,90 @@
+// Parts of the app under an answer of the AI coach (#1049), drawn by the pages' own components
+// with the stored data of now: the week, the month, a day with its workouts, activities, or a
+// button to a page. A tap on an item opens the same sheet as in the calendar.
+import { get } from "./api.js";
+import { esc, longDate } from "./format.js";
+import { t } from "./i18n.js";
+import { GROUPS } from "./nav.js";
+
+const LIMIT = 50;
+let parts = 0;
+
+/** The page a button opens: its name and address in the menu. */
+export function pageOf(id) {
+  if (id === "settings") return { label: t("Settings"), href: "settings" };
+  const found = GROUPS.flatMap((group) => group.tabs).find((x) => x.id === id);
+  return found ? { label: t(found.label), href: found.href } : null;
+}
+
+const linkHtml = (href, label) => `<p class="chat-part-link"><a class="btn small" href="#/${esc(href)}">${esc(t("Open {name}", { name: label }))} <span aria-hidden="true">›</span></a></p>`;
+
+async function drawWeek(host, { date, today, share, uid, meta }) {
+  const [{ bindWeekView, loadWeek }, { bindAskSteps, bindWatchRetry }] = await Promise.all([import("./week_view.js"), import("./garmin_watch.js")]);
+  const week = await loadWeek(date);
+  // Its own host: a filter redraws the whole of it, the title, link and notice stay.
+  const inner = document.createElement("div");
+  host.append(inner);
+  bindWeekView(inner, week, { today, anchor: date, canEdit: !share, uid, talk: meta.data }, {
+    onDraw: () => {
+      bindAskSteps(inner);
+      bindWatchRetry(inner);
+    },
+  });
+  host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
+}
+
+async function draw(slot, asked) {
+  const { data } = await get("meta");
+  const share = Boolean(data.share);
+  const { part, date, end } = asked;
+  const uid = `chat-part-${++parts}`;
+  // A redraw (after a change in the sheet) starts from an empty host, without old listeners.
+  const host = document.createElement("div");
+  const base = { date, today: data.today, meta: { data }, uid, reload: (day) => draw(slot, { ...asked, date: day }) };
+  let link = `schedule?view=${part}&date=${date}`;
+  let name = t("Calendar");
+  if (part === "week") await drawWeek(host, { ...base, share });
+  else if (part === "activities") {
+    await (await import("./pages/activities.js")).mountActivities(host, { start: date, end, meta: base.meta, limit: LIMIT });
+    link = "activities";
+    name = t("Activities");
+  } else {
+    const calendar = await import("./pages/schedule.js");
+    await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base);
+  }
+  host.insertAdjacentHTML("beforeend", linkHtml(link, name));
+  if (!share) {
+    // What a change in the sheet did, with its undo, above the part as above the calendar.
+    const { mountNotice } = await import("./calendar_item.js");
+    host.insertAdjacentHTML("afterbegin", '<p class="sub" data-item-notice role="status" aria-live="polite"></p>');
+    mountNotice(host.firstElementChild, { reload: () => base.reload(date) });
+    host.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-item-open], [data-item-new]");
+      if (!button) return;
+      const { openItemSheet } = await import("./calendar_item.js");
+      const what = button.dataset.itemOpen ? { id: button.dataset.itemOpen } : { date: button.dataset.itemNew };
+      openItemSheet({ ...what, opener: button, done: () => base.reload(date) });
+    });
+  }
+  slot.replaceChildren(host);
+}
+
+export async function hydrateParts(log) {
+  const slots = [...log.querySelectorAll("[data-chat-part]:not([data-seen])")];
+  for (const slot of slots) slot.dataset.seen = "";
+  await Promise.all(slots.map(async (slot) => {
+    const asked = JSON.parse(slot.dataset.chatPart);
+    if (asked.part === "page") {
+      const page = pageOf(asked.page);
+      if (page) slot.innerHTML = linkHtml(page.href, page.label);
+      return;
+    }
+    try {
+      await draw(slot, asked);
+    } catch (error) {
+      console.error("Part failed to load", error);
+      delete slot.dataset.seen; // the next message tries again
+      slot.innerHTML = `<p class="sub">${esc(t("This part could not load"))}</p>`;
+    }
+  }));
+}

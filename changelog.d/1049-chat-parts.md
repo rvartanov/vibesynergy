@@ -1,0 +1,1 @@
+- **The app in the chat**: ask your AI coach for your week, a month, a day with its workouts or your activities, and it shows them under the answer, looking and working as on their own page; for the rest it gives a button to the right page (#1049).

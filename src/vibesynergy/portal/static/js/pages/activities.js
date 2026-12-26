@@ -165,13 +165,7 @@ export async function render(view, { query, meta, stale }) {
     const hidden = form.querySelector("input[name=sport]");
     if (hidden && event.target.dataset.chipValue !== undefined) hidden.value = event.target.dataset.chipValue;
   });
-  view.querySelector(".act-feed, .card")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-parts-for]");
-    if (!button) return;
-    const open = button.getAttribute("aria-expanded") !== "true";
-    button.setAttribute("aria-expanded", String(open));
-    for (const row of view.querySelectorAll(`[data-part-of="${CSS.escape(button.dataset.partsFor)}"]`)) row.hidden = !open;
-  });
+  bindParts(view.querySelector(".act-feed, .card"));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     apply();
@@ -216,6 +210,27 @@ function totalsText(totals) {
 // The list as cards (a feed): per activity its sport, name, day, time and sources, the key
 // figures large, the route on a small map and the first photos. The name opens the activity;
 // a multisport holder folds its parts away like the table does.
+// The parts of a multisport fold open under it.
+function bindParts(host) {
+  host?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-parts-for]");
+    if (!button) return;
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    for (const row of host.querySelectorAll(`[data-part-of="${CSS.escape(button.dataset.partsFor)}"]`)) row.hidden = !open;
+  });
+}
+
+/** The activities of `start` to `end` as this page's cards, in `host` (the chat, #1049). */
+export async function mountActivities(host, { start, end, meta, limit }) {
+  const reply = await get("activities", { start, end, limit, offset: 0 });
+  host.innerHTML = reply.data.activities.length
+    ? `<div class="act-feed">${cardsHtml(reply.data.activities, reply.meta.timezone)}</div>`
+    : `<p class="sub">${esc(t("No activities on these days."))}</p>`;
+  bindParts(host.firstElementChild);
+  mountRouteThumbs(host, meta?.data?.tiles || "");
+}
+
 function cardsHtml(activities, tz) {
   return `<ul class="plain act-cards" aria-label="${esc(t("Activities"))}">${cardRowsHtml(activities, tz)}</ul>`;
 }

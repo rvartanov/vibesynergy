@@ -1,0 +1,1 @@
+- **Known parts at once and free**: tap your sleep, recovery or week on the coach screen, or write "show my week", and the app shows it itself, without a call to the AI model; one tap asks your AI coach what it says (#1053).

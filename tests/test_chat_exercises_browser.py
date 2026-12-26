@@ -8,7 +8,7 @@ from browser_helpers import axe_script, layout_settled, portal_server, require_b
 from test_chat import NOW, FakeModel, enable, said, tool_use
 from test_chat_functions import freeze
 
-from vibesynergy.coach_runner import chat, chat_exercises
+from vibesynergy.coach_runner import chat, chat_show
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import exercise_library, exercise_pictures
@@ -32,8 +32,8 @@ def test_the_drawings_in_the_chat(runtime, monkeypatch, width, scheme):
     sets = exercise_pictures.shown(None)
     entries = exercise_library.load(None).entries
     bare = next(k for k in entries if not exercise_pictures.pictures(sets, k, "nl"))
-    ask = {"exercises": ["glute_bridge", bare]}
-    fake = FakeModel(tool_use(chat_exercises.TOOL, ask), said("Doe ze rustig."))
+    ask = {"part": "exercises", "exercises": ["glute_bridge", bare]}
+    fake = FakeModel(tool_use(chat_show.TOOL, ask), said("Doe ze rustig."))
     chat.send(runtime, "Leg de oefeningen uit", client=fake, background=False)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)

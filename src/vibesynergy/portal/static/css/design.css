@@ -1258,8 +1258,13 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .plain-services li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .gear-service-add { display: grid; gap: var(--space-1); }
 .gear-service-add[hidden] { display: none; }
-.chat-msg:has(.chat-chart-slot, .chat-exercises-slot) { width: 100%; max-width: 100%; }
+.chat-msg:has(.chat-chart-slot, .chat-exercises-slot, .chat-part-slot) { width: 100%; max-width: 100%; }
 .chat-exercises-slot { min-height: 4rem; margin-top: var(--space-2); }
+.chat-part-slot { margin-top: var(--space-2); }
+.chat-part-title { margin: 0 0 var(--space-2); font-size: 1rem; }
+.chat-part-ask { margin: var(--space-2) 0 0; }
+.chat-msg:not(:last-of-type) .chat-part-ask { display: none; } /* only about what was shown last */
+.chat-part-link { margin: var(--space-3) 0 0; }
 .chat-exercise { border-bottom: 1px solid var(--line); }
 .chat-exercise > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 64px; cursor: pointer; }
 .chat-exercise > summary b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

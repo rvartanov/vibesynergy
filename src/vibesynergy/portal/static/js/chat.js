@@ -238,6 +238,10 @@ function messageNode(message, files) {
       const slot = el("div", "chat-chart-slot");
       slot.dataset.chatChart = JSON.stringify(item.result);
       node.append(slot);
+    } else if (item.result?.kind === "part") {
+      const slot = el("div", "chat-part-slot");
+      slot.dataset.chatPart = JSON.stringify(item.result);
+      node.append(slot);
     } else if (item.result?.kind === "exercises") {
       const slot = el("div", "chat-exercises-slot");
       slot.dataset.chatExercises = JSON.stringify(item.result);
@@ -251,6 +255,15 @@ function messageNode(message, files) {
       slot.dataset.chatAsk = JSON.stringify(item.form);
       node.append(slot);
     }
+  }
+  // Shown by the app itself, without the AI coach (#1053): one tap asks him about it.
+  if ((message.tools || []).some((item) => item.app)) {
+    const row = el("p", "chat-part-ask");
+    const button = el("button", "btn small", t("What does this say?"));
+    button.type = "button";
+    button.dataset.chatAbout = "";
+    row.append(button);
+    node.append(row);
   }
   // The last preview of a place is the one the question is about.
   const offers = new Map((message.tools || []).filter((i) => i.ok && i.publish).map((i) => [i.publish.destination, i.publish]));
@@ -348,6 +361,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     // A link in an answer (an undo, a proposal) leads to its page: the overlay steps aside.
     const link = event.target.closest?.("a[href^='#/']");
     if (link && close) close({ same: link.getAttribute("href") === location.hash });
+    if (event.target.closest?.("[data-chat-about]")) sendMessage(t("What does this say about me, and what should I do with it?"), null, { alone: true });
     const undo = event.target.closest?.("[data-chat-undo]");
     if (undo) undoChange(undo);
     const undoAll = event.target.closest?.("[data-chat-undo-all]");
@@ -421,6 +435,9 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     // The chart code is only fetched for a chat that has a chart.
     if (log.querySelector("[data-chat-chart]:not([data-seen])")) {
       import("./chat_chart.js").then(({ hydrateCharts }) => hydrateCharts(log)).catch((error) => console.error("Chart failed to load", error));
+    }
+    if (log.querySelector("[data-chat-part]:not([data-seen])")) {
+      import("./chat_parts.js").then(({ hydrateParts }) => hydrateParts(log)).catch((error) => console.error("Part failed to load", error));
     }
     if (log.querySelector("[data-chat-exercises]:not([data-seen])")) {
       import("./chat_exercises.js").then(({ hydrateExercises }) => hydrateExercises(log)).catch((error) => console.error("Exercises failed to load", error));
@@ -647,7 +664,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // Send a message (with a function's form) and follow the answer. True when it was taken.
   // What waits in the message field goes with it, but not with words from elsewhere on the
   // page (`alone`): the athlete did not see them together.
-  async function sendMessage(text, form = null, { alone = false } = {}) {
+  async function sendMessage(text, form = null, { alone = false, show = null } = {}) {
     if (state?.running) {
       say(t("The AI coach is still answering. Wait for it, or stop it."));
       return false;
@@ -661,7 +678,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     button.disabled = true;
     say(t("Sending…"));
     try {
-      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}), ...(going.length ? { files: going } : {}) }));
+      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}), ...(show ? { show } : {}), ...(going.length ? { files: going } : {}) }));
       say("");
       if (going.length) field.set(field.files().filter((file) => !going.includes(file.id)));
       q(".chat-empty")?.remove();
@@ -678,6 +695,11 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       }
       drawMessages([data.message, data.answer]);
       toBottom();
+      if (data.answer.status === "done") {
+        // The app showed it by itself (#1053): there is no turn to follow.
+        root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
+        return true;
+      }
       setBusy(true);
       follow(data.answer.id);
       root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
