@@ -1,0 +1,1 @@
+- On a phone the name in the header no longer runs under the coach screen's button; where there is no room only the mark shows.
