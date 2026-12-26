@@ -37,11 +37,12 @@ used, the start of the rolling summary), and an extra session's the main session
 ``vibesynergy_chat_history`` reads one session's summary and messages on demand.
 
 **A model per task** (#421). An ordinary turn runs on the "Chat" task's model; a function
-the athlete started that declares "Plan in the chat" (``plan_chat``, "make my plan") runs on
-that task's model from its first turn. The AI coach may move to the "Plan in the chat" model
-through its own tool (``chat_plan_model``) when a request needs hard weighing; code never
-decides that from the message. Within the turn when that is clean (``clean_switch``), else
-from the next turn. The task a turn ran on is kept in its run record (``harness.task``,
+the athlete started that declares the helper model (``plan_chat``, "make my plan") runs on
+that task's model from its first turn. The AI coach may call in the helper model through its
+own tool (``chat_plan_model``) when a request needs hard weighing; code never decides that
+from the message. The helper finishes the same answer: in the same tool loop when that is
+clean (``clean_switch``), else in a request of its own (``hand_over``, #1053).
+The task a turn ran on is kept in its run record (``harness.task``,
 ``harness.segments``). The higher ceilings of a function hold only for a function the
 athlete started.
 
@@ -408,7 +409,7 @@ FUNCTION_RESULT = "chat_function_result"
 FUNCTION_END = "chat_function_end"
 MAX_QUESTIONS = 3  # real choices for the athlete at once (#465)
 LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
-# The chat's own tool to move to the "Plan in the chat" model for the rest of a turn (#421).
+# The chat's own tool to call in the helper model for the rest of a turn (#421, #1053).
 PLAN_TOOL = "chat_plan_model"
 PLAN_TASK = "plan_chat"
 SUMMARY_TASK = "chat_summary"
@@ -561,6 +562,13 @@ NOTE_FRESH = (
     "van het gesprek. Wat je deze beurt al schreef: «{so_far}». {concept}Ga verder waar je "
     "was, zonder te herhalen wat er al staat.)"
 )
+NOTE_HAND_OVER = (
+    "(Je neemt deze beurt over van een sneller model, dat je erbij haalde voor het zwaardere "
+    "werk. Wat de atleet al van dit antwoord las: «{so_far}». {concept}Ga daar direct op verder, "
+    "zonder te groeten, te herhalen of over de overname te praten.{looked_up})"
+)
+NOTE_LOOKED_UP = " Dit is deze beurt al gedaan en opgezocht; doe het niet nog eens:\n{calls}\n"
+HAND_OVER_CHARS = 60_000  # of what was looked up; the last calls are kept
 NOTE_FRESH_CONCEPT = (
     "Het open concept {concept_id} heeft {written} van de {weeks} weken; lees het met "
     "vibesynergy_plan_concept_check. "
@@ -824,7 +832,7 @@ def equipment_form(rt, args: dict[str, Any], item: dict[str, Any], today: date) 
 
 
 def plan_definitions(task: str) -> list[dict[str, Any]]:
-    """The tool to move to the "Plan in the chat" model, offered while a turn runs on the
+    """The tool to call in the helper model (``plan_chat``), offered while a turn runs on the
     chat's own."""
     if task == PLAN_TASK:
         return []
@@ -832,10 +840,10 @@ def plan_definitions(task: str) -> list[dict[str, Any]]:
         {
             "name": PLAN_TOOL,
             "description": (
-                "Move to the plan model for the rest of this turn: for hard weighing, deep "
-                "analysis, or building or reshaping a plan. It costs more per step; ordinary "
-                "questions and short answers stay on the model you are on. reason: in a few "
-                "words why this request needs it."
+                "Call in the helper model, which finishes this answer: for hard weighing, deep "
+                "analysis, or making a plan. First say in a few words that you "
+                "look further. It is slower and costs more: answer yourself what the "
+                "context or one look-up tells. reason: in a few words."
             ),
             "input_schema": {
                 "type": "object",
@@ -846,13 +854,12 @@ def plan_definitions(task: str) -> list[dict[str, Any]]:
     ]
 
 
-def start_choice(cfg, fn: functions.Function | None, *, raise_next: bool = False) -> dict[str, str]:
-    """The task whose model a turn runs on. ``fn``: a function the athlete started himself
-    (his form or a button) runs on its own task ("Plan in the chat") from its first turn. A
-    function the AI coach started stays on the chat's model unless it moves. ``raise_next``:
-    the previous turn moved to the plan model but could not switch within it
-    (``clean_switch``). Else the "Chat" task's model."""
-    if raise_next or (fn is not None and fn.task == PLAN_TASK):
+def start_choice(cfg, fn: functions.Function | None) -> dict[str, str]:
+    """The model choice a turn starts on (#421). A function the athlete started himself
+    (his form or a button) runs on its own task (``plan_chat``) from its first turn. A
+    function the AI coach started stays on the chat's model unless it moves. Else the
+    "Chat" task's model."""
+    if fn is not None and fn.task == PLAN_TASK:
         return runner_settings.choice(cfg, PLAN_TASK)
     return runner_settings.choice(cfg, TASK)
 
@@ -865,7 +872,7 @@ def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
     provider's cache hints) or miss one it needs (a model with thinking wants the assistant
     step it continues to start with a thinking block). Thinking blocks are also signed by
     the model that wrote them, so two models that both think do not share a tool loop
-    either. Then the move holds from the next turn (``raise_next``)."""
+    either. Then the helper gets a request of its own (``hand_over``)."""
     if now["pick"]["provider"] != heavy["pick"]["provider"]:
         return False
     # Thinking in either format: Claude's ``thinking``, the OpenAI format's level (a Gemini
@@ -878,16 +885,6 @@ def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
     if thinks[0] != thinks[1]:
         return False
     return not thinks[0] or now["pick"]["model"] == heavy["pick"]["model"]
-
-
-def raise_next(rt, session_id: int, before_id: int) -> bool:
-    """Whether the AI coach's last answer in the session, before ``before_id``, moved to the
-    plan model for the next turn (``clean_switch``)."""
-    last = chat_q.last_answer(rt.engine, session_id, before_id)
-    return any(
-        isinstance(item, dict) and item.get("tool") == PLAN_TOOL and item.get("next_turn")
-        for item in (last or {}).get("tools") or []
-    )
 
 
 def function_tools(active: functions.Function | None) -> frozenset[str]:
@@ -1687,7 +1684,6 @@ def turn(
     pick = start_choice(
         cfg,
         _active(rt, session["id"]) if by_athlete else None,
-        raise_next=raise_next(rt, session["id"], answer["id"]),
     )
     provider = pick["provider"]
     model_name = pick["model"]
@@ -1782,7 +1778,7 @@ def turn(
     live["files"] = set()  # the photos and files it read, which can hold them unseen
     live["made"] = set()  # the files it made
     # The texts of the turn so far (a response that only repeats one is going round).
-    live.update(said=set(), last_read=0, continued=0)
+    live.update(said=set(), last_read=0, continued=0, looked_up=[])
 
     def concept_state() -> str | None:
         """What the concept being built holds: a write that changes it is progress."""
@@ -1852,6 +1848,11 @@ def turn(
             return False
         live["fresh"] = True
         harness["fresh_context"] = True
+        rebuild(messages, NOTE_FRESH.format(**so_far()))
+        return True
+
+    def so_far() -> dict[str, str]:
+        """What a request built anew in this turn is told: the answer so far, the concept."""
         concept_line = ""
         concept = (state() or {}).get("concept_id")
         if concept:
@@ -1862,17 +1863,36 @@ def turn(
                 concept_line = NOTE_FRESH_CONCEPT.format(
                     concept_id=concept, written=covered["written"], weeks=covered["weeks"]
                 )
-        so_far = "\n\n".join(parts)
-        if len(so_far) > 3000:
-            so_far = "…" + so_far[-3000:]
+        written = "\n\n".join(parts)
+        if len(written) > 3000:
+            written = "…" + written[-3000:]
+        return {"so_far": written or "(nog niets)", "concept": concept_line}
+
+    def rebuild(messages: list[dict[str, Any]], note_text: str) -> None:
         rebuilt = opening()
-        note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
         rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
         messages[:] = rebuilt
         live["box"].forget_meta()
         live["last_read"] = 0
         live["glue"] = False
-        return True
+
+    def hand_over(messages: list[dict[str, Any]]) -> None:
+        """The helper model takes the turn over in a request of its own (#1053): the
+        conversation, and in plain words what this turn wrote and looked up. So it does not
+        matter that the two models think, or come from different providers."""
+        pick = on["pick"]
+        cached = "prompt_cache" in model_capabilities(pick["provider"], pick["model"])
+        live["ttl"] = caching.choose_ttl(rt, cfg, TASK, pick["model"]) if cached else None
+        setup()
+        kept: list[str] = []
+        room = HAND_OVER_CHARS
+        for line in reversed(live["looked_up"]):
+            if len(line) > room:
+                break
+            room -= len(line)
+            kept.insert(0, line)
+        looked_up = NOTE_LOOKED_UP.format(calls="\n".join(kept)) if kept else ""
+        rebuild(messages, NOTE_HAND_OVER.format(**so_far(), looked_up=looked_up))
 
     def reads_pictures() -> bool:
         return bool(catalog.reads_images(rt, on["pick"]["provider"], on["pick"]["model"]))
@@ -2022,26 +2042,16 @@ def turn(
         )
 
     def to_plan_model(item: dict[str, Any]) -> tuple[str, bool]:
-        """The AI coach moves to the "Plan in the chat" model for the rest of the turn."""
+        """The helper model takes over for the rest of the turn: within the tool loop when the
+        two models can share it (``clean_switch``), else in a request of its own."""
         if on["pick"]["task"] == PLAN_TASK:
-            return json.dumps({"note": "Already on the plan model."}), False
+            return json.dumps({"note": "Already on the helper model."}), False
         try:
             ready = prepare(runner_settings.choice(cfg, PLAN_TASK))
         except runner.RunnerError as exc:
-            log.info("chat: the plan model is not usable: %s", exc)
-            return "The plan model cannot be used now: go on with this model.", True
-        if not clean_switch(on, ready):
-            # Another provider or thinking setting: this turn's tool loop stays on its
-            # model, and the next turn of this conversation starts on the plan model.
-            harness["raise_next"] = True
-            item.update(task=PLAN_TASK, next_turn=True)
-            return json.dumps(
-                {
-                    "note": "The plan model takes over from the next turn of this "
-                    "conversation. Finish this turn on the model you are on, or end it here "
-                    "and say that you go on in your next answer.",
-                }
-            ), False
+            log.info("chat: the helper model is not usable: %s", exc)
+            return "The helper model cannot be used now: go on with this model.", True
+        live["hand_over"] = not clean_switch(on, ready)
         live["definitions"] = [d for d in live["definitions"] if d.get("name") != PLAN_TOOL]
         use(ready)
         harness["task"] = PLAN_TASK
@@ -2442,6 +2452,12 @@ def turn(
                 # new (``guards.LoopGuard``); text in the round never counts as progress.
                 tripped = guard.tool(name, given, text, is_error) or tripped
                 calls_made.append(restart.call_record(name, given, text, is_error))
+                if name != PLAN_TOOL:
+                    asked_for = json.dumps(given, ensure_ascii=False, default=str)
+                    # Lab results and files are not handed on: the helper reads them itself.
+                    private = name in (LAB_RESULTS, chat_attachments.TOOL, MEDIA_SHOW)
+                    found = "(read it again if you need it)" if private else text
+                    live["looked_up"].append(f"- {name} {asked_for}: {found}")
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -2464,6 +2480,8 @@ def turn(
             if rounds == ceilings()[0] - 1:  # one model call left: it rounds off
                 results.append({"type": "text", "text": NOTE_LAST_ROUND})
             messages.append({"role": "user", "content": results})
+            if live.pop("hand_over", False):
+                hand_over(messages)
     except runner.RunnerError as exc:
         status, note, error = chat_q.FAILED, NOTE_ERROR, str(exc)
     except Exception as exc:  # whatever broke, the turn and its run row are closed

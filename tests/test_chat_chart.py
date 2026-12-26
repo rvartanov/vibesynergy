@@ -8,13 +8,12 @@ from datetime import timedelta
 
 import pytest
 from test_analysis import _put
-from test_chat import DAY, FakeModel, enable, said, tool_use
+from test_chat import DAY, FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import freeze, portal, rt  # noqa: F401
 
 from vibesynergy.coach_runner import chat, chat_chart
 from vibesynergy.derive import unify
 from vibesynergy.model import DailyMetric
-from vibesynergy.query import chat as chat_q
 
 METRIC = "hrv.night_avg"
 
@@ -32,7 +31,7 @@ def _ask(rt, args: dict) -> tuple[FakeModel, dict]:  # noqa: F811
     enable(rt)
     fake = FakeModel(tool_use(chat_chart.TOOL, args), said("Stabiel."))
     chat.send(rt, "Hoe gaat het met mijn HRV?", client=fake, background=False)
-    answer = chat_q.last_answer(rt.engine, chat_q.main_session(rt.engine)["id"], 10**9)
+    answer = last_answer(rt)
     return fake, next(i for i in answer["tools"] if i["tool"] == chat_chart.TOOL)
 
 

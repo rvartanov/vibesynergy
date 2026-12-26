@@ -446,26 +446,6 @@ def get_message(engine: Engine, message_id: int) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def last_answer(engine: Engine, session_id: int, before_id: int) -> dict[str, Any] | None:
-    """The AI coach's newest answer in the session before message ``before_id``, or None."""
-    with engine.connect() as conn:
-        row = (
-            conn.execute(
-                select(chat_message)
-                .where(
-                    chat_message.c.session_id == session_id,
-                    chat_message.c.role == ASSISTANT,
-                    chat_message.c.id < before_id,
-                )
-                .order_by(chat_message.c.seq.desc())
-                .limit(1)
-            )
-            .mappings()
-            .first()
-        )
-    return dict(row) if row else None
-
-
 def running(engine: Engine, session_id: int) -> dict[str, Any] | None:
     """The answer the AI coach is writing in this session now, if any."""
     with engine.connect() as conn:

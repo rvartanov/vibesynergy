@@ -6,18 +6,17 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_chat import FakeModel, enable, said, tool_use
+from test_chat import FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import rt  # noqa: F401
 
 from vibesynergy.coach_runner import chat, chat_exercises
-from vibesynergy.query import chat as chat_q
 
 
 def _ask(rt, args: dict) -> tuple[FakeModel, dict]:  # noqa: F811
     enable(rt)
     fake = FakeModel(tool_use(chat_exercises.TOOL, args), said("Rustig aan."))
     chat.send(rt, "Leg de oefeningen uit", client=fake, background=False)
-    answer = chat_q.last_answer(rt.engine, chat_q.main_session(rt.engine)["id"], 10**9)
+    answer = last_answer(rt)
     return fake, next(i for i in answer["tools"] if i["tool"] == chat_exercises.TOOL)
 
 

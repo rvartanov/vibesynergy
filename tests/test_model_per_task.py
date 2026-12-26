@@ -312,7 +312,6 @@ def test_a_plan_the_athlete_started_runs_on_plan_in_the_chat(runtime) -> None:
     cfg = _chat_cfg(runtime)
     assert chat.start_choice(cfg, None)["model"] == SONNET
     assert chat.start_choice(cfg, functions.get("plan"))["model"] == OPUS
-    assert chat.start_choice(cfg, None, raise_next=True)["model"] == OPUS
     assert [d["name"] for d in chat.plan_definitions("chat")] == [chat.PLAN_TOOL]
     assert chat.plan_definitions("plan_chat") == []
 

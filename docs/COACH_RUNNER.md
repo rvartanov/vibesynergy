@@ -906,7 +906,7 @@ together: the **provider** (the six, in the fixed order; only the ones set up ca
 the others say "not connected"), the **model** (a dropdown of that provider's fetched list,
 below) and the **thinking level** (only the levels that model takes; hidden when it takes
 none). A change saves at once. The rows are the registry's tasks plus the chat's own lines
-(`settings.CHAT_TASKS`): **Chat** (`chat`, an ordinary turn), **Plan in the chat**
+(`settings.CHAT_TASKS`): **Chat** (`chat`, an ordinary turn), **Chat: helper model**
 (`plan_chat`: a function the athlete starts to make or reshape the plan, from its first
 turn) and **Chat summary** (`chat_summary`, the rolling summary). The code task `catch_up`
 runs no model.
@@ -949,7 +949,7 @@ heavy) that tasks pointed to. The first load after the update rewrites the store
 once (`settings._upgrade`, marked `tasks_version` 2) and changes nothing that runs: a task
 that pointed to a level gets exactly that level's provider, model and thinking level as its
 own; a task with its own choice keeps it; a task saved before the levels keeps what it ran
-on; **Plan in the chat** gets the heavy level's and **Chat summary** the light level's. The
+on; **Chat: helper model** gets the heavy level's and **Chat summary** the light level's. The
 thinking level each task ran on is stored as it is (`effort` in `[coach_runner]` included),
 so a later change of `effort` changes nothing an upgraded task runs on. A model name that
 version did not know ran on its one model and still does; a model saved without a provider
@@ -958,14 +958,14 @@ dropped. The upgrade reads and writes the document under its lock (`settings._lo
 every save does), so a save made meanwhile is upgraded, never overwritten. `chat_message.level` went in migration 0097.
 
 **The chat.** An ordinary turn runs on **Chat**; a function the athlete started that
-declares `plan_chat` ("make my plan") runs on **Plan in the chat** from its first turn; a
-function the AI coach started stays on the chat's model. The AI coach may move to the plan
-model through its own tool `chat_plan_model` when a request needs hard weighing; code never
-decides that from the message. When the plan model runs on the same provider with the same
-thinking setting (and, with thinking, the same model), the rest of the turn runs on it.
-Otherwise the turn's tool loop stays on its model, since the other client would get parts it
-does not take (thinking blocks, cache hints) or miss one it needs, and the next turn of that
-conversation starts on the plan model. A thinking block is signed together with the system
+declares `plan_chat` ("make my plan") runs on **Chat: helper model** from its first turn; a
+function the AI coach started stays on the chat's model. The AI coach may call
+in the helper model through its own tool `chat_plan_model` when a request needs hard weighing;
+code never decides that from the message. The helper finishes the same answer. When it runs on
+the same provider with the same thinking setting (and, with thinking, the same model), it goes on
+in the same tool loop. Otherwise the other client would get parts it does not take (thinking
+blocks, cache hints) or miss one it needs, so it gets a request of its own: the conversation, and
+in plain words what the answer says so far and what was looked up (`hand_over`). A thinking block is signed together with the system
 prompt and the tools before it. A question in an active function therefore changes neither,
 and when a function starts or ends within the turn the earlier thinking is left out
 (`guards.drop_thinking`); without that the provider refuses the next call. The run row keeps the task (`harness.task`, with

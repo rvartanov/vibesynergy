@@ -7,13 +7,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_chat import DAY, NOW, FakeModel, enable, said, tool_use
+from test_chat import DAY, NOW, FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import freeze, portal, rt  # noqa: F401
 from test_evidence import put
 
 from vibesynergy.coach_runner import chat, context, insight_rewrite
 from vibesynergy.model import Activity
-from vibesynergy.query import chat as chat_q
 from vibesynergy.query import chat_changes, coach_workouts, session_purpose, workout_texts
 
 ID = "garmin:example"
@@ -29,7 +28,7 @@ def run(rt):  # noqa: F811
 def _answer(rt, fake, text="Dat was een training die ik gaf."):  # noqa: F811
     enable(rt)
     chat.send(rt, text, client=fake, background=False)
-    return chat_q.last_answer(rt.engine, chat_q.main_session(rt.engine)["id"], 10**9)
+    return last_answer(rt)
 
 
 def test_the_chat_sets_the_purpose_and_shows_it_with_its_page(run):

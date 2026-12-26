@@ -1,0 +1,1 @@
+- **Faster chat**: today, your recovery and your week are at hand with every message, so an ordinary question needs no looking up; for hard work the chat's model calls in a helper model that finishes the same answer. Choose both in Settings → AI coach → Tasks (#1053).

@@ -50,7 +50,7 @@ const DAYS = [
 ];
 // The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
 export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
-const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review") };
+const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Chat: helper model"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
@@ -126,7 +126,7 @@ const CONTEXT_NAMES = {
 const KIND_PHRASE = { light: N("a light model"), medium: N("a medium model"), heavy: N("a heavy model") };
 // The chat's own lines, with a one-line hint each.
 const CHAT_TASK_HINTS = {
-  plan_chat: N("When you ask your AI coach in the chat to make or reshape your plan. Your AI coach can also move to this model when a question needs hard weighing."),
+  plan_chat: N("The chat calls this model in when a question needs hard weighing or deep analysis, and it finishes that answer. Making or reshaping your plan starts on it. Choose a fast model for the chat and a strong one here."),
   chat_summary: N("Keeps a long conversation short by summarising the older messages. If this model cannot run, the chat's own model does it."),
   advice_gate: N("Before new data makes a new version of the advice, a light model reads the advice and the new data and answers whether it changes the advice. Only then the advice runs again. A note, pain, your check-in and a reply always make a new version. A change in the sleep check alone does not. Without a model chosen here, every change makes a new version, as before."),
 };
@@ -452,7 +452,7 @@ function modelLine(data, task) {
   return [name, at ? t(LEVEL_NAMES[at] || at) : ""].filter(Boolean).join(" · ");
 }
 
-// The lines that follow another task (#421): "Plan in the chat" and "Chat summary" after the
+// The lines that follow another task (#421): the helper model and "Chat summary" after the
 // chat's row, the advice check after the morning advice. A line with a switch shows it.
 function chatTaskHtml(task, data) {
   const id = `coach-task-${task}`;

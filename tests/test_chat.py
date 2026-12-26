@@ -63,6 +63,12 @@ def tool_use(name, arguments, n=1, text=""):
     return {"content": content, "stop_reason": "tool_use", "usage": usage()}
 
 
+def last_answer(rt):
+    """The AI coach's newest answer in the main session."""
+    rows = chat_q.after(rt.engine, chat_q.main_session(rt.engine)["id"], None, until=10**9)
+    return next(r for r in reversed(rows) if r["role"] == chat_q.ASSISTANT)
+
+
 class FakeModel:
     """Answers from a script, all at once (no ``stream``)."""
 
