@@ -1125,6 +1125,12 @@ def overview(
         "measured": refs,
         "about": about_you(engine, today, parquet, ignored),
         "proposals": sorted(proposals.values(), key=lambda p: p["id"], reverse=True),
+        # Every value that is no open proposal, of any metric: what became of a proposal.
+        "decided": [
+            {k: r[k] for k in ("id", "sport", "metric", "value", "status")}
+            for r in ledger
+            if r["status"] != "proposed"
+        ],
         "intervals": icu_state,
         "zwift": {"ftp": (current.get("bike") or {}).get("ftp", {}).get("value")},
     }

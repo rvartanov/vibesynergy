@@ -351,6 +351,7 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
         tool_use(name, propose("run", "lthr", 166, "bpm"), 1),
         tool_use(name, propose("bike", "ftp", 250, "W"), 2),
         tool_use(chat_show.TOOL, {"part": "threshold"}, 3),
+        tool_use(name, propose("run", "vo2max", 52, ""), 4),
     ]
     chat.send(runtime, "Getest", client=FakeModel(*script, said("Kijk maar.")), background=False)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
@@ -370,7 +371,7 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             page.goto(f"{base}/#/planning")
             page.locator("header .chat-open").click()
             slots = page.locator(f"{CHAT} .chat-part-slot")
-            slots.nth(2).locator(".chat-part-link").wait_for(timeout=10000)
+            slots.nth(3).locator(".chat-part-link").wait_for(timeout=10000)
             run, bike, both = slots.nth(0), slots.nth(1), slots.nth(2)
             assert both.locator("[data-accept]").count() == 2
             bike.locator("[name=push-garmin]").check()
@@ -408,6 +409,13 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             both.get_by_text("niet overgenomen").nth(1).wait_for()
             assert both.locator("button").count() == 0
             assert bike.locator(".chat-part-link a").get_attribute("href") == "#/zones"
+
+            # A metric without a row of its own on the page says what became of it too.
+            other = slots.nth(3)
+            assert "VO2max: 52" in other.inner_text() and "bpm" not in other.inner_text()
+            other.locator("[data-accept]").tap()
+            other.locator("[data-proposal-undo]").tap()
+            other.get_by_text("niet overgenomen").wait_for()
 
             # Opened again, an old answer says what became of it.
             page.reload()  # the open chat comes back by itself

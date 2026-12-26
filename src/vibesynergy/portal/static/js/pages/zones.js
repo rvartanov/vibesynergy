@@ -839,8 +839,7 @@ export async function mountProposals(host, { ids, uid }) {
     const { data } = reply;
     const results = data.push_results || [];
     const open = (data.proposals || []).filter((p) => ids.includes(p.id));
-    const decided = [...(data.sports || []).flatMap((s) => s.metrics.map((m) => [s.sport, m])), ...(data.general || []).map((m) => ["general", m])]
-      .flatMap(([sport, m]) => (m.history || []).filter((h) => ids.includes(h.id) && h.status !== "proposed").map((h) => ({ ...h, sport, metric: m.metric })));
+    const decided = (data.decided || []).filter((x) => ids.includes(x.id));
     const html = `${proposalsCard(open, uid)}${decided.map((h) => {
       const name = `${h.sport === "general" ? "" : `${sportLabel(h.sport)} · `}${t(METRIC_NAMES[h.metric] || h.metric)}: ${valueText(h.metric, h.value)}`;
       const used = h.status === "current";
