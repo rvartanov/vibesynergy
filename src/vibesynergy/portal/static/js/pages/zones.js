@@ -844,7 +844,7 @@ export async function mountProposals(host, { ids, uid }) {
       const name = `${h.sport === "general" ? "" : `${sportLabel(h.sport)} · `}${t(METRIC_NAMES[h.metric] || h.metric)}: ${valueText(h.metric, h.value)}`;
       const used = h.status === "current";
       const undo = used ? ` <button class="btn small" type="button" data-proposal-undo="${esc(String(h.id))}">${esc(t("Undo"))}</button>` : "";
-      return `<p class="notice ${used ? "success" : "info"} zones-applied" tabindex="-1">${esc(name)} · ${esc(used ? t("in use") : t("not taken over"))}${undo}</p>`;
+      return `<p class="notice ${used ? "success" : "info"} zones-applied" tabindex="-1">${esc(name)} · ${esc(used ? t("in use") : h.status === "superseded" ? t("replaced by a newer value") : t("not taken over"))}${undo}</p>`;
     }).join("")}`;
     if (!focus && html === last) return; // nothing changed here: its ticks and focus stay
     last = html;

@@ -18,6 +18,7 @@ from test_week_view_browser import PLAN_ITEM, PROGRESS
 from vibesynergy.coach_runner import chat, chat_show
 from vibesynergy.portal import api, prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import thresholds
 
 pytestmark = pytest.mark.integration
 CHAT = "dialog.chat-dialog[open]"
@@ -414,12 +415,15 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             other = slots.nth(3)
             assert "VO2max: 52" in other.inner_text() and "bpm" not in other.inner_text()
             other.locator("[data-accept]").tap()
-            other.locator("[data-proposal-undo]").tap()
-            other.get_by_text("niet overgenomen").wait_for()
+            other.locator("[data-proposal-undo]").wait_for()
+            thresholds.set_value(
+                runtime.engine, sport="run", metric="vo2max", value=53, today=TODAY
+            )
 
             # Opened again, an old answer says what became of it.
             page.reload()  # the open chat comes back by itself
             bike.get_by_text("niet overgenomen").wait_for()
+            other.get_by_text("vervangen door een nieuwere waarde").wait_for()
             assert page.locator(f"{CHAT} [data-accept]").count() == 0
             assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
             assert errors == []
