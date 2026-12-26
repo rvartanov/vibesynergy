@@ -332,7 +332,8 @@ TASKS: tuple[Task, ...] = (
         # A chat answer is plain text to the athlete in the chat, not a report entry.
         contract=Contract(None),
         prompt="chat",
-        chain=("day_thread",),
+        # At hand with every message (#1053), so an ordinary question needs no look-up.
+        chain=("day_thread", "today", "recovery", "week", "plan_next_week"),
         writes=(
             "an answer in the chat",
             "what the athlete asks in the chat, through the normal tools (log and undo)",

@@ -272,10 +272,10 @@ def test_the_ai_coach_moves_to_the_plan_model_for_the_rest_of_the_turn(rt, monke
     )
 
 
-def test_another_provider_or_thinking_takes_the_plan_model_from_the_next_turn(rt, monkeypatch):
-    """The chat on one provider without thinking, the plan model on another with it: the
-    turn's tool loop stays on the chat's model (nothing of it goes to the other client) and
-    the next turn starts on the plan model, from the plain conversation."""
+def test_a_helper_of_another_provider_finishes_the_same_answer(rt, monkeypatch):
+    """The chat on one provider without thinking, the helper on another with it: the helper
+    gets a request of its own in the same turn, with what was looked up in plain words, and the
+    next turn is back on the chat's model."""
     enable(rt)
     runner_settings.set_api_key(rt, "sk-SYNTHETIC-openai-test-key", provider="openai")
     runner_settings.save(
@@ -294,8 +294,8 @@ def test_another_provider_or_thinking_takes_the_plan_model_from_the_next_turn(rt
         lambda rt, provider, model: THINKING if model == HEAVY else NO_THINKING,
     )
     start = FakeModel(
-        tool_use(chat.PLAN_TOOL, {"reason": "lastige afweging"}),
-        said("Ik weeg het zo zwaar af; stuur gerust je volgende vraag."),
+        tool_use("vibesynergy_races", {}, 1),
+        tool_use(chat.PLAN_TOOL, {"reason": "lastige afweging"}, 2, "Ik kijk even verder."),
         said("Gewoon weer."),
     )
     heavy = FakeModel(said("Afgewogen: zo doen."))
@@ -306,21 +306,19 @@ def test_another_provider_or_thinking_takes_the_plan_model_from_the_next_turn(rt
 
     _, answer = chat.send(rt, "Weeg dit voor me af", background=False)
     assert [r["model"] for r in start.requests] == ["gpt-test-medium-1"] * 2
-    assert heavy.requests == []
+    assert [r["model"] for r in heavy.requests] == [HEAVY]
     stored = chat_q.get_message(rt.engine, answer["id"])
     assert stored["status"] == chat_q.DONE
-    moved = [t for t in stored["tools"] if t["tool"] == chat.PLAN_TOOL]
-    assert moved and moved[0]["next_turn"] is True
-    assert "next turn" in start.requests[1]["messages"][-1]["content"][0]["content"]
-
-    chat.send(rt, "Ga door", background=False)
-    assert [r["model"] for r in heavy.requests] == [HEAVY]
+    assert stored["text"] == "Ik kijk even verder.\n\nAfgewogen: zo doen."
     request = heavy.requests[0]
     assert "thinking" in request
     blocks = [
         b for m in request["messages"] if isinstance(m["content"], list) for b in m["content"]
     ]
     assert not [b for b in blocks if b.get("type") in ("thinking", "tool_use", "tool_result")]
+    last = str(request["messages"][-1])
+    assert "Weeg dit voor me af" in last and "Ik kijk even verder." in last
+    assert "- vibesynergy_races {}: {" in last and chat.PLAN_TOOL not in last
     assert chat.PLAN_TOOL not in {t["name"] for t in request["tools"]}
 
     # The turn after that is back on the chat's model.

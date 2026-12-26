@@ -6,11 +6,10 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from test_chat import DAY, FakeModel, enable, said, tool_use
+from test_chat import DAY, FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import freeze, portal, rt  # noqa: F401
 
 from vibesynergy.coach_runner import chat
-from vibesynergy.query import chat as chat_q
 from vibesynergy.query import equipment_plan, plan_builder
 
 TOOL = "chat_equipment_form"
@@ -25,7 +24,7 @@ def _ask(rt, ask: dict, *more: dict) -> tuple[FakeModel, dict]:  # noqa: F811
     enable(rt)
     fake = FakeModel(tool_use(TOOL, ask), said("Dan vervalt je zwemtraining."), *more)
     chat.send(rt, "Volgende week geen zwembad", client=fake, background=False)
-    answer = chat_q.last_answer(rt.engine, chat_q.main_session(rt.engine)["id"], 10**9)
+    answer = last_answer(rt)
     return fake, next(i for i in answer["tools"] if i["tool"] == TOOL)
 
 

@@ -3,7 +3,7 @@
 A separate conversation is started with a title, opens in the same chat window inside the
 page, answers with its cost in the cost line, and is archived and brought back; the overlay
 stays the main session. Settings → AI coach shows no model levels: the chat has its rows
-"Chat", "Plan in the chat" and "Chat summary", each with provider, model and thinking level.
+"Chat", the helper model and "Chat summary", each with provider, model and thinking level.
 No sideways scrolling at 390 px, axe clean.
 
 A throwaway portal with synthetic data in Chrome's phone emulation; the model is a scripted
@@ -241,7 +241,7 @@ def test_the_chat_rows_in_the_settings(rt) -> None:
         assert not page.locator("[name^=task-level-]").count()
         names = page.locator("[data-task-card] > summary strong").all_inner_texts()
         at = names.index("Chat")
-        assert names[at : at + 3] == ["Chat", "Schema in de chat", "Samenvatting van de chat"]
+        assert names[at : at + 3] == ["Chat", "Chat: hulpmodel", "Samenvatting van de chat"]
         assert page.evaluate(SIDEWAYS) <= 0
 
         plan = page.locator("[data-task-card=plan_chat]")

@@ -1900,8 +1900,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
-  a plan runs on **Plan in the chat** from its first turn, and your AI coach moves to that
-  model itself when a question needs hard weighing.
+  a plan runs on **Chat: helper model** from its first turn, and your AI coach calls that model
+  in itself when a question needs hard weighing. Today, your recovery, this week and the next
+  are at hand with every message, so an ordinary question is answered without looking up.
 - **Conversations** (Coach → Conversations, #382, #464): the chats with your AI coach, laid
   out like a usual chat app. On a computer (from 900 px) the list is on the left and the open
   chat on the right; on a phone the list comes first and a chat opens full screen with a back
@@ -2091,9 +2092,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
   provider (only the ones you set up can be chosen; the others say "not connected"), its
   model and its thinking level, side by side, saved as you change them. Besides the scheduled
-  and event tasks the chat has three rows: **Chat**, **Plan in the chat** (making or
-  reshaping your plan; your AI coach also moves to it for hard weighing, within the answer
-  when the provider and thinking setting are the same, else from your next message) and
+  and event tasks the chat has three rows: **Chat** (can be a fast model), **Chat:
+  helper model** (a strong one: it makes or reshapes your plan, and your AI coach calls it in for
+  hard weighing; it finishes the same answer, also from another provider) and
   **Chat summary** (keeps a long conversation short; the chat's model does it when this one
   cannot). Under each row one quiet line says what is recommended for that task (a light,
   medium or heavy model and a thinking level; one line above the tasks says what the kinds

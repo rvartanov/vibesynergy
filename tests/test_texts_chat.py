@@ -7,13 +7,12 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from test_chat import DAY, NOW, FakeModel, enable, said, tool_use
+from test_chat import DAY, NOW, FakeModel, enable, last_answer, said, tool_use
 from test_chat_functions import freeze, portal, rt  # noqa: F401
 from test_evidence import put
 
 from vibesynergy.coach_runner import chat, functions
 from vibesynergy.model import Activity
-from vibesynergy.query import chat as chat_q
 from vibesynergy.query import text_sync, workout_page, workout_texts
 
 ID = "garmin:example"
@@ -33,7 +32,7 @@ def propose(rt, monkeypatch, public="Windy and good."):  # noqa: F811
     )
     form = {"function": "texts", "answers": {"activity_id": ID, "tone": "short"}}
     chat.send(rt, "Schrijf iets.", form=form, client=fake, background=False)
-    answer = chat_q.last_answer(rt.engine, chat_q.main_session(rt.engine)["id"], 10**9)
+    answer = last_answer(rt)
     return fake, next(i for i in answer["tools"] if i["tool"] == "chat_texts_propose")
 
 
