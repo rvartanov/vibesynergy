@@ -9,13 +9,13 @@ import { ApiError, get, post } from "./api.js";
 import { esc, longDate, number, userDateTime } from "./format.js";
 import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
-import { fallbackText, PROVIDER_NAMES } from "./model_fallback.js";
+import { fallbackText } from "./model_fallback.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { advicePlan, chosen, follows, levelOf, modelRoles, ownTasks, roleChoice, rolePlan, sameRun, taskSpec } from "./model_groups.js";
 import { bindAutosave } from "./settings_autosave.js";
 import { signInUrl } from "./sign_in_url.js";
 
-export { PROVIDER_NAMES };
+export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
 
 const JOBS = {
   morning: N("Morning advice"),
@@ -663,7 +663,7 @@ function harnessNote(harness) {
   const missing = (harness.blocks || []).filter((b) => !b.ok).map((b) => b.name);
   const notes = [];
   if (missing.length) notes.push(t("Started without: {names}", { names: missing.join(", ") }));
-  if (harness.fallback) notes.push(fallbackText(harness.fallback));
+  if (harness.fallback) notes.push(fallbackText(harness.fallback, ({ provider, model }) => `${t(PROVIDER_NAMES[provider] || provider)} · ${model}`));
   if ((harness.contract || []).length) notes.push(t("Report longer than agreed or of the wrong kind"));
   return notes.length ? ` <span class="sub">${esc(notes.join(" · "))}</span>` : "";
 }
