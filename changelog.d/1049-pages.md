@@ -1,0 +1,2 @@
+- The chat shows your gear, lab results, form, best efforts, progress and races under the answer, as on their own pages: change them there too. "Show my gear" is answered by the app itself, without an AI call (#1049).
+- What you type on Gear and have not saved comes back after you leave the page (#266).

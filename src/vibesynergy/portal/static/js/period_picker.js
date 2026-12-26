@@ -507,7 +507,7 @@ export function periodPickerHtml(opts) {
 }
 
 function showValidation(box, id, message, startInput, endInput, rangeOpts = {}) {
-  const err = box.querySelector(`#${CSS.escape(id)}-error`);
+  const err = box.querySelector(`[id$="${CSS.escape(id)}-error"]`);
   startInput?.removeAttribute("aria-invalid");
   endInput?.removeAttribute("aria-invalid");
   if (message) {
@@ -545,7 +545,7 @@ export function bindPeriodPicker(root, opts) {
   const box = () => root.querySelector(`[data-period-picker="${opts.id}"]`);
 
   const refreshRange = (value) => {
-    const rangeEl = box()?.querySelector(`#${opts.id}-range`);
+    const rangeEl = box()?.querySelector(`[id$="${opts.id}-range"]`);
     try {
       const { start, end } = resolvePeriod(value, today);
       if (rangeEl) rangeEl.textContent = formatPeriodRange(start, end);

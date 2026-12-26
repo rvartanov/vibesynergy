@@ -6,6 +6,7 @@
 // panel on a wide screen) to correct the weight, the reps, how hard it was and the max. Typed
 // fields save only with the Save button; the list is redrawn after a save, never while a field
 // is being typed in. Used by Training → Zones & thresholds.
+import { sidePanelFits } from "./side_panel.js";
 import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, fromInput, inputText, inputUnit, number, parseDecimal, userDate } from "./format.js";
@@ -204,7 +205,7 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
 
   function openSheet(row, opener) {
     if (!row || document.querySelector("dialog.sw-sheet[open]")) return;
-    const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
+    const panel = sidePanelFits();
     const dialog = document.createElement("dialog");
     dialog.className = `item-sheet sw-sheet${panel ? " item-panel" : ""}`;
     dialog.setAttribute("aria-labelledby", "sw-title");

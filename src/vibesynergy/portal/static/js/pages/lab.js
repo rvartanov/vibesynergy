@@ -9,7 +9,7 @@
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { mount, rangeColour, series, token, tooltipBase } from "../charts.js";
-import { dropForm, keepForms, markClean } from "../dirty_forms.js";
+import { dropForm, formKey, inPlace, keepForms, markClean } from "../dirty_forms.js";
 import { iconSvg } from "../ds_icons.js";
 import { esc, exactNumber, shortDate, shortDay } from "../format.js";
 import { t } from "../i18n.js";
@@ -119,7 +119,7 @@ function chart(el, rows) {
 function formHtml(tests, today) {
   return `<section class="card" aria-labelledby="lab-form-title" data-lab-form-card hidden>
     <h2 id="lab-form-title" data-lab-form-title></h2>
-    <form class="lab-form" id="${FORM}" data-keep novalidate>
+    <form class="lab-form" id="${FORM}" data-dirty-key="${FORM}" data-keep novalidate>
       <input type="hidden" name="id">
       ${fieldsHtml("lab", tests, today)}
       <div class="field wide"><label for="lab-note">${esc(t("Note (optional)"))}</label><textarea class="btn" id="lab-note" name="note" rows="2" maxlength="2000"></textarea></div>
@@ -188,7 +188,7 @@ export async function render(view, { stale }) {
 
   // Empty the form; what was kept for after a reload stays until Save or Cancel.
   const reset = () => {
-    markClean(FORM);
+    markClean(formKey(form));
     form.reset();
     fields.id.value = "";
     error.hidden = true;
@@ -196,7 +196,7 @@ export async function render(view, { stale }) {
   };
 
   const close = () => {
-    dropForm(KEEP, FORM);
+    dropForm(inPlace(view, KEEP), formKey(form));
     reset();
   };
 
@@ -345,7 +345,7 @@ export async function render(view, { stale }) {
 
   draw();
   fromFile.restore();
-  keepForms(card.parentElement, KEEP, {
+  keepForms(card.parentElement, inPlace(view, KEEP), {
     reveal: () => {
       card.hidden = false;
       sync();
