@@ -8,7 +8,7 @@ import { GROUPS } from "./nav.js";
 
 const LIMIT = 50;
 let parts = 0;
-const drawn = new WeakMap(); // slot -> {turn, html, from, date, host}: its last drawing
+const drawn = new WeakMap(); // slot -> {turn, html, from, date, host, kept}: its last drawing
 
 /** The page a button opens: its name and address in the menu. */
 export function pageOf(id) {
@@ -19,7 +19,7 @@ export function pageOf(id) {
 
 const linkHtml = (href, label) => `<p class="chat-part-link"><a class="btn small" href="#/${esc(href)}">${esc(t("Open {name}", { name: label }))} <span aria-hidden="true">›</span></a></p>`;
 
-async function drawWeek(host, { date, today, share, uid, meta }) {
+async function drawWeek(host, { date, today, share, uid, meta, kept, changed }) {
   const [{ bindWeekView, loadWeek }, { bindAskSteps, bindWatchRetry }] = await Promise.all([import("./week_view.js"), import("./garmin_watch.js")]);
   const week = await loadWeek(date);
   // Its own host: a filter redraws the whole of it, the title, link and notice stay.
@@ -29,7 +29,10 @@ async function drawWeek(host, { date, today, share, uid, meta }) {
     onDraw: () => {
       bindAskSteps(inner);
       bindWatchRetry(inner);
+      kept.html = inner.innerHTML; // the week as it stands now, after a filter or a choice in it
     },
+    onChange: changed,
+    kept,
   });
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
 }
@@ -54,7 +57,9 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   const base = { date, today: data.today, meta: { data }, uid, reload: (day) => drawPart(slot, { ...asked, from, date: day }, changed).then(changed) };
   let link = `schedule?view=${part}&date=${date}`;
   let name = t("Calendar");
-  if (part === "week") await drawWeek(host, { ...base, share });
+  // What stands in the week (its filter, a notice with Undo) goes along to its next drawing.
+  const kept = last.from === from && last.date === date ? { ...last.kept } : {};
+  if (part === "week") await drawWeek(host, { ...base, share, kept, changed });
   else if (part === "activities") {
     await (await import("./pages/activities.js")).mountActivities(host, { start: date, end, meta: base.meta, limit: LIMIT });
     link = "activities";
@@ -64,9 +69,11 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
     await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base);
   }
   if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
-  const html = host.innerHTML.replaceAll(uid, "");
-  if (keep && html === last.html && last.host.isConnected) return; // not when an error took its place
-  drawn.set(slot, { turn, html, from, date, host });
+  const plain = (html, id) => html.replaceAll(id, "");
+  const html = plain(kept.html ?? host.innerHTML, uid);
+  const before = last.kept?.html ? plain(last.kept.html, last.uid) : last.html;
+  if (keep && html === before && last.host.isConnected) return; // not when an error took its place
+  drawn.set(slot, { turn, html, from, date, host, kept, uid });
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.

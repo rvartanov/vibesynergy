@@ -343,12 +343,18 @@ export function progressLinkHtml() {
 }
 
 /** Draw the week into `host` and redraw it when a sport row filters it. */
-export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
-  let filter = options.filter || "";
-  let hoursNotice = null;
+/** `kept`: what the athlete has standing in the week (the filter, the open text, the notice of
+ * the hours line with its Undo); a host that draws the week again passes the same on. */
+export function bindWeekView(host, week, options, { onDraw = () => {}, onChange = () => {}, kept = {} } = {}) {
+  let filter = kept.filter ?? (options.filter || "");
+  const hoursDetail = () => (week.planning?.plan?.weeks || []).find((w) => w.start === week.start)?.hours_detail;
+  // A gap that is back (undone elsewhere) says more than the notice of a change before it.
+  let hoursNotice = hoursDetail()?.reason ? null : kept.hoursNotice || null;
   if (options.talk) bindWeekTalk(host);
   const draw = () => {
-    const moreOpen = Boolean(host.querySelector("[data-week-text]")?.open);
+    const text = host.querySelector("[data-week-text]");
+    const moreOpen = Boolean(text ? text.open : kept.moreOpen);
+    Object.assign(kept, { filter, moreOpen, hoursNotice });
     host.innerHTML = weekViewHtml(week, { ...options, filter, moreOpen, hoursNotice });
     onDraw(host);
   };
@@ -364,11 +370,12 @@ export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
     const pick = event.target.closest("[data-hours-choice]");
     const back = event.target.closest("[data-hours-undo]");
     if (!host.contains(pick || back)) return;
-    const detail = (week.planning?.plan?.weeks || []).find((w) => w.start === week.start)?.hours_detail;
+    const detail = hoursDetail();
     if (back) {
       await undo(back.dataset.hoursUndo);
       hoursNotice = null;
       await reload("[data-hours-line] button");
+      onChange();
       return;
     }
     const choice = pick.dataset.hoursChoice;
@@ -380,6 +387,7 @@ export function bindWeekView(host, week, options, { onDraw = () => {} } = {}) {
     const done = (await choose(week.start, choice)).data;
     hoursNotice = choice === "target" ? { text: doneText(detail, done.target_min), revision: done.revision } : null;
     await reload("[data-hours-line] button");
+    onChange();
   });
   host.addEventListener("click", (event) => {
     const button = event.target.closest("[data-wv-filter]");
