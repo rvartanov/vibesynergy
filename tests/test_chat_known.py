@@ -3,11 +3,13 @@ and only for a message that asks for that part and nothing else."""
 
 import pytest
 from fastapi.testclient import TestClient
-from test_chat import FakeModel, enable, said
+from test_activity_efforts import _run
+from test_chat import DAY, NOW, FakeModel, enable, said
 from test_chat_functions import freeze
+from test_sleep_check import _other_night
 
 from vibesynergy.coach_runner import chat, chat_known
-from vibesynergy.portal import prefs
+from vibesynergy.portal import chat_api, prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
 
@@ -27,6 +29,10 @@ HEADERS = {"x-vibesynergy": "portal"}
         ("Kun je mijn herstel tonen?", "recovery"),
         ("Toon mijn laatste activiteiten", "activities"),
         ("show today's workout", "today"),
+        ("Toon mijn laatste training", "last_activity"),
+        ("Laat mijn laatste nacht zien", "last_night"),
+        ("Open mijn check-in", "checkin"),
+        ("Hoe was mijn laatste training?", None),
         # These can be an answer to a question, or ask for more than showing.
         ("Morgen", None),
         ("Deze week", None),
@@ -111,3 +117,33 @@ def test_the_coach_knows_what_was_shown(runtime, monkeypatch):
     fake = FakeModel(said("Rustige week."))
     chat.send(runtime, "Wat zegt dit?", client=fake, background=False)
     assert "Dit is je week." in str(fake.requests[0]["messages"])
+
+
+def test_one_activity_a_night_and_the_check_in(client, runtime, monkeypatch):
+    """Without an activity or a night there is nothing to draw: that goes to the AI coach."""
+    monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
+    sent = []
+    row = {"id": 1}
+    with monkeypatch.context() as patch:
+        patch.setattr(chat, "send", lambda *a, **k: sent.append(a[1]) or (row, row))
+        patch.setattr(chat_q, "views", lambda engine, rows: rows)
+        for text in ("Toon mijn laatste training", "Toon mijn laatste nacht"):
+            assert _send(client, text=text).status_code == 200
+    assert len(sent) == 2
+
+    _run(runtime, "run-1", "running", hr=[140.0] * 600)
+    _other_night(runtime, DAY)
+    shown = [
+        _send(client, text=text).json()["data"]["answer"]["tools"][0]["result"]
+        for text in (
+            "Toon mijn laatste training",
+            "Toon mijn laatste nacht",
+            "Toon mijn check-in",
+        )
+    ]
+    assert shown == [
+        {"kind": "part", "part": "activity", "id": shown[0]["id"]},
+        {"kind": "part", "part": "night", "date": str(DAY)},
+        {"kind": "part", "part": "checkin", "date": str(DAY)},
+    ]
+    assert client.get("/api/activity", params={"id": shown[0]["id"]}).status_code == 200

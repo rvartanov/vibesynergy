@@ -8,9 +8,11 @@ from urllib.parse import urlparse
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
+from test_activity_efforts import _run
 from test_chat import DAY as TODAY
 from test_chat import NOW, FakeModel, enable, said, tool_use
 from test_chat_functions import freeze
+from test_sleep_check import _other_night
 from test_week_view_browser import PLAN_ITEM, PROGRESS
 
 from vibesynergy.coach_runner import chat, chat_show
@@ -134,6 +136,89 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
             # The part draws itself again and says what happened, with the way back.
             slots.nth(0).locator("[data-item-notice] [data-plan-put-back]").wait_for()
             assert page.locator(CHAT).count() == 1 and page.url == address
+            assert errors == []
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
+def test_an_activity_a_night_and_the_check_in(runtime, monkeypatch, width, scheme):
+    """Each with the parts of its own page: the route and charts, laps and zones of an activity
+    fold open, and an answer in the check-in is saved (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    monkeypatch.setattr(api, "today_in", lambda zone=None: TODAY)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(runtime)
+    _run(runtime, "run-1", "running", hr=[120.0 + n % 40 for n in range(600)])
+    _other_night(runtime, TODAY)
+    asks = [
+        {"part": "activity", "id": "files:run-1"},
+        {"part": "night"},
+        {"part": "checkin"},
+        {"part": "activity", "id": "files:run-1"},
+    ]
+    script = [tool_use(chat_show.TOOL, a, n) for n, a in enumerate(asks, 1)]
+    chat.send(runtime, "Laat zien", client=FakeModel(*script, said("Kijk maar.")), background=False)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": 812},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        page.clock.set_fixed_time(NOW)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+        def track(route):
+            """The recorded activity with a made-up route, laps and zones."""
+            reply = route.fetch()
+            body = reply.json()
+            columns = body["data"]["stream_data"]["columns"]
+            count = len(columns["elapsed_s"])
+            columns["lat"] = [n / 10_000 for n in range(count)]
+            columns["lon"] = [n / 10_000 for n in range(count)]
+            body["data"]["laps"] = [
+                {"lap_index": n, "moving_s": 300, "distance_m": 1000, "avg_speed": 3.3}
+                for n in (1, 2)
+            ]
+            route.fulfill(response=reply, json=body)
+
+        page.route("**/api/activity?*", track)
+        shots = os.environ.get("PART_SHOT")
+        try:
+            page.goto(f"{base}/#/planning")
+            page.locator("header .chat-open").click()
+            slots = page.locator(f"{CHAT} .chat-part-slot")
+            slots.nth(3).locator(".chat-part-link").wait_for(timeout=10000)
+            run, night, checkin = (slots.nth(n) for n in range(3))
+            assert run.locator(".facts").is_visible()
+            assert run.locator("canvas, .streams").count() == 0  # small first
+            run.locator("[data-activity-fold=track] > summary").tap()
+            run.locator(".streams svg path").first.wait_for(state="attached")
+            run.locator(".map canvas").wait_for(state="attached")
+            layout_settled(page, width)
+            assert run_axe(page) == []
+            if shots:
+                for n in range(3):
+                    slots.nth(n).screenshot(path=f"{shots}/single{width}-{n}.png")
+            # Another row takes its place, and the map and the charts are cleared away.
+            run.locator("[data-activity-fold=laps] > summary").tap()
+            assert run.locator("tbody tr").count() >= 2
+            page.wait_for_function(
+                "() => !document.querySelector('[data-track] .streams, [data-track] .map')"
+            )
+            assert "Diep" in night.inner_text() and "7 u 30 min" in night.inner_text()
+            with page.expect_response("**/api/diary/checkin*") as saved:
+                checkin.locator(".ql-dot[data-field=mood][data-value='4']").tap()
+            assert saved.value.ok
+            checkin.locator(".ok-text").wait_for()
+            assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
             assert errors == []
         finally:
             browser.close()

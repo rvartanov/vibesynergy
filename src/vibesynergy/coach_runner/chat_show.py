@@ -1,7 +1,8 @@
 """What the AI coach shows under an answer in the chat (#1046, #1049): a part of the app, as it
-stands on its own page (a week, a month, a day with its workouts, activities, exercises with
-their drawings), or a button to a page. The AI coach names the part; the portal draws it with
-the page's own components from the stored data, so nothing shown is written by the model."""
+stands on its own page (a week, a month, a day with its workouts, activities, one activity, a
+night, the check-in, exercises with their drawings), or a button to a page. The AI coach names
+the part; the portal draws it with the page's own components from the stored data, so nothing
+shown is written by the model."""
 
 from __future__ import annotations
 
@@ -12,10 +13,20 @@ from typing import Any
 
 from sqlalchemy import Engine
 
-from vibesynergy.query import exercise_library, exercise_pictures
+from vibesynergy.query import exercise_library, exercise_pictures, views
 
 TOOL = "chat_show"
-PARTS = ("week", "month", "day", "activities", "exercises", "page")
+PARTS = (
+    "week",
+    "month",
+    "day",
+    "activities",
+    "activity",
+    "night",
+    "checkin",
+    "exercises",
+    "page",
+)
 MAX_EXERCISES = 15
 MAX_DAYS = 31  # of activities in one answer; more is the page's work
 # The pages a button can open: the tabs of the app's menu (nav.js, by tab id) and the settings.
@@ -25,9 +36,9 @@ PAGES = tuple(_MENU.split())
 DEFINITION: dict[str, Any] = {
     "name": TOOL,
     "description": (
-        "Show a part of the app under your answer, as on its page: week, month, day "
-        "(its workouts in full), activities (date to end), exercises (names or ids; "
-        "drawings), page (a button). date: a day in it, or today."
+        "Show from the app, under your answer: week, month, day, "
+        "activities (date to end), activity (id), night, checkin, exercises, "
+        "page (button). date: default today."
     ),
     "input_schema": {
         "type": "object",
@@ -35,6 +46,7 @@ DEFINITION: dict[str, Any] = {
             "part": {"enum": list(PARTS)},
             "date": {"type": "string"},
             "end": {"type": "string"},
+            "id": {"type": "string"},
             "exercises": {"type": "array", "items": {"type": "string"}},
             "page": {"type": "string"},
         },
@@ -68,6 +80,12 @@ def show(
         if args.get("page") not in PAGES:
             raise ValueError("page is one of: " + ", ".join(PAGES))
         result["page"] = args["page"]
+    elif part == "activity":
+        if not isinstance(args.get("id"), str):
+            raise ValueError("give the id of the activity")
+        result["id"] = views.resolve_activity(engine, args["id"])
+    elif part == "checkin":
+        result["date"] = str(today)
     else:
         day = _day(args.get("date"), today)
         result["date"] = str(day)

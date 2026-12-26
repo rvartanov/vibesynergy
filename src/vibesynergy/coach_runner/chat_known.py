@@ -1,7 +1,8 @@
 """Known parts the app shows by itself (#1053): the week, the month, a day, the last activities,
-and the charts of sleep and recovery. A button names one, or a message that asks for nothing
-else ("show my week"); no model runs, so it is free and there at once. The pair of messages is
-kept in the conversation, so the AI coach knows what the athlete looked at."""
+the last activity, last night, the check-in, and the charts of sleep and recovery. A button names
+one, or a message that asks for nothing else ("show my week"); no model runs, so it is free and
+there at once. The pair of messages is kept in the conversation, so the AI coach knows what the
+athlete looked at."""
 
 from __future__ import annotations
 
@@ -9,9 +10,13 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from sqlalchemy import Engine
+
 from vibesynergy.coach_runner import chat_chart, chat_show
+from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import Translator
 from vibesynergy.query import chat as chat_q
+from vibesynergy.query import views
 
 # Per known part: the line above it (i18n) and how the athlete names it in a message.
 KNOWN: dict[str, tuple[str, str]] = {
@@ -33,6 +38,18 @@ KNOWN: dict[str, tuple[str, str]] = {
     "activities": (
         "This is what you did in the last 7 days.",
         "(laatste )?activiteiten|(laatste )?trainingen|(last |latest )?activities",
+    ),
+    "last_activity": (
+        "This was your last activity.",
+        "(laatste|vorige) (activiteit|training|workout)|(last|latest) (activity|workout)",
+    ),
+    "last_night": (
+        "This was your last night.",
+        "(laatste|afgelopen|vorige) nacht|nacht|last night|night",
+    ),
+    "checkin": (
+        "This is your check-in of today.",
+        "check-?in( van vandaag)?|(today's )?check-?in",
     ),
     "sleep": (
         "This is your sleep of the last 4 weeks.",
@@ -63,7 +80,7 @@ def asked(text: Any) -> str | None:
     return next((k for k, (_, names) in KNOWN.items() if re.fullmatch(names, what)), None)
 
 
-def _args(known: str, today: date) -> tuple[str, dict[str, Any]]:
+def _args(engine: Engine, known: str, today: date) -> tuple[str, dict[str, Any]]:
     if known in CHARTS:
         return chat_chart.TOOL, {"metrics": CHARTS[known]}
     if known == "activities":
@@ -72,6 +89,16 @@ def _args(known: str, today: date) -> tuple[str, dict[str, Any]]:
             "date": str(today - timedelta(days=6)),
             "end": str(today),
         }
+    if known == "last_activity":
+        last = views.feedback_activities(engine, today)[:1]
+        return chat_show.TOOL, {"part": "activity", "id": last[0]["group_id"] if last else None}
+    if known == "last_night":
+        nights = views.sleep(engine, Window(today, today))["nights"]
+        if not nights:
+            raise ValueError("no night to show")
+        return chat_show.TOOL, {"part": "night", "date": str(today)}
+    if known == "checkin":
+        return chat_show.TOOL, {"part": "checkin"}
     part = {"month": "month", "today": "day", "tomorrow": "day"}.get(known, "week")
     days = {"next_week": 7, "last_week": -7, "tomorrow": 1}.get(known, 0)
     return chat_show.TOOL, {"part": part, "date": str(today + timedelta(days=days))}
@@ -84,10 +111,10 @@ def show(
     nothing to draw (no nights measured, say): then the message goes to the AI coach."""
     if known not in KNOWN:
         raise chat_q.ChatError("This part is not known.")
-    tool, args = _args(known, today)
-    # ``app``: the app showed it by itself; the page offers to ask the AI coach about it.
-    item: dict[str, Any] = {"tool": tool, "ok": True, "app": True}
     try:
+        tool, args = _args(rt.engine, known, today)
+        # ``app``: the app showed it by itself; the page offers to ask the AI coach about it.
+        item: dict[str, Any] = {"tool": tool, "ok": True, "app": True}
         if tool == chat_chart.TOOL:
             chat_chart.show(rt.engine, args, item, today)
         else:

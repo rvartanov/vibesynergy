@@ -275,7 +275,7 @@ const STAGES = [
   ["awake_s", N("Awake"), "s2"],
 ];
 
-function sleepHtml(sleep, timeZone) {
+export function sleepHtml(sleep, timeZone) {
   if (!sleep) return `<div class="empty">${t("No sleep recorded for this night.")}</div>`;
   const others = sleep.other_sources?.length
     ? ` · ${esc(t("also from {sources}", { sources: sleep.other_sources.map(sourceName).join(", ") }))}`

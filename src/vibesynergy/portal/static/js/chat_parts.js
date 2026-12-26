@@ -1,6 +1,6 @@
 // Parts of the app under an answer of the AI coach (#1049), drawn by the pages' own components
-// with the stored data of now: the week, the month, a day with its workouts, activities, or a
-// button to a page. A tap on an item opens the same sheet as in the calendar.
+// with the stored data of now: the week, the month, a day with its workouts, activities, one
+// activity, a night, the check-in, or a button to a page. A tap on an item opens the same sheet as in the calendar.
 import { get } from "./api.js";
 import { esc, longDate } from "./format.js";
 import { t } from "./i18n.js";
@@ -39,6 +39,42 @@ async function drawWeek(host, { date, today, share, uid, meta, kept, changed }) 
     kept,
   });
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
+}
+
+async function drawNight(host, date) {
+  const [{ sleepHtml }, { checksHtml, hypnogramsHtml }, reply] = await Promise.all([import("./pages/day.js"), import("./sleep_detail.js"), get("sleep", { start: date, end: date })]);
+  const nights = reply.data.nights;
+  const tz = reply.meta.timezone;
+  host.innerHTML = `<h3 class="chat-part-title">${esc(t("Night to {date}", { date: longDate(date) }))}</h3>
+    ${sleepHtml(nights[0], tz)}${nights[0]?.stages?.length ? hypnogramsHtml(nights, tz, { legend: false }) : ""}${checksHtml(nights)}`;
+}
+
+// The questions of this morning; on a later day the answers are in the diary.
+async function drawCheckin(host, { date, today, meta }) {
+  host.innerHTML = `<h3 class="chat-part-title">${esc(t("Check-in of {date}", { date: longDate(date) }))}</h3><div></div>`;
+  if (date !== today) {
+    host.lastElementChild.remove();
+    return;
+  }
+  const { mountQuickLog } = await import("./quicklog.js");
+  await mountQuickLog(host.lastElementChild, meta, () => !host.isConnected, { variant: "checkin" });
+}
+
+const SINGLE = {
+  activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
+  night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
+  checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },
+};
+
+/** A part that stands on its own: drawn once, on the page (a chart needs its width), and it
+ * keeps itself up to date. */
+async function drawSingle(slot, asked) {
+  const { data } = await get("meta");
+  const host = document.createElement("div");
+  slot.replaceChildren(host);
+  const { draw, link } = SINGLE[asked.part];
+  await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}` });
+  slot.insertAdjacentHTML("beforeend", linkHtml(...link(asked)));
 }
 
 /** The day chosen in the old drawing is chosen in the new one, what was open opens, and the
@@ -133,7 +169,7 @@ export async function hydrateParts(log) {
       return;
     }
     try {
-      await drawPart(slot, asked);
+      await (SINGLE[asked.part] ? drawSingle : drawPart)(slot, asked);
     } catch (error) {
       console.error("Part failed to load", error);
       delete slot.dataset.seen; // the next message tries again

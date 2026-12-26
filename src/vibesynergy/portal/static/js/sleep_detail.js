@@ -254,7 +254,7 @@ export function timesChart(el, nights, tz) {
 }
 
 // Hypnograms: one row per night, stages placed on the same 18:00-14:00 clock window.
-export function hypnogramsHtml(nights, tz) {
+export function hypnogramsHtml(nights, tz, { legend = true } = {}) {
   const span = TO - FROM;
   const pos = (iso) => {
     let m = fromNoon(iso, tz);
@@ -278,7 +278,7 @@ export function hypnogramsHtml(nights, tz) {
       return `<div class="hyp"><a href="#/dashboard/${esc(n.local_date)}">${esc(shortDate(n.local_date))}</a><div class="hyp-track">${segments}</div><span class="muted">${esc(hoursMinutes(n.duration_s))}</span></div>`;
     })
     .join("");
-  return `<div class="legend">${STAGES.map(([, , label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)}</span>`).join("")}</div>
+  return `${legend ? `<div class="legend">${STAGES.map(([, , label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)}</span>`).join("")}</div>` : ""}
     <div class="hyps"><div class="hyp hyp-axis"><span></span><div class="hyp-ticks">${ticks.join("")}</div><span></span></div>${rows}</div>`;
 }
 
