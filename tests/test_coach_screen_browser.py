@@ -15,7 +15,7 @@ from test_chat_functions import freeze
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat
-from vibesynergy.portal import api, chat_api, prefs
+from vibesynergy.portal import api, chat_api, prefs, start_api
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.store.schema import calendar_item
 
@@ -40,6 +40,7 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
 
     freeze(monkeypatch)
     monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
+    monkeypatch.setattr(start_api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     fill(runtime, 200)
@@ -111,14 +112,26 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             page.wait_for_timeout(500)
             assert parts.locator("[data-mine]").count() == 1
             later = DAY + timedelta(days=6)
-            add_race(runtime.engine, "Testloop", later, "B", sport="run")
+            race = add_race(runtime.engine, "Testloop", later, "B", sport="run")
             page.evaluate(answered)
             parts.get_by_text("Testloop").first.wait_for(state="attached", timeout=10000)
+            # Deleted in the week's own sheet: the notice with Undo stays through the refresh,
+            # and the overview knows of the change and of its Undo.
+            tip = page.locator("[data-focus-item=next]", has_text="Testloop")
+            tip.wait_for(state="attached", timeout=10000)
+            parts.locator(f"[data-item-open='{race}']").first.evaluate("el => el.click()")
+            sheet = page.locator("dialog.item-sheet[open]")
+            sheet.locator("[data-item-delete]").click()
+            tip.wait_for(state="detached", timeout=10000)
+            page.wait_for_timeout(500)
+            parts.locator("[data-item-notice] [data-item-undo]").click()
+            parts.locator("[data-item-notice]").get_by_text("is terug").wait_for()
+            tip.wait_for(state="attached", timeout=10000)
             with runtime.engine.begin() as conn:
                 conn.execute(calendar_item.delete().where(calendar_item.c.name == "Testloop"))
             page.evaluate(answered)
             parts.get_by_text("Testloop").first.wait_for(state="detached", timeout=10000)
-            page.locator("[data-suggest=race]").wait_for(state="detached", timeout=10000)
+            tip.wait_for(state="detached", timeout=10000)
             page.route("**/api/chat/messages*", lambda route: route.abort())
             with page.expect_request(lambda r: r.method == "POST" and "chat/messages" in r.url):
                 parts.locator("[data-week-talk]").first.click()

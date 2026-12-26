@@ -8,7 +8,7 @@ import { GROUPS } from "./nav.js";
 
 const LIMIT = 50;
 let parts = 0;
-const drawn = new WeakMap(); // slot -> {turn, html}: its last drawing
+const drawn = new WeakMap(); // slot -> {turn, html, from, date}: its last drawing
 
 /** The page a button opens: its name and address in the menu. */
 export function pageOf(id) {
@@ -34,7 +34,8 @@ async function drawWeek(host, { date, today, share, uid, meta }) {
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
 }
 
-/** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change in its sheet.
+/** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change made in it, and
+ * after its Undo.
  * `keep`: when nothing in it changed, what stands there stays, with its open days and its
  * notice with Undo. */
 export async function drawPart(slot, asked, changed = () => {}, { keep = false } = {}) {
@@ -43,11 +44,14 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   drawn.set(slot, { ...last, turn });
   const { data } = await get("meta");
   const share = Boolean(data.share);
-  const { part, date, end } = asked;
+  const from = asked.from || asked.date;
+  // Read again on the day a change left it at, so its notice there stays too.
+  const date = keep && last.from === from ? last.date : asked.date;
+  const { part, end } = asked;
   const uid = `chat-part-${++parts}`;
   // A redraw (after a change in the sheet) starts from an empty host, without old listeners.
   const host = document.createElement("div");
-  const base = { date, today: data.today, meta: { data }, uid, reload: (day) => drawPart(slot, { ...asked, date: day }, changed) };
+  const base = { date, today: data.today, meta: { data }, uid, reload: (day) => drawPart(slot, { ...asked, from, date: day }, changed).then(changed) };
   let link = `schedule?view=${part}&date=${date}`;
   let name = t("Calendar");
   if (part === "week") await drawWeek(host, { ...base, share });
@@ -62,7 +66,7 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
   const html = host.innerHTML.replaceAll(uid, "");
   if (keep && html === last.html) return;
-  drawn.set(slot, { turn, html });
+  drawn.set(slot, { turn, html, from, date });
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.
@@ -74,7 +78,7 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
       if (!button) return;
       const { openItemSheet } = await import("./calendar_item.js");
       const what = button.dataset.itemOpen ? { id: button.dataset.itemOpen } : { date: button.dataset.itemNew };
-      openItemSheet({ ...what, opener: button, done: () => base.reload(date).then(changed) });
+      openItemSheet({ ...what, opener: button, done: () => base.reload(date) });
     });
   }
   slot.replaceChildren(host);
