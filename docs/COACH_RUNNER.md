@@ -888,8 +888,8 @@ still works: a run with "brick" in its name and that day's ride.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
-3. Under Tasks, choose each task's provider, model and thinking level, or use **Recommended
-   model for every task** (see "A model per task" and "Model list and thinking level"
+3. Under Tasks, choose a main and a helper model per group, or use **All tasks at once** for
+   the recommendation or one model for everything (see "A model per task" and "Model list and thinking level"
    below).
 4. Turn off the routines in your AI app that do the same jobs ("Coach
    ochtend", "Coach avond", "Coach weekreview"). Otherwise both
@@ -901,8 +901,20 @@ Switching back: switch it off in VibeSynergy and turn the routines on again.
 
 ## A model per task (#421)
 
-Settings → AI coach → Tasks gives every task one row with three controls that belong
-together: the **provider** (the six, in the fixed order; only the ones set up can be chosen,
+Settings → AI coach → Tasks shows the tasks in five groups (`settings.GROUPS`, #1058): Chat,
+Daily advice, Training plan, Reviews and races, Background. A group has a **main model** and,
+where it helps, a **helper model** for its heavier tasks. In the chat the main model also
+calls the helper in; in the other groups the helper simply runs the tasks named under it.
+
+A run always reads its own task's choice (`tasks`); a group is a way to choose. Choosing a
+group's model writes it to every task of that role that follows it, and keeps the choice in
+`group_models` (`"chat.main"` and so on), only so the page can tell which task differs. Without
+a kept choice, or when no task runs on it any more, a group shows what most of its tasks run
+on (`js/model_groups.js`), so an update changes nothing that runs. A task with **Own model for
+this task** on differs and is left alone; **No own models in this group** brings it back. The
+thinking level "As advised per task" gives each task its own recommended level.
+
+A model choice, of a group or of one task, has three controls that belong together: the **provider** (the six, in the fixed order; only the ones set up can be chosen,
 the others say "not connected"), the **model** (a dropdown of that provider's fetched list,
 below) and the **thinking level** (only the levels that model takes; hidden when it takes
 none). A change saves at once. The rows are the registry's tasks plus the chat's own lines
@@ -914,7 +926,7 @@ runs no model.
 **Recommendation.** `settings.RECOMMENDED` holds, per task, a kind of model (light: fast and
 economical; medium: balanced; heavy: most thorough) and a thinking level. It is product
 configuration: shown as one quiet line under the task's controls, used for the suggestion in
-the model dropdown, never applied by itself. The kinds for the morning, evening, weekly and
+the model dropdown, never applied by itself. The kinds for the morning, evening and
 insight tasks follow [MODEL_COMPARISON.md](MODEL_COMPARISON.md). The line says so, once and
 without blocking, when the chosen model is of a lighter kind or the thinking level is lower. A model's kind
 (`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Flash-Lite,
@@ -924,10 +936,11 @@ The suggestion (`catalog.suggest`) is never an extreme tier (a `max` or `ultra` 
 research, a `-pro` tier of a family that is not itself called Pro), a `:free` variant, or a
 model priced at more than twice the cheapest of its kind in the same list
 (`catalog.extreme`, `DEAR_FACTOR`); such models keep their kind and can still be chosen.
-**Use for all tasks** copies a row's provider, model and thinking level to every task, and
-**Recommended model for every task** sets each task to the newest model of its recommended
-kind in that provider's list, with the recommended thinking level fitted to the model; both
-show what would change first and save only on **Apply**.
+Every task of a role has the same recommended kind (a test holds this), so one model fits it.
+**All tasks at once** sets every task to one model, or everything to the recommendation: the
+newest model of the recommended kind in the chosen provider's list, with the recommended
+thinking level fitted to the model. **Back to the recommendation** does the same for one
+group. They show what would change first and save only on **Apply**.
 
 **No model chosen.** No model is named in code. A new install (no saved settings) starts
 with no provider and model on any task; `settings.chosen` is false, the overview lists the
