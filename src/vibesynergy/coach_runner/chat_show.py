@@ -1,8 +1,8 @@
 """What the AI coach shows under an answer in the chat (#1046, #1049): a part of the app, as it
 stands on its own page (a week, a month, a day with its workouts, activities, one activity, a
-night, the check-in, exercises with their drawings), or a button to a page. The AI coach names
-the part; the portal draws it with the page's own components from the stored data, so nothing
-shown is written by the model."""
+night, the check-in, a form to add a measurement or an activity, exercises with their
+drawings), or a button to a page. The AI coach names the part; the portal draws it with the page's
+own components from the stored data, so nothing shown is written by the model."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ PARTS = (
     "activity",
     "night",
     "checkin",
+    "measurement",
+    "add_activity",
     "exercises",
     "page",
 )
@@ -36,9 +38,10 @@ PAGES = tuple(_MENU.split())
 DEFINITION: dict[str, Any] = {
     "name": TOOL,
     "description": (
-        "Show from the app, under your answer: week, month, day, "
+        "Show under your answer: week, month, day, "
         "activities (date to end), activity (id), night, checkin, exercises, "
-        "page (button). date: default today."
+        "forms: measurement, add_activity; "
+        "page (button). date: or today."
     ),
     "input_schema": {
         "type": "object",
@@ -84,7 +87,7 @@ def show(
         if not isinstance(args.get("id"), str):
             raise ValueError("give the id of the activity")
         result["id"] = views.resolve_activity(engine, args["id"])
-    elif part == "checkin":
+    elif part in ("checkin", "measurement", "add_activity"):  # to fill in now
         result["date"] = str(today)
     else:
         day = _day(args.get("date"), today)

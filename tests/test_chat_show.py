@@ -34,6 +34,8 @@ def _ask(rt, args: dict) -> dict:  # noqa: F811
         ({"part": "night", "date": "2030-02-10"}, {"part": "night", "date": "2030-02-10"}),
         # The check-in is always the one of today.
         ({"part": "checkin", "date": "2030-02-10"}, {"part": "checkin", "date": str(DAY)}),
+        ({"part": "measurement"}, {"part": "measurement", "date": str(DAY)}),
+        ({"part": "add_activity"}, {"part": "add_activity", "date": str(DAY)}),
         ({"part": "page", "page": "gear"}, {"part": "page", "page": "gear"}),
     ],
 )

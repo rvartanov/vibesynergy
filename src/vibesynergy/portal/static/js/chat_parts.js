@@ -1,9 +1,9 @@
 // Parts of the app under an answer of the AI coach (#1049), drawn by the pages' own components
 // with the stored data of now: the week, the month, a day with its workouts, activities, one
-// activity, a night, the check-in, or a button to a page. A tap on an item opens the same sheet as in the calendar.
+// activity, a night, the check-in, a form to add something, or a button to a page. A tap on an item opens the same sheet as in the calendar.
 import { get } from "./api.js";
 import { esc, longDate } from "./format.js";
-import { t } from "./i18n.js";
+import { N, t } from "./i18n.js";
 import { GROUPS } from "./nav.js";
 import { followTheme } from "./theme_watch.js";
 import { openKeys, reopen } from "./view_memory.js";
@@ -80,10 +80,21 @@ function keepLive(host, part) {
   watching = true;
 }
 
+// A form of quick add; on a later day it is only the way to the page.
+const addForm = (only, title) => async (host, { asked, today, uid }) => {
+  if (asked.date !== today) {
+    host.innerHTML = `<h3 class="chat-part-title">${esc(t(title))}</h3>`;
+    return;
+  }
+  await (await import("./quick_add.js")).mountQuickAdd(host, { only, today, key: uid });
+};
+
 const SINGLE = {
   activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
   checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },
+  measurement: { draw: addForm("measurement", N("Measurement")), link: () => ["body", pageOf("body").label] },
+  add_activity: { draw: addForm("activity", N("Activity")), link: () => ["activities", t("Activities")] },
 };
 
 /** A part that stands on its own: drawn once, on the page (a chart needs its width), and it

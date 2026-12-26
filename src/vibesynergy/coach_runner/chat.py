@@ -492,13 +492,12 @@ EQUIPMENT_DEFINITION: dict[str, Any] = {
     "name": EQUIPMENT_TOOL,
     "description": (
         "When the athlete says he cannot use something for a while or for good, can use it "
-        "again, or names the length of his pool: show the small form 'What you can use' under "
-        "your answer with that filled in; he saves it himself. items: pool, pull_buoy, "
+        "again, or names his pool's length: show the form 'What you can use' "
+        "with that filled in; he saves it himself. items: pool, pull_buoy, "
         "kickboard, fins, snorkel, paddles, hills, power_meter, barbell, dumbbells, cable_machine, "
         "pull_up_bar, band, foam_roller. from and to (yyyy-mm-dd): the period; without both it "
         "is until he ticks it again. Give the whole period, also when it changes; one call "
-        "per period. available=true: he can use the items again. pool_m: the length of his "
-        "pool in metres."
+        "per period. available=true: he can use the items again. pool_m: its length in metres."
     ),
     "input_schema": {
         "type": "object",
