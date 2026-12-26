@@ -41,4 +41,5 @@ opens that page. A shared view does not have it: the chat is the owner's.
 
 ## Not in this step
 
-Speech (#1047, #1048), more cards (#1046) and the first setup from the chat (#1049).
+Speech services and live conversation (#1047, #1048; the device itself listens and reads aloud,
+`speech.js`), more cards (#1046) and the first setup from the chat (#1049).

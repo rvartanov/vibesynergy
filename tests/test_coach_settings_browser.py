@@ -18,7 +18,7 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_profiles, kb_seeds, knowledge
 
 pytestmark = pytest.mark.integration
-ROWS = ("coach", "tasks", "limits", "advanced")
+ROWS = ("coach", "tasks", "limits", "speech", "advanced")
 
 
 def answer(**fields):
@@ -88,11 +88,11 @@ def head(page, name):
     return row(page, name).locator(":scope > summary")
 
 
-def test_the_page_is_a_sentence_box_and_four_closed_rows(settings_page):
+def test_the_page_is_a_sentence_box_and_five_closed_rows(settings_page):
     page = settings_page
     assert page.get_by_role("heading", level=1).inner_text() == "AI coach"
     assert [
-        page.locator("details[data-row]").nth(i).get_attribute("data-row") for i in range(4)
+        page.locator("details[data-row]").nth(i).get_attribute("data-row") for i in range(len(ROWS))
     ] == list(ROWS)
     for name in ROWS:
         assert row(page, name).get_attribute("open") is None

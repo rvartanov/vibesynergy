@@ -1857,6 +1857,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   elsewhere in the app; on a phone they are folded behind one row, and the top folds to one line
   while you talk. The button on the screen brings
   the full app back, and this device remembers which of the two opens first.
+- **Talk to the AI coach** (#1047): off until you turn on **Speech** (Settings → AI coach), per
+  device. A microphone next to the message field writes what you say in it; you check the text
+  and send it. "Read aloud" under an answer reads it, and the answer to a question you spoke is
+  read by itself. You choose the language, the voice and the pace. Your browser does the
+  listening and the reading; its maker may get the sound for that, VibeSynergy does not.
+  Where the browser cannot listen, as can happen in an app on a phone's home screen, the chat
+  points to the microphone on the keyboard.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;
   the page stays underneath. The AI coach knows the page you write from, today's advice
@@ -2084,10 +2091,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Coach page lists what it changed by itself in the last four weeks: what, why and when,
   each with Undo. A change that may not go by itself waits as a proposal. Without an AI
   coach the switch is greyed with its reason.
-- **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then four closed
+- **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then five closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
   explanation detail, advice language), **Tasks** (how many are on),
-  **Limits and provider** (provider, keys, monthly limit, contact window) and **Advanced**
+  **Limits and provider** (provider, keys, monthly limit, contact window), **Speech** and **Advanced**
   (the cache and the coach prompts). Say in a sentence how you want your AI coach ("short
   and friendly, in English, no month report") and it shows what would change, line by line
   (old to new); one tap
