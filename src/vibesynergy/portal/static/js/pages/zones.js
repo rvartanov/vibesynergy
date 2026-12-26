@@ -68,9 +68,9 @@ function headHtml(title, hint) {
   return `<div class="page-head"><div><h1>${esc(t(title))}</h1>${hint ? `<p class="sub">${esc(hint)}</p>` : ""}</div></div>`;
 }
 
-export async function render(view, { args = [], query, meta, stale }) {
-  if (args[0] === "bests") return renderBests(view, { query, meta, stale });
-  if (args[0] === "form") return renderForm(view, { query, meta, stale });
+export async function render(view, { args = [], query, meta, stale, go }) {
+  if (args[0] === "bests") return renderBests(view, { query, meta, stale, go });
+  if (args[0] === "form") return renderForm(view, { query, meta, stale, go });
   if (args[0] === "plan") return progressMoved();
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
@@ -97,6 +97,11 @@ export async function render(view, { args = [], query, meta, stale }) {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
   });
 }
+
+// `go`: where a choice that is part of the address leads; in the chat not to the address (#1049).
+const toAddress = (hash) => {
+  location.hash = hash;
+};
 
 // Training → Form ---------------------------------------------------------------------------
 
@@ -183,7 +188,7 @@ function formFiltersHtml(choices, period) {
   </form>`;
 }
 
-async function renderForm(view, { query, meta, stale }) {
+async function renderForm(view, { query, meta, stale, go = toAddress }) {
   document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
   const today = meta?.data?.today || isoToday();
   const address = formPeriodQuery(query, today);
@@ -193,14 +198,14 @@ async function renderForm(view, { query, meta, stale }) {
     ${formFiltersHtml(choices, period)}
     <div data-form-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   period.bind(view, (next) => {
-    location.hash = formHash(choices, period, next);
+    go(formHash(choices, period, next));
   });
   const filters = view.querySelector(".form-filters");
   filters.addEventListener("change", (event) => {
     const el = event.target;
     if (!el.name || el.name.startsWith("period-")) return;
     const next = { ...choices, [el.name]: el.type === "checkbox" ? el.checked : el.value };
-    location.hash = formHash(next, period);
+    go(formHash(next, period));
   });
   // The projection is VibeSynergy's own load over every sport; another choice shows that
   // load's own curve without a projection. Every part follows the one period.
@@ -239,7 +244,7 @@ function progressMoved() {
 
 const BESTS_PERIOD = { period: "last_3m" };
 
-async function renderBests(view, { query, meta, stale }) {
+async function renderBests(view, { query, meta, stale, go }) {
   document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
   const today = meta?.data?.today || isoToday();
   // One period for best efforts, the fitness markers and the power curve (#296).
@@ -263,7 +268,7 @@ async function renderBests(view, { query, meta, stale }) {
         </div>
         <div class="curve" data-curve-host></div>
       </details></section>`;
-  period.bind(view);
+  period.bind(view, go && ((next) => go(`?${period.write(new URLSearchParams(), next)}`)));
   mountBests(view.querySelector("[data-bests]"), {
     periodParams,
     sport: prefs.best_sport,
@@ -277,7 +282,7 @@ async function renderBests(view, { query, meta, stale }) {
     if (!stale() && markers.isConnected) markers.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   });
   const curve = view.querySelector("[data-curve]");
-  const sport = view.querySelector("#curve-sport");
+  const sport = view.querySelector('[id$="curve-sport"]');
   const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, periodParams, stale });
   curve.addEventListener("toggle", () => {
     if (curve.open && !curve.dataset.loaded) {

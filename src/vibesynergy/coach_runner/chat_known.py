@@ -63,6 +63,18 @@ KNOWN: dict[str, tuple[str, str]] = {
         "(?:ik wil )?(?:een |mijn )?activiteit (?:invoeren|toevoegen|invullen)"
         "|voeg een activiteit toe|voer een activiteit in|(?:add|log|enter) an activity",
     ),
+    "gear": (
+        "This is your gear.",
+        "materiaal|(?:hardloop)?schoenen|fietsen|gear|shoes|bikes",
+    ),
+    "lab": ("These are your lab results.", "labuitslagen|lab|bloeduitslagen|lab results"),
+    "form": ("This is your form.", "vorm|fitheid|form|fitness"),
+    "bests": (
+        "These are your best efforts.",
+        "prestaties|beste prestaties|records|(?:best )?performances?|bests|best efforts",
+    ),
+    "progress": ("This is your progress.", "voortgang|progress"),
+    "events": ("These are your races.", "wedstrijden|races"),
     "sleep": (
         "This is your sleep of the last 4 weeks.",
         "slaap|slaapgrafiek|sleep",
@@ -73,7 +85,7 @@ KNOWN: dict[str, tuple[str, str]] = {
     ),
 }
 # Alone, "my last workout" answers "which one do you mean?": these are known with a verb only.
-WITH_VERB = {"last_activity", "last_night", "checkin"}
+WITH_VERB = {"last_activity", "last_night", "checkin", *chat_show.WHOLE}
 ADD = ("measurement", "add_activity")  # their words are a whole request by themselves
 CHARTS = {"sleep": ["sleep.duration"], "recovery": ["hrv.night_avg", "hr.resting"]}
 # A request to show something and nothing more. "Morgen" or "deze week" alone can be the answer
@@ -126,7 +138,7 @@ def _args(engine: Engine, known: str, today: date) -> tuple[str, dict[str, Any]]
         if not nights:
             raise ValueError("no night to show")
         return chat_show.TOOL, {"part": "night", "date": str(today)}
-    if known in ("checkin", *ADD):
+    if known in ("checkin", *ADD, *chat_show.WHOLE):
         return chat_show.TOOL, {"part": known}
     part = {"month": "month", "today": "day", "tomorrow": "day"}.get(known, "week")
     days = {"next_week": 7, "last_week": -7, "tomorrow": 1}.get(known, 0)

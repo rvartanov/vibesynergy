@@ -89,7 +89,18 @@ const addForm = (only, title) => async (host, { asked, today, uid }) => {
   await (await import("./quick_add.js")).mountQuickAdd(host, { only, today, key: uid });
 };
 
+// A page of the menu as it is, without its head: the part has its name.
+const wholePage = (page) => ({
+  draw: async (host, { meta, uid }) => {
+    host.innerHTML = `<h3 class="chat-part-title">${esc(pageOf(page).label)}</h3>`;
+    return (await import("./page_part.js")).mountPage(host, { page, meta, uid });
+  },
+  link: () => [pageOf(page).href, pageOf(page).label],
+});
+const WHOLE = ["gear", "lab", "form", "bests", "progress", "events"];
+
 const SINGLE = {
+  ...Object.fromEntries(WHOLE.map((page) => [page, wholePage(page)])),
   activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
   checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },

@@ -1272,6 +1272,7 @@ button.date-pick-daybtn[aria-pressed="true"] { border: 2px solid var(--focus); }
 .chat-exercises-slot { min-height: 4rem; margin-top: var(--space-2); }
 .chat-part-slot { margin-top: var(--space-2); }
 .chat-part-title { margin: 0 0 var(--space-2); font-size: 1rem; }
+.page-part > .page-head { display: none; } /* the part has its name */
 .chat-part-ask { margin: var(--space-2) 0 0; }
 .chat-msg:not(:last-of-type) .chat-part-ask { display: none; } /* only about what was shown last */
 .chat-part-link { margin: var(--space-3) 0 0; }

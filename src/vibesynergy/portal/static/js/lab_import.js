@@ -224,7 +224,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
       field?.focus();
     };
     error.hidden = true;
-    const date = host.querySelector("#lab-import-date");
+    const date = host.querySelector('[id$="lab-import-date"]');
     if (date && (!date.value || date.value > state.today)) return fail(t("Choose a date that is not in the future."), date);
     const typing = host.querySelector("[data-import-row] form");
     if (typing) return fail(t("Finish the result you are changing first."), typing.querySelector("input:not([type=hidden]), select"));

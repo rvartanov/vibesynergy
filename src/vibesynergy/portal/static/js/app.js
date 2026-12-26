@@ -16,6 +16,7 @@ import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } f
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { applyCompact, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
+import { watchTables } from "./scroll_tables.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 // One open collapsible per named group, on every page (#334): `<details name="…">`.
 oneOpenPerGroup(document);
@@ -63,36 +64,7 @@ async function disposeCharts() {
 
 const view = document.getElementById("view");
 document.querySelector(".skip-main").addEventListener("click", () => view.focus());
-// Only wide tables enter the tab order; their own scroll area stays reachable at zoom.
-// Measure after layout: a mutation can fire before the table has its final width.
-function prepareScrollableTables() {
-  for (const wrap of view.querySelectorAll(".table-wrap")) {
-    // A single pixel still shows a scrollbar. Axe then treats the region as scrollable.
-    if (wrap.scrollWidth > wrap.clientWidth) {
-      wrap.tabIndex = 0;
-      if (!wrap.getAttribute("aria-label")) {
-        wrap.setAttribute(
-          "aria-label",
-          wrap.closest(".card, section")?.querySelector("h2, h3")?.textContent || t("Data table"),
-        );
-      }
-    } else {
-      wrap.removeAttribute("tabindex");
-      wrap.removeAttribute("aria-label");
-    }
-  }
-}
-let scrollFrame = 0;
-function scheduleScrollableTables() {
-  if (scrollFrame) return;
-  scrollFrame = requestAnimationFrame(() => {
-    scrollFrame = 0;
-    prepareScrollableTables();
-  });
-}
-new MutationObserver(scheduleScrollableTables).observe(view, { childList: true, subtree: true });
-new ResizeObserver(scheduleScrollableTables).observe(view);
-window.addEventListener("resize", scheduleScrollableTables);
+window.addEventListener("resize", watchTables(view));
 const header = document.querySelector("header.top");
 const nav = header.querySelector("nav.homes");
 // On a phone the homes are a bar fixed to the bottom edge. A fixed element inside the sticky

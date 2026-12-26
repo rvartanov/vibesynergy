@@ -119,7 +119,7 @@ function chart(el, rows) {
 function formHtml(tests, today) {
   return `<section class="card" aria-labelledby="lab-form-title" data-lab-form-card hidden>
     <h2 id="lab-form-title" data-lab-form-title></h2>
-    <form class="lab-form" id="${FORM}" data-keep novalidate>
+    <form class="lab-form" id="${FORM}" data-dirty-key="${FORM}" data-keep novalidate>
       <input type="hidden" name="id">
       ${fieldsHtml("lab", tests, today)}
       <div class="field wide"><label for="lab-note">${esc(t("Note (optional)"))}</label><textarea class="btn" id="lab-note" name="note" rows="2" maxlength="2000"></textarea></div>

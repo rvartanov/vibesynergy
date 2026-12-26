@@ -95,7 +95,7 @@ export function bindAvailable(view, data) {
   const form = card.querySelector("[data-available-form]");
   const find = (name) => form.querySelector(`[data-${name}]`);
   const status = find("available-status");
-  const add = form.querySelector("#away-add");
+  const add = form.querySelector('[id$="away-add"]');
   const opener = find("away-open");
   let away = [...data.away];
   let seen = { off: data.off, away: data.away }; // what this form last read

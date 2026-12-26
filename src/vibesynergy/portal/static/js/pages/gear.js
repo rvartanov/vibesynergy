@@ -13,8 +13,9 @@ import { get, post } from "../api.js";
 import { availableHtml, bindAvailable } from "../equipment.js";
 import { esc, fromInput, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
-import { markClean } from "../dirty_forms.js";
+import { dropForm, keepForms } from "../dirty_forms.js";
 
+const KEEP = "gear"; // what is typed and not saved yet, in this tab
 const KINDS = [
   ["shoes", N("Running shoes")],
   ["bike", N("Bikes")],
@@ -62,13 +63,13 @@ function servicesHtml(item, id) {
   }).join("");
   return `<fieldset class="gear-services"><legend>${esc(t("Maintenance"))}</legend>
     ${rows ? `<ul class="plain-services">${rows}</ul>` : `<p class="sub">${esc(t("No maintenance yet. Add one, for example a chain every {distance}.", { distance: km(2000000, 0) }))}</p>`}
-    <div class="gear-service-add">
+    <form class="gear-service-add" data-keep data-dirty-key="${id}-service">
       <label for="${id}-svc-what">${esc(t("What"))}</label><input id="${id}-svc-what" name="svc_what" maxlength="80">
       <label for="${id}-svc-km">${esc(t("Every … {unit}", { unit: inputUnit("distance") }))}</label><input id="${id}-svc-km" name="svc_km" inputmode="decimal">
       <label for="${id}-svc-days">${esc(t("Every … days"))}</label><input id="${id}-svc-days" name="svc_days" type="number" inputmode="numeric" min="1" step="1">
       <button class="btn" type="button" data-service-add>${esc(t("Add"))}</button>
       <p class="sub" role="status" aria-live="polite" data-service-status></p>
-    </div></fieldset>`;
+    </form></fieldset>`;
 }
 
 /** The closed row's one line: distance against the lifetime (or the distance), spare,
@@ -111,7 +112,7 @@ function itemHtml(item, { open = false, owner = true } = {}) {
         ${lifeHtml(item)}
         <p class="sub">${esc(facts.join(" · "))}</p>
         ${chips ? `<p>${chips}</p>` : ""}${warning}${due}
-        ${owner ? `<form class="gear-form" data-gear-form data-dirty-key="${esc(id)}" aria-label="${esc(t("Your settings for this item"))}">
+        ${owner ? `<form class="gear-form" data-gear-form data-keep data-dirty-key="${esc(id)}" aria-label="${esc(t("Your settings for this item"))}">
           <label for="${id}-status">${esc(t("Status"))}</label>
           <select class="btn" id="${id}-status" name="status">${STATUSES.map(([value, label]) => `<option value="${value}"${value === item.status ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>
           <label for="${id}-life">${esc(t("Lifetime ({unit})", { unit: inputUnit("distance") }))}</label>
@@ -167,6 +168,13 @@ export async function render(view, ctx) {
     row.open = true; // "Show all" on the small form in the chat (#256)
     row.querySelector("summary").focus();
   }
+  if (owner) keepForms(view, KEEP, { reveal: (form) => {
+    for (let row = form.closest("details"); row; row = row.parentElement.closest("details")) row.open = true;
+    if (form.matches("[data-gear-own]")) {
+      form.hidden = false;
+      view.querySelector("[data-gear-own-open]").setAttribute("aria-expanded", "true");
+    }
+  } });
   if (ctx.openRef) openItem(view, ctx.openRef);
 }
 
@@ -200,6 +208,7 @@ async function redrawItem(li, view, ctx, focus) {
   const fresh = holder.firstElementChild;
   li.replaceWith(fresh);
   bindItem(fresh, view, ctx);
+  keepForms(fresh, KEEP, { offer: false });
   fresh.querySelector(focus)?.focus();
   return fresh;
 }
@@ -258,7 +267,7 @@ function bindItem(li, view, ctx) {
         life_km: life === null ? null : life / 1000,
         note: value("note") || null,
       });
-      markClean(key);
+      dropForm(KEEP, key);
       const fresh = await redrawItem(li, view, ctx, "[type=submit]");
       const said = fresh?.querySelector("[data-gear-status]");
       if (said) said.textContent = t("Saved.");
@@ -286,6 +295,7 @@ function bindItem(li, view, ctx) {
     const everyDays = Number(li.querySelector("[name=svc_days]").value) || null;
     try {
       await post(`gear/${encodeURIComponent(li.dataset.ref)}/service`, { what, every_km: everyKm, every_days: everyDays, km_now: km });
+      dropForm(KEEP, `${key}-service`);
       await redrawItem(li, view, ctx, "[name=svc_what]");
     } catch (error) {
       say(error.message);
@@ -317,7 +327,7 @@ function bindItem(li, view, ctx) {
 // button opens a small form; the new item then opens in the list with focus.
 function ownHtml() {
   return `<p class="actions"><button class="btn" type="button" data-gear-own-open aria-expanded="false" aria-controls="gear-own">${esc(t("Add gear of your own"))}</button></p>
-    <form class="card gear-own" id="gear-own" data-gear-own data-dirty-key="gear-own" aria-labelledby="gear-own-title" hidden>
+    <form class="card gear-own" id="gear-own" data-gear-own data-keep data-dirty-key="gear-own" aria-labelledby="gear-own-title" hidden>
       <h2 id="gear-own-title">${esc(t("Gear of your own"))}</h2>
       <p class="sub" id="gear-own-help">${esc(t("Swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer. Link it to a workout on its page; it has no distance total."))}</p>
       <div class="gear-form">
@@ -344,12 +354,13 @@ function bindOwn(view, ctx) {
   opener.addEventListener("click", () => show(form.hidden));
   form.querySelector("[data-gear-own-cancel]").addEventListener("click", () => {
     form.reset();
-    markClean("gear-own");
+    dropForm(KEEP, "gear-own");
     show(false);
     opener.focus();
   });
   form.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    event.preventDefault(); // in the chat it would close the chat
     form.querySelector("[data-gear-own-cancel]").click();
   });
   form.addEventListener("submit", async (event) => {
@@ -363,7 +374,7 @@ function bindOwn(view, ctx) {
     }
     try {
       const reply = await post("gear-own", { name: text, kind: form.querySelector("[name=own_kind]").value });
-      markClean("gear-own");
+      dropForm(KEEP, "gear-own");
       await render(view, { ...ctx, openRef: reply.data.ref });
     } catch (error) {
       status.classList.add("error-text");
