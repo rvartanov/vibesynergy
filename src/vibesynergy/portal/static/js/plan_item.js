@@ -8,6 +8,7 @@
 // intervals.icu and Garmin follow within minutes. The notice after it offers Undo (the move
 // back) or Put back (the skip undone). A planned session that an item carries opens that
 // item instead (calendar_item.js). Opened by `openItemSheet` with an id `plan:<session id>`.
+import { sidePanelFits } from "./side_panel.js";
 import { sessionChatRequest, sessionTalkButtonHtml } from "./session_chat.js";
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
@@ -72,7 +73,7 @@ function sheetHtml(item, today) {
 export function openPlanSheet(item, { opener = null, done = () => {}, say = () => {} } = {}) {
   const today = item.today || new Date().toISOString().slice(0, 10);
   if (document.querySelector("dialog.item-sheet[open]")) return;
-  const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
+  const panel = sidePanelFits();
   const dialog = document.createElement("dialog");
   dialog.className = panel ? "item-sheet item-panel" : "item-sheet";
   dialog.setAttribute("aria-labelledby", "item-sheet-title");
