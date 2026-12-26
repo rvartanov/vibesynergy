@@ -1,6 +1,6 @@
 // Settings → AI coach (#463): one page for the coach's settings, defaults out of sight.
-// Full AI mode (#844, full_ai.js) on top, a sentence box ("Set up my coach"), then four closed rows with a one-line summary
-// each: Your AI coach (profile, style, detail, language), Tasks, Limits and provider, Advanced
+// Full AI mode (#844, full_ai.js) on top, a sentence box ("Set up my coach"), then five closed rows with a one-line summary
+// each: Your AI coach (profile, style, detail, language), Tasks, Limits and provider, Speech, Advanced
 // (the cache and the coach prompts).
 //
 // The sentence goes to the AI coach as one model call (counted as a coach run) and comes back
@@ -18,11 +18,13 @@ import { coachRunnerRedraw, coachRunnerSettings, limitsSummary, taskName, tasksS
 import { esc, number } from "./format.js";
 import { fullAiCard } from "./full_ai.js";
 import { N, t } from "./i18n.js";
+import { speechCard, speechSummary } from "./speech_settings.js";
 
 const ROWS = [
   ["coach", N("Your AI coach")],
   ["tasks", N("Tasks")],
   ["limits", N("Limits and provider")],
+  ["speech", N("Speech")],
   ["advanced", N("Advanced")],
 ];
 const DETAIL = [["concise", N("Concise")], ["standard", N("Standard")], ["detailed", N("Detailed")]];
@@ -69,7 +71,7 @@ function setupHtml(aiState) {
 
 /**
  * Draw the page into `el`. `open` names the row to open (`coach`, `tasks`, `limits`,
- * `advanced`); a redirect from an old address sets it.
+ * `speech`, `advanced`); a redirect from an old address sets it.
  */
 export async function coachSettingsPage(el, stale, { open = "" } = {}) {
   const [runner, missing, profiles, coach] = await Promise.all([
@@ -96,6 +98,7 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
     summary("coach", [profileName(), label(DETAIL, state.policy.detail), label(LANGUAGE, state.policy.language)].join(" · "));
     summary("tasks", tasksSummary(state.runner));
     summary("limits", limitsSummary(state.runner));
+    summary("speech", speechSummary());
     summary("advanced", t("Coach prompts and cache"));
   };
   updateSummaries();
@@ -130,6 +133,8 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
   import("./coach_knowledge.js")
     .then((module) => module.fillPrompts(advanced.querySelector("[data-prompts]"), { stale }))
     .catch((error) => failed(advanced.querySelector("[data-prompts]"), error));
+
+  speechCard(body("speech"), updateSummaries);
 
   const marked = new Set(); // lines the AI coach changed, marked in Your AI coach
   const drawCoach = () => yourCoach(body("coach"), stale, state, marked, () => {

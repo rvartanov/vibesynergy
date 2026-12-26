@@ -1,0 +1,220 @@
+"""Speech in steps (#1047) on a phone: turned on in the settings of the AI coach, the
+microphone writes in the message field, "Read aloud" stands under an answer, and the answer to a
+spoken question is read by itself. Where the browser cannot listen, the chat says what does work.
+
+The browser's own microphone and voice are stand-ins that note what they were asked, so no sound
+is made or recorded; the answers come from a fake model.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import replace
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+
+from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.runtime import Runtime
+
+pytestmark = pytest.mark.integration
+
+VOICE = """
+  window.said = []; window.ears = [];
+  const voice = {name: 'Voice A', voiceURI: 'voice-a', lang: 'en-GB'};
+  class Words { constructor(text) { this.text = text; } }
+  const synth = {
+    getVoices: () => [voice],
+    speak: (u) => { window.said.push(u); },
+    cancel: () => { window.cancelled = (window.cancelled || 0) + 1; },
+    addEventListener: () => {}, removeEventListener: () => {},
+  };
+  Object.defineProperty(window, 'speechSynthesis', {value: synth, configurable: true});
+  window.SpeechSynthesisUtterance = Words;
+"""
+EARS = """
+  class Ears {
+    start() { window.ears.push(this); setTimeout(() => this.onaudiostart?.(), 0); }
+    stop() { this.onend?.(); }
+    abort() { this.onerror?.({error: 'aborted'}); this.onend?.(); }
+  }
+  window.SpeechRecognition = Ears; window.webkitSpeechRecognition = Ears;
+  window.hear = (...texts) => {
+    const results = texts.map((t) => { const r = [{transcript: t}]; r.isFinal = true; return r; });
+    window.ears.at(-1).onresult({results});
+  };
+"""
+DEAF = "delete window.SpeechRecognition; delete window.webkitSpeechRecognition;"
+
+
+class Fake:
+    def create(self, request):
+        return {
+            "content": [{"type": "text", "text": "# Today\n- An **easy** ride of one hour"}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 900, "output_tokens": 40},
+        }
+
+
+@pytest.fixture
+def base(runtime, monkeypatch):
+    settings = replace(runtime.settings, server={"public_url": "https://server.example.ts.net"})
+    rt = Runtime.open(settings)
+    prefs.save(rt.settings.data_dir, {"language": "en"})
+    runner_settings.set_api_key(rt, "sk-ant-api03-SYNTHETIC-speech-key")
+    runner_settings.save(rt, {"enabled": True})
+    fake = Fake()
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(rt)) as url:
+        yield url
+    rt.close()
+
+
+@pytest.fixture
+def phone(base):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+
+        def start(ears: str, width: int = 375):
+            page = browser.new_context(
+                viewport={"width": width, "height": 700}, is_mobile=True, has_touch=True
+            ).new_page()
+            page.add_init_script(VOICE + ears)
+            page.add_init_script(axe_script())
+            page.errors = []
+            page.on("pageerror", lambda exc: page.errors.append(str(exc)))
+            page.goto(f"{base}/#/coach/settings?open=speech")
+            page.locator('[data-body="speech"] [name="on"]').wait_for()
+            return page
+
+        yield start
+        browser.close()
+
+
+def _shot(page, name: str) -> None:
+    if folder := os.environ.get("PART_SHOT"):
+        page.screenshot(path=f"{folder}/speech-{name}.png")
+
+
+def _open(page):
+    page.locator("header .chat-open").click()
+    page.locator("#chat-input").wait_for()
+
+
+def test_off_by_default_and_the_choices_hold_on_this_device(phone) -> None:
+    page = phone(EARS, 320)
+    box = page.locator('[data-body="speech"]')
+    assert not box.locator('[name="on"]').is_checked()
+    assert box.locator("select:enabled").count() == 0
+    _open(page)
+    assert page.locator(".chat-mic").count() == 1 and not page.locator(".chat-mic").is_visible()
+    page.locator("[data-chat-close]").click()
+
+    box.locator('[name="on"]').check()
+    box.get_by_text("Saved on this device.").wait_for()
+    box.locator('[name="voice"]').select_option("voice-a")
+    box.locator('[name="pace"]').select_option("1.2")
+    summary = page.locator('details[data-row="speech"] [data-summary]')
+    assert summary.inner_text() == "Talk and read aloud"
+    box.get_by_role("button", name="Hear an example").click()
+    heard = page.evaluate("() => { const u = window.said.at(-1); return [u.voice.name, u.rate]; }")
+    assert heard == ["Voice A", 1.2]
+    page.evaluate("window.scrollTo(0, 0)")
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    box.scroll_into_view_if_needed()
+    _shot(page, "settings")
+
+    page.reload()
+    box.locator('[name="on"]').wait_for()
+    assert box.locator('[name="on"]').is_checked()
+    assert box.locator('[name="pace"]').input_value() == "1.2"
+    box.locator('[name="read"]').select_option("nobody")
+    assert summary.inner_text() == "Talk, answers as text"
+    assert not page.errors, page.errors
+
+
+def test_a_spoken_question_is_written_sent_and_its_answer_read(phone) -> None:
+    page = phone(EARS)
+    page.locator('[data-body="speech"] [name="on"]').check()
+    _open(page)
+    field, mic = page.locator("#chat-input"), page.locator(".chat-mic")
+    field.fill("Coach,")
+    mic.click()
+    page.get_by_text("I am listening…").wait_for()
+    assert mic.get_attribute("aria-pressed") == "true"
+    page.evaluate("window.hear('how do I', 'train today')")
+    assert field.input_value() == "Coach, how do I train today"
+    _shot(page, "listening")
+    assert run_axe(page) == []
+    mic.click()
+    page.get_by_text("Check the text, then send it.").wait_for()
+    assert mic.get_attribute("aria-pressed") == "false"
+    # Nothing goes by itself: the words wait in the field, also after the window closed.
+    assert page.locator(".chat-msg").count() == 0
+    page.locator("[data-chat-close]").click()
+    _open(page)
+    assert field.input_value() == "Coach, how do I train today"
+
+    page.locator("[data-chat-send]").click()
+    stop = page.get_by_role("button", name="Stop reading")
+    stop.wait_for()
+    texts = page.evaluate("window.said.map((u) => u.text)")
+    assert texts[-1] == "Today. An easy ride of one hour."
+    _shot(page, "reading")
+    assert run_axe(page) == []
+    page.evaluate("window.said.at(-1).onend()")
+    page.get_by_role("button", name="Read aloud").click()
+    stop.click()
+    page.get_by_role("button", name="Read aloud").wait_for()
+
+    # A typed question is not read by itself, and closing the window ends the reading.
+    field.fill("And tomorrow?")
+    before = page.evaluate("window.said.length")
+    page.locator("[data-chat-send]").click()
+    page.get_by_role("button", name="Read aloud").nth(1).wait_for()
+    assert page.evaluate("window.said.length") == before
+    page.get_by_role("button", name="Read aloud").nth(1).click()
+    stop.wait_for()
+    page.locator("[data-chat-close]").click()
+    page.wait_for_function("() => !document.querySelector('dialog.chat-dialog[open]')")
+    cancelled = page.evaluate("window.cancelled")
+    assert cancelled and stop.count() == 0
+    assert not page.errors, page.errors
+
+
+def test_typing_ends_the_listening_and_keeps_what_was_typed(phone) -> None:
+    page = phone(EARS)
+    page.locator('[data-body="speech"] [name="on"]').check()
+    _open(page)
+    field, mic = page.locator("#chat-input"), page.locator(".chat-mic")
+    mic.click()
+    page.evaluate("window.hear('my knee')")
+    field.press_sequentially(" hurts")
+    assert mic.get_attribute("aria-pressed") == "false"
+    page.evaluate("window.hear('something else')")  # a late word changes nothing
+    assert field.input_value() == "my knee hurts"
+    mic.click()
+    page.evaluate("window.ears.at(-1).onerror({error: 'not-allowed'})")
+    page.get_by_text("The microphone is not allowed here.").wait_for()
+    assert not page.errors, page.errors
+
+
+def test_where_the_browser_cannot_listen_the_keyboard_is_named(phone) -> None:
+    page = phone(DEAF)
+    box = page.locator('[data-body="speech"]')
+    assert "This browser cannot listen." in box.inner_text()
+    box.locator('[name="on"]').check()
+    assert box.locator('[name="listen"]').is_disabled()
+    assert box.locator('[name="read"]').is_enabled()
+    _open(page)
+    page.locator(".chat-mic").click()
+    page.get_by_text("use the microphone on your keyboard").first.wait_for()
+    assert page.evaluate("document.activeElement.id") == "chat-input"
+    assert not page.errors, page.errors
