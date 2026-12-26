@@ -212,7 +212,8 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       const press = (el._press = (el._press || 0) + 1);
       markDot(el, field, button);
       try {
-        await post("diary/checkin", { [field]: Number(button.dataset.value) });
+        // The day these questions are of: past midnight the form still shows that day.
+        await post("diary/checkin", { date: today, [field]: Number(button.dataset.value) });
         // A later press is on its way: its own reply draws, so this one does not undo it.
         if (press === el._press) refresh(t("Saved."), el.dataset.editing === "1");
       } catch (error) {

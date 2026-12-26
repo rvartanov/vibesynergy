@@ -16,7 +16,7 @@ from vibesynergy.coach_runner import chat_chart, chat_show
 from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import Translator
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import views
+from vibesynergy.query import multisport, views
 
 # Per known part: the line above it (i18n) and how the athlete names it in a message.
 KNOWN: dict[str, tuple[str, str]] = {
@@ -60,11 +60,13 @@ KNOWN: dict[str, tuple[str, str]] = {
         "herstel|herstelgrafiek|recovery",
     ),
 }
+# Alone, "my last workout" answers "which one do you mean?": these are known with a verb only.
+WITH_VERB = {"last_activity", "last_night", "checkin"}
 CHARTS = {"sleep": ["sleep.duration"], "recovery": ["hrv.night_avg", "hr.resting"]}
 # A request to show something and nothing more. "Morgen" or "deze week" alone can be the answer
 # to a question of the AI coach, so a verb or "my" has to be there.
 _ASK = re.compile(
-    r"(?:(?:toon|open|laat|show|kan je|kun je)(?: me| mij)?(?: de| het| mijn| my| the)?"
+    r"(?:(?P<verb>toon|open|laat|show|kan je|kun je)(?: me| mij)?(?: de| het| mijn| my| the)?"
     r"|mijn|my) (?P<what>.+?)(?: zien| tonen| laten zien)?",
     re.IGNORECASE,
 )
@@ -77,7 +79,8 @@ def asked(text: Any) -> str | None:
     if not found:
         return None
     what = found["what"].lower().replace("\u2019", "'")
-    return next((k for k, (_, names) in KNOWN.items() if re.fullmatch(names, what)), None)
+    known = next((k for k, (_, names) in KNOWN.items() if re.fullmatch(names, what)), None)
+    return None if known in WITH_VERB and not found["verb"] else known
 
 
 def _args(engine: Engine, known: str, today: date) -> tuple[str, dict[str, Any]]:
@@ -90,8 +93,18 @@ def _args(engine: Engine, known: str, today: date) -> tuple[str, dict[str, Any]]
             "end": str(today),
         }
     if known == "last_activity":
-        last = views.feedback_activities(engine, today)[:1]
-        return chat_show.TOOL, {"part": "activity", "id": last[0]["group_id"] if last else None}
+        done = views.feedback_activities(engine, today)
+        if not done:
+            raise ValueError("no activity to show")
+        last = done[0]["group_id"]
+        # The last leg of a triathlon or brick starts later than the whole: show the whole.
+        family = multisport.relatives(engine, [last])
+        whole = (
+            a["group_id"]
+            for a in done
+            if a["group_id"] in family and multisport.is_multisport(a["sport"])
+        )
+        return chat_show.TOOL, {"part": "activity", "id": next(whole, last)}
     if known == "last_night":
         nights = views.sleep(engine, Window(today, today))["nights"]
         if not nights:

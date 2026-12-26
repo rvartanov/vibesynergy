@@ -1,6 +1,8 @@
 """Known parts the app shows by itself in the chat (#1053): no model, kept in the conversation,
 and only for a message that asks for that part and nothing else."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from test_activity_efforts import _run
@@ -9,6 +11,9 @@ from test_chat_functions import freeze
 from test_sleep_check import _other_night
 
 from vibesynergy.coach_runner import chat, chat_known
+from vibesynergy.derive import unify
+from vibesynergy.model import Activity
+from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal import chat_api, prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
@@ -33,6 +38,9 @@ HEADERS = {"x-vibesynergy": "portal"}
         ("Laat mijn laatste nacht zien", "last_night"),
         ("Open mijn check-in", "checkin"),
         ("Hoe was mijn laatste training?", None),
+        ("Mijn laatste training", None),
+        ("My last workout.", None),
+        ("Mijn nacht", None),
         # These can be an answer to a question, or ask for more than showing.
         ("Morgen", None),
         ("Deze week", None),
@@ -147,3 +155,25 @@ def test_one_activity_a_night_and_the_check_in(client, runtime, monkeypatch):
         {"kind": "part", "part": "checkin", "date": str(DAY)},
     ]
     assert client.get("/api/activity", params={"id": shown[0]["id"]}).status_code == 200
+
+
+def test_the_last_activity_is_the_whole_multisport(runtime) -> None:
+    """Its last leg starts later, and is not what the athlete calls the last activity."""
+    start = datetime(2030, 3, 3, 9, 0, tzinfo=UTC)
+    stored = runtime.raw.put(
+        source="garmin", dataset="t", item_key="ms", payload=b"x", content_type="text/plain"
+    )
+    legs = [
+        ("ride", "cycling", start, 3600.0),
+        ("brick", "multi_sport", start, 4800.0),
+        ("run", "running", start + timedelta(minutes=61), 1100.0),
+    ]
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            [Activity(i, at, at.date(), sport, elapsed_s=s) for i, sport, at, s in legs],
+            source="garmin",
+            raw_item_id=stored.id,
+        )
+    unify.rebuild(runtime.engine)
+    assert chat_known._args(runtime.engine, "last_activity", DAY)[1]["id"] == "garmin:brick"

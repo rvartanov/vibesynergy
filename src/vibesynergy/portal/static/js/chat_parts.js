@@ -5,6 +5,7 @@ import { get } from "./api.js";
 import { esc, longDate } from "./format.js";
 import { t } from "./i18n.js";
 import { GROUPS } from "./nav.js";
+import { followTheme } from "./theme_watch.js";
 import { openKeys, reopen } from "./view_memory.js";
 
 const LIMIT = 50;
@@ -60,6 +61,25 @@ async function drawCheckin(host, { date, today, meta }) {
   await mountQuickLog(host.lastElementChild, meta, () => !host.isConnected, { variant: "checkin" });
 }
 
+// host -> {clear, redraw} of a part with a map or charts. A chat that loads again drops its old
+// messages without a word to them, so what they held is cleared here.
+const live = new Map();
+
+function sweep() {
+  for (const [host, { clear }] of live) {
+    if (host.isConnected) continue;
+    clear();
+    live.delete(host);
+  }
+}
+
+let watching = false;
+function keepLive(host, part) {
+  live.set(host, part);
+  if (!watching) followTheme(() => live.forEach(({ redraw }, one) => one.isConnected && redraw()));
+  watching = true;
+}
+
 const SINGLE = {
   activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
@@ -73,7 +93,8 @@ async function drawSingle(slot, asked) {
   const host = document.createElement("div");
   slot.replaceChildren(host);
   const { draw, link } = SINGLE[asked.part];
-  await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}` });
+  const part = await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}` });
+  if (part?.clear) keepLive(host, part);
   slot.insertAdjacentHTML("beforeend", linkHtml(...link(asked)));
 }
 
@@ -159,6 +180,7 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
 }
 
 export async function hydrateParts(log) {
+  sweep();
   const slots = [...log.querySelectorAll("[data-chat-part]:not([data-seen])")];
   for (const slot of slots) slot.dataset.seen = "";
   await Promise.all(slots.map(async (slot) => {

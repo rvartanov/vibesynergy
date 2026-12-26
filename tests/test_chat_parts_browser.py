@@ -213,10 +213,33 @@ def test_an_activity_a_night_and_the_check_in(runtime, monkeypatch, width, schem
             page.wait_for_function(
                 "() => !document.querySelector('[data-track] .streams, [data-track] .map')"
             )
+            # The colours follow the theme while the row is open.
+            run.locator("[data-activity-fold=track] > summary").tap()
+            run.locator(".streams svg path").first.wait_for(state="attached")
+            page.evaluate("window.oldChart = document.querySelector('[data-track] .streams')")
+            page.evaluate("document.documentElement.dataset.palette = 'test'")
+            page.wait_for_function("() => !window.oldChart.isConnected")
+            run.locator(".streams svg path").first.wait_for(state="attached")
+            assert "workout-media" in run.locator("[data-workout-media]").get_attribute("class")
+            # The chat closes with an open map and a half typed note: the map is cleared away,
+            # the note comes back.
+            run.locator("[data-note-open]").tap()
+            run.locator("form [name=text]").fill("Halverwege")
+            page.evaluate("window.oldTrack = document.querySelector('[data-track]')")
+            page.keyboard.press("Escape")
+            page.locator(CHAT).wait_for(state="hidden")
+            page.locator("header .chat-open").click()
+            run.locator("form [name=text]").wait_for()
+            assert run.locator("form [name=text]").input_value() == "Halverwege"
+            page.wait_for_function(
+                "() => !window.oldTrack.isConnected && !window.oldTrack.innerHTML"
+            )
+            slots.nth(3).locator(".chat-part-link").wait_for()
             assert "Diep" in night.inner_text() and "7 u 30 min" in night.inner_text()
             with page.expect_response("**/api/diary/checkin*") as saved:
                 checkin.locator(".ql-dot[data-field=mood][data-value='4']").tap()
             assert saved.value.ok
+            assert saved.value.request.post_data_json == {"date": str(TODAY), "mood": 4}
             checkin.locator(".ok-text").wait_for()
             assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
             assert errors == []

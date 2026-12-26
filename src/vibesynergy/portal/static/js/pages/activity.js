@@ -6,6 +6,7 @@ import { activityChatRequest, activityTalkButtonHtml } from "../activity_chat.js
 import { summarySpan } from "../accordion.js";
 import { annotationPreview } from "../annotation_preview.js";
 import { get, post } from "../api.js";
+import { dropUnsaved, fillForm, keepUnsaved, snapshotOf, storedUnsaved } from "../dirty_forms.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { alpha, disposeChart, mount, onLeave, series, token, tooltipBase } from "../charts.js";
 import { loadMapLibrary, mapStyle } from "../map_base.js";
@@ -230,22 +231,26 @@ export async function mountActivity(host, { id, meta, key }) {
     ${factsHtml(a)}
     ${multisportHtml(reply.data.multisport)}
     ${effortCardHtml(effort, shared, key)}
-    <section aria-labelledby="${esc(key)}-media" data-workout-media hidden></section>
+    <section class="workout-media" aria-labelledby="${esc(key)}-media" data-workout-media hidden></section>
     <section class="activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
     ${hasRoute || panels.length ? fold("track", hasRoute ? t("Route and charts") : t("Over time"), "<div data-track></div>") : ""}
     ${laps.length > 1 ? fold("laps", t("Laps"), lapsHtml(laps, a.sport, zones)) : ""}
     ${zones.length ? fold("zones", t("Time in zones"), zonesHtml(zones, a.sport)) : ""}`;
   const effortHost = host.querySelector("[data-effort-host]");
   if (effortHost && !shared) bindEffort(effortHost, id);
-  if (!shared) bindActivityNote(host, id, notes, stale, key);
+  if (!shared) bindActivityNote(host, id, notes, stale, key, { draft: true });
   workoutMedia(host.querySelector("[data-workout-media]"), id, { stale, tz, shared: true, titleId: `${key}-media` });
   // The map and the charts are there while their row is open: a chat can hold many of them.
   const track = host.querySelector("[data-track]");
   let leave = [];
-  track?.parentElement.addEventListener("toggle", () => {
+  if (!track) return null;
+  const clear = () => {
     for (const fn of leave) fn();
     leave = [];
     track.innerHTML = "";
+  };
+  const redraw = () => {
+    clear();
     if (!track.parentElement.open) return;
     track.innerHTML = `${hasRoute ? `<div class="map-card"><div class="map" role="region" aria-label="${esc(t("Route map"))}"></div></div>` : ""}
       ${panels.length ? `<div class="streams" role="img" aria-label="${esc(t("{channels} over the activity", { channels: panels.map((p) => p[1]).join(", ") }))}"></div>${streamZoneLegend(zones, panels, a.sport)}` : ""}`;
@@ -254,7 +259,9 @@ export async function mountActivity(host, { id, meta, key }) {
     if (!streamsHost) return;
     streamCharts(streamsHost, cols, panels, marker, zones, { keep: true });
     leave.push(() => disposeChart(streamsHost));
-  });
+  };
+  track.parentElement.addEventListener("toggle", redraw);
+  return { clear, redraw };
 }
 
 // RPE and Feel: shown with their source; filled in here when no platform has them.
@@ -268,15 +275,18 @@ function effortCardHtml(effort, shared, key = "activity") {
 }
 
 // A note about this activity: it lands in the diary, linked to this workout, and
-// ticking pain also logs it in the pain log.
-function bindActivityNote(view, id, notes, stale, key = "activity") {
+// ticking pain also logs it in the pain log. `draft`: what is typed stays in this tab and comes
+// back by itself (the chat draws its messages anew each time it opens).
+function bindActivityNote(view, id, notes, stale, key = "activity", { draft = false } = {}) {
   const button = view.querySelector("[data-note-open]");
   const slot = view.querySelector("[data-note-slot]");
   if (!button || !slot) return;
   const shown = [...notes];
-  button.addEventListener("click", async () => {
+  const kept = `activity-note:${id}`;
+  const open = async (typed = null) => {
     if (slot.querySelector("form")) {
       slot.innerHTML = "";
+      if (draft) dropUnsaved(kept);
       button.setAttribute("aria-expanded", "false");
       return;
     }
@@ -289,6 +299,7 @@ function bindActivityNote(view, id, notes, stale, key = "activity") {
       const form = slot.querySelector("form");
       bindNoteForm(form, {
         onSaved: (message, note) => {
+          if (draft) dropUnsaved(kept);
           if (!slot.isConnected) return;
           if (note?.id) shown.push(note);
           const list = view.querySelector("[data-activity-notes]");
@@ -301,13 +312,24 @@ function bindActivityNote(view, id, notes, stale, key = "activity") {
           button.focus();
         },
       });
-      form.querySelector("textarea")?.focus();
+      if (draft) {
+        const keep = () => keepUnsaved(kept, snapshotOf(form));
+        form.addEventListener("input", keep);
+        form.addEventListener("change", keep);
+      }
+      if (typed) {
+        fillForm(form, typed);
+        form.querySelector('[name=tag][value="pain"]')?.dispatchEvent(new Event("change", { bubbles: true }));
+      } else form.querySelector("textarea")?.focus();
     } catch (error) {
       slot.innerHTML = `<p class="sub error-text" role="status">${esc(error.message)}</p>`;
     } finally {
       button.disabled = false;
     }
-  });
+  };
+  button.addEventListener("click", () => open());
+  const typed = draft ? storedUnsaved(kept) : null;
+  if (typed) open(typed);
 }
 
 function factsHtml(a) {
