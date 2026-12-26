@@ -1852,7 +1852,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   one sentence, recovery, fitness and sleep, today's session and the next one, and under it the
   main chat. Up to four buttons above the message field fit the moment: the check-in while it is
   open, how it went after a workout, tomorrow in the evening. Tap a fact or a session to ask your AI coach about it; without an AI coach it opens
-  its page. On a phone the top folds to one line while you talk. The button on the screen brings
+  its page. On a wide screen your week, the
+  activities of the last 7 days and the month stand beside the conversation, the same parts as
+  elsewhere in the app; on a phone they are folded behind one row, and the top folds to one line
+  while you talk. The button on the screen brings
   the full app back, and this device remembers which of the two opens first.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;

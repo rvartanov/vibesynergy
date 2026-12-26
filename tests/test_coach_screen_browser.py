@@ -84,6 +84,35 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             if shots:
                 page.screenshot(path=f"{shots}/focus{width}.png")
             assert run_axe(page) == []
+            # The app's own week: beside the chat on a wide screen, folded on a phone.
+            parts = page.locator("[data-focus-all]")
+            if phone:
+                assert not page.locator("[data-focus-part]").first.is_visible()
+                parts.locator("> summary").click()
+                page.locator("[data-focus-part=week] > summary").click()
+            parts.locator(".week-view .wv-day").first.wait_for(timeout=10000)
+            assert page.evaluate(fits)
+            if shots:
+                page.wait_for_timeout(500)
+                page.screenshot(path=f"{shots}/week{width}.png")
+            assert run_axe(page) == []
+            page.route("**/api/chat/messages*", lambda route: route.abort())
+            with page.expect_request(lambda r: r.method == "POST" and "chat/messages" in r.url):
+                parts.locator("[data-week-talk]").first.click()
+            assert page.locator("dialog.chat-dialog[open]").count() == 0
+            page.unroute("**/api/chat/messages*")
+            if phone and not parts.is_visible():
+                page.locator(".focus-fold").click()
+            for name in ("activities", "month"):  # one open at a time
+                page.locator(f"[data-focus-part={name}] > summary").click()
+                page.locator(f"[data-focus-part={name}] .chat-part-link").wait_for(timeout=10000)
+                assert page.evaluate(fits)
+                if shots:
+                    page.screenshot(path=f"{shots}/{name}{width}.png")
+            assert page.locator("[data-focus-part][open]").count() == 1
+            assert run_axe(page) == []
+            if phone:
+                parts.locator("> summary").click()
             # Typing: the top folds on a phone, and the arrow brings it back.
             page.locator("#chat-pane-input").focus()
             more = page.locator("[data-focus-more]")

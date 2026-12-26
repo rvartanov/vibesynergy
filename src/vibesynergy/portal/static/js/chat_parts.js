@@ -33,14 +33,15 @@ async function drawWeek(host, { date, today, share, uid, meta }) {
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
 }
 
-async function draw(slot, asked) {
+/** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change in its sheet. */
+export async function drawPart(slot, asked, changed = () => {}) {
   const { data } = await get("meta");
   const share = Boolean(data.share);
   const { part, date, end } = asked;
   const uid = `chat-part-${++parts}`;
   // A redraw (after a change in the sheet) starts from an empty host, without old listeners.
   const host = document.createElement("div");
-  const base = { date, today: data.today, meta: { data }, uid, reload: (day) => draw(slot, { ...asked, date: day }) };
+  const base = { date, today: data.today, meta: { data }, uid, reload: (day) => drawPart(slot, { ...asked, date: day }, changed) };
   let link = `schedule?view=${part}&date=${date}`;
   let name = t("Calendar");
   if (part === "week") await drawWeek(host, { ...base, share });
@@ -63,7 +64,7 @@ async function draw(slot, asked) {
       if (!button) return;
       const { openItemSheet } = await import("./calendar_item.js");
       const what = button.dataset.itemOpen ? { id: button.dataset.itemOpen } : { date: button.dataset.itemNew };
-      openItemSheet({ ...what, opener: button, done: () => base.reload(date) });
+      openItemSheet({ ...what, opener: button, done: () => base.reload(date).then(changed) });
     });
   }
   slot.replaceChildren(host);
@@ -80,7 +81,7 @@ export async function hydrateParts(log) {
       return;
     }
     try {
-      await draw(slot, asked);
+      await drawPart(slot, asked);
     } catch (error) {
       console.error("Part failed to load", error);
       delete slot.dataset.seen; // the next message tries again

@@ -4,12 +4,14 @@
 import { get } from "../api.js";
 import { ahead, askedToday, facts, keepAsked, keepCoachScreen, statusLine, suggestions } from "../coach_screen.js";
 import { adviceLevel, verdictHtml } from "../daily_advice.js";
-import { esc } from "../format.js";
+import { addDays, esc } from "../format.js";
 import { t } from "../i18n.js";
 import { checkinComplete, mountQuickLog } from "../quicklog.js";
+import { weekChatRequest } from "../week_chat.js";
 
 const REFRESH_MS = 5 * 60_000;
 const MOST_BUTTONS = 4;
+const WIDE = "(min-width: 900px)"; // the overview beside the chat, with room for parts of the app
 const RETURN_MS = 60_000; // back in the app: not again within a minute
 
 let screen = null; // {root, chat, close}
@@ -20,6 +22,14 @@ function askHtml(item, className, ai) {
   const inner = `<span class="sub">${esc(item.label)}</span> <b>${esc(item.value)}</b>`;
   const attrs = `class="focus-ask ${className}" data-focus-item="${item.id}"`;
   return ai ? `<button type="button" ${attrs} data-ask="${esc(item.ask)}"${item.show ? ` data-show="${esc(item.show)}"` : ""} title="${esc(item.ask)}">${inner}</button>` : `<a href="${item.href}" ${attrs}>${inner}</a>`;
+}
+
+// The app's own week, activities and month under the overview (chat_parts.js draws them, as in
+// the chat): beside the chat on a wide screen, behind one row on a small one.
+function partsHtml() {
+  const rows = [["week", t("This week")], ["activities", t("Last 7 days")], ["month", t("This month")]];
+  return `<details class="focus-all" data-focus-all hidden><summary>${esc(t("Week, activities and month"))}</summary>
+    ${rows.map(([part, label]) => `<details class="focus-part" name="focus-parts" data-focus-part="${part}"><summary>${esc(label)}</summary><div data-focus-slot></div></details>`).join("")}</details>`;
 }
 
 export async function render(view, { meta, stale }) {
@@ -33,14 +43,16 @@ export async function render(view, { meta, stale }) {
       <div class="focus-head"><div class="focus-status"><h1 data-focus-status>${esc(t("Today"))}</h1><p class="sub" data-focus-verdict></p></div>
         <button type="button" class="focus-fold" aria-expanded="true" aria-controls="focus-more" aria-label="${esc(t("Overview"))}" title="${esc(t("Overview"))}">${icon("m6 9 6 6 6-6")}</button>
         <button type="button" class="focus-close" aria-label="${esc(t("Back to the full app"))}" title="${esc(t("Back to the full app"))}">${icon("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")}</button></div>
-      <div id="focus-more" data-focus-more><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
+      <div id="focus-more" data-focus-more><div data-focus-now><p class="sub" role="status">${esc(t("Loading…"))}</p></div>${partsHtml()}</div>
     </section>
     <section class="focus-chat" aria-label="${esc(t("Conversation with the AI coach"))}" data-focus-chat></section>
     <dialog class="quick-dialog" aria-labelledby="focus-checkin-title"><div class="quick-head"><h2 id="focus-checkin-title">${esc(t("Check-in"))}</h2><button class="btn" type="button" data-checkin-close>${esc(t("Close"))}</button></div><div data-checkin-body></div></dialog></div>`;
   const root = view.querySelector(".focus-page");
   const top = root.querySelector(".focus-top");
   const foldButton = root.querySelector(".focus-fold");
-  const more = root.querySelector("[data-focus-more]");
+  const more = root.querySelector("[data-focus-now]");
+  const all = root.querySelector("[data-focus-all]");
+  const roomy = window.matchMedia(WIDE);
   const host = root.querySelector("[data-focus-chat]");
   const chat = mountChat(host, null);
   const dialog = root.querySelector("dialog");
@@ -56,6 +68,39 @@ export async function render(view, { meta, stale }) {
   let ai = Boolean(meta.data.coach_chat);
   let drawn = "";
   let at = 0;
+  let planned = ""; // what the open part was drawn from
+
+  const showPart = async (row) => {
+    row.dataset.drawn = "";
+    const slot = row.querySelector("[data-focus-slot]");
+    if (!slot.children.length) slot.innerHTML = `<p class="sub" role="status">${esc(t("Loading…"))}</p>`;
+    const part = row.dataset.focusPart;
+    try {
+      const { drawPart } = await import("../chat_parts.js");
+      await drawPart(slot, part === "activities" ? { part, date: addDays(today, -6), end: today } : { part, date: today }, () => refresh());
+    } catch (error) {
+      console.error("Part failed to load", error);
+      delete row.dataset.drawn; // opened again, it tries again
+      slot.innerHTML = `<p class="sub">${esc(t("This part could not load"))}</p>`;
+    }
+  };
+  // Beside the chat the week is open at once; on a small screen all of it stays folded.
+  const place = () => {
+    all.open = roomy.matches;
+    if (roomy.matches && !all.querySelector("[data-focus-part][open]")) all.querySelector("[data-focus-part]").open = true;
+  };
+  const drawParts = (key) => {
+    const first = all.hidden;
+    all.hidden = false;
+    if (first) place();
+    if (key === planned) return;
+    planned = key;
+    for (const row of all.querySelectorAll("[data-focus-part]")) {
+      const had = "drawn" in row.dataset;
+      delete row.dataset.drawn;
+      if (had && row.open) showPart(row);
+    }
+  };
 
   const fold = (small) => {
     top.classList.toggle("is-small", small);
@@ -94,6 +139,7 @@ export async function render(view, { meta, stale }) {
     if (board && !d.onboarding) {
       offered = suggestions({ d, days: upcoming?.days, today, hour: new Date().getHours(), asked: askedToday(today), checkin: !day || checkinComplete(day.day?.journal?.checkin) });
       drawButtons();
+      if (upcoming) drawParts(JSON.stringify([today, upcoming.days, d.completed]));
     }
     if (html === drawn) return;
     drawn = html;
@@ -113,6 +159,7 @@ export async function render(view, { meta, stale }) {
     document.removeEventListener("visibilitychange", seen);
     window.removeEventListener("hashchange", left);
     window.removeEventListener("vibesynergy-language", close);
+    roomy.removeEventListener("change", place);
     window.visualViewport?.removeEventListener("resize", fit);
     window.visualViewport?.removeEventListener("scroll", fit);
     chat.destroy();
@@ -128,10 +175,25 @@ export async function render(view, { meta, stale }) {
   window.addEventListener("hashchange", left);
   window.addEventListener("vibesynergy-language", close);
   window.addEventListener("vibesynergy-diary-changed", changed);
+  roomy.addEventListener("change", place);
   window.visualViewport?.addEventListener("resize", fit);
   window.visualViewport?.addEventListener("scroll", fit);
   fit();
 
+  // Drawn when opened, once; `toggle` does not bubble.
+  all.addEventListener("toggle", (event) => {
+    const row = event.target.closest("[data-focus-part]");
+    if (row?.open && !("drawn" in row.dataset)) showPart(row);
+  }, true);
+  // "Discuss the week" goes to the conversation on this screen, not to the chat window.
+  all.addEventListener("click", (event) => {
+    const talk = event.target.closest("[data-week-talk]");
+    if (!talk) return;
+    event.stopPropagation();
+    const { text, form } = weekChatRequest(talk.dataset.weekTalk);
+    chat.talk();
+    chat.sendMessage(text, form, { alone: true });
+  }, true);
   foldButton.addEventListener("click", () => fold(!top.classList.contains("is-small")));
   root.querySelector(".focus-close").addEventListener("click", () => {
     keepCoachScreen(false);
