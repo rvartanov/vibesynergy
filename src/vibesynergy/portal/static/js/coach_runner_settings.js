@@ -9,10 +9,13 @@ import { ApiError, get, post } from "./api.js";
 import { esc, longDate, number, userDateTime } from "./format.js";
 import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
+import { fallbackText, PROVIDER_NAMES } from "./model_fallback.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { advicePlan, chosen, follows, levelOf, modelRoles, ownTasks, roleChoice, rolePlan, sameRun, taskSpec } from "./model_groups.js";
 import { bindAutosave } from "./settings_autosave.js";
 import { signInUrl } from "./sign_in_url.js";
+
+export { PROVIDER_NAMES };
 
 const JOBS = {
   morning: N("Morning advice"),
@@ -50,7 +53,6 @@ const DAYS = [
   [N("Sun"), N("Sunday")],
 ];
 // The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
-export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
 const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Chat: helper model"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
@@ -561,7 +563,7 @@ function tasksHtml(data) {
     const ids = [...Object.values(group.roles).flat(), ...(i === groups.length - 1 ? loose : [])];
     return groupHtml(data, group.id, ids, ids.map(card).join(""));
   });
-  return `<div class="coach-task-list">${allTasksHtml(data)}${rows.join("")}</div>`;
+  return `<div class="coach-task-list">${allTasksHtml(data)}${rows.join("")}${fallbackHtml(data)}</div>`;
 }
 
 function groupHtml(data, group, ids, cards) {
@@ -597,6 +599,23 @@ function allTasksHtml(data) {
     </div>
     <p class="sub">${esc(t("You first see what changes. Models you chose for one task are replaced too."))}</p>
     <div data-preview data-autosave-skip hidden></div>
+  </details>`;
+}
+
+function fallbackLine(data) {
+  const choice = data.fallback || {};
+  return choice.model ? modelName(data, choice) : t("none chosen");
+}
+
+// One model for when the provider of a task gives an error (#1062).
+function fallbackHtml(data) {
+  const choice = data.fallback?.model ? data.fallback : null;
+  return `<details class="settings-field coach-task" name="coach-groups" data-fallback-card>
+    <summary><strong>${esc(t("Fallback model"))}</strong> <span class="sub" data-fallback-line>${esc(fallbackLine(data))}</span></summary>
+    <p>${esc(t("When the provider of a task gives an error, this model takes over for that answer or report. You see it with the answer and among your notices."))}</p>
+    <p class="sub">${esc(t("Choose a model of another provider. It then gets the same data as the model it replaces."))}</p>
+    ${pickerHtml(data, { task: "", id: "coach-fallback", role: "fallback", choice })}
+    <div class="settings-save" data-autosave-skip><button class="btn" type="button" data-fallback-off${choice ? "" : " hidden"}>${esc(t("No fallback model"))}</button></div>
   </details>`;
 }
 
@@ -644,6 +663,7 @@ function harnessNote(harness) {
   const missing = (harness.blocks || []).filter((b) => !b.ok).map((b) => b.name);
   const notes = [];
   if (missing.length) notes.push(t("Started without: {names}", { names: missing.join(", ") }));
+  if (harness.fallback) notes.push(fallbackText(harness.fallback));
   if ((harness.contract || []).length) notes.push(t("Report longer than agreed or of the wrong kind"));
   return notes.length ? ` <span class="sub">${esc(notes.join(" · "))}</span>` : "";
 }
@@ -1201,6 +1221,31 @@ function bindTasks(el, data, say) {
       return false;
     }
   };
+  const saveFallback = async (spec) => {
+    say(t("Saving…"));
+    try {
+      const { data: next } = await post("coach-runner/settings", { fallback: spec });
+      data.fallback = next.fallback;
+      if (!el.isConnected) return;
+      const card = el.querySelector("[data-fallback-card]");
+      const slot = card.querySelector("[data-role]");
+      const on = Boolean(next.fallback?.model);
+      card.querySelector("[data-fallback-line]").textContent = fallbackLine(data);
+      card.querySelector("[data-fallback-off]").hidden = !on;
+      // Off: what stands in the fields is a choice again that nothing runs on.
+      if (on) delete slot.dataset.unsaved;
+      else slot.dataset.unsaved = "";
+      pick(slot, "confirm").hidden = on;
+      el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
+      say(on ? t("Saved.") : t("There is no fallback model now."));
+    } catch (error) {
+      say(t(error.message));
+    }
+  };
+  el.querySelector("[data-fallback-off]")?.addEventListener("click", async () => {
+    await saveFallback({});
+    el.querySelector("[data-fallback-card] > summary")?.focus();
+  });
   for (const slot of el.querySelectorAll("[data-own-slot]")) {
     const task = slot.dataset.ownSlot;
     slot.querySelector("[data-own-model]").addEventListener("change", (event) => {
@@ -1301,6 +1346,10 @@ function bindTasks(el, data, say) {
       if (!spec.model) {
         say(t("Give the model's name as the provider writes it."));
         pick(slot, "model").focus();
+        return;
+      }
+      if (slot.dataset.role === "fallback") {
+        await saveFallback(spec);
         return;
       }
       if (role) {

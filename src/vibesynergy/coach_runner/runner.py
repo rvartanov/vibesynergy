@@ -33,6 +33,7 @@ from vibesynergy.coach_runner import (
     contact,
     context,
     contract,
+    fallback,
     full_ai,
     guards,
     handler,
@@ -44,6 +45,7 @@ from vibesynergy.coach_runner import (
     task_tools,
 )
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner.fallback import FallbackClient
 from vibesynergy.coach_runner.model import (
     CONTEXT_FULL,
     PLAN,
@@ -686,8 +688,26 @@ def find_entry(
 
 
 def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> ModelClient:
-    """The model client for the task's provider, with its prompt-cache fields (#260).
-    Only for a runtime that hides what an AI may not read (``ai_view``)."""
+    """The model client for a task: its provider's, with the fallback model behind it when one
+    is chosen (#1062)."""
+    if client is not None:
+        return _provider_client(rt, client, provider)
+    cfg = runner_settings.load(rt)
+    if not cfg.falls_back:
+        return _provider_client(rt, None, provider)
+    first, failed = None, None
+    try:
+        first = _provider_client(rt, None, provider)
+    except RunnerError as exc:
+        failed = ModelError(str(exc), retry=exc.retry)
+    return FallbackClient(
+        rt, cfg, provider, first, lambda other: _provider_client(rt, None, other), failed
+    )
+
+
+def _provider_client(rt, client: ModelClient | None, provider: str) -> ModelClient:
+    """The client of one provider, with its prompt-cache fields (#260). Only for a runtime
+    that hides what an AI may not read (``ai_view``)."""
     if not ai_view.is_ai(rt):
         raise RuntimeError("a model runs on ai_view.runtime(rt), not on the full runtime")
     if client is not None:
@@ -760,6 +780,8 @@ def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str 
     signed-in account, whose use is part of the athlete's plan (#399). The cost a provider
     reports with the answer (OpenRouter) counts as it is; otherwise the model's price, from
     the provider's list where it has one (``prices`` on the client), else ``pricing``."""
+    if isinstance(model, FallbackClient):
+        return model.call_cost(counts, model_name)
     if provider == "local" or getattr(model, "billing", None) == PLAN:
         return 0.0
     listed = getattr(model, "prices", None) or {}
@@ -1175,9 +1197,25 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     def count(found: Any) -> dict[str, int]:
         nonlocal cost
         counts = pricing.tokens(found)
+        if (over := fallback.fell(model)) and "segments" not in harness:
+            # The provider failed (#1062): each model's share counts under its own name.
+            before = {f"{key}_tokens": value for key, value in totals.items()}
+            first = {**over["from"], "reasoning": reasoning}
+            harness["segments"] = [
+                fallback.segment(first, {**before, "turns": turns, "cost_usd": round(cost, 6)}),
+                fallback.segment(over["to"], {}),
+            ]
+            fallback.note(harness, model)
+        spent = run_cost(provider, model, counts, model_name)
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
-        cost += run_cost(provider, model, counts, model_name)
+        cost += spent
+        if over:
+            share = harness["segments"][-1]
+            share["turns"] += 1
+            for key in pricing.COUNTERS:
+                share[f"{key}_tokens"] += counts[key]
+            share["cost_usd"] = round(share["cost_usd"] + spent, 6)
         return counts
 
     def saved(stop_reason: str | None) -> None:

@@ -8,8 +8,9 @@ Notices need no decision but are worth a look: another app that keeps overwritin
 in a mirror (#110, confirmed here once it is stopped), a coach routine that did not run,
 recent messages from the group coach in RunSynergy (#166, read only),
 a plan horizon that is not on Garmin as it should be, what the independent plan review found
-in the coming two weeks (#61, until that session or week changes), and the knowledge-base texts
-VibeSynergy fixed itself (#137). What changed per version (#140) is listed with the notices.
+in the coming two weeks (#61, until that session or week changes), the knowledge-base texts
+VibeSynergy fixed itself (#137), and a provider that failed, so that the fallback model answered
+(#1062). What changed per version (#140) is listed with the notices.
 Each item links to the
 page where it is handled, so a proposal handled there leaves this list by itself. The
 portal shows the decision count next to the bell in the header.
@@ -21,13 +22,15 @@ page was last opened (``seen_at``, set by :func:`mark_seen`, kept in the portal 
 from __future__ import annotations
 
 import contextlib
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, select
 
-from vibesynergy.core.timeutil import user_today
-from vibesynergy.store.schema import athlete_threshold
+from vibesynergy.core.timeutil import user_today, utc_now
+from vibesynergy.store.schema import athlete_threshold, coach_run
+
+FALLBACK_DAYS = 2  # how long a fallback stays among the notices
 
 
 def _kb(engine: Engine) -> list[dict[str, Any]]:
@@ -229,6 +232,38 @@ def _plan_review(engine: Engine, today: date) -> list[dict[str, Any]]:
     ]
 
 
+def _fallbacks(engine: Engine) -> list[dict[str, Any]]:
+    """The fallback model took over from a provider that failed (#1062): one line per pair of
+    models over the last two days, with how often and why the last time."""
+    since = utc_now() - timedelta(days=FALLBACK_DAYS)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(coach_run.c.harness, coach_run.c.started_at)
+            .where(coach_run.c.started_at >= since)
+            .order_by(coach_run.c.started_at.desc(), coach_run.c.id.desc())
+        ).all()
+    found: dict[tuple[str, ...], dict[str, Any]] = {}
+    for harness, at in rows:
+        over = harness.get("fallback") if isinstance(harness, dict) else None
+        if not isinstance(over, dict):
+            continue
+        key = tuple(str(over[side][x]) for side in ("from", "to") for x in ("provider", "model"))
+        item = found.setdefault(
+            key,
+            {
+                "kind": "model_fallback",
+                "from": over["from"],
+                "to": over["to"],
+                "why": over.get("why"),
+                "count": 0,
+                "at": at.isoformat(),
+                "link": "#/coach/tasks",
+            },
+        )
+        item["count"] += 1
+    return list(found.values())
+
+
 def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
     from vibesynergy.query import coach_tasks, horizon
 
@@ -243,6 +278,8 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         out.extend(_disagreements(rt, today))
     with contextlib.suppress(Exception):
         out.extend(_editorial(rt.engine))
+    with contextlib.suppress(Exception):
+        out.extend(_fallbacks(rt.engine))
     with contextlib.suppress(Exception):  # read-only messages from RunSynergy (#166)
         from vibesynergy.query import runsynergy
 

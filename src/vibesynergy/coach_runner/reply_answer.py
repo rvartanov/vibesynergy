@@ -131,7 +131,7 @@ def _pick(rt, cfg, client: ModelClient | None):
     No model is picked for the athlete: an answer on a heavy model for every reply would be
     the cost #602 and #604 took out."""
     pick = runner_settings.choice(cfg, TASK)
-    if not runner_settings.chosen(pick) or (client is None and not cfg.usable(pick["provider"])):
+    if not runner_settings.chosen(pick) or (client is None and not cfg.reachable(pick["provider"])):
         return None
     try:
         return pick, runner._client(rt, client, pick["provider"])
@@ -178,7 +178,7 @@ def run(
 ) -> runner.RunResult:
     """Answer the reply the run key names (a key of another shape: the newest reply without
     an answer). Called by ``runner.run``."""
-    from vibesynergy.coach_runner import one_call, restart
+    from vibesynergy.coach_runner import fallback, one_call, restart
 
     if not _on(cfg):
         return runner.RunResult(status="skipped")
@@ -208,7 +208,7 @@ def run(
         rt,
         row["id"],
         model=pick["model"],
-        harness=restart.stamp({"task": TASK, "job": TASK, "reply_id": pending["id"]}),
+        harness=restart.stamp(harness := {"task": TASK, "job": TASK, "reply_id": pending["id"]}),
     )
     text, error, values = one_call.call(
         model, pick, lambda: INSTRUCTION, lambda: question(rt, entry, for_date), MAX_TOKENS
@@ -236,6 +236,7 @@ def run(
         status="failed" if error else "done",
         error=error,
         **values,
+        harness=restart.stamp(fallback.single(harness, model, values)),
         finished_at=utc_now(),
     )
     return runner.RunResult(

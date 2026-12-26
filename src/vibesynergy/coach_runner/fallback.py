@@ -1,0 +1,280 @@
+"""The fallback model (#1062): one general setting, a provider, a model and a thinking level
+that take over when the provider of a task gives an error.
+
+``runner._client`` wraps the client of a task's provider in ``FallbackClient``, so the chat, the
+runs and the single calls all fall back the same way. The first error of the chosen provider
+moves the call, and the rest of that run or turn, to the fallback; the next one starts on the
+chosen model again. Not an error of the provider, so no fallback: a request that does not fit
+the context window, a refusal that names the output limit (the call is made again with it), the
+model declining, a stop by the athlete, and the monthly budget.
+
+A request is in the Messages shape and written for the chosen model. For the fallback it gets
+that model's name, options and output limit, and what the first model left in a tool loop
+(signed thinking, tool calls with the provider's own marks) is told in plain words. ``fell``
+says what happened; ``note`` puts it in the run's harness, where the page reads it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+from vibesynergy.coach_runner import catalog, guards, pricing
+from vibesynergy.coach_runner.model import (
+    REASONING_DETAILS,
+    ModelClient,
+    ModelError,
+    accepted_limit,
+    request_options,
+)
+from vibesynergy.coach_runner.model import stream as model_stream
+
+# What of a request belongs to the model it was written for.
+OPTIONS = ("thinking", "output_config", "reasoning_effort", "reasoning", "cache_control")
+SIGNED = frozenset({"thinking", "redacted_thinking", REASONING_DETAILS})
+TOOL = "model_fallback"  # the item under a chat answer that says it
+WHY = (
+    ("busy", re.compile(r"429|rate.?limit|usage limit|overloaded|529", re.IGNORECASE)),
+    ("access", re.compile(r"40[13]|API key|sign-in|signed|address", re.IGNORECASE)),
+    ("unreachable", re.compile(r"reach|in time|broke off", re.IGNORECASE)),
+)
+
+
+def why(error: Any) -> str:
+    """The kind of error, for the page: busy, access, unreachable or error."""
+    return next((kind for kind, words in WHY if words.search(str(error))), "error")
+
+
+def _level(request: dict[str, Any]) -> str:
+    """The thinking level a request asks for, in our own words."""
+    asked = (
+        request.get("reasoning_effort")
+        or (request.get("output_config") or {}).get("effort")
+        or (request.get("reasoning") or {}).get("effort")
+    )
+    if asked:
+        return "off" if asked == "none" else str(asked)
+    return "medium" if request.get("thinking") else "off"
+
+
+def _told(value: Any) -> str:
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+
+
+class FallbackClient:
+    """The client of a task's provider with the fallback behind it. ``failed``: why the first
+    could not even be made (signed out, no key)."""
+
+    def __init__(
+        self,
+        rt,
+        cfg,
+        provider: str,
+        first: ModelClient | None,
+        make: Callable[[str], ModelClient],
+        failed: ModelError | None = None,
+    ) -> None:
+        self._rt, self._cfg = rt, cfg
+        self._provider, self._first, self._failed = provider, first, failed
+        self._make = make
+        self._second: ModelClient | None = None
+        self._owed = 0.0  # what the failed call cost, counted with the next one
+        self._mine: list[dict[str, Any]] = []  # what the fallback wrote itself
+        self.fell: dict[str, Any] | None = None
+
+    @property
+    def billing(self) -> str | None:
+        return getattr(self._second or self._first, "billing", None)
+
+    def call_cost(self, counts: dict[str, int], model: str | None) -> float:
+        """The dollars of the last call: of the model that answered, and of the call that
+        failed before it."""
+        from vibesynergy.coach_runner import runner
+
+        owed, self._owed = self._owed, 0.0
+        if self.fell:
+            to = self.fell["to"]
+            return owed + runner.run_cost(to["provider"], self._second, counts, to["model"])
+        return owed + runner.run_cost(self._provider, self._first, counts, model)
+
+    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self._run(request, lambda client, asked: client.create(asked))
+
+    def stream(
+        self,
+        request: dict[str, Any],
+        on_text: Callable[[str], None],
+        stop: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
+        said = False
+
+        def tell(delta: str) -> None:
+            nonlocal said
+            said = said or bool(delta)
+            on_text(delta)
+
+        def call(client: ModelClient, asked: dict[str, Any]) -> dict[str, Any]:
+            if client is self._second and said:
+                on_text("\n\n")  # after the half answer of the model that failed
+            return model_stream(client, asked, tell, stop)
+
+        return self._run(request, call, stop)
+
+    def _run(self, request, call, stop: Callable[[], bool] | None = None) -> dict[str, Any]:
+        if self.fell is None:
+            try:
+                if self._first is None:
+                    raise self._failed or ModelError("no client", retry=False)
+                return call(self._first, request)
+            except ModelError as exc:
+                if (stop is not None and stop()) or not self._takes_over(request, exc):
+                    raise
+        to = (self.fell or {})["to"]
+        client = self._second
+        assert client is not None
+        try:
+            answer = guards.create(
+                lambda asked: call(client, asked),
+                self._translated(request),
+                (to["provider"], to["model"]),
+            )
+        except ModelError as exc:
+            # In our own words when it names a limit: that is not the chosen model's limit.
+            said = "it refused the request" if accepted_limit(exc) else str(exc)
+            raise ModelError(
+                f"{(self.fell or {})['detail']}; the fallback model: {said}",
+                retry=exc.retry,
+                usage=exc.usage or ({"input_tokens": 0} if self._owed else None),
+                context=exc.context,
+                cost_unknown=exc.cost_unknown,
+            ) from exc
+        self._mine += [b for b in answer.get("content") or [] if isinstance(b, dict)]
+        return answer
+
+    def _takes_over(self, request: dict[str, Any], error: ModelError) -> bool:
+        """Go on with the fallback after ``error``; False when it is not for the fallback."""
+        from vibesynergy.coach_runner import runner
+
+        limit, asked = accepted_limit(error), request.get("max_tokens")
+        if error.context or (limit and asked and limit < asked):
+            return False
+        to = self._cfg.fallback
+        if (to["provider"], to["model"]) == (self._provider, request.get("model")):
+            return False
+        spent = 0.0
+        if error.usage:
+            counts = pricing.tokens(error.usage)
+            spent = runner.run_cost(self._provider, self._first, counts, request.get("model"))
+        if runner.usage(self._rt)["cost_usd"] + spent >= self._cfg.monthly_cap_usd:
+            return False
+        try:
+            self._second = self._make(to["provider"])
+        except runner.RunnerError:
+            return False
+        self._owed += spent
+        spec = catalog.reasoning(self._rt, to["provider"], to["model"])
+        self._spec = spec
+        # Without a level of its own it takes the task's, fitted to what it can do.
+        level = catalog.resolve(spec, to.get("reasoning") or _level(request))
+        self.fell = {
+            "from": {"provider": self._provider, "model": request.get("model")},
+            "to": {"provider": to["provider"], "model": to["model"], "reasoning": level},
+            "why": why(error),
+            "detail": str(error)[:300],
+        }
+        return True
+
+    def _translated(self, request: dict[str, Any]) -> dict[str, Any]:
+        """``request`` as the fallback model takes it."""
+        from vibesynergy.coach_runner import chat_attachments
+
+        to = (self.fell or {})["to"]
+        out = {k: v for k, v in request.items() if k not in OPTIONS}
+        out["model"] = to["model"]
+        out["messages"] = messages = self._history(request["messages"])
+        if not catalog.reads_images(self._rt, to["provider"], to["model"]):
+            chat_attachments.without_pictures(messages)
+        if "tools" in request or any(k in request for k in OPTIONS):
+            # A single short call asks for no thinking, and then the fallback gets none either.
+            out.update(request_options(to["provider"], to["model"], to["reasoning"], self._spec))
+        out.pop("max_tokens", None)
+        room = guards.context_left(self._rt, to["provider"], to["model"], 0, messages)
+        limit = guards.response_limit(self._rt, to["provider"], to["model"], context_left=room)
+        if limit:
+            out["max_tokens"] = min(limit, request.get("max_tokens") or limit)
+        guards.fit_thinking(out)
+        return out
+
+    def _history(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The conversation without what only the first model can read back: its signed
+        thinking goes, and its tool calls stand in the answers as words. What the fallback
+        wrote itself stays as it is."""
+        mine = {id(b) for b in self._mine}
+        calls: dict[str, str] = {}
+        out = []
+        for message in messages:
+            content = message.get("content")
+            if not isinstance(content, list):
+                out.append(dict(message))
+                continue
+            if message.get("role") == "assistant" and not any(id(b) in mine for b in content):
+                kept = []
+                for block in content:
+                    if block.get("type") == "tool_use":
+                        said = f"{block.get('name')} {_told(block.get('input') or {})}"
+                        calls[str(block.get("id"))] = said
+                    elif block.get("type") not in SIGNED:
+                        kept.append(block)
+                content = kept or [{"type": "text", "text": "…"}]
+            elif message.get("role") == "user":
+                content = [
+                    {
+                        "type": "text",
+                        "text": f"[Already done in this turn: {calls[str(b.get('tool_use_id'))]}. "
+                        f"Its answer:]\n{_told(b.get('content'))}",
+                    }
+                    if b.get("type") == "tool_result" and str(b.get("tool_use_id")) in calls
+                    else b
+                    for b in content
+                ]
+            out.append({**message, "content": content})
+        return out
+
+
+def fell(client: Any) -> dict[str, Any] | None:
+    """What a client fell back from and to, or None."""
+    found = getattr(client, "fell", None)
+    return found if isinstance(found, dict) else None
+
+
+def note(harness: dict[str, Any], client: Any) -> dict[str, Any]:
+    """``harness`` with the fallback of this run, once there is one."""
+    found = fell(client)
+    if found:
+        harness["fallback"] = found
+        if harness.get("billing") and getattr(client, "billing", None) != harness["billing"]:
+            harness.pop("billing")  # the rest is not part of the first account's plan
+    return harness
+
+
+def segment(chosen: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """One model's share of a run, for the cost report (``caching.report``)."""
+    return {
+        "provider": chosen["provider"],
+        "model": chosen["model"],
+        "reasoning": chosen.get("reasoning"),
+        "turns": values.get("turns", 0),
+        **{f"{key}_tokens": values.get(f"{key}_tokens", 0) for key in pricing.COUNTERS},
+        "cost_usd": values.get("cost_usd", 0.0),
+    }
+
+
+def single(harness: dict[str, Any], client: Any, values: dict[str, Any]) -> dict[str, Any]:
+    """``note`` for a run of one call: its cost counts under the model that answered."""
+    found = fell(client)
+    if found:
+        note(harness, client)
+        harness["segments"] = [segment(found["to"], values)]
+    return harness

@@ -6,6 +6,7 @@ import { get, post } from "../api.js";
 import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
+import { fallbackText } from "../model_fallback.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
 import { planChangeText } from "../plan_change_text.js";
 import { bindPlanReview, planReviewHtml } from "../plan_review.js";
@@ -138,6 +139,8 @@ function noticeText(item) {
       return disagreementText(item);
     case "kb_editorial":
       return t("Texts updated ({count}): {what}. Nothing else changed; you can undo it.", { count: item.count, what: fixKinds(item.checks) });
+    case "model_fallback":
+      return `${fallbackText(item)}${item.count > 1 ? ` ${t("{n} times in two days.", { n: number(item.count) })}` : ""}`;
     case "screen_alert":
       return item.text;
     default:

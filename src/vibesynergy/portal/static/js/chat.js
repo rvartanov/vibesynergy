@@ -17,6 +17,7 @@ import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
+import { fallbackText } from "./model_fallback.js";
 import { hydratePublish, offerOpen } from "./publish_card.js";
 import { hydrateEquipment } from "./equipment_card.js";
 import { hydrateTexts } from "./texts_card.js";
@@ -271,6 +272,10 @@ function messageNode(message, files) {
     const slot = el("div", "chat-publish-slot");
     slot.dataset.chatPublish = JSON.stringify(offer);
     node.append(slot);
+  }
+  // The provider failed and the fallback model answered (#1062).
+  for (const item of message.tools || []) {
+    if (item.fallback) node.append(el("p", "sub chat-note chat-fallback", fallbackText(item.fallback)));
   }
   if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {

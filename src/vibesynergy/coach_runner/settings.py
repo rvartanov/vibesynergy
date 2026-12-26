@@ -300,6 +300,9 @@ class RunnerSettings:
     chat_function_max_input_tokens: int | None = None
     # The model chosen per group and role: {"chat.main": {"provider", "model", "reasoning"}}.
     group_models: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The model that takes over when a provider fails (#1062, ``fallback``): {"provider",
+    # "model", "reasoning"}, or {} for none.
+    fallback: dict[str, str] = field(default_factory=dict)
     # Providers the athlete signed in to (#399): {"openai": True, ...}.
     linked: dict[str, bool] = field(default_factory=dict)
 
@@ -307,6 +310,14 @@ class RunnerSettings:
         if provider == "local":
             return bool(self.local_url)
         return bool(self.keys.get(provider) or self.linked.get(provider))
+
+    def reachable(self, provider: str) -> bool:
+        """Whether a task on ``provider`` can run: on it, or on the fallback model."""
+        return self.usable(provider) or self.falls_back
+
+    @property
+    def falls_back(self) -> bool:
+        return bool(self.fallback) and self.usable(self.fallback["provider"])
 
 
 def store(rt) -> SecretStore:
@@ -351,6 +362,7 @@ def load(rt) -> RunnerSettings:
         models=(models := _models(saved.get("models"), _legacy(saved))),
         tasks=_tasks(saved.get("tasks"), models),
         group_models=_group_models(saved.get("group_models")),
+        fallback=_fallback(saved.get("fallback")),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice"), saved.get("advice_version")),
@@ -514,6 +526,11 @@ def _group_models(saved: Any) -> dict[str, dict[str, str]]:
             if role in roles and isinstance(mine, dict) and chosen(own := _own(mine, "")):
                 out[f"{group}.{role}"] = own
     return out
+
+
+def _fallback(saved: Any) -> dict[str, str]:
+    """The saved fallback model, or {} while none is chosen."""
+    return own if isinstance(saved, dict) and chosen(own := _own(saved, "")) else {}
 
 
 def _checked_group_models(value: Any, current: dict[str, dict[str, str]]) -> dict[str, Any]:
@@ -894,6 +911,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         "models",
         "tasks",
         "group_models",
+        "fallback",
         "local_url",
         "advice",
         "contact",
@@ -966,6 +984,14 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
     if "group_models" in changes:
         doc["group_models"] = _checked_group_models(
             changes["group_models"], _group_models(doc.get("group_models"))
+        )
+    if "fallback" in changes:
+        value = changes["fallback"]
+        if not isinstance(value, dict) or set(value) - {"provider", "model", "reasoning"}:
+            raise RunnerSettingsError("Unknown setting.")
+        # Empty switches it off.
+        doc["fallback"] = (
+            _checked_choice(rt, _fallback(doc.get("fallback")), value) if value else {}
         )
     if "advice" in changes:
         from vibesynergy.coach_runner import triggers

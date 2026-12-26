@@ -484,7 +484,7 @@ def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, clie
     }
     started = utc_now()
     try:
-        response = runner._client(rt, client, "anthropic").create(request)
+        response = runner._provider_client(rt, client, "anthropic").create(request)
     except (ModelError, runner.RunnerError) as exc:
         runner._save(
             rt,

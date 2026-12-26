@@ -33,7 +33,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from vibesynergy import ai_view
-from vibesynergy.coach_runner import context, one_call, prompts, runner
+from vibesynergy.coach_runner import context, fallback, one_call, prompts, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient
 from vibesynergy.core.timeutil import utc_now
@@ -333,7 +333,7 @@ def run(
         status="failed" if error else "done",
         error=error,
         **values,
-        harness=restart.stamp(harness),
+        harness=restart.stamp(fallback.single(harness, model, values)),
         finished_at=utc_now(),
     )
     runner.check_budget(rt, cfg)
