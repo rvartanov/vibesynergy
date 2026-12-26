@@ -24,7 +24,9 @@ It changes what you see, never what the AI coach may change (#844).
 
 ## Behind a tap
 
-- A fact or a session asks the AI coach about it. Without an AI coach it opens its page.
+- A fact or a session asks about it in the chat. What the app can show by itself (recovery, fitness,
+  sleep, the week) is there at once, without a model; "What does this say?" under it asks the AI
+  coach. Without an AI coach a fact opens its page.
 - While you type on a phone, the message field stays above the keyboard; the suggestions and
   the tabs step aside until you are done.
 - On a phone the top folds to one line while you talk; the arrow brings it back. From 900

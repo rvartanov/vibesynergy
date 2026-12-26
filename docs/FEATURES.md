@@ -1923,7 +1923,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Form, Performance, Progress and Races as they are. Say a value ("I weigh
   75.2", "blood pressure 120 over 80", "I walked for 40 minutes yesterday") and the AI coach saves
   it, with Undo under the answer; for the rest
-  a button to the right page (#1049). A plain request for a known part ("show my week", "show my
+  a button to the right page (#1049). A plain request for a known part ("show my week", "what is planned tomorrow?", "show my
   sleep") and the matching buttons on the coach screen are answered by the app itself: at once and
   without an AI call (#1053).
 - **Conversations** (Coach → Conversations, #382, #464): the chats with your AI coach, laid
