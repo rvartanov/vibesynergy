@@ -141,7 +141,10 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   let name = t("Calendar");
   let days = "";
   // What stands in the week (its filter, a notice with Undo) goes along to its next drawing.
-  const kept = last.from === from && last.date === date ? { ...last.kept } : {};
+  const same = last.from === from && last.date === date;
+  const kept = same ? { ...last.kept } : {};
+  const standing = () => JSON.stringify([last.kept?.filter, last.kept?.hoursNotice]);
+  const stood = standing();
   if (part === "week") await drawWeek(host, { ...base, share, kept, changed });
   else if (part === "activities") {
     await (await import("./pages/activities.js")).mountActivities(host, { start: date, end, meta: base.meta, limit: LIMIT });
@@ -152,7 +155,11 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
     // Every day of the month counts, also one that is chosen later.
     days = JSON.stringify(await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base)) || "";
   }
+  const { mountNotice, openItemSheet } = share ? {} : await import("./calendar_item.js");
+  // From here on nothing waits, so no tap falls between the old drawing and the new one.
   if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
+  // Chosen in the old drawing while this one was read: draw again, with that choice.
+  if (same && standing() !== stood) return drawPart(slot, asked, changed, { keep });
   const plain = (html, id) => html.replaceAll(id, "");
   const html = plain(kept.html ?? host.innerHTML, uid) + days;
   const before = last.kept?.html ? plain(last.kept.html, last.uid) + last.days : last.html;
@@ -161,13 +168,11 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.
-    const { mountNotice } = await import("./calendar_item.js");
     host.insertAdjacentHTML("afterbegin", '<p class="sub" data-item-notice role="status" aria-live="polite"></p>');
     mountNotice(host.firstElementChild, { reload: () => base.reload(date) });
-    host.addEventListener("click", async (event) => {
+    host.addEventListener("click", (event) => {
       const button = event.target.closest("[data-item-open], [data-item-new]");
       if (!button) return;
-      const { openItemSheet } = await import("./calendar_item.js");
       const what = button.dataset.itemOpen ? { id: button.dataset.itemOpen } : { date: button.dataset.itemNew };
       openItemSheet({ ...what, opener: button, done: () => base.reload(date) });
     });

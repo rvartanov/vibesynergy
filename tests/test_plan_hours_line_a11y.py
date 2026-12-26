@@ -273,6 +273,38 @@ def test_the_notice_with_undo_and_the_filter_stay_when_the_coach_screen_reads_ag
         browser.close()
 
 
+def test_a_filter_chosen_while_the_coach_screen_reads_the_week_stays(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 1280)
+        state = _serve(page, LITTLE_ROOM)
+        page.goto(f"{base}/#/focus")
+        week = page.locator("[data-focus-part=week]")
+        week.locator(LINE).wait_for(timeout=20000)
+        week.locator("[data-week-text] > summary").click()
+        held = []
+        page.route("**/api/schedule?*", held.append)
+        state["more"] = True  # the week that comes back differs, so it is drawn again
+        with page.expect_request("**/api/schedule?*"):
+            page.evaluate(
+                "document.querySelector('[data-focus-chat]')"
+                ".dispatchEvent(new Event('chat-answered'))"
+            )
+        week.locator("[data-wv-filter]:not([data-wv-filter=''])").first.click()
+        name = week.locator(".wv-filter").inner_text()
+        page.unroute("**/api/schedule?*")
+        for route in held:
+            route.fallback()
+        week.get_by_text("Testloop").first.wait_for(state="attached")
+        assert week.locator(".wv-filter").count() == 1
+        assert week.locator(".wv-filter").inner_text() == name
+        assert not errors, errors
+        browser.close()
+
+
 def test_a_week_that_agrees_shows_no_line(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright

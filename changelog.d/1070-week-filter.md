@@ -1,0 +1,1 @@
+- The sport filter you choose in the week on the coach screen stays when that week is read again at the same moment.
