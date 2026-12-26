@@ -350,6 +350,7 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
     script = [
         tool_use(name, propose("run", "lthr", 166, "bpm"), 1),
         tool_use(name, propose("bike", "ftp", 250, "W"), 2),
+        tool_use(chat_show.TOOL, {"part": "threshold"}, 3),
     ]
     chat.send(runtime, "Getest", client=FakeModel(*script, said("Kijk maar.")), background=False)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
@@ -369,8 +370,10 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             page.goto(f"{base}/#/planning")
             page.locator("header .chat-open").click()
             slots = page.locator(f"{CHAT} .chat-part-slot")
-            slots.nth(1).locator(".chat-part-link").wait_for(timeout=10000)
-            run, bike = slots.nth(0), slots.nth(1)
+            slots.nth(2).locator(".chat-part-link").wait_for(timeout=10000)
+            run, bike, both = slots.nth(0), slots.nth(1), slots.nth(2)
+            assert both.locator("[data-accept]").count() == 2
+            bike.locator("[name=push-garmin]").check()
             assert run.locator("[data-accept]").count() == 1  # its own one only
             assert "166" in run.inner_text() and "250" not in run.inner_text()
             ids = page.evaluate("[...document.querySelectorAll('[id]')].map((el) => el.id)")
@@ -389,6 +392,10 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             }
             run.locator("[data-proposal-undo]").wait_for()
             assert "in gebruik" in run.inner_text()
+            # The same proposal in another answer follows; what did not change keeps its ticks.
+            both.locator("[data-proposal-undo]").wait_for()
+            assert both.locator("[data-accept]").count() == 1
+            assert bike.locator("[name=push-garmin]").is_checked()
             assert page.evaluate("document.activeElement.matches('[data-proposal-undo]')")
             layout_settled(page, width)
             assert run_axe(page) == []
@@ -398,6 +405,8 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             run.get_by_text("niet overgenomen").wait_for()
             bike.locator("[data-dismiss]").tap()
             bike.get_by_text("niet overgenomen").wait_for()
+            both.get_by_text("niet overgenomen").nth(1).wait_for()
+            assert both.locator("button").count() == 0
             assert bike.locator(".chat-part-link a").get_attribute("href") == "#/zones"
 
             # Opened again, an old answer says what became of it.
