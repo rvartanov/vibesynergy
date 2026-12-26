@@ -14,10 +14,17 @@ import { draftKey, tabStorage } from "./session_state.js";
 
 const dirty = new Set();
 
-/** The key a form is known by: `data-dirty-key`, else its id. */
+/** `key`, own to the place `el` stands in: a page shown in the chat (`data-draft-place`) keeps
+ * its input apart from the page itself and from other answers (#1049). */
+export function inPlace(el, key) {
+  const place = el?.closest?.("[data-draft-place]")?.dataset.draftPlace;
+  return place ? `${key}@${place}` : key;
+}
+
+/** The key a form is known by: `data-dirty-key`, else its id; own to its place. */
 export function formKey(form) {
   // The attribute, not `form.id`: a field named "id" hides that property.
-  return form?.dataset?.dirtyKey || form?.getAttribute?.("id") || "form";
+  return inPlace(form, form?.dataset?.dirtyKey || form?.getAttribute?.("id") || "form");
 }
 
 // Filters on data pages (a period, a search) are not unsaved work: the page refreshes with them.

@@ -13,7 +13,7 @@ import { get, post } from "../api.js";
 import { availableHtml, bindAvailable } from "../equipment.js";
 import { esc, fromInput, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
-import { dropForm, keepForms } from "../dirty_forms.js";
+import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
 
 const KEEP = "gear"; // what is typed and not saved yet, in this tab
 const KINDS = [
@@ -168,7 +168,7 @@ export async function render(view, ctx) {
     row.open = true; // "Show all" on the small form in the chat (#256)
     row.querySelector("summary").focus();
   }
-  if (owner) keepForms(view, KEEP, { reveal: (form) => {
+  if (owner) keepForms(view, inPlace(view, KEEP), { reveal: (form) => {
     for (let row = form.closest("details"); row; row = row.parentElement.closest("details")) row.open = true;
     if (form.matches("[data-gear-own]")) {
       form.hidden = false;
@@ -208,7 +208,7 @@ async function redrawItem(li, view, ctx, focus) {
   const fresh = holder.firstElementChild;
   li.replaceWith(fresh);
   bindItem(fresh, view, ctx);
-  keepForms(fresh, KEEP, { offer: false });
+  keepForms(fresh, inPlace(view, KEEP), { offer: false });
   fresh.querySelector(focus)?.focus();
   return fresh;
 }
@@ -244,7 +244,7 @@ function bindDefaults(view) {
 function bindItem(li, view, ctx) {
   const form = li.querySelector("[data-gear-form]");
   if (!form) return;
-  const key = form.dataset.dirtyKey;
+  const kept = inPlace(view, KEEP);
   const value = (name) => form.querySelector(`[name="${name}"]`).value.trim();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -267,7 +267,7 @@ function bindItem(li, view, ctx) {
         life_km: life === null ? null : life / 1000,
         note: value("note") || null,
       });
-      dropForm(KEEP, key);
+      dropForm(kept, formKey(form));
       const fresh = await redrawItem(li, view, ctx, "[type=submit]");
       const said = fresh?.querySelector("[data-gear-status]");
       if (said) said.textContent = t("Saved.");
@@ -295,7 +295,7 @@ function bindItem(li, view, ctx) {
     const everyDays = Number(li.querySelector("[name=svc_days]").value) || null;
     try {
       await post(`gear/${encodeURIComponent(li.dataset.ref)}/service`, { what, every_km: everyKm, every_days: everyDays, km_now: km });
-      dropForm(KEEP, `${key}-service`);
+      dropForm(kept, formKey(li.querySelector(".gear-service-add")));
       await redrawItem(li, view, ctx, "[name=svc_what]");
     } catch (error) {
       say(error.message);
@@ -354,7 +354,7 @@ function bindOwn(view, ctx) {
   opener.addEventListener("click", () => show(form.hidden));
   form.querySelector("[data-gear-own-cancel]").addEventListener("click", () => {
     form.reset();
-    dropForm(KEEP, "gear-own");
+    dropForm(inPlace(view, KEEP), formKey(form));
     show(false);
     opener.focus();
   });
@@ -374,7 +374,7 @@ function bindOwn(view, ctx) {
     }
     try {
       const reply = await post("gear-own", { name: text, kind: form.querySelector("[name=own_kind]").value });
-      dropForm(KEEP, "gear-own");
+      dropForm(inPlace(view, KEEP), formKey(form));
       await render(view, { ...ctx, openRef: reply.data.ref });
     } catch (error) {
       status.classList.add("error-text");

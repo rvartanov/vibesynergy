@@ -3,7 +3,7 @@
 // item is away. Nothing saves by itself: Save stores it all, and the planned sessions of the
 // coming days follow, with one Undo for both.
 import { get, post } from "./api.js";
-import { markClean, markDirty } from "./dirty_forms.js";
+import { inPlace, markClean, markDirty } from "./dirty_forms.js";
 import { esc, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -90,6 +90,7 @@ export function availableHtml(data) {
 }
 
 export function bindAvailable(view, data) {
+  const key = inPlace(view, KEY);
   const card = view.querySelector("[data-available]");
   if (!card) return;
   const form = card.querySelector("[data-available-form]");
@@ -138,7 +139,7 @@ export function bindAvailable(view, data) {
     away = [...away, period].sort((a, b) => a.from.localeCompare(b.from));
     find("away-from").value = "";
     find("away-to").value = "";
-    markDirty(KEY);
+    markDirty(key);
     drawAway();
     show(false);
     return true;
@@ -151,7 +152,7 @@ export function bindAvailable(view, data) {
     const button = event.target.closest("[data-away-remove]");
     if (!button) return;
     away = away.filter((_, i) => i !== Number(button.dataset.awayRemove));
-    markDirty(KEY);
+    markDirty(key);
     drawAway();
     opener.focus();
   });
@@ -170,7 +171,7 @@ export function bindAvailable(view, data) {
         const body = card.querySelector("[data-available-body]");
         body.innerHTML = formHtml(fresh);
         card.querySelector("[data-available-summary]").textContent = availableSummary(fresh.off, fresh.away);
-        markClean(KEY);
+        markClean(key);
         bindAvailable(view, fresh);
         const line = body.querySelector("[data-available-status]");
         line.textContent = t("Undone.");
@@ -211,7 +212,7 @@ export function bindAvailable(view, data) {
       drawPool();
       drawAway();
       boxes.forEach((box) => { box.checked = !done.off.includes(box.value); });
-      markClean(KEY);
+      markClean(key);
       card.querySelector("[data-available-summary]").textContent = availableSummary(done.off, done.away);
       status.textContent = `${savedText(done)} `;
       if (done.revision) status.append(undoButton(done.revision));

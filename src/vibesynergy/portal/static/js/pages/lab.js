@@ -9,7 +9,7 @@
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { mount, rangeColour, series, token, tooltipBase } from "../charts.js";
-import { dropForm, keepForms, markClean } from "../dirty_forms.js";
+import { dropForm, formKey, inPlace, keepForms, markClean } from "../dirty_forms.js";
 import { iconSvg } from "../ds_icons.js";
 import { esc, exactNumber, shortDate, shortDay } from "../format.js";
 import { t } from "../i18n.js";
@@ -188,7 +188,7 @@ export async function render(view, { stale }) {
 
   // Empty the form; what was kept for after a reload stays until Save or Cancel.
   const reset = () => {
-    markClean(FORM);
+    markClean(formKey(form));
     form.reset();
     fields.id.value = "";
     error.hidden = true;
@@ -196,7 +196,7 @@ export async function render(view, { stale }) {
   };
 
   const close = () => {
-    dropForm(KEEP, FORM);
+    dropForm(inPlace(view, KEEP), formKey(form));
     reset();
   };
 
@@ -345,7 +345,7 @@ export async function render(view, { stale }) {
 
   draw();
   fromFile.restore();
-  keepForms(card.parentElement, KEEP, {
+  keepForms(card.parentElement, inPlace(view, KEEP), {
     reveal: () => {
       card.hidden = false;
       sync();

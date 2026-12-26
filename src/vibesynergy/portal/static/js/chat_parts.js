@@ -91,9 +91,9 @@ const addForm = (only, title) => async (host, { asked, today, uid }) => {
 
 // A page of the menu as it is, without its head: the part has its name.
 const wholePage = (page) => ({
-  draw: async (host, { meta, uid }) => {
+  draw: async (host, { meta, uid, place }) => {
     host.innerHTML = `<h3 class="chat-part-title">${esc(pageOf(page).label)}</h3>`;
-    return (await import("./page_part.js")).mountPage(host, { page, meta, uid });
+    return (await import("./page_part.js")).mountPage(host, { page, meta, uid, place });
   },
   link: () => [pageOf(page).href, pageOf(page).label],
 });
@@ -116,7 +116,7 @@ async function drawSingle(slot, asked) {
   const host = document.createElement("div");
   slot.replaceChildren(host);
   const { draw, link } = SINGLE[asked.part];
-  const part = await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}` });
+  const part = await draw(host, { asked, today: data.today, meta: { data }, uid: `chat-part-${++parts}`, place: slot.dataset.place });
   if (part?.clear) keepLive(host, part);
   slot.insertAdjacentHTML("beforeend", linkHtml(...link(asked)));
 }

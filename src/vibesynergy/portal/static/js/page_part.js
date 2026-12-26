@@ -40,12 +40,13 @@ export function ownIds(root, uid) {
   return () => look.disconnect();
 }
 
-/** Draw `page` in `host`; gives {clear, redraw} for its charts. */
-export async function mountPage(host, { page, meta, uid }) {
+/** Draw `page` in `host`; `place` names this answer, for what is typed and not saved yet; gives {clear, redraw} for its charts. */
+export async function mountPage(host, { page, meta, uid, place }) {
   const { load, args = [] } = PAGES[page];
   const { render } = await load();
   const view = document.createElement("div");
   view.className = "page-part";
+  view.dataset.draftPlace = place;
   view.dataset.keepCharts = ""; // the page behind the chat does not take them along
   host.append(view);
   const stop = ownIds(view, uid);

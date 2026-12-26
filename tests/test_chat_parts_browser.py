@@ -474,7 +474,7 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     enable(runtime)
     fitness_days(runtime)
-    script = [tool_use(chat_show.TOOL, {"part": p}, n) for n, p in enumerate(WHOLE, 1)]
+    script = [tool_use(chat_show.TOOL, {"part": p}, n) for n, p in enumerate((*WHOLE, "lab"), 1)]
     chat.send(runtime, "Laat zien", client=FakeModel(*script, said("Kijk maar.")), background=False)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
@@ -495,14 +495,14 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             title, address = page.title(), page.url
             page.locator("header .chat-open").click()
             slots = page.locator(f"{CHAT} .chat-part-slot")
-            for n in range(len(WHOLE)):
+            for n in range(len(WHOLE) + 1):
                 slots.nth(n).locator(".chat-part-link").wait_for(timeout=15000)
             gear, lab, form = slots.nth(0), slots.nth(1), slots.nth(2)
             form.locator(".form-chart svg").wait_for()
             layout_settled(page, width)
             ids = page.evaluate(
                 "[...document.querySelectorAll('[id]')].filter((e) => !e.closest('svg'))"
-                ".map((e) => e.id)"
+                ".map((e) => e.getAttribute('id'))"
             )
             assert sorted(i for i in set(ids) if ids.count(i) > 1) == []
             assert (page.title(), page.url) == (title, address)
@@ -525,6 +525,10 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             gear.locator("[data-gear-own] [type=submit]").tap()
             gear.locator(".gear-item").wait_for()
             gear.locator("[name=note]").fill("Rode banden")
+            # The same part in another answer, and the page behind it, keep their own.
+            other = slots.nth(len(WHOLE))
+            other.locator("[data-lab-add]").tap()
+            other.locator("form [name=value]").fill("4,2")
             # A lab result is typed; the chat closes and opens again.
             lab.locator("[data-lab-add]").tap()
             lab.locator("form [name=value]").fill("8,5")
@@ -533,11 +537,17 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             page.locator(CHAT).wait_for(state="hidden")
             page.locator("header .chat-open").click()
             page.wait_for_function("() => !window.oldPart.isConnected")
-            for slot, field, typed in ((gear, "note", "Rode banden"), (lab, "value", "8,5")):
+            kept = [(gear, "note", "Rode banden"), (lab, "value", "8,5"), (other, "value", "4,2")]
+            for slot, field, typed in kept:
                 slot.locator("[data-unsaved-yes]").tap()
                 assert slot.locator(f"form [name={field}]").first.input_value() == typed
             gear.locator("[data-gear-form] [type=submit]").tap()
             gear.get_by_text("Opgeslagen.").wait_for()
+            # Cancel in one answer leaves what was typed in the other.
+            lab.locator("[data-lab-cancel]").tap()
+            drafts = page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
+            assert "4,2" in drafts
+            assert "8,5" not in drafts
             assert errors == []
         finally:
             browser.close()
