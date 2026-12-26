@@ -1,0 +1,1 @@
+- Tell the AI coach your weight, blood pressure, girths or an activity ("I weigh 75.2") and it saves it, with Undo under the answer; AI apps can do it too with `vibesynergy_manual_add` (#1049).

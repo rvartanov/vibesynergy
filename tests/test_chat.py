@@ -545,6 +545,7 @@ WRITES = {
     "vibesynergy_route_make",
     "vibesynergy_route_change",
     "vibesynergy_checkin",
+    "vibesynergy_manual_add",
     "vibesynergy_edit_note",
     "vibesynergy_sleep_check_set",
     "vibesynergy_limit_add",

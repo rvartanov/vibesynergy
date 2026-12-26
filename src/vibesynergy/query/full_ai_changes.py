@@ -124,6 +124,7 @@ WHILE_ASKED = {
     "vibesynergy_activity_restore_text": "his public texts are his own",
     "vibesynergy_checkin": "the check-in holds his own answers",
     "vibesynergy_sleep_check_set": "he decides whether a night counts",
+    "vibesynergy_manual_add": "what he measured or did is his own to say",
     "vibesynergy_strength_baseline_set": "the weights he lifts are his own numbers",
 }
 

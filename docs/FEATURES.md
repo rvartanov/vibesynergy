@@ -1908,8 +1908,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   are at hand with every message, so an ordinary question is answered without looking up.
   It shows any part of the app under an answer, looking and working as on its own page: your
   week, a month, a day with its workouts, activities, one activity (its numbers, how it went, the
-  route with charts, laps and zones), a night, the check-in of today, the forms of the + button for a measurement or an activity, exercises with their
-  drawings; for the rest
+  route with charts, laps and zones), a night, the check-in of today, the forms of the
+  + button for a measurement or an activity, exercises with their drawings. Say a value ("I weigh
+  75.2", "blood pressure 120 over 80", "I walked for 40 minutes yesterday") and the AI coach saves
+  it, with Undo under the answer; for the rest
   a button to the right page (#1049). A plain request for a known part ("show my week", "show my
   sleep") and the matching buttons on the coach screen are answered by the app itself: at once and
   without an AI call (#1053).
@@ -2340,7 +2342,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   safety rule and never overrides it. A short private supplement from before became a note; a long
   one stays your own article that links to the shipped one. The notes are available over MCP
   (`vibesynergy_kb_notes` and the add, edit and remove tools); the portal screens follow.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 168 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 169 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

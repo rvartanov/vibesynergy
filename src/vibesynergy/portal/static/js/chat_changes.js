@@ -4,9 +4,10 @@
 // (query/chat_changes.py: kind, action, name, date, fields from → to), so the main chat, the
 // overlay and the extra conversations show the same thing. A change that waits for the
 // athlete is never folded away: it stays above the line. Everything is set as text.
-import { km, userDate } from "./format.js";
+import { hoursMinutes, km, number, userDate, weight } from "./format.js";
 import { N, t } from "./i18n.js";
 import { purposeLabel } from "./purpose_mark.js";
+import { amount, NAMES as PLACES, placeName } from "./size_names.js";
 
 // One label per kind (a race and an event count together); the count is shown next to it.
 const KINDS = {
@@ -20,6 +21,7 @@ const KINDS = {
   knowledge: N("knowledge base"),
   zones: N("zones and thresholds"),
   activity: N("activities"),
+  measurement: N("measurements"),
   limit: N("limits"),
   settings: N("plan settings"),
   plan: N("changes to the season plan"),
@@ -64,7 +66,13 @@ const FIELDS = {
   stress: N("Stress"),
   motivation: N("Motivation"),
   note: N("note"),
+  weight_kg: N("Weight"),
+  blood_pressure: N("Blood pressure"),
+  pulse: N("Pulse"),
+  minutes: N("Duration"),
 };
+/** A change typed in by hand, undone like the + button's; the others are plan changes. */
+export const isTyped = (id) => String(id).startsWith("manual-");
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function el(tag, className, text) {
@@ -77,6 +85,11 @@ function el(tag, className, text) {
 function value(field, raw) {
   if (raw === null || raw === undefined || raw === "") return "–";
   if (field === "distance_m") return km(raw);
+  if (field === "weight_kg") return weight(raw);
+  if (field === "blood_pressure") return `${raw} mmHg`;
+  if (field === "pulse") return `${number(Number(raw))} bpm`;
+  if (field === "minutes") return hoursMinutes(Number(raw) * 60);
+  if (PLACES[field]) return amount(field, raw);
   if (field === "purpose") return raw === "auto" ? t("Automatic") : t(purposeLabel(raw));
   if (field === "insight") return t("being written again");
   return DAY.test(String(raw)) ? userDate(raw) : String(raw);
@@ -105,6 +118,8 @@ export function subject(entry) {
       return t("The season plan");
     case "checkin":
       return [t("Check-in"), range].filter(Boolean).join(", ");
+    case "measurement":
+      return [t("Measurement"), range].filter(Boolean).join(", ");
     case "night":
       return [t("Sleep measurement"), range].filter(Boolean).join(", ");
     case "zones":
@@ -125,7 +140,7 @@ export function subject(entry) {
 /** The fields that changed, "date: 05-03-2030 → 06-03-2030", for what is short enough. */
 export function fieldLines(entry) {
   return (entry.fields || []).map((f) => {
-    const label = t(FIELDS[f.field] || f.field);
+    const label = PLACES[f.field] ? placeName(f.field) : t(FIELDS[f.field] || f.field);
     // What it was is not always known (a purpose, an effort): then only the new value.
     return "from" in f ? `${label}: ${value(f.field, f.from)} → ${value(f.field, f.to)}` : `${label}: ${value(f.field, f.to)}`;
   });
@@ -164,7 +179,7 @@ function entryNode(entry) {
     button.type = "button";
     button.dataset.chatUndo = entry.undo.changes.join(",");
     actions.append(button);
-    if (entry.link) actions.append(link(entry.link, t("Comment")));
+    if (entry.link) actions.append(link(entry.link, entry.undo.changes.every(isTyped) ? t("Show") : t("Comment")));
   } else if (entry.link) {
     actions.append(link(entry.link, entry.page_undo ? t("Undo or comment") : t("Show")));
   }

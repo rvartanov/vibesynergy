@@ -11,6 +11,7 @@ directly, so no model is involved and nothing leaves the test.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 from datetime import timedelta
 
@@ -21,7 +22,7 @@ from vibesynergy.coach_runner import chat
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_approval, plan_model
+from vibesynergy.query import chat_approval, manual_entries, plan_model
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -221,4 +222,32 @@ def test_undo_everything_asks_once_and_takes_back_every_change(rt) -> None:
 
             states = [r.status for r in conn.execute(select(plan_chat_change.c.status))]
         assert states == ["undone", "undone"]
+        browser.close()
+
+
+def test_a_weight_from_his_own_words_is_undone_under_the_answer(rt) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    today = today_in(rt.settings.timezone).isoformat()
+    args = {"kind": "weight", "weight_kg": 75.2}
+    saved = manual_entries.add_weight(rt, day=today, clock=None, kg=75.2)
+    _answer(rt, "Opgeslagen.", [_item(rt, "vibesynergy_manual_add", args, saved)])
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport=PHONE, is_mobile=True, has_touch=True)
+        page.add_init_script(axe_script())
+        page.goto(f"{base}/#/planning")
+        page.locator("header .chat-open").click()
+        fold = page.locator(".chat-changes-fold")
+        fold.locator("summary").tap()
+        assert "75" in fold.locator(".chat-change-fields").inner_text()
+        assert run_axe(page) == []
+        if shots := os.environ.get("PART_SHOT"):
+            fold.screenshot(path=f"{shots}/manual.png")
+        with page.expect_response("**/api/manual/undo*") as sent:
+            fold.locator("[data-chat-undo]").tap()
+        assert sent.value.ok
+        fold.locator(".chip").wait_for()
+        assert manual_entries.gone(rt.engine, [saved["id"]])
         browser.close()

@@ -24,7 +24,7 @@ from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import chat_changes, chat_files, publication_insight
+from vibesynergy.query import chat_changes, chat_files, manual_entries, publication_insight
 from vibesynergy.store.schema import (
     audit_log,
     chat_message,
@@ -1474,8 +1474,15 @@ def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, 
         for item in view["tools"]
         if isinstance(item.get("undo"), dict) and item["undo"].get("plan_chat_change")
     }
-    if not ids:
+    typed = {
+        str(item["undo"]["manual"])
+        for view in views
+        for item in view["tools"]
+        if isinstance(item.get("undo"), dict) and item["undo"].get("manual")
+    }
+    if not ids and not typed:
         return views
+    gone = manual_entries.gone(engine, typed)
     with engine.connect() as conn:
         undone = {
             r.id
@@ -1488,7 +1495,7 @@ def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, 
     for view in views:
         for item in view["tools"]:
             change = (item.get("undo") or {}).get("plan_chat_change")
-            if change in undone:
+            if change in undone or (item.get("undo") or {}).get("manual") in gone:
                 item["undone"] = True
         view["changes"] = chat_changes.group(view["tools"])
     return views

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import Any
 
@@ -253,6 +254,31 @@ def _activity(engine: Engine | None, name: str, args: dict[str, Any]) -> dict[st
     return out
 
 
+def _manual(args: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """A measurement or an activity saved from his own words, with the stored values."""
+    kind = data.get("kind") or args.get("kind")
+    out: dict[str, Any] = {
+        "kind": "activity" if kind == "activity" else "measurement",
+        "action": "add",
+        "key": None,
+        "date": data.get("date") or args.get("date"),
+    }
+    values: dict[str, Any] = {}
+    if kind == "activity":
+        out |= {"name": args.get("name"), "sport": args.get("sport")}
+        far = args.get("distance_km")
+        values = {"minutes": args.get("minutes"), "distance_m": far and float(far) * 1000}
+    elif kind == "sizes":
+        values = data.get("values") or {}
+    elif kind == "blood_pressure":
+        pressure = f"{data.get('systolic'):g}/{data.get('diastolic'):g}"
+        values = {"blood_pressure": pressure, "pulse": args.get("pulse")}
+    else:
+        values = {"weight_kg": data.get("kg")}
+    out["fields"] = [{"field": k, "to": v} for k, v in values.items() if v is not None]
+    return out
+
+
 def _limit(engine: Engine | None, args: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """A limit by its own words: the call's, the answer's or the stored ones."""
     found = data["limit"] if isinstance(data.get("limit"), dict) else data
@@ -382,6 +408,8 @@ def describe(
             return _simple(engine, name, args, data)
         if name in ("vibesynergy_checkin", "vibesynergy_sleep_check_set"):
             return _day_entry(name, args, data, old)
+        if name == "vibesynergy_manual_add":
+            return _manual(args, data)
         if name == "vibesynergy_edit_note":
             return _note(args, data, old)
         if name == "vibesynergy_add_note":
@@ -429,6 +457,11 @@ def describe(
 DETAIL_KEYS = ("name", "date", "end_date", "sport", "text", "number")
 
 
+def _newest_first(ids: Iterable[int | str]) -> list[int | str]:
+    """Plan changes newest first; what was typed in by hand (a text id) stands on its own."""
+    return sorted(ids, key=lambda i: (isinstance(i, int), i if isinstance(i, int) else 0))[::-1]
+
+
 def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
     """A later write to the same thing: the end result wins, a field's "from" stays the first."""
     for key in DETAIL_KEYS:
@@ -464,7 +497,8 @@ def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
             continue
         key = what.get("key") or f"item:{index}"
         entry = by_key.get(key)
-        change = (item.get("undo") or {}).get("plan_chat_change")
+        undo = item.get("undo") or {}
+        change = undo.get("plan_chat_change") or undo.get("manual")
         link = (item.get("undo") or {}).get("link") or item.get("link")
         if entry is None:
             entry = {
@@ -491,7 +525,7 @@ def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
         flags = entry.pop("undone")
         if all(ids):
             left = [i for i, gone in zip(ids, flags, strict=True) if not gone]
-            entry["undo"] = {"changes": sorted(left, reverse=True)}
+            entry["undo"] = {"changes": _newest_first(left)}
             entry["undone"] = all(flags)
         else:
             entry["undo"] = None  # undone on its page, through the link
@@ -509,8 +543,6 @@ def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
         "counts": counts,
         "total": len(entries),
         "undo_all": (
-            sorted((i for e in open_ids for i in e["undo"]["changes"]), reverse=True)
-            if everything
-            else None
+            _newest_first(i for e in open_ids for i in e["undo"]["changes"]) if everything else None
         ),
     }
