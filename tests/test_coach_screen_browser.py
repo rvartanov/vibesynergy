@@ -147,8 +147,8 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 if shots:
                     page.screenshot(path=f"{shots}/{name}{width}.png")
             assert page.locator("[data-focus-part][open]").count() == 1
-            # Deleted in the week: the month, read before, reads again. The overview has no
-            # training you give, so its own numbers do not tell.
+            # Deleted in the week: the month, read before, reads again. The overview's numbers
+            # stay the same here, as for an earlier day of the week, so they do not tell.
             month = page.locator("[data-focus-part=month]")
             week_part = page.locator("[data-focus-part=week]")
             given = race_events.add(
@@ -164,6 +164,11 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             )["race"]["id"]
             page.evaluate(answered)
             month.get_by_text("Training geven").first.wait_for(state="attached", timeout=10000)
+            same = page.evaluate("fetch('/api/upcoming').then((r) => r.text())")
+            page.route(
+                "**/api/upcoming*",
+                lambda route: route.fulfill(content_type="application/json", body=same),
+            )
             week_part.locator("> summary").click()
             item = week_part.locator(f"[data-item-open^='{given}']").first
             item.wait_for(state="attached", timeout=10000)
@@ -172,6 +177,7 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             week_part.locator("[data-item-notice] [data-item-undo]").wait_for(timeout=10000)
             month.locator("> summary").click()
             month.get_by_text("Training geven").first.wait_for(state="detached", timeout=10000)
+            page.unroute("**/api/upcoming*")
             assert run_axe(page) == []
             if phone:
                 parts.locator("> summary").click()
