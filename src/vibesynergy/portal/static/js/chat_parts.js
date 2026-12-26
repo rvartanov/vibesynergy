@@ -8,6 +8,7 @@ import { GROUPS } from "./nav.js";
 
 const LIMIT = 50;
 let parts = 0;
+const drawn = new WeakMap(); // slot -> {turn, html}: its last drawing
 
 /** The page a button opens: its name and address in the menu. */
 export function pageOf(id) {
@@ -33,8 +34,13 @@ async function drawWeek(host, { date, today, share, uid, meta }) {
   host.insertAdjacentHTML("afterbegin", `<h3 class="chat-part-title">${esc(t("Week of {date}", { date: longDate(week.start) }))}</h3>`);
 }
 
-/** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change in its sheet. */
-export async function drawPart(slot, asked, changed = () => {}) {
+/** Draw one part ({part, date, end}) in `slot`. `changed` runs after a change in its sheet.
+ * `keep`: when nothing in it changed, what stands there stays, with its open days and its
+ * notice with Undo. */
+export async function drawPart(slot, asked, changed = () => {}, { keep = false } = {}) {
+  const last = drawn.get(slot) || { turn: 0, html: null };
+  const turn = last.turn + 1;
+  drawn.set(slot, { ...last, turn });
   const { data } = await get("meta");
   const share = Boolean(data.share);
   const { part, date, end } = asked;
@@ -53,6 +59,10 @@ export async function drawPart(slot, asked, changed = () => {}) {
     const calendar = await import("./pages/schedule.js");
     await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base);
   }
+  if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
+  const html = host.innerHTML.replaceAll(uid, "");
+  if (keep && html === last.html) return;
+  drawn.set(slot, { turn, html });
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.

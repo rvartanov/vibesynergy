@@ -5,16 +5,19 @@ device; on a phone the chat gets the room. A portal with made-up data and a scri
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
 from test_chat import DAY, NOW, FakeModel, enable, said
 from test_chat_chart import fill
 from test_chat_functions import freeze
+from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat
 from vibesynergy.portal import api, chat_api, prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
 
@@ -96,6 +99,26 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 page.wait_for_timeout(500)
                 page.screenshot(path=f"{shots}/week{width}.png")
             assert run_axe(page) == []
+            # Read again after an answer: the same week keeps its open day; a changed one shows.
+            monday = parts.locator(".wv-day").first
+            monday.evaluate("el => { el.dataset.mine = '1'; }")
+            answered = (
+                "document.querySelector('[data-focus-chat]')"
+                ".dispatchEvent(new Event('chat-answered'))"
+            )
+            with page.expect_response("**/api/schedule?*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            assert parts.locator("[data-mine]").count() == 1
+            later = DAY + timedelta(days=6)
+            add_race(runtime.engine, "Testloop", later, "B", sport="run")
+            page.evaluate(answered)
+            parts.get_by_text("Testloop").first.wait_for(state="attached", timeout=10000)
+            with runtime.engine.begin() as conn:
+                conn.execute(calendar_item.delete().where(calendar_item.c.name == "Testloop"))
+            page.evaluate(answered)
+            parts.get_by_text("Testloop").first.wait_for(state="detached", timeout=10000)
+            page.locator("[data-suggest=race]").wait_for(state="detached", timeout=10000)
             page.route("**/api/chat/messages*", lambda route: route.abort())
             with page.expect_request(lambda r: r.method == "POST" and "chat/messages" in r.url):
                 parts.locator("[data-week-talk]").first.click()

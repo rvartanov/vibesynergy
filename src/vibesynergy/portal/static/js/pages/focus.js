@@ -77,7 +77,7 @@ export async function render(view, { meta, stale }) {
     const part = row.dataset.focusPart;
     try {
       const { drawPart } = await import("../chat_parts.js");
-      await drawPart(slot, part === "activities" ? { part, date: addDays(today, -6), end: today } : { part, date: today }, () => refresh());
+      await drawPart(slot, part === "activities" ? { part, date: addDays(today, -6), end: today } : { part, date: today }, () => refresh(), { keep: true });
     } catch (error) {
       console.error("Part failed to load", error);
       delete row.dataset.drawn; // opened again, it tries again
@@ -233,7 +233,10 @@ export async function render(view, { meta, stale }) {
   // Talking: the chat gets the room. An answer may have changed the plan: read it again.
   host.addEventListener("focusin", (event) => event.target.matches("[data-chat-input]") && fold(true));
   host.addEventListener("chat-sent", () => fold(true));
-  host.addEventListener("chat-answered", () => refresh());
+  host.addEventListener("chat-answered", () => {
+    planned = ""; // also a change outside the coming days shows in the parts
+    refresh();
+  });
   wide.observe(host);
   wide.observe(buttons); // back after typing: fit them again
   await Promise.all([refresh(), chat.load()]);
