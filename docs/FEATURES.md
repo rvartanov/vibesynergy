@@ -2111,6 +2111,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   choice is clearly below it. With nothing chosen the suggestion is shown, marked
   "(recommended)", with **Use this model**; nothing is saved until you choose. The update
   changes nothing that runs. A plan concept is open in one conversation at a time.
+- **Fallback model** (Settings → AI coach → Tasks, #1062): one model, best of another provider,
+  that takes over when the provider of a task gives an error, in the chat and for every report.
+  The answer and the notices say that it happened and why, with the models behind a tap; the
+  run log names them too.
+  Off until you choose one.
 - **Who handles a task** (Settings → AI coach → Tasks, #643): every task an AI agent can do
   has a choice on its card: **AI coach in VibeSynergy** (the default), **Your own AI agent** or
   **Both**. It saves as you change it, with Undo. With your own agent the AI coach's run of

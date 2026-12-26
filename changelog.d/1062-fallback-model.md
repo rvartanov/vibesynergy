@@ -1,0 +1,1 @@
+- **A fallback model**: choose under AI coach one model that takes over when the provider of a task gives an error, in the chat and for every report. The answer, your notices and the run log say that it happened and why, and show which model answered (#1062).

@@ -28,6 +28,8 @@ class RunnerChange(BaseModel):
     tasks: dict[str, dict[str, str | bool]] | None = None
     # The choice of a group's main or helper model: {"chat.main": {"provider", ...}} (#1058)
     group_models: dict[str, dict[str, str]] | None = None
+    # The model that takes over when a provider fails (#1062); {} switches it off
+    fallback: dict[str, str] | None = None
     local_url: str | None = None
     # {"limited": the tick box, "max_runs": updates per day, "collapse_minutes": the wait, #260}
     advice: dict[str, int | bool] | None = None

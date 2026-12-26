@@ -18,7 +18,7 @@ from typing import Any
 from uuid import uuid4
 
 from vibesynergy import ai_view
-from vibesynergy.coach_runner import chat, pricing, runner
+from vibesynergy.coach_runner import chat, fallback, pricing, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelClient, ModelError
 from vibesynergy.core.timeutil import utc_now
@@ -157,6 +157,10 @@ def ask(
             stop_reason=response.get("stop_reason"),
             finished_at=utc_now(),
         )
+        if fallback.fell(model):
+            values = {"turns": 1, "cost_usd": round(cost, 6), **pricing.columns(counts)}
+            harness = fallback.single({"task": task, "job": task}, model, values)
+            chat._save_run(rt, run["id"], harness=harness)
         with chat._LOCK:
             chat._SUMMARIES.discard(run["id"])
     if state == OK:

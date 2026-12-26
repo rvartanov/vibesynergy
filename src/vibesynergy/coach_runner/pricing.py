@@ -133,6 +133,11 @@ def tokens(usage: Mapping[str, Any] | None) -> dict[str, int]:
     return out
 
 
+def columns(counts: Mapping[str, int]) -> dict[str, int]:
+    """The counters under the names a run row has them."""
+    return {f"{key}_tokens": counts[key] for key in COUNTERS}
+
+
 def cost_usd(
     counts: Mapping[str, int],
     model: str | None = None,

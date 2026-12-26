@@ -172,6 +172,24 @@ def test_task_rows_at_phone_width(runtime):
             # page reads the list it was drawn with.
             assert model.input_value() == "claude-made-up-sonnet-2"
 
+            # One model for when a provider fails: chosen in its own row, and off again.
+            card = page.locator("[data-fallback-card]")
+            assert "geen gekozen" in card.locator("> summary").inner_text()
+            card.locator("> summary").click()
+            card.locator("[data-pick=provider]").select_option("openai")
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            card.locator("select[data-pick=model]").select_option("gpt-made-up-5")
+            page.wait_for_function(SAVED)
+            saved = runner_settings.load(runtime).fallback
+            assert (saved["provider"], saved["model"]) == ("openai", "gpt-made-up-5")
+            assert "gpt-made-up-5" in card.locator("> summary").inner_text()
+            assert page.evaluate(NO_OVERFLOW)
+            assert run_axe(page) == []
+            card.locator("[data-fallback-off]").click()
+            card.get_by_text("geen gekozen").wait_for()
+            assert runner_settings.load(runtime).fallback == {}
+            _open_group(page, "daily")  # one group is open at a time
+
             # A saved model that left the list stays chosen, with its note.
             evening = page.locator("[data-task-card=evening]")
             evening.locator(":scope > summary").click()

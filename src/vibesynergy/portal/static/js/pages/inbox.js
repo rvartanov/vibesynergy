@@ -6,6 +6,7 @@ import { get, post } from "../api.js";
 import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
+import { fallbackHtml } from "../model_fallback.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
 import { planChangeText } from "../plan_change_text.js";
 import { bindPlanReview, planReviewHtml } from "../plan_review.js";
@@ -184,6 +185,11 @@ function messageHtml(n) {
 }
 
 function noticeHtml(n) {
+  if (n.kind === "model_fallback") {
+    const line = n.count > 1 ? t("{n} times in two days.", { n: number(n.count) }) : "";
+    const more = `<p><a href="${esc(n.link)}">${esc(t("Choose the models"))}</a></p>`;
+    return `<li><span class="chip warning">${esc(t("Notice"))}</span>${stampHtml(n)} ${fallbackHtml(n, "inbox-fallbacks", { line, more })}</li>`;
+  }
   if (n.kind === "plan_review") return planReviewHtml(n, stampHtml(n));
   if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);

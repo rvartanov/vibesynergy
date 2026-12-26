@@ -179,7 +179,7 @@ def decide(
         return {"decision": SKIP, "reason": "sleep check only", "by": "rule"}
     if not applies(changes) or not ready(rt, cfg):
         return {"decision": RUN, "reason": "", "by": "none"}
-    from vibesynergy.coach_runner import pricing, runner
+    from vibesynergy.coach_runner import fallback, pricing, runner
     from vibesynergy.coach_runner import settings as runner_settings
 
     with rt.engine.connect() as conn:
@@ -227,6 +227,10 @@ def decide(
         cost_usd=round(cost, 6),
         stop_reason=response.get("stop_reason"),
         finished_at=utc_now(),
-        harness={"task": TASK, "job": TASK, "changes": changes, "decision": decision},
+        harness=fallback.single(
+            {"task": TASK, "job": TASK, "changes": changes, "decision": decision},
+            model,
+            {"turns": 1, "cost_usd": round(cost, 6), **pricing.columns(counts)},
+        ),
     )
     return {"decision": decision, "reason": reason, "by": "model" if found else "none"}

@@ -74,6 +74,7 @@ from vibesynergy.coach_runner import (
     chat_show,
     chat_tools,
     context,
+    fallback,
     functions,
     guards,
     handler,
@@ -1147,7 +1148,7 @@ def configured(cfg: runner_settings.RunnerSettings) -> bool:
         and cfg.api_key_set
         and spec.get("on") is not False
         and runner_settings.chosen(runner_settings.choice(cfg, TASK))
-        and cfg.usable(runner.provider_for(cfg, TASK))
+        and cfg.reachable(runner.provider_for(cfg, TASK))
     )
 
 
@@ -1833,11 +1834,47 @@ def turn(
     def call(request: dict[str, Any]) -> dict[str, Any]:
         """One model call; a refusal that names the model's output limit is learnt and the
         call made again with it (``guards.create``)."""
-        return guards.create(
-            lambda r: model_stream(on["client"], r, on_text, lane.stop.is_set),
-            request,
-            (on["pick"]["provider"], on["pick"]["model"]),
+        before = fallback.fell(on["client"])
+        try:
+            return guards.create(
+                lambda r: model_stream(on["client"], r, on_text, lane.stop.is_set),
+                request,
+                (on["pick"]["provider"], on["pick"]["model"]),
+            )
+        finally:
+            if (over := fallback.fell(on["client"])) and not before:
+                fell_back(over)
+
+    def fell_back(over: dict[str, Any]) -> None:
+        """The provider failed (#1062): the rest of the turn runs on the fallback model, and
+        the answer says so."""
+        nonlocal cost
+        if lost := on["client"].take_lost():  # what the failed call spent, under its own model
+            part = segments[-1]
+            part["turns"] += 1
+            for key in pricing.COUNTERS:
+                totals[key] += lost["counts"][key]
+                part[f"{key}_tokens"] += lost["counts"][key]
+            cost += lost["cost"]
+            part["cost_usd"] = round(part["cost_usd"] + lost["cost"], 6)
+        to = over["to"]
+        use(
+            {
+                "pick": {**on["pick"], **to},
+                "client": on["client"],
+                "options": request_options(
+                    to["provider"],
+                    to["model"],
+                    to["reasoning"],
+                    catalog.reasoning(rt, to["provider"], to["model"]),
+                ),
+                "reasoning": to["reasoning"],
+            }
         )
+        fallback.note(harness, on["client"])
+        item = {"tool": fallback.TOOL, "ok": True, "fallback": over}
+        tools.append(item)
+        lane.publish("tool_done", item)
 
     def fresh(messages: list[dict[str, Any]]) -> bool:
         """The context window ran full: once per turn, go on in a fresh request built from
@@ -2008,7 +2045,7 @@ def turn(
         prov, name = chosen["provider"], chosen["model"]
         if not runner_settings.chosen(chosen):
             raise runner.RunnerError(runner_settings.NO_MODEL, retry=False)
-        if not cfg.usable(prov) and client is None:
+        if not cfg.reachable(prov) and client is None:
             raise runner.RunnerError(f"no key for the {chosen['task']} task", retry=False)
         found = runner._client(rt, client, prov)
         if not registry.model_ok(TASK, model_capabilities(prov, name)):
@@ -2049,7 +2086,8 @@ def turn(
         except runner.RunnerError as exc:
             log.info("chat: the helper model is not usable: %s", exc)
             return "The helper model cannot be used now: go on with this model.", True
-        live["hand_over"] = not clean_switch(on, ready)
+        # After a fallback the turn holds the words of two models: never share its loop.
+        live["hand_over"] = bool(fallback.fell(on["client"])) or not clean_switch(on, ready)
         live["definitions"] = [d for d in live["definitions"] if d.get("name") != PLAN_TOOL]
         use(ready)
         harness["task"] = PLAN_TASK
@@ -2649,7 +2687,7 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
         return False
     try:
         return _summarize(
-            rt, session, run, instruction, lines, through, provider, model_name, model, day
+            rt, session, run, instruction, lines, through, provider, model_name, model, day, task
         )
     finally:
         with _LOCK:
@@ -2676,7 +2714,7 @@ def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, 
         if not runner_settings.chosen(picked):
             tried.append(f"{picked['task']}: no model chosen")
             continue
-        if client is None and not cfg.usable(provider):
+        if client is None and not cfg.reachable(provider):
             tried.append(f"{picked['task']}: no key for {provider}")
             continue
         try:
@@ -2696,7 +2734,7 @@ def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, 
 
 
 def _summarize(
-    rt, session, run, instruction, lines, through, provider, model_name, model, day: date
+    rt, session, run, instruction, lines, through, provider, model_name, model, day: date, task: str
 ) -> bool:
     """The summary call itself, its run row closed however it ends."""
     session_id = session["id"]
@@ -2737,6 +2775,10 @@ def _summarize(
             stop_reason=response.get("stop_reason"),
             finished_at=utc_now(),
         )
+        if fallback.fell(model):
+            values = {"turns": 1, "cost_usd": round(cost, 6), **pricing.columns(counts)}
+            harness = {"task": task, "job": SUMMARY_JOB}
+            _save_run(rt, run["id"], harness=fallback.single(harness, model, values))
     if response.get("stop_reason") == "error":
         return False
     _save_run(rt, run["id"], status="done")

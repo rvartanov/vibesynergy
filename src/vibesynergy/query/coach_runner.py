@@ -51,6 +51,7 @@ def overview(rt) -> dict[str, Any]:
             for group, roles in runner_settings.GROUPS.items()
         ],
         "group_models": cfg.group_models,
+        "fallback": cfg.fallback,
         "providers": list(runner_settings.PROVIDERS),
         "keys": cfg.keys,
         # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
