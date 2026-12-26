@@ -171,6 +171,20 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             chosen = month.locator(".sched-cell[aria-pressed=true]")
             assert chosen.get_attribute("data-day") == other
             assert chosen.evaluate("el => el === document.activeElement")
+            # What changed on the chosen day alone shows too: the grid has no start time.
+            month.locator(f".sched-cell[data-day='{DAY + timedelta(days=1)}']").click()
+            month.get_by_text("19:00 Training geven").first.wait_for(state="attached")
+
+            def later(route):
+                found = route.fetch()
+                route.fulfill(response=found, body=found.text().replace("19:00", "20:00"))
+
+            page.route("**/api/schedule?*", later)
+            page.evaluate(answered)
+            month.get_by_text("20:00 Training geven").first.wait_for(
+                state="attached", timeout=10000
+            )
+            page.unroute("**/api/schedule?*")
             same = page.evaluate("fetch('/api/upcoming').then((r) => r.text())")
             page.route(
                 "**/api/upcoming*",

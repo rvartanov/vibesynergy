@@ -646,7 +646,8 @@ function bindWeekToday(view, { today, href, anchor }) {
   });
 }
 
-/** The month's grid with its week and day below it, in `host` (the chat, #1049). */
+/** The month's grid with its week and day below it, in `host` (the chat, #1049). Returns what
+ * its days show. */
 export async function mountMonth(host, { date, today, meta, reload, uid }) {
   const { start, end } = rangeFor("month", date);
   const [data, weather] = await Promise.all([
@@ -656,6 +657,7 @@ export async function mountMonth(host, { date, today, meta, reload, uid }) {
   const title = monthYear(date, "long");
   host.innerHTML = `<h3 class="chat-part-title">${esc(title)}</h3>${gridHtml(data, { month: date.slice(0, 7), today, selected: date, title })}`;
   bindDays(host, { data, weather, meta, selected: date, reload, uid });
+  return [data.days, data.events, data.races, weather?.days];
 }
 
 /** One day as the month's Overview shows it: its workouts fold open, in `host` (the chat). */

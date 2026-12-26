@@ -82,6 +82,7 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
   const base = { date, today: data.today, meta: { data }, uid, reload: (day) => drawPart(slot, { ...asked, from, date: day }, changed).then(changed) };
   let link = `schedule?view=${part}&date=${date}`;
   let name = t("Calendar");
+  let days = "";
   // What stands in the week (its filter, a notice with Undo) goes along to its next drawing.
   const kept = last.from === from && last.date === date ? { ...last.kept } : {};
   if (part === "week") await drawWeek(host, { ...base, share, kept, changed });
@@ -91,14 +92,15 @@ export async function drawPart(slot, asked, changed = () => {}, { keep = false }
     name = t("Activities");
   } else {
     const calendar = await import("./pages/schedule.js");
-    await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base);
+    // Every day of the month counts, also one that is chosen later.
+    days = JSON.stringify(await (part === "month" ? calendar.mountMonth : calendar.mountDay)(host, base)) || "";
   }
   if (drawn.get(slot).turn !== turn) return; // a newer drawing is on its way
   const plain = (html, id) => html.replaceAll(id, "");
-  const html = plain(kept.html ?? host.innerHTML, uid);
-  const before = last.kept?.html ? plain(last.kept.html, last.uid) : last.html;
+  const html = plain(kept.html ?? host.innerHTML, uid) + days;
+  const before = last.kept?.html ? plain(last.kept.html, last.uid) + last.days : last.html;
   if (keep && html === before && last.host.isConnected) return; // not when an error took its place
-  drawn.set(slot, { turn, html, from, date, host, kept, uid });
+  drawn.set(slot, { turn, html, days, from, date, host, kept, uid });
   host.insertAdjacentHTML("beforeend", linkHtml(link, name));
   if (!share) {
     // What a change in the sheet did, with its undo, above the part as above the calendar.
