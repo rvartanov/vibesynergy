@@ -97,11 +97,18 @@ const wholePage = (page) => ({
   },
   link: () => [pageOf(page).href, pageOf(page).label],
 });
-const WHOLE = ["gear", "lab", "form", "bests", "progress", "events"];
+const WHOLE = ["zones", "gear", "lab", "form", "bests", "progress", "events"];
 
 const SINGLE = {
   ...Object.fromEntries(WHOLE.map((page) => [page, wholePage(page)])),
   activity: { draw: async (host, { asked, meta, uid }) => (await import("./pages/activity.js")).mountActivity(host, { id: asked.id, meta, key: uid }), link: (asked) => [`activity/${encodeURIComponent(asked.id)}`, t("Activity")] },
+  setup: {
+    draw: async (host) => {
+      const [{ setupGuideHtml }, { data }] = await Promise.all([import("./setup_guide.js"), get("setup")]);
+      host.innerHTML = setupGuideHtml(data, { asked: true });
+    },
+    link: () => ["dashboard", t("Today")],
+  },
   night: { draw: (host, { asked }) => drawNight(host, asked.date), link: () => ["recovery?chart=sleep", t("Recovery & sleep")] },
   checkin: { draw: (host, { asked, today, meta }) => drawCheckin(host, { date: asked.date, today, meta }), link: () => ["diary", t("Diary")] },
   measurement: { draw: addForm("measurement", N("Measurement")), link: () => ["body", pageOf("body").label] },

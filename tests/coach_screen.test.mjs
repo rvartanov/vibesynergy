@@ -37,3 +37,9 @@ test("the buttons follow the moment", () => {
   assert.ok(ids({ d: { plan: { next_event: { date: "2030-03-16", title: "Race" } } } }).includes("race"));
   assert.ok(!ids({ d: { plan: { next_event: { date: "2030-05-16", title: "Race" } } } }).includes("race"));
 });
+
+test("a first step that is open has its button, before the usual questions", () => {
+  assert.ok(ids({ steps: true }).indexOf("setup") < ids({ steps: true }).indexOf("week"));
+  assert.ok(ids({ steps: true }).includes("setup"));
+  assert.ok(!ids({}).includes("setup"));
+});

@@ -1,4 +1,4 @@
-"""The "Get started" guide: its three steps from what is already there, and putting it away."""
+"""The "Get started" guide: its steps from what is already there, and putting it away."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from tests_helpers import add_race
 
 from vibesynergy.portal import share
 from vibesynergy.portal.app import create_portal_app
@@ -26,15 +27,15 @@ def client(runtime):
     rt.close()
 
 
-def test_a_new_install_has_three_steps_to_do(runtime, client) -> None:
+def test_a_new_install_has_four_steps_to_do(runtime, client) -> None:
     # Only the demo source is on: synthetic data is not "a source connected".
     assert setup_guide.state(runtime) == {
-        "steps": {"source": False, "zones": False, "coach": False},
+        "steps": {"source": False, "zones": False, "coach": False, "goal": False},
         "complete": False,
         "demo": True,
     }
     data = client.get("/api/setup").json()["data"]
-    assert data["steps"] == {"source": False, "zones": False, "coach": False}
+    assert data["steps"] == {"source": False, "zones": False, "coach": False, "goal": False}
     assert data["complete"] is False and data["dismissed"] is False
 
 
@@ -42,7 +43,12 @@ def test_each_step_is_done_from_existing_data(runtime, monkeypatch) -> None:
     thresholds.set_value(
         runtime.engine, sport="run", metric="lthr", value=165, today=date(2026, 11, 1)
     )
-    assert setup_guide.state(runtime)["steps"] == {"source": False, "zones": True, "coach": False}
+    assert setup_guide.state(runtime)["steps"] == {
+        "source": False,
+        "zones": True,
+        "coach": False,
+        "goal": False,
+    }
 
     settings = replace(
         runtime.settings,
@@ -62,7 +68,10 @@ def test_each_step_is_done_from_existing_data(runtime, monkeypatch) -> None:
             runner_settings, "load", lambda _rt: SimpleNamespace(enabled=True, api_key_set=True)
         )
         state = setup_guide.state(rt)
-        assert state["steps"]["coach"] is True and state["complete"] is True
+        assert state["steps"]["coach"] is True and state["complete"] is False
+        # A race is a goal, also once it is over: the guide does not come back.
+        add_race(rt.engine, "Testloop", date(2026, 5, 1), "B", sport="run")
+        assert setup_guide.state(rt)["complete"] is True
     finally:
         rt.close()
 

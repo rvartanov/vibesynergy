@@ -17,7 +17,7 @@ from vibesynergy.query import exercise_library, exercise_pictures, thresholds, v
 
 TOOL = "chat_show"
 # Pages shown as they are, by their tab id.
-WHOLE = ("gear", "lab", "form", "bests", "progress", "events")
+WHOLE = ("zones", "gear", "lab", "form", "bests", "progress", "events")
 PARTS = (
     "week",
     "month",
@@ -30,6 +30,7 @@ PARTS = (
     "add_activity",
     "threshold",
     *WHOLE,
+    "setup",
     "exercises",
     "page",
 )
@@ -43,7 +44,7 @@ DEFINITION: dict[str, Any] = {
     "name": TOOL,
     "description": (
         "Show a part under your answer. activities: date to end; activity: id; "
-        "measurement, add_activity: forms; page: button."
+        "page: button; setup: first steps"
     ),
     "input_schema": {
         "type": "object",
@@ -89,7 +90,7 @@ def show(
         if not isinstance(args.get("id"), str):
             raise ValueError("give the id of the activity")
         result["id"] = views.resolve_activity(engine, args["id"])
-    elif part in WHOLE:
+    elif part in (*WHOLE, "setup"):
         pass
     elif part in ("checkin", "measurement", "add_activity"):  # to fill in now
         result["date"] = str(today)

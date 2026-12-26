@@ -6,6 +6,7 @@ import { ahead, askedToday, facts, keepAsked, keepCoachScreen, statusLine, sugge
 import { adviceLevel, verdictHtml } from "../daily_advice.js";
 import { addDays, esc } from "../format.js";
 import { t } from "../i18n.js";
+import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { checkinComplete, mountQuickLog } from "../quicklog.js";
 import { weekChatRequest } from "../week_chat.js";
 
@@ -122,21 +123,25 @@ export async function render(view, { meta, stale }) {
       ai = Boolean(fresh.data.coach_chat);
     }
     at = Date.now();
-    const [board, upcoming, day] = await Promise.all([get("dashboard"), get("upcoming"), get("today", { date: today })].map((reply) => reply.then((r) => r.data, () => null)));
+    const [board, upcoming, day, setup] = await Promise.all([get("dashboard"), get("upcoming"), get("today", { date: today }), get("setup")].map((reply) => reply.then((r) => r.data, () => null)));
     if (!root.isConnected) return;
     const d = board || {};
     const status = d.onboarding ? t("Welcome") : statusLine(d);
+    // The first steps, until they are done or put away: here while there is nothing else to see
+    // or no AI coach yet, else a button under the chat (the chat needs the room).
+    const steps = Boolean(setup) && !setup.complete && !setup.dismissed;
+    const guide = d.onboarding || !ai ? setupGuideHtml(setup, { open: Boolean(d.onboarding), ask: ai }) : "";
     const html = !board || !upcoming
       ? `<p class="notice error">${esc(t("This part could not load"))} <button type="button" class="btn" data-focus-retry>${esc(t("Retry"))}</button></p>`
       : d.onboarding
-        ? `<p>${esc(t("Connect a source to see how you are doing."))} <a href="#/settings/data/sources">${esc(t("Connect a source"))}</a></p>`
-        : `<div class="focus-facts">${facts(d).map((x) => askHtml(x, "focus-fact", ai)).join("")}</div>${ahead(upcoming.days, today).map((x) => askHtml(x, "focus-row", ai)).join("")}`;
+        ? guide || `<p>${esc(t("Connect a source to see how you are doing."))} <a href="#/settings/data/sources">${esc(t("Connect a source"))}</a></p>`
+        : `<div class="focus-facts">${facts(d).map((x) => askHtml(x, "focus-fact", ai)).join("")}</div>${ahead(upcoming.days, today).map((x) => askHtml(x, "focus-row", ai)).join("")}${guide}`;
     root.querySelector("[data-focus-status]").textContent = status;
     const view = d.advice?.view;
     root.querySelector("[data-focus-verdict]").innerHTML = view ? verdictHtml(view, "span") : "";
     top.className = `focus-top verdict ${adviceLevel(d.advice)}${top.classList.contains("is-small") ? " is-small" : ""}`;
     if (board && !d.onboarding) {
-      offered = suggestions({ d, days: upcoming?.days, today, hour: new Date().getHours(), asked: askedToday(today), checkin: !day || checkinComplete(day.day?.journal?.checkin) });
+      offered = suggestions({ d, days: upcoming?.days, today, hour: new Date().getHours(), asked: askedToday(today), steps, checkin: !day || checkinComplete(day.day?.journal?.checkin) });
       drawButtons();
       drawParts();
     }
@@ -144,6 +149,7 @@ export async function render(view, { meta, stale }) {
     drawn = html;
     const held = more.contains(document.activeElement) ? document.activeElement.dataset.focusItem : "";
     more.innerHTML = html;
+    bindSetupGuide(more, () => refresh());
     if (held) more.querySelector(`[data-focus-item="${held}"]`)?.focus();
   };
   const fit = () => fitTo(document.body);
@@ -233,6 +239,7 @@ export async function render(view, { meta, stale }) {
   host.addEventListener("focusin", (event) => event.target.matches("[data-chat-input]") && fold(true));
   host.addEventListener("chat-sent", () => fold(true));
   host.addEventListener("chat-answered", () => refresh());
+  host.addEventListener("part-changed", () => refresh());
   wide.observe(host);
   wide.observe(buttons); // back after typing: fit them again
   await Promise.all([refresh(), chat.load()]);

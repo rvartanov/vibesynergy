@@ -5,6 +5,7 @@ device; on a phone the chat gets the room. A portal with made-up data and a scri
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from vibesynergy.coach_runner import chat
 from vibesynergy.portal import api, chat_api, prefs, start_api
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import race_events
+from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
@@ -44,7 +46,8 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
     monkeypatch.setattr(api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(start_api, "today_in", lambda zone=None: DAY)
     monkeypatch.setattr(chat_api, "utc_now", lambda: NOW)
-    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    # Not a beginner: the first steps are put away.
+    prefs.save(runtime.settings.data_dir, {"language": "nl", "setup_guide_dismissed": True})
     fill(runtime, 200)
     fill(runtime, 200, "hr.resting", "bpm")
     enable(runtime)
@@ -302,3 +305,59 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             assert errors == []
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
+def test_a_beginner_does_the_first_steps_here(runtime, monkeypatch, width, scheme):
+    """Nothing measured yet: the first steps are the overview. Zones open in the conversation
+    without a model, a saved threshold ticks the step, and the guide can be put away (#1049)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    freeze(monkeypatch)
+    off = {name: {"enabled": False} for name in runtime.settings.sources}
+    rt = Runtime.open(replace(runtime.settings, sources=off))
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    enable(rt)
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(
+            viewport={"width": width, "height": 812},
+            is_mobile=True,
+            has_touch=True,
+            color_scheme=scheme,
+        )
+        page.add_init_script(axe_script())
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        shots = os.environ.get("COACH_SHOT")
+        try:
+            page.goto(f"{base}/#/focus")
+            guide = page.locator(".focus-page [data-setup-guide]")
+            guide.locator(".setup-step").first.wait_for(timeout=15000)
+            assert guide.locator(".setup-step").count() == 4
+            before = guide.locator(".is-done").count()
+            layout_settled(page, width)
+            field = page.locator("#chat-pane-input").bounding_box()
+            assert field["y"] + field["height"] <= 812  # the steps leave room for the chat
+            if shots:
+                page.screenshot(path=f"{shots}/first{width}.png")
+            assert run_axe(page) == []
+            guide.locator("[data-show=zones]").tap()
+            run = page.locator(".chat-part-slot [data-sport-card=run]")
+            run.locator("summary").first.tap(timeout=15000)
+            run.locator("[data-edit=lthr]").tap()
+            run.locator("[name=value]").fill("171")
+            run.locator("[data-edit-form] [type=submit]").tap()
+            page.wait_for_function(
+                "(n) => document.querySelectorAll('.focus-page .setup-step.is-done').length > n",
+                arg=before,
+            )
+            assert run_axe(page) == []
+            page.locator(".focus-fold").tap()
+            guide.locator("[data-setup-dismiss]").tap()
+            guide.wait_for(state="detached")
+            assert errors == []
+        finally:
+            browser.close()
+            rt.close()

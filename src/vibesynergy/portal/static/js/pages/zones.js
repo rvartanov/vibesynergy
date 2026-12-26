@@ -16,6 +16,7 @@
 //
 // The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
 // Progress (pages/planning.js).
+import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -49,6 +50,7 @@ import {
 
 export { valueText };
 
+const KEEP = "zones"; // a value that is typed and not saved yet, in this tab
 const SPORT_NAMES = { bike: N("Cycling"), run: N("Running"), swim: N("Swimming") };
 const METHODS = [
   ["manual", N("Entered yourself")],
@@ -469,7 +471,7 @@ function editForm(sport) {
   const options = sport.metrics.map((m) => `<option value="${esc(m.metric)}">${esc(t(METRIC_NAMES[m.metric] || m.metric))}</option>`).join("");
   const today = isoToday();
   const id = `edit-${sport.sport}`;
-  return `<form class="zones-edit" data-edit-form="${esc(sport.sport)}" hidden aria-labelledby="${id}-title">
+  return `<form class="zones-edit" data-keep data-dirty-key="zones-${esc(sport.sport)}" data-edit-form="${esc(sport.sport)}" hidden aria-labelledby="${id}-title">
     <h3 id="${id}-title">${esc(t("Change a value"))}</h3>
     <div class="zones-edit-fields">
       <div class="settings-field"><label for="${id}-metric">${esc(t("Value"))}</label><select class="btn" id="${id}-metric" name="metric">${options}</select></div>
@@ -629,6 +631,7 @@ function bind(view, data, stale, slots) {
   const redraw = (reply, applied = null) => {
     if (stale() || !view.isConnected) return;
     draw(view, reply.data, reply.data.push_results || [], stale, slots, applied);
+    view.dispatchEvent(new CustomEvent("part-changed", { bubbles: true })); // the coach screen reads again
   };
   const planRow = (reply, sport, metric) =>
     reply.data.sports.find((x) => x.sport === sport)?.metrics.find((m) => m.metric === metric)?.plan || null;
@@ -655,6 +658,7 @@ function bind(view, data, stale, slots) {
       if (blocked) garmin.checked = false;
     };
     metricSelect.addEventListener("change", sync);
+    metricSelect.addEventListener("input", sync); // also when what was typed comes back
     for (const button of card.querySelectorAll("[data-edit]")) {
       button.addEventListener("click", () => {
         metricSelect.value = button.dataset.edit;
@@ -665,6 +669,8 @@ function bind(view, data, stale, slots) {
     }
     form.querySelector("[data-edit-cancel]").addEventListener("click", () => {
       form.hidden = true;
+      form.reset();
+      dropForm(inPlace(view, KEEP), formKey(form));
       card.querySelector(`[data-edit="${metricSelect.value}"]`)?.focus();
     });
     form.addEventListener("submit", async (event) => {
@@ -682,13 +688,15 @@ function bind(view, data, stale, slots) {
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;
       try {
-        redraw(await post("thresholds/set", {
+        const reply = await post("thresholds/set", {
           sport, metric, value,
           method: form.querySelector("[name=method]").value,
           date_set: form.querySelector("[name=date_set]").value || null,
           power_source: ["ftp", "threshold_power"].includes(metric) ? (form.querySelector("[name=power_source]").value.trim() || null) : null,
           push: pushChoice(form),
-        }));
+        });
+        dropForm(inPlace(view, KEEP), formKey(form));
+        redraw(reply);
       } catch (problem) {
         submit.disabled = false;
         error.hidden = false;
@@ -776,6 +784,12 @@ function bind(view, data, stale, slots) {
   }
 
   bindProposals(view, data, { redraw, fail });
+  keepForms(view, inPlace(view, KEEP), {
+    reveal: (form) => {
+      form.hidden = false;
+      for (let row = form.closest("details"); row; row = row.parentElement.closest("details")) row.open = true;
+    },
+  });
 }
 
 const pushChoice = (scope) => ({

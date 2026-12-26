@@ -7,6 +7,7 @@ import { disposeChart } from "./charts.js";
 import { watchTables } from "./scroll_tables.js";
 
 const PAGES = {
+  zones: { load: () => import("./pages/zones.js") },
   gear: { load: () => import("./pages/gear.js") },
   lab: { load: () => import("./pages/lab.js") },
   form: { load: () => import("./pages/zones.js"), args: ["form"] },

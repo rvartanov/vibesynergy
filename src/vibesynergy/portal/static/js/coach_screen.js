@@ -61,8 +61,8 @@ export function ahead(days, today) {
 }
 
 // The buttons under the chat: what fits this moment, the most useful first. The screen shows
-// the first few that fit. `asked` holds what was used today: that one makes room for the next.
-export function suggestions({ d = {}, days = [], checkin = false, today, hour = 12, asked = [] }) {
+// the first few that fit. `asked` holds what was used today: that one makes room for the next. `steps`: a first step is open.
+export function suggestions({ d = {}, days = [], checkin = false, today, hour = 12, asked = [], steps = false }) {
   const now = days.find((day) => day.date === today)?.items || [];
   const open = now.find((x) => x.kind === "workout" && !["done", "changed", "missed"].includes(x.status));
   const done = (whole(d.completed)?.activities || []).filter((a) => !a.part_of).at(-1);
@@ -84,6 +84,7 @@ export function suggestions({ d = {}, days = [], checkin = false, today, hour = 
     review && { id: "review", label: t("Look back"), ask: t("How did my past week go?") },
     soon && { id: "race", label: t("My race"), ask: t("How do I prepare for {name}?", { name: race.title }) },
     complaint && { id: `complaint-${complaint.id}`, label: t("My complaint"), ask: t("What can I do now about this complaint: {name}?", { name: complaint.title }) },
+    steps && { id: "setup", label: t("First steps"), ask: t("Show the first steps"), show: "setup" },
     { id: "week", label: t("My week"), ask: t("What does my week look like?"), show: "week" },
     { id: "fitness", label: t("My fitness"), ask: t("How is my fitness developing?") },
     { id: "sleep", label: t("My sleep"), ask: t("How did I sleep?"), show: "sleep" },
