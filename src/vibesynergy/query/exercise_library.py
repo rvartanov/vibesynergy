@@ -38,12 +38,22 @@ TEXT_FIELDS = ("name", "area", "equipment", "summary", "cue", "lighter", "harder
 # A list of lines per language, with how many it may hold.
 LIST_FIELDS = {"steps": (3, 5), "mistakes": (1, 3)}
 REQUIRED = ("category", *TEXT_FIELDS, *LIST_FIELDS)
-# Optional: other names (either language), Garmin exercise codes (``CATEGORY/NAME``) and the
-# knowledge-base articles or rules behind a claim. For strength loads (#448): ``loaded``
+# Optional: other names (either language), Garmin exercise codes (``CATEGORY/NAME``), the
+# closest Garmin exercise for one Garmin does not have (``garmin_near``, the name the watch
+# shows, #1066) and the knowledge-base articles or rules behind a claim.
+# For strength loads (#448): ``loaded``
 # (the exercise takes an external weight, so a workout line needs ``weight=`` and ``src=``),
 # and ``reference`` with ``factor``: a related exercise whose load, times the factor, is an
 # estimate for this one (``strength-load-method`` step 3).
-OPTIONAL = ("aliases", "garmin", "kb", "loaded", "reference", "factor")
+OPTIONAL = (
+    "aliases",
+    "garmin",
+    "garmin_near",
+    "kb",
+    "loaded",
+    "reference",
+    "factor",
+)
 # Lines Garmin has no exercise for: matched by their label only.
 NO_CODE = frozenset({"timed", "warmup", "cooldown", "rest"})
 
@@ -125,6 +135,9 @@ def check_entry(entry_id: str, entry: Any) -> list[str]:
         _strings(entry["garmin"]) and all(_CODE.match(c) for c in entry["garmin"])
     ):
         out.append(f"{entry_id}.garmin must be a list of CATEGORY/NAME codes")
+    near = entry.get("garmin_near")
+    if "garmin_near" in entry and not (isinstance(near, str) and _CODE.match(near)):
+        out.append(f"{entry_id}.garmin_near must be one CATEGORY/NAME code")
     if "loaded" in entry and not isinstance(entry["loaded"], bool):
         out.append(f"{entry_id}.loaded must be true or false")
     if ("reference" in entry) != ("factor" in entry):
@@ -247,6 +260,15 @@ def resolve(library: Library, code: str | None = None, label: str | None = None)
     if code and code not in NO_CODE and code in library.codes:
         return library.codes[code]
     return _by_label(library, label) if label else None
+
+
+def watch_code(library: Library, label: str | None) -> str | None:
+    """The Garmin exercise whose name the watch shows for a line without a code (#1066): the
+    entry's own code, else the closest one it names; None when the library has neither."""
+    entry = library.entries.get(resolve(library, label=label) or "")
+    if entry is None:
+        return None
+    return next(iter(entry.get("garmin") or []), None) or entry.get("garmin_near")
 
 
 def find(library: Library, query: str) -> str | None:

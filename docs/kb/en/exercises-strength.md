@@ -11,6 +11,7 @@ One table per exercise, with a fixed id as its name (lower case letters, digits 
 - `category`: `strength`, `core`, `mobility` or `activation`;
 - `name`: the name; `aliases`: other names in both languages (a workout may use them);
 - `garmin`: the Garmin exercise codes (`CATEGORY/NAME`) that are this exercise; a code belongs to one exercise;
+- `garmin_near` (optional): the closest Garmin exercise, when Garmin does not have the exercise itself; the watch then shows that name instead of "Go";
 - `area`: muscles or area; `equipment`: equipment;
 - `summary`: one line on what the exercise is for;
 - `steps`: how you do it, 3 to 5 short steps;

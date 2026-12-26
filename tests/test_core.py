@@ -397,9 +397,9 @@ def test_a_planned_core_session_reaches_garmin_as_a_flowing_strength_workout(run
     assert workout["sportType"] == {"sportTypeId": 5, "sportTypeKey": "strength_training"}
     assert want["name"].startswith(garmin_strength.TYPE_MARKS["strength_training"])
     every = list(_flat(workout["workoutSegments"][0]["workoutSteps"]))
-    # The Pallof hold has no Garmin exercise: a timed step with its text.
+    # Garmin has no Pallof hold: the closest exercise gives the watch a name (#1066).
     pallof = [s for s in every if "Pallof" in (s.get("description") or "")]
-    assert pallof and all("category" not in s for s in pallof)
+    assert pallof and all(s["exerciseName"] == "CABLE_CORE_PRESS" for s in pallof)
     exercises = {s.get("category") for s in every if s.get("category")}
     assert {"PLANK", "HIP_STABILITY", "HYPEREXTENSION"} <= exercises
     # A core round flows on: no lap-button pause between stations.

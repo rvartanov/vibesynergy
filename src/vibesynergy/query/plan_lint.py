@@ -14,6 +14,8 @@ it do not. Found on 17-11-2026:
   with a source VibeSynergy has no history for. The finding carries the suggested tokens from
   the knowledge base's decision order (``query.strength_load``); without history it says to
   ask the athlete for a baseline or plan the initial test.
+* ``watch_name`` (#1066): a ``timed`` line the exercise library has no Garmin exercise for;
+  the watch shows "Go" for it instead of a name.
 * ``review_context``: after a session moves, is skipped or is added, the sessions around it
   whose text mentions it are to be looked at again.
 
@@ -205,6 +207,30 @@ def check_strength_load(row: dict[str, Any], checker: Any) -> list[dict]:
     ]
 
 
+def check_watch_name(row: dict[str, Any], engine: Engine | None) -> list[dict]:
+    """A timed step the watch would call "Go" (#1066)."""
+    from vibesynergy.query import garmin_strength
+
+    block_text = (row.get("workout") or {}).get("garmin_block") or ""
+    if garmin_strength.TIMED not in block_text:
+        return []
+    try:
+        block = garmin_strength.parse_block(block_text)
+    except garmin_strength.BlockError:
+        return []
+    return [
+        _finding(
+            "watch_name",
+            row,
+            f'the watch shows "Go" for {step.label!r}: write the closest Garmin exercise '
+            "(CATEGORY/NAME) instead of timed, or start the text with an exercise name from "
+            "the exercise library",
+            exercise=step.label,
+        )
+        for step in (garmin_strength.name_timed(engine, block) if block else [])
+    ]
+
+
 def _kg(weight: tuple[float, str]) -> float:
     value, unit = weight
     return value * 0.4536 if unit == "lb" else value
@@ -305,6 +331,7 @@ def _check(
         out += check_references(row, by_day)
         out += check_self_contained(row)
         out += check_strength_load(row, checker)
+        out += check_watch_name(row, engine)
     return out
 
 

@@ -1,0 +1,1 @@
+- Foam rolling, the Pallof hold and standing on one leg now show an exercise name on your watch instead of "Go", also in sessions already planned (#1066).
