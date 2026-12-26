@@ -372,7 +372,8 @@ def test_a_proposed_threshold_is_decided_in_the_chat(runtime, monkeypatch, width
             page.goto(f"{base}/#/planning")
             page.locator("header .chat-open").click()
             slots = page.locator(f"{CHAT} .chat-part-slot")
-            slots.nth(3).locator(".chat-part-link").wait_for(timeout=10000)
+            for n in range(4):  # each card loads by itself, in any order
+                slots.nth(n).locator(".chat-part-link").wait_for(timeout=10000)
             run, bike, both = slots.nth(0), slots.nth(1), slots.nth(2)
             assert both.locator("[data-accept]").count() == 2
             bike.locator("[name=push-garmin]").check()

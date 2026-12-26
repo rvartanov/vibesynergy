@@ -1,0 +1,1 @@
+- A proposed threshold in the chat that is still loading while you decide on it in another answer shows the outcome (#1049).
