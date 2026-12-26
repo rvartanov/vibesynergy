@@ -251,3 +251,26 @@ def test_a_weight_from_his_own_words_is_undone_under_the_answer(rt) -> None:
         fold.locator(".chip").wait_for()
         assert manual_entries.gone(rt.engine, [saved["id"]])
         browser.close()
+
+
+def test_the_line_says_that_the_helper_is_looking_further(rt, monkeypatch) -> None:
+    """#1053: the helper model took over, and its first words are still to come."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    session = chat_q.main_session(rt.engine)
+    chat_q.start_turn(rt.engine, session["id"], "Is my season still right?")
+    # No turn runs here: without this the page would call the answer cut off.
+    monkeypatch.setattr(chat, "recover", lambda *_args, **_kwargs: None)
+    event = f"event: tool\ndata: {json.dumps({'tool': chat.PLAN_TOOL})}\n\n"
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport=PHONE)
+        page.route(
+            "**/api/chat/messages/*/stream*",
+            lambda route: route.fulfill(content_type="text/event-stream", body=event),
+        )
+        page.goto(f"{base}/#/dashboard")
+        page.locator("header .chat-open").click()
+        page.locator(".chat-doing", has_text="Looking further into this…").wait_for(timeout=10000)
+        browser.close()

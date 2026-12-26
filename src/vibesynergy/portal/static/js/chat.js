@@ -40,6 +40,7 @@ const NEWS_IDLE_MS = 30000;
 
 // What the AI coach is doing, per tool, in plain words (first match wins).
 const DOING = [
+  [/^chat_plan_model$/, N("Looking further into this")],
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
   [/^chat_equipment_form$/, N("Looking at your plan")],

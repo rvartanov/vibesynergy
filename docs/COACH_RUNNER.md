@@ -979,7 +979,8 @@ every save does), so a save made meanwhile is upgraded, never overwritten. `chat
 declares `plan_chat` ("make my plan") runs on **Chat: helper model** from its first turn; a
 function the AI coach started stays on the chat's model. The AI coach may call
 in the helper model through its own tool `chat_plan_model` when a request needs hard weighing;
-code never decides that from the message. The helper finishes the same answer. When it runs on
+code never decides that from the message. The helper finishes the same answer. Until its first
+words the line under the answer says that the chat is looking further. When it runs on
 the same provider with the same thinking setting (and, with thinking, the same model), it goes on
 in the same tool loop. Otherwise the other client would get parts it does not take (thinking
 blocks, cache hints) or miss one it needs, so it gets a request of its own: the conversation, and
