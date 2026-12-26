@@ -169,12 +169,13 @@ _FROM_LEVEL = {"plan_chat": "heavy", "chat_summary": "light"}
 # configuration, shown under each task as a hint and used for the suggestion in the model
 # dropdown; never applied by itself. Starting values: #382 step 3c's level per task and the
 # per-task thinking defaults (#291); the comparison of #552 (docs/MODEL_COMPARISON.md) set the
-# kind for the morning, evening, weekly and insight tasks. It played no longer conversation, so
-# the chat keeps a balanced model.
+# kind for the morning, evening and insight tasks. Every task of a group's role takes the same
+# kind (``GROUPS``), so one choice fits the whole role: the week review follows the other
+# reviews. The chat takes a light model since its helper finishes what needs more thought.
 RECOMMENDED: dict[str, tuple[str, str]] = {
     "morning": ("light", "medium"),
     "evening": ("light", "medium"),
-    "weekly": ("light", "high"),
+    "weekly": ("medium", "high"),
     "monthly": ("medium", "high"),
     "block": ("heavy", "high"),
     "race": ("medium", "high"),
@@ -185,13 +186,25 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "checkin": ("light", "low"),
     "insight": ("medium", "low"),
     "replan": ("heavy", "high"),
-    "chat": ("medium", "medium"),
+    "chat": ("light", "low"),
     "plan_chat": ("heavy", "high"),
     "chat_summary": ("light", "low"),
     "advice_gate": ("light", "off"),
     "reply": ("light", "off"),
     "plan_review": ("medium", "off"),
 }
+# The groups the tasks are shown and chosen in: one main model and, where it helps, one helper
+# model for the heavier tasks. The first task of a role leads: its recommendation stands for
+# the role. A run always reads its own task's choice; a group's choice is written to every
+# task that follows it (``js/model_groups.js``), and ``group_models`` remembers it.
+GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
+    "chat": {"main": ("chat", "reply", "chat_summary"), "helper": ("plan_chat",)},
+    "daily": {"main": ("morning", "evening", "checkin", "advice_gate"), "helper": ("injury",)},
+    "plan": {"main": ("plan_review", "test", "thresholds"), "helper": ("replan",)},
+    "reviews": {"main": ("weekly", "monthly", "race"), "helper": ("block",)},
+    "background": {"main": ("insight", "kb"), "code": ("catch_up",)},
+}
+MODEL_ROLES = ("main", "helper")
 # Tasks that run as code, without a model (``registry``: ``runs="code"``): nothing to choose.
 CODE_TASKS = ("catch_up",)
 MAX_CAP_USD = 1000.0
@@ -285,6 +298,8 @@ class RunnerSettings:
     chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
     chat_function_max_output_tokens: int | None = None
     chat_function_max_input_tokens: int | None = None
+    # The model chosen per group and role: {"chat.main": {"provider", "model", "reasoning"}}.
+    group_models: dict[str, dict[str, str]] = field(default_factory=dict)
     # Providers the athlete signed in to (#399): {"openai": True, ...}.
     linked: dict[str, bool] = field(default_factory=dict)
 
@@ -335,6 +350,7 @@ def load(rt) -> RunnerSettings:
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
         models=(models := _models(saved.get("models"), _legacy(saved))),
         tasks=_tasks(saved.get("tasks"), models),
+        group_models=_group_models(saved.get("group_models")),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice"), saved.get("advice_version")),
@@ -487,6 +503,35 @@ def _own(mine: dict[str, Any], default: str) -> dict[str, str]:
         "model": model,
         "reasoning": mine.get("reasoning") if mine.get("reasoning") in REASONING_CHOICES else "",
     }
+
+
+def _group_models(saved: Any) -> dict[str, dict[str, str]]:
+    """The model chosen per group and role, as far as it still names one."""
+    out = {}
+    for group, roles in GROUPS.items():
+        for role in MODEL_ROLES:
+            mine = saved.get(f"{group}.{role}") if isinstance(saved, dict) else None
+            if role in roles and isinstance(mine, dict) and chosen(own := _own(mine, "")):
+                out[f"{group}.{role}"] = own
+    return out
+
+
+def _checked_group_models(value: Any, current: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """``current`` with the groups' choices of ``value``. The tasks that follow a group are
+    checked against the provider's list on their own; this is what the page shows."""
+    keys = {f"{group}.{role}" for group, roles in GROUPS.items() for role in roles}
+    if not isinstance(value, dict) or set(value) - {k for k in keys if not k.endswith(".code")}:
+        raise RunnerSettingsError("Unknown setting.")
+    for spec in value.values():
+        if not isinstance(spec, dict) or set(spec) != {"provider", "model", "reasoning"}:
+            raise RunnerSettingsError("Unknown setting.")
+        if spec["provider"] not in PROVIDERS:
+            raise RunnerSettingsError("Choose one of the listed providers.")
+        if not _model_name(spec["model"]):
+            raise RunnerSettingsError("Give the model's name as the provider writes it.")
+        if spec["reasoning"] and spec["reasoning"] not in REASONING_CHOICES:
+            raise RunnerSettingsError("Choose one of the listed thinking levels.")
+    return {**current, **value}
 
 
 def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
@@ -848,6 +893,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         "schedule",
         "models",
         "tasks",
+        "group_models",
         "local_url",
         "advice",
         "contact",
@@ -917,6 +963,10 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
             if task in EVENT_TASKS:
                 current[task]["on"] = spec["on"] if "on" in spec else mine.get("on") is not False
         doc["tasks"] = current
+    if "group_models" in changes:
+        doc["group_models"] = _checked_group_models(
+            changes["group_models"], _group_models(doc.get("group_models"))
+        )
     if "advice" in changes:
         from vibesynergy.coach_runner import triggers
 

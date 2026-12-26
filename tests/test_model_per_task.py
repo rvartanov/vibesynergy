@@ -245,6 +245,37 @@ def test_the_recommendation_covers_every_task_that_runs_on_a_model() -> None:
         assert level in catalog.LEVELS
 
 
+def test_every_task_is_in_one_group_and_a_role_has_one_kind() -> None:
+    """One choice must fit every task of a role, so their recommended kind is the same."""
+    roles = [r for group in runner_settings.GROUPS.values() for r in group.items()]
+    placed = [task for _, tasks in roles for task in tasks]
+    assert sorted(placed) == sorted(runner_settings.TASKS)
+    for role, tasks in roles:
+        if role == "code":
+            assert set(tasks) <= set(runner_settings.CODE_TASKS)
+        else:
+            assert len({runner_settings.RECOMMENDED[task][0] for task in tasks}) == 1, tasks
+
+
+def test_a_groups_model_is_kept_and_checked(runtime) -> None:
+    choice = {"provider": "anthropic", "model": OPUS, "reasoning": ""}
+    runner_settings.save(runtime, {"group_models": {"daily.main": choice}})
+    assert runner_settings.load(runtime).group_models == {"daily.main": choice}
+    assert runner_q.overview(runtime)["group_models"] == {"daily.main": choice}
+    assert _runs_on(runtime, "morning")[1] == ""  # a run reads its own task's choice
+    for wrong in (
+        {"daily.other": choice},
+        {"background.code": choice},
+        {"daily.main": {"provider": "anthropic", "model": OPUS}},
+        {"daily.main": {**choice, "provider": "nobody"}},
+        {"daily.main": {**choice, "model": "two words"}},
+        {"daily.main": {**choice, "reasoning": "much"}},
+        [],
+    ):
+        with pytest.raises(runner_settings.RunnerSettingsError):
+            runner_settings.save(runtime, {"group_models": wrong})
+
+
 def test_the_kind_of_a_model_from_its_family_or_price() -> None:
     assert catalog.kind_by_name("claude-haiku-9") == "light"
     assert catalog.kind_by_name("claude-sonnet-9") == "medium"

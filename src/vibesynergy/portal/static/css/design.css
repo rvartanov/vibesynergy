@@ -1816,6 +1816,17 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .coach-task-list > .coach-task { margin: 0; max-width: 60rem; }
 .coach-task-list [data-task-purpose] { margin: var(--space-2) 0; }
 .coach-task-list input[type="number"] { max-width: 8rem; }
+[data-group-card] { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+.coach-task-list > [data-group-card] { max-width: none; }
+.coach-task-list .coach-task-list { margin-bottom: var(--space-2); }
+.model-pick-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2) var(--space-3); max-width: 60rem; }
+.model-pick-fields > div { min-width: 0; }
+.model-pick-fields label { display: block; }
+.model-pick-fields :is(select, input) { width: 100%; }
+.model-pick-fields .sub { margin: 4px 0 0; overflow-wrap: anywhere; }
+.coach-group-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0 var(--space-4); margin-bottom: var(--space-3); }
+.coach-group-roles > div { min-width: 0; }
+[data-own-box] { margin-block-start: var(--space-2); }
 
 /* Settings → AI coach (#463): the sentence box, then four closed rows with a one-line summary. */
 .coach-rows { display: grid; gap: var(--space-2); margin-top: var(--space-3); }

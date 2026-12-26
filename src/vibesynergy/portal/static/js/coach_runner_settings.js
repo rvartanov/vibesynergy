@@ -10,6 +10,7 @@ import { esc, longDate, number, userDateTime } from "./format.js";
 import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
+import { advicePlan, chosen, follows, levelOf, modelRoles, ownTasks, roleChoice, rolePlan, sameRun, taskSpec } from "./model_groups.js";
 import { bindAutosave } from "./settings_autosave.js";
 import { signInUrl } from "./sign_in_url.js";
 
@@ -85,13 +86,8 @@ const PURPOSE = {
   catch_up: N("Makes a report that did not run at all, once, late."),
 };
 // The Tasks page in groups, each task once; a task the server does not know is left out.
-const GROUPS = [
-  [N("Daily advice"), ["morning", "advice_gate", "evening", "injury", "checkin", "reply"]],
-  [N("Plan"), ["replan", "plan_review", "test", "thresholds"]],
-  [N("Reviews and reports"), ["weekly", "monthly", "block", "race"]],
-  [N("Chat"), ["chat", "plan_chat", "chat_summary"]],
-  [N("Other"), ["insight", "kb", "catch_up"]],
-];
+const GROUP_NAMES = { chat: N("Chat"), daily: N("Daily advice"), plan: N("Training plan"), reviews: N("Reviews and races"), background: N("Background") };
+const ROLE_NAMES = { main: N("Main model"), helper: N("Helper model") };
 
 // Tasks that run as code, without a model: a switch and what they do.
 const CODE_TASK_TEXT = {
@@ -311,13 +307,15 @@ function modelControlHtml(data, { id, provider, model, task }) {
 
 // The thinking-level choice of a task: "Default (level)" and the levels the model takes.
 // `fallback`: the task's default thinking level.
+// Without one (a group's picker) the first option is the level advised for each task.
 function reasoningOptionsHtml(data, fallback, provider, model, chosen) {
   const spec = reasoningSpec(data.catalog, data.reasoning_hints, provider, model);
   const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
   const sent = resolveLevel(spec, fallback, levels);
   // A stored level this model does not take shows as the nearest one it does (what runs).
   const shown = chosen ? resolveLevel(spec, chosen, levels) : "";
-  const options = [`<option value="">${esc(t("Default ({level})", { level: t(LEVEL_NAMES[sent] || sent || "") }))}</option>`]
+  const first = fallback ? t("Default ({level})", { level: t(LEVEL_NAMES[sent] || sent || "") }) : t("As advised per task");
+  const options = [`<option value="">${esc(first)}</option>`]
     .concat((spec.values || []).map((v) => `<option value="${esc(v)}"${shown === v ? " selected" : ""}>${esc(t(LEVEL_NAMES[v] || v))}</option>`));
   return { html: options.join(""), none: !model || spec.kind === "none" || !(spec.values || []).length };
 }
@@ -334,16 +332,16 @@ const KIND_RANK = { light: 0, medium: 1, heavy: 2 };
 
 // The quiet hint under a task's controls: what is recommended, and once, in plain words,
 // when the chosen model or thinking level is clearly below it. The athlete decides.
-function adviceText(data, task, provider, model, chosen) {
+function adviceText(data, task, provider, model, chosen, group = false) {
   const rec = recommended(data, task);
   if (!rec) return "";
-  const line = [t("Recommended: {kind}, thinking level {level}.", { kind: t(KIND_PHRASE[rec.kind] || rec.kind), level: t(LEVEL_NAMES[rec.reasoning] || rec.reasoning).toLowerCase() })];
+  const line = [group ? t("Recommended: {kind}.", { kind: t(KIND_PHRASE[rec.kind] || rec.kind) }) : t("Recommended: {kind}, thinking level {level}.", { kind: t(KIND_PHRASE[rec.kind] || rec.kind), level: t(LEVEL_NAMES[rec.reasoning] || rec.reasoning).toLowerCase() })];
   if (model) {
     const kind = listedModel(data, provider, model)?.kind;
     if (kind && KIND_RANK[kind] < KIND_RANK[rec.kind]) line.push(t("This model is lighter than recommended for this task."));
     const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
     const at = runsAt(data, task, provider, model, chosen);
-    if (at && levels.indexOf(at) < levels.indexOf(rec.reasoning)) line.push(t("This thinking level is lower than recommended."));
+    if (!group && at && levels.indexOf(at) < levels.indexOf(rec.reasoning)) line.push(t("This thinking level is lower than recommended."));
   }
   return line.join(" ");
 }
@@ -351,39 +349,56 @@ function adviceText(data, task, provider, model, chosen) {
 // Provider, model and thinking level of a task, together (#421: a model per task). Only
 // providers that are set up can be chosen; the others show why not. Nothing saved: the
 // suggestion is shown, not saved. Saves at once when the athlete changes it.
-function pickerHtml(data, { task, id }) {
-  const spec = (data.tasks || {})[task] || {};
+// `role`: the picker of a group (or of every task at once, "all"), on `choice`; `task` is
+// then its first task, whose recommendation counts.
+function pickerHtml(data, { task, id, role = "", choice = null }) {
+  const spec = role ? choice || {} : (data.tasks || {})[task] || {};
   const saved = Boolean(spec.provider && spec.model);
   const provider = saved || spec.provider ? spec.provider : suggestedProvider(data, task);
   const model = saved ? spec.model : "";
   const shown = model || (provider ? suggestedModel(data, provider, task) : "");
-  const fallback = (data.reasoning_defaults || {})[task] || "high";
+  const fallback = role ? "" : (data.reasoning_defaults || {})[task] || "high";
   const reasoning = reasoningOptionsHtml(data, fallback, provider, shown, spec.reasoning || "");
   const providers = (data.providers || []).map((p) => {
     const ready = usable(p, data);
     const name = t(PROVIDER_NAMES[p] || p);
     return `<option value="${esc(p)}"${provider === p ? " selected" : ""}${ready || provider === p ? "" : " disabled"}>${esc(ready ? name : t("{provider} (not connected)", { provider: name }))}</option>`;
   });
-  return `<div class="model-pick" data-model-slot="${esc(task)}" data-task="${esc(task)}" data-fallback="${esc(fallback)}" data-autosave-skip${saved ? "" : " data-unsaved"}>
-    <label for="${id}-provider">${esc(t("Provider"))}</label>
-    <select class="btn" id="${id}-provider" data-pick="provider">${provider ? "" : `<option value="" selected>${esc(t("Choose a provider"))}</option>`}${providers.join("")}</select>
-    <label for="${id}-model">${esc(t("Model"))}</label>
+  return `<div class="model-pick" data-model-slot="${esc(role || task)}" data-task="${esc(task)}"${role ? ` data-role="${esc(role)}"` : ""} data-fallback="${esc(fallback)}" data-autosave-skip${saved ? "" : " data-unsaved"}>
+    <div class="model-pick-fields">
+    <div><label for="${id}-provider">${esc(t("Provider"))}</label>
+    <select class="btn" id="${id}-provider" data-pick="provider">${provider ? "" : `<option value="" selected>${esc(t("Choose a provider"))}</option>`}${providers.join("")}</select></div>
+    <div><label for="${id}-model">${esc(t("Model"))}</label>
     <div data-pick="model-box">${modelControlHtml(data, { id: `${id}-model`, provider, model, task })}</div>
-    <p class="sub" id="${id}-model-note" data-pick="note">${esc(modelNoteText(data, provider, shown))}</p>
+    <p class="sub" id="${id}-model-note" data-pick="note">${esc(modelNoteText(data, provider, shown))}</p></div>
     <div data-pick="reasoning-field"${reasoning.none ? " hidden" : ""}>
       <label for="${id}-reasoning">${esc(t("Thinking level"))}</label>
       <select class="btn" id="${id}-reasoning" data-pick="reasoning" aria-describedby="${id}-reasoning-hint">${reasoning.html}</select>
-      <p class="sub" id="${id}-reasoning-hint">${esc(t("A higher thinking level can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
     </div>
-    <p class="sub" data-pick="advice">${esc(adviceText(data, task, provider, shown, spec.reasoning || ""))}</p>
-    <div class="settings-save" data-pick="confirm"${saved ? " hidden" : ""}><button class="btn primary" type="button" data-pick="use">${esc(t("Use this model"))}</button></div>
-    <div class="settings-save">
-      <button class="btn" type="button" data-pick="all">${esc(t("Use for all tasks"))}</button>
-      <button class="btn" type="button" data-pick="all-recommended">${esc(t("Recommended model for every task"))}</button>
     </div>
-    <div data-pick="preview" hidden></div>
+    <p class="sub" id="${id}-reasoning-hint"${role.endsWith(".helper") ? " hidden" : ""}>${esc(t("A higher thinking level can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
+    <p class="sub" data-pick="advice">${esc(adviceText(data, task, provider, shown, spec.reasoning || "", Boolean(role)))}</p>
+    <div class="settings-save" data-pick="confirm"${saved || role === "all" ? " hidden" : ""}><button class="btn primary" type="button" data-pick="use">${esc(t("Use this model"))}</button></div>
   </div>`;
 }
+
+// A task's own model: a switch, off while it follows its group. The only task of a role has
+// none: the group's model is its model.
+function ownModelHtml(data, task) {
+  const role = roleOf(data, task);
+  if (!role) return pickerHtml(data, { task, id: `coach-task-${task}` });
+  const where = role.role === "helper" ? t("Runs on the helper model of its group.") : t("Runs on the main model of its group.");
+  if (role.tasks.length === 1) return `<p class="sub">${esc(where)}</p>`;
+  const own = !follows(data, task, roleChoice(data, role));
+  return `<div data-own-slot="${esc(task)}" data-autosave-skip>
+    <label class="check"><input type="checkbox" role="switch" data-own-model${own ? " checked" : ""}> ${esc(t("Own model for this task"))}</label>
+    <p class="sub" data-own-follow${own ? " hidden" : ""}>${esc(where)}</p>
+    <div data-own-box${own ? "" : " hidden"}>${pickerHtml(data, { task, id: `coach-task-${task}` })}</div>
+  </div>`;
+}
+
+const roleOf = (data, task) => modelRoles(data).find((role) => role.tasks.includes(task));
+const modelName = (data, spec) => listedModel(data, spec.provider, spec.model)?.name || spec.model;
 
 // Who handles a task (#643): the built-in AI coach, the athlete's own AI agent over MCP, or both.
 // Saves at once; the agent choices are greyed with their reason until an MCP
@@ -447,15 +462,27 @@ function modelLine(data, task) {
   const spec = (data.tasks || {})[task] || {};
   if (handlerOf(data, task) === "mcp") return t(HANDLER_NAMES.mcp);
   if (!spec.provider || !spec.model) return t("Choose a model");
-  const name = listedModel(data, spec.provider, spec.model)?.name || spec.model;
+  const role = roleOf(data, task);
+  if (role && follows(data, task, roleChoice(data, role))) return t("as its group");
+  const name = modelName(data, spec);
   const at = runsAt(data, task, spec.provider, spec.model, spec.reasoning || "");
-  return [name, at ? t(LEVEL_NAMES[at] || at) : ""].filter(Boolean).join(" · ");
+  return [t("own model"), name, at ? t(LEVEL_NAMES[at] || at) : ""].filter(Boolean).join(" · ");
+}
+
+// A group's line: its main and helper model, and how many tasks have a model of their own.
+function groupLine(data, roles) {
+  const names = roles.map((role) => {
+    const choice = roleChoice(data, role);
+    return choice ? modelName(data, choice) : t("Choose a model");
+  });
+  const own = roles.reduce((n, role) => n + ownTasks(data, role).length, 0);
+  const line = [...new Set(names)].join(" + ");
+  return own ? `${line} · ${own === 1 ? t("1 task with its own model") : t("{n} tasks with their own model", { n: number(own) })}` : line;
 }
 
 // The lines that follow another task (#421): the helper model and "Chat summary" after the
 // chat's row, the advice check after the morning advice. A line with a switch shows it.
 function chatTaskHtml(task, data) {
-  const id = `coach-task-${task}`;
   const spec = (data.tasks || {})[task] || {};
   const switchable = task === "advice_gate";
   const on = spec.on !== false;
@@ -466,7 +493,7 @@ function chatTaskHtml(task, data) {
     ${switchable ? `<label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>` : ""}
     <p class="sub">${esc(t(CHAT_TASK_HINTS[task] || ""))}</p>
     ${handlerHtml(data, task)}
-    ${pickerHtml(data, { task, id })}
+    ${ownModelHtml(data, task)}
   </details>`;
 }
 
@@ -505,7 +532,7 @@ function taskCardHtml(entry, data) {
     ${task === "morning" ? adviceUpdatesHtml(data) : ""}
     ${handlerHtml(data, task)}
     ${timingHtml(data, task)}
-    ${pickerHtml(data, { task, id })}
+    ${ownModelHtml(data, task)}
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
     ${!sched && WITH_REPORT.includes(task) ? `<div class="settings-save" data-autosave-skip><button class="btn" type="button" data-runner-test="${esc(task)}"${data.enabled ? "" : " disabled"}>${esc(t("Test now"))}</button></div>` : ""}
@@ -516,19 +543,57 @@ function taskCardHtml(entry, data) {
   </details>`;
 }
 
-// Every task, in its group: the registry's rows and the chat's own lines. A task the groups
-// do not name yet goes under Other, so a new task is never lost.
+// Every task, in its group. A group is one row with its models; open it has a picker for its
+// main and its helper model, and its tasks. A task no group names yet goes under the last
+// one, so a new task is never lost.
 function tasksHtml(data) {
   const byId = new Map((data.registry || []).map((entry) => [entry.id, entry]));
   const chatLines = new Set(data.chat_tasks || []);
-  const placed = new Set(GROUPS.flatMap(([, ids]) => ids));
+  const groups = data.groups || [];
+  const placed = new Set(groups.flatMap((group) => Object.values(group.roles).flat()));
+  const loose = [...byId.keys(), ...chatLines].filter((id) => !placed.has(id));
   const card = (id) => (byId.has(id) ? taskCardHtml(byId.get(id), data) : chatLines.has(id) ? chatTaskHtml(id, data) : "");
-  const groups = GROUPS.map(([title, ids], i) => {
-    const extra = i === GROUPS.length - 1 ? [...byId.keys(), ...chatLines].filter((id) => !placed.has(id)) : [];
-    const cards = [...ids, ...extra].map(card).join("");
-    return cards ? `<h3 class="settings-subhead">${esc(t(title))}</h3><div class="coach-task-list">${cards}</div>` : "";
+  const rows = groups.map((group, i) => {
+    const ids = [...Object.values(group.roles).flat(), ...(i === groups.length - 1 ? loose : [])];
+    return groupHtml(data, group.id, ids, ids.map(card).join(""));
   });
-  return groups.join("");
+  return `<div class="coach-task-list">${allTasksHtml(data)}${rows.join("")}</div>`;
+}
+
+function groupHtml(data, group, ids, cards) {
+  const roles = modelRoles(data).filter((role) => role.group === group);
+  const own = roles.some((role) => ownTasks(data, role).length);
+  const picks = roles.map((role) => `<div class="coach-group-role">
+      <h3 class="settings-subhead">${esc(t(ROLE_NAMES[role.role]))}</h3>
+      <p class="sub">${esc(t("For: {tasks}.", { tasks: role.tasks.map(taskName).join(", ") }))}${group === "chat" && role.role === "helper" ? ` ${esc(t("The main model also calls it in when a question needs more thought."))}` : ""}</p>
+      ${pickerHtml(data, { task: role.tasks[0], id: `coach-group-${group}-${role.role}`, role: role.key, choice: roleChoice(data, role) })}
+    </div>`).join("");
+  return `<details class="settings-field coach-task" name="coach-groups" data-group-card="${esc(group)}">
+    <summary><strong>${esc(t(GROUP_NAMES[group] || group))}</strong> <span class="sub"><span data-group-line>${esc(groupLine(data, roles))}</span>${costLine(data, ids)}</span></summary>
+    <div class="coach-group-roles">${picks}</div>
+    <div class="settings-save" data-autosave-skip>
+      <button class="btn" type="button" data-group-advice>${esc(t("Back to the recommendation"))}</button>
+      <button class="btn" type="button" data-group-same${own ? "" : " hidden"}>${esc(t("No own models in this group"))}</button>
+    </div>
+    <div data-preview data-autosave-skip hidden></div>
+    <h3 class="settings-subhead">${esc(t("Tasks"))}</h3>
+    <div class="coach-task-list">${cards}</div>
+  </details>`;
+}
+
+// Everything at once: the recommendation of one provider, or one model for every task.
+function allTasksHtml(data) {
+  const choice = roleChoice(data, modelRoles(data)[0] || { tasks: [] });
+  return `<details class="settings-field coach-task" name="coach-groups" data-group-card="all">
+    <summary><strong>${esc(t("All tasks at once"))}</strong> <span class="sub">${esc(t("the recommendation, or one model for everything"))}</span></summary>
+    ${pickerHtml(data, { task: "", id: "coach-group-all", role: "all", choice })}
+    <div class="settings-save" data-autosave-skip>
+      <button class="btn" type="button" data-group-advice>${esc(t("Recommendation of this provider"))}</button>
+      <button class="btn" type="button" data-all-one>${esc(t("This model for every task"))}</button>
+    </div>
+    <p class="sub">${esc(t("You first see what changes. Models you chose for one task are replaced too."))}</p>
+    <div data-preview data-autosave-skip hidden></div>
+  </details>`;
 }
 
 function purposeHtml(task) {
@@ -536,8 +601,10 @@ function purposeHtml(task) {
 }
 
 // What a task cost in the cost report's period (30 days), all its models together.
+// `task`: one task, or the tasks of a group.
 function costLine(data, task) {
-  const rows = ((data.cache_report || {}).jobs || []).filter((r) => r.job === task);
+  const ids = [task].flat();
+  const rows = ((data.cache_report || {}).jobs || []).filter((r) => ids.includes(r.job));
   if (!rows.length) return "";
   const cost = rows.reduce((sum, r) => sum + (r.cost_usd || 0), 0);
   const runs = rows.reduce((sum, r) => sum + (r.runs || 0), 0);
@@ -760,9 +827,9 @@ function scheduleFrom(el) {
 // when it runs, its model and what it cost.
 function tasksCardHtml(data) {
   return `${data.enabled ? "" : `<div class="notice advice" role="note" data-runner-off><p>${esc(t("Coach via API is off: no task runs until you switch it on."))} <a href="#/coach/settings?open=limits">${esc(t("Open Limits and provider"))}</a></p></div>`}
-    <p class="sub">${esc(t("Each task can be switched on or off and runs on its own model with its thinking level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
+    <p class="sub">${esc(t("Choose a main model per group and, for heavier work, a helper model. Each task can be switched on or off, and can have a model of its own. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
     <p class="sub">${esc(t("Kinds of model: light is fast and economical, for short tasks; medium is a good balance; heavy is the most thorough, for plans and analyses."))}</p>
-    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each task. Until then, a task without a model does not run."))}</p></div>` : ""}
+    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each group. Until then, a task without a model does not run."))}</p></div>` : ""}
     <p class="sub">${esc(usageLine(data))} <a href="#/coach/settings?open=advanced">${esc(t("Change what each report does"))}</a></p>
     ${tasksHtml(data)}
     <p class="sub" role="status" aria-live="polite" tabindex="-1" data-runner-status></p>`;
@@ -869,10 +936,13 @@ async function missingRuns() {
 
 function draw(el, stale, data, part = "tasks") {
   cleanups.get(el)?.();
-  // A save draws the page again: the task card you were in stays open.
-  const open = [...el.querySelectorAll("details[data-task-card][open]")].map((d) => d.dataset.taskCard);
+  // A save draws the page again: the cards you were in stay open, on the same control.
+  const open = [...el.querySelectorAll("details[data-task-card][open], details[data-group-card][open]")]
+    .map((d) => (d.dataset.taskCard ? `[data-task-card="${d.dataset.taskCard}"]` : `[data-group-card="${d.dataset.groupCard}"]`));
+  const focused = el.contains(document.activeElement) ? document.activeElement.id : "";
   el.innerHTML = PARTS[part](data);
-  for (const id of open) el.querySelector(`details[data-task-card="${id}"]`)?.setAttribute("open", "");
+  for (const card of open) el.querySelector(`details${card}`)?.setAttribute("open", "");
+  if (focused) document.getElementById(focused)?.focus();
   const status = el.querySelector("[data-runner-status]");
   // The page learns the new data: its closed rows say it in one line, its other parts redraw.
   const announce = (next) => el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data: { ...next, missing: data.missing }, part } }));
@@ -1047,8 +1117,8 @@ function bindLimits(el, data, say, redraw) {
 }
 
 // A task's model choice (#421): provider, model and thinking level save at once when the
-// athlete changes them; a suggestion only shown is saved with "Use this model". "Use for all
-// tasks" and "Recommended model for every task" show what would change first, then apply.
+// athlete changes them; a suggestion only shown is saved with "Use this model". "All
+// tasks at once" and a group's buttons show what would change first, then apply.
 function bindTasks(el, data, say, redraw) {
   const pick = (slot, part) => slot.querySelector(`[data-pick="${part}"]`);
   const specOf = (slot) => {
@@ -1059,11 +1129,52 @@ function bindTasks(el, data, say, redraw) {
       reasoning: field && !field.hidden ? pick(slot, "reasoning").value : "",
     };
   };
-  const saveTasks = async (tasks) => {
+  const saveTasks = async (tasks, group_models = {}) => {
     say(t("Saving…"));
-    const { data: next } = await post("coach-runner/settings", { tasks });
+    const { data: next } = await post("coach-runner/settings", Object.keys(group_models).length ? { tasks, group_models } : { tasks });
     return next;
   };
+  // A task gets a model of its own (or follows its group again): the group keeps its choice.
+  const groupKept = (task) => {
+    const role = roleOf(data, task);
+    const choice = role && roleChoice(data, role);
+    return choice ? { [role.key]: choice } : {};
+  };
+  // The closed rows say it again after a save that does not draw the page.
+  const lines = () => {
+    const roles = modelRoles(data);
+    for (const card of el.querySelectorAll("[data-task-card]")) {
+      const line = card.querySelector("[data-task-line]");
+      if (line) line.textContent = modelLine(data, card.dataset.taskCard);
+    }
+    for (const card of el.querySelectorAll("[data-group-card]")) {
+      const mine = roles.filter((role) => role.group === card.dataset.groupCard);
+      const line = card.querySelector("[data-group-line]");
+      if (line) line.textContent = groupLine(data, mine);
+      const same = card.querySelector("[data-group-same]");
+      if (same) same.hidden = !mine.some((role) => ownTasks(data, role).length);
+    }
+  };
+  const savePlan = async (plan, text) => {
+    try {
+      redraw(await saveTasks(plan.tasks, plan.group_models));
+      el.querySelector("[data-runner-status]").textContent = text;
+    } catch (error) {
+      say(t(error.message));
+    }
+  };
+  for (const slot of el.querySelectorAll("[data-own-slot]")) {
+    const task = slot.dataset.ownSlot;
+    slot.querySelector("[data-own-model]").addEventListener("change", (event) => {
+      const own = event.target.checked;
+      const role = roleOf(data, task);
+      const choice = roleChoice(data, role);
+      slot.querySelector("[data-own-box]").hidden = !own;
+      slot.querySelector("[data-own-follow]").hidden = own;
+      if (own || !choice || follows(data, task, choice)) return;
+      savePlan({ tasks: { [task]: taskSpec(data, task, choice) }, group_models: groupKept(task) }, t("Saved."));
+    });
+  }
   for (const slot of el.querySelectorAll("[data-handler-slot]")) {
     const task = slot.dataset.handlerSlot;
     const select = slot.querySelector("[data-handler-pick]");
@@ -1073,8 +1184,7 @@ function bindTasks(el, data, say, redraw) {
         data.tasks = next.tasks;
         data.handler = next.handler;
         data.unchosen = next.unchosen;
-        const line = el.querySelector(`[data-task-card="${task}"] [data-task-line]`);
-        if (line) line.textContent = modelLine(data, task);
+        lines();
         el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
         say(t("Saved."));
         if (before !== value) {
@@ -1141,8 +1251,9 @@ function bindTasks(el, data, say, redraw) {
   }
   for (const slot of el.querySelectorAll("[data-model-slot]")) {
     const task = slot.dataset.task;
-    const card = slot.closest("[data-task-card]");
+    const role = modelRoles(data).find((one) => one.key === slot.dataset.role);
     const save = async (focus) => {
+      if (slot.dataset.role === "all") return; // its buttons show first what changes
       const spec = specOf(slot);
       if (!spec.provider) {
         say(t("Choose a provider first."));
@@ -1154,14 +1265,18 @@ function bindTasks(el, data, say, redraw) {
         pick(slot, "model").focus();
         return;
       }
+      if (role) {
+        await savePlan(rolePlan(data, role, spec), t("Saved."));
+        return;
+      }
       try {
-        const next = await saveTasks({ [task]: spec });
+        const next = await saveTasks({ [task]: spec }, groupKept(task));
         data.tasks = next.tasks;
+        data.group_models = next.group_models;
         data.unchosen = next.unchosen;
         delete slot.dataset.unsaved;
         pick(slot, "confirm").hidden = true;
-        const line = card?.querySelector("[data-task-line]");
-        if (line) line.textContent = modelLine(data, task);
+        lines();
         if (!(next.unchosen || []).length) el.querySelector("[data-unchosen]")?.remove();
         // The page's closed rows say it in one line.
         el.dispatchEvent(new CustomEvent("runner-data", { bubbles: true, detail: { data, part: "tasks" } }));
@@ -1191,79 +1306,80 @@ function bindTasks(el, data, say, redraw) {
       if (event.target.matches?.('input[data-pick="model"]') && event.target.value.trim()) save();
     });
     pick(slot, "use").addEventListener("click", (event) => save(event.currentTarget));
-    pick(slot, "all").addEventListener("click", () => {
-      const spec = specOf(slot);
-      if (!spec.provider || !spec.model) {
-        say(t("Choose a model first."));
-        return;
-      }
-      preview(slot, Object.fromEntries(modelTasks(data).map((other) => [other, { ...spec }])));
-    });
-    pick(slot, "all-recommended").addEventListener("click", () => {
+  }
+  for (const card of el.querySelectorAll("[data-group-card]")) {
+    const all = card.dataset.groupCard === "all";
+    const roles = modelRoles(data).filter((role) => all || role.group === card.dataset.groupCard);
+    const slot = card.querySelector("[data-role]");
+    card.querySelector("[data-group-advice]").addEventListener("click", (event) => {
       const provider = pick(slot, "provider").value;
       if (!provider) {
         say(t("Choose a provider first."));
         return;
       }
-      const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
-      const plan = {};
-      for (const other of modelTasks(data)) {
-        const model = suggestedModel(data, provider, other);
-        if (!model) continue;
-        const rec = recommended(data, other);
-        const spec = reasoningSpec(data.catalog, data.reasoning_hints, provider, model);
-        plan[other] = { provider, model, reasoning: resolveLevel(spec, rec?.reasoning || "", levels) || "" };
+      const { plan, missing } = advicePlan(data, roles, provider);
+      preview(card, plan, event.currentTarget, missing);
+    });
+    card.querySelector("[data-group-same]")?.addEventListener("click", (event) => {
+      const plan = { tasks: {}, group_models: {} };
+      for (const role of roles) {
+        const choice = roleChoice(data, role);
+        if (choice) merge(plan, rolePlan(data, role, choice, { all: true }));
       }
-      preview(slot, plan, modelTasks(data).filter((other) => !plan[other]));
+      preview(card, plan, event.currentTarget);
+    });
+    card.querySelector("[data-all-one]")?.addEventListener("click", (event) => {
+      const spec = specOf(slot);
+      if (!spec.provider || !spec.model) {
+        say(t("Choose a model first."));
+        return;
+      }
+      const plan = { tasks: {}, group_models: {} };
+      for (const role of roles) merge(plan, rolePlan(data, role, spec, { all: true }));
+      preview(card, plan, event.currentTarget);
     });
   }
 
+  function merge(plan, part) {
+    Object.assign(plan.tasks, part.tasks);
+    Object.assign(plan.group_models, part.group_models);
+  }
+
   // What would change, per task, before anything is saved; Apply saves them all at once.
-  function preview(slot, plan, skipped = []) {
-    const box = pick(slot, "preview");
-    const changes = Object.entries(plan).filter(([task, spec]) => {
+  function preview(card, plan, from, missing = []) {
+    const box = card.querySelector("[data-preview]");
+    const changes = Object.entries(plan.tasks).filter(([task, spec]) => {
       const now = (data.tasks || {})[task] || {};
-      return now.provider !== spec.provider || now.model !== spec.model || (now.reasoning || "") !== spec.reasoning;
+      return !chosen(now) || !sameRun(data, task, now, spec);
     });
-    const name = (spec) => listedModel(data, spec.provider, spec.model)?.name || spec.model;
-    const level = (spec) => (spec.reasoning ? ` · ${t(LEVEL_NAMES[spec.reasoning] || spec.reasoning)}` : "");
+    const say1 = (task, spec) => {
+      const at = levelOf(data, task, spec);
+      return [modelName(data, spec), at ? t(LEVEL_NAMES[at] || at) : ""].filter(Boolean).join(" · ");
+    };
     const rows = changes.map(([task, spec]) => {
       const now = (data.tasks || {})[task] || {};
-      const before = now.model ? `${name(now)}${level(now)}` : t("no model");
-      return `<li>${esc(t(TASK_NAMES[task] || task))}: ${esc(before)} → ${esc(`${name(spec)}${level(spec)}`)}</li>`;
+      return `<li>${esc(taskName(task))}: ${esc(now.model ? say1(task, now) : t("no model"))} → ${esc(say1(task, spec))}</li>`;
     });
-    const missing = skipped.length
-      ? `<p class="sub">${esc(t("No model of the recommended kind in this provider's list for: {tasks}. These stay as they are.", { tasks: skipped.map((task) => t(TASK_NAMES[task] || task)).join(", ") }))}</p>`
+    const skipped = missing.length
+      ? `<p class="sub">${esc(t("No model of the recommended kind in this provider's list for: {tasks}. These stay as they are.", { tasks: missing.flatMap((role) => role.tasks).map(taskName).join(", ") }))}</p>`
       : "";
     box.innerHTML = changes.length
-      ? `<p>${esc(t("This changes {n} tasks:", { n: number(changes.length) }))}</p><ul>${rows.join("")}</ul>${missing}
+      ? `<p>${esc(changes.length === 1 ? t("This changes 1 task:") : t("This changes {n} tasks:", { n: number(changes.length) }))}</p><ul>${rows.join("")}</ul>${skipped}
         <div class="settings-save"><button class="btn primary" type="button" data-preview-apply>${esc(t("Apply"))}</button><button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button></div>`
-      : `<p class="sub">${esc(t("Nothing changes: every task already runs on this."))}</p>${missing}<div class="settings-save"><button class="btn" type="button" data-preview-cancel>${esc(t("Close"))}</button></div>`;
+      : `${missing.length && !Object.keys(plan.tasks).length ? "" : `<p class="sub">${esc(t("Nothing changes: every task already runs on this."))}</p>`}${skipped}<div class="settings-save"><button class="btn" type="button" data-preview-cancel>${esc(t("Close"))}</button></div>`;
     box.hidden = false;
     box.querySelector("[data-preview-cancel]").addEventListener("click", () => {
       box.hidden = true;
       box.innerHTML = "";
-      pick(slot, "all").focus();
+      from.focus();
     });
     box.querySelector("[data-preview-apply]")?.addEventListener("click", async () => {
-      try {
-        const next = await saveTasks(Object.fromEntries(changes));
-        redraw(next);
-        el.querySelector("[data-runner-status]").textContent = t("Saved for {n} tasks.", { n: number(changes.length) });
-      } catch (error) {
-        say(t(error.message));
-      }
+      await savePlan(plan, changes.length === 1 ? t("Saved.") : t("Saved for {n} tasks.", { n: number(changes.length) }));
+      const status = el.querySelector("[data-runner-status]");
+      if (!box.isConnected) status?.focus(); // drawn again: the button is gone
     });
     box.querySelector("button")?.focus();
   }
-}
-
-// The tasks that run on a model: the registry's live model tasks and the chat's own lines.
-function modelTasks(data) {
-  return (data.registry || [])
-    .filter((entry) => entry.status === "live" && entry.runs !== "code")
-    .map((entry) => entry.id)
-    .concat(data.chat_tasks || []);
 }
 
 // Sign in instead of a key (#399). OpenAI: the card shows a link and a short code, and asks
@@ -1444,11 +1560,11 @@ function bindModelPicker(el, data, say) {
     const field = pick(slot, "reasoning-field");
     const select = pick(slot, "reasoning");
     if (!field || !select) return;
-    const options = reasoningOptionsHtml(data, slot.dataset.fallback || "high", provider, model, select.value);
+    const options = reasoningOptionsHtml(data, slot.dataset.role ? "" : slot.dataset.fallback || "high", provider, model, select.value);
     select.innerHTML = options.html;
     field.hidden = options.none;
     const advice = pick(slot, "advice");
-    if (advice) advice.textContent = adviceText(data, task, provider, model, field.hidden ? "" : select.value);
+    if (advice) advice.textContent = adviceText(data, task, provider, model, field.hidden ? "" : select.value, Boolean(slot.dataset.role));
   };
   const slots = () => [...el.querySelectorAll("[data-model-slot]")];
   for (const slot of slots()) {

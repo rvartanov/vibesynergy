@@ -197,6 +197,7 @@ def test_limits_and_provider_save_with_the_save_button(settings_page):
 def test_the_reply_task_is_a_card_of_its_own(settings_page):
     page = settings_page
     head(page, "tasks").click()
+    page.locator('details[data-group-card="chat"] > summary').click()
     text = row(page, "tasks").inner_text()
     assert "Answer to your reply" in text
     assert "Not built yet" not in text
@@ -222,7 +223,10 @@ def open_morning(page):
     if row(page, "tasks").get_attribute("open") is None:
         head(page, "tasks").click()
     card = page.locator('details[data-task-card="morning"]')
-    card.wait_for()
+    card.wait_for(state="attached")
+    group = page.locator('details[data-group-card="daily"]')
+    if group.get_attribute("open") is None:
+        group.locator("> summary").click()
     if card.get_attribute("open") is None:
         card.locator("> summary").click()
     return card

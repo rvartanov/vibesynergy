@@ -164,6 +164,7 @@ def test_update_limit_tick_box_and_number(runtime):
             page = context.new_page()
             # The limit is part of the morning advice's card on Settings → AI coach → Tasks.
             page.goto(base + "/#/coach/tasks")
+            page.locator("[data-group-card=daily] > summary").click()
             page.locator("[data-task-card=morning] > summary").click()
             box = page.locator("input[name=advice_limited]")
             number = page.locator("input[name=advice_max_runs]")
