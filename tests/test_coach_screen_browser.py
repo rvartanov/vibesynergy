@@ -17,6 +17,7 @@ from tests_helpers import add_race
 from vibesynergy.coach_runner import chat
 from vibesynergy.portal import api, chat_api, prefs, start_api
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import race_events
 from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
@@ -146,6 +147,31 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
                 if shots:
                     page.screenshot(path=f"{shots}/{name}{width}.png")
             assert page.locator("[data-focus-part][open]").count() == 1
+            # Deleted in the week: the month, read before, reads again. The overview has no
+            # training you give, so its own numbers do not tell.
+            month = page.locator("[data-focus-part=month]")
+            week_part = page.locator("[data-focus-part=week]")
+            given = race_events.add(
+                runtime.engine,
+                {
+                    "kind": "coaching_session",
+                    "name": "Training geven",
+                    "date": DAY + timedelta(days=1),
+                    "start_time": "19:00",
+                },
+                reason="test",
+                author="test",
+            )["race"]["id"]
+            page.evaluate(answered)
+            month.get_by_text("Training geven").first.wait_for(state="attached", timeout=10000)
+            week_part.locator("> summary").click()
+            item = week_part.locator(f"[data-item-open^='{given}']").first
+            item.wait_for(state="attached", timeout=10000)
+            item.evaluate("el => el.click()")
+            page.locator("dialog.item-sheet[open] [data-item-delete]").click()
+            week_part.locator("[data-item-notice] [data-item-undo]").wait_for(timeout=10000)
+            month.locator("> summary").click()
+            month.get_by_text("Training geven").first.wait_for(state="detached", timeout=10000)
             assert run_axe(page) == []
             if phone:
                 parts.locator("> summary").click()
