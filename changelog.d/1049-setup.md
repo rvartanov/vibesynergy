@@ -1,0 +1,2 @@
+- The first steps (a source, zones, an AI coach and now also a goal) stand on the coach screen too, and in the chat when you ask for them; zones and thresholds are a part in the chat (#1049).
+- A new threshold you typed and did not save comes back after you leave the page (#266).
